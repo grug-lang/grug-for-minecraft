@@ -1,0 +1,89 @@
+{
+    "parent": "minecraft:block/block",
+    "textures": {
+        "down": "grug:block/block_controller_column_cw",
+        "up": "grug:block/block_controller_column_cw",
+        "north": "grug:block/block_controller_column_cw",
+        "south": "grug:block/block_controller_column_cw",
+        "west": "grug:block/block_controller_column",
+        "east": "grug:block/block_controller_column",
+        "particle": "grug:block/block_controller_column_cw"
+    },
+    "elements": [
+        {
+            "from": [
+                0,
+                0,
+                0
+            ],
+            "to": [
+                16,
+                16,
+                16
+            ],
+            "faces": {
+                "down": {
+                    "uv": [
+                        16,
+                        0,
+                        0,
+                        16
+                    ],
+                    "texture": "#down",
+                    "cullface": "down"
+                },
+                "up": {
+                    "uv": [
+                        0,
+                        0,
+                        16,
+                        16
+                    ],
+                    "texture": "#up",
+                    "cullface": "up"
+                },
+                "north": {
+                    "uv": [
+                        0,
+                        16,
+                        16,
+                        0
+                    ],
+                    "texture": "#north",
+                    "cullface": "north"
+                },
+                "south": {
+                    "uv": [
+                        0,
+                        16,
+                        16,
+                        0
+                    ],
+                    "texture": "#south",
+                    "cullface": "south"
+                },
+                "west": {
+                    "uv": [
+                        0,
+                        0,
+                        16,
+                        16
+                    ],
+                    "texture": "#west",
+                    "cullface": "west"
+                },
+                "east": {
+                    "uv": [
+                        0,
+                        0,
+                        16,
+                        16
+                    ],
+                    "texture": "#east",
+                    "cullface": "east"
+                }
+            }
+        }
+    ],
+    "render_type": "minecraft:cutout"
+}

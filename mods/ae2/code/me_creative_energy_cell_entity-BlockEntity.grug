@@ -1,0 +1,138 @@
+# The node a Creative ME Energy Cell (#2439) registers with the ME network. TileCreativeEnergyCell
+# sets no grid flags, so the node needs no channel and carries eight, it connects on every side and
+# its cable connection type is COVERED, exactly like a normal cell's.
+# The node claims a slot in the store's node table on its first init, writes its facts to that record
+# and marks the graph dirty, so the root rebuilds the component the cell joined. The slot is a saved
+# number on the block entity, so a chunk load rewrites the same record instead of taking a second one.
+export init(ctx: BlockEntityInitContext) {
+    _register()
+}
+
+# The creative cell has no fill states: BlockCreativeEnergyCell keeps the one creative texture for
+# every metadata value, so its render draws that model and nothing depends on stored power.
+export render(ctx: RenderContext) {
+    ctx.draw_model(r"assets/grug/models/block/me_creative_energy_cell.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+}
+
+# TileCreativeEnergyCell stores nothing: injectAEPower returns 0 while the cell swallows the amount,
+# extractAEPower returns whatever is taken, and getAEMaxPower and getAECurrentPower answer
+# Long.MAX_VALUE / 10000. Supplying that to the grid is the energy milestone's work, so phase one
+# only registers the node.
+
+# A creative cell beats and publishes the power it gives without ever holding it. TileCreativeEnergyCell
+# answers getAECurrentPower with Long.MAX_VALUE / 10000 and swallows an injection, so the grid takes
+# whatever it needs and the cell reports the same value next tick. The drain the root writes is
+# cleared rather than subtracted, which is what makes the supply unlimited.
+export tick() {
+    store: Store = me.get_store()
+    slot: number = _node_ready(store)
+    if slot < 0 {
+        return
+    }
+    store.set_number(_spend_key(slot), 0.0)
+    store.set_number(_idle_key(slot), 0.0)
+    store.set_number(_power_key(slot), 922337203685477.6)
+}
+
+local _node_ready(store: Store) number {
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    present: Option[BlockEntity] = me.level().get_block_entity(x, y, z)
+    if not present.has() {
+        return -1
+    }
+    slot: number = me.get_saved_number("node_slot") - 1
+    if slot < 0 {
+        return -1
+    }
+    if store.get_list_number("nodes", slot, "loaded") == 0 {
+        store.set_number("dirty", 1)
+    }
+    store.set_list_number("nodes", slot, "loaded", 1)
+    store.set_number(_beat_key(slot), store.get_number("tick_no") + 1)
+    return slot
+}
+
+local _beat_key(slot: number) string {
+    return String.concat("beat/", String.from_number(slot))
+}
+
+local _idle_key(slot: number) string {
+    return String.concat("idle/", String.from_number(slot))
+}
+
+local _power_key(slot: number) string {
+    return String.concat("power/", String.from_number(slot))
+}
+
+local _spend_key(slot: number) string {
+    return String.concat("spend/", String.from_number(slot))
+}
+
+local _register() {
+    store: Store = me.get_store()
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    dim: string = me.level().dimension()
+    slot_plus_one: number = me.get_saved_number("node_slot")
+    slot: number = slot_plus_one - 1
+    if slot_plus_one == 0 {
+        slot = _claim_slot(store)
+        me.set_saved_number("node_slot", slot + 1)
+    }
+    store.set_list_number("nodes", slot, "alive", 1)
+    store.set_list_number("nodes", slot, "x", x)
+    store.set_list_number("nodes", slot, "y", y)
+    store.set_list_number("nodes", slot, "z", z)
+    store.set_list_text("nodes", slot, "dim", dim)
+    store.set_list_number("nodes", slot, "controller", 0)
+    store.set_list_number("nodes", slot, "require", 0)
+    store.set_list_number("nodes", slot, "colour", 16)
+    store.set_list_number("nodes", slot, "max_channels", 8)
+    store.set_list_number("nodes", slot, "sides", 63)
+    store.set_list_number("nodes", slot, "channels", 0)
+    store.set_list_number("nodes", slot, "active", 0)
+    store.set_number(_at_key(dim, x, y, z), slot + 1)
+    store.set_number("dirty", 1)
+}
+
+# The slot a node that has none takes: the first dead record, which is a slot a broken node left
+# behind, or a new one at the end of the table. Reuse keeps the table bounded over a save, and a dead
+# record's position row is already gone, so no stale neighbour answers it.
+local _claim_slot(store: Store) number {
+    index: number = 0
+    count: number = store.list_size("nodes")
+    while index < count {
+        if store.get_list_number("nodes", index, "alive") == 0 {
+            return index
+        }
+        index = index + 1
+    }
+    slot: number = store.get_number("next_node")
+    store.set_number("next_node", slot + 1)
+    _grow(store, slot)
+    return slot
+}
+
+local _grow(store: Store, slot: number) {
+    while store.list_size("nodes") <= slot {
+        store.list_append("nodes")
+    }
+}
+
+local _at_key(dim: string, x: number, y: number, z: number) string {
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return key
+}

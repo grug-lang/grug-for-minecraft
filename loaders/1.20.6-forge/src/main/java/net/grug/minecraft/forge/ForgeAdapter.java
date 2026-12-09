@@ -1701,6 +1701,23 @@ public abstract class ForgeAdapter extends GrugRecipeBookAdapter implements ModL
     }
 
     @Override
+    public double playerYaw(Object playerObj) {
+        return ((Player) playerObj).getYRot();
+    }
+
+    @Override
+    public double playerPitch(Object playerObj) {
+        return ((Player) playerObj).getXRot();
+    }
+
+    @Override
+    public void setPlayerRotationForTest(double yaw, double pitch) {
+        Player player = (Player) testPlayer();
+        player.setYRot((float) yaw);
+        player.setXRot((float) pitch);
+    }
+
+    @Override
     public boolean placedSupportedForTest() {
         return true;
     }

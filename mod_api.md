@@ -4,6 +4,7 @@ Generated from mod_api.json by mod_api_catalog.py; do not edit. Descriptions are
 
 ## Block
 export display_tick(ctx: DisplayTickContext, world: Level, x: number, y: number, z: number)
+export gui_button(world: Level, x: number, y: number, z: number, player: Player, button: string)
 export init(ctx: BlockInitContext)
 export on_break(world: Level, x: number, y: number, z: number)
 export placed(world: Level, x: number, y: number, z: number, placer: Player)
@@ -45,6 +46,7 @@ export tick()
 .get_item_count_in_slot(slot: number) number
 .get_item_damage_in_slot(slot: number) number
 .get_item_in_slot(slot: number) Option[Item]
+.get_item_stack_in_slot(slot: number) Option[ItemStack]
 .get_liquid() Option[string]
 .get_liquid_amount() number
 .get_liquid_capacity() number
@@ -53,6 +55,7 @@ export tick()
 .get_saved_list_size(name: string) number
 .get_saved_number(name: string) number
 .get_saved_string(name: string) Option[string]
+.get_store() Store
 .insert_item_into_inventory(item: Item, damage: number, amount: number, from_side: number, insert: bool) number
 .is_power_receiver() bool
 .is_slot_extractable(slot: number) bool
@@ -66,6 +69,7 @@ export tick()
 .set_item_count_in_slot(slot: number, count: number)
 .set_item_damage_in_slot(slot: number, damage: number)
 .set_item_in_slot(slot: number, item: Item, count: number)
+.set_item_stack_in_slot(slot: number, stack: ItemStack)
 .set_saved_list_item(name: string, index: number, item: Item)
 .set_saved_list_number(name: string, index: number, key: string, value: number)
 .set_saved_number(name: string, value: number)
@@ -78,6 +82,7 @@ export tick()
 
 ## Item
 export init()
+export use(ctx: ItemUseContext, player: Player, stack: ItemStack)
 
 ## Overlay
 export click(ctx: OverlayClickContext)
@@ -96,6 +101,11 @@ export screen_widget_changed(ctx: ScreenWidgetContext)
 export scroll(ctx: OverlayScrollContext)
 export world_binding(ctx: OverlayWorldBindingContext)
 export world_key(ctx: OverlayWorldKeyContext)
+
+## Server
+export init()
+export tick()
+.get_store() Store
 
 ## Test
 export init(ctx: TestInitContext)
@@ -147,10 +157,15 @@ export tick(ctx: TestTickContext)
 ## BlockPos
 .above_n(n: number) BlockPos
 .center() Vec3
+.x() number
+.y() number
+.z() number
 
 ## BlockUseContext
 .decline_use()
+.get_face() number
 .replace_held_item(item: Item)
+.take_held_item()
 
 ## Chat
 Chat.send(text: string)
@@ -189,13 +204,18 @@ Color.rgba(r: number, g: number, b: number, a: number) Color
 File.open(root: resource) File
 
 ## GUI
+.add_button(name: string, text: string, x: number, y: number, width: number, height: number)
 .add_crafting_grid(start_slot: number, x: number, y: number)
 .add_crafting_result(x: number, y: number)
+.add_item_view(list: string, x: number, y: number, columns: number)
 .add_player_inventory(main_x: number, main_y: number, hotbar_x: number, hotbar_y: number)
 .add_progress_bar(saved_number: string, x: number, y: number, width: number, height: number, u: number, v: number)
 .add_slot(slot: number, x: number, y: number)
 .add_text(text: string, x: number, y: number, color: Color)
 .open(player: Player, block_entity: BlockEntity)
+.open_item(player: Player, stack: ItemStack)
+.set_size(width: number, height: number)
+.set_terminal_size(width: number, base_height: number, reserved_space: number, max_rows: number)
 
 ## ItemEntity
 .count() number
@@ -203,6 +223,19 @@ File.open(root: resource) File
 .entity() Entity
 .pickup_delay() number
 .set_pickup_delay(ticks: number)
+
+## ItemStack
+.damage() number
+.get_burn_time() number
+.get_data() Store
+.item() Item
+
+## ItemUseContext
+.get_block_pos() Option[BlockPos]
+.get_face() number
+.get_level() Level
+.get_store() Store
+.is_sneaking() bool
 
 ## Level
 .count_item_entities(x: number, y: number, z: number, radius: number) number
@@ -225,12 +258,14 @@ File.open(root: resource) File
 .is_air(x: number, y: number, z: number) bool
 .is_hostile_spawn_space(x: number, y: number, z: number) bool
 .is_liquid_source(x: number, y: number, z: number) bool
+.item_block(item: Item, damage: number) string
 .name() string
 .place_block(x: number, y: number, z: number, block_name: string)
 .random_float() number
 .random_gaussian() number
 .random_int(bound: number) number
 .set_time(ticks: number)
+.swap_region(store: Store, size_x: number, size_y: number, size_z: number, x: number, y: number, z: number) bool
 
 ## LiquidResponse
 .answer_amount(amount: number)
@@ -253,6 +288,7 @@ Math.floor(value: number) number
 Math.max(a: number, b: number) number
 Math.min(a: number, b: number) number
 Math.pi() number
+Math.pow(base: number, exponent: number) number
 Math.remainder(value: number, divisor: number) number
 Math.sign(value: number) number
 Math.sin(angle: number) number
@@ -357,7 +393,11 @@ Option.new() Option[$Value]
 
 ## Player
 .get_held_item() Option[Item]
+.get_held_stack() Option[ItemStack]
+.get_name() string
+.pitch() number
 .position() Vec3
+.yaw() number
 
 ## Random
 .next_double() number
@@ -419,6 +459,21 @@ Screen.new() Screen
 .y(index: number) number
 .z(index: number) number
 
+## Store
+.get_list_item(key: string, index: number, field: string) Option[Item]
+.get_list_number(key: string, index: number, field: string) number
+.get_list_text(key: string, index: number, field: string) string
+.get_number(key: string) number
+.has(key: string) bool
+.list_append(key: string) number
+.list_remove(key: string, index: number)
+.list_size(key: string) number
+.remove(key: string)
+.set_list_item(key: string, index: number, field: string, item: Item)
+.set_list_number(key: string, index: number, field: string, value: number)
+.set_list_text(key: string, index: number, field: string, text: string)
+.set_number(key: string, value: number)
+
 ## String
 String.concat(first: string, second: string) string
 String.equals_ignore_case(text: string, other: string) bool
@@ -472,8 +527,12 @@ String.trim(text: string) string
 .get_player() Player
 .get_player_dimension() string
 .get_spawn_squares(radius: number) SpawnSquares
+.get_store() Store
 .gui_height() number
+.gui_item_view_count(view: number, cell: number) number
+.gui_item_view_item(view: number, cell: number) Option[Item]
 .gui_left() number
+.gui_terminal_rows() number
 .gui_top() number
 .gui_width() number
 .healed_health() number
@@ -504,6 +563,7 @@ String.trim(text: string) string
 .reset_host_call_counts()
 .round_trip_nbt(block_entity: BlockEntity)
 .rows_asked() number
+.screen_height() number
 .screen_open() bool
 .screen_width() number
 .screenshot() Screenshot
@@ -520,12 +580,16 @@ String.trim(text: string) string
 .set_nbt_item(block_entity: BlockEntity, path: string, item: Item)
 .set_nbt_number(block_entity: BlockEntity, path: string, type: string, value: number)
 .set_player_position(x: number, y: number, z: number)
+.set_player_rotation(yaw: number, pitch: number)
+.set_sneaking(player: Player, sneaking: bool)
 .spawn_mob(level: Level, id: string, x: number, y: number, z: number)
 .spawn_world_mob(level: Level, id: string, x: number, y: number, z: number)
 .stall(milliseconds: number)
 .tick_block_entity(block_entity: BlockEntity, ticks: number)
 .tick_level(level: Level, ticks: number) number
 .use_block(level: Level, x: number, y: number, z: number)
+.use_block_face(level: Level, x: number, y: number, z: number, face: number)
+.use_held_item(player: Player)
 .world_overlay_drawn() bool
 .world_settled() bool
 
@@ -570,6 +634,7 @@ item_list_index(item: Item) number
 item_max_stack(item: Item) number
 item_mod_name(item: Item) string
 item_name(item: Item) string
+item_smelt_result(item: Item, damage: number) Option[ItemStack]
 item_stack(item: Item, damage: number, count: number) ItemStack
 item_tooltip(item: Item) string
 play_ui_sound(sound: string, volume: number, pitch: number)

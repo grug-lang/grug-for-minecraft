@@ -1,0 +1,29 @@
+# The wave-one blocks that declare set_drops_nothing, from Applied Energistics 2 rv3-beta-6 (#2439):
+# BlockMatrixFrame (the reference overrides getDrops to return nothing) and BlockPaint (the same).
+# A block that declares no such thing leaves its own item, so the sky stone block is the control.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 20
+    z: number = Math.floor(origin.z())
+
+    level.place_block(x, y, z, "grug:me_matrix_frame")
+    level.place_block(x + 3, y, z, "grug:me_paint")
+    level.place_block(x + 6, y, z, "grug:me_sky_stone_block")
+    ctx.assert(level.get_block(x, y, z) == "grug:me_matrix_frame", "The matrix frame should be placed.")
+    ctx.assert(level.get_block(x + 3, y, z) == "grug:me_paint", "Paint should be placed.")
+    ctx.assert(level.get_block(x + 6, y, z) == "grug:me_sky_stone_block", "The control block should be placed.")
+
+    ctx.break_block(level, x, y, z)
+    ctx.break_block(level, x + 3, y, z)
+    ctx.break_block(level, x + 6, y, z)
+
+    ctx.assert(level.is_air(x, y, z), "The matrix frame should be broken.")
+    ctx.assert(level.is_air(x + 3, y, z), "Paint should be broken.")
+    ctx.assert(level.is_air(x + 6, y, z), "The control block should be broken.")
+    ctx.assert(level.count_item_entities(x, y, z, 2) == 0, "The matrix frame should leave no item entity.")
+    ctx.assert(level.count_item_entities(x + 3, y, z, 2) == 0, "Paint should leave no item entity.")
+    control: Item = item(resource_location("grug:me_sky_stone_block"))
+    ctx.assert(level.count_item_entities_of(x + 6, y, z, 2, control) == 1, "The control block should leave its own item.")
+}

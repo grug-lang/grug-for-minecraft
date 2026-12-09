@@ -1,0 +1,114 @@
+# TileIOPort, from Applied Energistics 2 rv3-beta-6 (#2439). The port moves the first input cell's
+# contents between the cell and the ME network, 256 items a pass, and moves the cell to an output slot
+# once it matches the fullness mode. The default OperationMode.EMPTY empties the cell into the
+# network and FullnessMode.EMPTY moves it out when it is empty; OperationMode.FILL with
+# FullnessMode.FULL fills the cell from the network and moves it out when it can take no more. A
+# redstone card gates the whole port: HIGH_SIGNAL works while the port is powered, and every other
+# redstone mode while it is not, so an unpowered HIGH_SIGNAL port leaves its cell alone.
+step: number = 0
+guard: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    cell: Item = item(resource_location("grug:me_storage_cell_1k"))
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_controller")
+        level.place_block(x + 1, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(ctx.get_player(), item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x + 1, y, z)
+        level.place_block(x + 1, y + 1, z, "grug:me_drive")
+        drive: BlockEntity = level.get_block_entity(x + 1, y + 1, z).unwrap()
+        drive.set_item_in_slot(0, cell, 1)
+        bag: Store = drive.get_item_stack_in_slot(0).unwrap().get_data()
+        _row(bag, "minecraft:oak_planks", 0, 8)
+        level.place_block(x, y, z + 1, "grug:me_io_port")
+        port: BlockEntity = level.get_block_entity(x, y, z + 1).unwrap()
+        port.set_saved_number("io_redstone", 1)
+        port.set_saved_number("io_rs_mode", 2)
+        port.set_item_in_slot(0, cell, 1)
+        port_bag: Store = port.get_item_stack_in_slot(0).unwrap().get_data()
+        _row(port_bag, "minecraft:diamond", 0, 300)
+        _row(port_bag, "minecraft:cobblestone", 0, 5)
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        port: BlockEntity = level.get_block_entity(x, y, z + 1).unwrap()
+        if guard < 3 {
+            guard = guard + 1
+            ctx.not_done()
+        } else {
+            ctx.assert(port.get_item_in_slot(0).has(), "An unpowered HIGH_SIGNAL port must not move its cell.")
+            level.place_block(x, y - 1, z + 1, "minecraft:redstone_torch")
+            guard = 0
+            step = 2
+            ctx.not_done()
+        }
+    } else if step == 2 {
+        port: BlockEntity = level.get_block_entity(x, y, z + 1).unwrap()
+        if port.get_item_in_slot(0).has() and guard < 80 {
+            guard = guard + 1
+            ctx.not_done()
+        } else {
+            ctx.assert(guard < 80, "The empty pass should move the cell out in time.")
+            ctx.assert(not port.get_item_in_slot(0).has(), "The emptied cell should leave the input slot.")
+            ctx.assert(port.get_item_in_slot(6).has(), "The emptied cell should sit in the first output slot.")
+            bag: Store = port.get_item_stack_in_slot(6).unwrap().get_data()
+            ctx.assert(bag.list_size("rows") == 0, "The emptied cell should hold nothing.")
+            drive: BlockEntity = level.get_block_entity(x + 1, y + 1, z).unwrap()
+            net: Store = drive.get_item_stack_in_slot(0).unwrap().get_data()
+            ctx.assert(_count(net, "minecraft:diamond", 0) == 300, "The network should hold all 300 diamonds.")
+            ctx.assert(_count(net, "minecraft:cobblestone", 0) == 5, "The network should hold all 5 cobblestones.")
+            ctx.assert(_count(net, "minecraft:oak_planks", 0) == 8, "The network's own planks stay.")
+            net.remove("rows")
+            _row(net, "minecraft:diamond", 0, 10000)
+            port.set_saved_number("io_operation", 0)
+            port.set_saved_number("io_fullness", 2)
+            port.set_item_in_slot(0, cell, 1)
+            guard = 0
+            step = 3
+            ctx.not_done()
+        }
+    } else {
+        port: BlockEntity = level.get_block_entity(x, y, z + 1).unwrap()
+        if port.get_item_in_slot(0).has() and guard < 80 {
+            guard = guard + 1
+            ctx.not_done()
+        } else {
+            ctx.assert(guard < 80, "The fill pass should fill the cell in time.")
+            ctx.assert(not port.get_item_in_slot(0).has(), "The filled cell should leave the input slot.")
+            ctx.assert(port.get_item_in_slot(7).has(), "The filled cell should sit in the next output slot.")
+            bag: Store = port.get_item_stack_in_slot(7).unwrap().get_data()
+            ctx.assert(_count(bag, "minecraft:diamond", 0) == 8128, "A full 1k cell should hold 8128 diamonds.")
+            drive: BlockEntity = level.get_block_entity(x + 1, y + 1, z).unwrap()
+            net: Store = drive.get_item_stack_in_slot(0).unwrap().get_data()
+            ctx.assert(_count(net, "minecraft:diamond", 0) == 1872, "The network should keep the 1872 diamonds the cell could not take.")
+        }
+    }
+}
+
+local _row(bag: Store, name: string, damage: number, count: number) {
+    at: number = bag.list_append("rows")
+    bag.set_list_item("rows", at, "item", item(resource_location(name)))
+    bag.set_list_number("rows", at, "damage", damage)
+    bag.set_list_number("rows", at, "count", count)
+}
+
+local _count(bag: Store, name: string, damage: number) number {
+    total: number = 0
+    target: Item = item(resource_location(name))
+    index: number = 0
+    rows: number = bag.list_size("rows")
+    while index < rows {
+        item_opt: Option[Item] = bag.get_list_item("rows", index, "item")
+        if item_opt.has() and equals(item_opt.unwrap(), target) and bag.get_list_number("rows", index, "damage") == damage {
+            total = total + bag.get_list_number("rows", index, "count")
+        }
+        index = index + 1
+    }
+    return total
+}

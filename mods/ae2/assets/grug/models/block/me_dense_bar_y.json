@@ -1,0 +1,83 @@
+{
+    "parent": "minecraft:block/block",
+    "render_type": "minecraft:cutout",
+    "textures": {
+        "particle": "grug:block/me_cable_smart",
+        "t0": "grug:block/me_cable_smart",
+        "t1": "grug:block/me_cable_smart",
+        "t2": "grug:block/me_cable_smart",
+        "t3": "grug:block/me_cable_smart",
+        "t4": "grug:block/me_cable_smart",
+        "t5": "grug:block/me_cable_smart"
+    },
+    "elements": [
+        {
+            "from": [
+                3.0,
+                0.0,
+                3.0
+            ],
+            "to": [
+                13.0,
+                16.0,
+                13.0
+            ],
+            "faces": {
+                "down": {
+                    "uv": [
+                        3,
+                        13,
+                        13,
+                        3
+                    ],
+                    "texture": "#t0"
+                },
+                "up": {
+                    "uv": [
+                        3,
+                        3,
+                        13,
+                        13
+                    ],
+                    "texture": "#t1"
+                },
+                "north": {
+                    "uv": [
+                        3,
+                        12,
+                        13,
+                        16
+                    ],
+                    "texture": "#t2"
+                },
+                "south": {
+                    "uv": [
+                        13,
+                        16,
+                        3,
+                        12
+                    ],
+                    "texture": "#t3"
+                },
+                "west": {
+                    "uv": [
+                        3,
+                        12,
+                        13,
+                        16
+                    ],
+                    "texture": "#t4"
+                },
+                "east": {
+                    "uv": [
+                        13,
+                        16,
+                        3,
+                        12
+                    ],
+                    "texture": "#t5"
+                }
+            }
+        }
+    ]
+}

@@ -238,6 +238,15 @@ public class HostFunctions {
                 0L);
     }
 
+    public static double Player_yaw(long playerId) {
+        return withEntity("Player.yaw", "player", playerId, GrugCore.getAdapter()::playerYaw, 0.0);
+    }
+
+    public static double Player_pitch(long playerId) {
+        return withEntity(
+                "Player.pitch", "player", playerId, GrugCore.getAdapter()::playerPitch, 0.0);
+    }
+
     public static long Player_get_held_item(long playerId) {
         return withEntity(
                 "Player.get_held_item",
@@ -3178,6 +3187,23 @@ public class HostFunctions {
                             + " is not loaded, so the player was not moved. Move in steps and wait"
                             + " for the world to settle between them.");
         }
+    }
+
+    public static void TestTickContext_set_player_rotation(
+            long contextId, double yaw, double pitch) {
+        if (!requireTickContext("TestTickContext.set_player_rotation", contextId)) return;
+        if (!Double.isFinite(yaw) || !Double.isFinite(pitch)) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "TestTickContext.set_player_rotation: The angles have to be finite, and were "
+                            + yaw
+                            + ", "
+                            + pitch
+                            + ".");
+            return;
+        }
+        worldChanged();
+        GrugCore.getAdapter().setPlayerRotationForTest(yaw, pitch);
     }
 
     /**

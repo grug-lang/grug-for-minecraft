@@ -1,0 +1,511 @@
+# BlockCableBus (#2439): the block a cable part and the parts on its six sides live in, as the
+# reference's BlockCableBus and CableBusContainer do. AEGlassMaterial with AEBaseBlock's default
+# hardness 2.2, and the block entity below. The reference draws every part from the bus's renderer,
+# so the block declares a custom render and its blockstate model is not drawn in the world.
+# A part is placed by right-clicking the bus while holding it: the block's use export reads the
+# item, checks the placement against CableBusContainer.canAddPart and appends the part to the block
+# entity's saved list. It marks the block entity for a re-registration rather than writing the node
+# itself, because the node's facts (its side mask, its channel count and the cable's colour) come
+# from the parts, and the block entity's tick owns that record. Every part this port registers can
+# be placed under a cable, so a cable only has to find the centre empty and a side part only its
+# own side, which is what canAddPart narrows to.
+# The reference places a part from the part item's own onItemUse, which grug has no entry for yet.
+# The bus itself is likewise placed by the loader milestone (#2438), so a phase-one test places the
+# block and then clicks it, and the block has no item of its own.
+# A press on a button of the open part screen. The part a press belongs to is in the button's name,
+# after the colon, because one bus holds up to six parts and each priority screen is that part's:
+# `priority:3` is the priority tab of the part on side 3. A storage bus and a formation plane are
+# the two parts with a priority screen, GuiStorageBus and GuiFormationPlane both switching to
+# GUI_PRIORITY, so a press on any other part's button changes nothing. The amount buttons move the
+# saved priority the root orders that part's handler by, the back tab returns to the part's own
+# screen, and a part that is gone by the time the press arrives has no screen to rebuild.
+export gui_button(world: Level, x: number, y: number, z: number, player: Player, button: string) {
+    entity_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if not entity_opt.has() {
+        return
+    }
+    entity: BlockEntity = entity_opt.unwrap()
+    colon: number = String.index_of(button, ":")
+    if colon < 0 {
+        return
+    }
+    verb: string = String.substring(button, 0, colon)
+    side_opt: Option[number] = String.to_integer(String.substring(button, colon + 1, String.length(button)))
+    if not side_opt.has() {
+        return
+    }
+    side: number = side_opt.unwrap()
+    type: number = _part_type(entity, side)
+    if type != 6 and type != 12 {
+        return
+    }
+    if verb == "priority" {
+        _part_priority_panel(entity, side, type, player, entity.get_saved_number(_part_priority_key(type, side)))
+        return
+    }
+    if verb == "back" {
+        _part_screen(entity, side, player)
+        return
+    }
+    value: number = _priority_next(entity.get_saved_number(_part_priority_key(type, side)), verb)
+    entity.set_saved_number(_part_priority_key(type, side), value)
+    _part_priority_panel(entity, side, type, player, value)
+}
+
+export init(ctx: BlockInitContext) {
+    ctx.set_material("glass")
+    ctx.set_hardness(2.2)
+    ctx.set_block_entity(e"me_cable_bus_entity")
+    ctx.set_custom_render()
+    ctx.set_drops_nothing()
+    # The five slots a terminal's view cells occupy, at the reference's 206, 8 + 18i, and the nine
+    # the crafting terminal's grid occupies after them. A terminal is a part of this block, not a
+    # block entity of its own, so the block entity stands in for the part's view-cell inventory and
+    # for the crafting terminal's nine-slot grid; a bus with two terminals shares each, which is a
+    # phase-two deviation.
+    ctx.set_inventory_size(14)
+}
+
+# A broken bus leaves the network at once rather than at the next scan. The game breaks the block
+# while its block entity still exists, so the saved slot and the store rows it wrote are readable
+# here: the slot is marked dead, its position row is removed and the graph is marked dirty, and the
+# root rebuilds the components a split leaves behind. A bus whose parts never made a cable has no
+# node and writes nothing.
+export on_break(world: Level, x: number, y: number, z: number) {
+    entity_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if not entity_opt.has() {
+        return
+    }
+    entity: BlockEntity = entity_opt.unwrap()
+    slot_plus_one: number = entity.get_saved_number("node_slot")
+    if slot_plus_one == 0 {
+        return
+    }
+    store: Store = entity.get_store()
+    slot: number = slot_plus_one - 1
+    store.set_list_number("nodes", slot, "alive", 0)
+    store.set_list_number("nodes", slot, "channels", 0)
+    store.set_list_number("nodes", slot, "active", 0)
+    store.set_list_text("nodes", slot, "grid", "")
+    store.remove(_at_key(world.dimension(), x, y, z))
+    store.set_number("dirty", 1)
+}
+
+# A right-click with a part adds it on the clicked side, or as the centre cable. A click with
+# anything else is passed to the part on the clicked side, as PartCableBusContainer.onActivate
+# forwards it, and that part's screen opens when it has one the host can build. A click that would
+# put a part where one already sits is consumed and changes nothing, as canAddPart refuses the
+# placement and the reference's item returns without placing anything.
+export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
+    held: Option[Item] = player.get_held_item()
+    code: number = _held_part(held)
+    if code < 0 {
+        _open_part(ctx, world, x, y, z, player)
+        return
+    }
+    entity_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if not entity_opt.has() {
+        ctx.decline_use()
+        return
+    }
+    entity: BlockEntity = entity_opt.unwrap()
+    type: number = Math.floor(code / 32.0)
+    colour: number = code - type * 32.0
+    side: number = 6
+    if type >= 4 {
+        side = ctx.get_face()
+    }
+    if _has_part(entity, side) {
+        return
+    }
+    index: number = entity.append_saved_list_record("parts")
+    entity.set_saved_list_number("parts", index, "side", side)
+    entity.set_saved_list_number("parts", index, "type", type)
+    entity.set_saved_list_number("parts", index, "colour", colour)
+    if type >= 6 {
+        _bus_defaults(entity, type, side)
+    }
+    entity.set_saved_number("recheck", 1)
+    entity.redraw()
+    ctx.take_held_item()
+}
+
+# The screen of the part on the clicked side, if that part has one the host can build. A click on a
+# part with no screen is declined, so the game's own use handles it.
+local _open_part(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
+    entity_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if not entity_opt.has() {
+        ctx.decline_use()
+        return
+    }
+    if not _part_screen(entity_opt.unwrap(), ctx.get_face(), player) {
+        ctx.decline_use()
+    }
+}
+
+# The screen of the part on a side, or false when the part has none. A cable, a monitor or a panel
+# has no screen. A terminal opens the reference's panel, whose rows of item view the window decides
+# and whose list is the grid's published inventory. Every other screen gets its reference texture,
+# its reference panel size, its title at (8, 6) and the player's inventory at the reference's own
+# offsets. A storage bus and a formation plane also get the priority tab GuiStorageBus and
+# GuiFormationPlane add at (154, 0), whose name carries the side so a press knows which part it
+# belongs to. A bus, a plane and the level emitter keep their config in fake slots the reference
+# never binds to an inventory, so only the machine screens of the blocks bind real slots.
+local _part_screen(entity: BlockEntity, side: number, player: Player) bool {
+    type: number = _part_type(entity, side)
+    if type == 6 {
+        layout: GUI = gui(r"assets/grug/textures/gui/storagebus.png")
+        _part_frame(layout, "ME Storage Bus", 211, 251)
+        layout.add_button(_part_button(side, "priority"), "", 154, 0, 22, 22)
+        layout.open(player, entity)
+    } else if type == 7 {
+        layout7: GUI = gui(r"assets/grug/textures/gui/bus.png")
+        _part_frame(layout7, "ME Import Bus", 211, 184)
+        layout7.open(player, entity)
+    } else if type == 8 {
+        layout8: GUI = gui(r"assets/grug/textures/gui/bus.png")
+        _part_frame(layout8, "ME Export Bus", 211, 184)
+        layout8.open(player, entity)
+    } else if type == 9 {
+        layout9: GUI = gui(r"assets/grug/textures/gui/lvlemitter.png")
+        _part_frame(layout9, "ME Level Emitter", 211, 184)
+        layout9.open(player, entity)
+    } else if type == 12 {
+        layout12: GUI = gui(r"assets/grug/textures/gui/storagebus.png")
+        _part_frame(layout12, "Formation Plane", 211, 251)
+        layout12.add_button(_part_button(side, "priority"), "", 154, 0, 22, 22)
+        layout12.open(player, entity)
+    } else if type == 5 or type == 18 or type == 19 {
+        # A terminal shows the item monitor of its grid. A terminal is an IViewCellStorage in the
+        # reference, so its panel is 33 pixels wider than the 185 of the base monitor and holds five
+        # view-cell slots at 206, 8 + 18i. The block entity publishes the grid's rows filtered
+        # through those slots each tick as "terminalview/<node>/<side>", so the view follows a cell
+        # put in or taken out while the screen is open, as ItemRepo.setViewCell does. The crafting
+        # terminal's own 3x3 grid sits at 37, ySize - 155 and its result at 131, ySize - 137, the
+        # reference's ContainerCraftingTerm slots after GuiMEMonitorable repositions them, and it
+        # shares the bus's slots 5 to 13. Its clear button waits for a host entry that moves a stack
+        # into the player's inventory, and the pattern terminal's grid and pattern slots need the
+        # item data of a pattern; both are phase two.
+        node: number = entity.get_saved_number("node_slot") - 1
+        items: string = ""
+        if node >= 0 {
+            items = String.concat("terminalview/", String.from_number(node))
+            items = String.concat(items, "/")
+            items = String.concat(items, String.from_number(side))
+        }
+        ink: Color = Color.rgb(64, 64, 64)
+        if type == 5 {
+            layout5: GUI = gui(r"assets/grug/textures/gui/terminal.png")
+            layout5.set_terminal_size(218, 115, 0, 6)
+            layout5.add_text("Terminal", 8, 6, ink)
+            layout5.add_text("Inventory", 8, -93, ink)
+            layout5.add_player_inventory(8, -83, 8, -25)
+            layout5.add_item_view(items, 9, 18, 9)
+            _view_slots(layout5)
+            layout5.open(player, entity)
+        } else if type == 18 {
+            layout18: GUI = gui(r"assets/grug/textures/gui/crafting.png")
+            layout18.set_terminal_size(218, 115, 73, 6)
+            layout18.add_text("Crafting Terminal", 8, 6, ink)
+            layout18.add_text("Crafting Terminal", 8, -168, ink)
+            layout18.add_text("Inventory", 8, -93, ink)
+            layout18.add_player_inventory(8, -83, 8, -25)
+            layout18.add_item_view(items, 9, 18, 9)
+            layout18.add_crafting_grid(5, 37, -155)
+            layout18.add_crafting_result(131, -137)
+            _view_slots(layout18)
+            layout18.open(player, entity)
+        } else {
+            layout19: GUI = gui(r"assets/grug/textures/gui/pattern.png")
+            layout19.set_terminal_size(218, 115, 81, 6)
+            layout19.add_text("Pattern Terminal", 8, 6, ink)
+            layout19.add_text("Pattern Terminal", 8, -175, ink)
+            layout19.add_text("Inventory", 8, -93, ink)
+            layout19.add_player_inventory(8, -83, 8, -25)
+            layout19.add_item_view(items, 9, 18, 9)
+            _view_slots(layout19)
+            layout19.open(player, entity)
+        }
+    } else if type == 20 {
+        layout20: GUI = gui(r"assets/grug/textures/gui/interfaceterminal.png")
+        _part_frame(layout20, "Interface Terminal", 195, 222)
+        layout20.open(player, entity)
+    } else if type == 21 {
+        layout21: GUI = gui(r"assets/grug/textures/gui/interface.png")
+        ink: Color = Color.rgb(64, 64, 64)
+        layout21.set_size(211, 211)
+        layout21.add_text("ME Interface", 8, 6, ink)
+        layout21.add_text("Config", 18, 24, ink)
+        layout21.add_text("Stored Items", 18, 73, ink)
+        layout21.add_text("Patterns", 8, 86, ink)
+        layout21.add_text("Inventory", 8, 118, ink)
+        layout21.add_player_inventory(8, 129, 8, 187)
+        layout21.open(player, entity)
+    } else {
+        return false
+    }
+    return true
+}
+
+# The five view-cell slots of a terminal, at the reference's 206, 8 + 18i, bound to this block
+# entity's five slots.
+local _view_slots(layout: GUI) {
+    index: number = 0
+    while index < 5 {
+        layout.add_slot(index, 206, 8 + index * 18)
+        index = index + 1
+    }
+}
+
+# The frame every part screen shares: the reference's panel size, the title at (8, 6), the inventory
+# label at (8, height - 93) and the player's inventory at the reference's (8, height - 82) and
+# (8, height - 24).
+local _part_frame(layout: GUI, title: string, width: number, height: number) {
+    ink: Color = Color.rgb(64, 64, 64)
+    layout.set_size(width, height)
+    layout.add_text(title, 8, 6, ink)
+    layout.add_text("Inventory", 8, height - 93, ink)
+    layout.add_player_inventory(8, height - 82, 8, height - 24)
+}
+
+# The type of the part on a side, or -1 when none sits there.
+local _part_type(entity: BlockEntity, side: number) number {
+    type: number = -1
+    index: number = 0
+    while index < entity.get_saved_list_size("parts") {
+        if entity.get_saved_list_number("parts", index, "side") == side {
+            type = entity.get_saved_list_number("parts", index, "type")
+        }
+        index = index + 1
+    }
+    return type
+}
+
+# A button's name for the part on a side: the verb a press means, then the side after a colon.
+local _part_button(side: number, verb: string) string {
+    key: string = String.concat(verb, ":")
+    return String.concat(key, String.from_number(side))
+}
+
+# The saved number a part's priority lives in, which the root reads when it orders that part's
+# handler: a storage bus saves it as bus_priority_<side> and a formation plane as
+# plane_priority_<side>, both written to 0 by _bus_defaults when the part is placed.
+local _part_priority_key(type: number, side: number) string {
+    prefix: string = "bus_priority_"
+    if type == 12 {
+        prefix = "plane_priority_"
+    }
+    return String.concat(prefix, String.from_number(side))
+}
+
+# The reference's priority screen, GuiPriority, for the part on a side: 176 by 166, the title at
+# (8, 6), the saved value where the number box sits at (62, 57), the eight amount buttons
+# AEConfig.priorityByStacks lists in two rows at y 32 and 69, and the parent screen's tab at
+# (154, 0). Typing a number into the box is a gap the port notes record, because the host has no
+# text field yet, so the value moves only by the amounts the buttons add.
+local _part_priority_panel(entity: BlockEntity, side: number, type: number, player: Player, value: number) {
+    layout: GUI = gui(r"assets/grug/textures/gui/priority.png")
+    ink: Color = Color.rgb(64, 64, 64)
+    layout.set_size(176, 166)
+    layout.add_text("Priority", 8, 6, ink)
+    layout.add_text(String.from_number(value), 62, 57, ink)
+    layout.add_button(_part_button(side, "plus1"), "+1", 20, 32, 22, 20)
+    layout.add_button(_part_button(side, "plus10"), "+10", 48, 32, 28, 20)
+    layout.add_button(_part_button(side, "plus100"), "+100", 82, 32, 32, 20)
+    layout.add_button(_part_button(side, "plus1000"), "+1000", 120, 32, 38, 20)
+    layout.add_button(_part_button(side, "minus1"), "-1", 20, 69, 22, 20)
+    layout.add_button(_part_button(side, "minus10"), "-10", 48, 69, 28, 20)
+    layout.add_button(_part_button(side, "minus100"), "-100", 82, 69, 32, 20)
+    layout.add_button(_part_button(side, "minus1000"), "-1000", 120, 69, 38, 20)
+    layout.add_button(_part_button(side, "back"), "", 154, 0, 22, 22)
+    layout.open(player, entity)
+}
+
+# The priority an amount button gives, clamped to the int range the server stores it in, because
+# PacketValueConfig reads it with Integer.parseInt.
+local _priority_next(value: number, button: string) number {
+    next: number = value
+    if button == "plus1" {
+        next = value + 1
+    } else if button == "plus10" {
+        next = value + 10
+    } else if button == "plus100" {
+        next = value + 100
+    } else if button == "plus1000" {
+        next = value + 1000
+    } else if button == "minus1" {
+        next = value - 1
+    } else if button == "minus10" {
+        next = value - 10
+    } else if button == "minus100" {
+        next = value - 100
+    } else if button == "minus1000" {
+        next = value - 1000
+    }
+    if next > 2147483647 {
+        return 2147483647
+    }
+    if next < -2147483648 {
+        return -2147483648
+    }
+    return next
+}
+
+# The part a held item places, packed as type times 32 plus its AEColor, or -1 for anything that is
+# not a part. The reference has one part item with a damage value per type and colour; grug's item
+# model has none, so each part and colour is its own item and this is the whole mapping.
+local _held_part(held: Option[Item]) number {
+    if not held.has() {
+        return -1
+    }
+    it: Item = held.unwrap()
+    if equals(it, item(resource_location("grug:me_cable_glass_white"))) {
+        return 0
+    } else if equals(it, item(resource_location("grug:me_cable_glass_black"))) {
+        return 15
+    } else if equals(it, item(resource_location("grug:me_cable_glass_fluix"))) {
+        return 16
+    } else if equals(it, item(resource_location("grug:me_cable_covered_fluix"))) {
+        return 48
+    } else if equals(it, item(resource_location("grug:me_cable_smart_fluix"))) {
+        return 80
+    } else if equals(it, item(resource_location("grug:me_cable_dense_fluix"))) {
+        return 112
+    } else if equals(it, item(resource_location("grug:me_quartz_fiber"))) {
+        return 144
+    } else if equals(it, item(resource_location("grug:me_terminal"))) {
+        return 176
+    } else if equals(it, item(resource_location("grug:me_storage_bus"))) {
+        return 208
+    } else if equals(it, item(resource_location("grug:me_import_bus"))) {
+        return 240
+    } else if equals(it, item(resource_location("grug:me_export_bus"))) {
+        return 272
+    } else if equals(it, item(resource_location("grug:me_level_emitter"))) {
+        return 304
+    } else if equals(it, item(resource_location("grug:me_annihilation_plane"))) {
+        return 336
+    } else if equals(it, item(resource_location("grug:me_identity_annihilation_plane"))) {
+        return 368
+    } else if equals(it, item(resource_location("grug:me_formation_plane"))) {
+        return 400
+    } else if equals(it, item(resource_location("grug:me_storage_monitor"))) {
+        return 432
+    } else if equals(it, item(resource_location("grug:me_conversion_monitor"))) {
+        return 464
+    } else if equals(it, item(resource_location("grug:me_bright_illuminated_panel"))) {
+        return 496
+    } else if equals(it, item(resource_location("grug:me_illuminated_panel"))) {
+        return 528
+    } else if equals(it, item(resource_location("grug:me_dark_illuminated_panel"))) {
+        return 560
+    } else if equals(it, item(resource_location("grug:me_crafting_terminal"))) {
+        return 592
+    } else if equals(it, item(resource_location("grug:me_pattern_terminal"))) {
+        return 624
+    } else if equals(it, item(resource_location("grug:me_interface_terminal"))) {
+        return 656
+    } else if equals(it, item(resource_location("grug:me_interface_part"))) {
+        return 688
+    } else if equals(it, item(resource_location("grug:me_toggle_bus"))) {
+        return 704
+    } else if equals(it, item(resource_location("grug:me_inverted_toggle_bus"))) {
+        return 736
+    }
+    return -1
+}
+
+# The state a bus part's GUI starts with, written when the part is placed: the reference's
+# ConfigManager defaults and the TickRates table. The upgrade inventories have no per-slot model in
+# the port yet, so the installed counts are saved numbers the GUI and the tests write, the same shape
+# the inscriber's speed cards take. A storage bus opens at READ_WRITE, EXTRACTABLE_ONLY, priority 0
+# and no upgrades; an import or export bus at no upgrades and the IGNORE redstone mode. A bus part's
+# tick rate starts at (min + max) / 2 as TickTracker does.
+local _bus_defaults(entity: BlockEntity, type: number, side: number) {
+    if type == 22 or type == 23 {
+        return
+    }
+    suffix: string = String.from_number(side)
+    if type == 7 {
+        entity.set_saved_number(String.concat("bus_rate_", suffix), 22.0)
+    } else if type == 10 or type == 11 {
+        entity.set_saved_number(String.concat("bus_rate_", suffix), 61.0)
+    } else {
+        entity.set_saved_number(String.concat("bus_rate_", suffix), 32.0)
+    }
+    entity.set_saved_number(String.concat("bus_timer_", suffix), 0)
+    entity.set_saved_number(String.concat("bus_priority_", suffix), 0)
+    entity.set_saved_number(String.concat("bus_capacity_", suffix), 0)
+    entity.set_saved_number(String.concat("bus_fuzzy_", suffix), 0)
+    entity.set_saved_number(String.concat("bus_inverter_", suffix), 0)
+    entity.set_saved_number(String.concat("bus_crafting_", suffix), 0)
+    entity.set_saved_number(String.concat("bus_craft_only_", suffix), 0)
+    entity.set_saved_number(String.concat("bus_speed_", suffix), 0)
+    if type == 6 {
+        entity.set_saved_number(String.concat("bus_access_", suffix), 3)
+        entity.set_saved_number(String.concat("bus_filter_", suffix), 1)
+    }
+    if type == 7 or type == 8 {
+        entity.set_saved_number(String.concat("bus_redstone_", suffix), 0)
+        entity.set_saved_number(String.concat("bus_redstone_mode_", suffix), 0)
+    }
+    if type == 9 {
+        entity.set_saved_number(String.concat("le_threshold_", suffix), 0)
+        entity.set_saved_number(String.concat("le_mode_", suffix), 2)
+        entity.set_saved_number(String.concat("le_level_type_", suffix), 0)
+        entity.set_saved_number(String.concat("le_fuzzy_", suffix), 0)
+        entity.set_saved_number(String.concat("le_crafting_", suffix), 0)
+        entity.set_saved_number(String.concat("le_emitting_", suffix), 0)
+        entity.set_saved_number(String.concat("le_last_", suffix), 0)
+        record: number = entity.append_saved_list_record("le_config")
+        entity.set_saved_list_number("le_config", record, "side", side)
+        entity.set_saved_list_number("le_config", record, "damage", 0)
+    }
+    if type == 13 or type == 14 {
+        record2: number = entity.append_saved_list_record("monitor_config")
+        entity.set_saved_list_number("monitor_config", record2, "side", side)
+        entity.set_saved_list_number("monitor_config", record2, "locked", 0)
+    }
+    if type == 12 {
+        entity.set_saved_number(String.concat("plane_priority_", suffix), 0)
+        entity.set_saved_number(String.concat("plane_capacity_", suffix), 0)
+        entity.set_saved_number(String.concat("plane_inverter_", suffix), 0)
+        entity.set_saved_number(String.concat("plane_fuzzy_", suffix), 0)
+        entity.set_saved_number(String.concat("plane_place_", suffix), 1)
+    }
+    if type == 21 {
+        slot: number = 0
+        while slot < 9 {
+            record3: number = entity.append_saved_list_record("iface_config")
+            entity.set_saved_list_number("iface_config", record3, "side", side)
+            entity.set_saved_list_number("iface_config", record3, "slot", slot)
+            entity.set_saved_list_number("iface_config", record3, "damage", 0)
+            entity.set_saved_list_number("iface_config", record3, "count", 0)
+            slot = slot + 1
+        }
+    }
+}
+
+# Whether a part already sits on a side, 6 being the centre.
+local _has_part(entity: BlockEntity, side: number) bool {
+    index: number = 0
+    size: number = entity.get_saved_list_size("parts")
+    while index < size {
+        if entity.get_saved_list_number("parts", index, "side") == side {
+            return true
+        }
+        index = index + 1
+    }
+    return false
+}
+
+local _at_key(dim: string, x: number, y: number, z: number) string {
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return key
+}

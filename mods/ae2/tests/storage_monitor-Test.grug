@@ -1,0 +1,92 @@
+# PartStorageMonitor and PartConversionMonitor (#2439), from Applied Energistics 2 rv3-beta-6.
+# AbstractPartMonitor shows its configured stack and the amount of it the network holds, which is
+# findPrecise: the item and the damage both match. The part's GUI writes the configured stack and the
+# lock; with no stack it shows nothing. A conversion monitor can also extract the shown stack on use
+# and a storage monitor cannot, so each publishes its kind.
+step: number = 0
+node: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_controller")
+        level.place_block(x + 1, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x + 1, y, z)
+        level.place_block(x + 1, y + 1, z, "grug:me_drive")
+        drive: BlockEntity = level.get_block_entity(x + 1, y + 1, z).unwrap()
+        drive.set_item_in_slot(0, item(resource_location("grug:me_storage_cell_1k")), 1)
+        bag: Store = drive.get_item_stack_in_slot(0).unwrap().get_data()
+        row: number = bag.list_append("rows")
+        bag.set_list_item("rows", row, "item", item(resource_location("minecraft:oak_planks")))
+        bag.set_list_number("rows", row, "damage", 0)
+        bag.set_list_number("rows", row, "count", 8)
+        _part(ctx, player, level, x + 1, y, z, 3, "grug:me_storage_monitor")
+        _part(ctx, player, level, x + 1, y, z, 2, "grug:me_conversion_monitor")
+        bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+        _configure(bus, 3, 0)
+        _configure(bus, 2, 1)
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        node = _slot(store, level, x + 1, y, z)
+        if store.get_list_number("nodes", node, "active") == 0 or store.list_size(_key("monitor", node, 3)) == 0 {
+            ctx.not_done()
+        } else {
+            display: string = _key("monitor", node, 3)
+            item_opt: Option[Item] = store.get_list_item(display, 0, "item")
+            ctx.assert(item_opt.has() and equals(item_opt.unwrap(), item(resource_location("minecraft:oak_planks"))), "The monitor should show the configured stack.")
+            ctx.assert(store.get_list_number(display, 0, "count") == 8, "The monitor should show the eight planks in the network.")
+            ctx.assert(store.get_number(_key("monitor_kind", node, 3)) == 13, "The part should be a storage monitor.")
+            ctx.assert(store.get_number(_key("monitor_kind", node, 2)) == 14, "The second part should be a conversion monitor.")
+            ctx.assert(store.get_number(_key("monitor_light", node, 3)) == 9, "A powered monitor should light at 9.")
+            ctx.assert(store.list_size(_key("monitor", node, 2)) == 1, "The conversion monitor should show its stack too.")
+            drive2: BlockEntity = level.get_block_entity(x + 1, y + 1, z).unwrap()
+            bag2: Store = drive2.get_item_stack_in_slot(0).unwrap().get_data()
+            bag2.set_list_number("rows", 0, "count", 3)
+            step = 2
+            ctx.not_done()
+        }
+    } else if store.get_list_number(_key("monitor", node, 3), 0, "count") != 3 {
+        ctx.not_done()
+    } else {
+        ctx.assert(store.get_list_number(_key("monitor", node, 3), 0, "count") == 3, "The monitor should follow the network count down.")
+    }
+}
+
+local _configure(bus: BlockEntity, side: number, record: number) {
+    bus.set_saved_list_item("monitor_config", record, item(resource_location("minecraft:oak_planks")))
+    bus.set_saved_list_number("monitor_config", record, "damage", 0)
+    bus.set_saved_list_number("monitor_config", record, "locked", 1)
+}
+
+local _part(ctx: TestTickContext, player: Player, level: Level, x: number, y: number, z: number, side: number, name: string) {
+    ctx.set_held_item(player, item(resource_location(name)))
+    ctx.use_block_face(level, x, y, z, side)
+}
+
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    dim: string = level.dimension()
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_number(key) - 1
+}
+
+local _key(prefix: string, n: number, side: number) string {
+    key: string = String.concat(prefix, "/")
+    key = String.concat(key, String.from_number(n))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(side))
+}

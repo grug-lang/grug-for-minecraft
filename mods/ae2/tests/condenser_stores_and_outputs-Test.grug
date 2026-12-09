@@ -1,0 +1,74 @@
+# TileCondenser, from Applied Energistics 2 rv3-beta-6 (#2439). An item in the input slot adds its
+# stack size to stored power, which a storage component in slot 2 caps at 8 per byte (8192 for 1k,
+# 524288 for 64k). MATTER_BALLS spends 256 stored power on a matter ball and SINGULARITY 256000 on a
+# singularity; TRASH spends none. With no storage component stored power is capped at 0, so nothing
+# is ever produced. The mode is a saved number here because its GUI is out of scope.
+step: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_matter_condenser")
+        level.place_block(x + 2, y, z, "grug:me_matter_condenser")
+        level.place_block(x + 4, y, z, "grug:me_matter_condenser")
+        balls: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        balls.set_item_in_slot(2, item(resource_location("grug:me_1k_me_storage_component")), 1)
+        balls.set_saved_number("mode", 1.0)
+        singularity: BlockEntity = level.get_block_entity(x + 2, y, z).unwrap()
+        singularity.set_item_in_slot(2, item(resource_location("grug:me_64k_me_storage_component")), 1)
+        singularity.set_saved_number("mode", 2.0)
+        singularity.set_saved_number("stored_power", 255999.0)
+        trash: BlockEntity = level.get_block_entity(x + 4, y, z).unwrap()
+        trash.set_saved_number("mode", 1.0)
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        balls: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        trash: BlockEntity = level.get_block_entity(x + 4, y, z).unwrap()
+        balls.set_item_in_slot(0, item(resource_location("minecraft:dirt")), 64)
+        trash.set_item_in_slot(0, item(resource_location("minecraft:dirt")), 64)
+        step = 2
+        ctx.not_done()
+    } else if step == 2 {
+        balls: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        ctx.assert(balls.get_saved_number("stored_power") == 64.0, "64 items should store 64 power.")
+        ctx.assert(balls.get_item_count_in_slot(1) == 0, "64 power should not make a matter ball yet.")
+        balls.set_item_in_slot(0, item(resource_location("minecraft:dirt")), 64)
+        step = 3
+        ctx.not_done()
+    } else if step == 3 {
+        balls: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        ctx.assert(balls.get_saved_number("stored_power") == 128.0, "128 items should store 128 power.")
+        balls.set_item_in_slot(0, item(resource_location("minecraft:dirt")), 64)
+        step = 4
+        ctx.not_done()
+    } else if step == 4 {
+        balls: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        ctx.assert(balls.get_saved_number("stored_power") == 192.0, "192 items should store 192 power.")
+        balls.set_item_in_slot(0, item(resource_location("minecraft:dirt")), 64)
+        step = 5
+        ctx.not_done()
+    } else if step == 5 {
+        balls: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        trash: BlockEntity = level.get_block_entity(x + 4, y, z).unwrap()
+        ctx.assert(balls.get_saved_number("stored_power") == 0.0, "256 items should spend 256 power on a matter ball.")
+        ctx.assert(equals(balls.get_item_in_slot(1).unwrap(), item(resource_location("grug:me_matter_ball"))), "The output should be a matter ball.")
+        ctx.assert(balls.get_item_count_in_slot(1) == 1, "One matter ball should be made.")
+        ctx.assert(trash.get_saved_number("stored_power") == 0.0, "A condenser with no storage should store nothing.")
+        ctx.assert(trash.get_item_count_in_slot(1) == 0, "A condenser with no storage should make nothing.")
+        singularity: BlockEntity = level.get_block_entity(x + 2, y, z).unwrap()
+        singularity.set_item_in_slot(0, item(resource_location("minecraft:dirt")), 1)
+        step = 6
+        ctx.not_done()
+    } else {
+        singularity: BlockEntity = level.get_block_entity(x + 2, y, z).unwrap()
+        ctx.assert(singularity.get_saved_number("stored_power") == 0.0, "A singularity should spend 256000 power.")
+        ctx.assert(equals(singularity.get_item_in_slot(1).unwrap(), item(resource_location("grug:me_singularity"))), "The output should be a singularity.")
+        ctx.assert(singularity.get_item_count_in_slot(1) == 1, "One singularity should be made.")
+    }
+}

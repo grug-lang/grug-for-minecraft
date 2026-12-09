@@ -750,6 +750,25 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
     }
 
     @Override
+    public double playerYaw(Object playerObj) {
+        return ((PlayerEntity) playerObj).yaw;
+    }
+
+    @Override
+    public double playerPitch(Object playerObj) {
+        return ((PlayerEntity) playerObj).pitch;
+    }
+
+    @Override
+    public void setPlayerRotationForTest(double yaw, double pitch) {
+        PlayerEntity player = (PlayerEntity) testPlayer();
+        player.yaw = (float) yaw;
+        player.pitch = (float) pitch;
+        player.lastYaw = (float) yaw;
+        player.lastPitch = (float) pitch;
+    }
+
+    @Override
     public boolean placedSupportedForTest() {
         return true;
     }

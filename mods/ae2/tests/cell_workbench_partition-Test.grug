@@ -1,0 +1,66 @@
+# TileCellWorkbench, from Applied Energistics 2 rv3-beta-6 (#2439). The workbench holds one cell in
+# slot 0, its partition in slots 1 to 63 and the cell's two upgrade slots in 64 and 65. A cell put in
+# with a partition loads it into the workbench, a cell put in without one takes the workbench's, and
+# every later change of a config or upgrade slot writes the workbench's lists into the cell's item
+# data, which is where the reference's CellConfig and CellUpgrades keep them. CopyMode.CLEAR_ON_REMOVE
+# is the default and empties the workbench when the cell leaves; KEEP_ON_REMOVE keeps it. A non-cell
+# item in the cell slot behaves as the reference's getCell() of null does, so under CLEAR_ON_REMOVE
+# the config is emptied and under KEEP_ON_REMOVE it stays. The workbench has no GridTickable, so all
+# of it happens on the slot writes and one tick is enough.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    cell: Item = item(resource_location("grug:me_storage_cell_1k"))
+    diamond: Item = item(resource_location("minecraft:diamond"))
+    wool: Item = item(resource_location("minecraft:wool"))
+    cobble: Item = item(resource_location("minecraft:cobblestone"))
+    dirt: Item = item(resource_location("minecraft:dirt"))
+    card: Item = item(resource_location("grug:me_advanced_card"))
+
+    level.place_block(x, y, z, "grug:me_cell_workbench")
+    bench: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    bench.set_item_in_slot(0, cell, 1)
+    bag: Store = bench.get_item_stack_in_slot(0).unwrap().get_data()
+    ctx.assert(bag.list_size("config") == 0, "A fresh cell starts with no partition.")
+
+    bench.set_item_in_slot(1, diamond, 1)
+    bench.set_item_in_slot(2, wool, 1)
+    bench.set_item_damage_in_slot(2, 14)
+    bench.set_item_in_slot(3, cobble, 1)
+    ctx.assert(bag.list_size("config") == 3, "Writing the config should put its three types into the cell.")
+    ctx.assert(equals(bag.get_list_item("config", 0, "item").unwrap(), diamond), "The first type is the diamond.")
+    ctx.assert(bag.get_list_number("config", 1, "damage") == 14, "The wool keeps its damage in the cell.")
+    ctx.assert(equals(bag.get_list_item("config", 2, "item").unwrap(), cobble), "The third type is the cobblestone.")
+
+    held: ItemStack = bench.get_item_stack_in_slot(0).unwrap()
+    bench.take_item_from_slot(0, 1)
+    ctx.assert(not bench.get_item_in_slot(1).has(), "CLEAR_ON_REMOVE should empty the first config slot.")
+    ctx.assert(not bench.get_item_in_slot(3).has(), "CLEAR_ON_REMOVE should empty the third config slot.")
+
+    bench.set_saved_number("cw_copy", 1)
+    bench.set_item_stack_in_slot(0, held)
+    ctx.assert(equals(bench.get_item_in_slot(1).unwrap(), diamond), "A cell with a partition should load it into the workbench.")
+    ctx.assert(bench.get_item_damage_in_slot(2) == 14, "The loaded wool keeps its damage.")
+    ctx.assert(equals(bench.get_item_in_slot(3).unwrap(), cobble), "The loaded third type is the cobblestone.")
+
+    bench.set_item_in_slot(64, card, 1)
+    bag = bench.get_item_stack_in_slot(0).unwrap().get_data()
+    ctx.assert(bag.list_size("upgrades") == 1, "Writing an upgrade slot should put one upgrade into the cell.")
+    ctx.assert(equals(bag.get_list_item("upgrades", 0, "item").unwrap(), card), "The cell holds the advanced card.")
+
+    bench.take_item_from_slot(0, 1)
+    ctx.assert(bench.get_item_in_slot(1).has(), "KEEP_ON_REMOVE should keep the config.")
+    bench.set_item_stack_in_slot(0, held)
+    ctx.assert(equals(bench.get_item_in_slot(64).unwrap(), card), "A cell with upgrades should load them into the workbench.")
+
+    bench.take_item_from_slot(0, 1)
+    bench.set_item_in_slot(0, dirt, 1)
+    ctx.assert(bench.get_item_in_slot(1).has(), "A non-cell under KEEP_ON_REMOVE leaves the config alone.")
+
+    bench.set_saved_number("cw_copy", 0)
+    bench.set_item_in_slot(0, dirt, 1)
+    ctx.assert(not bench.get_item_in_slot(1).has(), "A non-cell under CLEAR_ON_REMOVE empties the config.")
+}

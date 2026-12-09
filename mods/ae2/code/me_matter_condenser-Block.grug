@@ -1,0 +1,28 @@
+# BlockCondenser (#2439): Material.iron with AEBaseBlock's default hardness 2.2, three slots (input,
+# output and storage component) and its block entity. The reference draws the output item and a
+# progress bar from RenderCondenser; those are a screen wave's, so this block keeps the default cube.
+export init(ctx: BlockInitContext) {
+    ctx.set_material("iron")
+    ctx.set_hardness(2.2)
+    ctx.set_block_entity(e"me_matter_condenser_entity")
+    # TileCondenser.getInternalInventory is 3: slot 0 input, slot 1 output, slot 2 storage component.
+    ctx.set_inventory_size(3)
+}
+
+# BlockCondenser.onActivated opens GUI_CONDENSER: a 176 by 197 screen titled "Matter
+# Condenser" with the player's inventory at 8, 115. Its trash slot is at (51, 52), its output at
+# (105, 52) and its storage component at (101, 26), as ContainerCondenser binds them; the stored
+# energy bar is phase two, because the GUI builder draws no progress.
+export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
+    layout: GUI = gui(r"assets/grug/textures/gui/condenser.png")
+    ink: Color = Color.rgb(64, 64, 64)
+    layout.set_size(176, 197)
+    layout.add_text("Matter Condenser", 8, 6, ink)
+    layout.add_text("Inventory", 8, 104, ink)
+    layout.add_player_inventory(8, 115, 8, 173)
+    layout.add_slot(0, 51, 52)
+    layout.add_slot(1, 105, 52)
+    layout.add_slot(2, 101, 26)
+    entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
+    layout.open(player, entity)
+}

@@ -1,0 +1,115 @@
+# PartImportBus's tick cadence (#2439), from Applied Energistics 2 rv3-beta-6. PartSharedItemBus asks
+# the tick manager for TickRates.ImportBus (5 to 40 ticks), and TickTracker starts at the middle of
+# that range, 22. The tracker counts a tick on every call and fires when the count reaches the rate,
+# then modulates the rate by the answer: a pass that moved items is FASTER (the rate drops by two) and
+# a pass that moved none is SLOWER (it rises by one). The first pass moves one plank (calculateItemsTo
+# Send is 1 with no speed card), the cell takes it, and the rate falls to 20. With four speed cards the
+# next pass moves the rest of the chest in one go (calculateItemsToSend 96, capped at 64 per import).
+step: number = 0
+grid: string = ""
+node: number = 0
+start_tick: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_controller")
+        level.place_block(x + 1, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x + 1, y, z)
+        level.place_block(x + 1, y + 1, z, "grug:me_drive")
+        level.place_block(x + 1, y, z - 1, "minecraft:chest")
+        _part(ctx, player, level, x + 1, y, z, 2, "grug:me_import_bus")
+        drive: BlockEntity = level.get_block_entity(x + 1, y + 1, z).unwrap()
+        drive.set_item_in_slot(0, item(resource_location("grug:me_storage_cell_1k")), 1)
+        chest: BlockEntity = level.get_block_entity(x + 1, y, z - 1).unwrap()
+        chest.set_item_in_slot(0, item(resource_location("minecraft:oak_planks")), 10)
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        node = _slot(store, level, x + 1, y, z)
+        if store.get_list_number("nodes", node, "active") == 0 or store.get_number(_saved("bus_timer", 2)) > 0 {
+            ctx.not_done()
+        } else {
+            grid = store.get_list_text("nodes", node, "grid")
+            bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+            ctx.assert(bus.get_saved_number("bus_rate_2") == 22, "An import bus should start at the middle of its tick range.")
+            start_tick = store.get_number("tick_no")
+            step = 2
+            ctx.not_done()
+        }
+    } else if step == 2 {
+        chest: BlockEntity = level.get_block_entity(x + 1, y, z - 1).unwrap()
+        count: number = chest.count_item_in_inventory(item(resource_location("minecraft:oak_planks")), 0)
+        if count == 10 {
+            ctx.not_done()
+        } else {
+            # The reference's first pass fires after 22 ticks.
+            ctx.assert(store.get_number("tick_no") - start_tick == 22, "The first import pass should run after 22 ticks.")
+            ctx.assert(count == 9, "One pass with no speed card should move one plank.")
+            ctx.assert(_count(store, _cell(_slot(store, level, x + 1, y + 1, z)), "minecraft:oak_planks") == 1, "The cell should take the plank.")
+            bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+            ctx.assert(bus.get_saved_number("bus_rate_2") == 20, "A pass that moved items should speed the rate up by two.")
+            bus.set_saved_number("bus_speed_2", 4)
+            bus.set_saved_number("bus_capacity_2", 2)
+            step = 3
+            ctx.not_done()
+        }
+    } else {
+        chest: BlockEntity = level.get_block_entity(x + 1, y, z - 1).unwrap()
+        if chest.count_item_in_inventory(item(resource_location("minecraft:oak_planks")), 0) != 0 {
+            ctx.not_done()
+        } else {
+            cell: string = _cell(_slot(store, level, x + 1, y + 1, z))
+            ctx.assert(_count(store, cell, "minecraft:oak_planks") == 10, "Four speed cards should empty the chest into the cell.")
+        }
+    }
+}
+
+local _part(ctx: TestTickContext, player: Player, level: Level, x: number, y: number, z: number, side: number, name: string) {
+    ctx.set_held_item(player, item(resource_location(name)))
+    ctx.use_block_face(level, x, y, z, side)
+}
+
+local _saved(prefix: string, side: number) string {
+    key: string = String.concat(prefix, "_")
+    return String.concat(key, String.from_number(side))
+}
+
+local _cell(at: number) string {
+    key: string = String.concat("cell/", String.from_number(at))
+    return String.concat(key, "/0")
+}
+
+local _count(store: Store, key: string, name: string) number {
+    total: number = 0
+    index: number = 0
+    count: number = store.list_size(key)
+    while index < count {
+        item_opt: Option[Item] = store.get_list_item(key, index, "item")
+        if item_opt.has() and equals(item_opt.unwrap(), item(resource_location(name))) {
+            total = total + store.get_list_number(key, index, "count")
+        }
+        index = index + 1
+    }
+    return total
+}
+
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    dim: string = level.dimension()
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_number(key) - 1
+}

@@ -1,0 +1,71 @@
+# 64k Crafting Storage (BlockCraftingStorage damage 3) (#2439): Material.iron with AEBaseBlock's
+# default hardness 2.2, and the shared crafting tile block entity, which is the grid node. It adds
+# 65536 bytes to the CPU and is what makes a box a valid CPU. The reference draws its formed and
+# unformed faces from RenderBlockCraftingCPU; the renderer is a later wave, so this block keeps the
+# default cube.
+export init(ctx: BlockInitContext) {
+    ctx.set_material("iron")
+    ctx.set_hardness(2.2)
+    ctx.set_block_entity(e"me_crafting_tile_entity")
+}
+
+# A broken node leaves the network at once rather than at the next scan. The game breaks the block
+# while its block entity still exists, so the saved slot and the store rows it wrote are readable
+# here: the slot is marked dead, its position row is removed and the graph is marked dirty, and the
+# root rebuilds the components a split leaves behind.
+export on_break(world: Level, x: number, y: number, z: number) {
+    entity_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if not entity_opt.has() {
+        return
+    }
+    entity: BlockEntity = entity_opt.unwrap()
+    slot_plus_one: number = entity.get_saved_number("node_slot")
+    if slot_plus_one == 0 {
+        return
+    }
+    store: Store = entity.get_store()
+    slot: number = slot_plus_one - 1
+    store.set_list_number("nodes", slot, "alive", 0)
+    store.set_list_number("nodes", slot, "channels", 0)
+    store.set_list_number("nodes", slot, "active", 0)
+    store.set_list_text("nodes", slot, "grid", "")
+    store.remove(_at_key(world.dimension(), x, y, z))
+    store.set_number("dirty", 1)
+}
+
+# BlockCraftingUnit.onActivated opens GUI_CRAFTING_CPU on a formed, active CPU: a 238 by 184
+# screen titled "Crafting Status" with no player inventory, because the screen shows the job a CPU is
+# running rather than slots a player fills. The layout declares that panel; the job list and its
+# progress bar wait for the container button and progress entries a later wave adds.
+export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
+    entity_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if not entity_opt.has() {
+        ctx.decline_use()
+        return
+    }
+    entity: BlockEntity = entity_opt.unwrap()
+    if entity.get_saved_number("formed") != 1 {
+        ctx.decline_use()
+        return
+    }
+    slot: number = entity.get_saved_number("node_slot") - 1
+    if slot >= 0 and entity.get_store().get_list_number("nodes", slot, "active") == 0 {
+        ctx.decline_use()
+        return
+    }
+    layout: GUI = gui(r"assets/grug/textures/gui/craftingcpu.png")
+    layout.set_size(238, 184)
+    layout.add_text("Crafting Status", 8, 7, Color.rgb(64, 64, 64))
+    layout.open(player, entity)
+}
+
+local _at_key(dim: string, x: number, y: number, z: number) string {
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return key
+}

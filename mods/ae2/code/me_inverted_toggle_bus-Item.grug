@@ -1,0 +1,2 @@
+# ME Inverted Toggle Bus: PartType.InvertedToggleBus (damage 100). The part itself is placed, shaped
+# and toggled by the cable bus block entity; the item only names it for the held-item lookup there.

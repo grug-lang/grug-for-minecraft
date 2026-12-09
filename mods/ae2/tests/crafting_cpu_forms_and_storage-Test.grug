@@ -1,0 +1,108 @@
+# CraftingCPUCalculator and the crafting tile, from Applied Energistics 2 rv3-beta-6 (#2439). A CPU
+# is a full box of crafting tiles with at least one storage tile, no crafting tile touching a face
+# from outside, and a span of at most 16 blocks on each axis: a 17-tile row is the longest that
+# forms, and an 18-tile row fails. A formed tile connects on all six sides and requires a channel, an
+# unformed one connects on none. The CPU's totals (bytes, co-processors and monitors) are published
+# for the job scheduler at the box's low corner, and one broken tile takes the whole CPU apart.
+step: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    if step == 0 {
+        # The long row reaches 17 blocks from the origin, so the room has to hold it.
+        ctx.set_box_radius(20)
+    }
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_crafting_coprocessor")
+        level.place_block(x + 1, y, z, "grug:me_crafting_storage_1k")
+        level.place_block(x + 2, y, z, "grug:me_crafting_monitor")
+        level.place_block(x, y, z + 3, "grug:me_crafting_unit")
+        level.place_block(x, y, z + 6, "grug:me_crafting_storage_1k")
+        index: number = 1
+        while index < 17 {
+            level.place_block(x + index, y, z + 6, "grug:me_crafting_unit")
+            index = index + 1
+        }
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        cpu: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        storage: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+        monitor: BlockEntity = level.get_block_entity(x + 2, y, z).unwrap()
+        lone: BlockEntity = level.get_block_entity(x, y, z + 3).unwrap()
+        ctx.assert(cpu.get_saved_number("formed") == 1, "A coprocessor beside 1k storage should form a CPU.")
+        ctx.assert(storage.get_saved_number("formed") == 1, "The storage tile of a formed CPU should be formed.")
+        ctx.assert(monitor.get_saved_number("formed") == 1, "The monitor of a formed CPU should be formed.")
+        ctx.assert(_sides(store, cpu) == 63, "A formed tile should connect on every side.")
+        ctx.assert(lone.get_saved_number("formed") == 0, "A unit with no storage should not form a CPU.")
+        ctx.assert(_sides(store, lone) == 0, "An unformed tile should connect on no side.")
+        key: string = _cpu_key(level.dimension(), x, y, z)
+        ctx.assert(store.list_size(key) == 1, "A formed CPU should publish its totals.")
+        ctx.assert(store.get_list_number(key, 0, "bytes") == 1024, "The 1k storage should give the CPU 1024 bytes.")
+        ctx.assert(store.get_list_number(key, 0, "coprocessors") == 1, "The co-processor should be counted.")
+        ctx.assert(store.get_list_number(key, 0, "monitors") == 1, "The monitor should be counted.")
+        ctx.assert(store.get_list_number(key, 0, "max_x") == x + 2, "The totals should name the box's far corner.")
+        long: string = _cpu_key(level.dimension(), x, y, z + 6)
+        ctx.assert(store.get_list_number(long, 0, "max_x") == x + 16, "Seventeen tiles should form a CPU.")
+        ctx.assert(store.get_list_number(long, 0, "bytes") == 1024, "The long CPU should count its storage.")
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        level.place_block(x + 1, y, z, "minecraft:air")
+        ctx.notify_neighbors(level, x + 1, y, z)
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        cpu: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        monitor: BlockEntity = level.get_block_entity(x + 2, y, z).unwrap()
+        ctx.assert(cpu.get_saved_number("formed") == 0, "A CPU with its storage broken should come apart.")
+        ctx.assert(monitor.get_saved_number("formed") == 0, "Every tile of a broken CPU should come apart.")
+        ctx.assert(_sides(store, cpu) == 0, "A tile of a broken CPU should connect on no side.")
+        ctx.assert(store.list_size(_cpu_key(level.dimension(), x, y, z)) == 0, "A broken CPU should remove its totals.")
+        level.place_block(x + 17, y, z + 6, "grug:me_crafting_unit")
+        ctx.notify_neighbors(level, x + 17, y, z + 6)
+        step = 4
+        ctx.not_done()
+        return
+    }
+
+    start: BlockEntity = level.get_block_entity(x, y, z + 6).unwrap()
+    end: BlockEntity = level.get_block_entity(x + 16, y, z + 6).unwrap()
+    added: BlockEntity = level.get_block_entity(x + 17, y, z + 6).unwrap()
+    ctx.assert(start.get_saved_number("formed") == 0, "An eighteen-tile row exceeds the 16-block span and should not form.")
+    ctx.assert(end.get_saved_number("formed") == 0, "Every tile of the too-long row should come apart.")
+    ctx.assert(added.get_saved_number("formed") == 0, "The tile that exceeds the span should stay unformed.")
+    ctx.assert(store.list_size(_cpu_key(level.dimension(), x, y, z + 6)) == 0, "A too-long row should remove its totals.")
+}
+
+# The connection sides the node table holds for a tile.
+local _sides(store: Store, tile: BlockEntity) number {
+    slot: number = tile.get_saved_number("node_slot") - 1
+    return store.get_list_number("nodes", slot, "sides")
+}
+
+local _cpu_key(dim: string, x: number, y: number, z: number) string {
+    key: string = String.concat("cpu/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return key
+}

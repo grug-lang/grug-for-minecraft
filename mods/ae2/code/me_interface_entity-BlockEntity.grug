@@ -1,0 +1,334 @@
+# The node an ME Interface block (#2439) registers with the ME network. TileInterface is an
+# AENetworkInvTile whose DualityInterface sets REQUIRE_CHANNEL, so the node needs a channel and
+# carries eight. It connects on every side except the one it faces: TileInterface.onReady sets its
+# valid sides to the complement of pointAt, and pointAt starts UNKNOWN, which leaves all six. A
+# wrench rotation sets pointAt, which the GUI and the tests write to the saved number iface_point.
+# The nine storage slots live in the store as rows under iface_slots/<node>/0, the way the interface
+# part keeps its own, because the root's item service reads and writes them; the block's nine real
+# slots mirror them for the player and the phase-two GUI.
+# Every tick the interface stocks each configured slot to the count its GUI sets by pulling from the
+# network, one request at a time as the buses work their queue. DualityInterface pushes only crafted
+# pattern results (waitingToSend), never its stock, so the block leaves its neighbours alone; the
+# stock is an inventory a neighbour pulls from, and the reference's patterns and crafting card are a
+# later wave.
+export init(ctx: BlockEntityInitContext) {
+    if me.get_saved_number("iface_init") == 0 {
+        me.set_saved_number("iface_init", 1.0)
+        # ForgeDirection.UNKNOWN, which leaves every side valid and every side a push target.
+        me.set_saved_number("iface_point", -1.0)
+        me.set_saved_number("iface_priority", 0.0)
+    }
+    _register()
+}
+
+export tick() {
+    store: Store = me.get_store()
+    slot: number = _node_ready(store)
+    if slot < 0 {
+        return
+    }
+    if store.get_list_number("nodes", slot, "active") == 0 {
+        return
+    }
+    grid: string = store.get_list_text("nodes", slot, "grid")
+    _finish(store, slot)
+    _plan(store, slot, grid)
+    _mirror(store, slot)
+}
+
+# Uses the extractions the network answered: the amount goes into the interface's own slots.
+local _finish(store: Store, node: number) {
+    while true {
+        index: number = _done_record(store)
+        if index < 0 {
+            break
+        }
+        tag: number = me.get_saved_list_number("bus_pending", index, "tag")
+        got: number = store.get_number(_res_key("res_ext", tag))
+        item_opt: Option[Item] = me.get_saved_list_item("bus_pending", index)
+        if got > 0 and item_opt.has() {
+            _add(store, node, item_opt.unwrap(), me.get_saved_list_number("bus_pending", index, "damage"), got)
+        }
+        me.remove_saved_list_record("bus_pending", index)
+    }
+}
+
+# Offers the first configured slot that holds less than its count one extraction request, one a tick
+# as a bus works its queue; the answered request is added to the slots by _finish.
+local _plan(store: Store, node: number, grid: string) {
+    if _busy() {
+        return
+    }
+    slot: number = 0
+    while slot < 9 {
+        index: number = _config_index(slot)
+        if index >= 0 {
+            item_opt: Option[Item] = me.get_saved_list_item("iface_config", index)
+            want: number = me.get_saved_list_number("iface_config", index, "count")
+            if item_opt.has() and want > 0 {
+                damage: number = me.get_saved_list_number("iface_config", index, "damage")
+                stored: number = _stored(store, node, item_opt.unwrap(), damage)
+                if stored < want {
+                    _post_request(store, grid, item_opt.unwrap(), damage, want - stored)
+                    return
+                }
+            }
+        }
+        slot = slot + 1
+    }
+}
+
+# Adds to the interface's slots, filling rows of the same item first and then any free room, up to 64
+# each as a player's inventory row holds. Answers how much was added.
+local _add(store: Store, node: number, item: Item, damage: number, count: number) number {
+    key: string = _slots_key(node)
+    remaining: number = count
+    index: number = 0
+    while index < store.list_size(key) and remaining > 0 {
+        item_opt: Option[Item] = store.get_list_item(key, index, "item")
+        if item_opt.has() and equals(item_opt.unwrap(), item) and store.get_list_number(key, index, "damage") == damage {
+            have: number = store.get_list_number(key, index, "count")
+            room: number = 64 - have
+            if room > 0 {
+                put: number = Math.min(room, remaining)
+                store.set_list_number(key, index, "count", have + put)
+                remaining = remaining - put
+            }
+        }
+        index = index + 1
+    }
+    while remaining > 0 and store.list_size(key) < 9 {
+        at: number = store.list_append(key)
+        put2: number = Math.min(64, remaining)
+        store.set_list_item(key, at, "item", item)
+        store.set_list_number(key, at, "damage", damage)
+        store.set_list_number(key, at, "count", put2)
+        remaining = remaining - put2
+    }
+    return count - remaining
+}
+
+# Copies the store rows into the block's own nine slots, clearing the slots the rows no longer fill.
+# The rows are what the root's item service reads and writes, so they are the stock's truth; the
+# slots are what the player and the phase-two GUI see.
+local _mirror(store: Store, node: number) {
+    key: string = _slots_key(node)
+    index: number = 0
+    while index < 9 {
+        if index < store.list_size(key) {
+            item_opt: Option[Item] = store.get_list_item(key, index, "item")
+            if item_opt.has() {
+                me.set_item_stack_in_slot(index, item_stack(item_opt.unwrap(), store.get_list_number(key, index, "damage"), store.get_list_number(key, index, "count")))
+                index = index + 1
+                continue
+            }
+        }
+        me.set_item_in_slot(index, item(resource_location("minecraft:air")), 0)
+        index = index + 1
+    }
+}
+
+# Whether this interface already waits on a stock request.
+local _busy() bool {
+    index: number = 0
+    count: number = me.get_saved_list_size("bus_pending")
+    while index < count {
+        if me.get_saved_list_number("bus_pending", index, "mode") == 3 {
+            return true
+        }
+        index = index + 1
+    }
+    return false
+}
+
+# The config a DualityInterface keeps: nine slots whose rows name the item and the count to keep. A
+# block has one set of nine, so its records carry the block's own side 0 beside the slot.
+local _config_index(slot: number) number {
+    index: number = 0
+    count: number = me.get_saved_list_size("iface_config")
+    while index < count {
+        if me.get_saved_list_number("iface_config", index, "side") == 0 and me.get_saved_list_number("iface_config", index, "slot") == slot {
+            return index
+        }
+        index = index + 1
+    }
+    return -1
+}
+
+# How much of an exact item the interface's nine slots hold.
+local _stored(store: Store, node: number, item: Item, damage: number) number {
+    key: string = _slots_key(node)
+    total: number = 0
+    index: number = 0
+    count: number = store.list_size(key)
+    while index < count {
+        item_opt: Option[Item] = store.get_list_item(key, index, "item")
+        if item_opt.has() and equals(item_opt.unwrap(), item) and store.get_list_number(key, index, "damage") == damage {
+            total = total + store.get_list_number(key, index, "count")
+        }
+        index = index + 1
+    }
+    return total
+}
+
+local _post_request(store: Store, grid: string, item: Item, damage: number, count: number) {
+    tag: number = store.get_number("next_tag") + 1
+    store.set_number("next_tag", tag)
+    at: number = store.list_append("request")
+    store.set_list_text("request", at, "grid", grid)
+    store.set_list_item("request", at, "item", item)
+    store.set_list_number("request", at, "damage", damage)
+    store.set_list_number("request", at, "count", count)
+    store.set_list_number("request", at, "extract", 1)
+    store.set_list_number("request", at, "tag", tag)
+    record: number = me.append_saved_list_record("bus_pending")
+    me.set_saved_list_number("bus_pending", record, "tag", tag)
+    me.set_saved_list_number("bus_pending", record, "mode", 3)
+    me.set_saved_list_item("bus_pending", record, item)
+    me.set_saved_list_number("bus_pending", record, "damage", damage)
+    me.set_saved_list_number("bus_pending", record, "count", count)
+}
+
+# The index of the pending record whose request the root has answered, or -1.
+local _done_record(store: Store) number {
+    index: number = 0
+    count: number = me.get_saved_list_size("bus_pending")
+    while index < count {
+        tag: number = me.get_saved_list_number("bus_pending", index, "tag")
+        if store.get_number(_res_key("res_done", tag)) != 0 {
+            return index
+        }
+        index = index + 1
+    }
+    return -1
+}
+
+local _register() {
+    store: Store = me.get_store()
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    dim: string = me.level().dimension()
+    slot_plus_one: number = me.get_saved_number("node_slot")
+    slot: number = slot_plus_one - 1
+    if slot_plus_one == 0 {
+        slot = _claim_slot(store)
+        me.set_saved_number("node_slot", slot + 1)
+    }
+    store.set_list_number("nodes", slot, "alive", 1)
+    store.set_list_number("nodes", slot, "x", x)
+    store.set_list_number("nodes", slot, "y", y)
+    store.set_list_number("nodes", slot, "z", z)
+    store.set_list_text("nodes", slot, "dim", dim)
+    store.set_list_number("nodes", slot, "controller", 0)
+    store.set_list_number("nodes", slot, "require", 1)
+    store.set_list_number("nodes", slot, "colour", 16)
+    store.set_list_number("nodes", slot, "max_channels", 8)
+    store.set_list_number("nodes", slot, "sides", _valid_sides())
+    store.set_list_number("nodes", slot, "channels", 0)
+    store.set_list_number("nodes", slot, "active", 0)
+    store.set_list_number("nodes", slot, "cell_slots", 0)
+    store.set_list_number("nodes", slot, "cell_offset", 0)
+    store.set_number(_slots_present_key(slot), 1)
+    store.set_number(_at_key(dim, x, y, z), slot + 1)
+    store.set_number("dirty", 1)
+}
+
+# TileInterface.onReady's valid sides: every side but the one pointAt names, and all six while it is
+# ForgeDirection.UNKNOWN.
+local _valid_sides() number {
+    point: number = me.get_saved_number("iface_point")
+    if point < 0 or point >= 6 {
+        return 63
+    }
+    return 63 - _bit(point)
+}
+
+local _bit(side: number) number {
+    if side == 0 {
+        return 1
+    } else if side == 1 {
+        return 2
+    } else if side == 2 {
+        return 4
+    } else if side == 3 {
+        return 8
+    } else if side == 4 {
+        return 16
+    }
+    return 32
+}
+
+local _node_ready(store: Store) number {
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    present: Option[BlockEntity] = me.level().get_block_entity(x, y, z)
+    if not present.has() {
+        return -1
+    }
+    slot: number = me.get_saved_number("node_slot") - 1
+    if slot < 0 {
+        return -1
+    }
+    if store.get_list_number("nodes", slot, "loaded") == 0 {
+        store.set_number("dirty", 1)
+    }
+    store.set_list_number("nodes", slot, "loaded", 1)
+    store.set_number(_beat_key(slot), store.get_number("tick_no") + 1)
+    return slot
+}
+
+local _claim_slot(store: Store) number {
+    index: number = 0
+    count: number = store.list_size("nodes")
+    while index < count {
+        if store.get_list_number("nodes", index, "alive") == 0 {
+            return index
+        }
+        index = index + 1
+    }
+    slot: number = store.get_number("next_node")
+    store.set_number("next_node", slot + 1)
+    _grow(store, slot)
+    return slot
+}
+
+local _grow(store: Store, slot: number) {
+    while store.list_size("nodes") <= slot {
+        store.list_append("nodes")
+    }
+}
+
+local _slots_key(node: number) string {
+    key: string = String.concat("iface_slots/", String.from_number(node))
+    return String.concat(key, "/0")
+}
+
+local _slots_present_key(node: number) string {
+    key: string = String.concat("iface_present/", String.from_number(node))
+    return String.concat(key, "/0")
+}
+
+local _res_key(prefix: string, tag: number) string {
+    key: string = String.concat(prefix, "/")
+    return String.concat(key, String.from_number(tag))
+}
+
+local _beat_key(slot: number) string {
+    return String.concat("beat/", String.from_number(slot))
+}
+
+local _at_key(dim: string, x: number, y: number, z: number) string {
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(z))
+}

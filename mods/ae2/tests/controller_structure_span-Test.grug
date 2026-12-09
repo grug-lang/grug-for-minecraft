@@ -1,0 +1,66 @@
+# ControllerValidator, from Applied Energistics 2 rv3-beta-6 (#2439): a grid of controllers is ONLINE
+# only when the span on every axis stays below 7. The reference's test places the two controllers at
+# x = 0 and x = 6, and at x = 0 and x = 7, but two controllers that far apart are not connected and
+# would each be a grid of one, which is ONLINE either way. The span rule is therefore exercised with a
+# contiguous row of controllers, where 7 blocks span 6 and 8 blocks span 7: the first is ONLINE and
+# the second is CONFLICT.
+step: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_controller")
+        ctx.notify_neighbors(level, x, y, z)
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        ctx.assert(_state(ctx, store, level, x, y, z) == 1, "One controller should be online.")
+        _row(ctx, level, x, y, z + 2, 7)
+        step = 2
+        ctx.not_done()
+    } else if step == 2 {
+        ctx.assert(_state(ctx, store, level, x, y, z + 2) == 1, "Seven controllers in a row should be online.")
+        _row(ctx, level, x, y, z + 4, 8)
+        step = 3
+        ctx.not_done()
+    } else {
+        ctx.assert(_state(ctx, store, level, x, y, z + 4) == 2, "Eight controllers in a row should be a conflict.")
+    }
+}
+
+# A row of controllers, each notified after it is placed so the controllers before it check their
+# structure again, as a loader's neighbour change does.
+local _row(ctx: TestTickContext, level: Level, x: number, y: number, z: number, count: number) {
+    index: number = 0
+    while index < count {
+        level.place_block(x + index, y, z, "grug:me_controller")
+        ctx.notify_neighbors(level, x + index, y, z)
+        index = index + 1
+    }
+}
+
+local _state(ctx: TestTickContext, store: Store, level: Level, x: number, y: number, z: number) number {
+    id: string = store.get_list_text("nodes", _slot(ctx, store, level, x, y, z), "grid")
+    return store.get_list_number(String.concat("grid/", id), 0, "controller_state")
+}
+
+# The node slot at a position: the position row holds the slot plus one, which is how the root finds
+# a neighbour, so a test reads the same row the network does.
+local _slot(ctx: TestTickContext, store: Store, level: Level, x: number, y: number, z: number) number {
+    key: string = String.concat("node/", level.dimension())
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    slot: number = store.get_number(key) - 1
+    ctx.assert(slot >= 0, "A placed node should have a slot.")
+    return slot
+}

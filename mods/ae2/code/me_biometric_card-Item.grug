@@ -1,0 +1,31 @@
+# Biometric Card: ToolBiometricCard, max stack one. It carries a player profile and the five
+# SecurityPermissions bits, and the security terminal reads them from this item data.
+
+# The item data is the reference's NBT, as ToolBiometricCard.setProfile and getPermissions write it:
+#   "profile" one record under "name": the profile name, which stands in for the GameProfile the API
+#             does not expose
+#   "INJECT", "EXTRACT", "CRAFT", "BUILD", "SECURITY" numbers: 0 or 1, one per SecurityPermissions
+#             constant, matching tag.getBoolean(permission.name)
+# TileSecurity.readPermissions turns those five bits into the network's permission map, and the
+# terminal's test pins that map.
+
+# ToolBiometricCard.onItemRightClick encodes only while the player sneaks: the profile cleared when it
+# already names this player, and this player's name saved otherwise. The reference's other encode path,
+# tapping a player with the card, needs an entity-interaction entry the API does not have yet, so it is
+# a deviation recorded in the port notes.
+export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
+    if not ctx.is_sneaking() {
+        return
+    }
+    bag: Store = stack.get_data()
+    name: string = player.get_name()
+    current: string = ""
+    if bag.list_size("profile") > 0 {
+        current = bag.get_list_text("profile", 0, "name")
+    }
+    bag.remove("profile")
+    if current != name {
+        row: number = bag.list_append("profile")
+        bag.set_list_text("profile", row, "name", name)
+    }
+}

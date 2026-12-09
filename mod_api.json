@@ -40,6 +40,48 @@
 					]
 				},
 				{
+					"name": "gui_button",
+					"description": "Called when a player presses a button that a screen this block's `use` opened declared with `GUI.add_button`. It runs on the server, and `button` is the name the button was declared with, so one export handles every button of every screen the block opens. The block is the one the open screen belongs to, which for a part's screen is the cable bus that holds the part, and the part's own screen puts its side in the button's name so the same export knows which part was clicked. A block that exports no gui_button handles no button, as a container with no action for one does, so a button it declared does nothing.",
+					"parameters": [
+						{
+							"name": "world",
+							"type": {
+								"name": "Level"
+							}
+						},
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "z",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "player",
+							"type": {
+								"name": "Player"
+							}
+						},
+						{
+							"name": "button",
+							"type": {
+								"name": "string"
+							}
+						}
+					]
+				},
+				{
 					"name": "init",
 					"description": "Called once at registration time to declare the block's assets.",
 					"engine_called": true,
@@ -780,6 +822,25 @@
 						}
 					]
 				},
+				"get_item_stack_in_slot": {
+					"description": "Gets the ItemStack in an inventory slot, which is the item, its damage, its count and the data it carries together, so this is how a script reaches data on an item a slot holds. None when the slot holds no stack: a slot that was never written or whose stack has a count of 0 counts as empty, as get_item_in_slot does. The stack names the slot's own stack, so its data is the slot's data and a write through ItemStack.get_data changes what the slot holds, for as long as the stack stays in that slot. Reported when the block entity has no such slot.",
+					"return_type": {
+						"name": "Option",
+						"generics": [
+							{
+								"name": "ItemStack"
+							}
+						]
+					},
+					"parameters": [
+						{
+							"name": "slot",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
 				"get_liquid": {
 					"description": "The liquid this block entity holds, as the still liquid's canonical name, such as minecraft:water or buildcraft:oil, or none when it holds none. It is asked through the block entity's get_liquid export, and its answer_liquid name is normalised to the still liquid's, so a flowing name never reaches a script. A block entity whose script has no get_liquid export holds no liquid, which is how a pipe answers, and answering with an amount there is an err.",
 					"return_type": {
@@ -903,6 +964,12 @@
 							}
 						}
 					]
+				},
+				"get_store": {
+					"description": "The store this mod's rows live in, reached through this block entity. The store belongs to the mod, not to the block: every block entity, every test context and the server instance of the same mod reads the same rows, and another mod's rows are never visible. This is how a block joins state that outlives it and that another block of the same mod owns.",
+					"return_type": {
+						"name": "Store"
+					}
 				},
 				"insert_item_into_inventory": {
 					"description": "Inserts up to amount of an item with the given damage into a block entity's inventory, returning how many were actually inserted. from_side is the side of this block entity the item arrives at, numbered as BuildCraft's Orientations: 0 is down, 1 up, 2 north, 3 south, 4 west and 5 east, the numbering add_item and offer_liquid carry: those two pass any number to the block entity unchanged, while this entry is the host's own routing and reports a from_side that is not one of those six whole numbers, inserting nothing, because truncating it would name a side the caller did not ask for. It selects the slots the reference's StackUtil.checkAvailableSlot offers, which tests the tile's sided interface before the inventory's size: a vanilla furnace offers its fuel slot 1 from below, its input slot 0 from above and its result slot 2 from every horizontal side, and a vanilla brewing stand offers its ingredient slot 3 from above and its bottle slots 0 to 2 from every other side. Every other inventory takes the size arms: a two-slot inventory takes slot 1 from a horizontal side and slot 0 from above or below, a three-slot inventory that is not the furnace takes slot 0 from above, slot 1 from below and nothing from a horizontal side, and any other inventory takes every slot. This is the reference's rule rather than the running game's own mapping: 1.20.6's WorldlyContainer offers a furnace its fuel slot from a horizontal side and its result slot from below, and a brewing stand a fifth fuel slot, which the port does not follow, so the answer is the same on every loader. Only the slots the block entity lets another block insert into are filled, which for an inventory declaring no such rule is every slot the side offers. insert is false when the caller only wants to know how many would fit, and true when the host is about to move the items, so a caller choosing where to send a stack asks first instead of filling a slot it then has to empty.",
@@ -1137,6 +1204,23 @@
 						}
 					]
 				},
+				"set_item_stack_in_slot": {
+					"description": "Puts a stack in a specific inventory slot, data and all, which set_item_in_slot does not: the stack's item, its damage, its count and the rows and records its data holds arrive in the slot, and what the slot held is replaced. This is how a tile moves a cell from one slot to another without emptying it, as the reference's ItemStack moves as one object and the spatial IO port moves a used spatial cell from its input to its output. It reports a slot outside the inventory the same way set_item_in_slot does. The stack was made by get_item_stack_in_slot or item_stack, so its data is the bag the former slot kept; a caller that needs only an item and a count uses set_item_in_slot.",
+					"parameters": [
+						{
+							"name": "slot",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "stack",
+							"type": {
+								"name": "ItemStack"
+							}
+						}
+					]
+				},
 				"set_saved_list_item": {
 					"description": "Puts an Item in a record of a saved list, replacing the item the record held. The item's count and damage are ordinary saved numbers the caller names, because a record stores the item's identity and nothing else, which is what makes one list serve a pipe's travelling stacks and a tank's contents alike. Reported when the block entity has no such list, or the index is not a whole number from 0 to the list's size minus one.",
 					"parameters": [
@@ -1317,6 +1401,30 @@
 					"name": "init",
 					"description": "Called once at registration time to declare the item's assets.",
 					"engine_called": true
+				},
+				{
+					"name": "use",
+					"description": "Called when a player right-clicks while this item is in their hand, at the air or at a block whose own `use` declined the click. It runs on the server, and on a version whose client predicts a click it runs there too as that prediction. `stack` is the stack in the hand, so `stack.get_data` is the item's own data, which an item that keeps its state in its stack reads and writes here. A screen an item opens is opened with `GUI.open_item`, because an item has no block entity for `GUI.open`. An item without this export keeps the game's own right-click: the game places it when it is a block item, and does nothing for an item with no behaviour of its own.",
+					"parameters": [
+						{
+							"name": "ctx",
+							"type": {
+								"name": "ItemUseContext"
+							}
+						},
+						{
+							"name": "player",
+							"type": {
+								"name": "Player"
+							}
+						},
+						{
+							"name": "stack",
+							"type": {
+								"name": "ItemStack"
+							}
+						}
+					]
 				}
 			]
 		},
@@ -1524,6 +1632,31 @@
 				"engine_called": true
 				}
 			]
+		},
+		"Server": {
+			"description": "The mod's one instance for the server, created when the server starts and destroyed when it stops. init runs once, before the first tick, and tick once per server tick, after the level's block entities have ticked, so a change a block entity made in the same tick is visible here. It is not a block and has no position, so it is where work that belongs to the whole server rather than to one block goes, such as a network of blocks that no single block owns. The file is the mod's `code/main-Server.grug`; a mod with no such file has no server instance, and a file of that name that exports neither function does nothing.",
+			"export_functions": [
+				{
+					"name": "init",
+					"description": "Called once after the server instance is created, before its first tick. Member scope runs first and can only declare, so this is the first point at which the instance can call anything: it is where a server-wide state is started or a first value is written.",
+					"engine_called": true,
+					"parameters": []
+				},
+				{
+					"name": "tick",
+					"description": "Called once per server tick, after the level's block entities have ticked in that same tick. The instance has no context and no level: everything it reads and writes is the mod's store, which is why this is the place for work whose owner is the server rather than a position in a level.",
+					"engine_called": true,
+					"parameters": []
+				}
+			],
+			"methods": {
+				"get_store": {
+					"description": "The store this mod's rows live in, reached through the server instance so work that no block owns can keep its rows there. The store belongs to the mod, so the same rows are visible from every block entity, every test context and the server instance of that mod, and another mod's rows are never visible.",
+					"return_type": {
+						"name": "Store"
+					}
+				}
+			}
 		},
 		"Test": {
 			"description": "Utility functions for automated tests. The calls that drive or read a running test live on TestTickContext, handed to its tick(); the ones that describe the loader or the harness are methods of the test itself, called as me.method().",
@@ -1838,6 +1971,24 @@
 					"return_type": {
 						"name": "Vec3"
 					}
+				},
+				"x": {
+					"description": "The x coordinate of the block the position names, as a whole number, which is what a Level method takes to read or change that block.",
+					"return_type": {
+						"name": "number"
+					}
+				},
+				"y": {
+					"description": "The y coordinate of the block the position names, as a whole number, which is what a Level method takes to read or change that block.",
+					"return_type": {
+						"name": "number"
+					}
+				},
+				"z": {
+					"description": "The z coordinate of the block the position names, as a whole number, which is what a Level method takes to read or change that block.",
+					"return_type": {
+						"name": "number"
+					}
 				}
 			}
 		},
@@ -1846,6 +1997,12 @@
 			"methods": {
 				"decline_use": {
 					"description": "Called by a block's use export to say the block did not handle the click, so the game treats it as if the block had no use export: the held item is used or placed as usual. Without it, a block that exports use consumes every right click on it. Only legal on the context use() was passed, while that call is running: a context saved for later is refused."
+				},
+				"get_face": {
+					"description": "The face of the clicked block that the right click hit, numbered as the game's directions are: 0 down, 1 up, 2 north, 3 south, 4 west, 5 east. It is the side the ray from the player's eye entered, the same face a placed block goes against, and it is what a block that adds something on the clicked side, such as a part in a cable bus, reads. Only legal on the context use() was passed, while that call is running: a context saved for later is refused.",
+					"return_type": {
+						"name": "number"
+					}
 				},
 				"replace_held_item": {
 					"description": "Takes the item the block used up off the player's held stack, replacing the last one with the named item. A stack of several loses one and keeps its item; a stack of one, or an empty hand, is replaced by one of the named item. An item name no item has changes nothing and reports the call. Only legal on the context use() was passed, while that call is running: a context saved for later is refused.",
@@ -1857,6 +2014,9 @@
 							}
 						}
 					]
+				},
+				"take_held_item": {
+					"description": "Takes one of the item the block used up off the player's hand: a stack of several loses one and keeps its item, and the last one leaves an empty hand. This is what a block that places the held item consumes, the counterpart of `replace_held_item` for a block that leaves nothing in the hand. Only legal on the context use() was passed, while that call is running: a context saved for later is refused."
 				}
 			}
 		},
@@ -2238,8 +2398,49 @@
 		"GUI": {
 			"description": "A dynamic GUI layout builder.",
 			"methods": {
+				"add_button": {
+					"description": "Declares a button on the panel, labelled `text`, at the position and size given in GUI pixels, so a press at that place on the open screen reaches the block the screen belongs to. A positive `y` counts from the panel's top and a negative one from its bottom edge, as `add_text` does. Pressing it calls the block's `gui_button` export with `name`, which is how a screen tells its buttons apart and how a part's screen carries the side it was opened on: a storage bus's priority tab on side 3 is named `priority:3`. `width` and `height` are whole numbers from 1 to 4096, a GUI holds at most 64 buttons, and a screen an item opens has no block to handle a press, so `open_item` refuses a GUI that adds one.",
+					"parameters": [
+						{
+							"name": "name",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "text",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "width",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "height",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
 				"add_crafting_grid": {
-					"description": "Adds a 3x3 crafting grid.",
+					"description": "Adds a 3x3 crafting grid whose nine slots are the block entity's inventory slots `start_slot` through `start_slot + 8`. A positive `y` counts from the panel's top and a negative one from its bottom edge, as `add_slot` does, so a screen whose height the window decides can keep its grid at a fixed distance from the bottom.",
 					"parameters": [
 						{
 							"name": "start_slot",
@@ -2262,7 +2463,7 @@
 					]
 				},
 				"add_crafting_result": {
-					"description": "Adds a crafting result at the given GUI position. The result is not an inventory slot.",
+					"description": "Adds a crafting result at the given GUI position. The result is not an inventory slot. A positive `y` counts from the panel's top and a negative one from its bottom edge, as `add_slot` does.",
 					"parameters": [
 						{
 							"name": "x",
@@ -2278,8 +2479,37 @@
 						}
 					]
 				},
+				"add_item_view": {
+					"description": "Adds the scrolled grid that shows an item list, which is the view a terminal shows of its grid's contents. `list` names one of the mod's store lists whose records carry an `item`, a `damage` and a `count`, such as the `inventory/<grid>` list the server root publishes, and the view lays its records out from `x` and `y` in GUI pixels, `columns` cells wide and as many rows as `GUI.set_terminal_size` fitted the panel. The host draws each visible record as a slot draws its stack, draws the scrollbar the reference draws just right of the grid, and turns the wheel over the grid by whole rows: one notch moves `max(1, rows / 6)` rows, and the first row and the last page are the ends. A negative `y` counts from the panel's bottom edge. `columns` is a whole number from 1 to 9, a GUI holds at most 8 item views, and a view needs a panel whose height `set_terminal_size` fitted, so `open` refuses a view on a GUI sized with `set_size`.",
+					"parameters": [
+						{
+							"name": "list",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "columns",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
 				"add_player_inventory": {
-					"description": "Automatically lays out the player's main inventory and hotbar.",
+					"description": "Automatically lays out the player's main inventory and hotbar. `main_y` and `hotbar_y` are the top rows, in GUI pixels, and a negative one counts from the panel's bottom edge, which is how a terminal whose height the window decides puts them under its item list.",
 					"parameters": [
 						{
 							"name": "main_x",
@@ -2355,7 +2585,7 @@
 					]
 				},
 				"add_slot": {
-					"description": "Adds one inventory slot at the given GUI position. Unlike a crafting grid, the slot has no recipe or shift-click meaning of its own.",
+					"description": "Adds one of the block entity's own inventory slots to the GUI at the position given, in GUI pixels, so the player can move items through it. The slot is the block entity's inventory slot number, the same one `BlockEntity.get_item_in_slot` reads, and a slot the block entity does not have is refused when the GUI opens, so a layout cannot point past its machine's inventory. A positive `y` counts from the panel's top and a negative one from its bottom edge, as `add_text` does, so a screen whose height the window decides can place a slot relative to the bottom: the security terminal's config slot sits at `y` -116. A GUI holds at most 128 slots, and `add_player_inventory` adds the player's own slots rather than this call. A slot another inventory holds, such as an upgrade slot or a configuration slot the machine keeps in its own data, is not declared here.",
 					"parameters": [
 						{
 							"name": "slot",
@@ -2378,7 +2608,7 @@
 					]
 				},
 				"add_text": {
-					"description": "Adds text to the GUI.",
+					"description": "Adds text to the GUI. A negative `y` counts from the panel's bottom edge, which is how a terminal whose height the window decides puts its title or its inventory label above its item list.",
 					"parameters": [
 						{
 							"name": "text",
@@ -2422,6 +2652,69 @@
 							}
 						}
 					]
+				},
+				"open_item": {
+					"description": "Opens the dynamically built GUI for the player from an item rather than a block entity, which is how a tool such as the portable cell shows a screen of its own. `stack` is the stack the screen belongs to, so the host keeps the screen tied to the hand that holds it, and a screen opened this way declares no machine slots: `add_slot` and `add_crafting_grid` bind a block entity's inventory, which an item does not have, so `open_item` refuses a GUI that uses them. An item's own data is a `Store` through `ItemStack.get_data`, and a list an item shows in an item view is published by the item into the store `ItemUseContext.get_store` answers.",
+					"parameters": [
+						{
+							"name": "player",
+							"type": {
+								"name": "Player"
+							}
+						},
+						{
+							"name": "stack",
+							"type": {
+								"name": "ItemStack"
+							}
+						}
+					]
+				},
+				"set_size": {
+					"description": "Sets the panel's size in GUI pixels, the width by the height, for the screen `open` shows. The panel is centered in the window, and a screen that draws its own texture at a non-default size declares that size here, so its texts, its slots and its player inventory keep the positions the reference draws them at. Both are whole numbers from 1 to 4096. A GUI that never calls this opens at 176 by 166, the size of a vanilla container screen.",
+					"parameters": [
+						{
+							"name": "width",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "height",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
+				"set_terminal_size": {
+					"description": "Sets the panel's size the way a terminal does, from the space the window leaves instead of a fixed height. The width is the reference's own, and the height follows the rows of item views the panel has room for: `rows` is `(window_height - base_height - reserved_space) / 18`, clamped to at least 3 and to at most `max_rows`, and the height is `base_height + rows * 18 + reserved_space`. `base_height` is everything above the first row, `reserved_space` everything below the last one (a crafting grid's area, say), and the window height is the GUI-scaled one the screen opens at, so a bigger window shows more rows. `max_rows` is a whole number from 3 to 64, so a panel fits at least one row on any window. A GUI that never calls this or `set_size` opens at 176 by 166, like a vanilla container screen.",
+					"parameters": [
+						{
+							"name": "width",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "base_height",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "reserved_space",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "max_rows",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
 				}
 			}
 		},
@@ -2462,6 +2755,75 @@
 							}
 						}
 					]
+				}
+			}
+		},
+		"ItemStack": {
+			"description": "An item stack: an item, its damage and its count, as a slot, a saved record or a dropped item holds them. Its methods reach the data the stack carries beside those three, which is where a storage cell keeps its contents, an encoded pattern keeps its recipe and any modded item keeps its tag. A stack the host made with item_stack holds its own data for as long as the script keeps the stack; a stack a slot answers through BlockEntity.get_item_stack_in_slot shares the data of the stack in that slot.",
+			"methods": {
+				"damage": {
+					"description": "The damage the stack carries, the number that tells one variant of an item from another: a tool's wear, a wool colour on the versions that keep it in damage, or the block's metadata when the stack is a block item. `Level.item_block` takes it to name the block a block item forms, because two damages of one item can be two different blocks.",
+					"return_type": {
+						"name": "number"
+					}
+				},
+				"get_burn_time": {
+					"description": "How many ticks the game's own furnace would burn this item for, read from the loader's fuel table, or 0 for an item that is not a fuel. The stack is not changed: a machine that burns fuel asks this and then takes one item from its slot, which is what the reference's TileVibrationChamber does with its fuel. A loader whose fuel table is keyed by item and damage is looked up the way that loader's furnace looks the stack up.",
+					"return_type": {
+						"name": "number"
+					}
+				},
+				"get_data": {
+					"description": "The data this stack carries, as a Store: the same numbered rows and lists of records get_store answers for a mod, so a cell's contents or an item's tag are written and read with the Store methods. The data belongs to the stack, not to the mod, and it moves only as far as the stack itself does, so a cell lifted out of a drive keeps what it held. An item with data is still keyed by its item and damage alone in the host's inventories, so two stacks that differ only in their data collide until the item key takes the data in, which #967 tracks.",
+					"return_type": {
+						"name": "Store"
+					}
+				},
+				"item": {
+					"description": "The item this stack is a stack of, as `item` answers it from a resource location. The damage and the count beside it are the stack's own, and `Level.item_block` names the block a block item forms from the item and its damage together.",
+					"return_type": {
+						"name": "Item"
+					}
+				}
+			}
+		},
+		"ItemUseContext": {
+			"description": "The context of an item's use(), passed to it. A context is only valid while its use() call is running: saving it in a member variable and using it later is refused.",
+			"methods": {
+				"get_block_pos": {
+					"description": "The block the right-click hit, or an empty Option for a click at the air. An item that acts on what the player clicked reads it here, which is how a tool that changes a block's state knows where to look; `TestTickContext.use_held_item` right-clicks the air, so a stack used that way answers an empty Option. The position is the block itself, so its coordinates are the ones the Level methods take, unlike a hit point inside the block.",
+					"return_type": {
+						"name": "Option",
+						"generics": [
+							{
+								"name": "BlockPos"
+							}
+						]
+					}
+				},
+				"get_face": {
+					"description": "The face of the block the right-click hit, numbered as the game's directions are: 0 down, 1 up, 2 north, 3 south, 4 west, 5 east. It is -1 when the click hit no block, which is the click `get_block_pos` answers an empty Option for. A tool that acts on the cell beside the clicked block, such as one that puts a block against the clicked face, reads it here.",
+					"return_type": {
+						"name": "number"
+					}
+				},
+				"get_level": {
+					"description": "The world the click acts on, which is the level the game simulates, so an item that reads or changes blocks through the player's use reads the same Level a block entity's `level` answers.",
+					"return_type": {
+						"name": "Level"
+					}
+				},
+				"get_store": {
+					"description": "The calling mod's own store, the same rows `get_store` answers for a block entity or a test. An item is not a block entity, so this is how an item that keeps a list for its screen, such as a portable cell's contents, publishes that list where `GUI.add_item_view` reads it.",
+					"return_type": {
+						"name": "Store"
+					}
+				},
+				"is_sneaking": {
+					"description": "Whether the player is holding sneak while they right-click, which is how the reference's biometric card tells an encode from an ordinary click.",
+					"return_type": {
+						"name": "bool"
+					}
 				}
 			}
 		},
@@ -2939,6 +3301,26 @@
 						}
 					]
 				},
+				"item_block": {
+					"description": "The block an item forms, as the block's resource location, or an empty string for an item with no block, such as a bucket or a sword. A block item's resource location is its block's for every grug block item and every vanilla block item, so the running game's registry decides. The damage is the metadata the block takes where the version has variants.",
+					"parameters": [
+						{
+							"name": "item",
+							"type": {
+								"name": "Item"
+							}
+						},
+						{
+							"name": "damage",
+							"type": {
+								"name": "number"
+							}
+						}
+					],
+					"return_type": {
+						"name": "string"
+					}
+				},
 				"name": {
 					"description": "The world's own name as the game stores it, or the address a client dialled when it joined somebody else's server. A dedicated server answers its save's name, the directory under saves/, which a client joined to it never learns; in singleplayer both sides answer the same name. A client joined to another server answers the address it dialled on every loader: 1.20.6 reads its current-server record, and Alpha, 1.2.5 and b1.7.3 record the address the join they started was given, so a later join replaces an earlier launch address. A world whose name is empty answers world rather than an empty string. The answer can hold characters a filesystem refuses, so a mod that builds a path from it keeps only what it accepts; dimension is always path-safe.",
 					"return_type": {
@@ -3005,6 +3387,56 @@
 					"parameters": [
 						{
 							"name": "ticks",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
+				"swap_region": {
+					"description": "Swaps a cuboid of the level with the region a spatial storage cell holds in a Store, which is the reference's StorageHelper.swapRegions with the cell's own data standing in for the storage dimension. The cuboid starts at (x, y, z) and is size_x by size_y by size_z. The store holds the other side as the list `blocks`, one record for every position in x, then y, then z order, each with the offsets `ox`, `oy` and `oz` and the block's name as the text `block`, and the region's own size as the numbers `size_x`, `size_y` and `size_z`, which are all 0 while the cell holds no region. A store that holds no region takes the cuboid and leaves air in its place, so a first move stores the level's blocks; a store whose size equals the cuboid's gives its blocks back and keeps the level's old ones, so a second move swaps the two regions. False when the stored size is neither empty nor the same, and reported when a size is not a whole number of at least one, or when the records do not fill the declared size. Only block names move: a block entity's saved data, a block state beyond its name and the entities inside the region are not carried, and a block entity under a written position is removed and, when its block has one, made fresh by that block's init. Each position is written as a block of that name without the game's break and place hooks, as the reference's chunk swap moves tile entities rather than breaking them.",
+					"return_type": {
+						"name": "bool"
+					},
+					"parameters": [
+						{
+							"name": "store",
+							"type": {
+								"name": "Store"
+							}
+						},
+						{
+							"name": "size_x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "size_y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "size_z",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "z",
 							"type": {
 								"name": "number"
 							}
@@ -3221,6 +3653,26 @@
 					"return_type": {
 						"name": "number"
 					}
+				},
+				"pow": {
+					"description": "The first number raised to the power of the second: Math.pow(2, 10) is 1024, Math.pow(4, 0.5) is 2 and Math.pow(9, 1.5) is 27. It is Java's Math.pow, so a fractional exponent answers the root, a zero exponent answers 1 for any base including 0, and negative bases follow the same rules as Java (a fractional exponent of a negative base is NaN). A mod that scales something by an upgrade count uses it, as the wireless access point scales its range by the boosters to the power 1.5.",
+					"return_type": {
+						"name": "number"
+					},
+					"parameters": [
+						{
+							"name": "base",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "exponent",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
 				},
 				"remainder": {
 					"description": "What is left of the first number after dividing it by the second as many whole times as fit, with the sign of the first number: Math.remainder(7, 3) is 1, Math.remainder(-7, 3) is -1 and Math.remainder(7.5, 2) is 1.5. That is what Java's `%` gives on numbers with a fraction, and what C's `fmod` gives, so it is how a mod checks whether a tick count is a multiple of something: Math.remainder(time, 20) == 0. It is not the IEEE remainder that rounds to the nearest whole number, so Math.remainder(15, 20) is 15 and not -5. A divisor of 0 reports an error from Math.remainder, since the answer would be nothing but NaN.",
@@ -4201,10 +4653,39 @@
 						]
 					}
 				},
+				"get_held_stack": {
+					"description": "The stack in the player's selected hotbar slot, or an empty Option for an empty hand. Unlike `get_held_item` this is the whole stack, so a mod reads its damage, its count and its `get_data`, which is where a portable cell's contents live. A stack written through this handle changes the stack in the hand, so a test fills an item's data in the hand the same way a slot's stack is filled.",
+					"return_type": {
+						"name": "Option",
+						"generics": [
+							{
+								"name": "ItemStack"
+							}
+						]
+					}
+				},
+				"get_name": {
+					"description": "The player's name, which is the identity a server knows them by. The game's own profile also holds a UUID, which this API does not expose, so a mod compares names where the reference compares profiles; the biometric card's owner and the security terminal's owner are such names. A dedicated server answers the name the player joined with, and a single-player game the name the player chose.",
+					"return_type": {
+						"name": "string"
+					}
+				},
+				"pitch": {
+					"description": "How far up or down the player looks, in degrees: 90 is straight down, -90 straight up and 0 level, which is the sign the game's own pitch uses on every loader and the sign the reference compares. It is one of the two angles that say where the player looks, `Player.yaw` being the other, and a block's `placed` export reads both to turn itself the way the reference does.",
+					"return_type": {
+						"name": "number"
+					}
+				},
 				"position": {
 					"description": "The player's position: the horizontal centre of the player and the height of their feet, the same on every loader whatever the game keeps (Alpha, Beta and 1.2.5 store the eye in their position fields, 1.20.6 stores the feet). It is the position a block's `placed` export reads to work out which way the player stood.",
 					"return_type": {
 						"name": "Vec3"
+					}
+				},
+				"yaw": {
+					"description": "The direction the player faces around the vertical axis, in degrees: 0 looks along +z, 90 along -x, 180 along -z and 270 along +x, growing clockwise seen from above, and it may be any number rather than wrapped to one turn. It is one of the two angles that say where the player looks, `Player.pitch` being the other, and a block's `placed` export reads both to turn itself the way the reference does.",
+					"return_type": {
+						"name": "number"
 					}
 				}
 			}
@@ -5201,6 +5682,282 @@
 				}
 			}
 		},
+		"Store": {
+			"description": "A mod's own rows in the world save, reached from a context or entity of that mod with get_store(). A key is a name the mod chose and holds either one number or a list of records, and a record holds named numbers and named text. A key that was never written reads 0 as a number and has no records as a list, which is what a fresh save answers. A key keeps the kind it was written with: reading it as the other kind, or writing the other kind over it, is reported, so a mod that reuses a name by mistake is told instead of losing what it held, and remove frees the name for the other kind. The rows belong to the mod and are resolved from the calling file, so two mods that choose the same key names keep separate rows and no mod can read another's. This is shared state for a mod whose state has no single block to hang on, such as a network that many block entities belong to, and it outlives the blocks that wrote it.",
+			"methods": {
+				"get_list_item": {
+					"description": "The item stored under `field` in the record at `index`, or none when the record never stored one there, which is the default a fresh record answers. A record keeps items in their own namespace beside its numbers and text, so a number or text field of the same name is not read here. This is how a record names a stack the way a cell's contents row names which item a row counts: an item, and the count and damage kept in fields beside it. The index is checked as list_remove checks it: a fraction, a negative index, an index past a Java int and an index past the last record are reported.",
+					"return_type": {
+						"name": "Option",
+						"generics": [
+							{
+								"name": "Item"
+							}
+						]
+					},
+					"parameters": [
+						{
+							"name": "key",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "index",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "field",
+							"type": {
+								"name": "string"
+							}
+						}
+					]
+				},
+				"get_list_number": {
+					"description": "The number stored under `field` in the record at `index`, or 0 when the record never stored that field, which is the default a fresh record answers. A record holds named numbers and named text in separate namespaces, so a text field of the same name is not read here. The index is checked as list_remove checks it: a fraction, a negative index, an index past a Java int and an index past the last record are reported.",
+					"return_type": {
+						"name": "number"
+					},
+					"parameters": [
+						{
+							"name": "key",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "index",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "field",
+							"type": {
+								"name": "string"
+							}
+						}
+					]
+				},
+				"get_list_text": {
+					"description": "The text stored under `field` in the record at `index`, or an empty string when the record never stored that field, which is the default a fresh record answers. A record holds named numbers and named text in separate namespaces, so a number field of the same name is not read here. The index is checked as list_remove checks it: a fraction, a negative index, an index past a Java int and an index past the last record are reported.",
+					"return_type": {
+						"name": "string"
+					},
+					"parameters": [
+						{
+							"name": "key",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "index",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "field",
+							"type": {
+								"name": "string"
+							}
+						}
+					]
+				},
+				"get_number": {
+					"description": "The number stored under `key`, or 0 when the key was never written or was removed. Reading a key that holds a list is reported, because a list's records are not a number row and a mod that reads the wrong kind is told instead of handed an arbitrary value.",
+					"return_type": {
+						"name": "number"
+					},
+					"parameters": [
+						{
+							"name": "key",
+							"type": {
+								"name": "string"
+							}
+						}
+					]
+				},
+				"has": {
+					"description": "Whether the key holds anything, a number or a list. A list a mod appended a record to and then removed every record from still counts as held, as does the list a mod created and appended nothing to yet; only a key that was never written or was removed answers false.",
+					"return_type": {
+						"name": "bool"
+					},
+					"parameters": [
+						{
+							"name": "key",
+							"type": {
+								"name": "string"
+							}
+						}
+					]
+				},
+				"list_append": {
+					"description": "Appends a record with no fields to the list under `key` and answers its index, which is the list's size before the append. A key that was never written starts a list this way. A key that holds a number is reported, so a mod that appends to a number is told rather than having the number replaced; remove the key first to reuse the name for the other kind.",
+					"return_type": {
+						"name": "number"
+					},
+					"parameters": [
+						{
+							"name": "key",
+							"type": {
+								"name": "string"
+							}
+						}
+					]
+				},
+				"list_remove": {
+					"description": "Removes the record at `index`, and the records after it move down one. A key that holds no list, a fraction, a negative index, an index past a Java int and an index past the last record are reported, as the block entity's saved-list call reports them. The key keeps existing as a list even when the last record goes, so list_size answers 0 and has stays true.",
+					"parameters": [
+						{
+							"name": "key",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "index",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
+				"list_size": {
+					"description": "The number of records in the list under `key`, or 0 when the key was never written. A key that holds a number is reported, because its value is not a record count.",
+					"return_type": {
+						"name": "number"
+					},
+					"parameters": [
+						{
+							"name": "key",
+							"type": {
+								"name": "string"
+							}
+						}
+					]
+				},
+				"remove": {
+					"description": "Removes the key with its number or its records. Removing a key that holds nothing does nothing, so a mod may remove a key it is not sure it wrote. The name becomes free for a number or a list again.",
+					"parameters": [
+						{
+							"name": "key",
+							"type": {
+								"name": "string"
+							}
+						}
+					]
+				},
+				"set_list_item": {
+					"description": "Stores `item` under `field` in the record at `index`, replacing an item there and leaving a number or text field of the same name alone, because a record's items, numbers and text are separate namespaces. The index is checked as list_remove checks it: a fraction, a negative index, an index past a Java int and an index past the last record are reported.",
+					"parameters": [
+						{
+							"name": "key",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "index",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "field",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "item",
+							"type": {
+								"name": "Item"
+							}
+						}
+					]
+				},
+				"set_list_number": {
+					"description": "Stores `value` under `field` in the record at `index`, replacing a number there and leaving a text field of the same name alone, because a record's numbers and text are separate namespaces. The index is checked as list_remove checks it: a fraction, a negative index, an index past a Java int and an index past the last record are reported.",
+					"parameters": [
+						{
+							"name": "key",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "index",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "field",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "value",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
+				"set_list_text": {
+					"description": "Stores `text` under `field` in the record at `index`, replacing text there and leaving a number field of the same name alone, because a record's numbers and text are separate namespaces. The index is checked as list_remove checks it: a fraction, a negative index, an index past a Java int and an index past the last record are reported.",
+					"parameters": [
+						{
+							"name": "key",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "index",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "field",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "text",
+							"type": {
+								"name": "string"
+							}
+						}
+					]
+				},
+				"set_number": {
+					"description": "Stores `value` under `key`, replacing the number the key held. Writing a key that holds a list is reported, so a mod that reuses a list's name for a number is told rather than having the records replaced; remove the key first to reuse the name for the other kind.",
+					"parameters": [
+						{
+							"name": "key",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "value",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				}
+			}
+		},
 		"String": {
 			"description": "Functions on text that need no instance.",
 			"static_methods": {
@@ -6013,14 +6770,71 @@
 						}
 					]
 				},
+				"get_store": {
+					"description": "The store the running test's mod keeps its rows in, so a test reads the rows its own code wrote. The store belongs to the mod of the test file, the same rows every block entity and the server instance of that mod read, and it is emptied before every test starts. This is for testing a mod that keeps shared state; a test that needs scratch data of its own names keys no committed code uses.",
+					"return_type": {
+						"name": "Store"
+					}
+				},
 				"gui_height": {
 					"description": "Test only: the height of the open container screen's GUI, the same measure an overlay's click and render contexts get. A test with no container screen open answers 0. On a dedicated server it is forwarded to the joined client (#1094), so the measurement is that client's screen. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
 					"return_type": {
 						"name": "number"
 					}
 				},
+				"gui_item_view_count": {
+					"description": "Test only: the count an open GUI's item view draws at one of its visible cells, or 0 when that cell falls past the list's records or no such cell is open. `view` and `cell` count as `gui_item_view_item` counts them. A record holds the item, its damage and its count, so two rows of the same item are told apart by this count. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
+					"return_type": {
+						"name": "number"
+					},
+					"parameters": [
+						{
+							"name": "view",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "cell",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
+				"gui_item_view_item": {
+					"description": "Test only: the Item an open GUI's item view shows at one of its visible cells, as the view scrolled it, or an empty Option when that cell falls past the list's records or no such cell is open. `view` counts the open GUI's item views from 0, and `cell` counts the visible grid in the view's own order: left to right along a row, then down to the next row. A test uses it to prove a terminal's view holds the store list it named and that the wheel paged it, since it can read the list's records itself. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
+					"return_type": {
+						"name": "Option",
+						"generics": [
+							{
+								"name": "Item"
+							}
+						]
+					},
+					"parameters": [
+						{
+							"name": "view",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "cell",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
 				"gui_left": {
 					"description": "Test only: the x position of the open container screen's GUI, the same measure an overlay's click and render contexts get. A test with no container screen open answers 0. On a dedicated server it is forwarded to the joined client (#1094), so the measurement is that client's screen. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
+					"return_type": {
+						"name": "number"
+					}
+				},
+				"gui_terminal_rows": {
+					"description": "Test only: the number of item-view rows the open GUI's panel was fitted to, which `GUI.set_terminal_size` decided from the window the screen opened at. It answers 0 when no container screen is open and for a panel sized with `GUI.set_size`, which fits no rows. A test asserts the reference's own row count at the window it runs in, and the height that followed from it. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
 					"return_type": {
 						"name": "number"
 					}
@@ -6404,6 +7218,12 @@
 						"name": "number"
 					}
 				},
+				"screen_height": {
+					"description": "Test only: the height of the open screen in scaled pixels, so a test of a panel whose height the window decides can work out the reference's row count instead of assuming a window size. A test with no screen open answers 0. On a dedicated server it is forwarded to the joined client (#1094), so the measurement is that client's window. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
+					"return_type": {
+						"name": "number"
+					}
+				},
 				"screen_open": {
 					"description": "Whether a screen is open. On a client it is the client's own screen. On a dedicated server it is forwarded to the joined client of the player who started the run (#1094), so a server-run test sees that client's screen and not the container menu the server holds. A block's GUI is not necessarily open when `use_block` returns: on 1.20.6 the server opens it with a packet, and a settled world does not say the packet has arrived, so a test that captures the panel waits for this first. The answer is the client's own screen object, so it is true only once that screen exists, which is after the packet arrived. A screen that `close_screen` leaves in place on a loader that needs one does not count. See #418 and #168. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
 					"return_type": {
@@ -6677,6 +7497,40 @@
 						}
 					]
 				},
+				"set_player_rotation": {
+					"description": "Test only: turns the player to look the way `yaw` and `pitch` say, in degrees and with the signs `Player.yaw` and `Player.pitch` answer, so a test can place a block and check the orientation the reference derives from the player's view. The angles have to be finite. The runner puts the player's view back where it found it when the test ends. Every loader's client supports it and a dedicated server's test player does too.",
+					"parameters": [
+						{
+							"name": "yaw",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "pitch",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
+				"set_sneaking": {
+					"description": "Test only: holds sneak down or lets it up for the player the test runs as, which is what `ItemUseContext.is_sneaking` reports and what a sneak-only item behaviour reads, such as the biometric card's encode. The runner puts the player's sneak back where it found it when the test ends. Every loader's client supports it and a dedicated server's test player does too.",
+					"parameters": [
+						{
+							"name": "player",
+							"type": {
+								"name": "Player"
+							}
+						},
+						{
+							"name": "sneaking",
+							"type": {
+								"name": "bool"
+							}
+						}
+					]
+				},
 				"spawn_mob": {
 					"description": "Test only: creates the mob the saved id names (the id the game writes in a world save: \"Zombie\", \"Creeper\", \"Pig\", \"Squid\" and the like) at the specified coordinates in the Level and adds it to the world, as the game's own spawner does after it passes its checks. It does not check that the spawner would allow the mob there, and it adds whatever the id names; an id that is not a mob reports an error. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
 					"parameters": [
@@ -6820,6 +7674,52 @@
 							"name": "z",
 							"type": {
 								"name": "number"
+							}
+						}
+					]
+				},
+				"use_block_face": {
+					"description": "Right-clicks the block at the given coordinates on a chosen face, as `TestTickContext.use_block` does but with the face given rather than read from the player's eye. A test that places a part on each of a block's six sides cannot move the eye to each side, so it names the face: 0 down, 1 up, 2 north, 3 south, 4 west, 5 east, numbered as the game's directions are. The click runs on the side the test runs on, and the block's `use` export reads the same face through `BlockUseContext.get_face`. Test only. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
+					"parameters": [
+						{
+							"name": "level",
+							"type": {
+								"name": "Level"
+							}
+						},
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "z",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "face",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
+				"use_held_item": {
+					"description": "Test only: right-clicks the air with the stack in the player's hand, which is how a test runs an item's own use when the click reaches no block. The held item's `Item.use` export runs with that stack, so a screen it opens is the screen the click opens, with the same panel size and item rows as one a block opens. Only a grug item's own use is modelled: a click with an item that exports none reports that this host has nothing to run. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
+					"parameters": [
+						{
+							"name": "player",
+							"type": {
+								"name": "Player"
 							}
 						}
 					]
@@ -7307,6 +8207,31 @@
 			],
 			"return_type": {
 				"name": "string"
+			}
+		},
+		"item_smelt_result": {
+			"description": "The item a smelting recipe turns the item into, at the given damage, or an empty Option for an item no recipe takes: cobblestone answers stone, sand answers glass and iron ore answers iron ingot, with the version's own recipes for everything else. The answer is one smelting operation's output, so its count is the recipe's and not the input stack's, and a stack of several is looked up the way the furnace looks it up. A tool that smelts what it holds reads this rather than keeping its own recipe table, so a version's recipes are the game's answer.",
+			"parameters": [
+				{
+					"name": "item",
+					"type": {
+						"name": "Item"
+					}
+				},
+				{
+					"name": "damage",
+					"type": {
+						"name": "number"
+					}
+				}
+			],
+			"return_type": {
+				"name": "Option",
+				"generics": [
+					{
+						"name": "ItemStack"
+					}
+				]
 			}
 		},
 		"item_stack": {

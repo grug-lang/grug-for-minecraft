@@ -1,0 +1,166 @@
+# The node a Charger (#2439) registers with the ME network. TileCharger's AENetworkPowerTile sets no
+# grid flags, so the node needs no channel and carries eight; it stores power in its own 1500 buffer
+# and draws nothing while idle. The reference lets a charger connect on its up and down faces only,
+# but wave one stores no orientation, so the port connects on every side and records that gap.
+# The node claims a slot in the store's node table on its first init, writes its facts to that record
+# and marks the graph dirty, so the root rebuilds the component the charger joined. The slot is a
+# saved number on the block entity, so a chunk load rewrites the same record instead of taking a
+# second one.
+export init(ctx: BlockEntityInitContext) {
+    ctx.set_power_receiver(1500.0)
+    _register()
+}
+
+# TileCharger.Tick_TileCharger. The grid fills the buffer through the root's draw/fill rows, so the
+# charger adds the fill it was handed last tick and then publishes the room it has left. Every 20
+# ticks it charges the item in its one slot: a certus quartz crystal becomes charged quartz once the
+# buffer is over 1499 and Platform.getRandomFloat() lands above 0.8, and the whole 1500 is spent.
+# AE item charging (an item that stores AE in its stack data) has no host entry, so it is a deviation
+# rather than rounded away. The reference pulls one step of min(150, 1500 - stored) while the buffer
+# is below 1499, not its whole remaining room, so a drained charger takes 150 AE a tick from the grid
+# (TileCharger.java:126-131).
+export tick() {
+    store: Store = me.get_store()
+    slot: number = _node_ready(store)
+    if slot < 0 {
+        return
+    }
+    fill: number = store.get_number(_fill_key(slot))
+    if fill > 0 {
+        me.receive_energy(fill)
+        store.set_number(_fill_key(slot), 0.0)
+    }
+    store.set_number(_idle_key(slot), 0.0)
+    timer: number = me.get_saved_number("tick_timer") + 1
+    if timer >= 20 {
+        timer = 0
+        _charge()
+    }
+    me.set_saved_number("tick_timer", timer)
+    draw: number = 0.0
+    if me.get_energy_stored() < 1499.0 {
+        draw = 1500.0 - me.get_energy_stored()
+        if draw > 150.0 {
+            draw = 150.0
+        }
+    }
+    store.set_number(_draw_key(slot), draw)
+}
+
+# The certus crystal arm of Tick_TileCharger. The reference also charges an AE item in the slot, which
+# needs the item's own stack data and a per-item power amount the host has no entry for yet.
+local _charge() {
+    item_opt: Option[Item] = me.get_item_in_slot(0)
+    if not item_opt.has() {
+        return
+    }
+    if me.get_energy_stored() > 1499.0 and equals(item_opt.unwrap(), item(resource_location("grug:me_certus_quartz_crystal"))) {
+        if me.level().random_float() > 0.8 {
+            me.extract_energy(1500.0)
+            count: number = me.get_item_count_in_slot(0)
+            me.set_item_in_slot(0, item(resource_location("grug:me_charged_certus_quartz_crystal")), count)
+        }
+    }
+}
+
+# The node's slot when the world still answers at its position, or -1 when it does not, with the
+# loaded flag and the beat the root reads. A node that comes back marks the graph dirty.
+local _node_ready(store: Store) number {
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    present: Option[BlockEntity] = me.level().get_block_entity(x, y, z)
+    if not present.has() {
+        return -1
+    }
+    slot: number = me.get_saved_number("node_slot") - 1
+    if slot < 0 {
+        return -1
+    }
+    if store.get_list_number("nodes", slot, "loaded") == 0 {
+        store.set_number("dirty", 1)
+    }
+    store.set_list_number("nodes", slot, "loaded", 1)
+    store.set_number(_beat_key(slot), store.get_number("tick_no") + 1)
+    return slot
+}
+
+local _beat_key(slot: number) string {
+    return String.concat("beat/", String.from_number(slot))
+}
+
+local _idle_key(slot: number) string {
+    return String.concat("idle/", String.from_number(slot))
+}
+
+local _draw_key(slot: number) string {
+    return String.concat("draw/", String.from_number(slot))
+}
+
+local _fill_key(slot: number) string {
+    return String.concat("fill/", String.from_number(slot))
+}
+
+local _register() {
+    store: Store = me.get_store()
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    dim: string = me.level().dimension()
+    slot_plus_one: number = me.get_saved_number("node_slot")
+    slot: number = slot_plus_one - 1
+    if slot_plus_one == 0 {
+        slot = _claim_slot(store)
+        me.set_saved_number("node_slot", slot + 1)
+    }
+    store.set_list_number("nodes", slot, "alive", 1)
+    store.set_list_number("nodes", slot, "x", x)
+    store.set_list_number("nodes", slot, "y", y)
+    store.set_list_number("nodes", slot, "z", z)
+    store.set_list_text("nodes", slot, "dim", dim)
+    store.set_list_number("nodes", slot, "controller", 0)
+    store.set_list_number("nodes", slot, "require", 0)
+    store.set_list_number("nodes", slot, "colour", 16)
+    store.set_list_number("nodes", slot, "max_channels", 8)
+    store.set_list_number("nodes", slot, "sides", 63)
+    store.set_list_number("nodes", slot, "channels", 0)
+    store.set_list_number("nodes", slot, "active", 0)
+    store.set_number(_at_key(dim, x, y, z), slot + 1)
+    store.set_number("dirty", 1)
+}
+
+local _claim_slot(store: Store) number {
+    index: number = 0
+    count: number = store.list_size("nodes")
+    while index < count {
+        if store.get_list_number("nodes", index, "alive") == 0 {
+            return index
+        }
+        index = index + 1
+    }
+    slot: number = store.get_number("next_node")
+    store.set_number("next_node", slot + 1)
+    _grow(store, slot)
+    return slot
+}
+
+local _grow(store: Store, slot: number) {
+    while store.list_size("nodes") <= slot {
+        store.list_append("nodes")
+    }
+}
+
+local _at_key(dim: string, x: number, y: number, z: number) string {
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return key
+}

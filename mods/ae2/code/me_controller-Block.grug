@@ -1,0 +1,48 @@
+# BlockController (#2439): Material.iron, hardness 6 and its block entity, which is the grid node.
+# RenderBlockController draws the block's texture, its column shapes and its two lights overlays,
+# which the block entity's render export draws here.
+# The reference also stores the placer's orientation, but its renderer never reads it: every face of
+# the controller draws the same texture, so this port stores none.
+export init(ctx: BlockInitContext) {
+    ctx.set_material("metal")
+    ctx.set_hardness(6.0)
+    ctx.set_block_entity(e"me_controller_entity")
+    ctx.set_custom_render()
+    # BlockController is a full cube (AEBaseBlock.isFullSize).
+    ctx.set_opaque_cube()
+}
+
+# A broken node leaves the network at once rather than at the next scan. The game breaks the block
+# while its block entity still exists, so the saved slot and the store rows it wrote are readable
+# here: the slot is marked dead, its position row is removed and the graph is marked dirty, and the
+# root rebuilds the components a split leaves behind.
+export on_break(world: Level, x: number, y: number, z: number) {
+    entity_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if not entity_opt.has() {
+        return
+    }
+    entity: BlockEntity = entity_opt.unwrap()
+    slot_plus_one: number = entity.get_saved_number("node_slot")
+    if slot_plus_one == 0 {
+        return
+    }
+    store: Store = entity.get_store()
+    slot: number = slot_plus_one - 1
+    store.set_list_number("nodes", slot, "alive", 0)
+    store.set_list_number("nodes", slot, "channels", 0)
+    store.set_list_number("nodes", slot, "active", 0)
+    store.set_list_text("nodes", slot, "grid", "")
+    store.remove(_at_key(world.dimension(), x, y, z))
+    store.set_number("dirty", 1)
+}
+
+local _at_key(dim: string, x: number, y: number, z: number) string {
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return key
+}

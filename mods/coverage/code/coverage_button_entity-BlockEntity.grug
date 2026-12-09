@@ -1,0 +1,4 @@
+# The block entity behind coverage_button's screen. It is quiet on purpose: a machine-slot press on
+# a block entity that exports item_inserted leaves the run STUBBED, because the smoketest cannot know
+# whether the loader runs the hook, and gui_button_bottom-Test presses empty slots to reach the
+# button hit test's other arms (#2439).

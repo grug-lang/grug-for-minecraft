@@ -1,0 +1,18 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "pattern": [
+        "ab"
+    ],
+    "key": {
+        "a": {
+            "item": "minecraft:quartz"
+        },
+        "b": {
+            "item": "minecraft:iron_ingot"
+        }
+    },
+    "result": {
+        "id": "grug:me_light_detecting_fixture",
+        "count": 1
+    }
+}

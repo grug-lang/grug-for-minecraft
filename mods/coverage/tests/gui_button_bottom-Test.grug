@@ -1,0 +1,63 @@
+# Covers GUI.add_button and the press path behind it (#2439): a button at a negative y is measured
+# from the panel's bottom edge, and a left press inside it reaches the block's gui_button export
+# rather than a slot under it. The bottom button sits at y -30 of a 176 by 166 panel, so 136 to 156
+# from the panel's top, on a place where the crafting texture draws no slot; the press at 140 must run
+# the export, which counts itself in the block entity's saved number. The other presses miss both
+# buttons on purpose, at points the machine slots cover: each reaches one arm of the hit test (the
+# absolute y of the upper button, an x below both buttons, an x past both, a y above both) and then
+# an empty slot, which the host models without stubbing. The last slot is declared at a negative y,
+# -60, which GUI.add_slot measures from the bottom edge the way the button does, and it holds a stone
+# so the press at its resolved place proves the slot was hit rather than missed. Only the smoketest
+# maps this press, so the test asserts nothing on another loader.
+started: bool = false
+step: number = 0
+waited: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if me.loader_name() != "smoketest" {
+            return
+        }
+        level: Level = ctx.get_client_level()
+        origin: Vec3 = ctx.get_origin()
+        level.place_block(origin.x(), origin.y(), origin.z(), "grug:coverage_button")
+        # The negative-y slot holds a stone so its press can be told from a miss by the empty slot.
+        block_entity: BlockEntity = level.get_block_entity(origin.x(), origin.y(), origin.z()).unwrap()
+        block_entity.set_item_in_slot(3, item(resource_location("minecraft:stone")), 1)
+        ctx.use_block(level, origin.x(), origin.y(), origin.z())
+        ctx.not_done()
+        return
+    }
+
+    if step == 0 {
+        waited = waited + 1
+        ctx.assert(waited < 200, "The button's GUI should open its screen.")
+        if not ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        level: Level = ctx.get_client_level()
+        origin: Vec3 = ctx.get_origin()
+        block_entity: BlockEntity = level.get_block_entity(origin.x(), origin.y(), origin.z()).unwrap()
+        ctx.assert(ctx.gui_width() == 176 and ctx.gui_height() == 166, "The coverage button's panel should be 176 by 166.")
+        ctx.assert(not ctx.click_screen(ctx.gui_left() + 10, ctx.gui_top() + 140, 0), "A left press on the button is the button's, not a slot's.")
+        ctx.assert(block_entity.get_saved_number("button_presses") == 1, "A press on a button at a negative y should reach the block's gui_button export.")
+        ctx.assert(not ctx.click_screen(ctx.gui_left() + 10, ctx.gui_top() + 30, 0), "A left press on the upper button is the button's.")
+        ctx.assert(block_entity.get_saved_number("button_presses") == 1, "An upper button the block does not count should not change the count.")
+        ctx.assert(not ctx.click_screen(ctx.gui_left() + 0, ctx.gui_top() + 84, 0), "A left press left of both buttons should reach the slot under it.")
+        ctx.assert(not ctx.click_screen(ctx.gui_left() + 60, ctx.gui_top() + 84, 0), "A left press right of both buttons should reach the slot under it.")
+        ctx.assert(not ctx.click_screen(ctx.gui_left() + 8, ctx.gui_top() + 84, 0), "A left press above the lower button should reach the slot under it.")
+        ctx.assert(block_entity.get_saved_number("button_presses") == 1, "Only the press inside the counted button should reach the block's gui_button export.")
+        ctx.assert(not ctx.click_screen(ctx.gui_left() + 108, ctx.gui_top() + (ctx.gui_height() - 60) + 8, 0), "A left press on the slot at a negative y should reach the slot, not a button.")
+        ctx.assert(not block_entity.get_item_in_slot(3).has(), "The press should pick the stone up from the slot a negative y placed at the panel's bottom.")
+        ctx.close_screen()
+        step = 1
+        return
+    }
+}

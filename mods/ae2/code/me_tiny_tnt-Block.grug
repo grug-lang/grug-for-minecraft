@@ -1,0 +1,13 @@
+# Tiny TNT (BlockTinyTNT): inert registration for wave one, so the recipes and the later
+# waves have a name to use. Its behaviour, GUI and renderer land in a later wave.
+export init(ctx: BlockInitContext) {
+    ctx.set_material("tnt")
+    ctx.set_hardness(0.0)
+    ctx.set_shape()
+}
+
+# BlockTinyTNT: the boxes the reference's own class declares, made block-local.
+export shape(ctx: ShapeContext, world: Level, x: number, y: number, z: number) {
+    ctx.add_collision_box(0.25, 0.0, 0.25, 0.75, 0.5, 0.75)
+    ctx.add_selection_box(0.25, 0.0, 0.25, 0.75, 0.5, 0.75)
+}

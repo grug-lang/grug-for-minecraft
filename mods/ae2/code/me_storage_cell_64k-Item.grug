@@ -1,0 +1,5 @@
+# The 64k ME Storage Cell (#2439): ItemBasicStorageCell with 64 kilobytes of total bytes, 512 bytes
+# per stored type and an idle drain of 2.0 AE per tick. The reference registers one item with
+# four damage values; grug's item model has no per-damage variants, so each size is its own item. The
+# item stacks to 64 because the host exposes no way to set a stack size to the reference's 1. Its
+# contents live in the stack's data (ItemStack.get_data), which the drive and chest read.

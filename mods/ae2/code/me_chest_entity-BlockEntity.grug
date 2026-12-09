@@ -1,0 +1,274 @@
+# The node an ME Chest (#2439) registers with the ME network. A chest is a REQUIRE_CHANNEL node: it
+# is inactive until the grid gives it a channel (TileChest's grid flags). It connects on every side
+# and is Transparent, so it matches every cable colour.
+# The node claims a slot in the store's node table on its first init, writes its facts to that record
+# and marks the graph dirty, so the root rebuilds the component the chest joined. The slot is a saved
+# number on the block entity, so a chunk load rewrites the same record instead of taking a second
+# one. A machine's facts do not depend on its neighbours, so it needs no on_neighbor_change: a node
+# that joins or leaves marks the graph dirty itself. The reference creates a node on the server only;
+# the loader milestone (#2438) decides how a client's block entity is kept out.
+export init(ctx: BlockEntityInitContext) {
+    _ready()
+    _register()
+}
+
+# RenderMEChest draws the block's six faces, the cell icon on the front and the painted 10 by 10
+# square on the top. The model carries all three, and it is turned by the angles placed saved, so
+# the icon and the square land on the face and the top the player placed it with. A painted chest
+# is drawn untinted, because the host exposes no per-vertex colour: the data test's paintedColor is
+# saved and round-tripped, but painting it is a gap recorded in #2439.
+export render(ctx: RenderContext) {
+    ctx.draw_model(r"assets/grug/models/block/me_chest.json", me.get_saved_number("rotation_x"), me.get_saved_number("rotation_y"), me.get_saved_number("rotation_z"), 0.0, 0.0, 0.0)
+}
+
+# TileChest's state: getCellCount is 1, and its priority and paintedColor are saved. A chest that
+# has never been written takes the reference's defaults once, and the marker keeps a later chunk
+# load from overwriting what a player set.
+# A chest beats, publishes its one cell and knows its status. It is a REQUIRE_CHANNEL node with an
+# idle draw of 1 plus half a unit per kilobyte of the cell it holds (TileChest's power starts at 1.0
+# and adds cellIdleDrain). TileChest's only cell slot is inventory slot 1; slot 0 is the chest's
+# output slot and is not a cell. The cell's contents live in the stack's own data, published into the
+# root's cell row so the byte arithmetic stays in one file, and an insertion the root made is copied
+# back into the cell on the next tick.
+export tick() {
+    store: Store = me.get_store()
+    slot: number = _node_ready(store)
+    if slot < 0 {
+        return
+    }
+    store.set_number(_priority_key(slot), me.get_saved_number("priority"))
+    store.set_number(_idle_key(slot), 1.0 + _cell(store, slot))
+    _status(store, slot)
+}
+
+# The node's slot when the world still answers at its position, or -1 when it does not, with the
+# loaded flag and the beat the root reads. A node that comes back marks the graph dirty.
+local _node_ready(store: Store) number {
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    present: Option[BlockEntity] = me.level().get_block_entity(x, y, z)
+    if not present.has() {
+        return -1
+    }
+    slot: number = me.get_saved_number("node_slot") - 1
+    if slot < 0 {
+        return -1
+    }
+    if store.get_list_number("nodes", slot, "loaded") == 0 {
+        store.set_number("dirty", 1)
+    }
+    store.set_list_number("nodes", slot, "loaded", 1)
+    store.set_number(_beat_key(slot), store.get_number("tick_no") + 1)
+    return slot
+}
+
+# The cell in inventory slot 1, published when it is one of the four storage cells. Answers the idle
+# draw the cell adds, half a unit per kilobyte.
+local _cell(store: Store, node: number) number {
+    key: string = _cell_key(node, 0)
+    item_opt: Option[Item] = me.get_item_in_slot(1)
+    if not item_opt.has() {
+        store.remove(key)
+        store.remove(_kb_key(node, 0))
+        store.remove(_apply_key(node, 0))
+        return 0.0
+    }
+    kb: number = _cell_kb(item_opt.unwrap())
+    if kb <= 0 {
+        store.remove(key)
+        store.remove(_kb_key(node, 0))
+        store.remove(_apply_key(node, 0))
+        return 0.0
+    }
+    stack_opt: Option[ItemStack] = me.get_item_stack_in_slot(1)
+    if not stack_opt.has() {
+        store.remove(key)
+        store.remove(_kb_key(node, 0))
+        return 0.0
+    }
+    stack: ItemStack = stack_opt.unwrap()
+    bag: Store = stack.get_data()
+    if store.get_number(_apply_key(node, 0)) != 0 {
+        _adopt(store, bag, key)
+        store.set_number(_apply_key(node, 0), 0)
+    }
+    _publish(store, bag, key)
+    store.set_number(_kb_key(node, 0), kb)
+    return kb * 0.5
+}
+
+local _publish(store: Store, bag: Store, key: string) {
+    store.remove(key)
+    index: number = 0
+    count: number = bag.list_size("rows")
+    while index < count {
+        item_opt: Option[Item] = bag.get_list_item("rows", index, "item")
+        stored: number = bag.get_list_number("rows", index, "count")
+        if item_opt.has() and stored > 0 {
+            at: number = store.list_append(key)
+            store.set_list_item(key, at, "item", item_opt.unwrap())
+            store.set_list_number(key, at, "damage", bag.get_list_number("rows", index, "damage"))
+            store.set_list_number(key, at, "count", stored)
+        }
+        index = index + 1
+    }
+}
+
+local _adopt(store: Store, bag: Store, key: string) {
+    bag.remove("rows")
+    index: number = 0
+    count: number = store.list_size(key)
+    while index < count {
+        item_opt: Option[Item] = store.get_list_item(key, index, "item")
+        if item_opt.has() {
+            at: number = bag.list_append("rows")
+            bag.set_list_item("rows", at, "item", item_opt.unwrap())
+            bag.set_list_number("rows", at, "damage", store.get_list_number(key, index, "damage"))
+            bag.set_list_number("rows", at, "count", store.get_list_number(key, index, "count"))
+        }
+        index = index + 1
+    }
+}
+
+local _status(store: Store, node: number) {
+    status: number = 0
+    if store.get_number(_kb_key(node, 0)) > 0 and store.list_size(_cellstate_key(node, 0)) > 0 {
+        status = store.get_list_number(_cellstate_key(node, 0), 0, "status")
+    }
+    if me.get_saved_number("status_0") != status {
+        me.set_saved_number("status_0", status)
+        me.redraw()
+    }
+}
+
+local _cell_kb(item: Item) number {
+    if equals(item, item(resource_location("grug:me_storage_cell_1k"))) {
+        return 1
+    }
+    if equals(item, item(resource_location("grug:me_storage_cell_4k"))) {
+        return 4
+    }
+    if equals(item, item(resource_location("grug:me_storage_cell_16k"))) {
+        return 16
+    }
+    if equals(item, item(resource_location("grug:me_storage_cell_64k"))) {
+        return 64
+    }
+    return 0
+}
+
+local _beat_key(slot: number) string {
+    return String.concat("beat/", String.from_number(slot))
+}
+
+local _idle_key(slot: number) string {
+    return String.concat("idle/", String.from_number(slot))
+}
+
+local _priority_key(slot: number) string {
+    return String.concat("priority/", String.from_number(slot))
+}
+
+local _cell_key(node: number, index: number) string {
+    key: string = String.concat("cell/", String.from_number(node))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(index))
+}
+
+local _kb_key(node: number, index: number) string {
+    key: string = String.concat("cell_kb/", String.from_number(node))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(index))
+}
+
+local _apply_key(node: number, index: number) string {
+    key: string = String.concat("cell_apply/", String.from_number(node))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(index))
+}
+
+local _cellstate_key(node: number, index: number) string {
+    key: string = String.concat("cellstate/", String.from_number(node))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(index))
+}
+
+local _ready() {
+    if me.get_saved_number("chest_ready") != 0 {
+        return
+    }
+    me.set_saved_number("cell_count", 1)
+    me.set_saved_number("priority", 0)
+    me.set_saved_number("paintedColor", 16)
+    me.set_saved_number("chest_ready", 1)
+}
+
+local _register() {
+    store: Store = me.get_store()
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    dim: string = me.level().dimension()
+    slot_plus_one: number = me.get_saved_number("node_slot")
+    slot: number = slot_plus_one - 1
+    if slot_plus_one == 0 {
+        slot = _claim_slot(store)
+        me.set_saved_number("node_slot", slot + 1)
+    }
+    store.set_list_number("nodes", slot, "alive", 1)
+    store.set_list_number("nodes", slot, "x", x)
+    store.set_list_number("nodes", slot, "y", y)
+    store.set_list_number("nodes", slot, "z", z)
+    store.set_list_text("nodes", slot, "dim", dim)
+    store.set_list_number("nodes", slot, "controller", 0)
+    store.set_list_number("nodes", slot, "require", 1)
+    store.set_list_number("nodes", slot, "colour", 16)
+    store.set_list_number("nodes", slot, "max_channels", 8)
+    store.set_list_number("nodes", slot, "sides", 63)
+    store.set_list_number("nodes", slot, "channels", 0)
+    store.set_list_number("nodes", slot, "active", 0)
+    store.set_list_number("nodes", slot, "cell_slots", 1)
+    store.set_list_number("nodes", slot, "cell_offset", 0)
+    store.set_number(_at_key(dim, x, y, z), slot + 1)
+    store.set_number("dirty", 1)
+}
+
+# The slot a node that has none takes: the first dead record, which is a slot a broken node left
+# behind, or a new one at the end of the table. Reuse keeps the table bounded over a save, and a dead
+# record's position row is already gone, so no stale neighbour answers it.
+local _claim_slot(store: Store) number {
+    index: number = 0
+    count: number = store.list_size("nodes")
+    while index < count {
+        if store.get_list_number("nodes", index, "alive") == 0 {
+            return index
+        }
+        index = index + 1
+    }
+    slot: number = store.get_number("next_node")
+    store.set_number("next_node", slot + 1)
+    _grow(store, slot)
+    return slot
+}
+
+local _grow(store: Store, slot: number) {
+    while store.list_size("nodes") <= slot {
+        store.list_append("nodes")
+    }
+}
+
+local _at_key(dim: string, x: number, y: number, z: number) string {
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return key
+}

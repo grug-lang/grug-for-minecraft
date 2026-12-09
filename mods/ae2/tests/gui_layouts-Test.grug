@@ -1,0 +1,192 @@
+# The GUI layouts of the ported blocks and parts (#2439), from Applied Energistics 2 rv3-beta-6.
+# Every screen the port can build is opened here the way a player opens it: a right click on the
+# block, or on the part's side of a cable bus. The host draws none of it in the smoketest, so what a
+# layout asserts is that the reference texture, its title and the player's slots reach a screen at
+# all, and that the screen is the reference's own width and height: the machine screens declare
+# theirs through GUI.set_size, and a screen that never does stays at 176 by 166. The machine slots
+# each screen binds are proved by gui_machine_slot-Test and gui_slot_bounds-Test. A terminal's panel
+# fits its item rows to the window, so this test asserts the rows and the height they give, and
+# terminal_part_view-Test proves the view and the wheel. The security terminal is a terminal whose
+# standard 185 is widened to 241 for its encoder and whose panel reserves 33 pixels for the card
+# editor; its width and height are asserted here and security_terminal_gui-Test proves its item
+# view, permission toggles, encoder and wireless link.
+step: number = 0
+screens: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        ctx.set_box_radius(24)
+        _build(ctx, level, x, y, z)
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        # The CPU box forms on its neighbour change and takes a channel on the grid's next pass,
+        # and its screen opens only on a formed, active CPU.
+        box: number = _box_number(level, x + 2, y, z)
+        if box == 0 {
+            ctx.not_done()
+            return
+        }
+        _open(ctx, level, x, y, z + 6, 176, 199)
+        _open(ctx, level, x + 2, y, z + 6, 176, 166)
+        _open(ctx, level, x + 4, y, z + 6, 176, 176)
+        _open(ctx, level, x + 6, y, z + 6, 176, 166)
+        _open(ctx, level, x + 8, y, z + 6, 176, 195)
+        _open(ctx, level, x + 10, y, z + 6, 176, 195)
+        _open(ctx, level, x + 12, y, z + 6, 176, 166)
+        _open(ctx, level, x + 14, y, z + 6, 176, 166)
+        # The security terminal widens its terminal to 241 and reserves 33 pixels, so its height is
+        # the rows the window leaves plus 115 and that reservation. The rows are read while its
+        # screen is open, because the window height answers 0 with none open.
+        ctx.use_block(level, x + 16, y, z + 6)
+        ctx.assert(ctx.screen_open(), "The security terminal's right click should open its screen.")
+        sec_rows: number = Math.floor((ctx.screen_height() - 115 - 33) / 18.0)
+        if sec_rows > 6 {
+            sec_rows = 6
+        }
+        if sec_rows < 3 {
+            sec_rows = 3
+        }
+        ctx.assert(ctx.gui_width() == 241 and ctx.gui_height() == 115 + sec_rows * 18 + 33, "The security terminal should be 241 wide and the rows plus its reserved space tall.")
+        screens = screens + 1
+        ctx.close_screen()
+        _open(ctx, level, x, y, z + 9, 176, 197)
+        _open(ctx, level, x + 2, y, z + 9, 211, 211)
+        _open(ctx, level, x + 4, y, z + 9, 211, 166)
+        _open(ctx, level, x + 6, y, z + 9, 176, 199)
+        _open(ctx, level, x + 8, y, z + 9, 211, 176)
+        _open(ctx, level, x + 10, y, z + 9, 211, 251)
+        _open(ctx, level, x + 12, y, z + 9, 211, 197)
+        _open(ctx, level, x + 2, y, z, 238, 184)
+        _open(ctx, level, x + 3, y, z, 238, 184)
+        _open(ctx, level, x + 4, y, z, 238, 184)
+        _open(ctx, level, x + 5, y, z, 238, 184)
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        _open_part(ctx, level, player, x, y, z + 12, 211, 251)
+        _open_part(ctx, level, player, x + 2, y, z + 12, 211, 184)
+        _open_part(ctx, level, player, x + 4, y, z + 12, 211, 184)
+        _open_part(ctx, level, player, x + 6, y, z + 12, 211, 184)
+        _open_part(ctx, level, player, x + 8, y, z + 12, 211, 251)
+        _open_part(ctx, level, player, x + 10, y, z + 12, 195, 222)
+        _open_part(ctx, level, player, x + 12, y, z + 12, 211, 211)
+        # A terminal fits its panel to the window, so its height is the rows the window leaves plus
+        # its reserved space. Its item view is proved by terminal_part_view-Test.
+        ctx.set_held_item(player, item(resource_location("grug:me_terminal")))
+        ctx.use_block_face(level, x + 14, y, z + 12, 1)
+        ctx.clear_held_item(player)
+        ctx.use_block_face(level, x + 14, y, z + 12, 1)
+        ctx.assert(ctx.screen_open(), "A terminal's right click should open its screen.")
+        rows: number = Math.floor((ctx.screen_height() - 115) / 18.0)
+        if rows > 6 {
+            rows = 6
+        }
+        if rows < 3 {
+            rows = 3
+        }
+        ctx.assert(ctx.gui_terminal_rows() == rows, "A terminal should fit the reference's row count to the window.")
+        ctx.assert(ctx.gui_width() == 218 and ctx.gui_height() == 115 + rows * 18, "A terminal with its five view-cell slots should be 218 wide and the rows of its view plus 115 tall.")
+        screens = screens + 1
+        ctx.close_screen()
+        ctx.assert(screens == 28, "Every block and part screen the port builds should have opened.")
+        return
+    }
+    ctx.not_done()
+}
+
+# One CPU grid that forms and powers a four-block box, then every block screen the port builds, and
+# one cable bus per part screen.
+local _build(ctx: TestTickContext, level: Level, x: number, y: number, z: number) {
+    level.place_block(x, y, z, "grug:me_controller")
+    level.place_block(x + 1, y, z, "grug:me_cable_bus")
+    ctx.set_held_item(ctx.get_player(), item(resource_location("grug:me_cable_glass_fluix")))
+    ctx.use_block(level, x + 1, y, z)
+    level.place_block(x + 1, y, z + 1, "grug:me_creative_energy_cell")
+    level.place_block(x + 2, y, z, "grug:me_crafting_unit")
+    level.place_block(x + 3, y, z, "grug:me_crafting_coprocessor")
+    level.place_block(x + 4, y, z, "grug:me_crafting_storage_1k")
+    level.place_block(x + 5, y, z, "grug:me_crafting_monitor")
+
+    level.place_block(x, y, z + 6, "grug:me_drive")
+    level.place_block(x + 2, y, z + 6, "grug:me_chest")
+    level.place_block(x + 4, y, z + 6, "grug:me_quartz_grindstone")
+    level.place_block(x + 6, y, z + 6, "grug:me_quantum_link_chamber")
+    level.place_block(x + 8, y, z + 6, "grug:me_sky_stone_chest")
+    level.place_block(x + 10, y, z + 6, "grug:me_sky_stone_block_chest")
+    level.place_block(x + 12, y, z + 6, "grug:me_wireless_access_point")
+    level.place_block(x + 14, y, z + 6, "grug:me_vibration_chamber")
+    level.place_block(x + 16, y, z + 6, "grug:me_security_terminal")
+    level.place_block(x, y, z + 9, "grug:me_matter_condenser")
+    level.place_block(x + 2, y, z + 9, "grug:me_interface")
+    level.place_block(x + 4, y, z + 9, "grug:me_io_port")
+    level.place_block(x + 6, y, z + 9, "grug:me_spatial_io_port")
+    level.place_block(x + 8, y, z + 9, "grug:me_inscriber")
+    level.place_block(x + 10, y, z + 9, "grug:me_cell_workbench")
+    level.place_block(x + 12, y, z + 9, "grug:me_molecular_assembler")
+
+    _bus(ctx, level, x, y, z + 12, "grug:me_storage_bus")
+    _bus(ctx, level, x + 2, y, z + 12, "grug:me_import_bus")
+    _bus(ctx, level, x + 4, y, z + 12, "grug:me_export_bus")
+    _bus(ctx, level, x + 6, y, z + 12, "grug:me_level_emitter")
+    _bus(ctx, level, x + 8, y, z + 12, "grug:me_formation_plane")
+    _bus(ctx, level, x + 10, y, z + 12, "grug:me_interface_terminal")
+    _bus(ctx, level, x + 12, y, z + 12, "grug:me_interface_part")
+    level.place_block(x + 14, y, z + 12, "grug:me_cable_bus")
+    ctx.set_held_item(ctx.get_player(), item(resource_location("grug:me_cable_glass_fluix")))
+    ctx.use_block(level, x + 14, y, z + 12)
+}
+
+local _bus(ctx: TestTickContext, level: Level, x: number, y: number, z: number, name: string) {
+    level.place_block(x, y, z, "grug:me_cable_bus")
+    ctx.set_held_item(ctx.get_player(), item(resource_location("grug:me_cable_glass_fluix")))
+    ctx.use_block(level, x, y, z)
+    ctx.set_held_item(ctx.get_player(), item(resource_location(name)))
+    ctx.use_block_face(level, x, y, z, 1)
+}
+
+local _open(ctx: TestTickContext, level: Level, x: number, y: number, z: number, width: number, height: number) {
+    ctx.use_block(level, x, y, z)
+    ctx.assert(ctx.screen_open(), "A block's right click should open its screen, and this one did not.")
+    ctx.assert(ctx.gui_width() == width and ctx.gui_height() == height, "A block's screen should be the reference's width and height.")
+    screens = screens + 1
+    ctx.close_screen()
+}
+
+local _open_part(ctx: TestTickContext, level: Level, player: Player, x: number, y: number, z: number, width: number, height: number) {
+    ctx.use_block_face(level, x, y, z, 1)
+    ctx.assert(ctx.screen_open(), "A part's right click with an empty hand should open its screen, and this one did not.")
+    ctx.assert(ctx.gui_width() == width and ctx.gui_height() == height, "A part's screen should be the reference's width and height.")
+    ctx.assert(not player.get_held_item().has(), "Opening a part's screen should leave the hand empty.")
+    screens = screens + 1
+    ctx.close_screen()
+}
+
+# The CPU box row key's formed flag, or 0 while the box has not formed.
+local _box_number(level: Level, x: number, y: number, z: number) number {
+    store: Store = level.get_block_entity(x, y, z).unwrap().get_store()
+    key: string = String.concat("cpu/", level.dimension())
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    if store.list_size(key) == 0 {
+        return 0
+    }
+    return store.get_list_number(key, 0, "formed")
+}

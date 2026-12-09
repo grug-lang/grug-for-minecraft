@@ -1,0 +1,278 @@
+# The ME Security Terminal's node (#2439), a TileSecurity. It is a REQUIRE_CHANNEL node with an idle
+# draw of 2 AE/tick, which is TileSecurity's setIdlePowerUsage(2.0). Its job is the permission map
+# TileSecurity.readPermissions builds: every biometric card the terminal stores adds its owner with
+# the card's own permission bits, and the network owner is added with every permission. This port has
+# no player registry, so a player is the name a card's profile carries and the network owner is a
+# saved name on the terminal; the real owner is the placing player, which needs the player identity
+# entry that phase two adds. A stored card is an inventory slot here (slot 0 is the config card the
+# GUI edits, slots 1 to 9 are the stored cards) because a card's permissions live in its own item
+# data, which a saved list record cannot carry.
+# SecurityPermissions enum order is INJECT, EXTRACT, CRAFT, BUILD, SECURITY, and the card's item data
+# holds one number per name, as ToolBiometricCard.hasPermission reads tag.getBoolean(permission.name).
+# The profile is a one-row text list, since this API's item store has no scalar string.
+# TileSecurity hands out a securityKey that its locatable registration answers, and a wireless
+# terminal encoded at the terminal stores that key so it can find the terminal's grid. This port has
+# no locatable registry, so the key is a saved number minted from a store counter and published on
+# the node's row, where the wireless terminal's use scans for the live node that carries it. The
+# encoder copies a wireless terminal from slot 10 to slot 11 and writes the key, which is
+# ContainerSecurity.onChangeInventory.
+export init(ctx: BlockEntityInitContext) {
+    _register()
+}
+
+# ContainerSecurity.onChangeInventory: a wireless terminal put in the encoder's input is moved to
+# the output with this terminal's security key. The reference copies the whole stack, keeping its
+# battery and any other tag, so the port moves the stack with its data rather than making a fresh
+# one. The reference writes the key through the wireless handler's setEncryptionKey, whose item data
+# is the "text" list here, and leaves the display name empty. The output is filled only while it is
+# empty, and the input is emptied, as the reference's two-slot encoder does.
+export item_inserted(slot: number, amount: number) {
+    if slot != 10 {
+        return
+    }
+    if me.get_item_in_slot(11).has() {
+        return
+    }
+    item_opt: Option[Item] = me.get_item_in_slot(10)
+    if not item_opt.has() {
+        return
+    }
+    if not equals(item_opt.unwrap(), item(resource_location("grug:me_wireless_terminal"))) {
+        return
+    }
+    stack_opt: Option[ItemStack] = me.get_item_stack_in_slot(10)
+    if not stack_opt.has() {
+        return
+    }
+    stack: ItemStack = stack_opt.unwrap()
+    bag: Store = stack.get_data()
+    if bag.list_size("text") == 0 {
+        bag.list_append("text")
+    }
+    bag.set_list_text("text", 0, "encryptionKey", String.from_number(_security_key()))
+    bag.set_list_text("text", 0, "name", "")
+    me.set_item_stack_in_slot(11, stack)
+    me.set_item_count_in_slot(10, 0)
+}
+
+export tick() {
+    store: Store = me.get_store()
+    slot: number = _node_ready(store)
+    if slot < 0 {
+        return
+    }
+    store.set_number(_idle_key(slot), 2.0)
+    _permissions(store, slot)
+    _publish_cards(store, slot)
+}
+
+# TileSecurity.readPermissions: each stored biometric card contributes its profile and its bits, and
+# the owner is added with every permission. The reference's SecurityInventory.canAccept refuses a card
+# whose profile is the owner or is already stored, so a duplicate profile is ignored here and the
+# owner's own card is not listed twice.
+local _permissions(store: Store, slot: number) {
+    key: string = _perm_key(slot)
+    store.remove(key)
+    owner: string = ""
+    owner_opt: Option[string] = me.get_saved_string("owner")
+    if owner_opt.has() {
+        owner = owner_opt.unwrap()
+    }
+    index: number = 1
+    while index < 10 {
+        item_opt: Option[Item] = me.get_item_in_slot(index)
+        if item_opt.has() and equals(item_opt.unwrap(), item(resource_location("grug:me_biometric_card"))) {
+            stack_opt: Option[ItemStack] = me.get_item_stack_in_slot(index)
+            if stack_opt.has() {
+                bag: Store = stack_opt.unwrap().get_data()
+                profile: string = _profile(bag)
+                if profile != "" and profile != owner and not _listed(store, key, profile) {
+                    at: number = store.list_append(key)
+                    store.set_list_text(key, at, "player", profile)
+                    store.set_list_number(key, at, "mask", _mask(bag))
+                }
+            }
+        }
+        index = index + 1
+    }
+    at2: number = store.list_append(key)
+    store.set_list_text(key, at2, "player", owner)
+    store.set_list_number(key, at2, "mask", 31)
+}
+
+local _profile(bag: Store) string {
+    if bag.list_size("profile") == 0 {
+        return ""
+    }
+    return bag.get_list_text("profile", 0, "name")
+}
+
+# ToolBiometricCard.getPermissions, as the five-bit set: INJECT 1, EXTRACT 2, CRAFT 4, BUILD 8,
+# SECURITY 16.
+local _mask(bag: Store) number {
+    mask: number = 0
+    if bag.get_number("INJECT") != 0 {
+        mask = mask + 1
+    }
+    if bag.get_number("EXTRACT") != 0 {
+        mask = mask + 2
+    }
+    if bag.get_number("CRAFT") != 0 {
+        mask = mask + 4
+    }
+    if bag.get_number("BUILD") != 0 {
+        mask = mask + 8
+    }
+    if bag.get_number("SECURITY") != 0 {
+        mask = mask + 16
+    }
+    return mask
+}
+
+local _listed(store: Store, key: string, profile: string) bool {
+    index: number = 0
+    count: number = store.list_size(key)
+    while index < count {
+        if store.get_list_text(key, index, "player") == profile {
+            return true
+        }
+        index = index + 1
+    }
+    return false
+}
+
+# The node joins the store's node table on its first init. It needs a channel, connects on every side,
+# carries eight channels and is Transparent, as TileSecurity's AENetworkTile default and its
+# setIdlePowerUsage(2.0) give it.
+local _register() {
+    store: Store = me.get_store()
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    dim: string = me.level().dimension()
+    slot_plus_one: number = me.get_saved_number("node_slot")
+    slot: number = slot_plus_one - 1
+    if slot_plus_one == 0 {
+        slot = _claim_slot(store)
+        me.set_saved_number("node_slot", slot + 1)
+    }
+    store.set_list_number("nodes", slot, "alive", 1)
+    store.set_list_number("nodes", slot, "security_key", _security_key())
+    store.set_list_number("nodes", slot, "x", x)
+    store.set_list_number("nodes", slot, "y", y)
+    store.set_list_number("nodes", slot, "z", z)
+    store.set_list_text("nodes", slot, "dim", dim)
+    store.set_list_number("nodes", slot, "controller", 0)
+    store.set_list_number("nodes", slot, "require", 1)
+    store.set_list_number("nodes", slot, "colour", 16)
+    store.set_list_number("nodes", slot, "max_channels", 8)
+    store.set_list_number("nodes", slot, "sides", 63)
+    store.set_list_number("nodes", slot, "channels", 0)
+    store.set_list_number("nodes", slot, "active", 0)
+    store.set_list_number("nodes", slot, "cell_slots", 0)
+    store.set_list_number("nodes", slot, "cell_offset", 0)
+    store.set_number(_at_key(dim, x, y, z), slot + 1)
+    store.set_number("dirty", 1)
+}
+
+local _node_ready(store: Store) number {
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    present: Option[BlockEntity] = me.level().get_block_entity(x, y, z)
+    if not present.has() {
+        return -1
+    }
+    slot: number = me.get_saved_number("node_slot") - 1
+    if slot < 0 {
+        return -1
+    }
+    if store.get_list_number("nodes", slot, "loaded") == 0 {
+        store.set_number("dirty", 1)
+    }
+    store.set_list_number("nodes", slot, "loaded", 1)
+    store.set_number(_beat_key(slot), store.get_number("tick_no") + 1)
+    return slot
+}
+
+local _claim_slot(store: Store) number {
+    index: number = 0
+    count: number = store.list_size("nodes")
+    while index < count {
+        if store.get_list_number("nodes", index, "alive") == 0 {
+            return index
+        }
+        index = index + 1
+    }
+    slot: number = store.get_number("next_node")
+    store.set_number("next_node", slot + 1)
+    while store.list_size("nodes") <= slot {
+        store.list_append("nodes")
+    }
+    return slot
+}
+
+local _beat_key(slot: number) string {
+    return String.concat("beat/", String.from_number(slot))
+}
+
+local _idle_key(slot: number) string {
+    return String.concat("idle/", String.from_number(slot))
+}
+
+local _perm_key(slot: number) string {
+    return String.concat("security_perm/", String.from_number(slot))
+}
+
+# The stored cards as GUI.add_item_view's records, one per occupied slot of the nine behind the
+# config slot. The reference's SecurityInventory is an unbounded item list, so the nine the block's
+# inventory holds are a port limit, recorded in the port notes. The view reads this list, which the
+# tick rebuilds, so a card removed from the terminal leaves the view too.
+local _publish_cards(store: Store, slot: number) {
+    key: string = String.concat("security_cards/", String.from_number(slot))
+    store.remove(key)
+    index: number = 1
+    while index < 10 {
+        item_opt: Option[Item] = me.get_item_in_slot(index)
+        count: number = me.get_item_count_in_slot(index)
+        if item_opt.has() and count > 0 {
+            at: number = store.list_append(key)
+            store.set_list_item(key, at, "item", item_opt.unwrap())
+            store.set_list_number(key, at, "damage", me.get_item_damage_in_slot(index))
+            store.set_list_number(key, at, "count", count)
+        }
+        index = index + 1
+    }
+}
+
+# TileSecurity's securityKey, minted once per terminal from the store's counter so two terminals in
+# one save never share a key. The reference uses System.currentTimeMillis() * 10, which a mod store
+# cannot read; the counter is the same idea within one save.
+local _security_key() number {
+    key: number = me.get_saved_number("security_key")
+    if key != 0 {
+        return key
+    }
+    store: Store = me.get_store()
+    key = store.get_number("security_next_key")
+    if key == 0 {
+        key = 1
+    }
+    store.set_number("security_next_key", key + 1)
+    me.set_saved_number("security_key", key)
+    return key
+}
+
+local _at_key(dim: string, x: number, y: number, z: number) string {
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(z))
+}

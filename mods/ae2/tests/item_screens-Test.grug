@@ -1,0 +1,136 @@
+# The screens the AE2 tools open from their own right-click (#2439), from Applied Energistics 2
+# rv3-beta-6. An Item's use() runs when a right-click reaches no block behaviour of its own, which is
+# how the portable cell, the network tool and the quartz knife open their screens and how the biometric
+# card encodes a profile. The portable cell's screen is GuiMEPortableCell, a terminal panel capped at
+# three rows whose item view is the stack's own data rows, and its first row and count prove the bridge
+# from the item data into the mod store list. The card's encode is the reference's sneak toggle: the
+# profile is saved for this player when it names someone else, and cleared when it already names them.
+# The wireless terminal opens its screen only once a security terminal has encoded its link key, so
+# security_terminal_gui-Test proves that screen and this test does not open it.
+step: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        ctx.set_held_item(player, item(resource_location("grug:me_portable_cell")))
+        _fill(ctx, player)
+        ctx.use_held_item(player)
+        ctx.assert(ctx.screen_open(), "The portable cell's right click should open its screen.")
+        ctx.assert(ctx.gui_width() == 185, "The portable cell should be 185 pixels wide.")
+        ctx.assert(ctx.gui_terminal_rows() == 3, "GuiMEPortableCell caps its rows at three.")
+        ctx.assert(ctx.gui_height() == 169, "The portable cell's panel should be 115 plus three rows of 18.")
+        ctx.assert(ctx.gui_item_view_count(0, 0) == 1, "The view should show the cell's first row.")
+        item_opt: Option[Item] = ctx.gui_item_view_item(0, 0)
+        ctx.assert(item_opt.has(), "The portable cell's view should show a row.")
+        if item_opt.has() {
+            ctx.assert(equals(item_opt.unwrap(), item(resource_location("minecraft:stone"))), "The view's first row should be the cell's stone.")
+        }
+        ctx.assert(ctx.gui_item_view_count(0, 4) == 5, "The fifth row should keep the cell's own count.")
+        ctx.close_screen()
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        ctx.set_held_item(player, item(resource_location("grug:me_network_tool")))
+        ctx.use_held_item(player)
+        ctx.assert(ctx.screen_open(), "The network tool's right click should open its screen.")
+        ctx.assert(ctx.gui_width() == 176, "The network tool should be 176 pixels wide.")
+        ctx.assert(ctx.gui_height() == 166, "The network tool should be 166 pixels tall.")
+        ctx.assert(ctx.gui_terminal_rows() == 0, "The network tool's panel is fixed, not fitted.")
+        ctx.close_screen()
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        ctx.set_held_item(player, item(resource_location("grug:me_certus_quartz_cutting_knife")))
+        ctx.use_held_item(player)
+        ctx.assert(ctx.screen_open(), "The cutting knife's right click should open its screen.")
+        ctx.assert(ctx.gui_width() == 176, "The cutting knife should be 176 pixels wide.")
+        ctx.assert(ctx.gui_height() == 184, "The cutting knife should be 184 pixels tall.")
+        ctx.close_screen()
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        ctx.set_held_item(player, item(resource_location("grug:me_biometric_card")))
+        ctx.set_sneaking(player, true)
+        ctx.use_held_item(player)
+        bag: Store = _card_data(ctx, player)
+        ctx.assert(bag.list_size("profile") == 1, "A sneaking click should save the profile.")
+        if bag.list_size("profile") > 0 {
+            ctx.assert(bag.get_list_text("profile", 0, "name") == player.get_name(), "The profile should name the clicking player.")
+        }
+        ctx.assert(player.get_name() != "", "The player should have a name to encode.")
+        ctx.use_held_item(player)
+        ctx.assert(bag.list_size("profile") == 0, "A second sneaking click should clear the same profile.")
+        ctx.use_held_item(player)
+        ctx.assert(bag.list_size("profile") == 1, "A third sneaking click should save it again.")
+        ctx.set_sneaking(player, false)
+        ctx.use_held_item(player)
+        ctx.assert(bag.list_size("profile") == 1, "A click without sneak should leave the profile alone.")
+        step = 4
+        ctx.not_done()
+        return
+    }
+
+    if step == 4 {
+        # The card's sneak is its own: another item still opens its screen while sneak is held.
+        ctx.set_held_item(player, item(resource_location("grug:me_portable_cell")))
+        ctx.set_sneaking(player, true)
+        ctx.use_held_item(player)
+        ctx.assert(ctx.screen_open(), "The portable cell should open while sneak is held.")
+        ctx.close_screen()
+        ctx.set_sneaking(player, false)
+        step = 5
+        ctx.not_done()
+        return
+    }
+
+    if step == 5 {
+        # A right-click on a block whose own use declines reaches the held item's use, as the game
+        # hands the click to the item after the block returns false.
+        level.place_block(x + 1, y, z, "minecraft:stone")
+        ctx.set_held_item(player, item(resource_location("grug:me_portable_cell")))
+        ctx.use_block(level, x + 1, y, z)
+        ctx.assert(ctx.screen_open(), "A block click with the portable cell should open its screen.")
+        ctx.assert(ctx.gui_width() == 185, "The block click should open the same portable cell panel.")
+        ctx.close_screen()
+        return
+    }
+    ctx.not_done()
+}
+
+# Fills the held cell with five records of stone, one per damage value and counted 1 to 5, so the
+# screen's first row and fifth count tell the cell's own data from a list the test did not write.
+local _fill(ctx: TestTickContext, player: Player) {
+    stack_opt: Option[ItemStack] = player.get_held_stack()
+    ctx.assert(stack_opt.has(), "The test should hold the portable cell.")
+    bag: Store = stack_opt.unwrap().get_data()
+    bag.remove("rows")
+    index: number = 0
+    while index < 5 {
+        row: number = bag.list_append("rows")
+        bag.set_list_item("rows", row, "item", item(resource_location("minecraft:stone")))
+        bag.set_list_number("rows", row, "damage", index)
+        bag.set_list_number("rows", row, "count", index + 1)
+        index = index + 1
+    }
+}
+
+local _card_data(ctx: TestTickContext, player: Player) Store {
+    stack_opt: Option[ItemStack] = player.get_held_stack()
+    ctx.assert(stack_opt.has(), "The test should hold the biometric card.")
+    return stack_opt.unwrap().get_data()
+}

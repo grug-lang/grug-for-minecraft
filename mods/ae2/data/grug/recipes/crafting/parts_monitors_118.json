@@ -1,0 +1,15 @@
+{
+    "type": "minecraft:crafting_shapeless",
+    "ingredients": [
+        {
+            "item": "grug:me_level_emitter"
+        },
+        {
+            "item": "grug:me_bright_illuminated_panel"
+        }
+    ],
+    "result": {
+        "id": "grug:me_storage_monitor",
+        "count": 1
+    }
+}

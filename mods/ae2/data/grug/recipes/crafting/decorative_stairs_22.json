@@ -1,0 +1,17 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "pattern": [
+        "a  ",
+        "aa ",
+        "aaa"
+    ],
+    "key": {
+        "a": {
+            "item": "grug:me_chiseled_certus_quartz_block"
+        }
+    },
+    "result": {
+        "id": "grug:me_chiseled_certus_quartz_stairs",
+        "count": 4
+    }
+}

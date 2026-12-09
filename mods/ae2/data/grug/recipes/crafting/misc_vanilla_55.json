@@ -1,0 +1,23 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "pattern": [
+        "aaa",
+        "bbb",
+        "ccc"
+    ],
+    "key": {
+        "a": {
+            "item": "minecraft:glass"
+        },
+        "b": {
+            "item": "minecraft:quartz"
+        },
+        "c": {
+            "item": "minecraft:wooden_slab"
+        }
+    },
+    "result": {
+        "id": "minecraft:daylight_detector",
+        "count": 1
+    }
+}

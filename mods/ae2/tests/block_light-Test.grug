@@ -1,0 +1,43 @@
+# The three wave-one blocks that emit or answer light, from Applied Energistics 2 rv3-beta-6
+# (#2439). BlockQuartzLamp (Vibrant Quartz Glass) sets lightValue 1.0, so it emits the full 15 and
+# the air above it holds 14. BlockQuartzTorch (Charged Quartz Fixture) sets 0.9375, which is 14, and
+# the air above holds 13. BlockLightDetector (Light Detecting Fixture) declares no light of its own;
+# the reference's tile entity supplies it at runtime, which is a later wave, so the inert block emits
+# nothing. The detector is placed eight blocks up and eight blocks over from both lamps, which is
+# more than the fifteen a full emitter reaches, so the cell above it can only be its own emission.
+state: number = 0
+waited: number = 0
+x: number = 0
+y: number = 0
+z: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+
+    if state == 0 {
+        origin: Vec3 = ctx.get_origin()
+        x = Math.floor(origin.x())
+        y = Math.floor(origin.y()) + 20
+        z = Math.floor(origin.z())
+        level.place_block(x, y, z, "grug:me_vibrant_quartz_glass")
+        level.place_block(x + 8, y, z, "grug:me_charged_quartz_fixture")
+        level.place_block(x - 8, y + 8, z - 8, "grug:me_light_detecting_fixture")
+        state = 1
+        ctx.not_done()
+        return
+    }
+
+    # The light lands a tick or two after the block does, as the game relights a chunk.
+    waited = waited + 1
+    ctx.assert(waited < 200, "The light the fixtures emit should settle.")
+    glass: number = level.get_block_light(x, y + 1, z)
+    fixture: number = level.get_block_light(x + 8, y + 1, z)
+    if glass != 14 or fixture != 13 {
+        ctx.not_done()
+        return
+    }
+    detector: number = level.get_block_light(x - 8, y + 9, z - 8)
+    ctx.assert(glass == 14, "Vibrant Quartz Glass should light the air above it to 14.")
+    ctx.assert(fixture == 13, "The Charged Quartz Fixture should light the air above it to 13.")
+    ctx.assert(detector == 0, "The Light Detecting Fixture should emit no light of its own.")
+}

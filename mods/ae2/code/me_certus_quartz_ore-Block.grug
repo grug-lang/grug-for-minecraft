@@ -1,0 +1,24 @@
+# Certus Quartz Ore (OreQuartz, rv3-beta-6 #2439). The reference drops one or two certus quartz
+# crystals (OreQuartz.quantityDropped is 1 + rand.nextInt(2)) and two to five experience, and only
+# a pickaxe of harvest level 3 harvests it. The host can express neither the harvest level nor
+# fortune or silk touch, so every break drops the crystals and the experience is lost; that is a
+# recorded deviation. The vein generation is the separate gap in section 14 of the map.
+export init(ctx: BlockInitContext) {
+    ctx.set_material("stone")
+    ctx.set_hardness(3.0)
+    ctx.set_drops_nothing()
+}
+
+# OreQuartz.getItemDropped answers a certus quartz crystal, never the ore block, so the port spawns
+# the crystal itself and suppresses the default drop. The block has already gone when this runs,
+# and OreQuartz.quantityDropped's stack lands at the block's centre.
+export on_break(world: Level, x: number, y: number, z: number) {
+    roll: number = world.random_float()
+    count: number = 1.0
+    if roll < 0.5 {
+        count = 2.0
+    }
+    stack: ItemStack = item_stack(item(resource_location("grug:me_certus_quartz_crystal")), 0.0, count)
+    dropped: ItemEntity = item_entity(world, x + 0.5, y + 0.5, z + 0.5, stack)
+    dropped.entity().spawn(world)
+}

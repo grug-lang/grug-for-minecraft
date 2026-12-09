@@ -1,0 +1,23 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "pattern": [
+        "aba",
+        "bcb",
+        "aba"
+    ],
+    "key": {
+        "a": {
+            "item": "minecraft:iron_ingot"
+        },
+        "b": {
+            "item": "grug:me_quartz_glass"
+        },
+        "c": {
+            "item": "grug:me_fluix_crystal"
+        }
+    },
+    "result": {
+        "id": "grug:me_energy_acceptor",
+        "count": 1
+    }
+}

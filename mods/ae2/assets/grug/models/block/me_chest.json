@@ -1,0 +1,137 @@
+{
+    "parent": "minecraft:block/block",
+    "textures": {
+        "down": "grug:block/block_chest_bottom",
+        "up": "grug:block/block_chest",
+        "north": "grug:block/block_chest_side",
+        "south": "grug:block/block_chest_front",
+        "west": "grug:block/block_chest_side",
+        "east": "grug:block/block_chest_side",
+        "top_overlay": "grug:block/block_me_chest",
+        "cell": "grug:block/me_storage_cell_textures",
+        "particle": "grug:block/block_chest_side"
+    },
+    "elements": [
+        {
+            "from": [
+                0,
+                0,
+                0
+            ],
+            "to": [
+                16,
+                16,
+                16
+            ],
+            "faces": {
+                "down": {
+                    "uv": [
+                        0,
+                        16,
+                        16,
+                        0
+                    ],
+                    "texture": "#down",
+                    "cullface": "down"
+                },
+                "up": {
+                    "uv": [
+                        0,
+                        0,
+                        16,
+                        16
+                    ],
+                    "texture": "#up",
+                    "cullface": "up"
+                },
+                "north": {
+                    "uv": [
+                        0,
+                        0,
+                        16,
+                        16
+                    ],
+                    "texture": "#north",
+                    "cullface": "north"
+                },
+                "south": {
+                    "uv": [
+                        0,
+                        0,
+                        16,
+                        16
+                    ],
+                    "texture": "#south",
+                    "cullface": "south"
+                },
+                "west": {
+                    "uv": [
+                        0,
+                        0,
+                        16,
+                        16
+                    ],
+                    "texture": "#west",
+                    "cullface": "west"
+                },
+                "east": {
+                    "uv": [
+                        0,
+                        0,
+                        16,
+                        16
+                    ],
+                    "texture": "#east",
+                    "cullface": "east"
+                }
+            }
+        },
+        {
+            "from": [
+                5,
+                4,
+                16.0
+            ],
+            "to": [
+                11,
+                7,
+                16.01
+            ],
+            "faces": {
+                "south": {
+                    "uv": [
+                        9,
+                        6,
+                        15,
+                        9
+                    ],
+                    "texture": "#cell"
+                }
+            }
+        },
+        {
+            "from": [
+                3,
+                16.0,
+                3
+            ],
+            "to": [
+                13,
+                16.01,
+                13
+            ],
+            "faces": {
+                "up": {
+                    "uv": [
+                        3,
+                        3,
+                        13,
+                        13
+                    ],
+                    "texture": "#top_overlay"
+                }
+            }
+        }
+    ],
+    "render_type": "minecraft:cutout"
+}

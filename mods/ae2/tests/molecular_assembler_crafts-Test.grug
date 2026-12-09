@@ -1,0 +1,66 @@
+# TileMolecularAssembler, from Applied Energistics 2 rv3-beta-6 (#2439). The default speed extracts
+# 10 AE a tick and adds 10 progress, so a craft finishes at 100 progress after ten ticks; the fifth
+# speed upgrade extracts and adds five times as much, so it finishes in two. The reference needs an
+# encoded pattern in slot 10 to know the recipe, and an item stack with NBT is missing from the
+# host, so the port crafts the vanilla 3x3 recipe in slots 0 to 8 and this test uses a row of wheat,
+# which is bread in every loader. An assembler with no energy must not progress at all. The output
+# waits in slot 9, as the reference leaves it when nothing takes it.
+step: number = 0
+ticks: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_molecular_assembler")
+        level.place_block(x + 3, y, z, "grug:me_molecular_assembler")
+        level.place_block(x + 6, y, z, "grug:me_molecular_assembler")
+        normal: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        fast: BlockEntity = level.get_block_entity(x + 3, y, z).unwrap()
+        unpowered: BlockEntity = level.get_block_entity(x + 6, y, z).unwrap()
+        _grid(normal)
+        normal.receive_energy(1500.0)
+        _grid(fast)
+        fast.set_saved_number("speed_upgrades", 5.0)
+        fast.receive_energy(1500.0)
+        _grid(unpowered)
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    ticks = ticks + 1
+    normal: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    fast: BlockEntity = level.get_block_entity(x + 3, y, z).unwrap()
+    unpowered: BlockEntity = level.get_block_entity(x + 6, y, z).unwrap()
+    if ticks < 10 {
+        ctx.assert(normal.get_item_count_in_slot(0) == 1, "A row of wheat should stay in the grid while the default speed works.")
+        ctx.assert(normal.get_item_count_in_slot(9) == 0, "A default assembler should not craft before 100 progress.")
+    }
+    if ticks == 2 {
+        ctx.assert(fast.get_item_count_in_slot(9) == 1, "The fifth speed upgrade should craft within two ticks.")
+        ctx.assert(fast.get_energy_stored() == 1000.0, "Two speed-five ticks should extract 250 AE each.")
+    }
+    if ticks < 10 {
+        ctx.not_done()
+        return
+    }
+    ctx.assert(equals(normal.get_item_in_slot(9).unwrap(), item(resource_location("minecraft:bread"))), "A row of wheat should craft bread.")
+    ctx.assert(normal.get_item_count_in_slot(9) == 1, "One bread should be made.")
+    ctx.assert(normal.get_energy_stored() == 1400.0, "Ten default ticks should extract 10 AE each.")
+    ctx.assert(normal.get_item_count_in_slot(0) == 0, "The recipe should consume the grid.")
+    ctx.assert(unpowered.get_item_count_in_slot(9) == 0, "An assembler with no energy should craft nothing.")
+    ctx.assert(unpowered.get_item_count_in_slot(0) == 1, "An assembler with no energy should leave the grid alone.")
+}
+
+# Three wheat in the top row: vanilla bread since the first version.
+local _grid(assembler: BlockEntity) {
+    wheat: Item = item(resource_location("minecraft:wheat"))
+    assembler.set_item_in_slot(0, wheat, 1)
+    assembler.set_item_in_slot(1, wheat, 1)
+    assembler.set_item_in_slot(2, wheat, 1)
+}

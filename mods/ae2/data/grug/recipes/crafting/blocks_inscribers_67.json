@@ -1,0 +1,23 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "pattern": [
+        "aba",
+        "c a",
+        "aba"
+    ],
+    "key": {
+        "a": {
+            "item": "minecraft:iron_ingot"
+        },
+        "b": {
+            "item": "minecraft:sticky_piston"
+        },
+        "c": {
+            "item": "grug:me_fluix_crystal"
+        }
+    },
+    "result": {
+        "id": "grug:me_inscriber",
+        "count": 1
+    }
+}

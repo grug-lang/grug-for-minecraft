@@ -1,0 +1,10 @@
+# A negative index names no record, so it is reported as a whole number out of range rather than
+# reading before the start of the list.
+export tick(ctx: TestTickContext) {
+    store: Store = ctx.get_store()
+
+    store.list_append("grids")
+
+    ctx.expect_error("The index has to be a whole number from 0 to 0")
+    text: string = store.get_list_text("grids", -1, "dim")
+}

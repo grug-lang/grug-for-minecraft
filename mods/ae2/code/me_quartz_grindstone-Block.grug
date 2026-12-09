@@ -1,0 +1,35 @@
+# Quartz Grindstone (BlockGrinder) (#2439): Material.rock with the reference's hardness 3.2, seven
+# slots (0 to 2 input, 3 to 5 output, 6 in-process) and its block entity, which turns when a crank
+# beside it does. The reference's RenderBlockGrinder draws the turning stone and the crank's item;
+# the renderer is a later wave, so this block keeps the default cube.
+export init(ctx: BlockInitContext) {
+    ctx.set_material("stone")
+    ctx.set_hardness(3.2)
+    ctx.set_block_entity(e"me_quartz_grindstone_entity")
+    # TileGrinder.getInternalInventory is 7.
+    ctx.set_inventory_size(7)
+}
+
+# BlockGrinder.onActivated opens GUI_GRINDER: a 176 by 176 screen titled "Grindstone" with the
+# player's inventory at 8, 94. The three ore slots sit at (12, 17), (30, 17) and (48, 17), the
+# three output slots at (112, 63), (130, 63) and (148, 63), and slot 6 is SlotInaccessible, which
+# the reference never draws, so the layout binds slots 0 to 5 only.
+export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
+    layout: GUI = gui(r"assets/grug/textures/gui/grinder.png")
+    ink: Color = Color.rgb(64, 64, 64)
+    slot: number = 0
+    layout.set_size(176, 176)
+    layout.add_text("Grindstone", 8, 6, ink)
+    layout.add_text("Inventory", 8, 83, ink)
+    layout.add_player_inventory(8, 94, 8, 152)
+    while slot < 3 {
+        layout.add_slot(slot, 12 + slot * 18, 17)
+        slot = slot + 1
+    }
+    while slot < 6 {
+        layout.add_slot(slot, 112 + (slot - 3) * 18, 63)
+        slot = slot + 1
+    }
+    entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
+    layout.open(player, entity)
+}

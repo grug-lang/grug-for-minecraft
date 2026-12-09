@@ -1,0 +1,63 @@
+{
+    "parent": "minecraft:block/block",
+    "render_type": "minecraft:cutout",
+    "textures": {
+        "particle": "grug:block/me_cable_smart",
+        "t0": "grug:block/me_cable_smart",
+        "t1": "grug:block/me_cable_smart",
+        "t4": "grug:block/me_cable_smart",
+        "t5": "grug:block/me_cable_smart"
+    },
+    "elements": [
+        {
+            "from": [
+                4.0,
+                4.0,
+                11.0
+            ],
+            "to": [
+                12.0,
+                12.0,
+                16.0
+            ],
+            "faces": {
+                "down": {
+                    "uv": [
+                        4,
+                        16,
+                        12,
+                        11
+                    ],
+                    "texture": "#t0"
+                },
+                "up": {
+                    "uv": [
+                        4,
+                        11,
+                        12,
+                        16
+                    ],
+                    "texture": "#t1"
+                },
+                "west": {
+                    "uv": [
+                        11,
+                        4,
+                        16,
+                        12
+                    ],
+                    "texture": "#t4"
+                },
+                "east": {
+                    "uv": [
+                        11,
+                        4,
+                        16,
+                        12
+                    ],
+                    "texture": "#t5"
+                }
+            }
+        }
+    ]
+}

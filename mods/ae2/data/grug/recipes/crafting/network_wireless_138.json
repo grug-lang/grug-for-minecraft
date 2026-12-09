@@ -1,0 +1,23 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "pattern": [
+        " a ",
+        "bcb",
+        " b "
+    ],
+    "key": {
+        "a": {
+            "item": "grug:me_fluix_pearl"
+        },
+        "b": {
+            "item": "minecraft:iron_ingot"
+        },
+        "c": {
+            "item": "grug:me_quartz_fiber"
+        }
+    },
+    "result": {
+        "id": "grug:me_wireless_receiver",
+        "count": 1
+    }
+}

@@ -1,0 +1,174 @@
+# ME Security Terminal (BlockSecurity): Material.iron with AEBaseBlock's default hardness 2.2, and its
+# block entity, which is the grid node that holds the network's permission cards. Slot 0 is the card
+# the GUI edits, slots 1 to 9 are the stored cards, and slots 10 and 11 are the wireless encoder's
+# input and output, which ContainerSecurity keeps in a two-slot inventory of its own. The reference
+# draws the terminal's screen and colour from RenderBlockSecurity; that is a later wave, so the block
+# keeps the default cube now.
+# The screen is GuiSecurity, a GuiMEMonitorable that reserves 33 pixels below its item view for the
+# biometric card editor and widens its standard 185 to 241 for the encoder, so its panel is
+# 115 + rows * 18 + 33 tall. The stored cards are the item view; the config card slot and the five
+# permission toggles sit on the panel's bottom edge, which is why the slot and the buttons use a
+# negative y. The reference draws the toggles as state icons from states.png; the host has no icon
+# button, so each toggle carries the permission's first letter and + or - for its state, a deviation
+# the port notes record.
+export gui_button(world: Level, x: number, y: number, z: number, player: Player, button: string) {
+    entity_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if not entity_opt.has() {
+        return
+    }
+    entity: BlockEntity = entity_opt.unwrap()
+    if button == "toggle:INJECT" {
+        _toggle(entity, "INJECT")
+        _open_screen(player, entity)
+    } else if button == "toggle:EXTRACT" {
+        _toggle(entity, "EXTRACT")
+        _open_screen(player, entity)
+    } else if button == "toggle:CRAFT" {
+        _toggle(entity, "CRAFT")
+        _open_screen(player, entity)
+    } else if button == "toggle:BUILD" {
+        _toggle(entity, "BUILD")
+        _open_screen(player, entity)
+    } else if button == "toggle:SECURITY" {
+        _toggle(entity, "SECURITY")
+        _open_screen(player, entity)
+    }
+}
+
+export init(ctx: BlockInitContext) {
+    ctx.set_material("iron")
+    ctx.set_hardness(2.2)
+    ctx.set_block_entity(e"me_security_terminal_entity")
+    # Slot 0 is the config card, slots 1 to 9 are the stored cards and slots 10 and 11 are the
+    # wireless encoder's input and output.
+    ctx.set_inventory_size(12)
+}
+
+# A broken node leaves the network at once rather than at the next scan. The game breaks the block
+# while its block entity still exists, so the saved slot and the store rows it wrote are readable
+# here: the slot is marked dead, its position row is removed and the graph is marked dirty.
+export on_break(world: Level, x: number, y: number, z: number) {
+    entity_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if not entity_opt.has() {
+        return
+    }
+    entity: BlockEntity = entity_opt.unwrap()
+    slot_plus_one: number = entity.get_saved_number("node_slot")
+    if slot_plus_one == 0 {
+        return
+    }
+    store: Store = entity.get_store()
+    slot: number = slot_plus_one - 1
+    store.set_list_number("nodes", slot, "alive", 0)
+    store.set_list_number("nodes", slot, "channels", 0)
+    store.set_list_number("nodes", slot, "active", 0)
+    store.set_list_number("nodes", slot, "security_key", 0)
+    store.set_list_text("nodes", slot, "grid", "")
+    store.remove(_at_key(world.dimension(), x, y, z))
+    store.set_number("dirty", 1)
+}
+
+export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
+    entity_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if not entity_opt.has() {
+        ctx.decline_use()
+        return
+    }
+    _open_screen(player, entity_opt.unwrap())
+}
+
+# GuiSecurity's layout, from the reference's own container and GUI. The stored cards are the item
+# view, which the block entity publishes as "security_cards/<node>"; the config card is slot 0, the
+# encoder's input and output are slots 10 and 11, and the five toggles edit the config card through
+# the block's gui_button export.
+local _open_screen(player: Player, entity: BlockEntity) {
+    node: number = entity.get_saved_number("node_slot") - 1
+    cards: string = String.concat("security_cards/", String.from_number(node))
+    mask: number = _config_mask(entity)
+    layout: GUI = gui(r"assets/grug/textures/gui/security.png")
+    ink: Color = Color.rgb(64, 64, 64)
+    layout.set_terminal_size(241, 115, 33, 6)
+    layout.add_text("Security Term", 8, 6, ink)
+    layout.add_text("Inventory", 8, -93, ink)
+    layout.add_text("Biometric Card Editor", 8, -128, ink)
+    layout.add_player_inventory(8, -83, 8, -25)
+    layout.add_item_view(cards, 9, 18, 9)
+    layout.add_slot(0, 37, -116)
+    layout.add_slot(10, 212, 10)
+    layout.add_slot(11, 212, 68)
+    layout.add_button("toggle:INJECT", _toggle_label("I", mask, 1), 56, -116, 16, 16)
+    layout.add_button("toggle:EXTRACT", _toggle_label("E", mask, 2), 74, -116, 16, 16)
+    layout.add_button("toggle:CRAFT", _toggle_label("C", mask, 4), 92, -116, 16, 16)
+    layout.add_button("toggle:BUILD", _toggle_label("B", mask, 8), 110, -116, 16, 16)
+    layout.add_button("toggle:SECURITY", _toggle_label("S", mask, 16), 128, -116, 16, 16)
+    layout.open(player, entity)
+}
+
+# ContainerSecurity.toggleSetting: a press flips the config card's own permission bit, and only a
+# biometric card has one. The card's data is the stack's, so the write persists in slot 0.
+local _toggle(entity: BlockEntity, name: string) {
+    item_opt: Option[Item] = entity.get_item_in_slot(0)
+    if not item_opt.has() {
+        return
+    }
+    if not equals(item_opt.unwrap(), item(resource_location("grug:me_biometric_card"))) {
+        return
+    }
+    stack_opt: Option[ItemStack] = entity.get_item_stack_in_slot(0)
+    if not stack_opt.has() {
+        return
+    }
+    bag: Store = stack_opt.unwrap().get_data()
+    if bag.get_number(name) != 0 {
+        bag.set_number(name, 0)
+    } else {
+        bag.set_number(name, 1)
+    }
+}
+
+# ContainerSecurity.detectAndSendChanges' permissionMode: the five bits the toggle buttons show.
+local _config_mask(entity: BlockEntity) number {
+    mask: number = 0
+    stack_opt: Option[ItemStack] = entity.get_item_stack_in_slot(0)
+    if stack_opt.has() {
+        bag: Store = stack_opt.unwrap().get_data()
+        if bag.get_number("INJECT") != 0 {
+            mask = mask + 1
+        }
+        if bag.get_number("EXTRACT") != 0 {
+            mask = mask + 2
+        }
+        if bag.get_number("CRAFT") != 0 {
+            mask = mask + 4
+        }
+        if bag.get_number("BUILD") != 0 {
+            mask = mask + 8
+        }
+        if bag.get_number("SECURITY") != 0 {
+            mask = mask + 16
+        }
+    }
+    return mask
+}
+
+local _toggle_label(letter: string, mask: number, bit: number) string {
+    if _bit_set(mask, bit) {
+        return String.concat(letter, "+")
+    }
+    return String.concat(letter, "-")
+}
+
+local _bit_set(mask: number, bit: number) bool {
+    half: number = Math.floor(mask / (bit * 2))
+    return mask - half * bit * 2 >= bit
+}
+
+local _at_key(dim: string, x: number, y: number, z: number) string {
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(z))
+}

@@ -1,0 +1,33 @@
+# Records what one right-click answered about its context, so item_use_context-Test can read it. A
+# click on a block appends the block's own coordinates, the name the level holds there, the face, and
+# the stack's own item and damage; a click at the air appends that it named no block and the face the
+# context answers for that case. Each click appends one record, and the test reads the last one.
+export init() {
+    print("coverage_item_use_context")
+}
+
+export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
+    bag: Store = stack.get_data()
+    index: number = bag.list_append("clicks")
+    pos_opt: Option[BlockPos] = ctx.get_block_pos()
+    bag.set_list_number("clicks", index, "has_block", _flag(pos_opt.has()))
+    bag.set_list_number("clicks", index, "face", ctx.get_face())
+    bag.set_list_number("clicks", index, "damage", stack.damage())
+    bag.set_list_number("clicks", index, "is_self", _flag(equals(stack.item(), item(resource_location("grug:coverage_item_use_context")))))
+    if pos_opt.has() {
+        pos: BlockPos = pos_opt.unwrap()
+        level: Level = ctx.get_level()
+        bag.set_list_number("clicks", index, "x", pos.x())
+        bag.set_list_number("clicks", index, "y", pos.y())
+        bag.set_list_number("clicks", index, "z", pos.z())
+        bag.set_list_text("clicks", index, "block", level.get_block(pos.x(), pos.y(), pos.z()))
+    }
+}
+
+# A store row holds numbers only, so a yes or no is written as 1 or 0.
+local _flag(value: bool) number {
+    if value {
+        return 1.0
+    }
+    return 0.0
+}

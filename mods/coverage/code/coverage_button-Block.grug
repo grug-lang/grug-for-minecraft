@@ -1,0 +1,35 @@
+# A block whose screen declares two buttons, one along the panel's bottom edge and one above it,
+# which GUI.add_button's negative y measures from: the bottom button sits at y -30, so 136 to 156 of
+# a 176 by 166 panel, and the top one at 20 to 40. The block handles the press through its gui_button
+# export, which counts it in a saved number so a test can tell the press reached the block from the
+# host stubbing it (#2439). The machine slots let gui_button_bottom-Test press points that miss both
+# buttons, which is how it reaches the arms of the hit test, and the last one uses GUI.add_slot's own
+# negative y, which is measured from the same bottom edge so a fitted panel can keep a slot there.
+export gui_button(world: Level, x: number, y: number, z: number, player: Player, button: string) {
+    if button != "bottom" {
+        return
+    }
+    entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
+    entity.set_saved_number("button_presses", entity.get_saved_number("button_presses") + 1)
+}
+
+export init(ctx: BlockInitContext) {
+    ctx.set_hardness(1)
+    ctx.set_material("stone")
+    ctx.set_inventory_size(18)
+    ctx.set_block_entity(e"coverage_button_entity")
+}
+
+export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
+    gui_layout: GUI = gui(r"assets/grug/textures/gui/crafting.png")
+    gui_layout.add_button("bottom", "", 8, -30, 40, 20)
+    gui_layout.add_button("top", "", 8, 20, 40, 20)
+    gui_layout.add_slot(0, 0, 30)
+    gui_layout.add_slot(1, 0, 84)
+    gui_layout.add_slot(2, 60, 84)
+    # A machine slot at a negative y, which GUI.add_slot measures from the panel's bottom edge: -60
+    # of a 166 tall panel puts it at 106, below the button and clear of the other slots.
+    gui_layout.add_slot(3, 100, -60)
+    block_entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
+    gui_layout.open(player, block_entity)
+}

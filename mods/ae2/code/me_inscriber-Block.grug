@@ -1,0 +1,67 @@
+# Inscriber (BlockInscriber) (#2439): Material.iron with AEBaseBlock's default hardness 2.2, four
+# slots and its block entity, which is the grid node. Slots 0 and 1 take presses, slot 2 the item
+# being worked and slot 3 the output, and the reference's getInventoryStackLimit is 1 for all four,
+# which the host has no per-slot limit entry for, so a stack can be placed and the task matcher then
+# refuses it as the reference does. The reference draws the machine and its pressed item from
+# RenderInscriber; the renderer is a later wave, so this block keeps the default cube.
+export init(ctx: BlockInitContext) {
+    ctx.set_material("iron")
+    ctx.set_hardness(2.2)
+    ctx.set_block_entity(e"me_inscriber_entity")
+    # TileInscriber.getInternalInventory is 4.
+    ctx.set_inventory_size(4)
+}
+
+# A broken node leaves the network at once rather than at the next scan. The game breaks the block
+# while its block entity still exists, so the saved slot and the store rows it wrote are readable
+# here: the slot is marked dead, its position row is removed and the graph is marked dirty, and the
+# root rebuilds the components a split leaves behind.
+export on_break(world: Level, x: number, y: number, z: number) {
+    entity_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if not entity_opt.has() {
+        return
+    }
+    entity: BlockEntity = entity_opt.unwrap()
+    slot_plus_one: number = entity.get_saved_number("node_slot")
+    if slot_plus_one == 0 {
+        return
+    }
+    store: Store = entity.get_store()
+    slot: number = slot_plus_one - 1
+    store.set_list_number("nodes", slot, "alive", 0)
+    store.set_list_number("nodes", slot, "channels", 0)
+    store.set_list_number("nodes", slot, "active", 0)
+    store.set_list_text("nodes", slot, "grid", "")
+    store.remove(_at_key(world.dimension(), x, y, z))
+    store.set_number("dirty", 1)
+}
+
+# BlockInscriber.onActivated opens GUI_INSCRIBER: a 211 by 176 screen titled "Inscriber" with
+# the player's inventory at 8, 94. Its two press slots are at (45, 16) and (45, 62), its input at
+# (63, 39) and its output at (113, 40), as ContainerInscriber binds them; the press progress bars
+# are phase two, because the GUI builder draws no progress.
+export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
+    layout: GUI = gui(r"assets/grug/textures/gui/inscriber.png")
+    ink: Color = Color.rgb(64, 64, 64)
+    layout.set_size(211, 176)
+    layout.add_text("Inscriber", 8, 6, ink)
+    layout.add_text("Inventory", 8, 83, ink)
+    layout.add_player_inventory(8, 94, 8, 152)
+    layout.add_slot(0, 45, 16)
+    layout.add_slot(1, 45, 62)
+    layout.add_slot(2, 63, 39)
+    layout.add_slot(3, 113, 40)
+    entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
+    layout.open(player, entity)
+}
+
+local _at_key(dim: string, x: number, y: number, z: number) string {
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return key
+}

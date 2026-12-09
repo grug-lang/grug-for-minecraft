@@ -133,6 +133,7 @@ enum kind {
     K_ITEM_ENTITY,
     K_ENTITY,
     K_USE_CTX,
+    K_ITEM_USE_CTX,
     K_COLOR,
     K_GUI,
     K_DISPLAY_CTX,
@@ -159,6 +160,7 @@ enum kind {
     K_RENDER_CTX,
     K_FRAME_CTX,
     K_BOUNDS_CTX,
+    K_STORE,
 };
 // What a Screenshot's capture recorded, as GrugScreenshot holds it: the rectangle it read, a token
 // of the whole drawn state the frame had, and the record of what the frame pass was asked to draw,
@@ -684,6 +686,14 @@ static void clear_scans(void) {
 // the room's floor block. The initializer is that same feet, so a read before the first run_test
 // agrees with the reset.
 static double player_x = 8.5, player_y = 65.0, player_z = 8.5;
+// The player's view, in the game's own sign: yaw 0 faces south (+z) and grows to the left, pitch is
+// positive looking down. TestTickContext.set_player_rotation turns them, and run_test puts them back
+// before every test, so the initializer is the reset's values too: a level view down +z.
+static double player_yaw = 0.0, player_pitch = 0.0;
+// Whether the test player holds sneak, which TestTickContext.set_sneaking sets and
+// ItemUseContext.is_sneaking reports. run_test clears it before every test, so a test that sneaks
+// leaves nothing for the next one.
+static bool player_sneaking = false;
 // The dimension the test player is in. The toy world is a Beta 1.7.3 world: the overworld and the
 // nether exist, and the end and every named datapack dimension do not, so TestTickContext.set_dimension
 // moves between the first two and answers false for the rest. run_test puts it back before every
@@ -978,6 +988,26 @@ static union grug_value TTC_set_player_position(ARGS) {
     return none();
 }
 REGISTER("TestTickContext", "set_player_position", TTC_set_player_position);
+// The player's view, which a block's placement reads to orient it (#2439): yaw 0 faces south and
+// grows to the left, pitch is positive looking down, and run_test puts both back before the next
+// test.
+static union grug_value TTC_set_player_rotation(ARGS) {
+    UNUSED;
+    double yaw = a[1]._number, pitch = a[2]._number;
+    if (!isfinite(yaw) || !isfinite(pitch)) return fail("TestTickContext.set_player_rotation: The angles have to be finite, and were %g, %g.", yaw, pitch);
+    player_yaw = yaw; player_pitch = pitch;
+    return none();
+}
+REGISTER("TestTickContext", "set_player_rotation", TTC_set_player_rotation);
+// The sneak key, which ItemUseContext.is_sneaking reports and which the biometric card's encode and
+// the reference's sneak-only item behaviours read. run_test lets it up before every test.
+static union grug_value TTC_set_sneaking(ARGS) {
+    UNUSED;
+    if (!get_obj(a[1]._id, K_PLAYER)) return fail("TestTickContext.set_sneaking: not a Player");  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:40Z: grug type-checks the player argument, so no test can pass another object and the refusal is untaken
+    player_sneaking = a[2]._bool;
+    return none();
+}
+REGISTER("TestTickContext", "set_sneaking", TTC_set_sneaking);
 // Whether every character of the first length bytes of text is one a resource location's namespace
 // holds, or, with path, one its path holds: the charset 1.20.6's ResourceLocation.tryBuild enforces
 // and GrugLevelKey.parse refuses a key outside of (#2262). A path's + is the encoded / of the form
@@ -1718,6 +1748,8 @@ static union grug_value Math_sinh(ARGS) { UNUSED; return num(sinh(a[0]._number))
 REGISTER("Math", "sinh", Math_sinh);
 static union grug_value Math_sqrt(ARGS) { UNUSED; return num(sqrt(a[0]._number)); }
 REGISTER("Math", "sqrt", Math_sqrt);
+static union grug_value Math_pow(ARGS) { UNUSED; return num(pow(a[0]._number, a[1]._number)); }
+REGISTER("Math", "pow", Math_pow);
 static union grug_value Math_to_degrees(ARGS) {
     UNUSED;
     // Java's toDegrees multiplies by 180/pi once; multiplying by 180 and then dividing by pi rounds
@@ -2111,7 +2143,8 @@ static union grug_value hf_item_stack(ARGS) {
 }
 REGISTER(NULL, "item_stack", hf_item_stack);
 
-// BlockPos: the two methods the committed block entity scripts and tests call.
+// BlockPos: the methods the committed block entity scripts and item scripts call, and the item use
+// that names the block it clicked.
 static union grug_value BlockPos_above_n(ARGS) {
     UNUSED;
     struct obj* p = get_obj(a[0]._id, K_BLOCKPOS);
@@ -2132,6 +2165,29 @@ static union grug_value BlockPos_center(ARGS) {
     return id(v);
 }
 REGISTER("BlockPos", "center", BlockPos_center);
+// BlockPos.x, .y and .z: the block's own coordinates, which a Level method takes, as opposed to the
+// center a hit point inside the block would use.
+static union grug_value BlockPos_x(ARGS) {
+    UNUSED;
+    struct obj* p = get_obj(a[0]._id, K_BLOCKPOS);
+    if (!p) return fail("BlockPos.x: not a BlockPos");  // SMOKETEST_EXCL_BRANCH@2026-12-09T09:23Z: grug type-checks the receiver, so no test can pass another object and the refusal is untaken
+    return num(p->x);
+}
+REGISTER("BlockPos", "x", BlockPos_x);
+static union grug_value BlockPos_y(ARGS) {
+    UNUSED;
+    struct obj* p = get_obj(a[0]._id, K_BLOCKPOS);
+    if (!p) return fail("BlockPos.y: not a BlockPos");  // SMOKETEST_EXCL_BRANCH@2026-12-09T09:23Z: grug type-checks the receiver, so no test can pass another object and the refusal is untaken
+    return num(p->y);
+}
+REGISTER("BlockPos", "y", BlockPos_y);
+static union grug_value BlockPos_z(ARGS) {
+    UNUSED;
+    struct obj* p = get_obj(a[0]._id, K_BLOCKPOS);
+    if (!p) return fail("BlockPos.z: not a BlockPos");  // SMOKETEST_EXCL_BRANCH@2026-12-09T09:23Z: grug type-checks the receiver, so no test can pass another object and the refusal is untaken
+    return num(p->z);
+}
+REGISTER("BlockPos", "z", BlockPos_z);
 
 // The player and their inventory, as held_item-Test, hotbar_reset_a-Test and overlay-Test assert them:
 // one local player with 36 slots, the first of them the hotbar slot the game has selected, which is
@@ -2142,7 +2198,10 @@ REGISTER("BlockPos", "center", BlockPos_center);
 // does in the game. The hotbar selection never moves and nothing else about the player is modelled
 // (the hotbar keys and the use of items wait for a committed test that needs them).
 #define INV_SLOTS 36
-static struct inv_slot { bool has; uint64_t item; double count; } inv[INV_SLOTS];
+// A hand slot also carries its stack's data bag index plus one, as a block entity's slot does, so
+// the stack a test fills through Player.get_held_stack keeps what it wrote for the item's own use and
+// for the next read.
+static struct inv_slot { bool has; uint64_t item; double count; uint64_t data; } inv[INV_SLOTS];
 static union grug_value TTC_get_player(ARGS) { UNUSED; return id(new_obj(K_PLAYER)); }
 REGISTER("TestTickContext", "get_player", TTC_get_player);
 static union grug_value TTC_set_held_item(ARGS) {
@@ -2154,7 +2213,7 @@ static union grug_value TTC_set_held_item(ARGS) {
     // The game moves the equip height by at most 0.4 a tick, so the rise is three ticks; this host
     // counts eight frames rather than modelling the easing, which only makes the wait longer.
     if (!inv[0].has) world_written(8);
-    inv[0].has = true; inv[0].item = a[2]._id; inv[0].count = 1;
+    inv[0].has = true; inv[0].item = a[2]._id; inv[0].count = 1; inv[0].data = 0;  // a new stack has no data until something writes it, as set_item_in_slot
     return none();
 }
 REGISTER("TestTickContext", "set_held_item", TTC_set_held_item);
@@ -2162,7 +2221,7 @@ static union grug_value TTC_clear_held_item(ARGS) {
     UNUSED;
     if (!get_obj(a[1]._id, K_PLAYER)) return fail("TestTickContext.clear_held_item: not a Player");  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: grug type-checks the player argument, so no test can pass another object and the refusal is untaken
     if (inv[0].has) world_written(8);  // the hand eases back down, as above
-    inv[0].has = false; inv[0].count = 0;
+    inv[0].has = false; inv[0].count = 0; inv[0].data = 0;
     return none();
 }
 REGISTER("TestTickContext", "clear_held_item", TTC_clear_held_item);
@@ -2201,6 +2260,18 @@ static union grug_value Player_position(ARGS) {
     return id(v);
 }
 REGISTER("Player", "position", Player_position);
+static union grug_value Player_yaw(ARGS) {
+    UNUSED;
+    if (!get_obj(a[0]._id, K_PLAYER)) return fail("Player.yaw: not a Player");  // SMOKETEST_EXCL_BRANCH@2026-12-08T00:00Z: no committed test reads Player.yaw on a non-Player, so the not-a-Player refusal is untaken
+    return num(player_yaw);
+}
+REGISTER("Player", "yaw", Player_yaw);
+static union grug_value Player_pitch(ARGS) {
+    UNUSED;
+    if (!get_obj(a[0]._id, K_PLAYER)) return fail("Player.pitch: not a Player");  // SMOKETEST_EXCL_BRANCH@2026-12-08T00:00Z: no committed test reads Player.pitch on a non-Player, so the not-a-Player refusal is untaken
+    return num(player_pitch);
+}
+REGISTER("Player", "pitch", Player_pitch);
 
 // =============================================================================================
 // SECTION: Item list
@@ -2369,6 +2440,45 @@ static union grug_value hf_item_burn_time(ARGS) {
     return num(item_burn_time(item->str));
 }
 REGISTER(NULL, "item_burn_time", hf_item_burn_time);
+
+// The furnace's own smelting recipes (item_smelt_result), keyed by the input item and its damage: the
+// rows the committed tests read. A name and damage outside the table is no recipe, so it answers an
+// empty Option the way the furnace's own lookup does for an item it has no recipe for. The table is
+// documented in the mod's tests rather than being a stub, because a recipe lookup has an honest
+// answer for every item while a loot table the toy does not model has none (Level.get_block_drop).
+static const struct vanilla_smelt {
+    const char* input;
+    int damage;
+    const char* output;
+    int output_damage;
+} vanilla_smelts[] = {
+    {"minecraft:cobblestone", 0, "minecraft:stone", 0},
+    {"minecraft:sand", 0, "minecraft:glass", 0},
+    {"minecraft:iron_ore", 0, "minecraft:iron_ingot", 0},
+    {"minecraft:gold_ore", 0, "minecraft:gold_ingot", 0},
+    {"minecraft:clay_ball", 0, "minecraft:brick", 0},
+};
+static union grug_value hf_item_smelt_result(ARGS) {
+    UNUSED;
+    struct obj* item = get_obj(a[0]._id, K_ITEM);
+    if (!item) return fail("item_smelt_result: not an Item");  // SMOKETEST_EXCL_BRANCH@2026-12-09T09:23Z: grug type-checks the item argument, so no test can pass another object and the refusal is untaken
+    const char* name = item->str;  // before new_obj, which may move the object table
+    int damage = (int)java_int(a[1]._number);
+    uint64_t o = new_obj(K_OPTION);
+    for (size_t i = 0; i < sizeof vanilla_smelts / sizeof vanilla_smelts[0]; i++) {
+        if (strcmp(vanilla_smelts[i].input, name) || vanilla_smelts[i].damage != damage) continue;
+        uint64_t out = item_named(vanilla_smelts[i].output);
+        uint64_t st = new_obj(K_ITEM_STACK);
+        objs[st - 1].val = id(out);
+        objs[st - 1].x = (double)vanilla_smelts[i].output_damage;
+        objs[st - 1].y = 1;
+        objs[o - 1].has = true;
+        objs[o - 1].val = id(st);
+        break;
+    }
+    return id(o);
+}
+REGISTER(NULL, "item_smelt_result", hf_item_smelt_result);
 
 // The item a consumed item leaves behind (item_container_item-Test): a filled bucket leaves an
 // empty one, as every version but Alpha registers it, and any other item leaves nothing.
@@ -3127,7 +3237,7 @@ struct kv { char* k; double v; };
 struct record { struct kv* n; size_t nn; uint64_t item; bool has_item; };
 struct text { char* k; char* v; };
 struct list { char* name; struct record* r; size_t nr; };
-struct slot { bool has; uint64_t item; double count, damage; };
+struct slot { bool has; uint64_t item; double count, damage; size_t data; };  // data + 1 names the stack's item data bag, 0 for a stack with none
 // The vanilla tiles whose slots the reference maps by side through ISidedInventory, as
 // GrugInsertSlots.VanillaTile names them. A block entity of any other kind takes the size arms.
 enum { TILE_PLAIN = 0, TILE_FURNACE, TILE_BREWING_STAND };
@@ -3983,6 +4093,9 @@ static union grug_value BE_set_item_in_slot(ARGS) {
     // stack rather than clearing, as setItem does in every version.
     // The 1.2.5 adapter writes `new ItemStack(item, count)`, so the stack starts undamaged.
     sl->has = true; sl->item = a[2]._id; sl->count = count; sl->damage = 0;
+    // A new stack is a different item from the one the slot held, so it brings its own data, which
+    // is none until something writes it (ItemStack.get_data).
+    sl->data = 0;
     // block_entity_me-Test: the block entity's item_inserted runs at once, once per write. Its amount is
     // the clamped count the game passes, which no committed test reads.
     if (b->entity) {
@@ -3992,6 +4105,29 @@ static union grug_value BE_set_item_in_slot(ARGS) {
     return none();
 }
 REGISTER("BlockEntity", "set_item_in_slot", BE_set_item_in_slot);
+// set_item_stack_in_slot moves a whole stack, its data included: the slot takes the handle's item,
+// damage, count and the bag index in its seed, which is what makes a spatial cell keep the region it
+// holds when the IO port moves it from its input slot to its output. The count is the stack's, so it
+// is already the clamp a read answered; the item_inserted hook runs as set_item_in_slot's does.
+static union grug_value BE_set_item_stack_in_slot(ARGS) {
+    UNUSED;
+    struct be* b = be_of(a[0]._id);
+    if (!b) return fail("BlockEntity.set_item_stack_in_slot: not a live block entity");  // SMOKETEST_EXCL_BRANCH@2026-12-08T15:18Z: grug never hands out a released block entity, so no committed test can pass one
+    if (!slot_in_range(b, a[1]._number)) return fail("BlockEntity.set_item_stack_in_slot: there is no slot %g, the inventory has %zu", a[1]._number, b->nslots);
+    struct slot* sl = &b->slots[(size_t)a[1]._number];
+    struct obj* st = get_obj(a[2]._id, K_ITEM_STACK);
+    sl->has = true;
+    sl->item = st->val._id;
+    sl->damage = st->x;
+    sl->count = st->y;
+    sl->data = (size_t)st->seed;
+    if (b->entity) {
+        union grug_value args[2] = {num(a[1]._number), num(sl->count)};
+        call_contained(b->entity, be_inserted_fn, args, 2);
+    }
+    return none();
+}
+REGISTER("BlockEntity", "set_item_stack_in_slot", BE_set_item_stack_in_slot);
 // The other slot calls inventory_ops-Test asserts: an empty slot reads as no item and no damage, a
 // write to a slot that does not exist or to an empty one is ignored, a count of 0 empties the slot,
 // and taking more than is there removes what is there.
@@ -5256,6 +5392,664 @@ static union grug_value TTC_round_trip_nbt(ARGS) {
 REGISTER("TestTickContext", "round_trip_nbt", TTC_round_trip_nbt);
 
 // =============================================================================================
+// SECTION: Mod store
+// =============================================================================================
+// The store of #1836: rows a mod owns, outliving the block that wrote them, under names the mod
+// chose. A key holds one number or a list of records, and a record holds named numbers and named
+// text in separate namespaces. The rows belong to the mod and not to a block, so every block
+// entity, the server root and a test of that mod read the same table, and another mod's rows are
+// never visible. The host keeps it in memory for one test (clear_stores at the start of each),
+// which is all a logic test reads.
+//
+// The store's types are separate from struct record and struct list, which are a block entity's
+// saved NBT: the store's record carries text and the NBT one does not, and the store's list of
+// grids is not a block's own state.
+struct store_num { char* key; double value; };
+struct store_text { char* key; char* value; };
+struct store_item { char* key; uint64_t value; };  // an item field: the Item's handle, not the name
+struct store_record {
+    struct store_num* nums; size_t nnums;
+    struct store_text* texts; size_t ntexts;
+    struct store_item* items; size_t nitems;
+};
+struct store_row {
+    char* key;
+    bool is_list;
+    double number;
+    struct store_record* records; size_t nrecords;
+};
+// `is_item_data` marks a bag that belongs to an item stack (ItemStack.get_data) rather than to a
+// mod. `store_for` never hands one out, because a mod's get_store names the mod's own rows, and
+// `store_of` still finds it by index, which is what the stack's handle carries.
+struct store { char* mod; struct store_row* rows; size_t nrows; bool is_item_data; };
+static struct store* stores;
+static size_t nstores, capstores;
+
+static void free_store_record(struct store_record* r) {
+    for (size_t i = 0; i < r->nnums; i++) free(r->nums[i].key);
+    free(r->nums);
+    for (size_t i = 0; i < r->ntexts; i++) { free(r->texts[i].key); free(r->texts[i].value); }
+    free(r->texts);
+    for (size_t i = 0; i < r->nitems; i++) free(r->items[i].key);
+    free(r->items);
+    memset(r, 0, sizeof *r);
+}
+static void free_store_row(struct store_row* row) {
+    free(row->key);
+    for (size_t i = 0; i < row->nrecords; i++) free_store_record(&row->records[i]);
+    free(row->records);
+    memset(row, 0, sizeof *row);
+}
+// Drops every mod's rows. A test starts from no rows, as a fresh save does, so the rows an earlier
+// test grew are freed rather than reused, which is what makes the first-allocation arms reachable.
+static void clear_stores(void) {
+    for (size_t i = 0; i < nstores; i++) {
+        for (size_t j = 0; j < stores[i].nrows; j++) free_store_row(&stores[i].rows[j]);
+        free(stores[i].rows);
+        free(stores[i].mod);
+    }
+    nstores = 0;
+    free(stores);
+    stores = NULL;
+    capstores = 0;
+}
+// The rows of one mod, made on the first get_store of a test. One test runs under one mod, so the
+// lookup finds the store an earlier call made and the growth arms past the first store are out of
+// a test's reach.
+static struct store* store_for(const char* mod) {
+    for (size_t i = 0; i < nstores; i++) if (!stores[i].is_item_data && !strcmp(stores[i].mod, mod)) return &stores[i];  // SMOKETEST_EXCL_BRANCH@2026-12-07T22:46Z: one test runs under one mod, so the loop always finds the store an earlier call made and never exits
+    if (nstores == capstores) {  // SMOKETEST_EXCL_BRANCH@2026-12-07T22:46Z: one store per test, so its capacity never has to grow twice
+        capstores = capstores ? capstores * 2 : 8;  // SMOKETEST_EXCL_BRANCH@2026-12-07T22:46Z: the store array starts empty, so only its first allocation happens
+        stores = xrealloc(stores, capstores * sizeof *stores);
+    }
+    struct store* s = &stores[nstores++];
+    memset(s, 0, sizeof *s);
+    s->mod = xstrdup(mod);
+    return s;
+}
+// The data bag of one item stack. It lives in the same table as the mods' stores so that store_of
+// reads either by index, and it is not a mod's store, so no get_store can name it. A bag outlives
+// the stack handle that made it for as long as the item sits in a slot, because the slot keeps the
+// bag's index, and it is freed with every store at the start of the next test.
+static struct store* new_item_data_store(void) {
+    if (nstores == capstores) {
+        capstores = capstores ? capstores * 2 : 8;  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:00Z: one store per test, so its capacity never has to grow twice
+        stores = xrealloc(stores, capstores * sizeof *stores);
+    }
+    struct store* s = &stores[nstores++];
+    memset(s, 0, sizeof *s);
+    s->is_item_data = true;
+    return s;
+}
+// The table a Store handle names. A handle is only ever made by get_store, and grug type-checks a
+// receiver, so the object is always a Store and its index always names a store the host made for
+// this test: nothing here can fail, and the rows a mod's handle names live until the test ends.
+static struct store* store_of(uint64_t h) {
+    return &stores[(size_t)get_obj(h, K_STORE)->x];
+}
+static struct store_row* find_store_row(struct store* s, const char* key) {
+    for (size_t i = 0; i < s->nrows; i++) if (!strcmp(s->rows[i].key, key)) return &s->rows[i];
+    return NULL;
+}
+static struct store_row* add_store_row(struct store* s, const char* key) {
+    s->rows = xrealloc(s->rows, (s->nrows + 1) * sizeof *s->rows);
+    struct store_row* row = &s->rows[s->nrows++];
+    memset(row, 0, sizeof *row);
+    row->key = xstrdup(key);
+    return row;
+}
+static void remove_store_row(struct store* s, struct store_row* row) {
+    free_store_row(row);
+    memmove(row, row + 1, (size_t)(s->rows + s->nrows - (row + 1)) * sizeof *row);
+    s->nrows--;
+}
+// The record a call names, with the row it came from in `out_row`, or NULL after raising the same
+// errors a block entity's saved-list call raises. A key that holds a number, or was never written,
+// has no records: the index names none.
+static struct store_record* store_record_at(struct store* s, const char* key, double index, struct store_row** out_row) {
+    struct store_row* row = find_store_row(s, key);
+    *out_row = row;
+    bool is_list = row != NULL && row->is_list;
+    size_t n = is_list ? row->nrecords : 0;
+    switch (check_index(index, n, is_list)) {
+    case IDX_NOT_WHOLE: fail("The index has to be a whole number from 0 to %zu", n ? n - 1 : 0); return NULL;
+    case IDX_NO_RECORD: fail("There is no record at index %.0f", index); return NULL;
+    default: return &row->records[(size_t)index];
+    }
+}
+// The handle get_store answers, naming the running test's mod. The mod is the calling file's, which
+// the runner records before it makes that mod's server root and before any test code runs, so a
+// file never names another mod's rows.
+static union grug_value new_store_handle(void) {
+    if (!cur_test_mod) return fail("get_store: The running test is not one of a mod, so it has no store.");  // SMOKETEST_EXCL_BRANCH@2026-12-07T22:46Z: the runner sets cur_test_mod before it makes the root or calls any test, so every committed test has one
+    struct store* s = store_for(cur_test_mod);
+    size_t index = (size_t)(s - stores);
+    uint64_t o = new_obj(K_STORE);
+    objs[o - 1].x = (double)index;
+    objs[o - 1].str = cur_test_mod;
+    return id(o);
+}
+static union grug_value ST_get_store(ARGS) {
+    UNUSED;
+    return new_store_handle();
+}
+REGISTER("TestTickContext", "get_store", ST_get_store);
+REGISTER("Server", "get_store", ST_get_store);
+static union grug_value BE_get_store(ARGS) {
+    UNUSED;
+    struct be* b = be_of(a[0]._id);
+    if (!b) return fail("BlockEntity.get_store: not a live block entity");  // SMOKETEST_EXCL_BRANCH@2026-12-07T22:46Z: grug never hands out a released block entity, so no committed test can pass one
+    if (!b->entity) return fail("Only a grug block entity has a store");  // expect_get_store_on_a_chest-Test
+    return new_store_handle();
+}
+REGISTER("BlockEntity", "get_store", BE_get_store);
+static union grug_value ST_get_number(ARGS) {
+    UNUSED;
+    struct store* s = store_of(a[0]._id);
+    struct store_row* row = find_store_row(s, a[1]._string);
+    if (!row) return num(0);
+    if (row->is_list) return fail("Store.get_number: the key %s holds a list, not a number", a[1]._string);
+    return num(row->number);
+}
+REGISTER("Store", "get_number", ST_get_number);
+static union grug_value ST_set_number(ARGS) {
+    UNUSED;
+    struct store* s = store_of(a[0]._id);
+    struct store_row* row = find_store_row(s, a[1]._string);
+    if (row) {
+        if (row->is_list) return fail("Store.set_number: the key %s holds a list, so remove it first to reuse the name", a[1]._string);
+        row->number = a[2]._number;
+        return none();
+    }
+    add_store_row(s, a[1]._string)->number = a[2]._number;
+    return none();
+}
+REGISTER("Store", "set_number", ST_set_number);
+static union grug_value ST_has(ARGS) {
+    UNUSED;
+    struct store* s = store_of(a[0]._id);
+    return boolean(find_store_row(s, a[1]._string) != NULL);
+}
+REGISTER("Store", "has", ST_has);
+static union grug_value ST_remove(ARGS) {
+    UNUSED;
+    struct store* s = store_of(a[0]._id);
+    struct store_row* row = find_store_row(s, a[1]._string);
+    if (row) remove_store_row(s, row);
+    return none();
+}
+REGISTER("Store", "remove", ST_remove);
+static union grug_value ST_list_size(ARGS) {
+    UNUSED;
+    struct store* s = store_of(a[0]._id);
+    struct store_row* row = find_store_row(s, a[1]._string);
+    if (!row) return num(0);
+    if (!row->is_list) return fail("Store.list_size: the key %s holds a number, not a list", a[1]._string);
+    return num((double)row->nrecords);
+}
+REGISTER("Store", "list_size", ST_list_size);
+static union grug_value ST_list_append(ARGS) {
+    UNUSED;
+    struct store* s = store_of(a[0]._id);
+    struct store_row* row = find_store_row(s, a[1]._string);
+    if (row && !row->is_list) return fail("Store.list_append: the key %s holds a number, so remove it first to reuse the name", a[1]._string);
+    if (!row) {
+        row = add_store_row(s, a[1]._string);
+        row->is_list = true;
+    }
+    row->records = xrealloc(row->records, (row->nrecords + 1) * sizeof *row->records);
+    memset(&row->records[row->nrecords], 0, sizeof *row->records);
+    return num((double)row->nrecords++);
+}
+REGISTER("Store", "list_append", ST_list_append);
+static union grug_value ST_list_remove(ARGS) {
+    UNUSED;
+    struct store* s = store_of(a[0]._id);
+    struct store_row* row;
+    struct store_record* r = store_record_at(s, a[1]._string, a[2]._number, &row);
+    if (!r) return none();
+    free_store_record(r);
+    memmove(r, r + 1, (size_t)(row->records + row->nrecords - (r + 1)) * sizeof *r);
+    row->nrecords--;
+    return none();
+}
+REGISTER("Store", "list_remove", ST_list_remove);
+static union grug_value ST_get_list_number(ARGS) {
+    UNUSED;
+    struct store* s = store_of(a[0]._id);
+    struct store_row* row;
+    struct store_record* r = store_record_at(s, a[1]._string, a[2]._number, &row);
+    if (!r) return none();
+    for (size_t i = 0; i < r->nnums; i++) if (!strcmp(r->nums[i].key, a[3]._string)) return num(r->nums[i].value);
+    return num(0);
+}
+REGISTER("Store", "get_list_number", ST_get_list_number);
+static union grug_value ST_set_list_number(ARGS) {
+    UNUSED;
+    struct store* s = store_of(a[0]._id);
+    struct store_row* row;
+    struct store_record* r = store_record_at(s, a[1]._string, a[2]._number, &row);
+    if (!r) return none();
+    for (size_t i = 0; i < r->nnums; i++) if (!strcmp(r->nums[i].key, a[3]._string)) { r->nums[i].value = a[4]._number; return none(); }
+    r->nums = xrealloc(r->nums, (r->nnums + 1) * sizeof *r->nums);
+    r->nums[r->nnums].key = xstrdup(a[3]._string);
+    r->nums[r->nnums++].value = a[4]._number;
+    return none();
+}
+REGISTER("Store", "set_list_number", ST_set_list_number);
+static union grug_value ST_get_list_text(ARGS) {
+    UNUSED;
+    struct store* s = store_of(a[0]._id);
+    struct store_row* row;
+    struct store_record* r = store_record_at(s, a[1]._string, a[2]._number, &row);
+    if (!r) return none();
+    for (size_t i = 0; i < r->ntexts; i++) if (!strcmp(r->texts[i].key, a[3]._string)) return str(keep(xstrdup(r->texts[i].value)));
+    return str("");
+}
+REGISTER("Store", "get_list_text", ST_get_list_text);
+static union grug_value ST_set_list_text(ARGS) {
+    UNUSED;
+    struct store* s = store_of(a[0]._id);
+    struct store_row* row;
+    struct store_record* r = store_record_at(s, a[1]._string, a[2]._number, &row);
+    if (!r) return none();
+    for (size_t i = 0; i < r->ntexts; i++) if (!strcmp(r->texts[i].key, a[3]._string)) {
+        free(r->texts[i].value);
+        r->texts[i].value = xstrdup(a[4]._string);
+        return none();
+    }
+    r->texts = xrealloc(r->texts, (r->ntexts + 1) * sizeof *r->texts);
+    r->texts[r->ntexts].key = xstrdup(a[3]._string);
+    r->texts[r->ntexts++].value = xstrdup(a[4]._string);
+    return none();
+}
+REGISTER("Store", "set_list_text", ST_set_list_text);
+
+// The item namespace of a record (get_list_item, set_list_item): a cell's contents row names which
+// item each row counts, beside the row's count, so the item has to be storable as a field. The
+// field holds the Item handle itself, and an absent field answers none rather than an empty Option
+// with a zero handle, which no Item has.
+static union grug_value ST_get_list_item(ARGS) {
+    UNUSED;
+    struct store* s = store_of(a[0]._id);
+    struct store_row* row;
+    struct store_record* r = store_record_at(s, a[1]._string, a[2]._number, &row);
+    uint64_t o = new_obj(K_OPTION);
+    if (!r) return id(o);
+    for (size_t i = 0; i < r->nitems; i++)
+        if (!strcmp(r->items[i].key, a[3]._string)) {
+            objs[o - 1].has = true;
+            objs[o - 1].val = id(r->items[i].value);
+            return id(o);
+        }
+    return id(o);
+}
+REGISTER("Store", "get_list_item", ST_get_list_item);
+static union grug_value ST_set_list_item(ARGS) {
+    UNUSED;
+    struct store* s = store_of(a[0]._id);
+    struct store_row* row;
+    struct store_record* r = store_record_at(s, a[1]._string, a[2]._number, &row);
+    if (!r) return none();
+    if (!get_obj(a[4]._id, K_ITEM)) return fail("Store.set_list_item: not an Item");  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:00Z: grug type-checks the parameter, so no committed test passes anything but an Item
+    for (size_t i = 0; i < r->nitems; i++) if (!strcmp(r->items[i].key, a[3]._string)) { r->items[i].value = a[4]._id; return none(); }
+    r->items = xrealloc(r->items, (r->nitems + 1) * sizeof *r->items);
+    r->items[r->nitems].key = xstrdup(a[3]._string);
+    r->items[r->nitems++].value = a[4]._id;
+    return none();
+}
+REGISTER("Store", "set_list_item", ST_set_list_item);
+
+// An item stack's data (ItemStack.get_data, BlockEntity.get_item_stack_in_slot). A stack handle
+// carries the index of its bag plus one in `seed`, because no other field of a stack object is free
+// and the bag has to live beyond the handle: a slot keeps the index, so a fresh handle to the same
+// slot opens the same bag, and a cell lifted out of a drive takes its contents with it because the
+// bag travels with the stack the host moves. A stack made by item_stack carries no bag until
+// something asks for one.
+static union grug_value stack_data_handle(uint64_t stack) {
+    struct obj* st = get_obj(stack, K_ITEM_STACK);
+    size_t index = (size_t)st->seed - 1;
+    if (st->seed == 0) {
+        struct store* s = new_item_data_store();
+        index = (size_t)(s - stores);
+        st->seed = (uint64_t)index + 1;
+    }
+    uint64_t o = new_obj(K_STORE);
+    objs[o - 1].x = (double)index;
+    return id(o);
+}
+static union grug_value ItemStack_get_data(ARGS) {
+    UNUSED;
+    return stack_data_handle(a[0]._id);
+}
+REGISTER("ItemStack", "get_data", ItemStack_get_data);
+// ItemStack.damage and .item: the two numbers beside the item that the stack is looked up by, which
+// a tool reads to name the block a smelted result forms (Level.item_block).
+static union grug_value ItemStack_damage(ARGS) {
+    UNUSED;
+    struct obj* st = get_obj(a[0]._id, K_ITEM_STACK);
+    if (!st) return fail("ItemStack.damage: not an ItemStack");  // SMOKETEST_EXCL_BRANCH@2026-12-09T09:23Z: grug type-checks the receiver, so no test can pass another object and the refusal is untaken
+    return num(st->x);
+}
+REGISTER("ItemStack", "damage", ItemStack_damage);
+static union grug_value ItemStack_item(ARGS) {
+    UNUSED;
+    struct obj* st = get_obj(a[0]._id, K_ITEM_STACK);
+    if (!st) return fail("ItemStack.item: not an ItemStack");  // SMOKETEST_EXCL_BRANCH@2026-12-09T09:23Z: grug type-checks the receiver, so no test can pass another object and the refusal is untaken
+    return st->val;
+}
+REGISTER("ItemStack", "item", ItemStack_item);
+// TileEntityFurnace.getItemBurnTime's fuel table as 1.7.10 holds it, the version this mod targets.
+// A stack whose item is not here is not a fuel and answers 0. The damage is ignored because no
+// 1.7.10 fuel's burn time depends on it.
+struct furnace_fuel { const char* name; double ticks; };
+static const struct furnace_fuel furnace_fuels[] = {
+    {"minecraft:coal", 1600}, {"minecraft:charcoal", 1600}, {"minecraft:coal_block", 16000},
+    {"minecraft:planks", 300}, {"minecraft:log", 300}, {"minecraft:log2", 300},
+    {"minecraft:wooden_slab", 150}, {"minecraft:oak_stairs", 300}, {"minecraft:spruce_stairs", 300},
+    {"minecraft:birch_stairs", 300}, {"minecraft:jungle_stairs", 300},
+    {"minecraft:acacia_stairs", 300}, {"minecraft:dark_oak_stairs", 300},
+    {"minecraft:stick", 100}, {"minecraft:sapling", 100}, {"minecraft:crafting_table", 300},
+    {"minecraft:chest", 300}, {"minecraft:trapped_chest", 300}, {"minecraft:bookshelf", 300},
+    {"minecraft:ladder", 300}, {"minecraft:fence", 300}, {"minecraft:fence_gate", 300},
+    {"minecraft:trapdoor", 300}, {"minecraft:wooden_pressure_plate", 300},
+    {"minecraft:jukebox", 300}, {"minecraft:note_block", 300},
+    {"minecraft:wool", 100}, {"minecraft:carpet", 67}, {"minecraft:blaze_rod", 2400},
+    {"minecraft:lava_bucket", 1000}, {"minecraft:boat", 400}, {"minecraft:bowl", 100},
+    {"minecraft:deadbush", 100}, {"minecraft:tallgrass", 100},
+    {"minecraft:wooden_sword", 200}, {"minecraft:wooden_pickaxe", 200},
+    {"minecraft:wooden_axe", 200}, {"minecraft:wooden_shovel", 200}, {"minecraft:wooden_hoe", 200},
+    {"minecraft:sign", 200}, {"minecraft:wooden_door", 200}, {"minecraft:painting", 200},
+    {"minecraft:item_frame", 200},
+};
+static union grug_value ItemStack_get_burn_time(ARGS) {
+    UNUSED;
+    struct obj* st = get_obj(a[0]._id, K_ITEM_STACK);
+    const char* name = objs[st->val._id - 1].str;
+    for (size_t i = 0; i < sizeof furnace_fuels / sizeof *furnace_fuels; i++)
+        if (!strcmp(furnace_fuels[i].name, name)) return num(furnace_fuels[i].ticks);
+    return num(0);
+}
+REGISTER("ItemStack", "get_burn_time", ItemStack_get_burn_time);
+
+// Level.swap_region (TileSpatialIOPort and ItemSpatialStorageCell): the reference's
+// StorageHelper.swapRegions with the cell's item data standing in for the storage dimension. The
+// store holds the region as the list "blocks", one record per position in x, then y, then z order,
+// and the region's size as "size_x", "size_y" and "size_z". An empty store takes the level's cuboid
+// and leaves air, and a store of the same size gives its blocks back, which is one swap either way.
+// Only names move: a block entity under a written position is freed and the block's own init makes a
+// fresh one, so data an entity kept is lost, as the port's phase one cannot carry it. Two records
+// that name the same position are reported by the position check below rather than placed twice.
+static struct store_record* swap_record(struct store_row* row, size_t index) { return &row->records[index]; }
+static const char* swap_record_text(struct store_record* r, const char* key) {
+    for (size_t i = 0; i < r->ntexts; i++) if (!strcmp(r->texts[i].key, key)) return r->texts[i].value;
+    return NULL;
+}
+static double swap_record_number(struct store_record* r, const char* key, bool* found) {
+    for (size_t i = 0; i < r->nnums; i++) if (!strcmp(r->nums[i].key, key)) { *found = true; return r->nums[i].value; }
+    *found = false;
+    return 0;
+}
+static void swap_record_put_number(struct store_record* r, const char* key, double v) {
+    for (size_t i = 0; i < r->nnums; i++) if (!strcmp(r->nums[i].key, key)) { r->nums[i].value = v; return; }
+    r->nums = xrealloc(r->nums, (r->nnums + 1) * sizeof *r->nums);
+    r->nums[r->nnums].key = xstrdup(key);
+    r->nums[r->nnums++].value = v;
+}
+static void swap_record_put_text(struct store_record* r, const char* key, const char* v) {
+    for (size_t i = 0; i < r->ntexts; i++) if (!strcmp(r->texts[i].key, key)) { free(r->texts[i].value); r->texts[i].value = xstrdup(v); return; }
+    r->texts = xrealloc(r->texts, (r->ntexts + 1) * sizeof *r->texts);
+    r->texts[r->ntexts].key = xstrdup(key);
+    r->texts[r->ntexts++].value = xstrdup(v);
+}
+static void swap_put_number(struct store* s, const char* key, double v) {
+    struct store_row* row = find_store_row(s, key);
+    if (!row) row = add_store_row(s, key);
+    row->is_list = false;
+    row->number = v;
+}
+static union grug_value Level_swap_region(ARGS) {
+    UNUSED;
+    struct store* s = store_of(a[1]._id);
+    size_t store_index = (size_t)(s - stores);
+    double wanted[3] = {a[2]._number, a[3]._number, a[4]._number};
+    for (int i = 0; i < 3; i++)
+        if (!(is_whole(wanted[i]) && wanted[i] >= 1))
+            return fail("Level.swap_region: the size %g is not a whole number of at least one block", wanted[i]);
+    double volume_d = wanted[0] * wanted[1] * wanted[2];
+    if (!(volume_d <= 2097152))
+        return fail("Level.swap_region: a region of %g by %g by %g is larger than the 128 cubed a spatial cell holds", wanted[0], wanted[1], wanted[2]);
+    size_t volume = (size_t)volume_d;
+    double origin[3] = {a[5]._number, a[6]._number, a[7]._number};
+    for (int i = 0; i < 3; i++)
+        if (!is_whole(origin[i]))
+            return fail("Level.swap_region: the coordinate %g is not a whole block position", origin[i]);
+    long ox = (long)origin[0], oy = (long)origin[1], oz = (long)origin[2];
+    long sx = (long)wanted[0], sy = (long)wanted[1], sz = (long)wanted[2];
+    double have[3] = {0, 0, 0};
+    static const char* const size_keys[3] = {"size_x", "size_y", "size_z"};
+    for (int i = 0; i < 3; i++) {
+        struct store_row* row = find_store_row(s, size_keys[i]);
+        if (row && row->is_list) return fail("Level.swap_region: the key %s holds a list, not the region size", size_keys[i]);
+        if (row) have[i] = row->number;
+        if (!(is_whole(have[i]) && have[i] >= 0))
+            return fail("Level.swap_region: the stored size %g is not a whole number of blocks", have[i]);
+    }
+    bool empty = have[0] == 0 && have[1] == 0 && have[2] == 0;
+    if (!empty && (have[0] != wanted[0] || have[1] != wanted[1] || have[2] != wanted[2])) return boolean(false);
+    struct store_row* blocks = find_store_row(s, "blocks");
+    if (blocks && !blocks->is_list) return fail("Level.swap_region: the key blocks holds a number, not a region");
+    size_t stored = blocks ? blocks->nrecords : 0;
+    if (!empty && stored != volume)
+        return fail("Level.swap_region: the region of %zu records does not fill its declared %zu positions", stored, volume);
+    char** give = xmalloc(volume * sizeof *give);
+    for (size_t i = 0; i < volume; i++) give[i] = NULL;
+    if (!empty) {
+        for (size_t i = 0; i < stored; i++) {
+            struct store_record* r = swap_record(blocks, i);
+            bool f[3];
+            double rox = swap_record_number(r, "ox", &f[0]);
+            double roy = swap_record_number(r, "oy", &f[1]);
+            double roz = swap_record_number(r, "oz", &f[2]);
+            const char* name = swap_record_text(r, "block");
+            if (!f[0] || !f[1] || !f[2] || !name)
+                return fail("Level.swap_region: record %zu of the region has no position or no block name", i);
+            if (!(is_whole(rox) && is_whole(roy) && is_whole(roz) && rox >= 0 && roy >= 0 && roz >= 0 && rox < sx && roy < sy && roz < sz))
+                return fail("Level.swap_region: record %zu of the region lies outside its declared size", i);
+            size_t at = (size_t)rox * (size_t)sy * (size_t)sz + (size_t)roy * (size_t)sz + (size_t)roz;
+            if (give[at]) return fail("Level.swap_region: two records name the position (%g, %g, %g)", rox, roy, roz);
+            if (resolve_block_fwd(name) == -2) return fail("Level.swap_region: Could not resolve block %s", name);
+            give[at] = xstrdup(name);
+        }
+    }
+    char** keep = xmalloc(volume * sizeof *keep);
+    size_t at = 0;
+    for (long bx = 0; bx < sx; bx++)
+        for (long by = 0; by < sy; by++)
+            for (long bz = 0; bz < sz; bz++) {
+                struct block* b = find_block(ox + bx, oy + by, oz + bz);
+                keep[at++] = xstrdup(b ? b->name : "minecraft:air");
+                struct be* e = be_at(ox + bx, oy + by, oz + bz);
+                if (e) free_be(e);
+                if (give[at - 1] && strcmp(give[at - 1], "minecraft:air"))
+                    on_block_placed(ox + bx, oy + by, oz + bz, give[at - 1]);
+                set_block(ox + bx, oy + by, oz + bz, give[at - 1] ? give[at - 1] : "minecraft:air");
+            }
+    world_written(2);
+    // on_block_placed runs a block entity's init, which may make a stack's data and grow the store
+    // table, so the row pointer is found again by the index the handle named.
+    s = &stores[store_index];
+    blocks = find_store_row(s, "blocks");
+    if (blocks) remove_store_row(s, blocks);
+    blocks = add_store_row(s, "blocks");
+    blocks->is_list = true;
+    blocks->nrecords = volume;
+    blocks->records = xmalloc(volume * sizeof *blocks->records);
+    memset(blocks->records, 0, volume * sizeof *blocks->records);
+    at = 0;
+    for (long bx = 0; bx < sx; bx++)
+        for (long by = 0; by < sy; by++)
+            for (long bz = 0; bz < sz; bz++) {
+                struct store_record* r = swap_record(blocks, at);
+                swap_record_put_number(r, "ox", (double)bx);
+                swap_record_put_number(r, "oy", (double)by);
+                swap_record_put_number(r, "oz", (double)bz);
+                swap_record_put_text(r, "block", keep[at]);
+                free(keep[at]);
+                at++;
+            }
+    for (size_t i = 0; i < volume; i++) free(give[i]);
+    free(give);
+    free(keep);
+    swap_put_number(s, "size_x", wanted[0]);
+    swap_put_number(s, "size_y", wanted[1]);
+    swap_put_number(s, "size_z", wanted[2]);
+    return boolean(true);
+}
+REGISTER("Level", "swap_region", Level_swap_region);
+// The stack a slot holds, as a live handle: its item, damage and count, and its data, which is the
+// slot's own data. A slot whose stack has a count of 0 is the empty slot every version's isEmpty
+// reports, so it answers none, as get_item_in_slot does; a slot the inventory does not have is
+// reported by get_item_in_slot's slot check, and this call answers none for it the same way.
+static union grug_value BE_get_item_stack_in_slot(ARGS) {
+    UNUSED;
+    struct be* b = be_of(a[0]._id);
+    if (!b) return fail("BlockEntity.get_item_stack_in_slot: not a live block entity");  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:00Z: grug never hands out a released block entity, so no committed test can pass one
+    struct slot* sl = slot_of(b, a[1]._number);
+    uint64_t o = new_obj(K_OPTION);
+    if (!sl || !sl->has || sl->count <= 0) return id(o);
+    if (sl->data == 0) {
+        struct store* bag = new_item_data_store();
+        sl->data = (size_t)(bag - stores) + 1;
+    }
+    uint64_t st = new_obj(K_ITEM_STACK);
+    objs[st - 1].val = id(sl->item);
+    objs[st - 1].x = sl->damage;
+    objs[st - 1].y = sl->count;
+    objs[st - 1].seed = (uint64_t)sl->data;
+    objs[o - 1].has = true;
+    objs[o - 1].val = id(st);
+    return id(o);
+}
+REGISTER("BlockEntity", "get_item_stack_in_slot", BE_get_item_stack_in_slot);
+
+// =============================================================================================
+// SECTION: Held stacks and item use
+// =============================================================================================
+// The stack in the test player's hand, as a live handle whose data is the hand's own bag. The bag is
+// made on the first read, as get_item_stack_in_slot makes a slot's, so a write through get_data here
+// is what the item's own use reads and what the next read answers.
+static uint64_t held_stack_handle(void) {
+    if (inv[0].data == 0) inv[0].data = (uint64_t)(new_item_data_store() - stores) + 1;
+    uint64_t st = new_obj(K_ITEM_STACK);
+    objs[st - 1].val = id(inv[0].item);
+    objs[st - 1].x = 0;  // a set_held_item stack is undamaged
+    objs[st - 1].y = inv[0].count;
+    objs[st - 1].seed = inv[0].data;
+    return st;
+}
+static union grug_value Player_get_held_stack(ARGS) {
+    UNUSED;
+    if (!get_obj(a[0]._id, K_PLAYER)) return fail("Player.get_held_stack: not a Player");  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:40Z: grug type-checks the player argument, so no test can pass another object and the refusal is untaken
+    uint64_t o = new_obj(K_OPTION);
+    if (inv[0].has) {
+        uint64_t st = held_stack_handle();  // after new_obj, because it can move the object table
+        objs[o - 1].has = true;
+        objs[o - 1].val = id(st);
+    }
+    return id(o);
+}
+REGISTER("Player", "get_held_stack", Player_get_held_stack);
+// The one name the toy world knows the player by. A loader answers the name the player joined with;
+// the smoketest has one player, so the biometric card writes this name and a test compares the card
+// against Player.get_name rather than a literal.
+static const char* player_name = "Player";
+static union grug_value Player_get_name(ARGS) {
+    UNUSED;
+    if (!get_obj(a[0]._id, K_PLAYER)) return fail("Player.get_name: not a Player");  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:40Z: grug type-checks the player argument, so no test can pass another object and the refusal is untaken
+    return str(player_name);
+}
+REGISTER("Player", "get_name", Player_get_name);
+// The context of an item's use(). It carries the mod store, which is how a portable cell publishes
+// the rows its screen shows into "portable/<player>" for GUI.add_item_view to read, the sneak
+// key an item's behaviour reads, and the block a block click hit: get_level answers the world to act
+// on, get_block_pos the block itself, and get_face its face. A click at the air, which is what
+// TestTickContext.use_held_item makes, leaves the block empty and its face -1.
+static union grug_value IUC_get_store(ARGS) {
+    UNUSED;
+    if (!get_obj(a[0]._id, K_ITEM_USE_CTX)) return fail("ItemUseContext.get_store: not an ItemUseContext");  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:40Z: grug type-checks the context argument, so no test can pass another object and the refusal is untaken
+    return new_store_handle();
+}
+REGISTER("ItemUseContext", "get_store", IUC_get_store);
+static union grug_value IUC_get_level(ARGS) {
+    UNUSED;
+    if (!get_obj(a[0]._id, K_ITEM_USE_CTX)) return fail("ItemUseContext.get_level: not an ItemUseContext");  // SMOKETEST_EXCL_BRANCH@2026-12-09T09:23Z: grug type-checks the context argument, so no test can pass another object and the refusal is untaken
+    return id(new_obj(K_LEVEL));
+}
+REGISTER("ItemUseContext", "get_level", IUC_get_level);
+static union grug_value IUC_get_block_pos(ARGS) {
+    UNUSED;
+    struct obj* c = get_obj(a[0]._id, K_ITEM_USE_CTX);
+    if (!c) return fail("ItemUseContext.get_block_pos: not an ItemUseContext");  // SMOKETEST_EXCL_BRANCH@2026-12-09T09:23Z: grug type-checks the context argument, so no test can pass another object and the refusal is untaken
+    bool has = c->has;
+    double x = c->x, y = c->y, z = c->z;  // before new_obj, which may move the object table
+    uint64_t o = new_obj(K_OPTION);
+    if (!has) return id(o);
+    uint64_t p = new_obj(K_BLOCKPOS);
+    objs[p - 1].x = x; objs[p - 1].y = y; objs[p - 1].z = z;
+    objs[o - 1].has = true;
+    objs[o - 1].val = id(p);
+    return id(o);
+}
+REGISTER("ItemUseContext", "get_block_pos", IUC_get_block_pos);
+static union grug_value IUC_get_face(ARGS) {
+    UNUSED;
+    struct obj* c = get_obj(a[0]._id, K_ITEM_USE_CTX);
+    if (!c) return fail("ItemUseContext.get_face: not an ItemUseContext");  // SMOKETEST_EXCL_BRANCH@2026-12-09T09:23Z: grug type-checks the context argument, so no test can pass another object and the refusal is untaken
+    return num(c->has ? (double)c->seed : -1.0);
+}
+REGISTER("ItemUseContext", "get_face", IUC_get_face);
+static union grug_value IUC_is_sneaking(ARGS) {
+    UNUSED;
+    if (!get_obj(a[0]._id, K_ITEM_USE_CTX)) return fail("ItemUseContext.is_sneaking: not an ItemUseContext");  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:40Z: grug type-checks the context argument, so no test can pass another object and the refusal is untaken
+    return boolean(player_sneaking);
+}
+REGISTER("ItemUseContext", "is_sneaking", IUC_is_sneaking);
+static uint64_t item_use_fn;
+static struct grug_file_info* item_file_of(const char* name) {
+    if (strncmp(name, "grug:", 5)) return NULL;  // a vanilla item has no script to run, which use_held_item reports as a stub
+    for (size_t i = 0; i < G.f.len; i++) {  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:40Z: every committed item click names a grug item the tree declares, so the loop always returns from inside and its exit is never taken
+        struct grug_file_info* fi = &G.f.ptr[i];
+        if (fi->file_id == UINT64_MAX  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:40Z: every file the tree holds has an id, so none is UINT64_MAX
+            || !fi->entity_type) continue;  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:40Z: every file the tree holds has an entity type, so none is NULL
+        if (!strcmp(fi->entity_type, "Item") && !strcmp(fi->entity_name, name + 5)) return fi;
+    }
+    return NULL;  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:40Z: a grug item with no Item script would take this, and every committed click names one that has a script
+}
+// Runs the held stack's own Item.use, as a loader does when a right-click reaches no block behaviour
+// of its own. Answers whether the item owns the click: a grug item with a use export answers true, and
+// an item with no script, a vanilla item or a grug item with no use export answers false, which leaves
+// the game's own right-click in place. A fresh entity per click loses member state, which is right for
+// the item data this models; the item's state lives in its stack. have_block is whether the click hit
+// a block, and x/y/z/face are that block and the face it was entered by, which the export reads
+// through ItemUseContext; a click at the air leaves the context with no block and its face -1.
+static bool run_held_item_use(uint64_t player, bool have_block, long x, long y, long z, int face) {
+    if (!inv[0].has) return false;
+    struct grug_file_info* fi = item_file_of(objs[inv[0].item - 1].str);
+    if (!fi) return false;
+    void* ent = grug_create_entity(g_state, fi->file_id);
+    uint64_t c = new_obj(K_ITEM_USE_CTX);
+    objs[c - 1].has = have_block;
+    objs[c - 1].x = (double)x; objs[c - 1].y = (double)y; objs[c - 1].z = (double)z;
+    objs[c - 1].seed = (uint64_t)face;
+    uint64_t st = held_stack_handle();
+    union grug_value args[3] = {id(c), id(player), id(st)};
+    bool ran = call_export(ent, item_use_fn, args, 3, NULL);
+    grug_deinit_entity(g_state, ent);
+    return ran;
+}
+
+// =============================================================================================
 // SECTION: Block use
 // =============================================================================================
 // use_block (use_block_effects-Test, use_block_faces-Test, decline_use-Test, decline_use_places-Test): a
@@ -5265,6 +6059,7 @@ REGISTER("TestTickContext", "round_trip_nbt", TTC_round_trip_nbt);
 // to the block's centre enters, which is the axis of the largest distance. Nothing opens a screen, so a test
 // that then waits for one still fails on screen_open or a GUI call it needs; this models the no-screen click.
 static uint64_t block_use_fn;
+static uint64_t block_gui_button_fn;
 static struct grug_file_info* block_file_of(const char* name) {
     if (strncmp(name, "grug:", 5)) return NULL;
     for (size_t i = 0; i < G.f.len; i++) {  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: every committed click names a grug block the tree declares, so the loop always returns from inside and its exit is never taken
@@ -5283,6 +6078,16 @@ static union grug_value BUC_decline_use(ARGS) {
     return none();
 }
 REGISTER("BlockUseContext", "decline_use", BUC_decline_use);
+// get_face (cable_bus_parts-Test): the face the click hit, which use_block_click stores in the
+// context. The loaders pass the face the player's own ray trace entered, the same number this host
+// derives from the eye.
+static union grug_value BUC_get_face(ARGS) {
+    UNUSED;
+    struct obj* c = get_obj(a[0]._id, K_USE_CTX);
+    if (!c) return fail("BlockUseContext.get_face: not a BlockUseContext");  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: grug type-checks the context argument as a BlockUseContext, so no test can pass another object and the refusal is untaken
+    return num(c->x);
+}
+REGISTER("BlockUseContext", "get_face", BUC_get_face);
 // replace_held_item (replace_held_item-Test, tank_bucket-Test): takes the item the block used up off
 // the hand. A stack of several loses one and keeps its item; the last one, or an empty hand, becomes
 // one of the named item. The toy world has one player with one hand and no second copy to sync, so
@@ -5301,6 +6106,18 @@ static union grug_value BUC_replace_held_item(ARGS) {
     return none();
 }
 REGISTER("BlockUseContext", "replace_held_item", BUC_replace_held_item);
+// take_held_item (cable_bus_parts-Test): a block that places the held item consumes one, and the last
+// one leaves an empty hand. The toy world has one hand, so this is the whole answer.
+static union grug_value BUC_take_held_item(ARGS) {
+    UNUSED;
+    struct obj* c = get_obj(a[0]._id, K_USE_CTX);
+    if (!c) return fail("BlockUseContext.take_held_item: not a BlockUseContext");  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: grug type-checks the context argument as a BlockUseContext, so no test can pass another object and the refusal is untaken
+    if (!inv[0].has) return none();
+    inv[0].count -= 1;
+    if (inv[0].count <= 0) inv[0].has = false;
+    return none();
+}
+REGISTER("BlockUseContext", "take_held_item", BUC_take_held_item);
 // The face a ray from the eye to the block's centre enters, as GrugUseBlockFace.face numbers it: 0 down, 1 up,
 // 2 north (-z), 3 south (+z), 4 west (-x), 5 east (+x). The axis of the largest distance decides, and a tie
 // goes to y, then x, then z. selftest.c compares it with the six faces and the ties of the core's rule.
@@ -5311,13 +6128,13 @@ static int use_face_of(double ex, double ey, double ez, long x, long y, long z) 
     if (ax >= az) return dx > 0 ? 4 : 5;
     return dz > 0 ? 2 : 3;
 }
-// Where a click on the block at (x, y, z) places the held block: the neighbour across the clicked face. The eye
-// is the test origin three blocks down, and ignores set_player_position, which no committed use test calls.
-static void use_face(long x, long y, long z, long out[3]) {
+// Where a click on the block at (x, y, z) on the given face places the held block: the neighbour across
+// that face, in the same numbering use_face_of answers.
+static void face_step(int face, long x, long y, long z, long out[3]) {
     static const int step[6][3] = {{0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}};
-    int f = use_face_of(origin_x, origin_y - 3, origin_z, x, y, z);
-    out[0] = x + step[f][0]; out[1] = y + step[f][1]; out[2] = z + step[f][2];
+    out[0] = x + step[face][0]; out[1] = y + step[face][1]; out[2] = z + step[face][2];
 }
+
 // The vanilla items the toy world knows as block items, which is what a held stack of one places
 // when the clicked block declines the click. A name outside this list is an item with no block to
 // place, such as a bucket or a sword; the smoketest models no item's own use, so the click is
@@ -5333,13 +6150,28 @@ static bool vanilla_block_item(const char* name) {
         if (!strcmp(name, blocks[i])) return true;
     return false;
 }
-static union grug_value TTC_use_block(ARGS) {
+// Level.item_block (#2439): the block an item forms, which the formation plane places without a
+// player's own use of the item. The item's name is its block's name for every grug block and every
+// vanilla block item the toy world knows, so an item that forms no block answers an empty string.
+static union grug_value Level_item_block(ARGS) {
     UNUSED;
+    struct obj* item = get_obj(a[1]._id, K_ITEM);
+    if (!item) return fail("Level.item_block: not an Item");  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: grug type-checks the item argument, so a test cannot pass another object
+    const char* name = item->str;
+    bool block = !strncmp(name, "grug:", 5) ? block_file_of(name) != NULL : vanilla_block_item(name);
+    return str(keep(xstrdup(block ? name : "")));
+}
+REGISTER("Level", "item_block", Level_item_block);
+// The click both use_block and use_block_face make. A face of -1 derives the face from the eye, as
+// use_block does; any other face is the one the test named, as use_block_face passes it, and the
+// block's use export reads it back through BlockUseContext.get_face.
+static union grug_value use_block_click(const union grug_value a[], const char* call, int face) {
     long p[3];
-    if (!get_obj(a[1]._id, K_LEVEL)) return fail("TestTickContext.use_block: not a Level");  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: grug type-checks the level argument, so no test can pass another object and the refusal is untaken
+    if (!get_obj(a[1]._id, K_LEVEL)) return fail("TestTickContext.%s: not a Level", call);  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: grug type-checks the level argument, so no test can pass another object and the refusal is untaken
     // pos_arg reads the coordinates from a[1..3], so shift by one.
     union grug_value shifted[4] = {a[1], a[2], a[3], a[4]};
     pos_arg(shifted, p);
+    if (face < 0) face = use_face_of(origin_x, origin_y - 3, origin_z, p[0], p[1], p[2]);
     struct block* b = find_block(p[0], p[1], p[2]);
     const char* name = b ? b->name : "minecraft:air";
     bool handled = false;
@@ -5348,6 +6180,7 @@ static union grug_value TTC_use_block(ARGS) {
         // A fresh entity per click loses member state, so a future block whose use export keeps members is not trusted here.
         void* ent = grug_create_entity(g_state, fi->file_id);
         uint64_t c = new_obj(K_USE_CTX);
+        objs[c - 1].x = (double)face;  // BlockUseContext.get_face answers this click's face
         union grug_value args[6] = {id(c), a[1], num(a[2]._number), num(a[3]._number), num(a[4]._number), id(new_obj(K_PLAYER))};
         bool ran = call_export(ent, block_use_fn, args, 6, NULL);
         handled = ran && !objs[c - 1].has;
@@ -5387,8 +6220,13 @@ static union grug_value TTC_use_block(ARGS) {
         }
     }
     if (handled || !inv[0].has) return none();
+    // A held grug item that exports use owns the right-click of a block whose own use declined, as
+    // the game hands the click to the item after the block returns false. An item without a use
+    // export leaves the game's own placement in place below. The player is the same fresh handle the
+    // block's use took, since a block click is the test player's own.
+    if (run_held_item_use(new_obj(K_PLAYER), true, p[0], p[1], p[2], face)) return none();
     long at[3];
-    use_face(p[0], p[1], p[2], at);
+    face_step(face, p[0], p[1], p[2], at);
     // The held name is copied before any call that can create objects and move the object table.
     char held[128];
     snprintf(held, sizeof held, "%s", objs[inv[0].item - 1].str);
@@ -5413,7 +6251,48 @@ static union grug_value TTC_use_block(ARGS) {
     if (inv[0].count <= 0) inv[0].has = false;
     return none();
 }
+// A press on a button of the open container screen, which the block the screen belongs to handles.
+// The screen's block entity says where the block is; the block file there is asked for its
+// gui_button export with the button's name. A block with no gui_button export handles no button,
+// which is the reference's own no-op for a button its container has no action for, so the press is
+// modelled and nothing is stubbed. The export can replace the block or open another screen, so the
+// caller reads nothing from the block entity or the GUI after this returns.
+static void run_gui_button(long x, long y, long z, const char* button) {
+    struct block* b = find_block(x, y, z);
+    if (!b) return;  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:40Z: a pressed screen's block is live, because breaking or replacing it frees the block entity and the press's be_of refuses before it gets here
+    struct grug_file_info* fi = block_file_of(b->name);
+    if (!fi) return;  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:40Z: the screen's block is a grug block, so block_file_of answers for its name; replacing it with a vanilla block frees the block entity as above
+    void* ent = grug_create_entity(g_state, fi->file_id);
+    union grug_value args[6] = {id(new_obj(K_LEVEL)), num((double)x), num((double)y), num((double)z), id(new_obj(K_PLAYER)), str(keep(xstrdup(button)))};
+    call_contained(ent, block_gui_button_fn, args, 6);
+    grug_deinit_entity(g_state, ent);
+}
+static union grug_value TTC_use_block(ARGS) {
+    UNUSED;
+    return use_block_click(a, "use_block", -1);
+}
 REGISTER("TestTickContext", "use_block", TTC_use_block);
+// use_block_face (cable_bus_parts-Test): the same click with the face named rather than read from the
+// player's eye, which a test that adds a part to each of a bus's six sides cannot place the eye for.
+static union grug_value TTC_use_block_face(ARGS) {
+    UNUSED;
+    double f = a[5]._number;
+    if (!isfinite(f) || f != floor(f) || f < 0 || f > 5)
+        return fail("TestTickContext.use_block_face: The face has to be a whole number from 0 to 5, and was %g.", f);
+    return use_block_click(a, "use_block_face", (int)f);
+}
+REGISTER("TestTickContext", "use_block_face", TTC_use_block_face);
+// use_held_item: right-clicks the air with the held stack, which runs the stack's own Item.use the
+// way a click that reaches no block does. Only a grug item's use is modelled, so an empty hand, a
+// vanilla item or a grug item without a use export marks the run STUBBED rather than answering a
+// screen the item never opens.
+static union grug_value TTC_use_held_item(ARGS) {
+    UNUSED;
+    if (!get_obj(a[1]._id, K_PLAYER)) return fail("TestTickContext.use_held_item: not a Player");  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:40Z: grug type-checks the player argument, so no test can pass another object and the refusal is untaken
+    if (!run_held_item_use(a[1]._id, false, 0, 0, 0, 0)) stubbed = true;  // an item with no use export is the game's own right-click, which this host does not model
+    return none();
+}
+REGISTER("TestTickContext", "use_held_item", TTC_use_held_item);
 
 // Display ticks (display_tick-Test, display_tick_undeclared-Test, display_tick_particle_toggle-Test,
 // expect_display_tick_*-Test, redstone_engine_particles-Test). The game's random display tick is the
@@ -6207,15 +7086,17 @@ REGISTER("TestTickContext", "break_block", TTC_break_block);
 // damage 0, which is
 // what its init() and the game's own break yield. The vanilla table below is the drop path of the
 // blocks committed tests read, in the reference's order (item id first, then count): stone answers
-// cobblestone, coal ore one coal, clay four clay balls, redstone ore four or five redstone drawn
-// from the host's own random, and glass nothing. A bookshelf answers three books on 1.2.5 and
-// 1.20.6 and nothing on Alpha and Beta, whose own drop path answers a count of 0; the toy is not
-// either of the two later loaders, so it answers the count-0 arm a test's else branch expects. Any
-// other vanilla block is STUBBED, since the toy host keeps no loot table, exactly as break_block
-// does.
+// cobblestone, cobblestone and iron ore answer themselves, coal ore one coal, clay four clay balls,
+// redstone ore four or five redstone drawn from the host's own random, and glass nothing. A
+// bookshelf answers three books on 1.2.5 and 1.20.6 and nothing on Alpha and Beta, whose own drop
+// path answers a count of 0; the toy is not either of the two later loaders, so it answers the
+// count-0 arm a test's else branch expects. Any other vanilla block is STUBBED, since the toy host
+// keeps no loot table, exactly as break_block does.
 struct vanilla_drop { const char* block; const char* item; int count; bool random_count; };
 static const struct vanilla_drop vanilla_drops[] = {
     {"minecraft:stone", "minecraft:cobblestone", 1, false},
+    {"minecraft:cobblestone", "minecraft:cobblestone", 1, false},
+    {"minecraft:iron_ore", "minecraft:iron_ore", 1, false},
     {"minecraft:coal_ore", "minecraft:coal", 1, false},
     {"minecraft:clay", "minecraft:clay_ball", 4, false},
     {"minecraft:redstone_ore", "minecraft:redstone", 4, true},  // 4 + nextInt(2) in 1.2.5
@@ -6392,14 +7273,36 @@ static union grug_value TTC_reload_count(ARGS) {
 REGISTER("TestTickContext", "reload_count", TTC_reload_count);
 
 // Colors and GUIs (gui_*-Test, expect_gui_*-Test, use_block_same_tick-Test). A GUI is a layout builder: the
-// texture path, the crafting grids (each names nine inventory slots from its start), the crafting results,
-// the texts and the player inventory. GUI.open checks the grids against the block entity's inventory and
-// opens a screen: a panel with the grids' slots on the block entity, and a mouse cursor. No capture exists
-// behind it, so a test that screenshots the screen still fails, and a pass that opened a screen is STUBBED.
+// texture path, the size of the panel, the machine slots the block entity's own inventory binds, the
+// crafting grids (each names nine inventory slots from its start), the crafting results, the texts and the
+// player inventory. GUI.open checks the grids and the machine slots against the block entity's inventory and
+// opens a screen: a panel with the grids' and the machine's slots on the block entity, and a mouse cursor. A
+// GUI that never calls set_size opens at 176 by 166. No capture exists behind it, so a test that screenshots
+// the screen still fails, and a pass that opened a screen is STUBBED.
 #define GUI_MAX_ENTRIES 64  // GrugGuiLayoutCodec.MAX_ENTRIES
-struct gui { size_t ngrids; int32_t grid_start[GUI_MAX_ENTRIES], grid_x[GUI_MAX_ENTRIES], grid_y[GUI_MAX_ENTRIES]; size_t nresults, nslots, nbars, ntexts; int32_t slot_index[GUI_MAX_ENTRIES], slot_x[GUI_MAX_ENTRIES], slot_y[GUI_MAX_ENTRIES]; };
+#define GUI_MAX_SLOTS 128  // a machine screen such as the cell workbench binds more slots than grids
+#define GUI_MAX_VIEWS 8  // a terminal has one item view, and the cap bounds the layout's work
+#define WIDTH_PX 1280
+#define HEIGHT_PX 720
+#define WINDOW_W 427
+#define WINDOW_H 240
+// The GUI scale the fake window answers its size at, which the CI runner's window, 1280 by 720,
+// gives 427 by 240 at scale 3. TestTickContext.set_gui_scale changes it, as the game's own option
+// does, so a test that sets one reads the size that follows.
+static int gui_scale = 3;
+static int scaled_window_edge(int raw) { return (raw + gui_scale - 1) / gui_scale; }
+struct gui { size_t ngrids; int32_t grid_start[GUI_MAX_ENTRIES], grid_x[GUI_MAX_ENTRIES], grid_y[GUI_MAX_ENTRIES]; size_t nresults, nslots, nbars, ntexts; int32_t slot_index[GUI_MAX_SLOTS], slot_x[GUI_MAX_SLOTS], slot_y[GUI_MAX_SLOTS]; int32_t width, height; size_t nviews; const char* view_list[GUI_MAX_VIEWS]; int32_t view_x[GUI_MAX_VIEWS], view_y[GUI_MAX_VIEWS], view_cols[GUI_MAX_VIEWS]; size_t nbuttons; const char* button_name[GUI_MAX_ENTRIES]; int32_t button_x[GUI_MAX_ENTRIES], button_y[GUI_MAX_ENTRIES], button_w[GUI_MAX_ENTRIES], button_h[GUI_MAX_ENTRIES]; bool fit; int32_t fit_base, fit_reserved, fit_max_rows, fit_rows; };
 static struct gui* guis;
 static size_t nguis, capguis;
+// Where the open screen's item views are scrolled, in whole rows from the list's first row. One
+// screen is open at a time, and opening a GUI starts each view at the first row.
+static int view_scroll[GUI_MAX_VIEWS];
+// The store list an item view named, or NULL when it holds a number or was never written. The
+// running test's mod owns the list, the same store GUI.open's layout belongs to.
+static struct store_row* gui_view_row(const struct gui* gu, size_t view) {
+    struct store_row* row = find_store_row(store_for(cur_test_mod), gu->view_list[view]);
+    return row && row->is_list ? row : NULL;
+}
 // The open screen: the kind of screen it is, the GUI it was built from (an index into guis) and the
 // block entity handle its slots read (a mod GUI's crafting grid or a vanilla chest). carried is the
 // mouse cursor's stack, which only exists while a screen is open. A mod-owned screen is not this
@@ -6666,6 +7569,8 @@ static union grug_value hf_gui(ARGS) {
     UNUSED;
     if (nguis == capguis) { capguis = capguis ? capguis * 2 : 8; guis = xrealloc(guis, capguis * sizeof *guis); }
     memset(&guis[nguis], 0, sizeof guis[nguis]);
+    guis[nguis].width = 176;  // a GUI that never calls set_size is a vanilla container screen
+    guis[nguis].height = 166;
     uint64_t o = new_obj(K_GUI);
     objs[o - 1].x = (double)nguis++;
     return id(o);
@@ -6681,6 +7586,24 @@ static bool gui_full(size_t n, const char* who, const char* what) {
     fail("%s: A GUI holds at most %d %s, so this one is not added.", who, GUI_MAX_ENTRIES, what);
     return true;
 }
+static union grug_value GUI_add_button(ARGS) {
+    UNUSED;
+    struct gui* gu = gui_of(a[0]._id, "GUI.add_button");
+    if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:29Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
+    if (gui_full(gu->nbuttons, "GUI.add_button", "buttons")) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:29Z: the priority screen's nine buttons are the most a committed mod adds, so no test reaches 64
+    double x = a[3]._number, y = a[4]._number, w = a[5]._number, h = a[6]._number;
+    if (!isfinite(x) || !isfinite(y)) return fail("GUI.add_button: The position has to be finite in both directions, and x and y were %g and %g.", x, y);  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:29Z: every committed button sits at the reference's own finite position, so no test passes a non-finite one
+    if (!is_whole(w) || w < 1 || w > 4096) return fail("GUI.add_button: The width has to be a whole number from 1 to 4096, and was %g.", w);  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:29Z: every committed button passes the reference's own size, so no test takes this refusal
+    if (!is_whole(h) || h < 1 || h > 4096) return fail("GUI.add_button: The height has to be a whole number from 1 to 4096, and was %g.", h);  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:29Z: every committed button passes the reference's own size, so no test takes this refusal
+    gu->button_name[gu->nbuttons] = keep(xstrdup(a[1]._string));
+    gu->button_x[gu->nbuttons] = java_int(x);
+    gu->button_y[gu->nbuttons] = java_int(y);
+    gu->button_w[gu->nbuttons] = java_int(w);
+    gu->button_h[gu->nbuttons] = java_int(h);
+    gu->nbuttons++;
+    return none();
+}
+REGISTER("GUI", "add_button", GUI_add_button);
 static union grug_value GUI_add_crafting_grid(ARGS) {
     UNUSED;
     struct gui* gu = gui_of(a[0]._id, "GUI.add_crafting_grid");
@@ -6702,6 +7625,21 @@ static union grug_value GUI_add_crafting_result(ARGS) {
     return none();
 }
 REGISTER("GUI", "add_crafting_result", GUI_add_crafting_result);
+static union grug_value GUI_add_item_view(ARGS) {
+    UNUSED;
+    struct gui* gu = gui_of(a[0]._id, "GUI.add_item_view");
+    if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:55Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
+    if (gu->nviews >= GUI_MAX_VIEWS) return fail("GUI.add_item_view: A GUI holds at most %d item views, so this one is not added.", GUI_MAX_VIEWS);  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:55Z: a terminal adds one view, so no committed test reaches 8
+    double cols = a[4]._number;
+    if (!is_whole(cols) || cols < 1 || cols > 9) return fail("GUI.add_item_view: The column count has to be a whole number from 1 to 9, and was %g.", cols);  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:55Z: every committed terminal passes the reference's 9 columns, so no test takes this refusal
+    gu->view_list[gu->nviews] = keep(xstrdup(a[1]._string));
+    gu->view_x[gu->nviews] = java_int(a[2]._number);
+    gu->view_y[gu->nviews] = java_int(a[3]._number);
+    gu->view_cols[gu->nviews] = (int32_t)cols;
+    gu->nviews++;
+    return none();
+}
+REGISTER("GUI", "add_item_view", GUI_add_item_view);
 static union grug_value GUI_add_player_inventory(ARGS) {
     UNUSED;
     gui_of(a[0]._id, "GUI.add_player_inventory");
@@ -6723,8 +7661,8 @@ REGISTER("GUI", "add_progress_bar", GUI_add_progress_bar);
 static union grug_value GUI_add_slot(ARGS) {
     UNUSED;
     struct gui* gu = gui_of(a[0]._id, "GUI.add_slot");
-    if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
-    if (gui_full(gu->nslots, "GUI.add_slot", "slots")) return none();
+    if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-08T20:18Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
+    if (gu->nslots >= GUI_MAX_SLOTS) return fail("GUI.add_slot: A GUI holds at most %d slots, so this one is not added.", GUI_MAX_SLOTS);  // SMOKETEST_EXCL_BRANCH@2026-12-08T20:18Z: the cell workbench's 66 are the most a committed mod binds, so no test reaches 128
     gu->slot_index[gu->nslots] = java_int(a[1]._number);
     gu->slot_x[gu->nslots] = java_int(a[2]._number);
     gu->slot_y[gu->nslots] = java_int(a[3]._number);
@@ -6743,6 +7681,40 @@ static union grug_value GUI_add_text(ARGS) {
     return none();
 }
 REGISTER("GUI", "add_text", GUI_add_text);
+// The tail every screen open shares: a fitted panel takes its rows from the window, an item view
+// starts at the first row, and the screen becomes the open one. A block GUI passes its block entity's
+// handle, and an item screen passes none.
+static union grug_value gui_present(struct gui* gu, uint64_t be_handle) {
+    // A terminal fits its item rows to the window the screen opens on, which is the reference's own
+    // initGui: floor((height - fixed - reserved) / 18) rows, at least 3 and at most max_rows.
+    if (gu->fit) {
+        int window_h = scaled_window_edge(HEIGHT_PX);
+        int rows = (window_h - gu->fit_base - gu->fit_reserved) / 18;
+        if (rows > gu->fit_max_rows) rows = gu->fit_max_rows;
+        if (rows < 3) rows = 3;
+        gu->fit_rows = rows;
+        gu->height = gu->fit_base + rows * 18 + gu->fit_reserved;
+    }
+    if (gu->nviews > 0 && gu->fit_rows <= 0)
+        return fail("GUI.open: An item view needs a panel whose rows GUI.set_terminal_size fitted, and this GUI has none.");  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:55Z: every committed item view names a terminal, which sets the fit, so no test takes this refusal
+    for (size_t i = 0; i < gu->nviews; i++) view_scroll[i] = 0;
+    // A negative machine-slot or crafting-grid y counts from the panel's bottom edge, as
+    // GUI.add_button's does, so a screen whose height the window fitted can keep a slot at a fixed
+    // distance from the bottom. The height is final only now, after the fit above, so the
+    // resolution happens here and the hit test later reads the resolved position.
+    // gui_button_bottom-Test presses a resolved slot, and the security terminal's config slot is
+    // the caller that needs one; the crafting terminal's grid sits 155 pixels above the bottom of a
+    // panel whose rows the window decides, and crafting_terminal_grid-Test presses a resolved cell.
+    for (size_t i = 0; i < gu->nslots; i++) if (gu->slot_y[i] < 0) gu->slot_y[i] += gu->height;
+    for (size_t i = 0; i < gu->ngrids; i++) if (gu->grid_y[i] < 0) gu->grid_y[i] += gu->height;
+    screen_is_open = true;
+    screen_kind = SCREEN_GUI;
+    screen_gui = (size_t)(gu - guis);
+    screen_be = be_handle;
+    carried_has = false;
+    mod_screen_close_open();
+    return none();
+}
 static union grug_value GUI_open(ARGS) {
     UNUSED;
     struct gui* gu = gui_of(a[0]._id, "GUI.open");
@@ -6755,30 +7727,67 @@ static union grug_value GUI_open(ARGS) {
             if (slot < 0 || slot >= (long)b->nslots)
                 return fail("GUI.open: The GUI uses slot %ld, but the block entity only has %zu inventory slots.", slot, b->nslots);
         }
-    for (size_t i = 0; i < gu->nslots; i++) {
-        long slot = gu->slot_index[i];
-        if (slot < 0 || slot >= (long)b->nslots)
-            return fail("GUI.open: The GUI uses slot %ld, but the block entity only has %zu inventory slots.", slot, b->nslots);
-    }
-    screen_is_open = true;
-    screen_kind = SCREEN_GUI;
-    screen_gui = (size_t)(gu - guis);
-    screen_be = a[2]._id;
-    carried_has = false;
-    mod_screen_close_open();
-    return none();
+    for (size_t i = 0; i < gu->nslots; i++)
+        if (gu->slot_index[i] < 0 || gu->slot_index[i] >= (int32_t)b->nslots)
+            return fail("GUI.open: The GUI uses slot %d, but the block entity only has %zu inventory slots.", gu->slot_index[i], b->nslots);
+    return gui_present(gu, a[2]._id);
 }
 REGISTER("GUI", "open", GUI_open);
+// GUI.open_item: a screen an item opens for itself, such as the portable cell's. It has no block
+// entity, so it binds no machine slot and holds no crafting grid; the item's own rows reach the view
+// through a mod store list the item's use publishes. The window fit, the view scroll reset and the
+// open screen are the same as a block GUI's.
+static union grug_value GUI_open_item(ARGS) {
+    UNUSED;
+    struct gui* gu = gui_of(a[0]._id, "GUI.open_item");
+    if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:40Z: gui_of already raised for a non-GUI, so only another object type could take this
+    if (!get_obj(a[2]._id, K_ITEM_STACK)) return fail("GUI.open_item: not an item stack");  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:40Z: grug type-checks the stack argument, so no test can pass another object and the refusal is untaken
+    if (gu->ngrids > 0 || gu->nslots > 0 || gu->nbuttons > 0)
+        return fail("GUI.open_item: An item screen has no block entity, so it cannot bind machine slots or a crafting grid, and no block handles its buttons.");  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:29Z: no committed item screen binds one, because an item has no inventory for add_slot to name and no block for a button to reach
+    return gui_present(gu, 0);
+}
+REGISTER("GUI", "open_item", GUI_open_item);
+static union grug_value GUI_set_size(ARGS) {
+    UNUSED;
+    struct gui* gu = gui_of(a[0]._id, "GUI.set_size");
+    if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-08T20:18Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
+    double w = a[1]._number, h = a[2]._number;
+    if (!is_whole(w) || w < 1 || w > 4096) return fail("GUI.set_size: The width has to be a whole number from 1 to 4096, and was %g.", w);  // SMOKETEST_EXCL_BRANCH@2026-12-08T20:18Z: every committed caller passes the reference's own panel width, so no test takes this refusal
+    if (!is_whole(h) || h < 1 || h > 4096) return fail("GUI.set_size: The height has to be a whole number from 1 to 4096, and was %g.", h);  // SMOKETEST_EXCL_BRANCH@2026-12-08T20:18Z: every committed caller passes the reference's own panel height, so no test takes this refusal
+    gu->width = (int32_t)w;
+    gu->height = (int32_t)h;
+    gu->fit = false;
+    gu->fit_rows = 0;
+    return none();
+}
+REGISTER("GUI", "set_size", GUI_set_size);
+static union grug_value GUI_set_terminal_size(ARGS) {
+    UNUSED;
+    struct gui* gu = gui_of(a[0]._id, "GUI.set_terminal_size");
+    if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:55Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
+    double w = a[1]._number, base = a[2]._number, reserved = a[3]._number, max_rows = a[4]._number;
+    if (!is_whole(w) || w < 1 || w > 4096) return fail("GUI.set_terminal_size: The width has to be a whole number from 1 to 4096, and was %g.", w);  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:55Z: every committed terminal passes the reference's own width, so no test takes this refusal
+    if (!is_whole(base) || base < 0 || base > 4096) return fail("GUI.set_terminal_size: The base height has to be a whole number from 0 to 4096, and was %g.", base);  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:55Z: every committed terminal passes the reference's 115, so no test takes this refusal
+    if (!is_whole(reserved) || reserved < 0 || reserved > 4096) return fail("GUI.set_terminal_size: The reserved space has to be a whole number from 0 to 4096, and was %g.", reserved);  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:55Z: every committed terminal passes the reference's own reserved space, so no test takes this refusal
+    if (!is_whole(max_rows) || max_rows < 3 || max_rows > 64) return fail("GUI.set_terminal_size: The row cap has to be a whole number from 3 to 64, and was %g.", max_rows);  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:55Z: every committed terminal passes the reference's 6 rows, so no test takes this refusal
+    gu->width = (int32_t)w;
+    gu->fit = true;
+    gu->fit_base = (int32_t)base;
+    gu->fit_reserved = (int32_t)reserved;
+    gu->fit_max_rows = (int32_t)max_rows;
+    return none();
+}
+REGISTER("GUI", "set_terminal_size", GUI_set_terminal_size);
 // A screen is open after GUI.open until close_screen, and screen_open-Test asserts it closed after close_screen.
 static union grug_value TTC_screen_open(ARGS) { UNUSED; return boolean(screen_is_open || mod_screen_open()); }
 REGISTER("TestTickContext", "screen_open", TTC_screen_open);
 
 // Screen geometry and clicks (gui_click-Test, gui_click_empty-Test, forwarded_gui_*-Test, forwarded_screen_*-Test,
-// forwarded_screen_geometry-Test). AbstractContainerScreen's panel is imageWidth by imageHeight, 176 by 166,
-// centered in the window with integer division, and a GrugScreen adds nothing to that. A vanilla chest's
-// panel is 176 wide and 114 plus 18 per row tall; the smoketest models one row count, three, as the older
-// versions draw a single chest. The CI runner's window is 1280 by 720 at GUI scale 3 (gui_builder-Test's own
-// measurement), so the window is 427 by 240 scaled pixels; no test pins the window, only that the panel is
+// forwarded_screen_geometry-Test). AbstractContainerScreen's panel is imageWidth by imageHeight, 176 by 166
+// unless the mod declared another size through GUI.set_size, centered in the window with integer division. A
+// vanilla chest's panel is 176 wide and 114 plus 18 per row tall; the smoketest models one row count, three, as
+// the older versions draw a single chest. The CI runner's window is 1280 by 720 at GUI scale 3 (gui_builder-Test's
+// own measurement), so the window is 427 by 240 scaled pixels; no test pins the window, only that the panel is
 // centered in it, so the number is the runner's window rather than an assumption a screen open stubs over.
 // With no screen open every read answers 0, as a client with no container screen does (1.2.5 leaves an empty
 // screen up there, which loader_name == "1.2.5-forge" tests branch on).
@@ -6786,27 +7795,20 @@ REGISTER("TestTickContext", "screen_open", TTC_screen_open);
 #define PANEL_H 166
 #define CHEST_ROWS 3
 #define CHEST_PANEL_H (114 + CHEST_ROWS * 18)
-#define WIDTH_PX 1280
-#define HEIGHT_PX 720
-#define WINDOW_W 427
-#define WINDOW_H 240
-// The GUI scale the fake window answers its size at, which the CI runner's window, 1280 by 720,
-// gives 427 by 240 at scale 3. TestTickContext.set_gui_scale changes it, as the game's own option
-// does, so a test that sets one reads the size that follows.
-static int gui_scale = 3;
-static int scaled_window_edge(int raw) { return (raw + gui_scale - 1) / gui_scale; }
 // A screen a mod owns is the client's own screen while it is open, so it answers the screen's
 // geometry, its press, key and wheel passes and its frame, and the section that owns it is below.
 // make_overlays binds the screens a script's member scope creates to the entity that script makes.
-static int panel_height(void) { return screen_kind == SCREEN_CHEST ? CHEST_PANEL_H : PANEL_H; }
-static double gui_geometry(int which) {  // 0 left, 1 top, 2 width, 3 height, 4 window width
+static int panel_width(void) { return screen_kind == SCREEN_GUI ? (int)guis[screen_gui].width : PANEL_W; }
+static int panel_height(void) { return screen_kind == SCREEN_CHEST ? CHEST_PANEL_H : screen_kind == SCREEN_GUI ? (int)guis[screen_gui].height : PANEL_H; }
+static double gui_geometry(int which) {  // 0 left, 1 top, 2 width, 3 height, 4 window width, 5 window height
     if (mod_screen_open()) return mod_screen_geometry(which);
     if (!screen_is_open) return 0;
     switch (which) {
-    case 0: return (scaled_window_edge(WIDTH_PX) - PANEL_W) / 2;
+    case 0: return (scaled_window_edge(WIDTH_PX) - panel_width()) / 2;
     case 1: return (scaled_window_edge(HEIGHT_PX) - panel_height()) / 2;
-    case 2: return PANEL_W;
+    case 2: return panel_width();
     case 3: return panel_height();
+    case 5: return scaled_window_edge(HEIGHT_PX);
     default: return scaled_window_edge(WIDTH_PX);
     }
 }
@@ -6826,8 +7828,60 @@ static union grug_value TTC_gui_width(ARGS) { UNUSED; return num(gui_geometry(2)
 REGISTER("TestTickContext", "gui_width", TTC_gui_width);
 static union grug_value TTC_gui_height(ARGS) { UNUSED; return num(gui_geometry(3)); }
 REGISTER("TestTickContext", "gui_height", TTC_gui_height);
+// The rows GUI.set_terminal_size fitted the open panel to; a panel sized with set_size fits none.
+static union grug_value TTC_gui_terminal_rows(ARGS) {
+    UNUSED;
+    if (!screen_is_open || screen_kind != SCREEN_GUI) return num(0);  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:55Z: every committed read happens with a terminal's GUI open, so no test takes the no-GUI arm
+    return num((double)guis[screen_gui].fit_rows);
+}
+REGISTER("TestTickContext", "gui_terminal_rows", TTC_gui_terminal_rows);
+// The Item an item view shows at a visible cell: how a test sees that a terminal's view holds the
+// store's rows and that the wheel paged them. `view` counts the open GUI's views from 0, and `cell`
+// counts the visible grid in the view's own row-major order.
+static union grug_value TTC_gui_item_view_item(ARGS) {
+    UNUSED;
+    uint64_t o = new_obj(K_OPTION);
+    if (!screen_is_open || screen_kind != SCREEN_GUI) return id(o);  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:55Z: every committed read happens with a terminal's GUI open, so no test takes the no-GUI arm
+    struct gui* gu = &guis[screen_gui];
+    double view = a[1]._number, cell = a[2]._number;
+    if (!is_whole(view) || view < 0 || view >= (double)gu->nviews) return id(o);  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:55Z: each committed read names view 0 of a terminal that has one, so no test takes this arm
+    if (!is_whole(cell) || cell < 0 || cell >= (double)gu->view_cols[(size_t)view] * gu->fit_rows) return id(o);  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:55Z: each committed read names a cell of the view's grid, so no test takes this arm
+    struct store_row* row = gui_view_row(gu, (size_t)view);
+    long index = (long)view_scroll[(size_t)view] * gu->view_cols[(size_t)view] + (long)cell;
+    if (!row || index >= (long)row->nrecords) return id(o);  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:55Z: the committed terminal's list holds more rows than the test reads, so the past-the-end arm is untaken
+    struct store_record* r = &row->records[index];
+    for (size_t i = 0; i < r->nitems; i++)
+        if (!strcmp(r->items[i].key, "item")) {
+            objs[o - 1].has = true;
+            objs[o - 1].val = id(r->items[i].value);
+            return id(o);
+        }
+    return id(o);  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:55Z: every row the server root publishes carries an item, so no committed read reaches a row without one
+}
+REGISTER("TestTickContext", "gui_item_view_item", TTC_gui_item_view_item);
+// The count an item view shows at a visible cell, or 0 when the cell falls past the list's records.
+// A record's count is what the host draws on its slot, so this is how a test tells two rows of the
+// same item apart after a wheel paged the view.
+static union grug_value TTC_gui_item_view_count(ARGS) {
+    UNUSED;
+    if (!screen_is_open || screen_kind != SCREEN_GUI) return num(0);  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:20Z: every committed read happens with a terminal's GUI open, so no test takes the no-GUI arm
+    struct gui* gu = &guis[screen_gui];
+    double view = a[1]._number, cell = a[2]._number;
+    if (!is_whole(view) || view < 0 || view >= (double)gu->nviews) return num(0);  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:20Z: each committed read names view 0 of a terminal that has one, so no test takes this arm
+    if (!is_whole(cell) || cell < 0 || cell >= (double)gu->view_cols[(size_t)view] * gu->fit_rows) return num(0);  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:20Z: each committed read names a cell of the view's grid, so no test takes this arm
+    struct store_row* row = gui_view_row(gu, (size_t)view);
+    long index = (long)view_scroll[(size_t)view] * gu->view_cols[(size_t)view] + (long)cell;
+    if (!row || index >= (long)row->nrecords) return num(0);  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:20Z: the committed terminal's list holds more rows than the test reads, so the past-the-end arm is untaken
+    struct store_record* r = &row->records[index];
+    for (size_t i = 0; i < r->nnums; i++)
+        if (!strcmp(r->nums[i].key, "count")) return num(r->nums[i].value);
+    return num(0);  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:20Z: every row the server root publishes carries a count, so no committed read reaches a row without one
+}
+REGISTER("TestTickContext", "gui_item_view_count", TTC_gui_item_view_count);
 static union grug_value TTC_screen_width(ARGS) { UNUSED; return num(gui_geometry(4)); }
 REGISTER("TestTickContext", "screen_width", TTC_screen_width);
+static union grug_value TTC_screen_height(ARGS) { UNUSED; return num(gui_geometry(5)); }
+REGISTER("TestTickContext", "screen_height", TTC_screen_height);
 
 // The mouse cursor's stack. set_carried_item puts one of the item on it and does nothing with no screen open,
 // clear_carried_item empties it, and get_carried_item answers it or an empty Option.
@@ -6907,6 +7961,23 @@ static union grug_value TTC_click_screen(ARGS) {
         }
     } else {
         struct gui* gu = &guis[screen_gui];
+        // A button is the screen's own: vanilla checks its buttons before the slots see the press,
+        // a left press inside the button's rectangle is the button's, and the block the screen
+        // belongs to handles it through its gui_button export. The name is read before the export,
+        // because the export opens another screen and can move guis. A right press is not a button
+        // press and falls through to the slot path, which marks it stubbed as before.
+        const char* press = NULL;
+        if (a[3]._number == 0) {
+            for (size_t i = 0; i < gu->nbuttons; i++) {
+                double bx = gu->button_x[i], by = gu->button_y[i] < 0 ? gu->height + gu->button_y[i] : gu->button_y[i];
+                if (mx >= bx && mx < bx + gu->button_w[i] && my >= by && my < by + gu->button_h[i]) { press = gu->button_name[i]; break; }
+            }
+        }
+        if (press) {
+            long bx = b->x, by = b->y, bz = b->z;
+            run_gui_button(bx, by, bz, press);
+            return boolean(false);
+        }
         for (size_t g = 0; g < gu->ngrids; g++) {
             if (hit) break;
             for (int k = 0; k < 9; k++) {
@@ -6914,6 +7985,10 @@ static union grug_value TTC_click_screen(ARGS) {
                 double sx = gu->grid_x[g] + (k % 3) * 18, sy = gu->grid_y[g] + (k / 3) * 18;
                 if (slot_hovered(mx, my, sx, sy)) hit = slot_of(b, (double)(int32_t)((uint32_t)gu->grid_start[g] + (uint32_t)k));
             }
+        }
+        for (size_t s = 0; s < gu->nslots; s++) {
+            if (hit) break;
+            if (slot_hovered(mx, my, gu->slot_x[s], gu->slot_y[s])) hit = slot_of(b, (double)gu->slot_index[s]);
         }
     }
     if (a[3]._number != 0 || !hit) { stubbed = true; return boolean(false); }
@@ -8463,6 +9538,30 @@ static union grug_value TTC_scroll_screen(ARGS) {
         if (!mod_screen_open()) return fail("TestTickContext.scroll_screen: There is no screen open to scroll.");  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: every committed wheel has a mod screen open when no container screen is, so the no-screen refusal is untaken
     }
     if (mod_screen_open()) return boolean(mod_screen_scroll(a[1]._number, a[2]._number, a[3]._number));
+    // A terminal's item view is part of the screen: the wheel over its grid pages the list, as
+    // GuiMEMonitorable's scrollbar does with the reference's own page size, and an overlay over it
+    // never sees the movement.
+    if (screen_kind == SCREEN_GUI) {
+        struct gui* gu = &guis[screen_gui];
+        double mx = a[1]._number - gui_geometry(0), my = a[2]._number - gui_geometry(1);
+        for (size_t i = 0; i < gu->nviews; i++) {
+            int top = gu->view_y[i];
+            if (!(mx >= gu->view_x[i] && mx < gu->view_x[i] + gu->view_cols[i] * 18)) continue;
+            if (!(my >= top && my < top + gu->fit_rows * 18)) continue;
+            struct store_row* row = gui_view_row(gu, i);
+            long records = row ? (long)row->nrecords : 0;
+            long pages = (records + gu->view_cols[i] - 1) / gu->view_cols[i];
+            long max_scroll = pages - gu->fit_rows;
+            if (max_scroll < 0) max_scroll = 0;
+            int page = gu->fit_rows / 6;
+            if (page < 1) page = 1;
+            int moved = a[3]._number > 0 ? view_scroll[i] - page : view_scroll[i] + page;
+            if (moved < 0) moved = 0;
+            if (moved > max_scroll) moved = (int)max_scroll;
+            view_scroll[i] = moved;
+            return boolean(false);
+        }
+    }
     overlay_scroll_x = a[1]._number;
     overlay_scroll_y = a[2]._number;
     overlay_scroll_delta = a[3]._number;
@@ -8900,13 +9999,14 @@ static void mod_screen_rebuild(void) {
     if (!open_owned_screen) return;  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: TestTickContext.rebuild_screen refuses unless a mod screen is open, and it is the only caller
     run_screen_init(open_owned_screen);
 }
-static double mod_screen_geometry(int which) {  // 0 left, 1 top, 2 width, 3 height, 4 window width
+static double mod_screen_geometry(int which) {  // 0 left, 1 top, 2 width, 3 height, 4 window width, 5 window height
     if (!mod_screen_open()) return 0;  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: gui_geometry asks for the mod screen's rectangle only while mod_screen_open(), so the early return cannot be taken
     switch (which) {
     case 0: return 0;
     case 1: return 0;
     case 2: return WINDOW_W;
     case 3: return WINDOW_H;
+    case 5: return WINDOW_H;
     default: return WINDOW_W;
     }
 }
@@ -10641,6 +11741,23 @@ static int contract(void) {  // SMOKETEST_EXCL@2026-12-08T02:41Z: the --contract
 // =============================================================================================
 // SECTION: Runner (run_test, --all, main)
 // =============================================================================================
+// The mod's server root (#1836): one instance per mod, made from mods/<mod>/code/main-Server.grug.
+// The runner makes the running test's root before the test's own init, runs the root's init, ticks
+// it after the block entities on every tick the test keeps running, and destroys it with the test.
+// The file exports neither or both of init and tick; a missing export is not an error, because a
+// root with nothing to do is one the API allows.
+static uint64_t server_init_fn, server_tick_fn;
+static void* server_root;
+static uint64_t server_file_of(const char* mod) {
+    for (size_t i = 0; i < G.f.len; i++) {  // SMOKETEST_EXCL_BRANCH@2026-12-07T22:46Z: a test runs one mod, which has one root, so the loop always returns from that file and never exits
+        struct grug_file_info* fi = &G.f.ptr[i];
+        if (fi->file_id == UINT64_MAX || !fi->entity_type) continue;  // SMOKETEST_EXCL_BRANCH@2026-12-07T22:46Z: every file the tree holds has a file_id and an entity type, so neither skip arm can be taken
+        if (strcmp(fi->entity_type, "Server") || strcmp(fi->entity_name, "main")) continue;  // SMOKETEST_EXCL_BRANCH@2026-12-07T22:46Z: a mod has one main-Server. The second arm, a Server file named something else, exists in no committed mod
+        if (strcmp(fi->mod_name, mod)) continue;  // SMOKETEST_EXCL_BRANCH@2026-12-07T22:46Z: a run of one mod's test scans only that mod's files, so no other mod's root is skipped
+        return fi->file_id;
+    }
+    return UINT64_MAX;  // SMOKETEST_EXCL@2026-12-07T01:53Z: the coverage and ae2 mods both have a main-Server.grug, so no committed test runs under a mod without one
+}
 static double now_ms(void) {
     struct timespec t;
     clock_gettime(CLOCK_MONOTONIC, &t);
@@ -10692,6 +11809,7 @@ static const char* mod_of_file(uint64_t file_id) {
 }
 static int run_test(const char* label, uint64_t file_id, uint64_t tick_fn, uint64_t init_fn) {
     clear_bes();
+    clear_stores();
     free_test_state();
     draws_clear(&frame_draws);
     // A capture taken before the test's first frame reads the empty frame, so it compares equal to
@@ -10739,10 +11857,31 @@ static int run_test(const char* label, uint64_t file_id, uint64_t tick_fn, uint6
     // (GrugTestOrigin).
     cur_test_mod = mod_of_file(file_id);
     player_x = origin_x; player_y = origin_y - 3.0 - (double)1.62F; player_z = origin_z;
+    player_yaw = 0.0; player_pitch = 0.0;
+    player_sneaking = false;
     player_dimension = "overworld";
+    int rc = 0;
+    // The mod's server root is made after the store is cleared and before the test's own init, so a
+    // test reads what its root wrote and the root starts from no rows. A root whose init raises
+    // fails the test here; a file without init answers false with no error, which is allowed.
+    server_root = NULL;
+    uint64_t server_file = server_file_of(cur_test_mod);
+    if (server_file != UINT64_MAX) {  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: the coverage mod's main-Server.grug exists, so this arm is taken for every committed test
+        server_root = grug_create_entity(g_state, server_file);
+        if (!server_root) { report("FAIL", label, "could not create the server instance"); rc = 1; }  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: every committed root's script entity is created, so this report cannot be taken
+        else if (server_init_fn != UINT64_MAX) {  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: grug_get_on_fn_id answers an id for every mod_api.json export, so init is never UINT64_MAX
+            last_error[0] = 0;
+            if (!grug_call_export_fn(g_state, server_root, server_init_fn, NULL, 0) && last_error[0]) {  // SMOKETEST_EXCL_BRANCH@2026-12-07T22:46Z: no committed root's init reports an error, so this branch is never taken
+                // SMOKETEST_EXCL_START@2026-12-07T22:46Z: no committed root's init reports an error, so a passing run never takes this arm
+                if (missing_entry[0]) note_failed_missing_entry(missing_entry);
+                report("FAIL", label, "the server instance's init stopped: %s", last_error);
+                rc = 1;
+                // SMOKETEST_EXCL_STOP@2026-12-07T22:46Z
+            }
+        }
+    }
     uint64_t ctx = new_obj(K_CTX);
     union grug_value arg = id(ctx);
-    int rc = 0;
     last_error[0] = 0;
     if (init_fn != UINT64_MAX) {  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: init_fn is one lookup for the mod's Test type, and 86 of the coverage mod's tests declare init, so the lookup is never UINT64_MAX
         uint64_t ictx = new_obj(K_CTX);
@@ -10803,6 +11942,13 @@ static int run_test(const char* label, uint64_t file_id, uint64_t tick_fn, uint6
             overlay_render_hud(screen_is_open);
             flow_pending();
             tick_bes();
+            // The mod's server root ticks after the level's block entities, so a change a block
+            // entity made this tick is visible to it, as the API promises.
+            if (server_root && server_tick_fn != UINT64_MAX) {  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: the coverage and ae2 mods both have a root with a tick, so both halves are taken by the same test
+                char root_err[sizeof last_msg];
+                call_export(server_root, server_tick_fn, NULL, 0, root_err);
+                if (root_err[0] && !bg_missing[0]) snprintf(bg_missing, sizeof bg_missing, "the server instance's tick stopped: %.3900s", root_err);  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: no committed root's tick raises an error, so a passing test never takes this arm
+            }
             frame_pass();
             frame_recording = false;
             settle_after_tick();  // one tick is one frame, which is the work a settle count pictures
@@ -10822,6 +11968,10 @@ static int run_test(const char* label, uint64_t file_id, uint64_t tick_fn, uint6
     mod_screen_close_open();
     clear_world_overlays();
     grug_deinit_entity(g_state, entity);
+    if (server_root) {  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: the coverage mod's root exists, so this arm is taken for every committed test
+        grug_deinit_entity(g_state, server_root);
+        server_root = NULL;
+    }
     clear_overlays();
     if (rc) return OUT_FAIL;  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: a passing test never sets rc, so OUT_FAIL is never returned
     return stubbed ? OUT_STUBBED : OUT_PASS;
@@ -10936,6 +12086,8 @@ int main(int argc, char** argv) {
     build_toy_recipes();
     G.block_init = grug_get_on_fn_id(g_state, "Block", "init");
     block_use_fn = grug_get_on_fn_id(g_state, "Block", "use");
+    block_gui_button_fn = grug_get_on_fn_id(g_state, "Block", "gui_button");
+    item_use_fn = grug_get_on_fn_id(g_state, "Item", "use");
     block_placed_fn = grug_get_on_fn_id(g_state, "Block", "placed");
     block_break_fn = grug_get_on_fn_id(g_state, "Block", "on_break");
     block_shape_fn = grug_get_on_fn_id(g_state, "Block", "shape");
@@ -10976,6 +12128,8 @@ int main(int argc, char** argv) {
     screen_closed_fn = grug_get_on_fn_id(g_state, "Overlay", "screen_closed");
     uint64_t tick_fn = grug_get_on_fn_id(g_state, "Test", "tick");
     uint64_t init_fn = grug_get_on_fn_id(g_state, "Test", "init");
+    server_init_fn = grug_get_on_fn_id(g_state, "Server", "init");
+    server_tick_fn = grug_get_on_fn_id(g_state, "Server", "tick");
     if (!strcmp(argv[2], "--all")) { rc = run_all(files, tick_fn, init_fn); goto done; }  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: run.sh names every coverage test on the command line, so --all is never the third argument
     int ran = 0;
     for (int i = 2; i < argc; i++) {

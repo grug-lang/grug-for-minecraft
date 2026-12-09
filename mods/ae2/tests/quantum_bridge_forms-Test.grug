@@ -1,0 +1,86 @@
+# The Quantum Network Bridge's multiblock (#2439), from Applied Energistics 2 rv3-beta-6. A bridge is
+# a 3x3 plane of nine blocks, one axis thin, with the link chamber fifth in the reference's nested
+# x, y, z walk and the eight quantum rings around it, so QuantumCalculator.verifyInternalStructure
+# accepts exactly that shape. The reference's flag byte is the position number (1 to 9), the corner
+# bit 16 for positions 1, 3, 7 and 9, and -1 for an unformed block. The link chamber is the bridge's
+# one grid node, DENSE_CAPACITY with an idle draw of 22.
+step: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        ctx.set_box_radius(8)
+        _build(ctx, level, x, y, z)
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        centre: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        ctx.assert(centre.get_saved_number("formed") != 0, "The nine blocks should form a bridge.")
+        ctx.assert(centre.get_saved_number("constructed") == 5, "The link chamber is position five.")
+        ctx.assert(_num(level, x - 1, y, z - 1) == 17, "The north-west ring is a corner, position one.")
+        ctx.assert(_num(level, x - 1, y, z + 1) == 19, "The north-east ring is a corner, position three.")
+        ctx.assert(_num(level, x + 1, y, z - 1) == 23, "The south-west ring is a corner, position seven.")
+        ctx.assert(_num(level, x + 1, y, z + 1) == 25, "The south-east ring is a corner, position nine.")
+        ctx.assert(_num(level, x - 1, y, z) == 2, "The north ring is an edge, position two.")
+        ctx.assert(_num(level, x, y, z - 1) == 4, "The west ring is an edge, position four.")
+        ctx.assert(_num(level, x, y, z + 1) == 6, "The east ring is an edge, position six.")
+        ctx.assert(_num(level, x + 1, y, z) == 8, "The south ring is an edge, position eight.")
+        slot: number = centre.get_saved_number("node_slot") - 1
+        ctx.assert(store.get_number(String.concat("idle/", String.from_number(slot))) == 22, "The bridge should draw 22 AE/tick.")
+        ctx.assert(store.get_list_number("nodes", slot, "max_channels") == 32, "The bridge should carry a dense thirty-two channels.")
+        ctx.assert(store.get_list_number("nodes", slot, "sides") == 63, "A formed bridge should connect on all six sides.")
+        ctx.break_block(level, x - 1, y, z - 1)
+        ctx.notify_neighbors(level, x, y, z)
+        ctx.notify_neighbors(level, x - 1, y, z + 1)
+        step = 2
+        ctx.not_done()
+    } else {
+        centre: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        ctx.assert(centre.get_saved_number("formed") == 0, "A broken corner should unform the bridge.")
+        ctx.assert(centre.get_saved_number("constructed") == -1, "An unformed link chamber is -1.")
+        slot: number = centre.get_saved_number("node_slot") - 1
+        ctx.assert(store.get_list_number("nodes", slot, "sides") == 0, "An unformed bridge should connect on no side.")
+    }
+}
+
+# The 3x3 plane in the x-z plane at y: eight rings around the link chamber at the middle.
+local _build(ctx: TestTickContext, level: Level, x: number, y: number, z: number) {
+    ox: number = -1
+    oz: number = -1
+    while ox <= 1 {
+        oz = -1
+        while oz <= 1 {
+            if ox == 0 and oz == 0 {
+                level.place_block(x, y, z, "grug:me_quantum_link_chamber")
+            } else {
+                level.place_block(x + ox, y, z + oz, "grug:me_quantum_ring")
+            }
+            oz = oz + 1
+        }
+        ox = ox + 1
+    }
+    _notify_all(ctx, level, x, y, z)
+}
+
+local _notify_all(ctx: TestTickContext, level: Level, x: number, y: number, z: number) {
+    ox: number = -1
+    oz: number = -1
+    while ox <= 1 {
+        oz = -1
+        while oz <= 1 {
+            ctx.notify_neighbors(level, x + ox, y, z + oz)
+            oz = oz + 1
+        }
+        ox = ox + 1
+    }
+}
+
+local _num(level: Level, x: number, y: number, z: number) number {
+    return level.get_block_entity(x, y, z).unwrap().get_saved_number("constructed")
+}

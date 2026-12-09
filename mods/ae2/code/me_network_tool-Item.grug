@@ -1,0 +1,17 @@
+# Network Tool: ToolNetworkTool, a powered tool. Its right-click opens GuiNetworkTool, a 176 by 166
+# panel drawn from toolbox.png with its title "Network Tool" at (8, 6), the reference's inventory label
+# at (8, 73) and the player inventory at (8, 84) and (8, 142). The reference's 3x3 upgrade slots at
+# x 62, 80, 98 and y 19, 37, 55 live in the tool's own item data rather than a block entity's
+# inventory, so they are the item-slot gap recorded in the port notes, and the facade toggle button
+# and the power drain wait with them. Its own network status screen (GUI_NETWORK_STATUS) is a
+# deviation: the reference opens it when the click hits a grid host, and the port opens the tool
+# panel for every right-click because the status screen is not ported yet.
+export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
+    layout: GUI = gui(r"assets/grug/textures/gui/toolbox.png")
+    layout.set_size(176, 166)
+    ink: Color = Color.rgb(64, 64, 64)
+    layout.add_text("Network Tool", 8, 6, ink)
+    layout.add_text("Inventory", 8, 73, ink)
+    layout.add_player_inventory(8, 84, 8, 142)
+    layout.open_item(player, stack)
+}

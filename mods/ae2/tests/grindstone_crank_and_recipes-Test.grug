@@ -1,0 +1,69 @@
+# TileGrinder and TileCrank, from Applied Energistics 2 rv3-beta-6 (#2439). A crank use starts an
+# 18-tick rotation (BlockCrank.onActivated, TileCrank.power) and calls applyTurn once at the end;
+# the grinder moves a recipe input into slot 6, counts one point per turn and replaces the item
+# with its dust at the recipe's cost. Iron ore costs 8 turns and gives one iron dust plus one more
+# at the reference's 90 percent, and a dirt stack has no recipe at all. A crank with no grindstone
+# declines the click and starts nothing.
+step: number = 0
+ticks: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_quartz_grindstone")
+        level.place_block(x, y, z + 1, "grug:me_wooden_crank")
+        level.place_block(x + 3, y, z, "grug:me_quartz_grindstone")
+        level.place_block(x + 3, y, z + 1, "grug:me_wooden_crank")
+        level.place_block(x + 6, y, z, "grug:me_wooden_crank")
+        ore: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        ore.set_item_in_slot(0, item(resource_location("minecraft:iron_ore")), 2)
+        dirt: BlockEntity = level.get_block_entity(x + 3, y, z).unwrap()
+        dirt.set_item_in_slot(0, item(resource_location("minecraft:dirt")), 2)
+        ctx.clear_held_item(ctx.get_player())
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    ticks = ticks + 1
+    first: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    first_crank: BlockEntity = level.get_block_entity(x, y, z + 1).unwrap()
+    second: BlockEntity = level.get_block_entity(x + 3, y, z).unwrap()
+    second_crank: BlockEntity = level.get_block_entity(x + 3, y, z + 1).unwrap()
+    lone: BlockEntity = level.get_block_entity(x + 6, y, z).unwrap()
+    _turn_with(ctx, level, first_crank, x, y, z + 1)
+    _turn_with(ctx, level, second_crank, x + 3, y, z + 1)
+    if ticks == 2 {
+        ctx.use_block(level, x + 6, y, z)
+        ctx.assert(lone.get_saved_number("rotation") == 0.0, "A crank with no grinder should decline the use.")
+    }
+    if ticks == 3 {
+        ctx.assert(first_crank.get_saved_number("rotation") > 0.0, "A use should start the crank's rotation.")
+        ctx.assert(lone.get_saved_number("rotation") == 0.0, "A crank with no grinder should start no rotation.")
+    }
+    if ticks < 260 {
+        ctx.not_done()
+        return
+    }
+    ctx.assert(equals(first.get_item_in_slot(3).unwrap(), item(resource_location("grug:me_iron_dust"))), "Iron ore should grind into iron dust.")
+    ctx.assert(first.get_item_count_in_slot(3) >= 1, "The ground ore should leave its guaranteed dust.")
+    ctx.assert(first.get_item_count_in_slot(3) <= 2, "One iron ore should give one dust and at most one more.")
+    ctx.assert(first.get_item_count_in_slot(0) == 0, "The first ore should have been taken out of its input slot.")
+    ctx.assert(equals(first.get_item_in_slot(6).unwrap(), item(resource_location("minecraft:iron_ore"))), "The second ore should be in the grinder's in-process slot.")
+    ctx.assert(second.get_item_count_in_slot(0) == 2, "Dirt has no grinding recipe, so it should stay in the input.")
+    ctx.assert(second.get_item_count_in_slot(6) == 0, "A grinder should not take an item with no recipe.")
+    ctx.assert(second.get_item_count_in_slot(3) == 0, "A grinder with no recipe should produce nothing.")
+}
+
+# One use of the crank through TestTickContext.use_block: TileCrank.power only starts a rotation
+# while fewer than 3 ticks of the previous one remain, and adds the full 18 even then.
+local _turn_with(ctx: TestTickContext, level: Level, crank: BlockEntity, x: number, y: number, z: number) {
+    if crank.get_saved_number("rotation") < 3.0 {
+        ctx.use_block(level, x, y, z)
+    }
+}

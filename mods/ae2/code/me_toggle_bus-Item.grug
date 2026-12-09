@@ -1,0 +1,2 @@
+# ME Toggle Bus: PartType.ToggleBus (damage 80). The part itself is placed, shaped and toggled by the
+# cable bus block entity; the item only names it for the held-item lookup there.

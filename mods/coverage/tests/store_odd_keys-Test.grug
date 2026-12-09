@@ -1,0 +1,42 @@
+# A store key is a name the mod chose, so it can be empty, hold spaces or punctuation, or hold text
+# outside ASCII, and the host keeps it exactly. A record's field names are names of their own, and a
+# list whose records were all removed is still a held key that answers the empty list.
+export tick(ctx: TestTickContext) {
+    store: Store = ctx.get_store()
+
+    # The empty name is a key like any other.
+    store.set_number("", 1)
+    ctx.assert(store.has(""), "The empty name should be a held key.")
+    ctx.assert(store.get_number("") == 1, "The empty name should read back its number.")
+    store.remove("")
+    ctx.assert(not store.has(""), "The empty name should be removable.")
+
+    # Removing a key that was never written is a no-op, not an error.
+    store.remove("absent")
+    ctx.assert(not store.has("absent"), "Removing a key that was never written should leave it absent.")
+
+    # Spaces and punctuation are part of the name, not separators.
+    store.set_number("a key with spaces", 2)
+    ctx.assert(store.get_number("a key with spaces") == 2, "A key with spaces should read back.")
+    store.set_number("a-key.with:punctuation/and%", 3)
+    ctx.assert(store.get_number("a-key.with:punctuation/and%") == 3, "A key with punctuation should read back.")
+    ctx.assert(store.get_number("a key with spaces") == 2, "A different key should keep its own value.")
+
+    # Text outside ASCII is kept byte for byte, in the key and in a record's field name and value.
+    store.list_append("größe")
+    store.set_list_number("größe", 0, "kanäle", 8)
+    store.set_list_text("größe", 0, "naïve/feld", "π")
+    ctx.assert(store.list_size("größe") == 1, "A key outside ASCII should hold its record.")
+    ctx.assert(store.get_list_number("größe", 0, "kanäle") == 8, "A field name outside ASCII should read back.")
+    ctx.assert(store.get_list_text("größe", 0, "naïve/feld") == "π", "A text value outside ASCII should read back.")
+
+    # A record's field named like a row key is a different name, in a different place.
+    store.set_number("kanäle", 4)
+    ctx.assert(store.get_number("kanäle") == 4, "A row key named like a record field should keep its own value.")
+    ctx.assert(store.get_list_number("größe", 0, "kanäle") == 8, "A record field named like a row key should keep its own value.")
+
+    # Removing every record leaves the key held as the empty list; only remove drops the key.
+    store.list_remove("größe", 0)
+    ctx.assert(store.has("größe"), "A list whose records were all removed should still be held.")
+    ctx.assert(store.list_size("größe") == 0, "A list whose records were all removed should be empty.")
+}

@@ -1,0 +1,26 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "pattern": [
+        "aba",
+        "cdc",
+        "aba"
+    ],
+    "key": {
+        "a": {
+            "item": "minecraft:iron_ingot"
+        },
+        "b": {
+            "item": "grug:me_cable_glass_fluix"
+        },
+        "c": {
+            "item": "grug:me_quartz_glass"
+        },
+        "d": {
+            "item": "grug:me_fluix_block"
+        }
+    },
+    "result": {
+        "id": "grug:me_crystal_growth_accelerator",
+        "count": 1
+    }
+}

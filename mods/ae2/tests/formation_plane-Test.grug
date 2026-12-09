@@ -1,0 +1,80 @@
+# PartFormationPlane (#2439), from Applied Energistics 2 rv3-beta-6. The plane is a write-only
+# storage handler: a configured block item that reaches the network is placed in the block the plane
+# faces, one per insertion, as the reference's onItemUse arm consumes one item. An empty partition,
+# an inverted partition and the reference's item-entity arm need a way to spawn an item entity the
+# host does not have, so this port accepts nothing in those cases rather than losing the item.
+step: number = 0
+node: number = 0
+sent: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_controller")
+        level.place_block(x + 1, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x + 1, y, z)
+        _part(ctx, player, level, x + 1, y, z, 3, "grug:me_formation_plane")
+        bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+        at: number = bus.append_saved_list_record("plane_config")
+        bus.set_saved_list_number("plane_config", at, "side", 3)
+        bus.set_saved_list_item("plane_config", at, item(resource_location("grug:me_fluix_block")))
+        bus.set_saved_list_number("plane_config", at, "damage", 0)
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        node = _slot(store, level, x + 1, y, z)
+        if store.get_list_number("nodes", node, "active") == 0 or store.list_size(_key("plane_cfg", node, 3)) == 0 {
+            ctx.not_done()
+        } else {
+            step = 2
+            ctx.not_done()
+        }
+    } else if step == 2 and sent == 0 {
+        grid: string = store.get_list_text("nodes", node, "grid")
+        at: number = store.list_append("request")
+        store.set_list_text("request", at, "grid", grid)
+        store.set_list_item("request", at, "item", item(resource_location("grug:me_fluix_block")))
+        store.set_list_number("request", at, "damage", 0)
+        store.set_list_number("request", at, "count", 1)
+        store.set_list_number("request", at, "extract", 0)
+        store.set_list_number("request", at, "tag", 0)
+        sent = 1
+        ctx.not_done()
+    } else if level.get_block(x + 1, y, z + 1) != "grug:me_fluix_block" {
+        ctx.not_done()
+    } else {
+        ctx.assert(level.get_block(x + 1, y, z + 1) == "grug:me_fluix_block", "A formation plane should place the configured block.")
+    }
+}
+
+local _part(ctx: TestTickContext, player: Player, level: Level, x: number, y: number, z: number, side: number, name: string) {
+    ctx.set_held_item(player, item(resource_location(name)))
+    ctx.use_block_face(level, x, y, z, side)
+}
+
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    dim: string = level.dimension()
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_number(key) - 1
+}
+
+local _key(prefix: string, n: number, side: number) string {
+    key: string = String.concat(prefix, "/")
+    key = String.concat(key, String.from_number(n))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(side))
+}

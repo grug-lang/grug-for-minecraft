@@ -1,0 +1,76 @@
+# The priority screen (#2439) from Applied Energistics 2 rv3-beta-6. GuiDrive, GuiChest,
+# GuiInterface, GuiStorageBus and GuiFormationPlane each add a priority tab at (154, 0), which
+# switches to GuiPriority: 176 by 166, the title at (8, 6), the saved value at (62, 57) and the
+# eight amount buttons AEConfig.priorityByStacks lists in two rows at y 32 and 69. A press on an
+# amount button moves the host's saved priority, which is the number the root orders that handler
+# by, and the tab at (154, 0) on the priority screen goes back to the screen it came from. The host
+# has no text field, so the value moves only by those buttons; the port notes record that gap.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x()) + 2
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    # The drive's tab opens the priority screen, +10 raises the saved priority, -1 lowers it, and the
+    # tab at (154, 0) of the priority screen reopens the drive.
+    level.place_block(x, y, z, "grug:me_drive")
+    ctx.use_block(level, x, y, z)
+    ctx.assert(ctx.screen_open(), "A drive's right click should open its screen.")
+    ctx.assert(ctx.gui_width() == 176 and ctx.gui_height() == 199, "The drive's screen should be 176 by 199.")
+    ctx.assert(not ctx.click_screen(ctx.gui_left() + 156, ctx.gui_top() + 2, 0), "A press on the drive's priority tab is the tab's, not a slot's.")
+    ctx.assert(ctx.screen_open(), "The drive's priority tab should open a screen.")
+    ctx.assert(ctx.gui_width() == 176 and ctx.gui_height() == 166, "GuiPriority should be the reference's 176 by 166.")
+    ctx.assert(not ctx.click_screen(ctx.gui_left() + 50, ctx.gui_top() + 34, 0), "A press on the +10 button is the button's.")
+    drive: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    ctx.assert(drive.get_saved_number("priority") == 10, "The +10 button should raise the drive's saved priority by 10.")
+    ctx.assert(not ctx.click_screen(ctx.gui_left() + 22, ctx.gui_top() + 71, 0), "A press on the -1 button is the button's.")
+    ctx.assert(drive.get_saved_number("priority") == 9, "The -1 button should lower the drive's saved priority by 1.")
+    ctx.assert(ctx.gui_width() == 176 and ctx.gui_height() == 166, "An amount press should keep the priority screen open.")
+    ctx.assert(not ctx.click_screen(ctx.gui_left() + 156, ctx.gui_top() + 2, 0), "A press on the priority screen's tab is the tab's.")
+    ctx.assert(ctx.gui_width() == 176 and ctx.gui_height() == 199, "The back tab should reopen the drive's screen.")
+    ctx.close_screen()
+
+    # The chest and the interface block add the same tab, and their saved numbers are the ones
+    # GuiPriority's host writes: the chest's TileChest priority and the interface's DualityInterface
+    # priority.
+    level.place_block(x + 2, y, z, "grug:me_chest")
+    ctx.use_block(level, x + 2, y, z)
+    ctx.assert(not ctx.click_screen(ctx.gui_left() + 156, ctx.gui_top() + 2, 0), "A press on the chest's priority tab is the tab's.")
+    ctx.assert(ctx.gui_width() == 176 and ctx.gui_height() == 166, "The chest's priority tab should open GuiPriority.")
+    ctx.assert(not ctx.click_screen(ctx.gui_left() + 84, ctx.gui_top() + 34, 0), "A press on the +100 button is the button's.")
+    chest: BlockEntity = level.get_block_entity(x + 2, y, z).unwrap()
+    ctx.assert(chest.get_saved_number("priority") == 100, "The +100 button should raise the chest's saved priority by 100.")
+    ctx.close_screen()
+
+    level.place_block(x + 4, y, z, "grug:me_interface")
+    ctx.use_block(level, x + 4, y, z)
+    ctx.assert(not ctx.click_screen(ctx.gui_left() + 156, ctx.gui_top() + 2, 0), "A press on the interface's priority tab is the tab's.")
+    ctx.assert(ctx.gui_width() == 176 and ctx.gui_height() == 166, "The interface's priority tab should open GuiPriority.")
+    ctx.assert(not ctx.click_screen(ctx.gui_left() + 22, ctx.gui_top() + 71, 0), "A press on the -1 button is the button's.")
+    iface: BlockEntity = level.get_block_entity(x + 4, y, z).unwrap()
+    ctx.assert(iface.get_saved_number("iface_priority") == -1, "The -1 button should lower the interface's saved priority to -1.")
+    ctx.close_screen()
+
+    # A storage bus is a part of a cable bus, so its priority tab's name carries the side it was
+    # opened on: the saved number it moves is bus_priority_1 for the part on the bus's top.
+    level.place_block(x + 6, y, z, "grug:me_cable_bus")
+    ctx.set_held_item(ctx.get_player(), item(resource_location("grug:me_cable_glass_fluix")))
+    ctx.use_block(level, x + 6, y, z)
+    ctx.set_held_item(ctx.get_player(), item(resource_location("grug:me_storage_bus")))
+    ctx.use_block_face(level, x + 6, y, z, 1)
+    ctx.clear_held_item(ctx.get_player())
+    ctx.use_block_face(level, x + 6, y, z, 1)
+    ctx.assert(ctx.screen_open(), "A storage bus's right click should open its screen.")
+    ctx.assert(ctx.gui_width() == 211 and ctx.gui_height() == 251, "The storage bus's screen should be 211 by 251.")
+    ctx.assert(not ctx.click_screen(ctx.gui_left() + 156, ctx.gui_top() + 2, 0), "A press on the storage bus's priority tab is the tab's.")
+    ctx.assert(ctx.gui_width() == 176 and ctx.gui_height() == 166, "The storage bus's priority tab should open GuiPriority.")
+    ctx.assert(not ctx.click_screen(ctx.gui_left() + 122, ctx.gui_top() + 34, 0), "A press on the +1000 button is the button's.")
+    bus: BlockEntity = level.get_block_entity(x + 6, y, z).unwrap()
+    ctx.assert(bus.get_saved_number("bus_priority_1") == 1000, "The +1000 button should raise the storage bus's saved priority by 1000.")
+    ctx.assert(not ctx.click_screen(ctx.gui_left() + 22, ctx.gui_top() + 71, 0), "A press on the -1 button is the button's.")
+    ctx.assert(bus.get_saved_number("bus_priority_1") == 999, "The -1 button should lower the storage bus's saved priority by 1.")
+    ctx.assert(not ctx.click_screen(ctx.gui_left() + 156, ctx.gui_top() + 2, 0), "A press on the priority screen's tab is the tab's.")
+    ctx.assert(ctx.gui_width() == 211 and ctx.gui_height() == 251, "The back tab should reopen the storage bus's screen.")
+    ctx.close_screen()
+}

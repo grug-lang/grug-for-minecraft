@@ -1,0 +1,54 @@
+# TileDrive.getCellStatus reads getStackInSlot(2) for every slot, from Applied Energistics 2
+# rv3-beta-6 (#2439), but the stack it passes to the cell handler is unused: BasicCellHandler's
+# getStatusForCell ignores it and asks the handler it was given, which is the per-slot cell inventory
+# (getCellInv). So the visible rule is that each slot reports its own cell's status, and an empty
+# slot reports 0 even when slot 2 holds a cell. The port keeps that shape: the drive writes
+# "status_<slot>" from the cell state the root computed for that slot, and no deviation is recorded.
+step: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_drive")
+        drive: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        drive.set_item_in_slot(2, item(resource_location("grug:me_storage_cell_1k")), 1)
+        _fill(drive, 2)
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        step = 2
+        ctx.not_done()
+    } else if step == 2 {
+        drive: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        ctx.assert(drive.get_saved_number("status_2") == 1, "A cell with room in slot 2 should give slot 2 status 1.")
+        ctx.assert(drive.get_saved_number("status_0") == 0, "Empty slot 0 should be status 0 even when slot 2 holds a cell.")
+        ctx.assert(drive.get_saved_number("status_1") == 0, "Empty slot 1 should be status 0.")
+        drive.set_item_in_slot(2, item(resource_location("grug:me_storage_cell_1k")), 0)
+        drive.set_item_in_slot(0, item(resource_location("grug:me_storage_cell_1k")), 1)
+        _fill(drive, 0)
+        step = 3
+        ctx.not_done()
+    } else if step == 3 {
+        step = 4
+        ctx.not_done()
+    } else {
+        drive: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        ctx.assert(drive.get_saved_number("status_0") == 1, "A cell in slot 0 should give slot 0 status 1.")
+        ctx.assert(drive.get_saved_number("status_2") == 0, "Empty slot 2 should be status 0 even when slot 0 holds a cell.")
+    }
+}
+
+# Gives the drive's cell in that slot one type of 3 items, which is 9 used bytes and room for more.
+local _fill(drive: BlockEntity, slot: number) {
+    bag: Store = drive.get_item_stack_in_slot(slot).unwrap().get_data()
+    bag.remove("rows")
+    row: number = bag.list_append("rows")
+    bag.set_list_item("rows", row, "item", item(resource_location("minecraft:diamond")))
+    bag.set_list_number("rows", row, "damage", 0)
+    bag.set_list_number("rows", row, "count", 3)
+}

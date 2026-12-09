@@ -1,0 +1,193 @@
+# CraftingCPUCluster's job loop (#2439), from Applied Energistics 2 rv3-beta-6. The CPU takes an open
+# autocrafting request when it is idle and its storage holds the job's byte total, charges the crafts
+# through the network's item service, and counts the delivered output against the request. A craft
+# pays its input count in grid power, the co-processor count plus one bounds the crafts started in a
+# tick with the reference's three-tick window, and the monitor shows the output still owed. The
+# reference reads the recipe from an encoded pattern; the host has no pattern item model, so the CPU
+# reads the recipe index for the output, the substitution the molecular assembler already makes.
+step: number = 0
+box_a: string = ""
+box_b: string = ""
+grid_a: string = ""
+grid_b: string = ""
+ops_a: number = 0
+ops_b: number = 0
+monitor_seen: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        ctx.set_box_radius(20)
+        _build(ctx, level, x, y, z)
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        node_a: number = _slot(store, level, x + 2, y, z)
+        node_b: number = _slot(store, level, x + 11, y, z + 8)
+        if node_a < 0 or node_b < 0 {
+            ctx.not_done()
+            return
+        }
+        if store.get_list_number("nodes", node_a, "active") == 0 or store.get_list_number("nodes", node_b, "active") == 0 {
+            ctx.not_done()
+            return
+        }
+        grid_a = store.get_list_text("nodes", node_a, "grid")
+        grid_b = store.get_list_text("nodes", node_b, "grid")
+        box_a = _box(level, x + 2, y, z)
+        box_b = _box(level, x + 11, y, z + 8)
+        ctx.assert(store.get_list_number(box_a, 0, "bytes") == 1024, "The 1k storage should give the first CPU 1024 bytes.")
+        ctx.assert(store.get_list_number(box_a, 0, "coprocessors") == 0, "The first CPU should have no co-processor.")
+        ctx.assert(store.get_list_number(box_b, 0, "bytes") == 1024, "The 1k storage should give the second CPU 1024 bytes.")
+        ctx.assert(store.get_list_number(box_b, 0, "coprocessors") == 3, "Three co-processors should be counted.")
+        _request(store, grid_a, 2)
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        ops_a = Math.max(ops_a, _ops(store, box_a))
+        monitor: BlockEntity = level.get_block_entity(x + 4, y, z).unwrap()
+        if monitor.get_saved_number("monitor_live") == 1 {
+            monitor_seen = 1
+        }
+        if store.get_list_number(box_a, 0, "busy") == 0 and _inv(store, grid_a, "minecraft:stone") == 2 {
+            ctx.assert(store.get_list_number(box_a, 0, "job_done") == 2, "The first job should deliver two stone.")
+            ctx.assert(_inv(store, grid_a, "minecraft:cobblestone") == 0, "The first job should take its cobblestone from the network.")
+            ctx.assert(store.get_list_number("craft_result", 0, "status") == 1, "A job the CPU can run should be accepted.")
+            ctx.assert(monitor_seen == 1, "The monitor should show the job while it runs.")
+            ctx.assert(monitor.get_saved_number("monitor_live") == 0, "The monitor should clear when the job ends.")
+            _request(store, grid_a, 8000)
+            step = 3
+            ctx.not_done()
+            return
+        }
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        if store.get_list_number("craft_result", 0, "status") != 2 {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(store.list_size("craft_request") == 1, "A job larger than the CPU's storage should stay for a bigger CPU.")
+        ctx.assert(store.get_list_number(box_a, 0, "busy") == 0, "The oversized job should not start.")
+        store.list_remove("craft_request", 0)
+        _request(store, grid_b, 4)
+        step = 4
+        ctx.not_done()
+        return
+    }
+
+    ops_b = Math.max(ops_b, _ops(store, box_b))
+    if store.get_list_number(box_b, 0, "busy") == 0 and _inv(store, grid_b, "minecraft:stone") == 4 {
+        ctx.assert(store.get_list_number(box_b, 0, "job_done") == 4, "The second job should deliver four stone.")
+        ctx.assert(_inv(store, grid_b, "minecraft:cobblestone") == 4, "The second job should leave the cobblestone it did not use.")
+        ctx.assert(ops_a == 1, "A CPU with no co-processor should keep one craft in flight.")
+        ctx.assert(ops_b == 4, "Three co-processors should keep four crafts in flight.")
+        return
+    }
+    ctx.not_done()
+}
+
+# Two separate grids, so neither CPU claims the other's request: a controller, a cable, a drive with
+# a cell of cobblestone, a creative energy cell for the craft's power, and a CPU. The first CPU is a
+# unit, a 1k storage and a monitor, the second a unit, three co-processors and a 1k storage.
+local _build(ctx: TestTickContext, level: Level, x: number, y: number, z: number) {
+    level.place_block(x, y, z, "grug:me_controller")
+    level.place_block(x + 1, y, z, "grug:me_cable_bus")
+    ctx.set_held_item(ctx.get_player(), item(resource_location("grug:me_cable_glass_fluix")))
+    ctx.use_block(level, x + 1, y, z)
+    level.place_block(x + 1, y + 1, z, "grug:me_drive")
+    _cell(level, x + 1, y + 1, z, 8)
+    level.place_block(x + 1, y, z + 1, "grug:me_creative_energy_cell")
+    level.place_block(x + 2, y, z, "grug:me_crafting_unit")
+    level.place_block(x + 3, y, z, "grug:me_crafting_storage_1k")
+    level.place_block(x + 4, y, z, "grug:me_crafting_monitor")
+
+    level.place_block(x + 9, y, z + 8, "grug:me_controller")
+    level.place_block(x + 10, y, z + 8, "grug:me_cable_bus")
+    ctx.set_held_item(ctx.get_player(), item(resource_location("grug:me_cable_glass_fluix")))
+    ctx.use_block(level, x + 10, y, z + 8)
+    level.place_block(x + 10, y + 1, z + 8, "grug:me_drive")
+    _cell(level, x + 10, y + 1, z + 8, 20)
+    level.place_block(x + 10, y, z + 9, "grug:me_creative_energy_cell")
+    level.place_block(x + 11, y, z + 8, "grug:me_crafting_unit")
+    level.place_block(x + 12, y, z + 8, "grug:me_crafting_coprocessor")
+    level.place_block(x + 13, y, z + 8, "grug:me_crafting_coprocessor")
+    level.place_block(x + 14, y, z + 8, "grug:me_crafting_coprocessor")
+    level.place_block(x + 15, y, z + 8, "grug:me_crafting_storage_1k")
+}
+
+local _cell(level: Level, x: number, y: number, z: number, count: number) {
+    drive: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    drive.set_item_in_slot(0, item(resource_location("grug:me_storage_cell_1k")), 1)
+    bag: Store = drive.get_item_stack_in_slot(0).unwrap().get_data()
+    bag.remove("rows")
+    row: number = bag.list_append("rows")
+    bag.set_list_item("rows", row, "item", item(resource_location("minecraft:cobblestone")))
+    bag.set_list_number("rows", row, "damage", 0)
+    bag.set_list_number("rows", row, "count", count)
+}
+
+local _request(store: Store, grid: string, count: number) {
+    at: number = store.list_append("craft_request")
+    store.set_list_text("craft_request", at, "grid", grid)
+    store.set_list_item("craft_request", at, "item", item(resource_location("minecraft:stone")))
+    store.set_list_number("craft_request", at, "damage", 0)
+    store.set_list_number("craft_request", at, "count", count)
+    store.set_list_number("craft_request", at, "bus_side", 0)
+}
+
+local _inv(store: Store, grid: string, name: string) number {
+    key: string = String.concat("inventory/", grid)
+    target: Item = item(resource_location(name))
+    total: number = 0
+    index: number = 0
+    count: number = store.list_size(key)
+    while index < count {
+        item_opt: Option[Item] = store.get_list_item(key, index, "item")
+        if item_opt.has() and equals(item_opt.unwrap(), target) {
+            total = total + store.get_list_number(key, index, "count")
+        }
+        index = index + 1
+    }
+    return total
+}
+
+local _box(level: Level, x: number, y: number, z: number) string {
+    key: string = String.concat("cpu/", level.dimension())
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(z))
+}
+
+local _ops(store: Store, box: string) number {
+    return store.list_size(String.concat("cpu_ops/", box))
+}
+
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    dim: string = level.dimension()
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_number(key) - 1
+}

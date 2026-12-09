@@ -1,0 +1,128 @@
+# PartInterface (#2439), from Applied Energistics 2 rv3-beta-6. Its DualityInterface keeps nine slots
+# inside the network's item storage and stocks each configured slot to the count its GUI sets, pulling
+# from the network. The stock is the interface's own inventory, which a neighbour pulls from: the
+# reference pushes only crafted pattern results (waitingToSend), never its stock, so a chest beside
+# the part stays empty. The network sees the stock through InterfaceInventory and can extract it. The
+# reference's patterns, crafting card and priority need the crafting CPU and an item-data model the
+# host does not have yet and are recorded as deviations.
+step: number = 0
+node: number = 0
+grid: string = ""
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_controller")
+        level.place_block(x + 1, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x + 1, y, z)
+        level.place_block(x + 1, y + 1, z, "grug:me_drive")
+        drive: BlockEntity = level.get_block_entity(x + 1, y + 1, z).unwrap()
+        drive.set_item_in_slot(0, item(resource_location("grug:me_storage_cell_1k")), 1)
+        bag: Store = drive.get_item_stack_in_slot(0).unwrap().get_data()
+        row: number = bag.list_append("rows")
+        bag.set_list_item("rows", row, "item", item(resource_location("minecraft:oak_planks")))
+        bag.set_list_number("rows", row, "damage", 0)
+        bag.set_list_number("rows", row, "count", 8)
+        level.place_block(x + 1, y, z + 1, "minecraft:chest")
+        _part(ctx, player, level, x + 1, y, z, 3, "grug:me_interface_part")
+        bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+        bus.set_saved_list_item("iface_config", 0, item(resource_location("minecraft:oak_planks")))
+        bus.set_saved_list_number("iface_config", 0, "damage", 0)
+        bus.set_saved_list_number("iface_config", 0, "count", 8)
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        node = _slot(store, level, x + 1, y, z)
+        if store.get_list_number("nodes", node, "active") == 0 or _stored(store, node, 3) < 8 {
+            ctx.not_done()
+        } else {
+            grid = store.get_list_text("nodes", node, "grid")
+            ctx.assert(_stored(store, node, 3) == 8, "The interface should stock eight planks in its own slots.")
+            ctx.assert(_chest(ctx, level, x, y, z) == 0, "The interface should not push its stock into the chest.")
+            ctx.assert(_inventory(store, grid, "minecraft:oak_planks") == 8, "The network should see the interface's stock.")
+            _request(store, grid, "minecraft:oak_planks", 3, 1, 1)
+            step = 2
+            ctx.not_done()
+        }
+    } else {
+        if store.get_list_number("request_result", 0, "extracted") != 3 {
+            ctx.not_done()
+        } else {
+            ctx.assert(_stored(store, node, 3) == 5, "Extracting three planks should leave five in the interface.")
+            ctx.assert(_chest(ctx, level, x, y, z) == 0, "An extraction should not move the stock into the chest.")
+        }
+    }
+}
+
+local _stored(store: Store, slot: number, side: number) number {
+    key: string = String.concat("iface_slots/", String.from_number(slot))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(side))
+    total: number = 0
+    index: number = 0
+    count: number = store.list_size(key)
+    while index < count {
+        item_opt: Option[Item] = store.get_list_item(key, index, "item")
+        if item_opt.has() and equals(item_opt.unwrap(), item(resource_location("minecraft:oak_planks"))) {
+            total = total + store.get_list_number(key, index, "count")
+        }
+        index = index + 1
+    }
+    return total
+}
+
+local _inventory(store: Store, id: string, name: string) number {
+    key: string = String.concat("inventory/", id)
+    target: Item = item(resource_location(name))
+    total: number = 0
+    index: number = 0
+    count: number = store.list_size(key)
+    while index < count {
+        item_opt: Option[Item] = store.get_list_item(key, index, "item")
+        if item_opt.has() and equals(item_opt.unwrap(), target) {
+            total = total + store.get_list_number(key, index, "count")
+        }
+        index = index + 1
+    }
+    return total
+}
+
+local _request(store: Store, id: string, name: string, count: number, extract: number, tag: number) {
+    at: number = store.list_append("request")
+    store.set_list_text("request", at, "grid", id)
+    store.set_list_item("request", at, "item", item(resource_location(name)))
+    store.set_list_number("request", at, "damage", 0)
+    store.set_list_number("request", at, "count", count)
+    store.set_list_number("request", at, "extract", extract)
+    store.set_list_number("request", at, "tag", tag)
+}
+
+local _chest(ctx: TestTickContext, level: Level, x: number, y: number, z: number) number {
+    chest: BlockEntity = level.get_block_entity(x + 1, y, z + 1).unwrap()
+    return chest.count_item_in_inventory(item(resource_location("minecraft:oak_planks")), 0)
+}
+
+local _part(ctx: TestTickContext, player: Player, level: Level, x: number, y: number, z: number, side: number, name: string) {
+    ctx.set_held_item(player, item(resource_location(name)))
+    ctx.use_block_face(level, x, y, z, side)
+}
+
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    dim: string = level.dimension()
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_number(key) - 1
+}

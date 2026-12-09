@@ -1,0 +1,172 @@
+# PartStorageBus (#2439), from Applied Energistics 2 rv3-beta-6. A storage bus exposes the inventory
+# beside it to the network as a handler at the bus's own priority. The grid's item inventory shows
+# each extractable slot's stack, an extraction request takes from it, and two buses at different
+# priorities serve the higher one first, because NetworkInventoryHandler iterates its priority map
+# descending. The drive and the storage bus each keep their own rows, so a cell's contents and a
+# chest's slots never mix. The bus moves what the root decided out of the chest on its next tick, so
+# a test that reads the chest waits for the move.
+step: number = 0
+grid: string = ""
+node: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        # A controller powers the grid, and one cable bus carries the two storage buses on its north
+        # and south sides, each against a chest of five cobblestone.
+        level.place_block(x, y, z, "grug:me_controller")
+        level.place_block(x + 1, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x + 1, y, z)
+        level.place_block(x + 1, y, z - 1, "minecraft:chest")
+        level.place_block(x + 1, y, z + 1, "minecraft:chest")
+        _part(ctx, player, level, x + 1, y, z, 2, "grug:me_storage_bus")
+        _part(ctx, player, level, x + 1, y, z, 3, "grug:me_storage_bus")
+        bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+        bus.set_saved_number("bus_priority_2", 10)
+        bus.set_saved_number("bus_priority_3", 0)
+        north: BlockEntity = level.get_block_entity(x + 1, y, z - 1).unwrap()
+        south: BlockEntity = level.get_block_entity(x + 1, y, z + 1).unwrap()
+        north.set_item_in_slot(0, item(resource_location("minecraft:cobblestone")), 5)
+        south.set_item_in_slot(0, item(resource_location("minecraft:cobblestone")), 5)
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        node = _slot(store, level, x + 1, y, z)
+        if store.get_number(_bus_key("bus_present", node, 2)) == 0 or store.get_number(_bus_key("bus_present", node, 3)) == 0 {
+            ctx.not_done()
+        } else {
+            grid = store.get_list_text("nodes", node, "grid")
+            step = 2
+            ctx.not_done()
+        }
+    } else if step == 2 {
+        # Both chests' cobblestone shows, and each bus publishes its own chest's slot.
+        key: string = String.concat("inventory/", grid)
+        ctx.assert(_count(store, key, "minecraft:cobblestone") == 10, "Both chests should show their cobblestone.")
+        ctx.assert(store.get_list_number(_bus_key("bus_slots", node, 3), 0, "count") == 5, "The south bus should publish its chest slot.")
+        ctx.assert(store.get_list_number(_bus_key("bus_slots", node, 3), 0, "extract") == 1, "A chest slot should be extractable.")
+        _request(store, grid, "minecraft:cobblestone", 3, 1, 1)
+        step = 3
+        ctx.not_done()
+    } else if step == 3 {
+        ctx.assert(store.get_list_number("request_result", 0, "extracted") == 3, "An extraction of 3 should return 3.")
+        step = 4
+        ctx.not_done()
+    } else if step == 4 {
+        # The north bus is at priority 10, so it gives the three before the south bus is asked.
+        north: BlockEntity = level.get_block_entity(x + 1, y, z - 1).unwrap()
+        if north.count_item_in_inventory(item(resource_location("minecraft:cobblestone")), 0) != 2 {
+            ctx.not_done()
+        } else {
+            south: BlockEntity = level.get_block_entity(x + 1, y, z + 1).unwrap()
+            ctx.assert(south.count_item_in_inventory(item(resource_location("minecraft:cobblestone")), 0) == 5, "The lower priority chest should take none.")
+            _request(store, grid, "minecraft:cobblestone", 4, 1, 2)
+            step = 5
+            ctx.not_done()
+        }
+    } else if step == 5 {
+        ctx.assert(store.get_list_number("request_result", 0, "extracted") == 4, "An extraction of 4 should return 4.")
+        step = 6
+        ctx.not_done()
+    } else if step == 6 {
+        south: BlockEntity = level.get_block_entity(x + 1, y, z + 1).unwrap()
+        if south.count_item_in_inventory(item(resource_location("minecraft:cobblestone")), 0) != 3 {
+            ctx.not_done()
+        } else {
+            north: BlockEntity = level.get_block_entity(x + 1, y, z - 1).unwrap()
+            ctx.assert(north.count_item_in_inventory(item(resource_location("minecraft:cobblestone")), 0) == 0, "The higher priority chest should give the last two first.")
+            # A drive above the cable publishes its cell's row beside the buses' own rows.
+            level.place_block(x + 1, y + 1, z, "grug:me_drive")
+            step = 7
+            ctx.not_done()
+        }
+    } else if step == 7 {
+        drive: BlockEntity = level.get_block_entity(x + 1, y + 1, z).unwrap()
+        drive.set_item_in_slot(0, item(resource_location("grug:me_storage_cell_1k")), 1)
+        _fill(drive, 0, "minecraft:dirt", 2)
+        step = 8
+        ctx.not_done()
+    } else {
+        drive_node: number = _slot(store, level, x + 1, y + 1, z)
+        if store.list_size(_cell(drive_node)) == 0 {
+            ctx.not_done()
+        } else {
+            ctx.assert(_count(store, _cell(drive_node), "minecraft:dirt") == 2, "The drive should publish its cell's dirt.")
+            ctx.assert(_count(store, _bus_key("bus_slots", node, 3), "minecraft:dirt") == 0, "The storage bus should not take the cell's dirt.")
+            ctx.assert(_count(store, _bus_key("bus_slots", node, 3), "minecraft:cobblestone") == 3, "The storage bus should publish only its own chest.")
+        }
+    }
+}
+
+# Places a side part by clicking that face with the part held.
+local _part(ctx: TestTickContext, player: Player, level: Level, x: number, y: number, z: number, side: number, name: string) {
+    ctx.set_held_item(player, item(resource_location(name)))
+    ctx.use_block_face(level, x, y, z, side)
+}
+
+# Posts one item-service request for the root to answer in the same tick.
+local _request(store: Store, id: string, name: string, count: number, extract: number, tag: number) {
+    at: number = store.list_append("request")
+    store.set_list_text("request", at, "grid", id)
+    store.set_list_item("request", at, "item", item(resource_location(name)))
+    store.set_list_number("request", at, "damage", 0)
+    store.set_list_number("request", at, "count", count)
+    store.set_list_number("request", at, "extract", extract)
+    store.set_list_number("request", at, "tag", tag)
+}
+
+# Gives the cell in that inventory slot one type of that many items.
+local _fill(entity: BlockEntity, slot: number, name: string, count: number) {
+    bag: Store = entity.get_item_stack_in_slot(slot).unwrap().get_data()
+    bag.remove("rows")
+    row: number = bag.list_append("rows")
+    bag.set_list_item("rows", row, "item", item(resource_location(name)))
+    bag.set_list_number("rows", row, "damage", 0)
+    bag.set_list_number("rows", row, "count", count)
+}
+
+local _cell(at: number) string {
+    key: string = String.concat("cell/", String.from_number(at))
+    return String.concat(key, "/0")
+}
+
+local _bus_key(prefix: string, at: number, side: number) string {
+    key: string = String.concat(prefix, "/")
+    key = String.concat(key, String.from_number(at))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(side))
+}
+
+local _count(store: Store, key: string, name: string) number {
+    total: number = 0
+    index: number = 0
+    count: number = store.list_size(key)
+    while index < count {
+        item_opt: Option[Item] = store.get_list_item(key, index, "item")
+        if item_opt.has() and equals(item_opt.unwrap(), item(resource_location(name))) {
+            total = total + store.get_list_number(key, index, "count")
+        }
+        index = index + 1
+    }
+    return total
+}
+
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    dim: string = level.dimension()
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_number(key) - 1
+}

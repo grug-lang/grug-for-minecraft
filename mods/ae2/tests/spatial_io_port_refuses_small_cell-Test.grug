@@ -1,0 +1,94 @@
+# A Spatial IO Port refuses a cell that is too small for its region (#2439), from Applied
+# Energistics 2 rv3-beta-6. ItemSpatialStorageCell.getMaxStoredDim answers 2, 16 or 128, and
+# TileSpatialIOPort.call compares the region's size against it before the swap, so a 2 cubed cell at
+# a 4 by 4 by 4 region is refused and stays in slot 0. The cage below is the 3x3x3 test's shape
+# scaled to five-block lines, bounding a 4x4x4 box; its fifteen pylons against the eighteen
+# SpatialPylonCache asks for are an efficiency below one, so the required power follows the formula's
+# max term: 1617717 AE.
+step: number = 0
+grid: string = ""
+waits: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        ctx.set_box_radius(16)
+        _cage(ctx, level, x, y, z)
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        port: BlockEntity = level.get_block_entity(x - 1, y, z).unwrap()
+        grid = store.get_list_text("nodes", port.get_saved_number("node_slot") - 1, "grid")
+        if String.length(grid) == 0 {
+            ctx.not_done()
+        } else {
+            key: string = String.concat("spatial_cache/", grid)
+            if not store.has(key) {
+                ctx.not_done()
+            } else {
+                ctx.assert(store.get_list_number(key, 0, "valid") == 1, "The five-block lines should describe a valid region.")
+                ctx.assert(store.get_list_number(key, 0, "min_x") == x and store.get_list_number(key, 0, "max_x") == x + 5, "The region should be five blocks across.")
+                ctx.assert(store.get_list_number(key, 0, "required") == 1617717, "Fifteen pylons against the twenty-eight the formula asks for should follow the max term.")
+                level.place_block(x + 1, y + 1, z + 1, "minecraft:stone")
+                port.set_item_in_slot(0, item(resource_location("grug:me_2_cubed_spatial_storage_cell")), 1)
+                port.set_saved_number("buffer", 1617717.0)
+                level.place_block(x - 1, y - 1, z, "minecraft:redstone_torch")
+                step = 2
+                ctx.not_done()
+            }
+        }
+    } else {
+        port: BlockEntity = level.get_block_entity(x - 1, y, z).unwrap()
+        if waits < 5 {
+            waits = waits + 1
+            ctx.not_done()
+        } else {
+            ctx.assert(port.get_item_count_in_slot(0) == 1, "A cell too small should stay in slot 0.")
+            ctx.assert(port.get_item_count_in_slot(1) == 0, "A cell too small should leave slot 1 empty.")
+            ctx.assert(port.get_saved_number("trigger") == 0, "A refused move should clear the trigger.")
+            ctx.assert(port.get_saved_number("buffer") == 0, "A refused move should empty the buffer.")
+            ctx.assert(level.get_block(x + 1, y + 1, z + 1) == "minecraft:stone", "A refused move should leave the region alone.")
+            extra: number = store.get_list_number(String.concat("grid/", grid), 0, "extra")
+            ctx.assert(extra > 0.0, "A refused move hands its banked power back to the grid.")
+        }
+    }
+}
+
+# The three five-block lines of the cage, the cable at its empty corner, the IO port beside the
+# cable and the neighbour changes that let every pylon join the grid.
+local _cage(ctx: TestTickContext, level: Level, x: number, y: number, z: number) {
+    _line(level, x, y, z, 0)
+    _line(level, x, y, z, 1)
+    _line(level, x, y, z, 2)
+    level.place_block(x, y, z, "grug:me_cable_bus")
+    ctx.set_held_item(ctx.get_player(), item(resource_location("grug:me_cable_glass_white")))
+    ctx.use_block(level, x, y, z)
+    level.place_block(x - 1, y, z, "grug:me_spatial_io_port")
+    index: number = 0
+    while index < 5 {
+        ctx.notify_neighbors(level, x + index, y, z)
+        ctx.notify_neighbors(level, x, y + index, z)
+        ctx.notify_neighbors(level, x, y, z + index)
+        index = index + 1
+    }
+}
+
+local _line(level: Level, x: number, y: number, z: number, axis: number) {
+    index: number = 1
+    while index <= 5 {
+        if axis == 0 {
+            level.place_block(x + index, y, z, "grug:me_spatial_pylon")
+        } else if axis == 1 {
+            level.place_block(x, y + index, z, "grug:me_spatial_pylon")
+        } else {
+            level.place_block(x, y, z + index, "grug:me_spatial_pylon")
+        }
+        index = index + 1
+    }
+}

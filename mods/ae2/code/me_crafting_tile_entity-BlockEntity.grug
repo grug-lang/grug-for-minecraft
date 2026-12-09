@@ -1,0 +1,974 @@
+# The crafting CPU's one block entity (#2439), shared by the crafting unit, the co-processing unit,
+# the four crafting storage sizes and the crafting monitor, because TileCraftingTile's subclasses
+# differ only in the storage bytes, the co-processor flag and the monitor flag they answer. The
+# reference forms a CPU from a full box of crafting tiles, at most 16 blocks on each axis, with at
+# least one storage tile and no crafting tile touching a face of the box from outside
+# (CraftingCPUCalculator through MBCalculator). A formed tile connects on every side and requires
+# one channel; an unformed one connects on none.
+# The formed flag is block metadata in the reference (BlockCraftingUnit.FLAG_FORMED). The port keeps
+# it as a saved number and asks for a redraw when it changes, because a wave-one block stores no
+# metadata. Each tile recomputes the box on its own neighbour change (the reference's
+# onNeighborBlockChange calls updateMultiBlock), and when the box is valid it writes the formed flag
+# and the box onto every tile in it, as updateTiles does, so one recompute forms the whole CPU. The
+# CPU's total bytes, co-processors and monitors go in a store row keyed by the box's low corner for
+# the job scheduler a later wave adds; the monitor shows no job yet.
+# The node claims a slot in the store's node table on its first init, writes its facts to that record
+# and marks the graph dirty, so the root rebuilds the component the tile joined. The slot is a saved
+# number on the block entity, so a chunk load rewrites the same record instead of taking a second
+# one.
+export init(ctx: BlockEntityInitContext) {
+    _register()
+    _refresh()
+}
+
+# BlockCraftingUnit.onNeighborBlockChange calls updateMultiBlock, which recalculates the whole box.
+export on_neighbor_change() {
+    _refresh()
+}
+
+# A formed CPU is a channel node with no idle draw, so its tick only beats and publishes zero idle.
+# The tile at the box's low corner also runs the cluster's job loop, because one tile of the box must
+# own it: every tile tick would start the same job several times.
+export tick() {
+    store: Store = me.get_store()
+    slot: number = _node_ready(store)
+    if slot < 0 {
+        return
+    }
+    store.set_number(_idle_key(slot), 0.0)
+    if me.get_saved_number("formed") == 1 {
+        pos: BlockPos = me.block_pos()
+        centre: Vec3 = pos.center()
+        x: number = Math.floor(centre.x())
+        y: number = Math.floor(centre.y())
+        z: number = Math.floor(centre.z())
+        if x == me.get_saved_number("box_min_x") and y == me.get_saved_number("box_min_y") and z == me.get_saved_number("box_min_z") {
+            _schedule(store, slot)
+        }
+        if me.level().get_block(x, y, z) == "grug:me_crafting_monitor" {
+            _monitor(store)
+        }
+    }
+}
+
+# MBCalculator.calculateMultiblock: grow the box along each axis from this tile while the next
+# position holds a crafting tile, then check the scale, the inside and the faces.
+local _refresh() {
+    store: Store = me.get_store()
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    minx: number = x
+    maxx: number = x
+    miny: number = y
+    maxy: number = y
+    minz: number = z
+    maxz: number = z
+    while _is_tile(minx - 1, y, z) {
+        minx = minx - 1
+    }
+    while _is_tile(minx, miny - 1, z) {
+        miny = miny - 1
+    }
+    while _is_tile(minx, miny, minz - 1) {
+        minz = minz - 1
+    }
+    while _is_tile(maxx + 1, y, z) {
+        maxx = maxx + 1
+    }
+    while _is_tile(maxx, maxy + 1, z) {
+        maxy = maxy + 1
+    }
+    while _is_tile(maxx, maxy, maxz + 1) {
+        maxz = maxz + 1
+    }
+    if _valid(minx, maxx, miny, maxy, minz, maxz) {
+        _form(store, minx, maxx, miny, maxy, minz, maxz)
+    } else {
+        _clear(store)
+    }
+}
+
+# CraftingCPUCalculator.checkMultiblockScale, verifyInternalStructure and verifyUnownedRegion: the
+# span is at most 16 on every axis, every position in the box is a crafting tile, one of them is a
+# storage tile, and no crafting tile touches a face from outside.
+local _valid(minx: number, maxx: number, miny: number, maxy: number, minz: number, maxz: number) bool {
+    if maxx - minx > 16.0 or maxy - miny > 16.0 or maxz - minz > 16.0 {
+        return false
+    }
+    storage: bool = false
+    px: number = minx
+    while px <= maxx {
+        py: number = miny
+        while py <= maxy {
+            pz: number = minz
+            while pz <= maxz {
+                block: string = me.level().get_block(px, py, pz)
+                if not _is_tile_name(block) {
+                    return false
+                }
+                if _storage_bytes(block) > 0 {
+                    storage = true
+                }
+                pz = pz + 1
+            }
+            py = py + 1
+        }
+        px = px + 1
+    }
+    if not storage {
+        return false
+    }
+    return not _outside_has_tile(minx, maxx, miny, maxy, minz, maxz)
+}
+
+local _outside_has_tile(minx: number, maxx: number, miny: number, maxy: number, minz: number, maxz: number) bool {
+    py: number = miny
+    while py <= maxy {
+        pz: number = minz
+        while pz <= maxz {
+            if _is_tile(minx - 1, py, pz) or _is_tile(maxx + 1, py, pz) {
+                return true
+            }
+            pz = pz + 1
+        }
+        py = py + 1
+    }
+    px: number = minx
+    while px <= maxx {
+        pz: number = minz
+        while pz <= maxz {
+            if _is_tile(px, miny - 1, pz) or _is_tile(px, maxy + 1, pz) {
+                return true
+            }
+            pz = pz + 1
+        }
+        px = px + 1
+    }
+    px = minx
+    while px <= maxx {
+        py = miny
+        while py <= maxy {
+            if _is_tile(px, py, minz - 1) or _is_tile(px, py, maxz + 1) {
+                return true
+            }
+            py = py + 1
+        }
+        px = px + 1
+    }
+    return false
+}
+
+# CraftingCPUCalculator.updateTiles and updateMeta: every tile of the box gets the formed flag, the
+# box it belongs to and the all-sides connection a formed tile has, and the box's totals are written
+# for the job scheduler.
+local _form(store: Store, minx: number, maxx: number, miny: number, maxy: number, minz: number, maxz: number) {
+    bytes: number = 0
+    coprocessors: number = 0
+    monitors: number = 0
+    px: number = minx
+    while px <= maxx {
+        py: number = miny
+        while py <= maxy {
+            pz: number = minz
+            while pz <= maxz {
+                block: string = me.level().get_block(px, py, pz)
+                bytes = bytes + _storage_bytes(block)
+                if block == "grug:me_crafting_coprocessor" {
+                    coprocessors = coprocessors + 1
+                }
+                if block == "grug:me_crafting_monitor" {
+                    monitors = monitors + 1
+                }
+                found: Option[BlockEntity] = me.level().get_block_entity(px, py, pz)
+                if found.has() {
+                    tile: BlockEntity = found.unwrap()
+                    _mark(tile, minx, maxx, miny, maxy, minz, maxz)
+                }
+                pz = pz + 1
+            }
+            py = py + 1
+        }
+        px = px + 1
+    }
+    key: string = _cpu_key(me.level().dimension(), minx, miny, minz)
+    if store.list_size(key) == 0 {
+        store.list_append(key)
+        store.set_list_number(key, 0, "busy", 0)
+        store.set_list_number(key, 0, "job_live", 0)
+        store.set_list_number(key, 0, "job_count", 0)
+        store.set_list_number(key, 0, "job_crafts", 0)
+        store.set_list_number(key, 0, "job_started", 0)
+    } else if store.get_list_number(key, 0, "bytes") != bytes or store.get_list_number(key, 0, "coprocessors") != coprocessors {
+        # The reference destroys and re-creates the cluster when the box changes, which cancels its
+        # job. A re-form of the same box keeps the job, so a neighbour change alone does not lose it.
+        _cancel_job(store, key)
+    }
+    store.set_list_number(key, 0, "formed", 1)
+    store.set_list_number(key, 0, "bytes", bytes)
+    store.set_list_number(key, 0, "coprocessors", coprocessors)
+    store.set_list_number(key, 0, "monitors", monitors)
+    store.set_list_number(key, 0, "min_x", minx)
+    store.set_list_number(key, 0, "max_x", maxx)
+    store.set_list_number(key, 0, "min_y", miny)
+    store.set_list_number(key, 0, "max_y", maxy)
+    store.set_list_number(key, 0, "min_z", minz)
+    store.set_list_number(key, 0, "max_z", maxz)
+}
+
+local _mark(tile: BlockEntity, minx: number, maxx: number, miny: number, maxy: number, minz: number, maxz: number) {
+    # A tile that joins a box with a different low corner leaves the old box's totals behind, so the
+    # old row goes with the old box.
+    if tile.get_saved_number("has_box") == 1 and tile.get_saved_number("formed") == 1 {
+        old_x: number = tile.get_saved_number("box_min_x")
+        old_y: number = tile.get_saved_number("box_min_y")
+        old_z: number = tile.get_saved_number("box_min_z")
+        if old_x != minx or old_y != miny or old_z != minz {
+            tile.get_store().remove(_cpu_key(tile.level().dimension(), old_x, old_y, old_z))
+        }
+    }
+    if tile.get_saved_number("formed") != 1 {
+        tile.set_saved_number("formed", 1)
+        tile.redraw()
+    }
+    # Every saved number set marks the block entity changed, which sends its data to a client and
+    # keeps the chunk from unloading, so a value the tile already holds is not written again.
+    if tile.get_saved_number("has_box") != 1 {
+        tile.set_saved_number("has_box", 1)
+    }
+    if tile.get_saved_number("box_min_x") != minx {
+        tile.set_saved_number("box_min_x", minx)
+    }
+    if tile.get_saved_number("box_max_x") != maxx {
+        tile.set_saved_number("box_max_x", maxx)
+    }
+    if tile.get_saved_number("box_min_y") != miny {
+        tile.set_saved_number("box_min_y", miny)
+    }
+    if tile.get_saved_number("box_max_y") != maxy {
+        tile.set_saved_number("box_max_y", maxy)
+    }
+    if tile.get_saved_number("box_min_z") != minz {
+        tile.set_saved_number("box_min_z", minz)
+    }
+    if tile.get_saved_number("box_max_z") != maxz {
+        tile.set_saved_number("box_max_z", maxz)
+    }
+    _set_sides(tile, 63)
+}
+
+# MBCalculator.disconnect: a tile that no longer forms clears the box it was last part of, so a tile
+# far from the block that broke is cleared too.
+local _clear(store: Store) {
+    has: number = me.get_saved_number("has_box")
+    if has != 0 {
+        minx: number = me.get_saved_number("box_min_x")
+        maxx: number = me.get_saved_number("box_max_x")
+        miny: number = me.get_saved_number("box_min_y")
+        maxy: number = me.get_saved_number("box_max_y")
+        minz: number = me.get_saved_number("box_min_z")
+        maxz: number = me.get_saved_number("box_max_z")
+        px: number = minx
+        while px <= maxx {
+            py: number = miny
+            while py <= maxy {
+                pz: number = minz
+                while pz <= maxz {
+                    found: Option[BlockEntity] = me.level().get_block_entity(px, py, pz)
+                    if found.has() {
+                        tile: BlockEntity = found.unwrap()
+                        if tile.get_saved_number("formed") != 0 {
+                            tile.set_saved_number("formed", 0)
+                            tile.redraw()
+                        }
+                        tile.set_saved_number("has_box", 0)
+                        _set_sides(tile, 0)
+                    }
+                    pz = pz + 1
+                }
+                py = py + 1
+            }
+            px = px + 1
+        }
+        gone: string = _cpu_key(me.level().dimension(), minx, miny, minz)
+        _cancel_job(store, gone)
+        store.remove(gone)
+    }
+    if me.get_saved_number("formed") != 0 {
+        me.set_saved_number("formed", 0)
+        me.redraw()
+    }
+    me.set_saved_number("has_box", 0)
+    _set_sides(me, 0)
+}
+
+local _set_sides(tile: BlockEntity, sides: number) {
+    slot_plus_one: number = tile.get_saved_number("node_slot")
+    if slot_plus_one == 0 {
+        return
+    }
+    store: Store = tile.get_store()
+    slot: number = slot_plus_one - 1
+    if store.get_list_number("nodes", slot, "sides") != sides {
+        store.set_list_number("nodes", slot, "sides", sides)
+        store.set_number("dirty", 1)
+    }
+}
+
+local _is_tile(x: number, y: number, z: number) bool {
+    return _is_tile_name(me.level().get_block(x, y, z))
+}
+
+# TileCraftingTile.isValidTile: every one of the seven crafting blocks is a TileCraftingTile, so the
+# unit, the co-processor, the four storage sizes and the monitor can all stand in a CPU.
+local _is_tile_name(block: string) bool {
+    return block == "grug:me_crafting_unit" or block == "grug:me_crafting_coprocessor" or block == "grug:me_crafting_storage_1k" or block == "grug:me_crafting_storage_4k" or block == "grug:me_crafting_storage_16k" or block == "grug:me_crafting_storage_64k" or block == "grug:me_crafting_monitor"
+}
+
+# TileCraftingStorageTile.getStorageBytes: 1k, 4k, 16k and 64k kilobytes, and nothing for the tiles
+# that are not storage.
+local _storage_bytes(block: string) number {
+    if block == "grug:me_crafting_storage_1k" {
+        return 1024.0
+    }
+    if block == "grug:me_crafting_storage_4k" {
+        return 4096.0
+    }
+    if block == "grug:me_crafting_storage_16k" {
+        return 16384.0
+    }
+    if block == "grug:me_crafting_storage_64k" {
+        return 65536.0
+    }
+    return 0.0
+}
+
+local _cpu_key(dim: string, x: number, y: number, z: number) string {
+    key: string = String.concat("cpu/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return key
+}
+
+# The node's slot when the world still answers at its position, or -1 when it does not, with the
+# loaded flag and the beat the root reads. A node that comes back marks the graph dirty.
+local _node_ready(store: Store) number {
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    present: Option[BlockEntity] = me.level().get_block_entity(x, y, z)
+    if not present.has() {
+        return -1
+    }
+    slot: number = me.get_saved_number("node_slot") - 1
+    if slot < 0 {
+        return -1
+    }
+    if store.get_list_number("nodes", slot, "loaded") == 0 {
+        store.set_number("dirty", 1)
+    }
+    store.set_list_number("nodes", slot, "loaded", 1)
+    store.set_number(_beat_key(slot), store.get_number("tick_no") + 1)
+    return slot
+}
+
+local _beat_key(slot: number) string {
+    return String.concat("beat/", String.from_number(slot))
+}
+
+local _idle_key(slot: number) string {
+    return String.concat("idle/", String.from_number(slot))
+}
+
+local _register() {
+    store: Store = me.get_store()
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    dim: string = me.level().dimension()
+    slot_plus_one: number = me.get_saved_number("node_slot")
+    slot: number = slot_plus_one - 1
+    if slot_plus_one == 0 {
+        slot = _claim_slot(store)
+        me.set_saved_number("node_slot", slot + 1)
+    }
+    store.set_list_number("nodes", slot, "alive", 1)
+    store.set_list_number("nodes", slot, "x", x)
+    store.set_list_number("nodes", slot, "y", y)
+    store.set_list_number("nodes", slot, "z", z)
+    store.set_list_text("nodes", slot, "dim", dim)
+    store.set_list_number("nodes", slot, "controller", 0)
+    # TileCraftingTile's proxy flags are MULTIBLOCK and REQUIRE_CHANNEL: one channel.
+    store.set_list_number("nodes", slot, "require", 1)
+    store.set_list_number("nodes", slot, "colour", 16)
+    store.set_list_number("nodes", slot, "max_channels", 8)
+    store.set_list_number("nodes", slot, "sides", 0)
+    store.set_list_number("nodes", slot, "channels", 0)
+    store.set_list_number("nodes", slot, "active", 0)
+    store.set_number(_at_key(dim, x, y, z), slot + 1)
+    store.set_number("dirty", 1)
+}
+
+local _claim_slot(store: Store) number {
+    index: number = 0
+    count: number = store.list_size("nodes")
+    while index < count {
+        if store.get_list_number("nodes", index, "alive") == 0 {
+            return index
+        }
+        index = index + 1
+    }
+    slot: number = store.get_number("next_node")
+    store.set_number("next_node", slot + 1)
+    _grow(store, slot)
+    return slot
+}
+
+local _grow(store: Store, slot: number) {
+    while store.list_size("nodes") <= slot {
+        store.list_append("nodes")
+    }
+}
+
+local _at_key(dim: string, x: number, y: number, z: number) string {
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return key
+}
+
+# CraftingCPUCluster's job loop. A CPU is idle or busy with one job, as submitJob leaves it. The job
+# is a request the crafting grid posted for an item, and the CPU turns it into the recipe the recipe
+# index names for that output, because the reference reads the recipe from an encoded pattern and
+# the host has no pattern item model yet; the molecular assembler substitutes a vanilla recipe the
+# same way. The cluster charges the byte total the reference's CraftingJob would (8 per item type
+# plus one per craft), extracts each craft's inputs through the network item service, inserts the
+# output back and counts the delivered output against the request. The co-processor count plus one
+# bounds the crafts started in a tick over the reference's three-tick window, and a craft pays its
+# input count in grid power, which arrives as the core node's fill.
+local _schedule(store: Store, slot: number) {
+    key: string = _box_key()
+    if store.list_size(key) == 0 {
+        return
+    }
+    credit: number = me.get_saved_number("cpu_credit")
+    fill: number = store.get_number(_fill_key(slot))
+    if fill > 0 {
+        credit = credit + fill
+        store.set_number(_fill_key(slot), 0.0)
+    }
+    _finish_ops(store, key)
+    if store.get_list_number(key, 0, "busy") == 0 {
+        _claim(store, key, slot)
+    }
+    if store.get_list_number(key, 0, "busy") != 0 {
+        credit = _run(store, key, credit)
+    }
+    me.set_saved_number("cpu_credit", credit)
+    _publish_draw(store, key, slot, credit)
+}
+
+# Uses the answers to last tick's requests. A craft whose inputs were only partly extracted puts
+# them back and waits, which is the reference putting its crafting grid back when a pattern cannot
+# be built. A delivered output counts against the request; the rest goes back as a new insert.
+local _finish_ops(store: Store, key: string) {
+    ops: string = _ops_key(key)
+    index: number = 0
+    while index < store.list_size(ops) {
+        tag: number = store.get_list_number(ops, index, "tag")
+        if store.get_list_number(ops, index, "stage") == 0 {
+            reqs: string = _req_key(key, tag)
+            ready: bool = true
+            enough: bool = true
+            i: number = 0
+            while i < store.list_size(reqs) {
+                request: number = store.get_list_number(reqs, i, "tag")
+                if store.get_number(_res_key("res_done", request)) == 0 {
+                    ready = false
+                    break
+                }
+                if store.get_number(_res_key("res_ext", request)) < store.get_list_number(reqs, i, "count") {
+                    enough = false
+                }
+                i = i + 1
+            }
+            if not ready {
+                index = index + 1
+                continue
+            }
+            if enough {
+                output: number = _next_tag(store)
+                item_opt: Option[Item] = store.get_list_item(key, 0, "job_item")
+                if item_opt.has() {
+                    _post_insert(store, store.get_list_text(key, 0, "job_grid"), item_opt.unwrap(), store.get_list_number(key, 0, "job_damage"), store.get_list_number(ops, index, "pending"), output)
+                }
+                store.set_list_number(ops, index, "stage", 1)
+                store.set_list_number(ops, index, "out_tag", output)
+                index = index + 1
+            } else {
+                _put_back(store, store.get_list_text(key, 0, "job_grid"), reqs)
+                store.remove(reqs)
+                store.list_remove(ops, index)
+            }
+        } else {
+            output: number = store.get_list_number(ops, index, "out_tag")
+            if store.get_number(_res_key("res_done", output)) == 0 {
+                index = index + 1
+                continue
+            }
+            inserted: number = store.get_number(_res_key("res_ins", output))
+            left: number = store.get_list_number(ops, index, "pending") - inserted
+            if left < 0 {
+                left = 0
+            }
+            remaining: number = store.get_list_number(key, 0, "job_count") - inserted
+            if remaining < 0 {
+                remaining = 0
+            }
+            store.set_list_number(key, 0, "job_count", remaining)
+            store.set_list_number(key, 0, "job_done", store.get_list_number(key, 0, "job_done") + inserted)
+            if left > 0 {
+                retry: number = _next_tag(store)
+                item_opt: Option[Item] = store.get_list_item(key, 0, "job_item")
+                if item_opt.has() {
+                    _post_insert(store, store.get_list_text(key, 0, "job_grid"), item_opt.unwrap(), store.get_list_number(key, 0, "job_damage"), left, retry)
+                }
+                store.set_list_number(ops, index, "out_tag", retry)
+                store.set_list_number(ops, index, "pending", left)
+                index = index + 1
+            } else {
+                store.list_remove(ops, index)
+            }
+        }
+    }
+    if store.get_list_number(key, 0, "busy") != 0 and store.get_list_number(key, 0, "job_count") <= 0 {
+        _cancel_job(store, key)
+    }
+}
+
+# CraftingGridCache.getCraftingCPU: the CPU takes the grid's first open request when it is active
+# and its storage holds the job's byte total. A request no recipe can make is dropped, because no
+# CPU will ever take it; one whose byte total is too large stays for a bigger CPU.
+local _claim(store: Store, key: string, slot: number) {
+    grid: string = store.get_list_text("nodes", slot, "grid")
+    if grid == "" or store.get_list_number("nodes", slot, "active") == 0 {
+        return
+    }
+    index: number = 0
+    while index < store.list_size("craft_request") {
+        if store.get_list_text("craft_request", index, "grid") == grid {
+            item_opt: Option[Item] = store.get_list_item("craft_request", index, "item")
+            count: number = store.get_list_number("craft_request", index, "count")
+            damage: number = store.get_list_number("craft_request", index, "damage")
+            if item_opt.has() and count > 0 {
+                if _begin(store, key, grid, item_opt.unwrap(), damage, count) {
+                    store.list_remove("craft_request", index)
+                    return
+                }
+                if store.list_size("craft_result") > 0 and store.get_list_number("craft_result", 0, "status") == 0 {
+                    store.list_remove("craft_request", index)
+                    return
+                }
+            }
+        }
+        index = index + 1
+    }
+}
+
+# CraftingCPUCluster.submitJob: no job while busy, and the recipe's byte total must fit the box's
+# storage. The inputs are the recipe's cells, one item each, and the output its result slot.
+local _begin(store: Store, key: string, grid: string, item: Item, damage: number, count: number) bool {
+    category: number = _crafting_category()
+    if category < 0 {
+        _result(store, item, damage, 0)
+        return false
+    }
+    recipe: number = recipe_index_for(category, item, 0, false)
+    if recipe < 0 {
+        _result(store, item, damage, 0)
+        return false
+    }
+    out: number = recipe_slot_amount(category, recipe, 9)
+    if out <= 0 {
+        _result(store, item, damage, 0)
+        return false
+    }
+    crafts: number = Math.ceil(count / out)
+    if store.get_list_number(key, 0, "bytes") < 8 + 8 * _input_types(category, recipe) + crafts {
+        _result(store, item, damage, 2)
+        return false
+    }
+    _cancel_job(store, key)
+    _fill_inputs(store, key, category, recipe, grid)
+    store.set_list_number(key, 0, "busy", 1)
+    store.set_list_number(key, 0, "job_live", 1)
+    store.set_list_number(key, 0, "job_count", count)
+    store.set_list_number(key, 0, "job_crafts", crafts)
+    store.set_list_number(key, 0, "job_started", 0)
+    store.set_list_number(key, 0, "job_done", 0)
+    store.set_list_number(key, 0, "job_out", out)
+    store.set_list_item(key, 0, "job_item", item)
+    store.set_list_number(key, 0, "job_damage", damage)
+    store.set_list_text(key, 0, "job_grid", grid)
+    store.set_list_number(key, 0, "used_0", 0)
+    store.set_list_number(key, 0, "used_1", 0)
+    store.set_list_number(key, 0, "used_2", 0)
+    _result(store, item, damage, 1)
+    return true
+}
+
+# Starts what the operation budget and the power credit allow. The reference extracts a craft's
+# whole input count in AE when it pushes a pattern, and starts no more than the co-processors plus
+# one operations a tick, less what the last two ticks used.
+local _run(store: Store, key: string, credit: number) number {
+    grid: string = store.get_list_text(key, 0, "job_grid")
+    budget: number = _budget(store, key)
+    cost: number = _cost(store, key)
+    started: number = 0
+    while started < budget {
+        if store.get_list_number(key, 0, "job_started") >= store.get_list_number(key, 0, "job_crafts") {
+            break
+        }
+        if not _has_inputs(store, key, grid) {
+            break
+        }
+        if credit < cost {
+            break
+        }
+        _start_op(store, key)
+        credit = credit - cost
+        started = started + 1
+    }
+    store.set_list_number(key, 0, "used_2", store.get_list_number(key, 0, "used_1"))
+    store.set_list_number(key, 0, "used_1", store.get_list_number(key, 0, "used_0"))
+    store.set_list_number(key, 0, "used_0", started)
+    return credit
+}
+
+# Queues one craft: an extract request per input item, and the op row that joins them.
+local _start_op(store: Store, key: string) {
+    grid: string = store.get_list_text(key, 0, "job_grid")
+    tag: number = _next_tag(store)
+    ops: string = _ops_key(key)
+    at: number = store.list_append(ops)
+    store.set_list_number(ops, at, "tag", tag)
+    store.set_list_number(ops, at, "stage", 0)
+    store.set_list_number(ops, at, "pending", store.get_list_number(key, 0, "job_out"))
+    reqs: string = _req_key(key, tag)
+    store.remove(reqs)
+    inputs: string = _inputs_key(key)
+    index: number = 0
+    while index < store.list_size(inputs) {
+        item_opt: Option[Item] = store.get_list_item(inputs, index, "item")
+        if item_opt.has() {
+            damage: number = store.get_list_number(inputs, index, "damage")
+            count: number = store.get_list_number(inputs, index, "count")
+            request: number = _next_tag(store)
+            _post_extract(store, grid, item_opt.unwrap(), damage, count, request)
+            row: number = store.list_append(reqs)
+            store.set_list_number(reqs, row, "tag", request)
+            store.set_list_item(reqs, row, "item", item_opt.unwrap())
+            store.set_list_number(reqs, row, "damage", damage)
+            store.set_list_number(reqs, row, "count", count)
+        }
+        index = index + 1
+    }
+    store.set_list_number(key, 0, "job_started", store.get_list_number(key, 0, "job_started") + 1)
+}
+
+# Whether the network's item inventory holds every input, past what the crafts already in flight
+# will take, so a start never asks for stock that another op has claimed.
+local _has_inputs(store: Store, key: string, grid: string) bool {
+    if grid == "" {
+        return false
+    }
+    in_flight: number = store.list_size(_ops_key(key))
+    inputs: string = _inputs_key(key)
+    index: number = 0
+    while index < store.list_size(inputs) {
+        item_opt: Option[Item] = store.get_list_item(inputs, index, "item")
+        need: number = store.get_list_number(inputs, index, "count")
+        if item_opt.has() and need > 0 {
+            damage: number = store.get_list_number(inputs, index, "damage")
+            if _inventory(store, grid, item_opt.unwrap(), damage) - in_flight * need < need {
+                return false
+            }
+        }
+        index = index + 1
+    }
+    return true
+}
+
+local _inventory(store: Store, grid: string, item: Item, damage: number) number {
+    key: string = String.concat("inventory/", grid)
+    total: number = 0
+    index: number = 0
+    count: number = store.list_size(key)
+    while index < count {
+        item_opt: Option[Item] = store.get_list_item(key, index, "item")
+        if item_opt.has() and equals(item_opt.unwrap(), item) and store.get_list_number(key, index, "damage") == damage {
+            total = total + store.get_list_number(key, index, "count")
+        }
+        index = index + 1
+    }
+    return total
+}
+
+local _put_back(store: Store, grid: string, reqs: string) {
+    index: number = 0
+    while index < store.list_size(reqs) {
+        request: number = store.get_list_number(reqs, index, "tag")
+        got: number = store.get_number(_res_key("res_ext", request))
+        if got > 0 {
+            item_opt: Option[Item] = store.get_list_item(reqs, index, "item")
+            if item_opt.has() {
+                damage: number = store.get_list_number(reqs, index, "damage")
+                _post_insert(store, grid, item_opt.unwrap(), damage, got, _next_tag(store))
+            }
+        }
+        index = index + 1
+    }
+}
+
+local _publish_draw(store: Store, key: string, slot: number, credit: number) {
+    draw: number = 0.0
+    if store.get_list_number(key, 0, "busy") != 0 {
+        left: number = store.get_list_number(key, 0, "job_crafts") - store.get_list_number(key, 0, "job_started")
+        if left > 0 {
+            want: number = Math.min(left, _budget(store, key) + 1) * _cost(store, key)
+            draw = want - credit
+            if draw < 0 {
+                draw = 0.0
+            }
+        }
+    }
+    store.set_number(_draw_key(slot), draw)
+}
+
+# TileCraftingMonitorTile.setJob: the monitor shows the job's output and how much of it is still
+# owed, synced to the client only when either changes.
+local _monitor(store: Store) {
+    key: string = _box_key()
+    live: number = me.get_saved_number("monitor_live")
+    if store.list_size(key) == 0 or store.get_list_number(key, 0, "busy") == 0 {
+        if live != 0 {
+            me.set_saved_number("monitor_live", 0)
+            me.set_saved_number("monitor_count", 0)
+            if me.get_saved_list_size("monitor_job") > 0 {
+                me.remove_saved_list_record("monitor_job", 0)
+            }
+        }
+        return
+    }
+    count: number = store.get_list_number(key, 0, "job_count")
+    item_opt: Option[Item] = store.get_list_item(key, 0, "job_item")
+    if not item_opt.has() {
+        return
+    }
+    if me.get_saved_list_size("monitor_job") > 0 {
+        shown: Option[Item] = me.get_saved_list_item("monitor_job", 0)
+        if shown.has() and equals(shown.unwrap(), item_opt.unwrap()) and me.get_saved_number("monitor_count") == count {
+            return
+        }
+    }
+    me.set_saved_number("monitor_live", 1)
+    me.set_saved_number("monitor_count", count)
+    if me.get_saved_list_size("monitor_job") == 0 {
+        me.append_saved_list_record("monitor_job")
+    }
+    me.set_saved_list_item("monitor_job", 0, item_opt.unwrap())
+    me.set_saved_list_number("monitor_job", 0, "count", count)
+}
+
+local _cancel_job(store: Store, key: string) {
+    ops: string = _ops_key(key)
+    index: number = 0
+    while index < store.list_size(ops) {
+        store.remove(_req_key(key, store.get_list_number(ops, index, "tag")))
+        index = index + 1
+    }
+    store.remove(ops)
+    store.remove(_inputs_key(key))
+    store.set_list_number(key, 0, "busy", 0)
+    store.set_list_number(key, 0, "job_live", 0)
+    store.set_list_number(key, 0, "job_started", 0)
+    store.set_list_number(key, 0, "job_crafts", 0)
+    store.set_list_number(key, 0, "job_count", 0)
+}
+
+local _budget(store: Store, key: string) number {
+    used: number = store.get_list_number(key, 0, "used_0") + store.get_list_number(key, 0, "used_1") + store.get_list_number(key, 0, "used_2")
+    budget: number = store.get_list_number(key, 0, "coprocessors") + 1 - used
+    if budget < 0 {
+        return 0
+    }
+    return budget
+}
+
+local _cost(store: Store, key: string) number {
+    inputs: string = _inputs_key(key)
+    total: number = 0
+    index: number = 0
+    while index < store.list_size(inputs) {
+        total = total + store.get_list_number(inputs, index, "count")
+        index = index + 1
+    }
+    return total
+}
+
+local _crafting_category() number {
+    index: number = 0
+    count: number = recipe_category_count()
+    while index < count {
+        if recipe_category_kind(index) == "crafting" {
+            return index
+        }
+        index = index + 1
+    }
+    return -1
+}
+
+local _input_types(category: number, recipe: number) number {
+    types: number = 0
+    slot: number = 0
+    while slot < 9 {
+        if recipe_slot_item_count(category, recipe, slot) > 0 {
+            types = types + 1
+        }
+        slot = slot + 1
+    }
+    return types
+}
+
+# The job's condensed input list: one row per item, mirrored from the recipe's cells. A cell with
+# alternatives takes the first one the network holds, which is how the port reads a pattern's
+# fixed item out of the recipe index.
+local _fill_inputs(store: Store, key: string, category: number, recipe: number, grid: string) {
+    inputs: string = _inputs_key(key)
+    store.remove(inputs)
+    slot: number = 0
+    while slot < 9 {
+        alternatives: number = recipe_slot_item_count(category, recipe, slot)
+        if alternatives > 0 {
+            pick: number = _pick(store, grid, category, recipe, slot, alternatives)
+            item: Item = recipe_slot_item(category, recipe, slot, pick)
+            amount: number = recipe_slot_amount(category, recipe, slot)
+            if amount <= 0 {
+                amount = 1
+            }
+            _input_add(store, inputs, item, 0, amount)
+        }
+        slot = slot + 1
+    }
+}
+
+local _pick(store: Store, grid: string, category: number, recipe: number, slot: number, alternatives: number) number {
+    index: number = 0
+    while index < alternatives {
+        item: Item = recipe_slot_item(category, recipe, slot, index)
+        if _inventory(store, grid, item, 0) > 0 {
+            return index
+        }
+        index = index + 1
+    }
+    return 0
+}
+
+local _input_add(store: Store, key: string, item: Item, damage: number, count: number) {
+    index: number = 0
+    while index < store.list_size(key) {
+        item_opt: Option[Item] = store.get_list_item(key, index, "item")
+        if item_opt.has() and equals(item_opt.unwrap(), item) and store.get_list_number(key, index, "damage") == damage {
+            store.set_list_number(key, index, "count", store.get_list_number(key, index, "count") + count)
+            return
+        }
+        index = index + 1
+    }
+    at: number = store.list_append(key)
+    store.set_list_item(key, at, "item", item)
+    store.set_list_number(key, at, "damage", damage)
+    store.set_list_number(key, at, "count", count)
+}
+
+local _result(store: Store, item: Item, damage: number, status: number) {
+    store.remove("craft_result")
+    at: number = store.list_append("craft_result")
+    store.set_list_item("craft_result", at, "item", item)
+    store.set_list_number("craft_result", at, "damage", damage)
+    store.set_list_number("craft_result", at, "status", status)
+}
+
+local _post_extract(store: Store, grid: string, item: Item, damage: number, count: number, tag: number) {
+    at: number = store.list_append("request")
+    store.set_list_text("request", at, "grid", grid)
+    store.set_list_item("request", at, "item", item)
+    store.set_list_number("request", at, "damage", damage)
+    store.set_list_number("request", at, "count", count)
+    store.set_list_number("request", at, "extract", 1)
+    store.set_list_number("request", at, "tag", tag)
+}
+
+local _post_insert(store: Store, grid: string, item: Item, damage: number, count: number, tag: number) {
+    at: number = store.list_append("request")
+    store.set_list_text("request", at, "grid", grid)
+    store.set_list_item("request", at, "item", item)
+    store.set_list_number("request", at, "damage", damage)
+    store.set_list_number("request", at, "count", count)
+    store.set_list_number("request", at, "extract", 0)
+    store.set_list_number("request", at, "tag", tag)
+}
+
+local _next_tag(store: Store) number {
+    tag: number = store.get_number("next_tag") + 1
+    store.set_number("next_tag", tag)
+    return tag
+}
+
+local _box_key() string {
+    dim: string = me.level().dimension()
+    x: number = me.get_saved_number("box_min_x")
+    y: number = me.get_saved_number("box_min_y")
+    z: number = me.get_saved_number("box_min_z")
+    return _cpu_key(dim, x, y, z)
+}
+
+local _inputs_key(key: string) string {
+    return String.concat("cpu_in/", key)
+}
+
+local _ops_key(key: string) string {
+    return String.concat("cpu_ops/", key)
+}
+
+local _req_key(key: string, tag: number) string {
+    prefix: string = String.concat("cpu_req/", key)
+    prefix = String.concat(prefix, "/")
+    return String.concat(prefix, String.from_number(tag))
+}
+
+local _res_key(prefix: string, tag: number) string {
+    key: string = String.concat(prefix, "/")
+    return String.concat(key, String.from_number(tag))
+}
+
+local _draw_key(slot: number) string {
+    return String.concat("draw/", String.from_number(slot))
+}
+
+local _fill_key(slot: number) string {
+    return String.concat("fill/", String.from_number(slot))
+}

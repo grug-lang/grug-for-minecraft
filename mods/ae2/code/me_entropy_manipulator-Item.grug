@@ -1,0 +1,197 @@
+# Entropy Manipulator: ToolEntropyManipulator, a powered tool. A plain right-click heats what it is
+# pointed at, or smelts it when the whole block is furnaceable, and otherwise puts fire in the cell
+# against the clicked face; a sneaking right-click cools it instead. Both actions cost 1600 AE, and
+# the tool acts only while its own buffer holds more than that, so a tool at exactly 1600 does
+# nothing. Its buffer is the stack's own "internalCurrentPower", the key AERootPoweredItem writes,
+# against the entropyManipulatorBattery capacity of 200000. The reference's own heat and cool
+# tables follow, reproduced per block a player can see:
+#   cool: stone to cobblestone, lava to obsidian, grass to dirt, water to ice, and flowing water to
+#         air with a snowball. Stone bricks would become their cracked variant, a metadata change
+#         the port cannot express, so it leaves them alone (a deviation recorded in #2958).
+#   heat: ice to water, water and flowing water to air, and snow to flowing water. The host places a
+#         liquid by its still block and cannot carry a flow level, so snow becomes water (also in
+#         #2958).
+# The reference primes TNT and Tiny TNT before it heats or smelts anything, which needs a primed TNT
+# entity the port cannot spawn, so the port leaves both alone rather than falling through to fire.
+# It also plays fire.ignite at the smelt and at the fire, which needs a positional sound entry the
+# host does not have, so the port plays nothing there. Hitting a mob with the tool sets it on fire
+# for eight ticks for the same 1600 AE, and a dispenser holding the tool runs the same use; grug has
+# no item attack or dispenser export, so both are absent here and wait for the host. The reference's
+# powered tool is also unstackable, shows its charge as a tooltip line and a damage-style power bar,
+# and offers a fully charged stack in the creative tab; grug cannot set an item's stack size, damage
+# bar or tooltip lines at registration, so the port stacks the tool and shows none of those. Each is
+# in #2958.
+# The reference smelts a block whose drops all smelt, unless the result is that same block again,
+# which is why heating stone puts fire beside it rather than turning it into anything: its drop is
+# cobblestone and cobblestone smelts back to stone.
+export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
+    pos_opt: Option[BlockPos] = ctx.get_block_pos()
+    if not pos_opt.has() {
+        return
+    }
+    bag: Store = stack.get_data()
+    if bag.get_number("internalCurrentPower") <= 1600.0 {
+        return
+    }
+    pos: BlockPos = pos_opt.unwrap()
+    x: number = pos.x()
+    y: number = pos.y()
+    z: number = pos.z()
+    level: Level = ctx.get_level()
+    name: string = level.get_block(x, y, z)
+
+    if ctx.is_sneaking() {
+        if _cool(level, x, y, z, name) {
+            _spend(stack)
+        }
+        return
+    }
+
+    if name == "minecraft:tnt" {
+        return
+    }
+    if name == "grug:me_tiny_tnt" {
+        return
+    }
+    if _heat(level, x, y, z, name) {
+        _spend(stack)
+        return
+    }
+    if _smelt(level, x, y, z, name) {
+        _spend(stack)
+        return
+    }
+    face: number = ctx.get_face()
+    fire_x: number = x + _side_x(face)
+    fire_y: number = y + _side_y(face)
+    fire_z: number = z + _side_z(face)
+    if level.is_air(fire_x, fire_y, fire_z) {
+        _spend(stack)
+        level.place_block(fire_x, fire_y, fire_z, "minecraft:fire")
+    }
+}
+
+local _spend(stack: ItemStack) {
+    bag: Store = stack.get_data()
+    power: number = bag.get_number("internalCurrentPower")
+    bag.set_number("internalCurrentPower", power - 1600.0)
+}
+
+local _heat(level: Level, x: number, y: number, z: number, name: string) bool {
+    if name == "minecraft:ice" {
+        level.place_block(x, y, z, "minecraft:water")
+        return true
+    }
+    if name == "minecraft:water" or name == "minecraft:flowing_water" {
+        level.place_block(x, y, z, "minecraft:air")
+        return true
+    }
+    if name == "minecraft:snow" {
+        level.place_block(x, y, z, "minecraft:water")
+        return true
+    }
+    return false
+}
+
+# Whether the block's own drop smelts into something other than the same block, which is the
+# reference's whole test: a block with no drop, or a drop with no smelting recipe, is not smelted.
+# The reference loops over every drop; the host's get_block_drop answers the first one, so a block
+# that drops several different items smelts by its first drop (a deviation, and no vanilla block has
+# a smeltable one among several). The same-block refusal compares names where the reference compares
+# the block and its metadata, which differs only for a variant that smelts back to its base block.
+local _smelt(level: Level, x: number, y: number, z: number, name: string) bool {
+    drop_opt: Option[BlockDrop] = level.get_block_drop(x, y, z)
+    if not drop_opt.has() {
+        return false
+    }
+    drop: BlockDrop = drop_opt.unwrap()
+    result_opt: Option[ItemStack] = item_smelt_result(drop.item(), drop.damage())
+    if not result_opt.has() {
+        return false
+    }
+    result: ItemStack = result_opt.unwrap()
+    target: string = level.item_block(result.item(), result.damage())
+    if target == name {
+        return false
+    }
+    if target != "" {
+        level.place_block(x, y, z, target)
+    } else {
+        level.place_block(x, y, z, "minecraft:air")
+        _drop_stack(level, x, y, z, result)
+    }
+    return true
+}
+
+# Platform.spawnDrops gives every stack to the world at the block's centre, scattered by about a
+# fifth of a block from a global random the port does not have, so the port drops at the centre and
+# keeps the game's own ten tick pickup delay instead of drawing that scatter from the level's random.
+local _drop_stack(level: Level, x: number, y: number, z: number, stack: ItemStack) {
+    dropped: ItemEntity = item_entity(level, x + 0.5, y + 0.5, z + 0.5, stack)
+    dropped.set_pickup_delay(10)
+    dropped.entity().spawn(level)
+}
+
+local _cool(level: Level, x: number, y: number, z: number, name: string) bool {
+    if name == "minecraft:stone" {
+        level.place_block(x, y, z, "minecraft:cobblestone")
+        return true
+    }
+    if name == "minecraft:lava" or name == "minecraft:flowing_lava" {
+        level.place_block(x, y, z, "minecraft:obsidian")
+        return true
+    }
+    if name == "minecraft:grass_block" {
+        level.place_block(x, y, z, "minecraft:dirt")
+        return true
+    }
+    if name == "minecraft:water" {
+        if level.is_liquid_source(x, y, z) {
+            level.place_block(x, y, z, "minecraft:ice")
+        } else {
+            _flowing_water(level, x, y, z)
+        }
+        return true
+    }
+    if name == "minecraft:flowing_water" {
+        _flowing_water(level, x, y, z)
+        return true
+    }
+    return false
+}
+
+local _flowing_water(level: Level, x: number, y: number, z: number) {
+    level.place_block(x, y, z, "minecraft:air")
+    stack: ItemStack = item_stack(item(resource_location("minecraft:snowball")), 0.0, 1.0)
+    _drop_stack(level, x, y, z, stack)
+}
+
+local _side_x(side: number) number {
+    if side == 4.0 {
+        return -1.0
+    }
+    if side == 5.0 {
+        return 1.0
+    }
+    return 0.0
+}
+
+local _side_y(side: number) number {
+    if side == 0.0 {
+        return -1.0
+    }
+    if side == 1.0 {
+        return 1.0
+    }
+    return 0.0
+}
+
+local _side_z(side: number) number {
+    if side == 2.0 {
+        return -1.0
+    }
+    if side == 3.0 {
+        return 1.0
+    }
+    return 0.0
+}
