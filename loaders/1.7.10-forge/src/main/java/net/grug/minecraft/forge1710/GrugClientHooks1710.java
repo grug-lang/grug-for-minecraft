@@ -117,12 +117,15 @@ public final class GrugClientHooks1710 {
                     // The game reads y from the bottom of the window; a point here is measured
                     // from its top-left, like the other loaders', so a test names the same pixel
                     // everywhere.
-                    return new double[] {Mouse.getX(), Display.getHeight() - 1 - Mouse.getY()};
+                    return new double[] {
+                        Mouse.getX(), GrugScreenshots.flipY(Display.getHeight(), Mouse.getY())
+                    };
                 }
 
                 @Override
                 public void setCursor(double x, double y) {
-                    Mouse.setCursorPosition((int) x, Display.getHeight() - 1 - (int) y);
+                    Mouse.setCursorPosition(
+                            (int) x, GrugScreenshots.flipY(Display.getHeight(), (int) y));
                 }
             };
 
@@ -409,7 +412,9 @@ public final class GrugClientHooks1710 {
      * so a stationary mouse doesn't fill chat.
      *
      * <p>LWJGL's Mouse counts Y from the bottom of the window, like GL does, whereas the crop
-     * rectangle counts from the top, so the Y is flipped against the display height.
+     * rectangle counts from the top, so the Y is flipped by GrugScreenshots.flipY against
+     * Display.getHeight(), which is the height cursorPos() measures Mouse against, so chat and
+     * cursorPos() name the same row even if the framebuffer height differs.
      */
     private void updateCursorReadout(Minecraft minecraft) {
         if (!window.resolutionForced() || testRunner != null) {
@@ -433,7 +438,7 @@ public final class GrugClientHooks1710 {
         }
 
         int screenX = Mouse.getX();
-        int screenY = minecraft.displayHeight - Mouse.getY();
+        int screenY = GrugScreenshots.flipY(Display.getHeight(), Mouse.getY());
 
         if (screenX == lastCursorX && screenY == lastCursorY) {
             return;
