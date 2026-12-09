@@ -235,6 +235,12 @@ export key(ctx: OverlayKeyContext) {
     # on the next frame. A control chord is the screen's, as it is for the ingredient list's keys, and
     # a letter with the search field focused is the field's to type, because the reference asks its
     # text field's handler before BookmarkInputHandler.
+    # With the recipe view open the reference hides the list, so BookmarkInputHandler's focus source
+    # finds no ingredient under the pointer and RecipesGui does not consume the key: nothing is
+    # deleted behind the view. The press is the view's, as it is for the click above.
+    if _recipe_view_open() {
+        return
+    }
     if ctx.key() == bookmark_key and not ctx.ctrl() {
         if _search_focused() {
             return
