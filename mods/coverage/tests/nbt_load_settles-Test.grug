@@ -1,0 +1,50 @@
+# A load_nbt is a world write: it replaces the block entity and sends the loaded saved numbers to
+# the client's copy, so a settle answer given in the load's own tick describes the frames drawn
+# before it. The load's number reaches the client's copy only when the wait after it ends, which is
+# what this test reads. A host that loads without recording the write answers the settle in the
+# same tick and reads the copy from before the load, which is the difference this test pins (#3114).
+placed_be: Option[BlockEntity] = Option.new()
+loaded: bool = false
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 20
+    z: number = origin.z()
+
+    if ctx.current_tick() == 0 {
+        level.place_block(x, y, z, "grug:coverage_init_block")
+        be: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        # The init saves "inited", so "zz" is the second number the load's sorted list holds.
+        be.set_saved_number("zz", 1)
+        placed_be.set(be)
+        ctx.not_done()
+        return
+    }
+    if not loaded {
+        # The placement's own wait has to end first, or the settle below would be about the place
+        # rather than about the load.
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        ctx.set_nbt_number(placed_be.unwrap(), "GrugNumbers.1.Value", "double", 5)
+        ctx.load_nbt(placed_be.unwrap())
+        # The load released the handle it replaced, so the loaded block entity is got again.
+        placed_be.set(level.get_block_entity(x, y, z).unwrap())
+        loaded = true
+        # The load is a world write, so a settle answer in its own tick is not about the loaded
+        # world. A host that answers settled here reads the client's copy from before the load.
+        if ctx.world_settled() {
+            ctx.assert(ctx.client_saved_number(placed_be.unwrap(), "zz") == 5, "A settle answer in the tick of a load_nbt should be about the world the load wrote.")
+        }
+        ctx.not_done()
+        return
+    }
+    if not ctx.world_settled() {
+        ctx.not_done()
+        return
+    }
+    ctx.assert(ctx.client_saved_number(placed_be.unwrap(), "zz") == 5, "The number a load_nbt wrote should be on the client after the world settles.")
+}
