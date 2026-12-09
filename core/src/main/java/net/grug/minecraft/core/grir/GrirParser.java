@@ -24,6 +24,7 @@ import java.util.regex.Pattern;
 final class GrirParser {
     private static final Pattern POSITION = Pattern.compile(" @(\\d+):(\\d+)$");
     private static final Pattern NUMBER = Pattern.compile("-?[0-9]+(\\.[0-9]+)?([eE][+-]?[0-9]+)?");
+    private static final int MAX_PARAMETER_SLOTS = 255;
 
     private final String sourceName;
     private final String[] lines;
@@ -58,6 +59,8 @@ final class GrirParser {
                 GrirFunction function = function(line, textLine);
                 file.functions.add(function);
                 body = function.body;
+                lastLine = 0;
+                lastColumn = 0;
                 continue;
             }
             body.add(instruction(line, textLine));
@@ -75,8 +78,12 @@ final class GrirParser {
                     "function header is not 'export|helper|host name(parameters) return'");
         }
         String name = line.substring(space + 1, open);
+        if (!isName(name)) {
+            throw error(textLine, "not a function name: " + name);
+        }
         List<String> names = new ArrayList<String>();
         List<GrirStorage> types = new ArrayList<GrirStorage>();
+        int slots = 0;
         String parameters = line.substring(open + 1, close).trim();
         if (!parameters.isEmpty()) {
             for (String parameter : parameters.split(", ")) {
@@ -84,8 +91,21 @@ final class GrirParser {
                 if (colon < 0) {
                     throw error(textLine, "parameter is not 'name: type'");
                 }
-                names.add(parameter.substring(0, colon));
-                types.add(storage(parameter.substring(colon + 2), textLine));
+                String parameterName = parameter.substring(0, colon);
+                if (!isName(parameterName)) {
+                    throw error(textLine, "not a parameter name: " + parameterName);
+                }
+                GrirStorage type = storage(parameter.substring(colon + 2), textLine);
+                slots += type.slots();
+                if (slots > MAX_PARAMETER_SLOTS) {
+                    throw error(
+                            textLine,
+                            "a function takes at most "
+                                    + MAX_PARAMETER_SLOTS
+                                    + " parameter slots, and this header takes more");
+                }
+                names.add(parameterName);
+                types.add(type);
             }
         }
         String rest = line.substring(close + 1).trim();
@@ -101,8 +121,8 @@ final class GrirParser {
         }
         Matcher position = POSITION.matcher(line);
         if (position.find()) {
-            lastLine = Integer.parseInt(position.group(1));
-            lastColumn = Integer.parseInt(position.group(2));
+            lastLine = positionNumber(position.group(1), textLine);
+            lastColumn = positionNumber(position.group(2), textLine);
             line = line.substring(0, position.start());
         }
         long at = GrirRuntimeError.position(lastLine, lastColumn);
@@ -125,7 +145,7 @@ final class GrirParser {
         if (line.startsWith("if ")) {
             return conditional(line.substring(3), false, at, textLine);
         }
-        int equals = line.indexOf(" = ");
+        int equals = separator(line);
         if (equals >= 0) {
             return store(
                     line.substring(0, equals),
@@ -164,6 +184,9 @@ final class GrirParser {
         if (left.indexOf(": ") >= 0) {
             return declaration(GrirInstr.Store.TEMP, left, value, at, textLine);
         }
+        if (!isName(left)) {
+            throw error(textLine, "not a name: " + left);
+        }
         return GrirInstr.store(GrirInstr.Store.ASSIGN, left, null, value, at, textLine);
     }
 
@@ -173,13 +196,12 @@ final class GrirParser {
         if (colon < 0) {
             throw error(textLine, "a declaration is 'name: type'");
         }
+        String name = left.substring(0, colon);
+        if (!isName(name)) {
+            throw error(textLine, "not a name: " + name);
+        }
         return GrirInstr.store(
-                store,
-                left.substring(0, colon),
-                storage(left.substring(colon + 2), textLine),
-                value,
-                at,
-                textLine);
+                store, name, storage(left.substring(colon + 2), textLine), value, at, textLine);
     }
 
     private GrirStorage storage(String name, int textLine) {
@@ -188,6 +210,48 @@ final class GrirParser {
             throw error(textLine, "unknown type name: " + name);
         }
         return storage;
+    }
+
+    /**
+     * The index of the {@code " = "} that separates a destination from its value, or -1 when the
+     * line has none. A string literal may itself contain {@code " = "}, so the scan skips the
+     * inside of one, including an escaped quote or backslash; a call whose only separator is inside
+     * an argument is therefore a call and not a store.
+     */
+    private static int separator(String line) {
+        boolean inString = false;
+        for (int index = 0; index < line.length(); index++) {
+            char character = line.charAt(index);
+            if (inString) {
+                if (character == '\\') {
+                    index++;
+                } else if (character == '"') {
+                    inString = false;
+                }
+            } else if (character == '"') {
+                inString = true;
+            } else if (character == ' '
+                    && index + 2 < line.length()
+                    && line.charAt(index + 1) == '='
+                    && line.charAt(index + 2) == ' ') {
+                return index;
+            }
+        }
+        return -1;
+    }
+
+    /** One half of an {@code @line:column} suffix, which must fit in 32 bits and start at 1. */
+    private int positionNumber(String digits, int textLine) {
+        int number;
+        try {
+            number = Integer.parseInt(digits);
+        } catch (NumberFormatException exception) {
+            throw error(textLine, "a position is out of range: " + digits);
+        }
+        if (number < 1) {
+            throw error(textLine, "a position must be at least 1: " + digits);
+        }
+        return number;
     }
 
     private GrirValue value(String text, int textLine) {
