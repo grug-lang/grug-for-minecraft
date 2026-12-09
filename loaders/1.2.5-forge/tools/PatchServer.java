@@ -95,6 +95,7 @@ public final class PatchServer {
         entries.put(target, patch(original));
         addForwarders(entries);
         tolerateDimensionMove(entries);
+        traceAppliedMoves(entries);
         try (ZipOutputStream out = new ZipOutputStream(new FileOutputStream(args[1]))) {
             for (Map.Entry<String, byte[]> entry : entries.entrySet()) {
                 out.putNextEntry(new ZipEntry(entry.getKey()));
@@ -536,6 +537,50 @@ public final class PatchServer {
                     clear.add(new FieldInsnNode(Opcodes.PUTFIELD, node.name, calm, "I"));
                     clear.add(inLimit);
                     flying.instructions.insertBefore(limit.label.getNext(), clear);
+                });
+    }
+
+    /**
+     * Throwaway diagnostic for #2516: reports every move the server applies for a player, with the
+     * Y delta and onGround the game's fall accounting sees, and the state after it ran.
+     */
+    private static void traceAppliedMoves(Map<String, byte[]> entries) {
+        String src = "net/minecraft/src/";
+        String player = src + "EntityPlayerMP";
+        String run = "net/grug/minecraft/forge125/GrugServerRun";
+        edit(
+                entries,
+                player,
+                node -> {
+                    MethodNode move = find(node, "func_9153_b", "(DZ)V", player);
+                    InsnList before = new InsnList();
+                    before.add(new VarInsnNode(Opcodes.ALOAD, 0));
+                    before.add(new VarInsnNode(Opcodes.DLOAD, 1));
+                    before.add(new VarInsnNode(Opcodes.ILOAD, 3));
+                    before.add(
+                            new MethodInsnNode(
+                                    Opcodes.INVOKESTATIC,
+                                    run,
+                                    "traceMoveBefore",
+                                    "(L" + player + ";DZ)V",
+                                    false));
+                    move.instructions.insert(before);
+                    InsnList after = new InsnList();
+                    after.add(new VarInsnNode(Opcodes.ALOAD, 0));
+                    after.add(
+                            new MethodInsnNode(
+                                    Opcodes.INVOKESTATIC,
+                                    run,
+                                    "traceMoveAfter",
+                                    "(L" + player + ";)V",
+                                    false));
+                    for (AbstractInsnNode i = move.instructions.getFirst();
+                            i != null;
+                            i = i.getNext()) {
+                        if (i.getOpcode() == Opcodes.RETURN) {
+                            move.instructions.insertBefore(i, after);
+                        }
+                    }
                 });
     }
 
