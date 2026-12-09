@@ -1,0 +1,369 @@
+# Entropy Manipulator: ToolEntropyManipulator from Applied Energistics 2 rv3-beta-6 (#2958). A plain
+# right-click heats the clicked block or smelts it, and otherwise puts fire in the cell against the
+# clicked face; a sneaking right-click cools it instead. Every action costs 1600 AE and the tool acts
+# only while it holds more than that, so a tool at exactly 1600 does nothing at all. The arms below
+# are one per row of the reference's heat and cool tables, the three smelt outcomes it can produce,
+# the face the fire lands on, and the power gate. Two reference arms cannot be expressed by the host
+# and are recorded as deviations on #2958 rather than tested here: TNT and Tiny TNT are primed rather
+# than heated, which needs an entity type the host cannot spawn, and cooling stone bricks turns them
+# into their cracked metadata, which the host has no block metadata for. Cooling flowing water is
+# tested on the smoketest alone: its block name is the one a copy of the toy world can name, and a
+# real loader only produces it by letting water flow, which is the loader's own behaviour rather
+# than the item's. A click on 1.20.6 reaches the block by a packet, so each arm waits for the effect
+# it asked for instead of counting a fixed number of ticks. The power gate's arm is the one wait that
+# cannot end on a condition, because nothing happening is its whole assertion, so it waits the same
+# 80 tick bound a failing arm gets before it reads the world.
+step: number = 0
+waited: number = 0
+gate_waited: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(1200)
+}
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+    tool: Item = item(resource_location("grug:me_entropy_manipulator"))
+
+    # The air click: the reference's onItemRightClick finds no block and changes nothing, so a tool
+    # with a full buffer leaves its power and the world alone.
+    if step == 0 {
+        ctx.set_held_item(player, tool)
+        _charge(ctx, player, 200000.0)
+        ctx.use_held_item(player)
+        ctx.assert(_power(ctx, player) == 200000.0, "A right-click at the air should spend no power.")
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    # Cooling stone leaves cobblestone.
+    if step == 1 {
+        _charge(ctx, player, 200000.0)
+        level.place_block(x + 1, y, z, "minecraft:stone")
+        ctx.set_sneaking(player, true)
+        ctx.use_block_face(level, x + 1, y, z, 1)
+        step = 2
+        ctx.not_done()
+        return
+    }
+    if step == 2 {
+        ok: bool = level.get_block(x + 1, y, z) == "minecraft:cobblestone"
+        _settle(ctx, ok, "Cooling stone should leave cobblestone.")
+        if not ok {
+            return
+        }
+        ctx.assert(_power(ctx, player) == 198400.0, "Cooling costs the reference's 1600 AE.")
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    # Heating ice leaves water.
+    if step == 3 {
+        ctx.set_sneaking(player, false)
+        _charge(ctx, player, 200000.0)
+        level.place_block(x + 1, y, z + 1, "minecraft:ice")
+        ctx.use_block_face(level, x + 1, y, z + 1, 1)
+        step = 4
+        ctx.not_done()
+        return
+    }
+    if step == 4 {
+        ok: bool = level.get_block(x + 1, y, z + 1) == "minecraft:water"
+        _settle(ctx, ok, "Heating ice should leave water.")
+        if not ok {
+            return
+        }
+        ctx.assert(_power(ctx, player) == 198400.0, "Heating costs the reference's 1600 AE.")
+        step = 5
+        ctx.not_done()
+        return
+    }
+
+    # Heating snow leaves water: the reference places flowing water, which the port writes as the
+    # still block because a version with no separate flowing block keeps one name (see #2958).
+    if step == 5 {
+        _charge(ctx, player, 200000.0)
+        level.place_block(x + 1, y, z - 1, "minecraft:snow")
+        ctx.use_block_face(level, x + 1, y, z - 1, 1)
+        step = 6
+        ctx.not_done()
+        return
+    }
+    if step == 6 {
+        ok: bool = level.get_block(x + 1, y, z - 1) == "minecraft:water"
+        _settle(ctx, ok, "Heating snow should leave water.")
+        if not ok {
+            return
+        }
+        ctx.assert(_power(ctx, player) == 198400.0, "Heating snow costs 1600 AE.")
+        step = 7
+        ctx.not_done()
+        return
+    }
+
+    # Cooling a water source leaves ice.
+    if step == 7 {
+        _charge(ctx, player, 200000.0)
+        level.place_block(x + 2, y, z, "minecraft:water")
+        ctx.set_sneaking(player, true)
+        ctx.use_block_face(level, x + 2, y, z, 1)
+        step = 8
+        ctx.not_done()
+        return
+    }
+    if step == 8 {
+        ok: bool = level.get_block(x + 2, y, z) == "minecraft:ice"
+        _settle(ctx, ok, "Cooling a water source should leave ice.")
+        if not ok {
+            return
+        }
+        ctx.assert(_power(ctx, player) == 198400.0, "Cooling water costs 1600 AE.")
+        step = 9
+        ctx.not_done()
+        return
+    }
+
+    # Cooling lava leaves obsidian.
+    if step == 9 {
+        _charge(ctx, player, 200000.0)
+        level.place_block(x + 2, y, z + 1, "minecraft:lava")
+        ctx.use_block_face(level, x + 2, y, z + 1, 1)
+        step = 10
+        ctx.not_done()
+        return
+    }
+    if step == 10 {
+        ok: bool = level.get_block(x + 2, y, z + 1) == "minecraft:obsidian"
+        _settle(ctx, ok, "Cooling lava should leave obsidian.")
+        if not ok {
+            return
+        }
+        ctx.assert(_power(ctx, player) == 198400.0, "Cooling lava costs 1600 AE.")
+        step = 11
+        ctx.not_done()
+        return
+    }
+
+    # Cooling grass leaves dirt.
+    if step == 11 {
+        _charge(ctx, player, 200000.0)
+        level.place_block(x + 2, y, z - 1, "minecraft:grass_block")
+        ctx.use_block_face(level, x + 2, y, z - 1, 1)
+        step = 12
+        ctx.not_done()
+        return
+    }
+    if step == 12 {
+        ok: bool = level.get_block(x + 2, y, z - 1) == "minecraft:dirt"
+        _settle(ctx, ok, "Cooling grass should leave dirt.")
+        if not ok {
+            return
+        }
+        ctx.assert(_power(ctx, player) == 198400.0, "Cooling grass costs 1600 AE.")
+        ctx.set_sneaking(player, false)
+        step = 13
+        ctx.not_done()
+        return
+    }
+
+    # Heating water leaves air.
+    if step == 13 {
+        _charge(ctx, player, 200000.0)
+        level.place_block(x + 2, y, z - 2, "minecraft:water")
+        ctx.use_block_face(level, x + 2, y, z - 2, 1)
+        step = 14
+        ctx.not_done()
+        return
+    }
+    if step == 14 {
+        ok: bool = level.is_air(x + 2, y, z - 2)
+        _settle(ctx, ok, "Heating water should leave air.")
+        if not ok {
+            return
+        }
+        ctx.assert(_power(ctx, player) == 198400.0, "Heating water costs 1600 AE.")
+        step = 15
+        ctx.not_done()
+        return
+    }
+
+    # Smelting cobblestone places its smelted stone in the same cell.
+    if step == 15 {
+        _charge(ctx, player, 200000.0)
+        level.place_block(x - 1, y, z, "minecraft:cobblestone")
+        ctx.use_block_face(level, x - 1, y, z, 1)
+        step = 16
+        ctx.not_done()
+        return
+    }
+    if step == 16 {
+        ok: bool = level.get_block(x - 1, y, z) == "minecraft:stone"
+        _settle(ctx, ok, "Smelting cobblestone should leave stone where it stood.")
+        if not ok {
+            return
+        }
+        ctx.assert(_power(ctx, player) == 198400.0, "Smelting costs 1600 AE.")
+        step = 17
+        ctx.not_done()
+        return
+    }
+
+    # Smelting iron ore drops its ingot, because an ingot forms no block to place.
+    if step == 17 {
+        _charge(ctx, player, 200000.0)
+        level.place_block(x - 1, y, z + 1, "minecraft:iron_ore")
+        ctx.use_block_face(level, x - 1, y, z + 1, 1)
+        step = 18
+        ctx.not_done()
+        return
+    }
+    if step == 18 {
+        ingot: Item = item(resource_location("minecraft:iron_ingot"))
+        ok: bool = level.count_item_entities_of(x - 1, y, z + 1, 2, ingot) == 1
+        _settle(ctx, ok, "Smelting iron ore should leave one iron ingot on the ground.")
+        if not ok {
+            return
+        }
+        ctx.assert(level.is_air(x - 1, y, z + 1), "The smelted ore should leave air where it stood.")
+        ctx.assert(_power(ctx, player) == 198400.0, "Smelting iron ore costs 1600 AE.")
+        step = 19
+        ctx.not_done()
+        return
+    }
+
+    # Heating stone is the rejection arm: stone drops cobblestone, which smelts back to stone, so the
+    # reference places fire against the clicked face rather than turning the stone into anything.
+    if step == 19 {
+        _charge(ctx, player, 200000.0)
+        level.place_block(x - 1, y, z - 1, "minecraft:stone")
+        ctx.use_block_face(level, x - 1, y, z - 1, 1)
+        step = 20
+        ctx.not_done()
+        return
+    }
+    if step == 20 {
+        ok: bool = level.get_block(x - 1, y + 1, z - 1) == "minecraft:fire"
+        _settle(ctx, ok, "Heating stone should put fire above it, not smelt it.")
+        if not ok {
+            return
+        }
+        ctx.assert(level.get_block(x - 1, y, z - 1) == "minecraft:stone", "The clicked stone should stay stone.")
+        ctx.assert(_power(ctx, player) == 198400.0, "Placing the fire costs 1600 AE.")
+        step = 21
+        ctx.not_done()
+        return
+    }
+
+    # The fire lands in the cell across the clicked face: the east face of glass puts it one block
+    # east. Glass has no drop, so this is the arm that reaches the fire path with no smelting at all.
+    if step == 21 {
+        _charge(ctx, player, 200000.0)
+        level.place_block(x, y, z + 2, "minecraft:glass")
+        ctx.use_block_face(level, x, y, z + 2, 5)
+        step = 22
+        ctx.not_done()
+        return
+    }
+    if step == 22 {
+        ok: bool = level.get_block(x + 1, y, z + 2) == "minecraft:fire"
+        _settle(ctx, ok, "The fire should land east of the clicked east face.")
+        if not ok {
+            return
+        }
+        ctx.assert(level.get_block(x, y, z + 2) == "minecraft:glass", "The clicked glass should stay glass.")
+        ctx.assert(_power(ctx, player) == 198400.0, "Placing the fire costs 1600 AE.")
+        step = 23
+        ctx.not_done()
+        return
+    }
+
+    # The power gate is strict: a tool at exactly 1600 does nothing, not even place fire.
+    if step == 23 {
+        _charge(ctx, player, 1600.0)
+        level.place_block(x + 3, y, z, "minecraft:stone")
+        ctx.use_block_face(level, x + 3, y, z, 1)
+        gate_waited = 0
+        step = 24
+        ctx.not_done()
+        return
+    }
+    if step == 24 {
+        gate_waited = gate_waited + 1
+        if gate_waited < 80 {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(level.get_block(x + 3, y, z) == "minecraft:stone", "A tool at exactly 1600 should leave stone alone.")
+        ctx.assert(level.is_air(x + 3, y + 1, z), "A tool at exactly 1600 should place no fire.")
+        ctx.assert(_power(ctx, player) == 1600.0, "A tool at exactly 1600 should spend nothing.")
+        step = 25
+        ctx.not_done()
+        return
+    }
+
+    # Cooling flowing water leaves air and a snowball. Only the smoketest names a flowing water block
+    # to place; a real loader makes one by letting water flow, which belongs to the loader's own test.
+    if step == 25 {
+        if me.loader_name() != "smoketest" {
+            return
+        }
+        _charge(ctx, player, 200000.0)
+        level.place_block(x + 2, y, z + 2, "minecraft:flowing_water")
+        ctx.set_sneaking(player, true)
+        ctx.use_block_face(level, x + 2, y, z + 2, 1)
+        step = 26
+        ctx.not_done()
+        return
+    }
+    if step == 26 {
+        snowball: Item = item(resource_location("minecraft:snowball"))
+        ok: bool = level.count_item_entities_of(x + 2, y, z + 2, 2, snowball) == 1
+        _settle(ctx, ok, "Cooling flowing water should leave one snowball.")
+        if not ok {
+            return
+        }
+        ctx.assert(level.is_air(x + 2, y, z + 2), "Cooling flowing water should leave air where it stood.")
+        ctx.assert(_power(ctx, player) == 198400.0, "Cooling flowing water costs 1600 AE.")
+        ctx.set_sneaking(player, false)
+    }
+}
+
+# Waits for a click's effect, which a client on 1.20.6 reads from the server a tick or more later.
+# A click that never takes effect fails the arm with the message it was given, so a wrong arm names
+# itself instead of hanging the run.
+local _settle(ctx: TestTickContext, done: bool, message: string) {
+    if done {
+        waited = 0
+        return
+    }
+    waited = waited + 1
+    if waited >= 80 {
+        ctx.assert(false, message)
+        return
+    }
+    ctx.not_done()
+}
+
+local _charge(ctx: TestTickContext, player: Player, power: number) {
+    stack_opt: Option[ItemStack] = player.get_held_stack()
+    ctx.assert(stack_opt.has(), "The test should hold the entropy manipulator.")
+    if stack_opt.has() {
+        stack_opt.unwrap().get_data().set_number("internalCurrentPower", power)
+    }
+}
+
+local _power(ctx: TestTickContext, player: Player) number {
+    stack_opt: Option[ItemStack] = player.get_held_stack()
+    ctx.assert(stack_opt.has(), "The test should still hold the entropy manipulator.")
+    if not stack_opt.has() {
+        return 0.0
+    }
+    return stack_opt.unwrap().get_data().get_number("internalCurrentPower")
+}
