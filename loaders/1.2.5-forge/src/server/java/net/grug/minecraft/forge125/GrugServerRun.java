@@ -170,14 +170,13 @@ public final class GrugServerRun implements ITickHandler {
      * saved number is visible to a client (#3037).
      *
      * <p>A container that is not a {@link GrugContainer} is the player's own inventory, which the
-     * game installs when a screen closes, so a closed screen answers false.
+     * game installs when a screen closes, so a closed screen answers false. A player in another
+     * dimension cannot hold a container for this block entity, so {@link GrugContainer#holds}
+     * answers false for that player without the world being compared first.
      */
-    public static boolean hasOpenGui(World world, Object blockInventory) {
+    public static boolean hasOpenGui(Object blockInventory) {
         for (Object element : players()) {
             EntityPlayerMP player = (EntityPlayerMP) element;
-            if (!world.equals(player.worldObj)) {
-                continue;
-            }
             if (player.craftingInventory instanceof GrugContainer) {
                 GrugContainer container = (GrugContainer) player.craftingInventory;
                 if (container.holds(blockInventory)) {

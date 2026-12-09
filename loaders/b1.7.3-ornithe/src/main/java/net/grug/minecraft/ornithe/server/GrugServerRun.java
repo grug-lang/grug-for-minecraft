@@ -26,7 +26,6 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.entity.mob.player.ServerPlayerEntity;
 import net.minecraft.world.World;
 
-import java.util.Collections;
 import java.util.List;
 import java.util.function.IntSupplier;
 
@@ -120,11 +119,11 @@ public final class GrugServerRun {
 
     /** The joined players, or an empty list before the server exists. */
     public static List<?> players() {
-        List<?> players =
-                GrugLinkArms.mapOrNull(
-                        net.ornithemc.osl.lifecycle.api.server.MinecraftServerInstance.get(),
-                        server -> server.playerManager.players);
-        return players == null ? Collections.emptyList() : players;
+        // The empty-before-the-server arm is the core helper's, covered by its unit test: a game
+        // run always has the server by the time a saved number changes.
+        return GrugLinkArms.membersOrNone(
+                net.ornithemc.osl.lifecycle.api.server.MinecraftServerInstance.get(),
+                server -> server.playerManager.players);
     }
 
     /** Sends {@code packet} to one player, the one a server-opened GUI belongs to (#1098). */

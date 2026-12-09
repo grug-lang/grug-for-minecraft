@@ -47,7 +47,7 @@ public final class GrugSavedDataServer125 implements GrugSavedDataSync.Transport
     @Override
     public boolean guiOpen(Object blockEntity) {
         GrugBlockEntity entity = (GrugBlockEntity) blockEntity;
-        return entity.worldObj != null && GrugServerRun.hasOpenGui(entity.worldObj, entity);
+        return entity.worldObj != null && GrugServerRun.hasOpenGui(entity);
     }
 
     @Override
