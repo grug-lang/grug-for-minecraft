@@ -1,0 +1,537 @@
+package net.grug.minecraft.forge1710.block.entity;
+
+import net.grug.minecraft.core.GrugCore;
+import net.grug.minecraft.core.GrugSavedDataSync;
+import net.grug.minecraft.forge1710.block.GrugBlock;
+import net.grug.minecraft.grug.ExportFns;
+import net.grug.minecraft.grug.Grug;
+import net.grug.minecraft.grug.GrugEntities;
+import net.grug.minecraft.grug.GrugGenerated;
+import net.grug.minecraft.grug.GrugObject;
+import net.grug.minecraft.grug.GrugPower;
+import net.grug.minecraft.grug.GrugSavedLists;
+import net.grug.minecraft.grug.GrugSavedNumbers;
+import net.grug.minecraft.grug.GrugSavedStrings;
+import net.minecraft.block.Block;
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.inventory.IInventory;
+import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.NBTTagList;
+import net.minecraft.tileentity.TileEntity;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * The tile entity behind every {@link GrugBlock}: a grug-scripted inventory and tick hook.
+ *
+ * <p>1.7.10 instantiates tile entities generically (through {@code TileEntity.createAndLoadEntity}
+ * and a registered class mapping), so the real inventory size is not known until the block is in
+ * the world. The backing array therefore starts empty and is sized lazily from the block.
+ */
+public class GrugBlockEntity extends TileEntity
+        implements IInventory,
+                GrugSavedNumbers.Holder,
+                GrugSavedStrings.Holder,
+                GrugSavedLists.Holder,
+                GrugPower.Holder {
+    private long entityHandle = 0;
+    private long tickFnId = Grug.INVALID_GRUG_EXPORT_FN_ID;
+    private boolean initStarted = false;
+
+    /**
+     * The host entities this block entity's member scope created, rooted here so they live exactly
+     * as long as the block entity and are freed with it.
+     */
+    public final List<GrugObject> childEntities = new ArrayList<GrugObject>();
+
+    private ItemStack[] stacks = new ItemStack[0];
+    private boolean sized = false;
+
+    private void ensureSized() {
+        if (sized) return;
+        sized = trySizeInventory();
+    }
+
+    private void initGrug() {
+        if (entityHandle != 0 || initStarted) return;
+
+        initStarted = true;
+        entityHandle = createGrugEntity();
+
+        if (entityHandle != 0) {
+            tickFnId = Grug.getExportFnId("BlockEntity", "tick");
+            long initFnId = Grug.getExportFnId("BlockEntity", "init");
+            if (initFnId != Grug.INVALID_GRUG_EXPORT_FN_ID) {
+                GrugEntities.callBlockEntityInit(entityHandle, initFnId, childEntities, this);
+            }
+        }
+    }
+
+    @GrugGenerated(
+            "inventory/entity setup guards: the world and block are not controllable in tests")
+    private boolean trySizeInventory() {
+        if (worldObj == null) return false;
+
+        Block block = worldObj.getBlock(xCoord, yCoord, zCoord);
+        if (!(block instanceof GrugBlock)) return false;
+
+        stacks = new ItemStack[((GrugBlock) block).getInventorySize()];
+        return true;
+    }
+
+    @GrugGenerated(
+            "inventory/entity setup guards: the world and block are not controllable in tests")
+    private long createGrugEntity() {
+        ensureSized();
+        if (worldObj == null) return 0;
+
+        Block block = worldObj.getBlock(xCoord, yCoord, zCoord);
+        if (!(block instanceof GrugBlock)) return 0;
+
+        long fileId = ((GrugBlock) block).getEntityFileId();
+        if (fileId == Grug.INVALID_GRUG_FILE_ID) return 0;
+
+        return GrugEntities.createEntityWithOwner(fileId, childEntities, this);
+    }
+
+    /**
+     * Called by {@link GrugBlock#onBlockAdded} once the placed tile is in its chunk's map, so the
+     * grug entity is created then rather than on the first {@code updateEntity()}, a tick later.
+     *
+     * <p>1.7.10 does not run {@code onBlockAdded} on a remote world, so a client's copy is created
+     * lazily by its first tick, which is also when the game starts ticking it.
+     */
+    public void onRegistered() {
+        initGrug();
+    }
+
+    /**
+     * Called when the game puts this tile into a chunk that is in a world, on both sides, which is
+     * the moment a joined client's fresh copy is made. This version's chunk packet carries no tile
+     * data, so that copy holds nothing until the server's updater sends the saved data; the render
+     * path waits for it. A server's own copy and a singleplayer world hold the data the script
+     * wrote, so they never wait.
+     */
+    @Override
+    public void validate() {
+        super.validate();
+        GrugSavedDataSync.clientCopyCreated(this, worldObj != null && worldObj.isRemote);
+    }
+
+    @Override
+    public void updateEntity() {
+        super.updateEntity();
+
+        if (entityHandle == 0) {
+            initGrug();
+        }
+
+        // A client joined to a server holds a copy of this block entity that the server keeps
+        // current, and the server's copy runs the script. Running it here too moved a pipe's items
+        // on the client's copy, which reported a runtime error into the chat line a capture then
+        // drew (#1213). TestTickContext.tick_block_entity asks {@link #tick()} directly, so a test
+        // whose world is this client copy still drives the script.
+        if (worldObj != null && worldObj.isRemote) {
+            return;
+        }
+
+        tick();
+    }
+
+    /**
+     * Runs the script's tick, once per world tick on the side that owns it and once per call from a
+     * test, which asks directly on the client's copy as it does on every loader.
+     */
+    public void tick() {
+        if (entityHandle == 0) {
+            initGrug();
+        }
+
+        if (entityHandle != 0 && tickFnId != Grug.INVALID_GRUG_EXPORT_FN_ID) {
+            GrugEntities.callExportFnWithOwner(
+                    entityHandle, tickFnId, new ArrayList<GrugObject>(), null);
+        }
+    }
+
+    /** Marks the block's chunk for a re-render, as placing a block there does. */
+    public void redraw() {
+        if (worldObj != null) {
+            worldObj.markBlockForUpdate(xCoord, yCoord, zCoord);
+        }
+    }
+
+    /** This block entity's grug entity handle, or 0 when it has none yet. */
+    public long getGrugEntityHandle() {
+        initGrug();
+        return entityHandle;
+    }
+
+    /**
+     * Called when a neighbouring block changes, so the script can re-evaluate its connections
+     * instead of polling every tick.
+     */
+    public void notifyNeighborChanged() {
+        initGrug();
+
+        if (entityHandle != 0) {
+            long fnId = Grug.getExportFnId("BlockEntity", "on_neighbor_change");
+            if (fnId != Grug.INVALID_GRUG_EXPORT_FN_ID) {
+                ExportFns.BlockEntity_on_neighbor_change(entityHandle);
+            }
+        }
+    }
+
+    /**
+     * The tile is leaving the world because its block was removed or its chunk was discarded.
+     * {@code initStarted} and the tick function are cleared so a tile that is set again builds a
+     * fresh grug entity instead of keeping a handle to the one destroyed here.
+     */
+    @Override
+    public void invalidate() {
+        super.invalidate();
+
+        teardownGrugEntity();
+        tickFnId = Grug.INVALID_GRUG_EXPORT_FN_ID;
+        initStarted = false;
+    }
+
+    /**
+     * Forge adds this hook to {@code TileEntity} and calls it from {@code World.updateEntities} for
+     * every tile of a chunk that unloads, but the MCP snapshot this loader compiles against holds
+     * the unpatched class, so the override carries no {@code @Override} and cannot call {@code
+     * super}. 1.7.10 does not call {@link #invalidate()} for a chunk unload: the tile is dropped
+     * from the world's tick list and, with Forge's default dormant chunk cache of zero, collected
+     * with the chunk, so the VM entity and every root it holds would leak and a reload would build
+     * a second entity for the same block. Destroy the entity here and clear {@code initStarted} so
+     * the reloaded tile builds a fresh one.
+     */
+    public void onChunkUnload() {
+        teardownGrugEntity();
+        initStarted = false;
+    }
+
+    private void teardownGrugEntity() {
+        if (entityHandle != 0) {
+            Grug.destroyEntity(entityHandle);
+            entityHandle = 0;
+            GrugEntities.clearRoots(childEntities);
+        }
+    }
+
+    // --- Inventory Implementation ---
+
+    @Override
+    public int getSizeInventory() {
+        ensureSized();
+        return stacks.length;
+    }
+
+    @Override
+    public ItemStack getStackInSlot(int slot) {
+        ensureSized();
+        if (slot < 0 || slot >= stacks.length) return null;
+        return stacks[slot];
+    }
+
+    @Override
+    public ItemStack decrStackSize(int slot, int amount) {
+        ensureSized();
+        if (slot < 0 || slot >= stacks.length || stacks[slot] == null) return null;
+
+        ItemStack result;
+        if (stacks[slot].stackSize <= amount) {
+            result = stacks[slot];
+            stacks[slot] = null;
+        } else {
+            result = stacks[slot].splitStack(amount);
+            if (stacks[slot].stackSize == 0) {
+                stacks[slot] = null;
+            }
+        }
+
+        markDirty();
+
+        initGrug();
+
+        if (entityHandle != 0) {
+            long fnId = Grug.getExportFnId("BlockEntity", "item_extracted");
+            if (fnId != Grug.INVALID_GRUG_EXPORT_FN_ID) {
+                ExportFns.BlockEntity_item_extracted(entityHandle, slot, amount);
+            }
+        }
+
+        return result;
+    }
+
+    @Override
+    public void setInventorySlotContents(int slot, ItemStack stack) {
+        ensureSized();
+        if (slot < 0 || slot >= stacks.length) {
+            // A write outside the inventory is a bounded defect in the caller, not something to
+            // drop silently: the caller has usually taken the stack from its source already, so a
+            // no-op here destroys it. The report fails the scope that asked and the game carries
+            // on.
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "Grug block entity write: slot "
+                            + slot
+                            + " is outside the inventory of "
+                            + stacks.length
+                            + " slots.");
+            return;
+        }
+
+        stacks[slot] = stack;
+        if (stack != null && stack.stackSize > getInventoryStackLimit()) {
+            stack.stackSize = getInventoryStackLimit();
+        }
+
+        markDirty();
+
+        initGrug();
+
+        if (entityHandle != 0) {
+            long fnId = Grug.getExportFnId("BlockEntity", "item_inserted");
+            if (fnId != Grug.INVALID_GRUG_EXPORT_FN_ID) {
+                ExportFns.BlockEntity_item_inserted(
+                        entityHandle, slot, stack != null ? stack.stackSize : 0);
+            }
+        }
+    }
+
+    @Override
+    public ItemStack getStackInSlotOnClosing(int slot) {
+        ensureSized();
+        if (slot < 0 || slot >= stacks.length) return null;
+
+        ItemStack stack = stacks[slot];
+        stacks[slot] = null;
+        return stack;
+    }
+
+    @Override
+    public String getInventoryName() {
+        return "Grug Inventory";
+    }
+
+    @Override
+    public boolean isCustomInventoryName() {
+        return false;
+    }
+
+    @Override
+    public int getInventoryStackLimit() {
+        return 64;
+    }
+
+    @Override
+    public boolean isUseableByPlayer(EntityPlayer player) {
+        return withinReach(player);
+    }
+
+    @GrugGenerated("container reachability: the game only asks with the GUI open")
+    private boolean withinReach(EntityPlayer player) {
+        return worldObj.getTileEntity(xCoord, yCoord, zCoord) == this
+                && player.getDistanceSq(xCoord + 0.5D, yCoord + 0.5D, zCoord + 0.5D) <= 64.0D;
+    }
+
+    @Override
+    public void openChest() {}
+
+    @Override
+    public void closeChest() {}
+
+    @Override
+    public boolean isItemValidForSlot(int slot, ItemStack stack) {
+        return true;
+    }
+
+    /**
+     * A saved number changed, so the chunk has to be saved with it, and the client's copy of the
+     * block entity is sent the data the frame pass reads from it. On this loader no transport is
+     * installed yet, so the send is a no-op and the mark is the whole effect.
+     */
+    @Override
+    public void markSavedNumbersChanged() {
+        markDirty();
+        GrugSavedDataSync.changed(this);
+    }
+
+    /** The energy this block entity holds changed, marked the same way. */
+    @Override
+    public void markEnergyChanged() {
+        markDirty();
+        GrugSavedDataSync.changed(this);
+    }
+
+    @Override
+    public void readFromNBT(NBTTagCompound nbt) {
+        super.readFromNBT(nbt);
+        readSavedNumbers(nbt);
+        readSavedLists(nbt);
+        readSavedStrings(nbt);
+        GrugPower.load(this, nbt.getDouble("GrugEnergy"));
+        // A copy loaded from NBT has its data, so it is not waiting for an update.
+        GrugSavedDataSync.clientCopyReceived(this);
+
+        // Recover the size from NBT before loading items, so a load does not depend on the world
+        // being present (it is not, during a test's NBT round trip).
+        if (nbt.hasKey("GrugInvSize")) {
+            stacks = new ItemStack[nbt.getInteger("GrugInvSize")];
+            sized = true;
+        } else {
+            ensureSized();
+        }
+
+        NBTTagList items = nbt.getTagList("Items", 10);
+        for (int i = 0; i < items.tagCount(); i++) {
+            NBTTagCompound itemNbt = items.getCompoundTagAt(i);
+            int slot = itemNbt.getByte("Slot") & 255;
+            if (slot < stacks.length) {
+                stacks[slot] = ItemStack.loadItemStackFromNBT(itemNbt);
+            }
+        }
+    }
+
+    @Override
+    public void writeToNBT(NBTTagCompound nbt) {
+        super.writeToNBT(nbt);
+        writeSavedNumbers(nbt);
+        writeSavedLists(nbt);
+        writeSavedStrings(nbt);
+        nbt.setDouble("GrugEnergy", GrugPower.stored(this));
+        ensureSized();
+
+        // Save the size so readFromNBT does not need the world object.
+        nbt.setInteger("GrugInvSize", stacks.length);
+
+        NBTTagList items = new NBTTagList();
+        for (int i = 0; i < stacks.length; i++) {
+            if (stacks[i] != null) {
+                NBTTagCompound itemNbt = new NBTTagCompound();
+                itemNbt.setByte("Slot", (byte) i);
+                stacks[i].writeToNBT(itemNbt);
+                items.appendTag(itemNbt);
+            }
+        }
+        nbt.setTag("Items", items);
+    }
+
+    /**
+     * The saved numbers, as a list of name and value pairs, the same layout the other old loaders
+     * write.
+     */
+    private void writeSavedNumbers(NBTTagCompound nbt) {
+        NBTTagList list = new NBTTagList();
+        for (Map.Entry<String, Double> entry : GrugSavedNumbers.snapshot(this).entrySet()) {
+            NBTTagCompound number = new NBTTagCompound();
+            number.setString("Name", entry.getKey());
+            number.setDouble("Value", entry.getValue());
+            list.appendTag(number);
+        }
+        nbt.setTag("GrugNumbers", list);
+    }
+
+    private void readSavedNumbers(NBTTagCompound nbt) {
+        Map<String, Double> numbers = new HashMap<String, Double>();
+        NBTTagList list = nbt.getTagList("GrugNumbers", 10);
+        for (int i = 0; i < list.tagCount(); i++) {
+            NBTTagCompound number = list.getCompoundTagAt(i);
+            numbers.put(number.getString("Name"), number.getDouble("Value"));
+        }
+        GrugSavedNumbers.replace(this, numbers);
+    }
+
+    /**
+     * The saved lists, as a list of named lists of records, the same layout the other old loaders
+     * write: numbers as name and value pairs, and an item as this version's own stack NBT.
+     */
+    private void writeSavedLists(NBTTagCompound nbt) {
+        NBTTagList lists = new NBTTagList();
+        for (Map.Entry<String, List<GrugSavedLists.Record>> entry :
+                GrugSavedLists.snapshot(this).entrySet()) {
+            NBTTagCompound list = new NBTTagCompound();
+            list.setString("Name", entry.getKey());
+            NBTTagList records = new NBTTagList();
+            for (GrugSavedLists.Record record : entry.getValue()) {
+                NBTTagCompound recordTag = new NBTTagCompound();
+                NBTTagList numbers = new NBTTagList();
+                for (Map.Entry<String, Double> number : record.numbers().entrySet()) {
+                    NBTTagCompound numberTag = new NBTTagCompound();
+                    numberTag.setString("Name", number.getKey());
+                    numberTag.setDouble("Value", number.getValue());
+                    numbers.appendTag(numberTag);
+                }
+                recordTag.setTag("Numbers", numbers);
+                if (record.item() != null) {
+                    ItemStack stack =
+                            (ItemStack) GrugCore.getAdapter().createItemStack(record.item(), 0, 1);
+                    recordTag.setTag("Item", stack.writeToNBT(new NBTTagCompound()));
+                }
+                records.appendTag(recordTag);
+            }
+            list.setTag("Records", records);
+            lists.appendTag(list);
+        }
+        nbt.setTag("GrugLists", lists);
+    }
+
+    /**
+     * The saved text, as a list of name and value pairs, the same layout every old loader writes.
+     */
+    private void writeSavedStrings(NBTTagCompound nbt) {
+        NBTTagList list = new NBTTagList();
+        for (Map.Entry<String, String> entry : GrugSavedStrings.snapshot(this).entrySet()) {
+            NBTTagCompound string = new NBTTagCompound();
+            string.setString("Name", entry.getKey());
+            string.setString("Value", entry.getValue());
+            list.appendTag(string);
+        }
+        nbt.setTag("GrugStrings", list);
+    }
+
+    private void readSavedStrings(NBTTagCompound nbt) {
+        Map<String, String> strings = new HashMap<String, String>();
+        NBTTagList list = nbt.getTagList("GrugStrings", 10);
+        for (int i = 0; i < list.tagCount(); i++) {
+            NBTTagCompound string = list.getCompoundTagAt(i);
+            strings.put(string.getString("Name"), string.getString("Value"));
+        }
+        GrugSavedStrings.replace(this, strings);
+    }
+
+    private void readSavedLists(NBTTagCompound nbt) {
+        Map<String, List<GrugSavedLists.Record>> lists =
+                new HashMap<String, List<GrugSavedLists.Record>>();
+        NBTTagList listTags = nbt.getTagList("GrugLists", 10);
+        for (int i = 0; i < listTags.tagCount(); i++) {
+            NBTTagCompound listTag = listTags.getCompoundTagAt(i);
+            List<GrugSavedLists.Record> records = new ArrayList<GrugSavedLists.Record>();
+            NBTTagList recordTags = listTag.getTagList("Records", 10);
+            for (int j = 0; j < recordTags.tagCount(); j++) {
+                NBTTagCompound recordTag = recordTags.getCompoundTagAt(j);
+                Map<String, Double> numbers = new HashMap<String, Double>();
+                NBTTagList numberTags = recordTag.getTagList("Numbers", 10);
+                for (int k = 0; k < numberTags.tagCount(); k++) {
+                    NBTTagCompound numberTag = numberTags.getCompoundTagAt(k);
+                    numbers.put(numberTag.getString("Name"), numberTag.getDouble("Value"));
+                }
+                Object item = null;
+                if (recordTag.hasKey("Item")) {
+                    ItemStack stack =
+                            ItemStack.loadItemStackFromNBT(recordTag.getCompoundTag("Item"));
+                    if (stack != null) {
+                        item = GrugCore.getAdapter().getStackItem(stack);
+                    }
+                }
+                records.add(new GrugSavedLists.Record(numbers, item));
+            }
+            lists.put(listTag.getString("Name"), records);
+        }
+        GrugSavedLists.replace(this, lists);
+    }
+}
