@@ -864,4 +864,23 @@ public final class GrugScreenshots {
         }
         return null;
     }
+
+    /**
+     * The y a bottom-origin mouse reading names in a capture's rows, and back.
+     *
+     * <p>LWJGL's {@code Mouse.getY()} counts from the bottom of the display, so it runs from 0 on
+     * the bottom row to {@code displayHeight - 1} on the top one, while a capture's rows, and so a
+     * crop rectangle, count from the top. A loader that read the two as the same number printed a y
+     * one row below the pixel (#3083), so the flip lives here and both its {@code cursorPos()} and
+     * its M readout call it. It is its own inverse, so the same call converts a row back to a mouse
+     * reading.
+     *
+     * <p>{@code displayHeight} is the height the loader's {@code cursorPos()} measures the mouse
+     * against, LWJGL's {@code Display.getHeight()} on every caller here, and not {@code
+     * Minecraft.displayHeight}: a framebuffer scaled away from the display gives the two different
+     * values, and reading the wrong one would name a different row than {@code cursorPos()} does.
+     */
+    public static int flipY(int displayHeight, int mouseY) {
+        return displayHeight - 1 - mouseY;
+    }
 }

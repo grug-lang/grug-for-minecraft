@@ -309,4 +309,18 @@ class GrugScreenshotsTest {
                 GrugScreenshots.rectangleProblem(590, 310, 590.5, 410)
                         .startsWith("the rectangle is empty"));
     }
+
+    @Test
+    void flipYNamesTheSameRowAReaderOfTheCaptureDoes() {
+        // Mouse.getY() is 0 on the bottom row and height - 1 on the top one, while a capture's rows
+        // are the other way round, so these two ends are the arms a missing or a doubled -1 breaks.
+        assertEquals(719, GrugScreenshots.flipY(720, 0));
+        assertEquals(0, GrugScreenshots.flipY(720, 719));
+        assertEquals(359, GrugScreenshots.flipY(720, 360));
+        // The height passed in is the one used, not the capture's: a readout that read the
+        // framebuffer's height while cursorPos() read the display's would name a row off the frame.
+        assertEquals(1079, GrugScreenshots.flipY(1080, 0));
+        // The flip is its own inverse, so setCursor() converts back with the same call.
+        assertEquals(400, GrugScreenshots.flipY(720, GrugScreenshots.flipY(720, 400)));
+    }
 }

@@ -148,12 +148,15 @@ public class GrugClientHooks {
                     // The game reads y from the bottom of the window; a point here is measured
                     // from its top-left, like the other loaders', so a test names the same pixel
                     // everywhere.
-                    return new double[] {Mouse.getX(), Display.getHeight() - 1 - Mouse.getY()};
+                    return new double[] {
+                        Mouse.getX(), GrugScreenshots.flipY(Display.getHeight(), Mouse.getY())
+                    };
                 }
 
                 @Override
                 public void setCursor(double x, double y) {
-                    Mouse.setCursorPosition((int) x, Display.getHeight() - 1 - (int) y);
+                    Mouse.setCursorPosition(
+                            (int) x, GrugScreenshots.flipY(Display.getHeight(), (int) y));
                 }
             };
 
@@ -578,8 +581,9 @@ public class GrugClientHooks {
      * while M holds the window at the test resolution, but only prints when the position changed,
      * so a stationary mouse doesn't fill chat.
      *
-     * <p>This shares its flip with captureRectangle() in OrnitheAdapter: LWJGL's Mouse counts Y
-     * from the bottom of the window, like GL does, whereas the crop rectangle counts from the top.
+     * <p>The flip is GrugScreenshots.flipY's, shared with this loader's cursorPos(), so the row
+     * chat prints is the row a crop names: LWJGL's Mouse counts Y from the bottom of the window,
+     * like GL does, whereas the crop rectangle counts from the top.
      */
     @GrugGenerated("dev-only: cursor-coordinate readout")
     private void updateCursorReadout() {
@@ -604,7 +608,7 @@ public class GrugClientHooks {
         }
 
         int screenX = Mouse.getX();
-        int screenY = minecraft.height - Mouse.getY();
+        int screenY = GrugScreenshots.flipY(Display.getHeight(), Mouse.getY());
 
         if (screenX == lastCursorX && screenY == lastCursorY) {
             return;

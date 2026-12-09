@@ -180,12 +180,15 @@ public class GrugClientHooks {
                     // The game reads y from the bottom of the window; a point here is measured
                     // from its top-left, like the other loaders', so a test names the same pixel
                     // everywhere.
-                    return new double[] {Mouse.getX(), Display.getHeight() - 1 - Mouse.getY()};
+                    return new double[] {
+                        Mouse.getX(), GrugScreenshots.flipY(Display.getHeight(), Mouse.getY())
+                    };
                 }
 
                 @Override
                 public void setCursor(double x, double y) {
-                    Mouse.setCursorPosition((int) x, Display.getHeight() - 1 - (int) y);
+                    Mouse.setCursorPosition(
+                            (int) x, GrugScreenshots.flipY(Display.getHeight(), (int) y));
                 }
             };
 
@@ -633,7 +636,7 @@ public class GrugClientHooks {
         }
 
         int screenX = Mouse.getX();
-        int screenY = minecraft.displayHeight - Mouse.getY();
+        int screenY = GrugScreenshots.flipY(Display.getHeight(), Mouse.getY());
 
         if (screenX == lastCursorX && screenY == lastCursorY) {
             return;

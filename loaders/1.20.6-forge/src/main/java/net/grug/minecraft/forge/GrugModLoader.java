@@ -1252,9 +1252,9 @@ public class GrugModLoader {
         }
 
         /**
-         * Prints the cursor position in the screenshot-crop convention (origin top left,
-         * framebuffer pixels). Only prints when it changed, and only while a screen is open and the
-         * window is at the test resolution.
+         * Prints the cursor position in the screenshot-crop convention (origin top left, window
+         * pixels), the same pair {@link #readCursorPos()} answers for the run. Only prints when it
+         * changed, and only while a screen is open and the window is at the test resolution.
          */
         @GrugGenerated("dev-only: cursor-coordinate readout")
         private static void updateCursorPositionReadout(Minecraft mc) {
@@ -1268,22 +1268,12 @@ public class GrugModLoader {
                 return;
             }
 
-            double[] cursorX = new double[1];
-            double[] cursorY = new double[1];
-            GLFW.glfwGetCursorPos(mc.getWindow().getWindow(), cursorX, cursorY);
-
-            int screenX =
-                    (int)
-                            Math.round(
-                                    cursorX[0]
-                                            * mc.getWindow().getWidth()
-                                            / (double) mc.getWindow().getScreenWidth());
-            int screenY =
-                    (int)
-                            Math.round(
-                                    cursorY[0]
-                                            * mc.getWindow().getHeight()
-                                            / (double) mc.getWindow().getScreenHeight());
+            // The pair cursorPos() answers, so chat and the run cannot name different pixels. The
+            // guard above holds the framebuffer at the capture size, and the force reaches that by
+            // sizing the window in screen points, so the point read here is that pixel too.
+            double[] cursor = readCursorPos();
+            int screenX = (int) Math.round(cursor[0]);
+            int screenY = (int) Math.round(cursor[1]);
 
             if (screenX == grug$lastCursorX && screenY == grug$lastCursorY) {
                 return;
