@@ -1,0 +1,8 @@
+# A plain block with a block entity, for the test that places a grug block, reads it back, ticks its
+# block entity and round-trips its NBT on every loader that has a block layer (#3085).
+export init(ctx: BlockInitContext) {
+    ctx.set_hardness(1)
+    ctx.set_material("stone")
+    ctx.set_block_entity(e"coverage_block_layer_entity")
+    ctx.set_inventory_size(1)
+}

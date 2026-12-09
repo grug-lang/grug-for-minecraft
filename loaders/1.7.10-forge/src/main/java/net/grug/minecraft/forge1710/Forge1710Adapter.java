@@ -2,14 +2,18 @@ package net.grug.minecraft.forge1710;
 
 import net.grug.minecraft.core.GrugBlockSync;
 import net.grug.minecraft.core.GrugRenderSettle;
+import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.core.GrugSide;
 import net.grug.minecraft.core.GrugTestBox;
 import net.grug.minecraft.core.GrugTestOrigin;
 import net.grug.minecraft.core.GrugWorldReady;
 import net.grug.minecraft.core.ModLoaderAdapter;
+import net.grug.minecraft.forge1710.block.GrugBlocks1710;
+import net.grug.minecraft.forge1710.block.entity.GrugBlockEntity;
 import net.grug.minecraft.grug.BlockPos;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugBlockEntityNbt;
+import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugLevelKey;
 import net.grug.minecraft.grug.GrugModsDirectory;
 import net.grug.minecraft.grug.GrugVanillaBlocks;
@@ -19,10 +23,15 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLiving;
 import net.minecraft.entity.item.EntityItem;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.ResourceLocation;
+import net.minecraft.world.ChunkPosition;
 import net.minecraft.world.World;
+import net.minecraft.world.chunk.Chunk;
 
 import java.awt.image.BufferedImage;
 import java.io.File;
@@ -51,6 +60,9 @@ public class Forge1710Adapter implements ModLoaderAdapter {
      * server records the edits but never draws a frame that would clear them.
      */
     final GrugBlockSync blockSync = new GrugBlockSync();
+
+    /** 1.7.10's NBT, for the test-only block entity edits a test asks for. */
+    private final GrugBlockEntityNbtAccess1710 blockEntityNbt = new GrugBlockEntityNbtAccess1710();
 
     /** The block names this loader's column of the canonical table holds. */
     static final GrugVanillaBlocks.Loader BLOCKS = GrugVanillaBlocks.forLoader(LOADER_NAME);
@@ -206,24 +218,19 @@ public class Forge1710Adapter implements ModLoaderAdapter {
     }
 
     @Override
-    public Object getBlockEntity(Object a0, double a1, double a2, double a3) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: getBlockEntity lands with the code that needs"
-                        + " it");
+    public Object getBlockEntity(Object levelObj, double x, double y, double z) {
+        return ((World) levelObj).getTileEntity(floor(x), floor(y), floor(z));
     }
 
     @Override
-    public Object getBlockEntityLevel(Object a0) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: getBlockEntityLevel lands with the code that"
-                        + " needs it");
+    public Object getBlockEntityLevel(Object blockEntityObj) {
+        return ((TileEntity) blockEntityObj).getWorld();
     }
 
     @Override
-    public BlockPos getBlockPosOfBlockEntity(Object a0) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: getBlockPosOfBlockEntity lands with the code"
-                        + " that needs it");
+    public BlockPos getBlockPosOfBlockEntity(Object blockEntityObj) {
+        TileEntity be = (TileEntity) blockEntityObj;
+        return new BlockPos(be.xCoord, be.yCoord, be.zCoord);
     }
 
     @Override
@@ -263,10 +270,22 @@ public class Forge1710Adapter implements ModLoaderAdapter {
     }
 
     @Override
-    public Object getItemFromRegistry(Object a0) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: getItemFromRegistry lands with the code that"
-                        + " needs it");
+    public Object getItemFromRegistry(Object resourceLocationObj) {
+        // The layer's tiles are only named once their registry is filled, and a lookup of a grug
+        // block's item runs before the game has built its own tables.
+        GrugBlocks1710.init();
+
+        // A grug: name passes through the canonical table unchanged, so a declared block resolves
+        // through the item Forge registered beside it, then through the block itself.
+        String name = ((ResourceLocation) resourceLocationObj).toString();
+        String local = BLOCKS.localName(name);
+        String wanted = local.contains(":") ? local : "minecraft:" + local;
+        Object item = Item.itemRegistry.getObject(wanted);
+        if (item != null) {
+            return item;
+        }
+        Block block = Block.getBlockFromName(wanted);
+        return block == null ? null : Item.getItemFromBlock(block);
     }
 
     @Override
@@ -303,10 +322,12 @@ public class Forge1710Adapter implements ModLoaderAdapter {
     }
 
     @Override
-    public Object createItemStack(Object a0, double a1, double a2) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: createItemStack lands with the code that needs"
-                        + " it");
+    public Object createItemStack(Object itemObj, double damage, double count) {
+        // Every caller hands over an Item: a block's own item is what the game keeps at its id,
+        // so a Block never reaches here.
+        ItemStack stack = new ItemStack((Item) itemObj, (int) count);
+        stack.setMetadata((int) damage);
+        return stack;
     }
 
     @Override
@@ -406,6 +427,14 @@ public class Forge1710Adapter implements ModLoaderAdapter {
         int by = floor(y);
         int bz = floor(z);
         world.setBlock(bx, by, bz, block, 0, 3);
+        // A block placed through this call is placed by the runner rather than by a player, and a
+        // joined client's world is remote, so the game skips the block's own added hook there.
+        // Initializing the tile here gives every loader the same moment for a grug block's init,
+        // and the server's own added hook has already done it, so this is the second no-op call.
+        TileEntity tile = world.getTileEntity(bx, by, bz);
+        if (tile instanceof GrugBlockEntity) {
+            ((GrugBlockEntity) tile).onRegistered();
+        }
         // The client's copy is what a settle poll compares a frame against, so a placement records
         // the block the client now owes (#804).
         blockSync.owe(bx, by, bz, blockNameAt(world, bx, by, bz));
@@ -617,17 +646,16 @@ public class Forge1710Adapter implements ModLoaderAdapter {
     }
 
     @Override
-    public double getStackCount(Object a0) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: getStackCount lands with the code that needs"
-                        + " it");
+    public double getStackCount(Object stackObj) {
+        return ((ItemStack) stackObj).stackSize;
     }
 
     @Override
-    public long getGrugEntityHandle(Object a0) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: getGrugEntityHandle lands with the code that"
-                        + " needs it");
+    public long getGrugEntityHandle(Object blockEntityObj) {
+        if (blockEntityObj instanceof GrugBlockEntity) {
+            return ((GrugBlockEntity) blockEntityObj).getGrugEntityHandle();
+        }
+        return 0;
     }
 
     @Override
@@ -639,16 +667,13 @@ public class Forge1710Adapter implements ModLoaderAdapter {
     }
 
     @Override
-    public Object getStackItem(Object a0) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: getStackItem lands with the code that needs it");
+    public Object getStackItem(Object stackObj) {
+        return ((ItemStack) stackObj).getItem();
     }
 
     @Override
-    public double getStackDamage(Object a0) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: getStackDamage lands with the code that needs"
-                        + " it");
+    public double getStackDamage(Object stackObj) {
+        return ((ItemStack) stackObj).getMetadata();
     }
 
     @Override
@@ -724,29 +749,48 @@ public class Forge1710Adapter implements ModLoaderAdapter {
 
     @Override
     public GrugBlockEntityNbt.Access blockEntityNbt() {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: blockEntityNbt lands with the code that needs"
-                        + " it");
+        return blockEntityNbt;
     }
 
     @Override
-    public void tickBlockEntity(Object a0) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: tickBlockEntity lands with the code that needs"
-                        + " it");
+    public void tickBlockEntity(Object blockEntityObj) {
+        ((GrugBlockEntity) blockEntityObj).tick();
     }
 
     @Override
-    public void redraw(Object a0) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: redraw lands with the code that needs it");
+    public void redraw(Object blockEntityObj) {
+        // The world tells its renderers the block changed, which marks the chunk around it to be
+        // compiled again, the same as a block being placed there.
+        ((GrugBlockEntity) blockEntityObj).redraw();
+        // A dedicated server's client draws its own copy, so it is sent the update that rebuilds
+        // that copy's mesh; on a client this has no transport and the local mark above is all of
+        // it.
+        GrugSavedDataSync.redrawn((TileEntity) blockEntityObj);
     }
 
+    /**
+     * Whether this client's own chunk map holds a block entity at the position (#2107). The map is
+     * read directly because {@code World.getTileEntity} calls the chunk's lazy lookup, which makes
+     * and registers a block entity for a block that has none, so the lookup would answer absent for
+     * the stale tile this read exists to see.
+     */
+    @GrugGenerated(
+            "client tile: a client process with no level answers false, which no CI client run"
+                    + " is, so that guard cannot be forced")
     @Override
-    public boolean clientBlockEntityPresent(double a0, double a1, double a2) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: clientBlockEntityPresent lands with the code"
-                        + " that needs it");
+    public boolean clientBlockEntityPresent(double x, double y, double z) {
+        Object levelObj = clientLevel();
+        if (levelObj == null) {
+            return false;
+        }
+        World world = (World) levelObj;
+        int posX = floor(x);
+        int posY = floor(y);
+        int posZ = floor(z);
+        Chunk chunk = world.getChunkFromChunkCoords(posX >> 4, posZ >> 4);
+        return chunk != null
+                && chunk.chunkTileEntityMap.get(new ChunkPosition(posX & 15, posY, posZ & 15))
+                        != null;
     }
 
     @Override

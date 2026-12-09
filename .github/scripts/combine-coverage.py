@@ -273,6 +273,14 @@ EXCLUDED_CLASSES = {
     # each one lands, like every other loader's adapter, once the byte rewrite is measured too:
     # it names Minecraft types, so it needs the classdumpdir data that #2438 records.
     "Forge1710Adapter",
+    # The 1.7.10 block layer's registry, the same registration glue as GrugBlocks above: it runs
+    # only inside the game's boot, which a headless CI cannot drive, and the name and material
+    # tables it reads are core's.
+    "GrugBlocks1710",
+    # The 1.7.10 block layer's NBT accessor names Minecraft types, so FML's deobfuscation tweaker
+    # rewrites it as the mod jar loads and the server records its exec data against bytes no file
+    # in the tree holds, for the same reason as Forge1710Adapter and GrugServerRun1710 (#2438).
+    "GrugBlockEntityNbtAccess1710",
     # The client halves split out of mod_Grug for the dedicated server (#166): the render hook FML
     # calls and the registrations only a client makes. Same reason as mod_Grug.
     "GrugClientMod",

@@ -4,8 +4,10 @@ import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.FMLLog;
 
 import net.grug.minecraft.core.GrugCore;
+import net.grug.minecraft.forge1710.block.GrugBlocks1710;
 import net.grug.minecraft.grug.FileInfo;
 import net.grug.minecraft.grug.Grug;
+import net.grug.minecraft.grug.GrugEntities;
 import net.grug.minecraft.grug.GrugFileIndex;
 import net.grug.minecraft.grug.GrugModsDirectory;
 import net.grug.minecraft.grug.GrugModsWatcher;
@@ -53,8 +55,22 @@ public class GrugModLoader {
         // is why every other loader hands its compiled files over here.
         if (!bootOnly()) {
             for (GrugFileIndex.Entry entry : GrugFileIndex.classify(files)) {
-                GrugModsWatcher.fileIds.put(entry.file().path(), entry.file().fileId());
+                FileInfo file = entry.file();
+                GrugModsWatcher.fileIds.put(file.path(), file.fileId());
+
+                // The block and block entity maps the registries and resolveBlock read, filled the
+                // way every other loader fills them.
+                if ("Block".equals(entry.entityType())) {
+                    GrugBlocks1710.blockFiles.put(entry.cleanName(), file.fileId());
+                } else if ("BlockEntity".equals(entry.entityType())) {
+                    GrugEntities.entityFileIdsByName.put(entry.cleanName(), file.fileId());
+                }
             }
+
+            // 1.7.10 freezes its block registry at the end of this phase, so it is written here,
+            // while the grug container is still the active one and its names get the grug prefix.
+            // A boot-only run never reaches this and registers nothing.
+            GrugBlocks1710.init();
         }
 
         // A CI run on a dedicated server runs the suite from there (#2438). A boot-only run asks

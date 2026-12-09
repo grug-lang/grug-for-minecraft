@@ -11,7 +11,6 @@ import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugScreenshots;
 import net.grug.minecraft.grug.Vec3;
-import net.minecraft.block.Block;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.client.gui.GuiScreen;
@@ -22,7 +21,6 @@ import net.minecraft.client.renderer.WorldRenderer;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
-import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.Timer;
 import net.minecraft.world.World;
 
@@ -141,19 +139,6 @@ public class Forge1710ClientAdapter extends Forge1710Adapter {
         EntityPlayer player = (EntityPlayer) playerObj;
         // heal adds and clamps at the maximum, so asking for the maximum fills it.
         player.heal(player.getMaxHealth());
-    }
-
-    @Override
-    public Object getItemFromRegistry(Object resourceLocationObj) {
-        String name = ((ResourceLocation) resourceLocationObj).toString();
-        String local = BLOCKS.localName(name);
-        String wanted = local.contains(":") ? local : "minecraft:" + local;
-        Object item = Item.itemRegistry.getObject(wanted);
-        if (item != null) {
-            return item;
-        }
-        Block block = Block.getBlockFromName(wanted);
-        return block == null ? null : Item.getItemFromBlock(block);
     }
 
     // --- Screens ---
