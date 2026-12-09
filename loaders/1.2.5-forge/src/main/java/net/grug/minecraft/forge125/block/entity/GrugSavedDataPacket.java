@@ -8,6 +8,8 @@ import net.grug.minecraft.grug.GrugGenerated;
 import net.minecraft.src.NBTTagCompound;
 import net.minecraft.src.NetHandler;
 import net.minecraft.src.Packet;
+import net.minecraft.src.Chunk;
+import net.minecraft.src.ChunkPosition;
 import net.minecraft.src.TileEntity;
 import net.minecraft.src.World;
 
@@ -131,7 +133,28 @@ public class GrugSavedDataPacket extends Packet {
             return;
         }
         World world = (World) level;
-        if (world.getBlockId(x, y, z) != blockId) {
+        int found = world.getBlockId(x, y, z);
+        Chunk chunk = world.getChunkFromChunkCoords(x >> 4, z >> 4);
+        Object held =
+                chunk == null
+                        ? null
+                        : chunk.chunkTileEntityMap.get(new ChunkPosition(x & 15, y, z & 15));
+        System.out.println(
+                "[GRUG CI] #3101 saved data at "
+                        + x
+                        + ","
+                        + y
+                        + ","
+                        + z
+                        + " block="
+                        + found
+                        + " want="
+                        + blockId
+                        + " chunk="
+                        + (chunk == null ? "none" : System.identityHashCode(chunk))
+                        + " held="
+                        + (held == null ? "none" : held.getClass().getSimpleName()));
+        if (found != blockId) {
             return;
         }
         TileEntity blockEntity = world.getBlockTileEntity(x, y, z);
