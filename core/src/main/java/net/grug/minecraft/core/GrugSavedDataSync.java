@@ -244,6 +244,38 @@ public final class GrugSavedDataSync {
     }
 
     /**
+     * A server opened a grug menu on the block entity, so the client copies are sent the data a
+     * screen reads, whether or not the block draws a frame and whether or not its screen was
+     * already open.
+     *
+     * <p>A number saved while nothing drew and no screen was open is never sent by {@link
+     * #changed}, and opening the screen afterwards is the last moment it can be sent before the
+     * screen draws it (#3133). The send is not skipped when the data equals what was last sent:
+     * that record says what this side sent to the clients that held the block entity then, and a
+     * copy made when a chunk arrived, or one whose save nothing sent, does not hold it. A resend is
+     * a plain data packet and never a redraw, so a screen with nothing to refresh draws what it
+     * already held.
+     *
+     * <p>It goes out at once on a deferring side too, so the data travels in the tick the menu
+     * opened. A client drops a saved-data packet whose block is not there yet, just as it does for
+     * a change.
+     */
+    public static synchronized void opened(Object blockEntity) {
+        Transport installed = transport;
+        if (installed == null) {
+            return;
+        }
+        if (!installed.onServer(blockEntity)) {
+            return;
+        }
+        Object level = installed.levelOf(blockEntity);
+        Pending pending = LEVELS.computeIfAbsent(level, unused -> new Pending());
+        // The send below carries this snapshot, so from now on it is what the clients hold.
+        pending.lastSent.put(blockEntity, snapshot(blockEntity));
+        installed.send(blockEntity);
+    }
+
+    /**
      * Sends every change a deferring transport has held for any level, one packet per block entity
      * carrying the data it holds now, and forgets what it sent.
      *

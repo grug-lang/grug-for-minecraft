@@ -322,6 +322,76 @@ class GrugSavedDataSyncTest {
     }
 
     @Test
+    void aMenuThatOpensAfterASaveNothingSentResendsTheData() {
+        Recorder recorder = new Recorder();
+        GrugSavedDataSync.install(recorder);
+        Machine machine = new Machine();
+
+        // A plain cube with no screen open: neither the frame test nor the screen test answers
+        // true, so the change itself sends nothing (#3133).
+        recorder.drawsFrame = false;
+        recorder.drawsChunkGeometry = false;
+        GrugSavedNumbers.set(machine, "marker", 1);
+        GrugSavedDataSync.changed(machine);
+        assertEquals(
+                0, recorder.sends, "a plain block with no screen open sends nothing on a change");
+
+        GrugSavedDataSync.opened(machine);
+
+        assertEquals(1, recorder.sends, "the menu opening is what sends the number");
+        assertEquals(
+                machine, recorder.lastSent, "the resend is about the block entity that opened");
+    }
+
+    @Test
+    void anOpenResendsEvenWhenThatDataWasSentBefore() {
+        Recorder recorder = new Recorder();
+        GrugSavedDataSync.install(recorder);
+        Machine machine = new Machine();
+
+        GrugSavedNumbers.set(machine, "marker", 1);
+        GrugSavedDataSync.changed(machine);
+        assertEquals(1, recorder.sends);
+
+        GrugSavedDataSync.opened(machine);
+
+        assertEquals(
+                2,
+                recorder.sends,
+                "the record says what the server sent, not what this client's copy holds");
+    }
+
+    @Test
+    void anOpenSendsAtOnceOnADeferringSide() {
+        Recorder recorder = new Recorder();
+        recorder.defers = true;
+        GrugSavedDataSync.install(recorder);
+        Machine machine = new Machine();
+
+        GrugSavedDataSync.opened(machine);
+
+        assertEquals(
+                1,
+                recorder.sends,
+                "the resend travels in the tick the menu opened rather than waiting for a flush");
+    }
+
+    @Test
+    void anOpenIsNotSentByAClientOrBeforeALoaderInstallsItsSide() {
+        Recorder recorder = new Recorder();
+        recorder.onServer = false;
+        GrugSavedDataSync.install(recorder);
+        Machine machine = new Machine();
+
+        GrugSavedDataSync.opened(machine);
+        assertEquals(0, recorder.sends, "a client's own copy is the one its screen reads");
+
+        GrugSavedDataSync.install(null);
+        GrugSavedDataSync.opened(machine);
+        assertEquals(0, recorder.sends, "no side is installed yet");
+    }
+
+    @Test
     void aBothKindBlockSendsItsChangeOnceAndNeverRebuildsItsMesh() {
         Recorder recorder = new Recorder();
         GrugSavedDataSync.install(recorder);

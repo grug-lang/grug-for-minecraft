@@ -12,6 +12,7 @@ import net.grug.minecraft.core.GrugLinkArms;
 import net.grug.minecraft.core.GrugOverlayCalls;
 import net.grug.minecraft.core.GrugPlayerFloor;
 import net.grug.minecraft.core.GrugRenderSettle;
+import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.core.GrugScreenCalls;
 import net.grug.minecraft.core.GrugSettleState;
 import net.grug.minecraft.core.GrugSide;
@@ -172,6 +173,9 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
                 player,
                 new GrugScreenPacket(
                         windowId, blockEntity.x, blockEntity.y, blockEntity.z, layout));
+        // A number saved while nothing drew and no screen was open was never sent, so the data
+        // follows the screen packet rather than a frame later (#3133).
+        GrugSavedDataSync.opened(blockEntity);
         GrugServerRun.listenToMenu(player, menu);
     }
 

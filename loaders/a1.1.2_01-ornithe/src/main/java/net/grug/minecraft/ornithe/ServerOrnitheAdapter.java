@@ -10,6 +10,7 @@ import net.grug.minecraft.core.GrugLinkArms;
 import net.grug.minecraft.core.GrugOverlayCalls;
 import net.grug.minecraft.core.GrugPlayerFloor;
 import net.grug.minecraft.core.GrugRenderSettle;
+import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.core.GrugScreenCalls;
 import net.grug.minecraft.core.GrugSide;
 import net.grug.minecraft.core.GrugTestCamera;
@@ -177,6 +178,9 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
                                     blockEntity.z,
                                     layout));
                     joined.send(GrugScreenContentPacket.of(menu));
+                    // A number saved while nothing drew and no screen was open was never sent, so
+                    // the data follows the screen packet rather than a frame later (#3133).
+                    GrugSavedDataSync.opened(blockEntity);
                 });
     }
 

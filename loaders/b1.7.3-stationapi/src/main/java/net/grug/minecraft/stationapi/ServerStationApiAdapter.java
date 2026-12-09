@@ -700,6 +700,9 @@ public class ServerStationApiAdapter extends StationApiAdapter {
     public void openGui(Object playerObj, Object blockEntityObj, Object guiBuilderObj) {
         closeHandlerOf(playerObj);
         super.openGui(playerObj, blockEntityObj, guiBuilderObj);
+        // A number saved while nothing drew and no screen was open was never sent, so the data
+        // follows the screen packet rather than a frame later (#3133).
+        GrugSavedDataSync.opened(blockEntityObj);
     }
 
     /**

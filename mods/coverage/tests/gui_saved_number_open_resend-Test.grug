@@ -1,0 +1,98 @@
+# A number saved while the block's screen is closed and nothing of the block is drawn is resent when
+# the screen opens, so the joined client's copy and the bar hold it (#3133). coverage_gui is a plain
+# cube, so the change send's frame test is false, and no screen is open at the save, so its screen
+# test is false too: the save returns before anything is sent. Opening the screen afterwards is the
+# last moment the number can be sent before the bar draws, and the resend is what sends it. The
+# client's copy is waited for before the save, so the block change's description packet cannot be
+# what delivers the number; that also means a loader whose own block entity update carries the save
+# on Alpha can pass without the resend, which is why the dedicated leg, where the joined client's
+# copy is read back, is what proves it. The bar is drawn from an 8 by 8 opaque patch of crafting.png
+# at panel (148, 50), so the capture at the 1280x720 scale of 3, with the panel at (376, 111), is
+# (820, 261) to (844, 285). The never-set bar above it, panel (148, 40), is (820, 231) to (844, 255),
+# so the two regions differ only if the bar drew. The smoketest paints nothing and models no joined
+# copy, so it skips this and the game legs are the ones that prove it.
+block: Option[BlockEntity] = Option.new()
+stage: number = 0
+misses: number = 0
+attempts: number = 0
+
+export init(ctx: TestInitContext) {
+    # The client copy arriving, the screen opening, the resend read back and the bar capture retried
+    # until a frame drawn after it is the one it reads.
+    ctx.set_max_ticks(900)
+}
+
+export tick(ctx: TestTickContext) {
+    if not me.screenshots_supported() {
+        return
+    }
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y()
+    z: number = origin.z()
+
+    if stage == 0 {
+        _place(ctx, x, y, z)
+        stage = 1
+        ctx.not_done()
+        return
+    }
+    if not ctx.world_settled() {
+        ctx.not_done()
+        return
+    }
+    # The joined client has to hold the block entity before the save, so the block change's
+    # description packet cannot be what delivers the number.
+    if not ctx.client_block_entity_present(x, y, z) {
+        ctx.not_done()
+        return
+    }
+    if stage == 1 {
+        # No screen is open and the block draws no custom geometry, so neither send gate answers
+        # true: nothing carries this number to the joined client's copy until the screen opens.
+        block.unwrap().set_saved_number("sync_bar", 8)
+        stage = 2
+        ctx.not_done()
+        return
+    }
+    if stage == 2 {
+        ctx.use_block(ctx.get_client_level(), x, y, z)
+        stage = 3
+        ctx.not_done()
+        return
+    }
+    # On a server the screen is opened by a packet, so wait for the screen itself. See item_icon-Test.
+    if not ctx.screen_open() {
+        ctx.not_done()
+        return
+    }
+    copy: number = ctx.client_saved_number(block.unwrap(), "sync_bar")
+    if copy != 8 {
+        misses = misses + 1
+        ctx.assert(misses < 60, "The number saved with no screen open never reached the joined client's copy when the screen opened.")
+        ctx.not_done()
+        return
+    }
+    # The client holds the number, so a frame drawn from here on has the bar. A screen that kept the
+    # copy it opened with draws nothing there, however many frames pass, so the retry waits for a
+    # frame and the assertion still demands the bar in it.
+    bar: Screenshot = ctx.screenshot().capture(820, 261, 844, 285)
+    plain: Screenshot = ctx.screenshot().capture(820, 231, 844, 255)
+    if bar.change_from(plain) < 40 {
+        attempts = attempts + 1
+        ctx.assert(attempts < 200, "No frame drawn after the screen opened ever showed the bar.")
+        ctx.not_done()
+        return
+    }
+    bar.differs_from(plain, 40)
+    ctx.close_screen()
+}
+
+local _place(ctx: TestTickContext, x: number, y: number, z: number) {
+    level: Level = ctx.get_client_level()
+
+    level.place_block(x, y, z, "grug:coverage_gui")
+    block_opt: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    ctx.assert(block_opt.has(), "coverage_gui has no block entity after being placed.")
+    block.set(block_opt.unwrap())
+}
