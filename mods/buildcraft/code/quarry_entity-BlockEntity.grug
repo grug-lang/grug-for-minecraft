@@ -126,8 +126,8 @@ export render_frame(ctx: RenderFrameContext) {
 # declaration mirrors the two draws: the twelve stripes are the box's extent grown the way the Land
 # Mark's own box is declared (marker_entity-BlockEntity.grug), and the arm is the extent of its own
 # four boxes, which hang from the quarry's top and follow its head wherever findTarget sends it. Its
-# x and z stay inside the stripes' extent: the two long bars keep one corner on the box's corner,
-# stop a quarter short of the far one, and the head only travels between the box's inner cells.
+# x and z are the stripes' extent unioned with the head and the y bar at both ends of the tick's
+# interpolation, because the no-target fallback can put the head past the box's inner cells.
 # Nothing is declared while the quarry draws neither pass, as render_frame() then draws nothing.
 export render_bounds(ctx: RenderBoundsContext) {
     stripes: bool = me.get_saved_number("box_lasers") != 0
@@ -136,12 +136,12 @@ export render_bounds(ctx: RenderBoundsContext) {
         return
     }
 
-    x_min: number = me.get_saved_number("box_x") - x
+    x_min: number = me.get_saved_number("box_x") - x + 0.45
     y_min: number = me.get_saved_number("box_y") - y
-    z_min: number = me.get_saved_number("box_z") - z
-    x_max: number = me.get_saved_number("box_x") + me.get_saved_number("box_size_x") - 1 - x
+    z_min: number = me.get_saved_number("box_z") - z + 0.45
+    x_max: number = me.get_saved_number("box_x") + me.get_saved_number("box_size_x") - 1 - x + 0.55
     y_max: number = me.get_saved_number("box_y") + me.get_saved_number("box_size_y") - 1 - y
-    z_max: number = me.get_saved_number("box_z") + me.get_saved_number("box_size_z") - 1 - z
+    z_max: number = me.get_saved_number("box_z") + me.get_saved_number("box_size_z") - 1 - z + 0.55
 
     # An edge runs from 0.45 to 0.55 across its two short axes, so the union of the twelve is the
     # box grown by that much. The corners are the box's own and each edge reaches half a block past
@@ -158,11 +158,24 @@ export render_bounds(ctx: RenderBoundsContext) {
         base_world: number = me.get_saved_number("arm_base_y")
         saved_y: number = me.get_saved_number("arm_head_y")
         prev_y: number = me.get_saved_number("arm_head_y_prev")
+        saved_x: number = me.get_saved_number("arm_head_x")
+        saved_z: number = me.get_saved_number("arm_head_z")
+        prev_x: number = me.get_saved_number("arm_head_x_prev")
+        prev_z: number = me.get_saved_number("arm_head_z_prev")
         base_y: number = base_world - y
         bottom = Math.min(bottom, Math.min(prev_y, saved_y) - y)
         bottom = Math.min(bottom, base_y)
         top = Math.max(top, Math.max(prev_y, saved_y) - y + 1.0)
         top = Math.max(top, base_y + 0.5)
+        # The head is 0.2 wide and the y bar a quarter to three quarters about it, and both are
+        # drawn at either end of the interpolation, so the x and z ranges take the head's own box
+        # rather than the stripes'. The fallback target a mined-out box with nothing to dig takes,
+        # box_x + (size_z - 1.5) / 2, can put the head past the box's inner cells on x, so the
+        # stripes' extent alone is not enough there.
+        x_min = Math.min(x_min, Math.min(prev_x, saved_x) - x + 0.25)
+        x_max = Math.max(x_max, Math.max(prev_x, saved_x) - x + 0.75)
+        z_min = Math.min(z_min, Math.min(prev_z, saved_z) - z + 0.25)
+        z_max = Math.max(z_max, Math.max(prev_z, saved_z) - z + 0.75)
         # The y bar hangs from the head up to the base, and its length comes from this tick's head
         # alone, so while the frame interpolates out of the previous head its top is
         # max(prev_y, saved_y) + base_y - saved_y: above the base while the head moves down, and
@@ -172,7 +185,7 @@ export render_bounds(ctx: RenderBoundsContext) {
             top = Math.max(top, Math.max(prev_y, saved_y) + base_y - saved_y)
         }
     }
-    ctx.declare(x_min + 0.45, bottom, z_min + 0.45, x_max + 0.55, top, z_max + 0.55)
+    ctx.declare(x_min, bottom, z_min, x_max, top, z_max)
 }
 
 export tick() {
