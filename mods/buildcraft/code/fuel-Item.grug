@@ -1,0 +1,4 @@
+# BuildCraft 2.2.14's ItemFuel: the item the combustion engine burns. It has no recipe and no
+# addName in the reference, so this file declares the item and the assets name its sprite, and the
+# port adds no display name either. The item is not obtainable in this slice; it is registered so
+# the combustion engine's fuel path can use it later (#3089).

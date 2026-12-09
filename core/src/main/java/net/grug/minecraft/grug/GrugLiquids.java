@@ -2,14 +2,20 @@ package net.grug.minecraft.grug;
 
 import net.grug.minecraft.core.GrugCore;
 
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+
 /**
  * What a block entity's liquid exports answered, and the canonical names a liquid may have.
  *
  * <p>A liquid is a string, the still liquid's canonical name, and this class is where the host
  * resolves one: {@code minecraft:flowing_water} is the same liquid as {@code minecraft:water}, so a
- * script never sees a flowing name and two offers of the same liquid compare equal. Only the
- * vanilla liquids exist until a grug block can declare itself one (#1626 lands the oil blocks), and
- * that declaration is what will extend this table.
+ * script never sees a flowing name and two offers of the same liquid compare equal. The vanilla
+ * liquids exist always; a mod adds another with {@code declare_liquid}, and a mod's liquid is named
+ * only by its declaration, even when it also has a still block. BuildCraft's fuel is an item, so it
+ * has no block at all. Declaring a name twice changes nothing, and the declaration lasts as long as
+ * the process, because it is the mod's own liquid and not one test's. The set is thread safe
+ * because a mod's block initializers may run on more than one thread.
  *
  * <p>The state itself is the script's: the host holds no liquid. It asks the block entity's exports
  * and answers what they say, as {@link GrugSpecialInventory} does for an item.
@@ -19,8 +25,19 @@ public final class GrugLiquids {
     /** What an offer or a take answers when the block entity has no export for it. */
     static final double NO_EXPORT = -1;
 
+    /** The liquids a mod declared beyond water and lava, each its own canonical name. */
+    private static final Set<String> DECLARED = ConcurrentHashMap.newKeySet();
+
     @GrugGenerated("utility class: never instantiated")
     private GrugLiquids() {}
+
+    /**
+     * Makes {@code name} a liquid, so every call that names a liquid accepts it. Declaring a name
+     * twice changes nothing, since a name is a liquid once.
+     */
+    static void declare(String name) {
+        DECLARED.add(name);
+    }
 
     /**
      * The still liquid's canonical name, or null when {@code name} is no liquid. The caller reports
@@ -32,6 +49,9 @@ public final class GrugLiquids {
         }
         if (name.equals("minecraft:lava") || name.equals("minecraft:flowing_lava")) {
             return "minecraft:lava";
+        }
+        if (DECLARED.contains(name)) {
+            return name;
         }
         return null;
     }

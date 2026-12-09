@@ -1,0 +1,50 @@
+# Covers TileRefinery.fill in BuildCraft 2.2.14: only the refinery's own input liquid is taken, slot
+# 1 fills first, whatever it leaves is offered to slot 2, and each slot holds 4000 mB. A different
+# liquid is refused while a slot holds one. fill false only asks, but still names the liquid it was
+# offered, which the reference's Slot.fill does. getCapacity answers 3000 while a slot and the
+# recipe's limit are 4000, and the port keeps that oddity. The refinery's block init declares oil and
+# fuel as liquids, so the host accepts them without a block; that lands with the block itself.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 20
+    z: number = origin.z()
+
+    level.place_block(x, y, z, "grug:refinery")
+    level.place_block(x + 2, y, z, "grug:refinery")
+    refinery: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    dry: BlockEntity = level.get_block_entity(x + 2, y, z).unwrap()
+
+    ctx.assert(refinery.get_liquid_capacity() == 3000, "TileRefinery.getCapacity answers 3000 while a slot holds 4000.")
+    ctx.assert(not refinery.get_liquid().has(), "A new refinery should hold no result liquid.")
+    ctx.assert(refinery.get_liquid_amount() == 0, "A new refinery should hold no result.")
+
+    # Slot 1 takes the first 4000, and the remaining 1000 goes to slot 2.
+    ctx.assert(refinery.offer_liquid("buildcraft:oil", 5000, 0, true) == 5000, "The refinery should take 5000 oil across its two slots.")
+    ctx.assert(refinery.get_saved_number("slot1_amount") == 4000, "Slot 1 should be full.")
+    ctx.assert(refinery.get_saved_number("slot2_amount") == 1000, "Slot 2 should hold what slot 1 could not.")
+    ctx.assert(refinery.get_saved_string("slot1_liquid").unwrap() == "buildcraft:oil", "Slot 1 should name its oil.")
+    ctx.assert(refinery.get_saved_string("slot2_liquid").unwrap() == "buildcraft:oil", "Slot 2 should name its oil.")
+
+    # A second liquid is refused by both slots, and the first offer of it is what the reference's
+    # id check refuses before a slot is reached.
+    ctx.assert(refinery.offer_liquid("minecraft:water", 1000, 0, true) == 0, "A refinery holding oil should refuse water.")
+    ctx.assert(refinery.get_saved_number("slot1_amount") == 4000, "The refused water should have changed nothing.")
+    ctx.assert(refinery.get_saved_number("slot2_amount") == 1000, "The refused water should have changed nothing.")
+
+    # Slot 1 is full, so all of this offer falls through to slot 2, which takes the 3000 it has room
+    # for and leaves the rest refused.
+    ctx.assert(refinery.offer_liquid("buildcraft:oil", 4000, 0, true) == 3000, "The offer should be cut to slot 2's room.")
+    ctx.assert(refinery.get_saved_number("slot2_amount") == 4000, "Slot 2 should be full.")
+    ctx.assert(refinery.offer_liquid("buildcraft:oil", 1, 0, true) == 0, "A full refinery should take nothing.")
+
+    # A dry offer answers what it would take and changes no amount, but Slot.fill has already named
+    # the liquid by then, so a fresh refinery names what it was offered even though it stores nothing.
+    ctx.assert(dry.offer_liquid("buildcraft:oil", 500, 0, false) == 500, "A dry offer should say what it would take.")
+    ctx.assert(dry.get_saved_number("slot1_amount") == 0, "A dry offer should have stored nothing.")
+    ctx.assert(dry.get_saved_string("slot1_liquid").unwrap() == "buildcraft:oil", "A dry offer should name the liquid it offered.")
+
+    # The result is untouched by filling: it is what the recipe writes and empty draws from.
+    ctx.assert(refinery.get_liquid_amount() == 0, "Filling the inputs should not fill the result.")
+}

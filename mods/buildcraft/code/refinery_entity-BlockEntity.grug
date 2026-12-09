@@ -1,0 +1,201 @@
+# BuildCraft 2.2.14's TileRefinery: two 4000 mB input slots and one 4000 mB result slot, and the one
+# refinery recipe, oil to fuel at 10 energy for 1 mB every tick. A pipe offers oil through
+# offer_liquid and draws fuel through take_liquid, and the result and both inputs are saved because
+# TileRefinery keeps all three Slots in its NBT.
+# The reference's PowerProvider is configured (20, 25, 25, 25, 1000) but TileRefinery.n_ never calls
+# super.n_(), so the provider's own update never runs: there is no latency gate and no energy loss,
+# and the recipe is checked every tick. It holds at most 1000, which is all the port needs.
+# getCapacity answers 3000 while LIQUID_PER_SLOT is 4000, and empty ignores the liquid it is asked
+# for and takes from the result alone. Both are reference oddities the port keeps.
+level: Level = me.level()
+pos: BlockPos = me.block_pos()
+center: Vec3 = pos.center()
+x: number = Math.floor(center.x())
+y: number = Math.floor(center.y())
+z: number = Math.floor(center.z())
+
+# TileRefinery.LIQUID_PER_SLOT.
+capacity: number = 4000
+
+# The refinery's only recipe, BuildCraftEnergy.java:72: one millibucket of oil becomes one of fuel
+# after 10 energy and a delay of one tick. sourceQty2 is 0, so only one input slot is drawn from.
+oil: string = "buildcraft:oil"
+fuel: string = "buildcraft:fuel"
+recipe_energy: number = 10
+
+# SafeTimeTracker.markTimeIfDelay's lastMark for the recipe's one-tick delay, which the reference
+# does not save, so it starts again at 0 whenever the refinery's chunk is loaded.
+refine_mark: number = 0
+
+# TileRefinery's constructor configures the provider with 1000 as the most it holds.
+export init(ctx: BlockEntityInitContext) {
+    ctx.set_power_receiver(1000)
+}
+
+# TileRefinery.fill: only the refinery's own input liquid is taken, slot 1 first and whatever it
+# leaves offered to slot 2. Each slot takes at most its room and names the liquid it was offered.
+export offer_liquid(liquid: string, amount: number, from_side: number, fill: bool, response: LiquidResponse) {
+    if liquid != oil {
+        response.answer_amount(0)
+        return
+    }
+    used: number = _slot_fill("slot1_liquid", "slot1_amount", liquid, amount, fill)
+    left: number = amount - used
+    used = used + _slot_fill("slot2_liquid", "slot2_amount", liquid, left, fill)
+    response.answer_amount(used)
+}
+
+# TileRefinery.empty: it takes from the result alone and ignores the liquid it is asked for, so a
+# refinery holding one liquid can be emptied by a request naming another.
+export take_liquid(amount: number, take: bool, response: LiquidResponse) {
+    stored: number = me.get_saved_number("result_amount")
+    res: number = 0
+    if stored >= amount {
+        res = amount
+        if take {
+            me.set_saved_number("result_amount", stored - amount)
+        }
+    } else {
+        res = stored
+        if take {
+            me.set_saved_number("result_amount", 0)
+        }
+    }
+    response.answer_amount(res)
+}
+
+# TileRefinery.getLiquidId: the result slot's liquid, which stays named after the slot is emptied,
+# so a drained refinery still says it holds the fuel it last made.
+export get_liquid(response: LiquidResponse) {
+    held: Option[string] = me.get_saved_string("result_liquid")
+    if not held.has() {
+        response.answer_none()
+        return
+    }
+    response.answer_liquid(held.unwrap())
+}
+
+# TileRefinery.getLiquidQuantity.
+export get_liquid_amount(response: LiquidResponse) {
+    response.answer_amount(me.get_saved_number("result_amount"))
+}
+
+# TileRefinery.getCapacity answers 3000, while LIQUID_PER_SLOT and the recipe's limit are 4000.
+export get_liquid_capacity(response: LiquidResponse) {
+    response.answer_amount(3000)
+}
+
+# RenderRefinery draws the three tank boxes from the refinery texture, two magnets at their rest
+# position, and the liquid columns inside the tanks. This draws the boxes and the magnets from a
+# static model and no liquid columns, which is the part about.json records under #2429, and turns
+# the model to the facing the block saved as the reference's metadata does. The reference turns by
+# glRotatef's angle, which is counter-clockwise where a model turn here is clockwise, so each facing
+# gets the negated angle: 90 becomes 270 and 270 becomes 90.
+export render(ctx: RenderContext) {
+    meta: number = me.get_saved_number("meta")
+    angle: number = 0
+    if meta == 2 {
+        angle = 270
+    } else if meta == 3 {
+        angle = 90
+    } else if meta == 4 {
+        angle = 180
+    }
+    ctx.draw_model(r"assets/grug/models/block/refinery.json", 0, angle, 0, 0, 0, 0)
+}
+
+# TileRefinery.n_, which the reference runs every tick and which never visits the provider's update.
+# isActive and the animation stage and speed are the renderer's alone, so they land with the
+# renderer on #2429.
+export tick() {
+    slot1_amount: number = me.get_saved_number("slot1_amount")
+    slot2_amount: number = me.get_saved_number("slot2_amount")
+
+    # The recipe asks for oil in slot 1 first, then slot 2, and no recipe needs a second liquid.
+    src: number = 0
+    if _holds_oil(me.get_saved_string("slot1_liquid"), slot1_amount) {
+        src = 1
+    } else if _holds_oil(me.get_saved_string("slot2_liquid"), slot2_amount) {
+        src = 2
+    }
+    if src == 0 {
+        return
+    }
+
+    result_amount: number = me.get_saved_number("result_amount")
+    result_liquid: Option[string] = me.get_saved_string("result_liquid")
+    if result_amount != 0 and (not result_liquid.has() or result_liquid.unwrap() != fuel) {
+        return
+    }
+    if result_amount + 1 > capacity {
+        return
+    }
+
+    # SafeTimeTracker.markTimeIfDelay: a clock that went backwards moves the mark and does not fire,
+    # and the mark then waits a full delay from the new time. The tracker runs only while a recipe
+    # fits, as the reference asks it only in that branch.
+    now: number = level.get_time()
+    if now < refine_mark {
+        refine_mark = now
+        return
+    }
+    if refine_mark + 1 > now {
+        return
+    }
+    refine_mark = now
+
+    # PowerProvider.useEnergy(10, 10, true): it answers 10 only when at least 10 is stored and
+    # answers 0 when less is, which is why the store is checked before the take rather than the
+    # take's amount. The reference also raises isActive before this and animates, which the port
+    # leaves to the renderer.
+    if me.get_energy_stored() < recipe_energy {
+        return
+    }
+    me.extract_energy(recipe_energy)
+    me.set_saved_string("result_liquid", fuel)
+    me.set_saved_number("result_amount", result_amount + 1)
+    if src == 1 {
+        me.set_saved_number("slot1_amount", slot1_amount - 1)
+    } else {
+        me.set_saved_number("slot2_amount", slot2_amount - 1)
+    }
+}
+
+# TileRefinery.Slot.fill: a slot holding another liquid refuses, a slot with room takes the whole
+# amount, and a slot with too little room takes what is left. The liquid is named even on a dry run,
+# as the reference writes liquidId whatever doFill is.
+local _slot_fill(liquid_key: string, amount_key: string, liquid: string, amount: number, fill: bool) number {
+    stored: number = me.get_saved_number(amount_key)
+    held: Option[string] = me.get_saved_string(liquid_key)
+    if stored != 0 {
+        if not held.has() {
+            return 0
+        }
+        if held.unwrap() != liquid {
+            return 0
+        }
+    }
+    me.set_saved_string(liquid_key, liquid)
+    if stored + amount <= capacity {
+        if fill {
+            me.set_saved_number(amount_key, stored + amount)
+        }
+        return amount
+    }
+    used: number = capacity - stored
+    if fill {
+        me.set_saved_number(amount_key, capacity)
+    }
+    return used
+}
+
+# Whether a slot holds the recipe's source liquid in the quantity the recipe needs.
+local _holds_oil(liquid: Option[string], amount: number) bool {
+    if amount < 1 {
+        return false
+    }
+    if not liquid.has() {
+        return false
+    }
+    return liquid.unwrap() == oil
+}

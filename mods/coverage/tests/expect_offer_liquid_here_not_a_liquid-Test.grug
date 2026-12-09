@@ -1,5 +1,5 @@
-# A liquid is named by its still block, and a name that is no liquid is reported before it reaches
-# the walk, as offer_liquid reports it.
+# Water and lava are named by their still block, and a mod's liquid only by the name it declares;
+# a name that is no liquid is reported before it reaches the walk, as offer_liquid reports it.
 export tick(ctx: TestTickContext) {
     level: Level = ctx.get_client_level()
     origin: Vec3 = ctx.get_origin()

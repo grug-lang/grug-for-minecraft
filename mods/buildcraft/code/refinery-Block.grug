@@ -1,0 +1,87 @@
+# BuildCraft 2.2.14's BlockRefinery: hardness 0.5 and Material.iron, which is the port's "metal".
+# There is no setResistance, so the resistance its hardness implies is what the reference reports.
+# The block draws its own geometry because the reference draws it from a tile entity renderer
+# (blockByEntityModel), and a frame pass is only asked of a block that declares it draws its own
+# geometry. The refinery's renderer is not ported yet: refinery_entity-BlockEntity.grug draws the
+# tanks and magnets from a static model, without the liquid columns or the animation, and about.json
+# records the gap.
+export init(ctx: BlockInitContext) {
+    ctx.set_hardness(0.5)
+    ctx.set_material("metal")
+    ctx.set_block_entity(e"refinery_entity")
+    ctx.set_custom_render()
+    # The refinery is the only thing that names oil and fuel as liquids in this slice. Neither has a
+    # block yet, so declare_liquid is what makes the host accept them; the oil blocks and buckets
+    # land in the follow-up on #2429.
+    declare_liquid("buildcraft:oil")
+    declare_liquid("buildcraft:fuel")
+}
+
+# BlockRefinery.a(world, i, j, k, entityliving): the metadata is Utils.get2dOrientation(placer,
+# block) turned round, so the front faces the player. The placer's position is its x and z, and the
+# block's is its corner, not its centre, as the reference passes new Position(i, j, k).
+# get2dOrientation takes the angle atan2(Dz, Dx) in degrees plus 180 and cuts it at 45, 135, 225 and
+# 315 degrees. grug has no atan2, so the same four cuts are made on Dx and Dz, which are the placer's
+# offset from the corner: the diagonals belong to the sector the reference's strict and non-strict
+# comparisons give them, and an offset of exactly zero is the angle 0 that atan2 answers, 180 once
+# the 180 is added. quarry-Block.grug makes the same four cuts.
+export placed(world: Level, x: number, y: number, z: number, placer: Player) {
+    position: Vec3 = placer.position()
+    dx: number = position.x() - x
+    dz: number = position.z() - z
+
+    # XPos, ZPos, XNeg and ZNeg, turned round, are 4, 2, 5 and 3.
+    meta: number = 3
+    if dx < 0 and Math.abs(dz) < Math.abs(dx) {
+        meta = 4
+    } else if dx > 0 and dz >= -dx and dz < dx {
+        meta = 5
+    } else if dz < 0 and Math.abs(dx) <= Math.abs(dz) {
+        meta = 2
+    } else if dx == 0 and dz == 0 {
+        meta = 5
+    }
+
+    refinery: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if refinery.has() {
+        refinery.unwrap().set_saved_number("meta", meta)
+        refinery.unwrap().redraw()
+    }
+}
+
+# BlockRefinery.b: a right click with the wrench turns the front one step around the four sides,
+# XNeg to ZPos, ZPos to XPos, XPos to ZNeg and ZNeg to XNeg, and the reference marks the block for
+# an update. Every other click is declined, as the reference returns false for an item that is no
+# wrench and no known bucket. The bucket branch is deferred with the buckets on #2429: it fills 1000
+# mB from a liquid bucket and gives the empty bucket back, and consumes the click even when the
+# refinery refuses the liquid.
+export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
+    held: Option[Item] = player.get_held_item()
+    if held.has() {
+        if equals(held.unwrap(), item(resource_location("grug:wrench"))) {
+            _rotate(world, x, y, z)
+            return
+        }
+    }
+    ctx.decline_use()
+}
+
+local _rotate(world: Level, x: number, y: number, z: number) {
+    refinery_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if not refinery_opt.has() {
+        return
+    }
+    refinery: BlockEntity = refinery_opt.unwrap()
+    meta: number = refinery.get_saved_number("meta")
+    if meta == 4 {
+        meta = 3
+    } else if meta == 5 {
+        meta = 2
+    } else if meta == 2 {
+        meta = 4
+    } else if meta == 3 {
+        meta = 5
+    }
+    refinery.set_saved_number("meta", meta)
+    refinery.redraw()
+}
