@@ -8,19 +8,21 @@
 # end can land after a correction and see a position the hold had to put back rather than one it
 # held. A read on each tick sees the fall wherever in the window it happens, and every one of them
 # has to be the eye the move named.
-# The start the move names is a height the client has settled on (#3093). A 1.2.5 dedicated leg can
+# The start the test names is a height the client has settled on (#3093). A 1.2.5 dedicated leg can
 # hand the test a player a fraction above the floor they stand on, either from the floor hold lifting
 # a player whose feet were inside the ground or from a restore that left them where the previous test
 # put them. The start read then sat below the height the floor supports, its stone was rounded a block
 # low from it, and the sink that followed became the "eye sank" this test reports; the guard #1688
-# added was firing on itself. So the test lifts the feet to the top of the room's floor under them, a
-# fifth of a block above it, and waits until the camera's y agrees on two consecutive reads at the
-# floor's eye height and its x and z agree with the player's own copy, which is how a client still
-# catching up shows itself. Only then does it record the start and place the stone from that settled
-# eye. A resting player's feet are the top of a block, so feet_y = Math.floor(eye_y - 1.62) is the
+# added was firing on itself. So the test snaps the feet to the top of the room's floor under them and
+# waits until the camera's y agrees on two consecutive reads at that floor's eye height and its x and
+# z agree with the player's own copy, which is how a client still catching up shows itself. Nothing
+# falls from the snap: a client that runs the test in its own process holds the player at the height a
+# move names, so the wait asks for the floor's eye rather than for a fall. Only then does it record the
+# start and place the stone from that settled eye. A resting player's feet are the top of a block, so
+# feet_y = Math.floor(eye_y - 1.62) is the
 # block top they stand on and the stone goes at feet_y - 1.0.
 started: bool = false
-lifted: bool = false
+snapped: bool = false
 rested: bool = false
 has_read: bool = false
 last_read_y: number = 0.0
@@ -46,33 +48,32 @@ export tick(ctx: TestTickContext) {
         ctx.not_done()
         return
     }
-    if not lifted {
-        # A fifth of a block above the floor top is under the quarter block the two dedicated hosts
-        # that keep a feet height use for their start-height arm, so neither pins the player in the
-        # air: the client's own gravity brings them back down and the settle wait below proves they
-        # rest. The feet go to the top of the block under the player's own column, which is the
-        # room's stand block or the torch floor below it, so the lift cannot move the player out of
-        # the room or cost them fall damage.
+    if not snapped {
+        # The feet go to the top of the block under the player's own column, which is the room's
+        # stand block or the torch floor below it, so the snap cannot move the player out of the room
+        # or cost them fall damage. A client that runs the test in its own process holds the player
+        # at the height the move names, so this is where gravity would have left them and the wait
+        # below asks for that height rather than for a fall.
         feet: Vec3 = ctx.get_player().position()
         top: number = _floor_top(ctx, feet.x(), feet.y(), feet.z())
         if top < -999.0 {
             # A host that models no world under the player, as the smoketest does, has no floor to
-            # lift off and no gravity to settle against, so the feet it hands are the height the
+            # snap to and no gravity to move the player, so the feet it hands are the height the
             # player starts from. The two reads below still have to agree with it.
             top = Math.floor(feet.y())
             print("[GRUG CI] no floor under the test player, so it starts from its feet (#3093)")
             rest_y = top + 1.62
-            lifted = true
+            snapped = true
             ctx.not_done()
             return
         }
         # A player resting on the floor top has its eye 1.62 above it, so the settle wait below can
-        # require that height: two equal reads alone would also agree while the client is still
-        # falling, because a faster server reads a client that has not ticked between two reads.
+        # require that height: two equal reads alone would also agree on the height the client had
+        # before the snap, so the wait also requires the floor's eye.
         rest_y = top + 1.62
-        ctx.set_player_position(feet.x(), top + 0.2, feet.z())
-        print3("[GRUG CI] lifted the test player to the floor top at ", top, " for the settle wait (#3093)")
-        lifted = true
+        ctx.set_player_position(feet.x(), top, feet.z())
+        print3("[GRUG CI] snapped the test player to the floor top at ", top, " for the settle wait (#3093)")
+        snapped = true
         ctx.not_done()
         return
     }
