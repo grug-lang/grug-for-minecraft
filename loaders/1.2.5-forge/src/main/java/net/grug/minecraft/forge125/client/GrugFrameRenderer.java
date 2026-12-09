@@ -102,7 +102,6 @@ public class GrugFrameRenderer extends TileEntitySpecialRenderer {
                             TileEntityRenderer.staticPlayerZ);
             geometry =
                     GrugBlockGeometry.drawFrame(
-                            blockEntity.getGrugEntityHandle(),
                             blockEntity,
                             blockEntity.getBoundsFnId(),
                             blockEntity.getFrameRenderFnId(),
