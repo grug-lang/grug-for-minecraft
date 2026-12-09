@@ -61,6 +61,39 @@ def stage_scripts(scripts: Path, *names: str) -> None:
     shutil.copy(SCRIPTS.parent.parent / "recreation.py", root / "recreation.py")
 
 
+def stage_flushed_line_shim(shim: Path, needle: str, log: Path, signal: Path) -> None:
+    """A grep whose first read of `needle` answers with what it saw before the launch exited.
+
+    The shim runs the real grep and keeps that status, then signals the fake launch and holds the
+    call until `needle` is readable in `log`, answering with the status it had before the line
+    landed. That makes the window #3126 is about deterministic without a sleep to wait out: the wait
+    loop's condition read is the call that saw the line absent, and the line is in the log when that
+    call returns, so only a script that reads the log again after the process is gone can pass.
+    """
+    shim.mkdir()
+    grep = shim / "grep"
+    held = shim / "held"
+    grep.write_text(
+        "#!/usr/bin/env bash\n"
+        '/usr/bin/grep "$@"; status=$?\n'
+        'case "$*" in\n'
+        f'  *"{needle}"*)\n'
+        f'    if [ ! -e "{held}" ]; then\n'
+        f'      : > "{held}"\n'
+        f'      : > "{signal}"\n'
+        "      n=0\n"
+        f'      while ! /usr/bin/grep -qF "{needle}" "{log}" && [ "$n" -lt 500 ]; do\n'
+        "        sleep 0.02\n"
+        "        n=$((n + 1))\n"
+        "      done\n"
+        "    fi\n"
+        "    ;;\n"
+        "esac\n"
+        "exit $status\n"
+    )
+    grep.chmod(0o755)
+
+
 # The line a dedicated server prints after its first runner tick, which run-multiplayer.sh requires
 # on every leg (#1161). Every fixture of a passing leg prints it, so a new one cannot forget it.
 SERVER_ORIGIN_LINE = "[GRUG CI] Test origin is Vec3[x=0.5, y=70.62, z=52.5]."
@@ -1991,7 +2024,7 @@ Execution failed for task ':downloadAssets'.
         path.write_text(content)
         path.chmod(0o755)
 
-    def run_script(self):
+    def run_script(self, extra_env=None):
         env = dict(os.environ)
         env.update(
             {
@@ -2001,6 +2034,7 @@ Execution failed for task ':downloadAssets'.
                 "GRUG_CI_BOOT_ONLY": "1",
             }
         )
+        env.update(extra_env or {})
         env.pop("JAVA_HOME", None)
         env.pop("GRUG_ORNITHE_SERVER_HASH", None)
         return subprocess.run(
@@ -2078,6 +2112,47 @@ exit 0
         self.assertIn("NoSuchMethodError: Server_get_store", result.stderr)
         self.assertNotIn("did not load grug after", result.stderr)
         self.assertLess(elapsed, 10, f"the wait did not end on the crash: {elapsed:.1f}s")
+
+    def test_a_marker_flushed_as_the_launch_exits_still_passes_the_leg(self):
+        # The marker becomes readable only once the launch is gone, as a game that flushes its last
+        # line on the way out makes it (#3126). The grep shim holds the wait's condition read until
+        # the line is in the log and answers with the status that read had before it landed, so the
+        # pass reaches the dead branch with the marker already written. The leg fails there unless
+        # the script reads the log again after the launch is gone, which is what this pins.
+        shim = self.tmp / "shim"
+        signal = self.tmp / "marker-signal"
+        log = self.loader / "run-server-ci.log"
+        stage_flushed_line_shim(shim, "[GRUG CI] GRUG LOADED", log, signal)
+        self.set_executable(
+            self.loader / "gradlew",
+            f"""\
+#!/usr/bin/env bash
+case "$*" in
+  *runServer*)
+    # Held until the wait has read the log once, so the marker cannot be in it for that read.
+    while [ ! -e "{signal}" ]; do sleep 0.02; done
+    # The child keeps the log open across the exit and writes the marker only once this launch is
+    # gone, which is the flush the pass has to read again for.
+    ( pid=$$
+      n=0
+      while kill -0 "$pid" 2>/dev/null && [ "$n" -lt 500 ]; do sleep 0.02; n=$((n + 1)); done
+      printf '[GRUG CI] GRUG LOADED\\n' ) &
+    exit 0
+    ;;
+esac
+exit 0
+""",
+        )
+        started = time.monotonic()
+        result = self.run_script(extra_env={"PATH": f"{shim}:{os.environ['PATH']}"})
+        elapsed = time.monotonic() - started
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(
+            "loaded grug. The tests were not run: this is a boot-only run.", result.stdout
+        )
+        self.assertNotIn("exited before grug loaded", result.stderr)
+        self.assertLess(elapsed, 20, f"the wait did not take the flushed marker: {elapsed:.1f}s")
 
 
 SERVER_ONLY_GRADLEW = """\
@@ -2441,6 +2516,42 @@ exit 0
         self.assertIn("The dedicated server is ready.", result.stdout)
         self.assertNotIn("crashed before it was ready", result.stderr)
         self.assertLess(elapsed, 10, f"the wait did not keep the ready line: {elapsed:.1f}s")
+
+    def test_a_ready_line_flushed_as_the_launch_exits_still_ends_the_wait_ready(self):
+        # The readiness wait has the boot-only wait's shape (#3126): the condition read runs before
+        # the launch is sampled, and a launch that exits flushes its ready line afterwards. The shim
+        # forces that order, so the dead branch is reached with the line already in the log, and a
+        # leg that the launch made ready must not be reported as one that exited before it was.
+        shim = self.tmp / "shim"
+        signal = self.tmp / "ready-signal"
+        log = self.loader / "run-server-ci.log"
+        stage_flushed_line_shim(shim, "For help, type", log, signal)
+        gradlew = f"""\
+#!/usr/bin/env bash
+case "$*" in
+  *runServer*)
+    while [ ! -e "{signal}" ]; do sleep 0.02; done
+    ( pid=$$
+      n=0
+      while kill -0 "$pid" 2>/dev/null && [ "$n" -lt 500 ]; do sleep 0.02; n=$((n + 1)); done
+      printf 'Done (1.2s)! For help, type "help"\\n' ) &
+    exit 0
+    ;;
+  *runClient*)
+    exit 0
+    ;;
+esac
+exit 0
+"""
+        result, elapsed = self.run_script(
+            gradlew, extra_env={"PATH": f"{shim}:{os.environ['PATH']}"}
+        )
+
+        self.assertIn("The dedicated server is ready.", result.stdout)
+        self.assertNotIn("process exited before it was ready", result.stderr)
+        self.assertLess(
+            elapsed, 20, f"the wait did not keep the flushed ready line: {elapsed:.1f}s"
+        )
 
 
 class AttemptLogUploadTest(unittest.TestCase):
