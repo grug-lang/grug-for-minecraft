@@ -6331,10 +6331,10 @@ REGISTER("TestTickContext", "reset_host_call_counts", TTC_reset_host_call_counts
 // Test only: the size the smoketest's benchmark mode was started with (#3104), so one benchmark
 // file builds its scenario at every size the harness asks for. A game host runs no benchmark mode
 // yet, so its implementation answers 0 and a scenario builds nothing there.
-// SMOKETEST_EXCL_START@2026-12-09T04:20Z: only a -Benchmark.grug file calls this entry, and the coverage run runs tests, so no mods/coverage test reaches it
+// SMOKETEST_EXCL_START@2026-12-09T02:53Z: only a -Benchmark.grug file calls this entry, and the coverage run runs tests, so no mods/coverage test reaches it
 static union grug_value TTC_benchmark_size(ARGS) { UNUSED; return num(bench_size); }
 REGISTER("TestTickContext", "benchmark_size", TTC_benchmark_size);
-// SMOKETEST_EXCL_STOP@2026-12-09T04:20Z
+// SMOKETEST_EXCL_STOP@2026-12-09T02:53Z
 
 // Mod file states (the hot_reload*-Test files, expect_set_mod_file_state_*-Test). The real call
 // rewrites the file on disk and the engine's watcher reports the change; the smoketest rewrites
@@ -10736,7 +10736,7 @@ static const char* mod_of_file(uint64_t file_id) {
         if (G.f.ptr[i].file_id == file_id) return G.f.ptr[i].mod_name;
     return NULL;  // SMOKETEST_EXCL@2026-12-08T02:41Z: run_test is only ever handed a file id taken from G.f, so no committed test asks for the mod of any other file
 }
-// SMOKETEST_EXCL_START@2026-12-09T04:20Z: only the benchmark mode prints the row, and the coverage run runs tests, so no mods/coverage test reaches these helpers
+// SMOKETEST_EXCL_START@2026-12-09T02:53Z: only the benchmark mode prints the row, and the coverage run runs tests, so no mods/coverage test reaches these helpers
 // The number an environment variable the benchmark row divides by names, or 0 when it is unset.
 // A scenario's item and slot counts are the invocation's, because only it knows what the scenario
 // moved and scanned; the size is the file's own setup and comes through the context instead.
@@ -10764,7 +10764,7 @@ static void print_benchmark_row(const char* path, long ticks, double wall_ms) {
            "\tcalls_per_slot=%s\twall_ms=%.2f\n",
            scenario, bench_size, ticks, (double)total / (double)ticks, per_item, per_slot, wall_ms);
 }
-// SMOKETEST_EXCL_STOP@2026-12-09T04:20Z
+// SMOKETEST_EXCL_STOP@2026-12-09T02:53Z
 
 static int run_test(
         const char* label,
@@ -11068,7 +11068,7 @@ int main(int argc, char** argv) {
     // Benchmark mode (#3104): smoketest <repo> --benchmark=<size> <file-Benchmark.grug> runs one
     // scenario, whose file marks its own setup, warmup and measured window, and prints one row
     // instead of a pass or a fail.
-    // SMOKETEST_EXCL_START@2026-12-09T04:10Z: only run.sh's self-test starts this mode, since a mods/coverage test runs inside the host's test runner and cannot start the host
+    // SMOKETEST_EXCL_START@2026-12-09T02:53Z: only run.sh's self-test starts this mode, since a mods/coverage test runs inside the host's test runner and cannot start the host
     if (!strncmp(argv[2], "--benchmark=", 12)) {
         if (argc != 4) {
             fprintf(stderr, "usage: smoketest <repo> --benchmark=<size> <file-Benchmark.grug>\n");
@@ -11101,7 +11101,7 @@ int main(int argc, char** argv) {
         }
         goto done;
     }
-    // SMOKETEST_EXCL_STOP@2026-12-09T04:10Z
+    // SMOKETEST_EXCL_STOP@2026-12-09T02:53Z
     int ran = 0;
     for (int i = 2; i < argc; i++) {
         size_t found = files.len;
