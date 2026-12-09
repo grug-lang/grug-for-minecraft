@@ -1,6 +1,8 @@
 # The smoketest drops a path under a grug root that it cannot place, where the real NBT walk would
 # reject it or write a shape the read cannot take back. These are the host model's own paths, so it
-# is the only loader that runs them; it must still drop each one and leave the block entity alone.
+# is the only loader that runs them; it must still drop each one and leave the saved data alone.
+# Each load recreates the block entity from the compound, which is why the test gets the one at the
+# position again before it stages the next edit.
 export tick(ctx: TestTickContext) {
     if me.loader_name() == "smoketest" {
         level: Level = ctx.get_client_level()
@@ -18,23 +20,30 @@ export tick(ctx: TestTickContext) {
         # A number list given a key instead of an index: the real walk would refuse it.
         ctx.set_nbt_number(be, "GrugNumbers.foo.Value", "double", 1)
         ctx.load_nbt(be)
+        be = level.get_block_entity(x, y, z).unwrap()
         # A compound walked into the Value of the number an index at the size would append.
         ctx.set_nbt_number(be, "GrugNumbers.2.Value.Deep", "double", 2)
         ctx.load_nbt(be)
+        be = level.get_block_entity(x, y, z).unwrap()
         # A list given a key instead of an index, and its records given a key instead of an index.
         ctx.set_nbt_number(be, "GrugLists.x.Records.0.Item", "double", 3)
         ctx.load_nbt(be)
+        be = level.get_block_entity(x, y, z).unwrap()
         ctx.set_nbt_number(be, "GrugLists.0.Records.x.Item", "double", 4)
         ctx.load_nbt(be)
+        be = level.get_block_entity(x, y, z).unwrap()
         # A list index past the end: the real walk would refuse it.
         ctx.set_nbt_number(be, "GrugLists.5.Records.0.Item", "double", 5)
         ctx.load_nbt(be)
+        be = level.get_block_entity(x, y, z).unwrap()
         # An Item key written as a number, which the record's read cannot take back.
         ctx.set_nbt_number(be, "GrugLists.0.Records.0.Item", "double", 6)
         ctx.load_nbt(be)
+        be = level.get_block_entity(x, y, z).unwrap()
         # A record's number list given a key instead of an index.
         ctx.set_nbt_number(be, "GrugLists.0.Records.0.Numbers.x.Value", "double", 7)
         ctx.load_nbt(be)
+        be = level.get_block_entity(x, y, z).unwrap()
 
         ctx.assert(be.get_saved_number("amount") == 5, "No unplaceable path should change a saved number.")
         ctx.assert(be.get_saved_list_number("things", 0, "n") == 1, "No unplaceable path should change a record's number.")

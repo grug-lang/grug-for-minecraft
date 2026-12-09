@@ -1,7 +1,7 @@
-# A furnace's insert sides name fixed slots, and the smoketest applies GrugInvSize in place, so a
-# furnace resized to one slot still offers its result slot to a horizontal side. That slot is past
-# the inventory and the insert stops before reading it. A loader ignores GrugInvSize on a vanilla
-# furnace, so only the smoketest asserts this.
+# A furnace's insert sides name fixed slots, and the smoketest's load reads GrugInvSize into the
+# block entity it recreates, so a furnace resized to one slot still offers its result slot to a
+# horizontal side. That slot is past the inventory and the insert stops before reading it. A loader
+# ignores GrugInvSize on a vanilla furnace, so only the smoketest asserts this.
 export tick(ctx: TestTickContext) {
     if me.loader_name() == "smoketest" {
         level: Level = ctx.get_client_level()
@@ -15,6 +15,9 @@ export tick(ctx: TestTickContext) {
 
         ctx.set_nbt_number(furnace, "GrugInvSize", "int", 1)
         ctx.load_nbt(furnace)
+        # The load replaces the block entity with one built from the compound, so the test reads the
+        # one at the position rather than the handle it staged the edit through.
+        furnace = level.get_block_entity(x, y, z).unwrap()
         ctx.assert(furnace.get_inventory_size() == 1, "The saved size should resize the furnace's slots.")
 
         stick: Item = item(resource_location("minecraft:stick"))

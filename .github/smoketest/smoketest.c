@@ -3135,6 +3135,7 @@ struct be {
     bool live;
     bool doomed;  // replaced or removed while one of its calls was running; freed when the call returns
     long x, y, z;
+    long file;    // the BlockEntity script's file, or -1 for a block entity with no script
     void* entity;
     struct kv* nums; size_t nnums;
     // The joined client's own copy of the saved numbers, which only the loader's send updates. The
@@ -3724,11 +3725,15 @@ static bool file_has_export(long file, const char* name) {
     buf[n] = 0;
     return strstr(buf, needle) != NULL;
 }
-static void make_be(long x, long y, long z, long file, long slots, bool custom_render, bool frame_render_bounds) {
+// Creates the record for a block entity whose block has a BlockEntity script and returns its index,
+// without running init: a load recreates one from a compound and reads the saved state into it
+// before init runs, and a placement reads nothing.
+static size_t alloc_be(long x, long y, long z, long file, long slots, bool custom_render, bool frame_render_bounds) {
     if (nbes == capbes) { capbes = capbes ? capbes * 2 : 32; bes = xrealloc(bes, capbes * sizeof *bes); }
     size_t idx = nbes++;  // an index, not a pointer: the member scope below can place blocks
     memset(&bes[idx], 0, sizeof bes[idx]);
     bes[idx].live = true; bes[idx].x = x; bes[idx].y = y; bes[idx].z = z;
+    bes[idx].file = file;
     give_slots(&bes[idx], slots);
     bes[idx].custom_render = custom_render;
     bes[idx].frame_render_bounds = frame_render_bounds;
@@ -3743,12 +3748,32 @@ static void make_be(long x, long y, long z, long file, long slots, bool custom_r
     void* entity = grug_create_entity(g_state, G.f.ptr[file].file_id);
     call_depth--;
     bes[idx].entity = entity;
+    return idx;
+}
+// Runs a just-created block entity's init(), which reads whatever the compound loaded into it.
+static void init_be(size_t idx) {
     union grug_value arg = id(new_obj(K_CTX));
     // init() can place a block that makes its own block entity, whose init runs inside this one.
     size_t outer = cur_init_be;
     cur_init_be = idx + 1;
-    call_contained(entity, G.be_init, &arg, 1);
+    call_contained(bes[idx].entity, G.be_init, &arg, 1);
     cur_init_be = outer;
+}
+static void make_be(long x, long y, long z, long file, long slots, bool custom_render, bool frame_render_bounds) {
+    init_be(alloc_be(x, y, z, file, slots, custom_render, frame_render_bounds));
+}
+// Creates the record for a block entity whose block has no BlockEntity script, such as a vanilla
+// chest: it has no grug entity, so nothing initializes it. Its inventory is the size the block
+// declares until a compound's GrugInvSize replaces it.
+static size_t alloc_tile_be(long x, long y, long z, int tile, long slots) {
+    if (nbes == capbes) { capbes = capbes ? capbes * 2 : 32; bes = xrealloc(bes, capbes * sizeof *bes); }
+    size_t idx = nbes++;
+    memset(&bes[idx], 0, sizeof bes[idx]);
+    bes[idx].live = true; bes[idx].x = x; bes[idx].y = y; bes[idx].z = z;
+    bes[idx].file = -1;
+    bes[idx].tile = tile;
+    give_slots(&bes[idx], slots);
+    return idx;
 }
 static long resolve_block_fwd(const char* name) { return resolve_block(name); }
 static void on_block_placed(long x, long y, long z, const char* name) {
@@ -3772,16 +3797,13 @@ static void on_block_placed(long x, long y, long z, const char* name) {
         // at all (inventory_insert_non_inventory-Test), and a grug block with no BlockEntity
         // script, which still gets a block entity whose init finds no script
         // (block_entity_no_script-Test). None has a script, so none ticks.
-        if (nbes == capbes) { capbes = capbes ? capbes * 2 : 32; bes = xrealloc(bes, capbes * sizeof *bes); }
-        struct be* b = &bes[nbes++];
-        memset(b, 0, sizeof *b);
-        b->live = true; b->x = x; b->y = y; b->z = z;
-        if (!strcmp(name, "minecraft:furnace")) b->tile = TILE_FURNACE;
-        else if (!strcmp(name, "minecraft:brewing_stand")) b->tile = TILE_BREWING_STAND;
-        give_slots(b, !strcmp(name, "minecraft:chest") ? 27
-                    : !strcmp(name, "minecraft:furnace") ? 3
-                    : !strcmp(name, "minecraft:brewing_stand") ? 4
-                    : slots);
+        int tile = !strcmp(name, "minecraft:furnace") ? TILE_FURNACE
+                 : !strcmp(name, "minecraft:brewing_stand") ? TILE_BREWING_STAND : TILE_PLAIN;
+        alloc_tile_be(x, y, z, tile,
+                      !strcmp(name, "minecraft:chest") ? 27
+                      : !strcmp(name, "minecraft:furnace") ? 3
+                      : !strcmp(name, "minecraft:brewing_stand") ? 4
+                      : slots);
     }
 }
 static void on_block_break(long x, long y, long z) {
@@ -7243,19 +7265,44 @@ static bool nbt_apply(struct be* b, const struct nbt_edit* e, char* out, size_t 
 static union grug_value TTC_load_nbt(ARGS) {
     UNUSED;
     struct be* b = be_of(a[1]._id);
-    if (!b) return fail("TestTickContext.load_nbt: not a live block entity");  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: grug never hands out a released block entity, so no committed test can pass one
+    if (!b) return fail("TestTickContext.load_nbt: not a live block entity");  // SMOKETEST_EXCL_BRANCH@2026-12-09T00:59Z: a load releases the handle it replaced, and every committed test gets the block entity at the position again, so none passes a released one
     size_t idx = (size_t)(b - bes), kept = 0, taken = 0;
     char msg[512];
     bool bad = false;
+    // The compound a chunk save writes: the block entity's own NBT, which the staged edits change
+    // before the load recreates the block entity from it. The edits go into a copy, because a load
+    // applies all of them or none, and the block entity stays as it was when one does not fit.
+    struct be compound = {0};
+    copy_saved(&compound, b);
     for (size_t i = 0; i < nnbt_staged; i++) {
         if (nbt_staged[i].be != idx) { nbt_staged[kept++] = nbt_staged[i]; continue; }  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: an edit staged for another block entity would take this, and no committed test stages two
         taken++;
-        if (!bad && nbt_apply(b, &nbt_staged[i], msg, sizeof msg)) bad = true;
+        if (!bad && nbt_apply(&compound, &nbt_staged[i], msg, sizeof msg)) bad = true;
         free(nbt_staged[i].path);
     }
     nnbt_staged = kept;
-    if (!taken) return fail("TestTickContext.load_nbt: Nothing was staged for this block entity.");
-    if (bad) return fail("TestTickContext.load_nbt: %s", msg);
+    if (!taken) { free_saved(&compound); return fail("TestTickContext.load_nbt: Nothing was staged for this block entity."); }
+    if (bad) { free_saved(&compound); return fail("TestTickContext.load_nbt: %s", msg); }
+    // GrugBlockEntityNbt.load's replace: a chunk load removes the current block entity and creates a
+    // new one from the compound, so its init runs against the loaded numbers. The old handle names a
+    // removed block entity afterwards, and a test gets the new one at the position. The compound's
+    // GrugInvSize is the inventory the load gives the new block entity, and the load's redraw sends
+    // the loaded saved data to the client's copy.
+    long x = b->x, y = b->y, z = b->z, file = b->file;
+    int tile = b->tile;
+    bool custom_render = b->custom_render, frame_render_bounds = b->frame_render_bounds;
+    free_be(b);
+    if (file >= 0) {
+        size_t fresh = alloc_be(x, y, z, file, (long)compound.nslots, custom_render, frame_render_bounds);
+        copy_saved(&bes[fresh], &compound);
+        bes[fresh].client_send_owed = true;
+        init_be(fresh);
+    } else {
+        size_t fresh = alloc_tile_be(x, y, z, tile, (long)compound.nslots);
+        copy_saved(&bes[fresh], &compound);
+        bes[fresh].client_send_owed = true;
+    }
+    free_saved(&compound);
     return none();
 }
 REGISTER("TestTickContext", "load_nbt", TTC_load_nbt);
