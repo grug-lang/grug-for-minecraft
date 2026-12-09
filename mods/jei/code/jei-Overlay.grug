@@ -80,10 +80,17 @@ bookmarks_path: string = "config/jei/bookmarks.ini"
 # Whether the search field can take the keyboard, which the reference's TextFieldInputHandler uses to
 # consume a letter before the bookmark key is routed at all. The bookmark list is drawn by another
 # script with its own member scope, so the answer is written to a one-digit file beside the bookmarks
-# and read there when a bookmark key arrives; it is the only state the two scripts share besides the
-# list itself, and it is not player data.
+# and read there when a bookmark key arrives; it is one of the two digits the two scripts share
+# besides the list itself, and it is not player data.
 focus_path: string = "runtime/search_focus.txt"
 focus_published: number = -1
+
+# Whether the recipe view is open, the other one-digit file the two scripts share. The loader asks
+# the bookmark list's script first, so a press over its own grid or its button would be handled
+# behind the open view unless that script can read this flag; it returns without acting while the
+# digit is 1, and this script's click then takes the press. It is not player data.
+recipes_path: string = "runtime/recipes_open.txt"
+recipes_published: number = -1
 
 # The last frame's geometry and pointer, cached because a key event carries neither: the reference
 # reads the live pointer and the screen's bounds when it asks which ingredient is under the mouse,
@@ -208,6 +215,7 @@ export render(ctx: OverlayRenderContext) {
         }
     }
     _publish_focus()
+    _publish_recipes_open()
     field_visible = false
     recipe_hover_item = -1
     # The recipe screen is drawn whatever Ctrl+O did to the item list, because the reference's
@@ -697,6 +705,26 @@ local _publish_focus() {
     files: File = File.open(r"files")
     if files.try_write_text(focus_path, String.from_number(value)) {
         focus_published = value
+    }
+}
+
+# Tells bookmarks-Overlay whether the recipe view is open, which the loader's clean-name order makes
+# it ask first: a press over its own grid or its button would otherwise be handled behind the open
+# view. One digit, written only when it changes, and the change is recorded only once the write
+# lands: a write the filesystem refuses leaves the digit where it was, so the next frame tries again.
+# A press can arrive in the same tick as the key that opens or closes the view, so this is published
+# from those handlers as well as from the frame.
+local _publish_recipes_open() {
+    value: number = 0
+    if recipes_open {
+        value = 1
+    }
+    if value == recipes_published {
+        return
+    }
+    files: File = File.open(r"files")
+    if files.try_write_text(recipes_path, String.from_number(value)) {
+        recipes_published = value
     }
 }
 
@@ -1330,6 +1358,7 @@ local _recipe_key(ctx: OverlayKeyContext) {
     if (key == key_escape or key == key_inventory) and not ctx.ctrl() and not ctx.shift() {
         recipes_open = false
         recipe_hover_item = -1
+        _publish_recipes_open()
         _rhistory_clear()
         ctx.take()
         return
@@ -1462,6 +1491,7 @@ local _open_recipes(item_index: number, uses: bool) bool {
     recipe_index = 0
     _recipe_sync_tabs()
     recipes_open = true
+    _publish_recipes_open()
     return true
 }
 
