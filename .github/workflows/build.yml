@@ -2321,8 +2321,29 @@ jobs:
             ~/.cache/grug-production/main/libraries/org/lwjgl/lwjgl
           key: grug-lwjgl-${{ runner.os }}-${{ matrix.dir }}-${{ hashFiles('.github/scripts/launcher.sh') }}
 
+      # The jar the installed launch downloads, kept for the reason the Linux production job gives
+      # (#3106), with the same key so a leg of either runner OS restores only its own jar.
+      - name: Read the StationAPI version (b1.7.3-stationapi only)
+        if: matrix.dir == 'b1.7.3-stationapi'
+        id: stationapi
+        shell: bash
+        run: |
+          version=$(sed -n 's/^[[:space:]]*stationapi_version[[:space:]]*=[[:space:]]*//p' loaders/b1.7.3-stationapi/gradle.properties | tr -d '\r' | head -n1)
+          if [ -z "$version" ]; then
+            echo "::error::loaders/b1.7.3-stationapi/gradle.properties declares no stationapi_version"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the StationAPI jar (b1.7.3-stationapi only)
+        if: matrix.dir == 'b1.7.3-stationapi'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/grug-production/stationapi
+          key: grug-stationapi-v1-${{ runner.os }}-${{ steps.stationapi.outputs.version }}
+
       # The launcher's library downloads, for the reason the Linux production job gives (#1379). The
-      # few LWJGL files the entry above keeps are in this one too, a few MB for the three legacy
+      # few LWJGL files the LWJGL entry keeps are in this one too, a few MB for the three legacy
       # loaders, which is cheaper than leaving them out of a path a cache cannot exclude from.
       - name: Cache the launcher's libraries (portablemc loaders only)
         if: matrix.dir != '1.2.5-forge' && matrix.dir != '1.7.10-forge'
@@ -2606,6 +2627,31 @@ jobs:
             ~/.cache/grug-production/main/libraries/org/lwjgl/lwjgl
           key: grug-lwjgl-${{ runner.os }}-${{ matrix.dir }}-${{ hashFiles('.github/scripts/launcher.sh') }}
 
+      # StationAPI, which the installed launch puts beside its own jar: the pinned GitHub release
+      # asset, with the Maven artifact as a digest-checked fallback. launch-production.sh keeps it in
+      # the launcher's cache because the production phase deletes the game directory, so a restored
+      # entry is what makes a run need no request at all (#3106). The key names the pinned version
+      # alone, since the jar is named after it: a bump writes one new entry and no change to another
+      # pin rekeys this one.
+      - name: Read the StationAPI version (b1.7.3-stationapi only)
+        if: matrix.dir == 'b1.7.3-stationapi'
+        id: stationapi
+        shell: bash
+        run: |
+          version=$(sed -n 's/^[[:space:]]*stationapi_version[[:space:]]*=[[:space:]]*//p' loaders/b1.7.3-stationapi/gradle.properties | tr -d '\r' | head -n1)
+          if [ -z "$version" ]; then
+            echo "::error::loaders/b1.7.3-stationapi/gradle.properties declares no stationapi_version"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the StationAPI jar (b1.7.3-stationapi only)
+        if: matrix.dir == 'b1.7.3-stationapi'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/grug-production/stationapi
+          key: grug-stationapi-v1-${{ runner.os }}-${{ steps.stationapi.outputs.version }}
+
       # The launcher's other downloads, which fail the job when a mirror answers a bad status (#1379):
       # portablemc requests every library of the version it installs from Maven Central or its mirror,
       # and a 404 or a 429 there ends the install, with no retry for anything but a cut-off body.
@@ -2613,8 +2659,9 @@ jobs:
       # already the size its metadata names, so a hit removes the request rather than retrying it,
       # while a miss falls back to a previous generation and downloads only what changed. A file the
       # version no longer names is ignored, so an older entry is safe to restore. Only libraries:
-      # the assets and JVMs beside them are hundreds of MB each, and the smoke job's games are left
-      # out of this entry too. The key's hash changes when the loader's pins or the launcher changes,
+      # the assets and JVMs beside them are hundreds of MB each, and the smoke job restores this
+      # entry only for its Babric recipe, which installs the same profile (#3106). The key's hash
+      # changes when the loader's pins or the launcher changes,
       # which is what changes the files; a bump therefore writes one new entry and the old one is
       # evicted by age.
       - name: Cache the launcher's libraries (portablemc loaders only)
@@ -2936,6 +2983,18 @@ jobs:
         with:
           path: ~/.cache/grug-production/lwjgl-*
           key: grug-lwjgl-${{ runner.os }}-${{ hashFiles('.github/scripts/launcher.sh') }}
+
+      # Babric's own libraries come from maven.glass-launcher.net, the host whose outage reddened
+      # this game on 2026-12-09 (#3106). The installed b1.7.3-stationapi job installs the same
+      # profile and restores the same entry, so whichever finishes first writes it and an outage of
+      # that host costs a cold cache only.
+      - name: Cache the launcher's libraries (Babric only)
+        if: matrix.recipe == 'babric-b1.7.3'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/grug-production/main/libraries
+          key: grug-libraries-v1-${{ runner.os }}-b1.7.3-stationapi-${{ hashFiles('loaders/b1.7.3-stationapi/gradle.properties', '.github/scripts/launcher.sh', '.github/scripts/launch-production.sh', '.github/launcher-profiles/*.json') }}
+          restore-keys: grug-libraries-v1-${{ runner.os }}-b1.7.3-stationapi-
 
       - name: Boot ${{ matrix.game }} with the universal jar as its only mod
         run: xvfb-run -a -s "-screen 0 1280x720x24 +extension RANDR +extension GLX" .github/scripts/smoke-launch.sh "${{ matrix.recipe }}" universal/grug.jar smoke

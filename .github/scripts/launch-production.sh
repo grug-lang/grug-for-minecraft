@@ -110,11 +110,46 @@ case "$LOADER" in
     ;;
 
   b1.7.3-stationapi)
-    # StationAPI is the API this loader builds on, so a player of it has StationAPI installed.
+    # StationAPI is the API this loader builds on, so a player of it has StationAPI installed. The
+    # jar is kept in the launcher's cache rather than the game directory, which run-loader.sh deletes
+    # before every production phase, and the installed jobs restore that cache (#3106), so a warm
+    # cache needs no request at all. The pinned GitHub release asset is the source, so an outage of
+    # maven.glass-launcher.net no longer reaches this leg; the Maven artifact stays as a fallback.
+    # Both are digest-checked, and the digest is the one GitHub's release API reports for the tag:
+    # the maven artifact is byte-identical, so a restored cache entry verifies the same way.
     stationapi="$(property stationapi_version)"
-    curl --fail --silent --show-error --location \
-      "https://maven.glass-launcher.net/releases/net/modificationstation/StationAPI/${stationapi}/StationAPI-${stationapi}.jar" \
-      -o "${GAME_DIR}/mods/StationAPI-${stationapi}.jar"
+    stationapi_sha256="fd557e5d05630e79913e9cf422804039be0117b45a1e9f0e03dcc89eddc22602"
+    stationapi_jar="${CACHE_DIR}/stationapi/StationAPI-${stationapi}.jar"
+    stationapi_sources=(
+      "https://github.com/ModificationStation/StationAPI/releases/download/${stationapi}/StationAPI-${stationapi}.jar"
+      "https://maven.glass-launcher.net/releases/net/modificationstation/StationAPI/${stationapi}/StationAPI-${stationapi}.jar"
+    )
+    # A cache entry that no longer matches the pin, from a bad restore or an edited version, is
+    # fetched again rather than copied into the game.
+    if [ -f "$stationapi_jar" ] \
+      && ! echo "${stationapi_sha256}  ${stationapi_jar}" | sha256sum --check --quiet >/dev/null 2>&1; then
+      echo "==> ERROR: cached ${stationapi_jar} does not match its pinned sha256; fetching it again." >&2
+      rm -f "$stationapi_jar"
+    fi
+    if [ ! -f "$stationapi_jar" ]; then
+      for source in "${stationapi_sources[@]}"; do
+        echo "==> StationAPI ${stationapi} is not cached at ${stationapi_jar}; fetching ${source}." >&2
+        # cached_download is called in a condition here, which turns the shell's errexit off inside
+        # it, so a cut-off body can reach the jar's name: the digest check below is what stops it
+        # from reaching the game.
+        if cached_download "$source" "$stationapi_jar" \
+          && echo "${stationapi_sha256}  ${stationapi_jar}" | sha256sum --check --quiet >/dev/null 2>&1; then
+          break
+        fi
+        echo "==> ERROR: ${source} did not answer with a jar whose sha256 is ${stationapi_sha256}; discarding it." >&2
+        rm -f "$stationapi_jar" "${stationapi_jar}.part"
+      done
+      if [ ! -f "$stationapi_jar" ]; then
+        echo "==> ERROR: StationAPI ${stationapi} could not be fetched from any pinned source; it belongs at ${stationapi_jar} with sha256 ${stationapi_sha256}." >&2
+        exit 1
+      fi
+    fi
+    cp "$stationapi_jar" "${GAME_DIR}/mods/"
     babric_lwjgl
     babric_profile "$(property loader_version)"
     portablemc --version >/dev/null
