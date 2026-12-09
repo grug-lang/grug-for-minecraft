@@ -193,6 +193,11 @@ recipe_tab_page: number = 0
 recipe_title_size: number = 0
 recipe_area_height: number = 0
 
+# The drawn category's width, which the fuel category measures from the font and a press cannot.
+# The transfer button sits at the right of the recipe layout, so its press needs this width, and it
+# is the last frame's, like the title's own measured width.
+recipe_category_width: number = 0
+
 export render(ctx: OverlayRenderContext) {
     # The frame's geometry and pointer are kept before anything returns early, because a key event
     # carries neither and the bookmark key needs the cell the pointer was over.
@@ -323,6 +328,24 @@ export click(ctx: OverlayClickContext) {
     if recipes_open {
         _recipe_click(ctx)
         return
+    }
+    # The reference's click areas on the container screen: a left press on a GUI's own recipe
+    # arrow opens the recipe screen of the categories that arrow names, whether the item list is
+    # shown or not, because the reference's GuiAreaInputHandler is a handler of the container
+    # screen and the list is only drawn over it. A press whose point no area holds, or whose
+    # types have no category here, is left to the list and the screen, as the reference's handler
+    # answers no user input handler for it.
+    if ctx.button() == 0 {
+        area: string = screen_click_area(ctx.mouse_x() - ctx.gui_left(), ctx.mouse_y() - ctx.gui_top())
+        if String.length(area) > 0 {
+            category: number = _click_area_category(area)
+            if category >= 0 {
+                _open_category(category)
+                _play_click()
+                ctx.take()
+                return
+            }
+        }
     }
     if not shown {
         return
@@ -1310,6 +1333,7 @@ local _draw_recipes(ctx: OverlayRenderContext) {
     category: number = _category_global()
     kind: string = recipe_category_kind(category)
     width: number = _category_width(ctx, kind)
+    recipe_category_width = width
     height: number = _category_height(kind)
     title: string = _strip_styling(_category_name(category))
     if ctx.text_width(title) > recipe_title_width {
@@ -1341,6 +1365,8 @@ local _draw_recipes(ctx: OverlayRenderContext) {
         _draw_recipe(ctx, kind, category, _recipe_full_index(start + index), recipe_x, first_y + index * (height + spacing), width, height)
         index = index + 1
     }
+    _draw_transfer_buttons(ctx, category, recipe_x, first_y, width, height, spacing, start, drawn, mouse_x, mouse_y)
+    _draw_catalysts(ctx, category, gui_left, gui_top, area_height, mouse_x, mouse_y)
     _draw_tabs(ctx, gui_left, gui_top, mouse_x, mouse_y)
     _draw_tab_nav(ctx, gui_left, gui_top, mouse_x, mouse_y)
     hovered_tab: number = _tab_at(mouse_x, mouse_y, gui_left, gui_top)
@@ -1348,6 +1374,110 @@ local _draw_recipes(ctx: OverlayRenderContext) {
         ctx.draw_tooltip(_strip_styling(_category_name(_category_global_at(hovered_tab))), mouse_x, mouse_y)
     }
     _draw_recipe_tooltips(ctx, kind, category, gui_left, gui_top, area_height, width, height, mouse_x, mouse_y)
+}
+
+# The transfer button of every drawn recipe, the reference's RecipeTransferButton: one per recipe
+# layout, at the layout's right edge and bottom, drawn after every recipe and before the catalyst
+# column and the tabs, which is the order RecipesGui.drawLayouts and RecipesGui.render use.
+local _draw_transfer_buttons(ctx: OverlayRenderContext, category: number, recipe_x: number, first_y: number, width: number, height: number, spacing: number, start: number, drawn: number, mouse_x: number, mouse_y: number) {
+    index: number = 0
+    while index < drawn {
+        _draw_transfer_button(ctx, category, _recipe_full_index(start + index), recipe_x + width + 6, first_y + index * (height + spacing) + height - 13, mouse_x, mouse_y)
+        index = index + 1
+    }
+}
+
+# One transfer button: the reference's 13 pixel nine-slice, the highlighted one while the pointer
+# is over it, and the 7 pixel transfer icon centred on it. The icon is not tinted here, because
+# draw_texture takes no colour (about.json's deviation, #870). The state decides whether the
+# button takes a press and what its tooltip says: available is active with the Move Items tooltip,
+# a missing, too large or serverless move is inactive and says why in the red line under it, and an
+# internal error draws nothing at all, as RecipeTransferButton.update makes it invisible.
+local _draw_transfer_button(ctx: OverlayRenderContext, category: number, recipe: number, x: number, y: number, mouse_x: number, mouse_y: number) {
+    state: number = container_transfer_state(category, recipe)
+    if state == 4 {
+        return
+    }
+    hovered: bool = _rect(mouse_x, mouse_y, x, y, recipe_button, recipe_button)
+    if state != 0 {
+        ctx.draw_nine_slice(r"assets/grug/textures/gui/button_disabled.png", x, y, recipe_button, recipe_button, 6, 6, 6, 6)
+    } else if hovered {
+        ctx.draw_nine_slice(r"assets/grug/textures/gui/button_highlight.png", x, y, recipe_button, recipe_button, 6, 6, 6, 6)
+    } else {
+        ctx.draw_nine_slice(r"assets/grug/textures/gui/button_enabled.png", x, y, recipe_button, recipe_button, 6, 6, 6, 6)
+    }
+    ctx.draw_texture(r"assets/grug/textures/gui/icons/recipe_transfer.png", x + 3, y + 3, 7, 7)
+    if hovered {
+        tooltip: string = String.translate("jei.tooltip.transfer")
+        if state == 1 {
+            tooltip = String.concat(tooltip, String.concat(String.from_character(10), String.concat("§c", String.translate("jei.tooltip.error.recipe.transfer.missing"))))
+        } else if state == 2 {
+            tooltip = String.concat(tooltip, String.concat(String.from_character(10), String.concat("§c", String.translate("jei.tooltip.error.recipe.transfer.no.server"))))
+        } else if state == 3 {
+            tooltip = String.concat(tooltip, String.concat(String.from_character(10), String.concat("§c", String.translate("jei.tooltip.error.recipe.transfer.too.large.player.inventory"))))
+        }
+        ctx.draw_tooltip(tooltip, mouse_x, mouse_y)
+    }
+}
+
+# The reference's catalyst column, RecipeCatalysts: the items that make the selected category's
+# recipes, in as many columns as they need, on the left of the recipe layout. Its tab overlaps the
+# recipe background by six pixels, its slots' own background is inset five, and a slot is one
+# pixel inside that, 16 pixels wide with no gap. The column is as tall as its rows and starts at
+# the layout's top, and it is drawn before the tabs, which the reference draws over its top right.
+local _draw_catalysts(ctx: OverlayRenderContext, category: number, gui_left: number, gui_top: number, area_height: number, mouse_x: number, mouse_y: number) {
+    size: number = recipe_catalyst_count(category)
+    if size <= 0 {
+        return
+    }
+    available_height: number = area_height - 8
+    per_column: number = _idiv(available_height - 12, 16)
+    if per_column < 1 {
+        per_column = 1
+    }
+    columns: number = _idiv(size + per_column - 1, per_column)
+    per_column = _idiv(size + columns - 1, columns)
+    width: number = 12 + columns * 16
+    height: number = 12 + per_column * 16
+    left: number = gui_left - width + 6
+    top: number = gui_top
+    ctx.draw_nine_slice(r"assets/grug/textures/gui/catalyst_tab.png", left, top, width, height, 8, 9, 8, 8)
+    ctx.draw_nine_slice(r"assets/grug/textures/gui/recipe_catalyst_slot_background.png", left + 5, top + 5, width - 10, height - 10, 4, 4, 4, 4)
+    index: number = 0
+    while index < size {
+        column: number = _idiv(index, per_column)
+        row: number = Math.remainder(index, per_column)
+        slot_x: number = left + 6 + column * 16
+        slot_y: number = top + 6 + row * 16
+        item: Item = recipe_catalyst_item(category, index)
+        ctx.draw_item(item, 1, slot_x, slot_y)
+        if _rect(mouse_x, mouse_y, slot_x, slot_y, 16, 16) {
+            # RecipeSlot.drawHoverOverlays: the hovered slot is filled with 0x80FFFFFF, and its
+            # tooltip is the item's own followed by JEI's mod name line.
+            ctx.draw_fill(slot_x, slot_y, slot_x + 16, slot_y + 16, Color.rgba(255, 255, 255, 128))
+            _draw_item_tooltip(ctx, item, mouse_x, mouse_y)
+        }
+        index = index + 1
+    }
+}
+
+# An item's hover tooltip: the game's own name and lines, then JEI's mod name line, which is the
+# shape the list and the recipe slots draw.
+local _draw_item_tooltip(ctx: OverlayRenderContext, item: Item, mouse_x: number, mouse_y: number) {
+    name: string = item_name(item)
+    if String.length(name) <= 0 {
+        return
+    }
+    tooltip: string = name
+    extra: string = item_tooltip(item)
+    if String.length(extra) > 0 {
+        tooltip = String.concat(tooltip, String.concat(String.from_character(10), extra))
+    }
+    mod_name: string = item_mod_name(item)
+    if String.length(mod_name) > 0 {
+        tooltip = String.concat(tooltip, String.concat(String.from_character(10), _mod_line(mod_name)))
+    }
+    ctx.draw_tooltip(tooltip, mouse_x, mouse_y)
 }
 
 # RecipesGui.handleInput's key order: close, back, the shift category keys, then the plain page
@@ -1398,6 +1528,20 @@ local _recipe_click(ctx: OverlayClickContext) {
         mouse_y: number = ctx.mouse_y()
         gui_left: number = _recipe_left(ctx.screen_width())
         gui_top: number = _recipe_top(ctx.screen_height())
+        # The transfer buttons are the screen's widgets, which the reference's widget pass takes
+        # before its own handlers and before the title and the tabs. A press that moves the recipe
+        # closes the screen, as the reference's onClose does, and clears the history with it.
+        recipe: number = _transfer_button_at(mouse_x, mouse_y, gui_left, gui_top)
+        if recipe >= 0 {
+            if container_transfer(_category_global(), recipe, ctx.shift()) {
+                recipes_open = false
+                recipe_hover_item = -1
+                _rhistory_clear()
+                _play_click()
+            }
+            ctx.take()
+            return
+        }
         if _title_contains(mouse_x, mouse_y, gui_left, gui_top) {
             _recipe_set_category_focus()
             ctx.take()
@@ -1441,6 +1585,41 @@ local _recipe_click(ctx: OverlayClickContext) {
         }
     }
     ctx.take()
+}
+
+# The recipe's transfer button under the pointer, as the category's own recipe index, or -1 when
+# the pointer is over none. Its geometry is the last frame's, because the fuel category's width is
+# measured from the font and a click cannot.
+local _transfer_button_at(mouse_x: number, mouse_y: number, gui_left: number, gui_top: number) number {
+    category: number = _category_global()
+    if recipe_category_width <= 0 {
+        return -1
+    }
+    kind: string = recipe_category_kind(category)
+    width: number = recipe_category_width
+    height: number = _category_height(kind)
+    area_height: number = recipe_area_height
+    count: number = _recipe_count_current()
+    per_page: number = _recipe_per_page(area_height, height)
+    start: number = _recipe_page_start(per_page)
+    drawn: number = count - start
+    if drawn > per_page {
+        drawn = per_page
+    }
+    if drawn < 0 {
+        drawn = 0
+    }
+    spacing: number = _recipe_spacing(area_height, height)
+    recipe_x: number = gui_left + _idiv(recipe_width - width, 2)
+    first_y: number = gui_top + recipe_header + spacing
+    index: number = 0
+    while index < drawn {
+        if _rect(mouse_x, mouse_y, recipe_x + width + 6, first_y + index * (height + spacing) + height - 13, recipe_button, recipe_button) {
+            return _recipe_full_index(start + index)
+        }
+        index = index + 1
+    }
+    return -1
 }
 
 # RecipesGui.mouseScrolled: over the area the wheel pages, and a movement it does not use is still
@@ -1494,6 +1673,70 @@ local _open_recipes(item_index: number, uses: bool) bool {
     recipes_open = true
     _publish_recipes_open()
     return true
+}
+
+# Opens the recipe screen on one category with no focus, which is what the reference's click areas
+# ask for: showTypes sets the state to the categories those types name, with the first selected.
+# The port has no filtered tab list, so every category stays in the tabs and this opens the first
+# type that has one (about.json's deviation, #867). The replaced state is pushed the way
+# _open_recipes pushes it.
+local _open_category(category: number) {
+    previous_item: number = recipe_item
+    previous_uses: bool = recipe_uses
+    previous_category: number = recipe_category
+    previous_index: number = recipe_index
+    if recipes_ever {
+        _focus_to(previous_item, previous_uses)
+        recipe_category = previous_category
+        recipe_index = previous_index
+        _rhistory_push_current()
+    }
+    recipes_ever = true
+    _focus_to(-1, false)
+    recipe_category = category
+    recipe_index = 0
+    _recipe_sync_tabs()
+    recipes_open = true
+}
+
+# The category the reference recipe type at a comma separated list's first position names, or -1
+# when none of the types has a category here (a brewing stand on 1.20.6, which has no brewing
+# category). The reference takes the types' categories in its own order and opens the state only
+# when one exists.
+local _click_area_category(area: string) number {
+    length: number = String.length(area)
+    start: number = 0
+    found: number = -1
+    index: number = 0
+    while index < length and found < 0 {
+        if String.substring(area, index, index + 1) == "," {
+            if index > start {
+                candidate: number = _recipe_type_category(String.substring(area, start, index))
+                if candidate >= 0 {
+                    found = candidate
+                }
+            }
+            start = index + 1
+        }
+        index = index + 1
+    }
+    if found < 0 and start < length {
+        found = _recipe_type_category(String.substring(area, start, length))
+    }
+    return found
+}
+
+# The category whose reference recipe type is the name, or -1 when the port draws no such type.
+local _recipe_type_category(name: string) number {
+    count: number = recipe_category_count()
+    index: number = 0
+    while index < count {
+        if recipe_category_reference(index) == name {
+            return index
+        }
+        index = index + 1
+    }
+    return -1
 }
 
 # Point the lookup state at an item and the side it is looked up from, and build the focus list.
@@ -2381,19 +2624,7 @@ local _draw_recipe_tooltips(ctx: OverlayRenderContext, kind: string, category: n
             ctx.draw_box(slot_x, slot_y, slot_x + 16, slot_y + 16)
             if recipe_slot_item_count(category, recipe, slot_index) > 0 {
                 item: Item = recipe_slot_item(category, recipe, slot_index, 0)
-                name: string = item_name(item)
-                if String.length(name) > 0 {
-                    tooltip: string = name
-                    extra: string = item_tooltip(item)
-                    if String.length(extra) > 0 {
-                        tooltip = String.concat(tooltip, String.concat(String.from_character(10), extra))
-                    }
-                    mod_name: string = item_mod_name(item)
-                    if String.length(mod_name) > 0 {
-                        tooltip = String.concat(tooltip, String.concat(String.from_character(10), _mod_line(mod_name)))
-                    }
-                    ctx.draw_tooltip(tooltip, mouse_x, mouse_y)
-                }
+                _draw_item_tooltip(ctx, item, mouse_x, mouse_y)
             }
         } else if recipe_value(category, recipe, "shapeless") != 0 {
             if _rect(mouse_x, mouse_y, recipe_x + width - 9, recipe_y, 9, 9) {

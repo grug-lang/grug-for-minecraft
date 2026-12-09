@@ -1,0 +1,10 @@
+# A category index past the int range is reported rather than read, before the catalyst is reached.
+# The largest int plus one is past every count, and the toy host is the one this test names it on,
+# because only its table is a fixed list a test can name.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+    ctx.expect_error("recipe_catalyst_item: The category has to be a whole number from 0 to")
+    recipe_catalyst_item(2147483648, 0)
+}

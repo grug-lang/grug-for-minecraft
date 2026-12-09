@@ -63,6 +63,7 @@ uint64_t draws_hash(const struct draw_list* l) {
 #define TOY_RECIPES_PER_CATEGORY 8
 #define TOY_RECIPE_SLOTS 10
 #define TOY_RECIPE_ALTERNATIVES 4
+#define TOY_RECIPE_CATALYSTS 4
 
 // One slot of a recipe: the items it accepts, in the order the reference cycles them, and the stack
 // size the icon shows, which is 1 for an ingredient and the produced count for an output.
@@ -86,6 +87,11 @@ struct toy_recipe_category {
     int outputs;
     int recipes;
     struct toy_recipe recipe[TOY_RECIPES_PER_CATEGORY];
+    // The reference recipe type the category stands for, which the click areas, the catalyst column
+    // and the transfer handlers name, and the items the reference registers as its catalysts.
+    const char* reference;
+    int catalysts;
+    const char* catalyst[TOY_RECIPE_CATALYSTS];
 };
 static struct toy_recipe_category toy_categories[TOY_RECIPE_CATEGORIES];
 static size_t ntoy_categories;
@@ -106,6 +112,18 @@ static int toy_category_new(const char* kind, const char* name, int outputs) {
     c->name = name;
     c->outputs = outputs;
     return (int)ntoy_categories++;
+}
+// The reference recipe type a category stands for, which the click areas, the catalyst column and
+// the transfer handlers name, and the items the reference registers as its catalysts.
+static void toy_reference(int category, const char* name) {
+    struct toy_recipe_category* c = toy_category(category);
+    if (!c) return;  // SMOKETEST_EXCL@2026-12-09T09:57Z:: the fixed table below names a category it has just made
+    c->reference = name;
+}
+static void toy_catalyst(int category, const char* name) {
+    struct toy_recipe_category* c = toy_category(category);
+    if (!c || c->catalysts == TOY_RECIPE_CATALYSTS) return;  // SMOKETEST_EXCL_BRANCH@2026-12-09T09:57Z:: the fixed table below fits the catalyst cap
+    c->catalyst[c->catalysts++] = name;
 }
 static struct toy_recipe* toy_recipe_new(int category) {
     struct toy_recipe_category* c = toy_category(category);
@@ -153,6 +171,8 @@ void build_toy_recipes(void) {
     struct toy_recipe* r;
 
     c = toy_category_new("crafting", "Crafting", 1);
+    toy_reference(c, "crafting");
+    toy_catalyst(c, "minecraft:crafting_table");
     #define CRAFT_GRID(r, a, b, d, e) do { toy_input(r, a); toy_input(r, b); toy_empty(r); toy_input(r, d); toy_input(r, e); \
         toy_empty(r); toy_empty(r); toy_empty(r); toy_empty(r); } while (0)
     // A log in the middle of the grid makes four sticks, which is the output count an icon shows.
@@ -179,6 +199,8 @@ void build_toy_recipes(void) {
 
     // One input beside one output, whose input slot accepts two items.
     c = toy_category_new("stonecutting", "Stonecutting", 1);
+    toy_reference(c, "stonecutting");
+    toy_catalyst(c, "minecraft:stonecutter");
     r = toy_recipe_new(c);
     toy_input2(r, "minecraft:cobblestone", "minecraft:stone");
     toy_output(r, "minecraft:stone", 1);
@@ -186,6 +208,8 @@ void build_toy_recipes(void) {
     // The cooking kinds: input, output, experience and time. A furnace, a smoker and a blast furnace
     // share the layout and differ in the title, which the host names after the block.
     c = toy_category_new("cooking", "Furnace", 1);
+    toy_reference(c, "smelting");
+    toy_catalyst(c, "minecraft:furnace");
     r = toy_recipe_new(c);
     toy_input(r, "minecraft:iron_ore");
     toy_output(r, "minecraft:iron_ingot", 1);
@@ -197,12 +221,16 @@ void build_toy_recipes(void) {
     r->experience = 0.1;
     r->cooking_time = 200;
     c = toy_category_new("cooking", "Smoker", 1);
+    toy_reference(c, "smoking");
+    toy_catalyst(c, "minecraft:smoker");
     r = toy_recipe_new(c);
     toy_input(r, "minecraft:sand");
     toy_output(r, "minecraft:glass", 1);
     r->experience = 0.1;
     r->cooking_time = 100;
     c = toy_category_new("cooking", "Blast Furnace", 1);
+    toy_reference(c, "blasting");
+    toy_catalyst(c, "minecraft:blast_furnace");
     r = toy_recipe_new(c);
     toy_input(r, "minecraft:cobblestone");
     toy_output(r, "minecraft:stone", 1);
@@ -210,6 +238,9 @@ void build_toy_recipes(void) {
     r->cooking_time = 100;
 
     c = toy_category_new("campfire", "Campfire", 1);
+    toy_reference(c, "campfire_cooking");
+    toy_catalyst(c, "minecraft:campfire");
+    toy_catalyst(c, "minecraft:soul_campfire");
     r = toy_recipe_new(c);
     toy_input(r, "minecraft:clay_ball");
     toy_output(r, "minecraft:bucket", 1);
@@ -217,6 +248,8 @@ void build_toy_recipes(void) {
 
     // The template, the base and the addition into the output.
     c = toy_category_new("smithing", "Smithing Table", 1);
+    toy_reference(c, "smithing");
+    toy_catalyst(c, "minecraft:smithing_table");
     r = toy_recipe_new(c);
     toy_input(r, "minecraft:stick");
     toy_input(r, "minecraft:iron_ingot");
@@ -226,6 +259,8 @@ void build_toy_recipes(void) {
     // An anvil's two inputs and its output, which the category draws without a cost, since the
     // reference computes that cost from a player's inventory at draw time.
     c = toy_category_new("anvil", "Anvil", 1);
+    toy_reference(c, "anvil");
+    toy_catalyst(c, "minecraft:anvil");
     r = toy_recipe_new(c);
     toy_input(r, "minecraft:iron_ingot");
     toy_input(r, "minecraft:diamond");
@@ -237,6 +272,8 @@ void build_toy_recipes(void) {
 
     // One compostable slot and the chance it turns into bonemeal, which no slot shows.
     c = toy_category_new("composting", "Composting", 0);
+    toy_reference(c, "composting");
+    toy_catalyst(c, "minecraft:composter");
     r = toy_recipe_new(c);
     toy_input(r, "minecraft:apple");
     r->chance = 0.3;
@@ -246,6 +283,10 @@ void build_toy_recipes(void) {
 
     // A fuel's burn time in ticks, which the category divides by 200 to count the items it smelts.
     c = toy_category_new("fuel", "Fuel", 0);
+    toy_reference(c, "fuel");
+    toy_catalyst(c, "minecraft:furnace");
+    toy_catalyst(c, "minecraft:smoker");
+    toy_catalyst(c, "minecraft:blast_furnace");
     r = toy_recipe_new(c);
     toy_input(r, "minecraft:coal");
     r->burn_time = 1600;
@@ -254,11 +295,14 @@ void build_toy_recipes(void) {
     r->burn_time = 300;
 
     // The internal category, which has no recipe in vanilla either: a tab with nothing behind it.
-    toy_category_new("information", "Information", 0);
+    c = toy_category_new("information", "Information", 0);
+    toy_reference(c, "information");
 
     // A brewing stand's four input slots, in the reference's layout order, and its output: three
     // potions, which one icon shows three of.
     c = toy_category_new("brewing", "Brewing", 1);
+    toy_reference(c, "brewing");
+    toy_catalyst(c, "minecraft:brewing_stand");
     r = toy_recipe_new(c);
     toy_input(r, "minecraft:potion");
     toy_input2(r, "minecraft:apple", "minecraft:coal");
@@ -451,3 +495,64 @@ static union grug_value hf_recipe_value(ARGS) {
     return num(r->shapeless ? 1 : 0);
 }
 REGISTER(NULL, "recipe_value", hf_recipe_value);
+
+static union grug_value hf_recipe_category_reference(ARGS) {
+    UNUSED;
+    char problem[512];
+    if (toy_index_into_problem(a[0]._number, (int)ntoy_categories, "category", problem, sizeof problem))
+        return fail("recipe_category_reference: %s", problem);
+    // Every fixed category below names its reference type, so a category the table holds always
+    // answers one and the host's empty-string arm belongs to a loader's own index.
+    return str(toy_category((int)a[0]._number)->reference);  // SMOKETEST_EXCL_BRANCH@2026-12-09T09:57Z:: every fixed category below names its reference type, so this read is never NULL
+}
+REGISTER(NULL, "recipe_category_reference", hf_recipe_category_reference);
+
+static union grug_value hf_recipe_catalyst_count(ARGS) {
+    UNUSED;
+    char problem[512];
+    if (toy_index_into_problem(a[0]._number, (int)ntoy_categories, "category", problem, sizeof problem))
+        return fail("recipe_catalyst_count: %s", problem);
+    return num((double)toy_category((int)a[0]._number)->catalysts);
+}
+REGISTER(NULL, "recipe_catalyst_count", hf_recipe_catalyst_count);
+
+static union grug_value hf_recipe_catalyst_item(ARGS) {
+    UNUSED;
+    char problem[512];
+    if (toy_index_into_problem(a[0]._number, (int)ntoy_categories, "category", problem, sizeof problem))
+        return fail("recipe_catalyst_item: %s", problem);
+    struct toy_recipe_category* c = toy_category((int)a[0]._number);
+    if (toy_index_into_problem(a[1]._number, c->catalysts, "catalyst", problem, sizeof problem))
+        return fail("recipe_catalyst_item: %s", problem);
+    return id(item_named(c->catalyst[(int)a[1]._number]));
+}
+REGISTER(NULL, "recipe_catalyst_item", hf_recipe_catalyst_item);
+
+static union grug_value hf_screen_click_area(ARGS) {
+    UNUSED;
+    // The toy host has no container screen, so no point of one is over a recipe area. A loader with
+    // no screen of a kind answers the same way, and a test reads this to see the no-area arm.
+    return str("");
+}
+REGISTER(NULL, "screen_click_area", hf_screen_click_area);
+
+static union grug_value hf_container_transfer_state(ARGS) {
+    UNUSED;
+    char problem[512];
+    if (toy_recipe_problem(a[0]._number, a[1]._number, problem, sizeof problem))
+        return fail("container_transfer_state: %s", problem);
+    // A loader without the transfer's wire answers as the reference does when the server has no
+    // JEI, which is the state that makes the button say so instead of moving anything.
+    return num(2);
+}
+REGISTER(NULL, "container_transfer_state", hf_container_transfer_state);
+
+static union grug_value hf_container_transfer(ARGS) {
+    UNUSED;
+    char problem[512];
+    if (toy_recipe_problem(a[0]._number, a[1]._number, problem, sizeof problem))
+        return fail("container_transfer: %s", problem);
+    // A request the toy host cannot carry moves nothing, so the recipe screen stays open.
+    return boolean(false);
+}
+REGISTER(NULL, "container_transfer", hf_container_transfer);

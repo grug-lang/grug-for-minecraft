@@ -2347,4 +2347,102 @@ public interface ModLoaderAdapter {
     default double recipeValue(int category, int recipe, String name) {
         return 0.0;
     }
+
+    /**
+     * The reference recipe type a category stands for, as {@link GrugRecipeTypes} names it, or the
+     * empty string when the port draws no reference recipe for it.
+     */
+    @GrugGenerated("no recipe list: a loader without a recipe manager keeps this default")
+    default String recipeCategoryReference(int category) {
+        return "";
+    }
+
+    /** How many items the reference registers as a category's catalysts. */
+    @GrugGenerated("no recipe list: a loader without a recipe manager keeps this default")
+    default int recipeCatalystCount(int category) {
+        return 0;
+    }
+
+    /** The item at one of a category's catalysts. */
+    @GrugGenerated("no recipe list: a loader without a recipe manager keeps this default")
+    default Object recipeCatalystItem(int category, int index) {
+        return null;
+    }
+
+    /**
+     * One recipe, for the transfer's own reads of its input slots. Null when this loader has no
+     * recipe book.
+     */
+    @GrugGenerated("no recipe list: a loader without a recipe manager keeps this default")
+    default GrugRecipeBook.Entry recipeEntry(int category, int recipe) {
+        return null;
+    }
+
+    /*
+     * The container screen the recipe screen is open over, and the transfer button it draws (the
+     * jei port, #867). A loader names the kind of its screen and its menu with the same names
+     * GrugClickAreas uses, so the click areas, the transfer handlers and the port's own layouts
+     * cannot drift apart.
+     */
+
+    /**
+     * The kind of the container screen the player has open, such as {@code crafting} or {@code
+     * furnace}, or null when no container screen is open. It is what maps the screen's click areas
+     * to the recipe screen, and what tells the transfer button which handler applies.
+     */
+    @GrugGenerated("no container screen: a loader with no client keeps this default")
+    default String containerScreenKind() {
+        return null;
+    }
+
+    /**
+     * The kind of the menu {@code player} has open, named as {@link #containerScreenKind} names the
+     * screen. A server has no screen, so this is how it finds the same handler for the menu the
+     * client's press was about. Null when the player has no menu this loader names, or when {@code
+     * player} is null.
+     */
+    @GrugGenerated("no container screen: a loader with no client keeps this default")
+    default String containerMenuKind(Object player) {
+        return null;
+    }
+
+    /**
+     * The slots of {@code player}'s open menu as the transfer reads and changes them, or null when
+     * this loader cannot read them. A null player means the side's own player: the client's own
+     * copy in singleplayer, the test player on a dedicated server.
+     */
+    @GrugGenerated("no container screen: a loader with no client keeps this default")
+    default GrugRecipeTransfer.Slots containerSlots(Object player) {
+        return null;
+    }
+
+    /**
+     * Whether this loader can move a recipe into the open menu at all: false when it has no
+     * transfer implementation, which the reference shows as the button hidden rather than as an
+     * error.
+     */
+    @GrugGenerated("no container screen: a loader with no client keeps this default")
+    default boolean containerTransferPossible() {
+        return false;
+    }
+
+    /**
+     * Asks the server this client is joined to move the recipe into its own copy of the menu, which
+     * only a loader with the control channel can do. False when there is no server to ask, or when
+     * it does not speak the channel.
+     */
+    @GrugGenerated("no container screen: a loader with no client keeps this default")
+    default boolean askServerToTransfer(int category, int recipe, boolean max) {
+        return false;
+    }
+
+    /**
+     * Moves the category's recipe into the open menu, as the reference's transfer button does, and
+     * answers whether the move was asked of the side that owns the menu (or made on it). False when
+     * nothing was moved.
+     */
+    @GrugGenerated("no container screen: a loader with no client keeps this default")
+    default boolean containerTransfer(int category, int recipe, boolean max) {
+        return false;
+    }
 }

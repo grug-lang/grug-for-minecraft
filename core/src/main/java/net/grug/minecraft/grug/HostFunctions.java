@@ -3,6 +3,7 @@ package net.grug.minecraft.grug;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 
+import net.grug.minecraft.core.GrugClickAreas;
 import net.grug.minecraft.core.GrugClientTestCalls;
 import net.grug.minecraft.core.GrugControlServer;
 import net.grug.minecraft.core.GrugControlWire;
@@ -14,6 +15,8 @@ import net.grug.minecraft.core.GrugGiveCalls;
 import net.grug.minecraft.core.GrugItemSearch;
 import net.grug.minecraft.core.GrugItemStacks;
 import net.grug.minecraft.core.GrugOperatorCalls;
+import net.grug.minecraft.core.GrugRecipeTransfer;
+import net.grug.minecraft.core.GrugRecipeTransferCalls;
 import net.grug.minecraft.core.GrugRunWindow;
 import net.grug.minecraft.core.GrugScreenCalls;
 import net.grug.minecraft.core.GrugSettleReport;
@@ -4836,6 +4839,111 @@ public class HostFunctions {
             return 0.0;
         }
         return GrugCore.getAdapter().recipeValue((int) category, (int) recipe, name);
+    }
+
+    /**
+     * The reference recipe type a category stands for, which the click areas, the catalyst column
+     * and the transfer handlers name, or the empty string when the port draws no reference recipe
+     * for it.
+     */
+    @GrugGenerated("reads the adapter's recipe index: a unit test has no game")
+    public static String recipe_category_reference(double category) {
+        int categories = GrugCore.getAdapter().recipeCategoryCount();
+        String problem = indexIntoProblem(category, categories, "category");
+        if (problem != null) {
+            Grug.hostFunctionErrorHappened(Grug.statePtr, "recipe_category_reference: " + problem);
+            return "";
+        }
+        return GrugCore.getAdapter().recipeCategoryReference((int) category);
+    }
+
+    /** How many items the reference registers as a category's catalysts. */
+    @GrugGenerated("reads the adapter's recipe index: a unit test has no game")
+    public static double recipe_catalyst_count(double category) {
+        int categories = GrugCore.getAdapter().recipeCategoryCount();
+        String problem = indexIntoProblem(category, categories, "category");
+        if (problem != null) {
+            Grug.hostFunctionErrorHappened(Grug.statePtr, "recipe_catalyst_count: " + problem);
+            return 0.0;
+        }
+        return GrugCore.getAdapter().recipeCatalystCount((int) category);
+    }
+
+    /** The item at one of a category's catalysts. */
+    @GrugGenerated("reads the adapter's recipe index: a unit test has no game")
+    public static long recipe_catalyst_item(double category, double index) {
+        int categories = GrugCore.getAdapter().recipeCategoryCount();
+        String problem = indexIntoProblem(category, categories, "category");
+        int catalysts = 0;
+        if (problem == null) {
+            catalysts = GrugCore.getAdapter().recipeCatalystCount((int) category);
+            problem = indexIntoProblem(index, catalysts, "catalyst");
+        }
+        if (problem != null) {
+            Grug.hostFunctionErrorHappened(Grug.statePtr, "recipe_catalyst_item: " + problem);
+            return 0;
+        }
+        Object item = GrugCore.getAdapter().recipeCatalystItem((int) category, (int) index);
+        if (item == null) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "recipe_catalyst_item: The item at catalyst "
+                            + (int) index
+                            + " could not be read.");
+            return 0;
+        }
+        return GrugEntities.addEntity(GrugEntityType.Item, item);
+    }
+
+    /**
+     * The reference recipe types a press at a GUI-relative point of the open container screen asks
+     * for, comma separated, or the empty string when no click area holds the point. The screen's
+     * own kind names the table, so a loader with no screen of that kind never answers it.
+     */
+    @GrugGenerated("reads the open screen: a unit test has no game")
+    public static String screen_click_area(double x, double y) {
+        if (!GrugClickAreas.isPosition(x, y)) {
+            return "";
+        }
+        return GrugClickAreas.recipeTypesAt(GrugCore.getAdapter().containerScreenKind(), x, y);
+    }
+
+    /**
+     * Why the transfer button cannot move the category's recipe into the open menu, as one of
+     * {@link GrugRecipeTransfer}'s state numbers, or 0 when it can.
+     */
+    @GrugGenerated("reads the open menu: a unit test has no game")
+    public static double container_transfer_state(double category, double recipe) {
+        int categories = GrugCore.getAdapter().recipeCategoryCount();
+        int recipes = 0;
+        if (indexIntoProblem(category, categories, "category") == null) {
+            recipes = GrugCore.getAdapter().recipeCount((int) category);
+        }
+        String problem = recipeProblem(category, recipe, categories, recipes);
+        if (problem != null) {
+            Grug.hostFunctionErrorHappened(Grug.statePtr, "container_transfer_state: " + problem);
+            return GrugRecipeTransfer.NO_SERVER;
+        }
+        return GrugRecipeTransferCalls.state(GrugCore.getAdapter(), (int) category, (int) recipe);
+    }
+
+    /**
+     * Moves the category's recipe into the open menu, the way the recipe screen's transfer button
+     * does, answering whether the reference would have closed its recipe screen for it.
+     */
+    @GrugGenerated("reads the open menu: a unit test has no game")
+    public static boolean container_transfer(double category, double recipe, boolean max) {
+        int categories = GrugCore.getAdapter().recipeCategoryCount();
+        int recipes = 0;
+        if (indexIntoProblem(category, categories, "category") == null) {
+            recipes = GrugCore.getAdapter().recipeCount((int) category);
+        }
+        String problem = recipeProblem(category, recipe, categories, recipes);
+        if (problem != null) {
+            Grug.hostFunctionErrorHappened(Grug.statePtr, "container_transfer: " + problem);
+            return false;
+        }
+        return GrugCore.getAdapter().containerTransfer((int) category, (int) recipe, max);
     }
 
     /**

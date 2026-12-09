@@ -576,6 +576,21 @@ public final class GrugControlClient {
         client.link.send(GrugControlWire.setItemInSlotRequest(x, y, z, slot, count, item));
     }
 
+    /**
+     * Asks the server that drives this client's run to move the category's recipe into its own copy
+     * of the test player's menu (#867), which is the move the recipe screen's transfer button
+     * performs. Only legal while {@link #runActiveHere}, which its caller checks.
+     */
+    public static void transferToServer(int category, int recipe, boolean max) {
+        GrugControlClient client = current;
+        if (!runActiveHere()) {
+            throw new IllegalStateException(
+                    "a recipe transfer named a menu to the server with no run started on this"
+                            + " client");
+        }
+        client.link.send(GrugControlWire.transferRequest(category, recipe, max));
+    }
+
     /** The player started a run: the flag first, then the message that tells the server. */
     public void beginRun() {
         GrugControlTrace.onGameThread();
