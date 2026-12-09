@@ -14,6 +14,7 @@ import net.grug.minecraft.core.GrugLightSync;
 import net.grug.minecraft.core.GrugLinkArms;
 import net.grug.minecraft.core.GrugOverlayCalls;
 import net.grug.minecraft.core.GrugPlayerFloor;
+import net.grug.minecraft.core.GrugSavedDataAck;
 import net.grug.minecraft.core.GrugScreenCalls;
 import net.grug.minecraft.core.GrugSettleState;
 import net.grug.minecraft.core.GrugSide;
@@ -47,6 +48,7 @@ import net.minecraft.src.Item;
 import net.minecraft.src.ItemStack;
 import net.minecraft.src.Packet;
 import net.minecraft.src.Packet4UpdateTime;
+import net.minecraft.src.Packet50PreChunk;
 import net.minecraft.src.Packet51MapChunk;
 import net.minecraft.src.StringTranslate;
 import net.minecraft.src.TileEntity;
@@ -55,7 +57,9 @@ import net.minecraft.src.WorldServer;
 
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.IntSupplier;
 
 /**
@@ -414,10 +418,15 @@ public class Grug125ServerAdapter extends Grug125Adapter {
      * behind it. A read in the returned tick then finds the marker block entity with none of its
      * data. The queue's empty state cannot prove delivery either, because the ask's own world flush
      * queues more of its packets. So once the settle answer arrives, the room's grug block entities
-     * are sent again tagged with a sequence, and the wait asks the client for the last sequence it
-     * applied until it reaches that one, resending nothing more: a tagged packet is ordered behind
-     * the map chunk it describes, so it lands where a drop is impossible, and only the client's own
-     * answer can prove it arrived.
+     * are sent again tagged with a sequence each, and the wait asks the client, position by
+     * position, for the sequence it applied there, until every position has answered for its own
+     * packet: a tagged packet is ordered behind the map chunk it describes, so it lands where a
+     * drop is impossible, and only the client's own answer can prove it arrived.
+     *
+     * <p>An answer at another position cannot stand in, because a packet is dropped when its block
+     * is not in the client's copy yet, and a level-wide number would hide that. A position that has
+     * not answered is sent again under a new sequence rather than waited on, so the repair costs a
+     * frame instead of the whole deadline.
      *
      * <p>The wait holds the server tick, so its deadline is the only bound: a client that never
      * holds the destination's blocks, or never applies the resent data, is reported under {@code
@@ -449,9 +458,9 @@ public class Grug125ServerAdapter extends Grug125Adapter {
         // client's own copy of the destination's chunk (#2302, #1161).
         long deadline = System.nanoTime() + DESTINATION_TIMEOUT_NANOS;
         GrugWorldRevision.bump();
-        long savedDataTarget = 0;
+        // The sequence sent to each room position whose applied answer the wait still owes.
+        Map<Long, Long> required = new LinkedHashMap<>();
         boolean savedDataSent = false;
-        boolean savedDataWaiting = false;
         while (System.nanoTime() < deadline) {
             GrugSettleState state =
                     GrugForge125Arms.forwarded(
@@ -472,13 +481,23 @@ public class Grug125ServerAdapter extends Grug125Adapter {
                 // so its block entities exist there and the tagged packets below pass the block
                 // check. A tagged packet sent with the chunk packets can reach the client before
                 // it has built the chunk, where the block reads as air, and is dropped.
-                savedDataTarget = resendRoomSavedData(player, destination, roomChunks);
+                required.putAll(resendRoomSavedData(player, destination, roomChunks, null));
                 savedDataSent = true;
             }
-            if (savedDataTarget > 0) {
+            if (required.isEmpty()) {
+                return true;
+            }
+            Map<Long, Long> answers = new LinkedHashMap<>();
+            for (Long position : required.keySet()) {
+                int positionX = GrugSavedDataAck.x(position);
+                int positionY = GrugSavedDataAck.y(position);
+                int positionZ = GrugSavedDataAck.z(position);
                 Double applied =
                         GrugForge125Arms.forwarded(
-                                () -> GrugControlServer125.server().savedDataApplied(),
+                                () ->
+                                        GrugControlServer125.server()
+                                                .savedDataAppliedAt(
+                                                        positionX, positionY, positionZ),
                                 caller,
                                 Grug125ServerAdapter::forwardFailed,
                                 null);
@@ -486,17 +505,22 @@ public class Grug125ServerAdapter extends Grug125Adapter {
                     // The refusal is reported, as a refused settle ask is.
                     return false;
                 }
-                if (applied < savedDataTarget) {
-                    // The writer still has the resend queued, or the client has not handled it
-                    // yet, so the next poll asks again. The deadline still bounds the wait.
-                    savedDataWaiting = true;
-                    continue;
-                }
-                savedDataWaiting = false;
+                answers.put(position, applied.longValue());
             }
-            return true;
+            Map<Long, Long> missing =
+                    GrugSavedDataAck.unconfirmed(
+                            required,
+                            position -> answers.containsKey(position) ? answers.get(position) : 0L);
+            if (missing.isEmpty()) {
+                return true;
+            }
+            // A position that has not answered is sent again under a new sequence, so a packet the
+            // client dropped for a block it did not hold yet is repaired within the deadline. The
+            // writer still has the last one queued, or the client has not handled it yet, in which
+            // case this resend is the next poll's answer.
+            required.putAll(resendRoomSavedData(player, destination, roomChunks, missing));
         }
-        if (savedDataWaiting) {
+        if (!required.isEmpty()) {
             Grug.hostFunctionErrorHappened(
                     Grug.statePtr,
                     caller
@@ -514,26 +538,32 @@ public class Grug125ServerAdapter extends Grug125Adapter {
 
     /**
      * Sends the joined client, tagged, the saved data of every grug block entity in the chunks
-     * {@link #sendRoomChunks} just sent, and answers the sequence number the last packet carries,
-     * or 0 when none of them holds one (#3101).
+     * {@link #sendRoomChunks} just sent, and answers the sequence each packet carries by its block
+     * position, or nothing when none of them holds one (#3101).
      *
      * <p>The drain's map-chunk packets make the client's block entities but leave them empty on
      * this version, because its map-chunk packet carries no tile entity data; the description
      * packets that follow are normal packets in the same chunk-data queue and can be overtaken by
      * the settle ask, as {@link #awaitClientDestination} describes. The resend is queued behind
-     * those map chunks, so its block check passes, and the client's applied sequence is the only
-     * answer that proves it arrived.
+     * those map chunks, so its block check passes, and the client's applied sequence at the
+     * position is the only answer that proves it arrived.
      *
      * <p>Only the room's chunks are resent, because those are the ones this travel just replaced in
      * the client's copy. A chunk that was not queued is already the client's, and its data was
      * never lost.
+     *
+     * <p>{@code only} limits the resend to the positions whose answer the wait still owes, and null
+     * sends every position of the room, which is the wait's first send.
      */
     @GrugGenerated(
             "only a travel with a queued chunk reaches it, and which of the view's chunks are still"
                     + " queued is the game's, not a value a test can set (#3101)")
-    private static long resendRoomSavedData(
-            EntityPlayerMP player, WorldServer world, List<ChunkCoordIntPair> chunks) {
-        long last = 0;
+    private static Map<Long, Long> resendRoomSavedData(
+            EntityPlayerMP player,
+            WorldServer world,
+            List<ChunkCoordIntPair> chunks,
+            Map<Long, Long> only) {
+        Map<Long, Long> sent = new LinkedHashMap<>();
         for (ChunkCoordIntPair chunk : chunks) {
             int cx = chunk.chunkXPos;
             int cz = chunk.chunkZPosition;
@@ -543,13 +573,20 @@ public class Grug125ServerAdapter extends Grug125Adapter {
                 if (!(one instanceof GrugBlockEntity)) {
                     continue;
                 }
+                GrugBlockEntity blockEntity = (GrugBlockEntity) one;
+                long position =
+                        GrugSavedDataAck.position(
+                                blockEntity.xCoord, blockEntity.yCoord, blockEntity.zCoord);
+                if (only != null && !only.containsKey(position)) {
+                    continue;
+                }
                 long sequence = GrugSavedDataPacket.nextSequence();
                 player.playerNetServerHandler.sendPacket(
-                        new GrugSavedDataPacket((GrugBlockEntity) one, true, sequence));
-                last = sequence;
+                        new GrugSavedDataPacket(blockEntity, true, sequence));
+                sent.put(position, sequence);
             }
         }
-        return last;
+        return sent;
     }
 
     /**
@@ -562,6 +599,12 @@ public class Grug125ServerAdapter extends Grug125Adapter {
      * is sent, because one that is not queued is already the client's copy, and only a loaded,
      * listening, terrain-populated chunk is, because that is the one the game's drain would send;
      * the others are left for it.
+     *
+     * <p>Each map packet follows a pre-chunk for its own coordinates, because this version's client
+     * does not create a chunk from an initializing map packet: its handler fills the chunk the
+     * provider already holds, and an absent one reads as air and drops the data (#3101). The game's
+     * own drain relies on the pre-chunk its watch sends when the player is added to the chunk; this
+     * drain sends it itself, so the chunk exists in the same ordered stream just before its data.
      */
     @GrugGenerated(
             "only a travel with a queued chunk reaches it, and which of the view's chunks are still"
@@ -584,6 +627,13 @@ public class Grug125ServerAdapter extends Grug125Adapter {
                     continue;
                 }
                 player.loadedChunks.remove(coord);
+                // This version's client does not create a chunk from the initializing map packet
+                // alone: its handler applies the data to the chunk the provider already holds, and
+                // a chunk it does not hold reads as air, so the data is dropped (#3101). The
+                // game's own drain relies on the pre-chunk its watch sends when the player is added
+                // to the chunk; this drain sends that pre-chunk itself, so the chunk exists in the
+                // same ordered stream, immediately before the data that fills it.
+                player.playerNetServerHandler.sendPacket(new Packet50PreChunk(cx, cz, true));
                 player.playerNetServerHandler.sendPacket(new Packet51MapChunk(chunk, true, 0));
                 for (Object one :
                         world.getTileEntityList(

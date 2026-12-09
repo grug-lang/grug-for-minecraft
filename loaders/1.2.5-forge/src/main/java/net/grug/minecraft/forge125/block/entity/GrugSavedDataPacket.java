@@ -2,6 +2,7 @@ package net.grug.minecraft.forge125.block.entity;
 
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugPacketDirection;
+import net.grug.minecraft.core.GrugSavedDataAck;
 import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.forge125.control.GrugPacketRegister;
 import net.grug.minecraft.grug.GrugGenerated;
@@ -15,6 +16,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.WeakHashMap;
 
@@ -60,8 +62,9 @@ public class GrugSavedDataPacket extends Packet {
 
     /**
      * A travel's resent packet carries a positive sequence, and the client remembers the highest it
-     * applied to each world, so the wait that resent it can ask whether its packets arrived
-     * (#3101). Zero is every ordinary send: those are not part of any wait.
+     * applied at that packet's block position in each world, so the wait that resent it can ask
+     * whether its packets arrived, position by position (#3101). Zero is every ordinary send: those
+     * are not part of any wait.
      */
     private long sequence;
 
@@ -164,14 +167,17 @@ public class GrugSavedDataPacket extends Packet {
         if (world.getBlockId(x, y, z) != blockId) {
             return;
         }
-        // The client holds the block this packet is for, so a travel's wait may count it as applied
-        // (#3101). The position's block matching is what proves the client's chunk arrived: a
-        // packet for a chunk the client does not hold reads as air here and is dropped, and the
-        // wait then keeps asking rather than reporting arrival with the data lost.
-        appliedTo(world, sequence);
+        // The client holds the block this packet is for, and a grug block entity is about to read
+        // the data, so a travel's wait may count the position as applied (#3101). The answer is
+        // recorded after the read, because a position whose block is not a grug block entity has
+        // no copy that could have read the data, and the wait must resend rather than count it.
+        // The position's block matching is what proves the client's chunk arrived: a packet for a
+        // chunk the client does not hold reads as air here and is dropped, and the wait then keeps
+        // asking rather than reporting arrival with the data lost.
         TileEntity blockEntity = world.getBlockTileEntity(x, y, z);
         if (blockEntity instanceof GrugBlockEntity) {
             ((GrugBlockEntity) blockEntity).readSavedData(data);
+            appliedTo(world, x, y, z, sequence);
             if (redraw) {
                 // The client builds its own mesh again from the data it just read, which is the
                 // local world's mark, not a packet: the data travels server to client only.
@@ -181,27 +187,51 @@ public class GrugSavedDataPacket extends Packet {
     }
 
     /**
-     * The highest tagged sequence this client applied to each world. A travel's wait resends the
-     * destination's data tagged with numbers it made up itself and waits for this to reach the last
-     * one (#3101). It belongs to one world object, so a respawn that replaces the client's world
-     * starts at 0 again and the answer about the level it left cannot end the wait.
+     * The highest tagged sequence this client applied at each block position of each world. A
+     * travel's wait resends the destination's block entities tagged with numbers it made up itself
+     * and asks for each position, because a packet can be dropped for a block the client does not
+     * hold yet, so an answer at one position proves nothing about another (#3101). It belongs to
+     * one world object, so a respawn that replaces the client's world starts empty again and the
+     * answer about the level it left cannot end the wait.
      */
-    private static final Map<World, Long> APPLIED = new WeakHashMap<>();
+    private static final Map<World, Map<Long, Long>> APPLIED = new WeakHashMap<>();
 
-    private static synchronized void appliedTo(World world, long sequence) {
+    private static synchronized void appliedTo(World world, int x, int y, int z, long sequence) {
         if (sequence <= 0) {
             return;
         }
-        Long applied = APPLIED.get(world);
+        long position = GrugSavedDataAck.position(x, y, z);
+        Map<Long, Long> at = APPLIED.get(world);
+        if (at == null) {
+            at = new HashMap<>();
+            APPLIED.put(world, at);
+        }
+        Long applied = at.get(position);
         if (applied == null || applied < sequence) {
-            APPLIED.put(world, sequence);
+            at.put(position, sequence);
         }
     }
 
-    /** The highest tagged sequence this client applied to the world, or 0 when it applied none. */
-    public static synchronized long applied(World world) {
-        Long applied = APPLIED.get(world);
+    /**
+     * The highest tagged sequence this client applied at the block position of the world, or 0 when
+     * it applied none there. A travel's wait asks this for every position it resent (#3101).
+     */
+    public static synchronized long applied(World world, int x, int y, int z) {
+        Map<Long, Long> at = APPLIED.get(world);
+        Long applied = at == null ? null : at.get(GrugSavedDataAck.position(x, y, z));
         return applied == null ? 0L : applied;
+    }
+
+    /** The highest tagged sequence this client applied anywhere in the world, or 0 when none. */
+    public static synchronized long applied(World world) {
+        Map<Long, Long> at = APPLIED.get(world);
+        long highest = 0;
+        if (at != null) {
+            for (long applied : at.values()) {
+                highest = Math.max(highest, applied);
+            }
+        }
+        return highest;
     }
 
     /**

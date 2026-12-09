@@ -360,6 +360,12 @@ public final class GrugControlWire {
      * complete a wait for the one it is in. A travel sends the destination's saved data tagged with
      * a later number and asks this until the client's answer reaches it.
      *
+     * <p>The three numbers carry a block position, and the answer is then the sequence applied at
+     * that position rather than anywhere in the level, which is what a travel that resends a whole
+     * room asks for each block entity it sent (#3101). A loader that keeps one number for the level
+     * answers that number whatever the position asked, which is the older form of the call on the
+     * same code.
+     *
      * <p>The code is 25, above the 24 of #2107, so a pair built either side of this call refuses
      * each other: a build that predates it rejects call 25 as an unknown call while reading the
      * request, and a newer build reads a saved-data answer where the older one sent none.

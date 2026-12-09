@@ -1210,20 +1210,31 @@ public final class GrugControlServer {
     }
 
     /**
-     * Asks the starter's client for the sequence number of the last saved-data packet it applied to
-     * its own copy of the world it is in now, which a dimension travel waits for before it reports
-     * arrival (#2306). The number is 0 before any tagged packet, and 0 again for a world the client
-     * only just respawned into, so a resent packet that the client applied cannot be confused with
-     * one it applied in the level it left.
+     * Asks the starter's client for the sequence number of the last saved-data packet it applied at
+     * the block position in its own copy of the world it is in now, which a travel that resends a
+     * room waits for before it reports arrival (#3101). A position's own answer is what the wait
+     * compares, so a packet for another block entity cannot stand in for one the client dropped.
      */
-    public double savedDataApplied() throws ControlException {
+    public double savedDataAppliedAt(double x, double y, double z) throws ControlException {
         if (starter.get() == null) {
             throw new ControlException(
                     "No client has started a run, so there is no client copy to read the applied"
                             + " saved data from. A client starts a run when its player starts"
                             + " one.");
         }
-        return number(GrugControlWire.CALL_SAVED_DATA_APPLIED, "", 0, 0, 0);
+        return number(GrugControlWire.CALL_SAVED_DATA_APPLIED, "", x, y, z);
+    }
+
+    /**
+     * Asks the starter's client for the sequence number of the last saved-data packet it applied to
+     * its own copy of the world it is in now, whatever block entity it was for, which a dimension
+     * travel of a loader that does not keep the record per position waits for (#2306). The number
+     * is 0 before any tagged packet, and 0 again for a world the client only just respawned into,
+     * so a resent packet that the client applied cannot be confused with one it applied in the
+     * level it left.
+     */
+    public double savedDataApplied() throws ControlException {
+        return savedDataAppliedAt(0, 0, 0);
     }
 
     /**

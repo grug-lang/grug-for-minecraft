@@ -158,6 +158,16 @@ public final class GrugControlClient {
         }
 
         /**
+         * The sequence number of the last saved-data packet this client applied at the block
+         * position in the world it is in now, 0 before any such packet, as a travel that resends a
+         * room asks for each position it sent (#3101). A client that answers only one number for
+         * the level falls back to it, which is what this default does.
+         */
+        default long savedDataAppliedAt(double x, double y, double z) {
+            return savedDataApplied();
+        }
+
+        /**
          * The fingerprint of the block light of the section the position falls in, in this client's
          * own copy of the world, which is the copy its mesher bakes the room from (#1207).
          */
@@ -341,6 +351,11 @@ public final class GrugControlClient {
             @Override
             public long savedDataApplied() {
                 return adapter.get().savedDataApplied();
+            }
+
+            @Override
+            public long savedDataAppliedAt(double x, double y, double z) {
+                return adapter.get().savedDataAppliedAt(x, y, z);
             }
 
             @Override
@@ -782,7 +797,10 @@ public final class GrugControlClient {
             } else if (message.call == GrugControlWire.CALL_SAVED_DATA_APPLIED) {
                 link.send(
                         GrugControlWire.answerNumber(
-                                message.id, (double) caller.savedDataApplied()));
+                                message.id,
+                                (double)
+                                        caller.savedDataAppliedAt(
+                                                message.volume, message.pitch, message.third)));
             } else if (message.call == GrugControlWire.CALL_CLIENT_LIGHT) {
                 link.send(
                         GrugControlWire.answerNumber(

@@ -1424,6 +1424,20 @@ public interface ModLoaderAdapter {
     }
 
     /**
+     * The sequence number of the last saved-data packet this client applied to the world it is in
+     * now at the block position, 0 before any such packet, as a travel's per-position wait asks
+     * (#3101).
+     *
+     * <p>A travel that resends a room sends each position its own sequence and asks for it, so an
+     * answer about another block entity cannot stand in for one whose packet the client dropped.
+     * The default answers {@link #savedDataApplied()}, which is what a loader whose record is not
+     * kept per position can answer, and 0 where that is 0.
+     */
+    default long savedDataAppliedAt(double x, double y, double z) {
+        return savedDataApplied();
+    }
+
+    /**
      * Puts the player where every test starts: the centre of the block they stand in, with their
      * yaw and pitch at 0, so a fixture lands in the same place relative to every loader's camera
      * and a test need not set a camera up itself. The player stays in their own block, and so

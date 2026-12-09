@@ -2414,6 +2414,10 @@ class GrugControlTest {
                         "restoreNormalizationAfterTest"),
                 seen);
 
+        // The per-position read a travel that resends a room asks goes through the same adapter,
+        // and this stand-in answers the default 0 (#3101).
+        assertEquals(0L, caller.savedDataAppliedAt(1, 2, 3));
+
         // The interface's own fallbacks: a loader that cannot read light answers -1, and a test's
         // light wait is true rather than blocking on a loader that has nothing to compare.
         ModLoaderAdapter bare =
@@ -2428,6 +2432,7 @@ class GrugControlTest {
         // A loader whose travel keeps the client's level in process resends nothing, so it
         // answers that it applied no tagged saved data.
         assertEquals(0L, bare.savedDataApplied());
+        assertEquals(0L, bare.savedDataAppliedAt(1, 2, 3));
         assertTrue(bare.lightApplied(1, 2, 3));
         // A client forwards nothing, so its mod file calls and its crack are its own.
         assertNull(bare.forwardedClientTestCalls());
@@ -2803,6 +2808,18 @@ class GrugControlTest {
         loop.client.beginRun();
 
         assertEquals(0.0, loop.server.savedDataApplied());
+        assertTrue(client.seen.isEmpty(), client.seen.toString());
+
+        // The position travels in the request's own numbers, so the client answers about the block
+        // a travel resent rather than about the whole level (#3101).
+        assertEquals(0.0, loop.server.savedDataAppliedAt(4, 5, 6));
+        GrugControlWire.Message ask =
+                GrugControlWire.decode(loop.toClient.get(loop.toClient.size() - 1));
+        assertEquals(GrugControlWire.CALL_REQUEST, ask.type);
+        assertEquals(GrugControlWire.CALL_SAVED_DATA_APPLIED, ask.call);
+        assertEquals(4.0, ask.volume, 0.0);
+        assertEquals(5.0, ask.pitch, 0.0);
+        assertEquals(6.0, ask.third, 0.0);
         assertTrue(client.seen.isEmpty(), client.seen.toString());
     }
 

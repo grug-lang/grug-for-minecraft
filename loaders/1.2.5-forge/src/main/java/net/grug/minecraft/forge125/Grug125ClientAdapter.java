@@ -319,10 +319,33 @@ public class Grug125ClientAdapter extends Grug125Adapter {
     }
 
     /**
-     * The highest sequence this client applied to its own copy of the world it is in, which a
-     * travel's wait reads to know the destination's resent saved data arrived (#3101). A respawn
-     * replaces the client's world, and the record is per world, so the level it left answers
-     * nothing for the new one.
+     * The highest sequence this client applied at the block position in its own copy of the world
+     * it is in, which a travel's per-position wait reads to know each resent block entity's data
+     * arrived (#3101). A respawn replaces the client's world, and the record is per world, so the
+     * level it left answers nothing for the new one.
+     */
+    @GrugGenerated(
+            "joined client: only the client joined to a dedicated server answers a travel's"
+                + " saved-data wait, and that client runs without coverage instrumentation, so no"
+                + " CI run counts this method; a client with no world answers 0 as well, which no"
+                + " run can force")
+    @Override
+    public long savedDataAppliedAt(double x, double y, double z) {
+        Object level = getLevel();
+        return level instanceof World
+                ? GrugSavedDataPacket.applied(
+                        (World) level,
+                        (int) Math.floor(x),
+                        (int) Math.floor(y),
+                        (int) Math.floor(z))
+                : 0L;
+    }
+
+    /**
+     * The highest sequence this client applied anywhere in its own copy of the world it is in,
+     * which a loader that asks one number for the whole level reads (#2306). A respawn replaces the
+     * client's world, and the record is per world, so the level it left answers nothing for the new
+     * one.
      */
     @GrugGenerated(
             "joined client: only the client joined to a dedicated server answers a travel's"
