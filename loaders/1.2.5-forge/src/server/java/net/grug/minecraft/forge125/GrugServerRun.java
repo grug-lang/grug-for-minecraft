@@ -97,6 +97,21 @@ public final class GrugServerRun implements ITickHandler {
 
     private static int healedHealth = 0;
 
+    /**
+     * Throwaway diagnostic for #2516: the arrival damage trace. It is reverted before the pull
+     * request lands, so it is plain logging and never a shipped path.
+     */
+    private static long traceLastTravelMillis = 0;
+
+    private static long traceTick = 0;
+    private static double traceLastMoveY = Double.NaN;
+    private static double traceLastMoveFeet = Double.NaN;
+    private static boolean traceLastMoveOnGround = false;
+    private static double traceLastMoveDeltaY = 0;
+    private static int traceTravelCount = 0;
+    private static int traceMoveCount = 0;
+    private static int traceMoveHealthBefore = 0;
+
     /** How much health the run has put back on the test player, for the tests that read it. */
     static int healedHealth() {
         return healedHealth;
@@ -229,6 +244,42 @@ public final class GrugServerRun implements ITickHandler {
                 GrugForge125Arms.runs(done, advancing, "true".equals(System.getenv("GRUG_CI"))),
                 this,
                 run -> GrugForge125Arms.guarded(GrugServerRun::tick, GrugServerRun::failThrown));
+        traceEndOfTick();
+    }
+
+    /** Throwaway diagnostic for #2516: where the player and the client's last move stand. */
+    private static void traceEndOfTick() {
+        traceTick++;
+        if (testPlayer == null || System.currentTimeMillis() - traceLastTravelMillis > 8000) {
+            return;
+        }
+        System.out.println(
+                "[GRUG TRACE] tick "
+                        + traceTick
+                        + " end serverY="
+                        + testPlayer.posY
+                        + " feet="
+                        + testPlayer.boundingBox.minY
+                        + " fall="
+                        + testPlayer.fallDistance
+                        + " motionY="
+                        + testPlayer.motionY
+                        + " onGround="
+                        + testPlayer.onGround
+                        + " health="
+                        + testPlayer.getHealth()
+                        + " dim="
+                        + testPlayer.dimension
+                        + " clientY="
+                        + traceLastMoveY
+                        + " clientFeet="
+                        + traceLastMoveFeet
+                        + " clientOnGround="
+                        + traceLastMoveOnGround
+                        + " held="
+                        + HELD.feetY()
+                        + " sinceTravel="
+                        + (System.currentTimeMillis() - traceLastTravelMillis));
     }
 
     /**
@@ -475,9 +526,37 @@ public final class GrugServerRun implements ITickHandler {
      * report at the end.
      */
     private static void healPlayer(EntityPlayerMP player) {
-        healedHealth += GrugForge125Arms.healed(player.getHealth(), player.getMaxHealth());
-        player.setEntityHealth(player.getMaxHealth());
+        int before = player.getHealth();
+        int max = player.getMaxHealth();
+        float fall = player.fallDistance;
+        healedHealth += GrugForge125Arms.healed(before, max);
+        player.setEntityHealth(max);
         player.fallDistance = 0;
+        if (before < max) {
+            System.out.println(
+                    "[GRUG TRACE] heal "
+                            + (max - before)
+                            + " "
+                            + before
+                            + "->"
+                            + max
+                            + " feet="
+                            + player.boundingBox.minY
+                            + " posY="
+                            + player.posY
+                            + " fallWas="
+                            + fall
+                            + " motionY="
+                            + player.motionY
+                            + " onGround="
+                            + player.onGround
+                            + " dim="
+                            + player.dimension
+                            + " tick="
+                            + traceTick
+                            + " sinceTravel="
+                            + (System.currentTimeMillis() - traceLastTravelMillis));
+        }
     }
 
     /**
@@ -553,6 +632,92 @@ public final class GrugServerRun implements ITickHandler {
                         + " after a travel, from the arrival at "
                         + feet
                         + ".");
+        traceTravelCount++;
+        traceLastTravelMillis = System.currentTimeMillis();
+        traceLastMoveY = player.posY;
+        System.out.println(
+                "[GRUG TRACE] travel "
+                        + traceTravelCount
+                        + " seat="
+                        + seat
+                        + " arrivalFeet="
+                        + feet
+                        + " pos="
+                        + player.posX
+                        + ","
+                        + player.posY
+                        + ","
+                        + player.posZ
+                        + " feet="
+                        + player.boundingBox.minY
+                        + " fall="
+                        + player.fallDistance
+                        + " motionY="
+                        + player.motionY
+                        + " onGround="
+                        + player.onGround
+                        + " health="
+                        + player.getHealth()
+                        + " dim="
+                        + player.dimension
+                        + " tick="
+                        + traceTick);
+    }
+
+    /**
+     * Throwaway diagnostic for #2516, called from the patched server around the game's own fall
+     * accounting for one applied client move. The after call shows what that move did.
+     */
+    public static void traceMoveBefore(EntityPlayerMP player, double deltaY, boolean onGround) {
+        traceMoveHealthBefore = player.getHealth();
+        traceLastMoveDeltaY = deltaY;
+        traceLastMoveOnGround = onGround;
+        traceMove(player, "before", deltaY, onGround);
+    }
+
+    /** Throwaway diagnostic for #2516, the state after the game applied one move's fall. */
+    public static void traceMoveAfter(EntityPlayerMP player) {
+        traceMove(player, "after", traceLastMoveDeltaY, traceLastMoveOnGround);
+    }
+
+    private static void traceMove(
+            EntityPlayerMP player, String phase, double deltaY, boolean onGround) {
+        long now = System.currentTimeMillis();
+        if (now - traceLastTravelMillis > 8000) {
+            return;
+        }
+        traceMoveCount++;
+        System.out.println(
+                "[GRUG TRACE] move "
+                        + traceMoveCount
+                        + " "
+                        + phase
+                        + " clientY="
+                        + player.posY
+                        + " dY="
+                        + deltaY
+                        + " feet="
+                        + player.boundingBox.minY
+                        + " fall="
+                        + player.fallDistance
+                        + " health="
+                        + player.getHealth()
+                        + " healthBeforeMove="
+                        + traceMoveHealthBefore
+                        + " onGround="
+                        + onGround
+                        + " motionY="
+                        + player.motionY
+                        + " dim="
+                        + player.dimension
+                        + " tick="
+                        + traceTick
+                        + " sinceTravel="
+                        + (now - traceLastTravelMillis));
+        if (phase.equals("after")) {
+            traceLastMoveY = player.posY;
+            traceLastMoveFeet = player.boundingBox.minY;
+        }
     }
 
     /**
