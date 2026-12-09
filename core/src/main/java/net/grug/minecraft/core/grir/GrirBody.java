@@ -28,13 +28,11 @@ import java.util.Set;
  *
  * <p>Temps and locals are slots in two separate namespaces: a grug local or parameter may be called
  * {@code t1}, which is also the name the emitter gives its first temporary, so one map per kind
- * keeps the two values from sharing a slot. A reference prefers a temporary that has not been used
- * yet, because the emitter spends a temporary on exactly one use; after that use a local or
- * parameter of the same name wins, since that name is the user's from then on. When no local has
- * the name, a later reference can only mean the temporary, which is what a hand-written file may
- * do. Locals are reused when a sibling scope legally redeclares the name with the same storage
- * class. Parameters take the first slots, then {@code pos}, then the catch's throwable, then the
- * rest.
+ * keeps the two values from sharing a slot. The text format cannot tell a temp from a local of the
+ * same name, so a read whose name both maps hold is refused rather than guessed at: the emitter
+ * avoids the collision, and a hand-written file that produces it is ambiguous. Locals are reused
+ * when a sibling scope legally redeclares the name with the same storage class. Parameters take the
+ * first slots, then {@code pos}, then the catch's throwable, then the rest.
  */
 final class GrirBody implements Opcodes {
     private static final String RUNTIME_ERROR = "net/grug/minecraft/core/grir/GrirRuntimeError";
@@ -60,7 +58,6 @@ final class GrirBody implements Opcodes {
     private final Map<String, GrirStorage> localTypes = new HashMap<String, GrirStorage>();
     private final Map<String, Integer> tempSlots = new HashMap<String, Integer>();
     private final Map<String, GrirStorage> tempTypes = new HashMap<String, GrirStorage>();
-    private final Set<String> usedTemps = new HashSet<String>();
     private final Map<String, Label> labels = new HashMap<String, Label>();
     private final int posSlot;
     private final int throwableSlot;
@@ -347,12 +344,9 @@ final class GrirBody implements Opcodes {
             if (tempTypes.get(name) != type) {
                 throw error(textLine, name + " is redeclared with a different storage class");
             }
-            usedTemps.remove(name);
             return slot;
         }
-        int allocated = allocate(tempSlots, tempTypes, name, type);
-        usedTemps.remove(name);
-        return allocated;
+        return allocate(tempSlots, tempTypes, name, type);
     }
 
     private int allocate(
@@ -367,6 +361,21 @@ final class GrirBody implements Opcodes {
         return allocated;
     }
 
+    /**
+     * Loads a string literal, which the constant pool holds as one modified UTF-8 entry of at most
+     * 65535 bytes. A longer literal is a compile error naming the instruction, not ASM's own
+     * exception with no source position.
+     */
+    private GrirStorage string(String literal, int textLine) {
+        try {
+            method.visitLdcInsn(literal);
+        } catch (IllegalArgumentException exception) {
+            throw error(
+                    textLine, "a string literal is past the JVM's 65535-byte constant pool limit");
+        }
+        return GrirStorage.STRING;
+    }
+
     private GrirStorage value(GrirValue value, long position) {
         switch (value.kind) {
             case REF:
@@ -378,8 +387,7 @@ final class GrirBody implements Opcodes {
                 method.visitInsn(value.bool ? ICONST_1 : ICONST_0);
                 return GrirStorage.BOOL;
             case STRING:
-                method.visitLdcInsn(value.string);
-                return GrirStorage.STRING;
+                return string(value.string, value.textLine);
             case UNARY:
                 return unary(value, position);
             case BINARY:
@@ -391,17 +399,18 @@ final class GrirBody implements Opcodes {
 
     private GrirStorage reference(GrirValue value, long position) {
         Integer temp = tempSlots.get(value.name);
-        if (temp != null
-                && (!usedTemps.contains(value.name) || !localSlots.containsKey(value.name))) {
-            usedTemps.add(value.name);
+        Integer local = localSlots.get(value.name);
+        if (temp != null && local != null) {
+            throw error(value.textLine, ambiguous(value.name));
+        }
+        if (temp != null) {
             GrirStorage type = tempTypes.get(value.name);
             type.load(method, temp);
             return type;
         }
-        Integer slot = localSlots.get(value.name);
-        if (slot != null) {
+        if (local != null) {
             GrirStorage type = localTypes.get(value.name);
-            type.load(method, slot);
+            type.load(method, local);
             return type;
         }
         GrirStorage member = members.get(value.name);
@@ -612,6 +621,14 @@ final class GrirBody implements Opcodes {
 
     private GrirCompileException error(int textLine, String message) {
         return new GrirCompileException(sourceName, textLine, message);
+    }
+
+    /**
+     * The message for a read whose name is both a temp and a local or parameter: the text cannot
+     * say which one the emitter meant, so the compiler refuses to choose.
+     */
+    static String ambiguous(String name) {
+        return name + " is both a temp and a local or parameter, so the read is ambiguous";
     }
 
     /** A call to a function this file declares, which is a static method of the generated class. */

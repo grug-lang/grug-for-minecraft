@@ -81,6 +81,42 @@ class GrirCompileErrorTest {
     }
 
     @Test
+    void aParameterAndATempOfOneNameAreRefusedAsAmbiguous() {
+        assertError(
+                "    t1: number = 5\n    initialize(t1)",
+                "t1 is both a temp and a local or parameter, so the read is ambiguous",
+                "export a(t1: number)");
+    }
+
+    @Test
+    void aLocalAndATempOfOneNameAreRefusedAsAmbiguous() {
+        assertError(
+                "    local t1: number = 1\n    t1: number = 5\n    initialize(t1)",
+                "t1 is both a temp and a local or parameter, so the read is ambiguous");
+    }
+
+    @Test
+    void anAmbiguousReadThatOnlyDeadCodeReachesIsStillRefused() {
+        assertError(
+                "    goto L1\n    t1: number = 5\n    initialize(t1)\nL1:\n    return",
+                "t1 is both a temp and a local or parameter, so the read is ambiguous",
+                "export a(t1: number)",
+                4);
+    }
+
+    @Test
+    void aStringLiteralPastTheConstantPoolLimitIsNamed() {
+        StringBuilder literal = new StringBuilder();
+        for (int index = 0; index < 70000; index++) {
+            literal.append('a');
+        }
+
+        assertError(
+                "    say(\"" + literal + "\")",
+                "a string literal is past the JVM's 65535-byte constant pool limit");
+    }
+
+    @Test
     void aCallToAHostNameNothingDeclaresFails() {
         assertError("    nope()", "no host function named nope");
     }

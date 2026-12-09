@@ -14,7 +14,10 @@ public final class GrirCompiled {
         this.bytes = bytes;
     }
 
-    /** The binary name of the class, such as {@code grir_ok_fibonacci_expected_grir}. */
+    /**
+     * The binary name of the class, such as {@code
+     * grir_ok_fibonacci_expected_grir_9ab6a086b960ecd3}.
+     */
     public String binaryName() {
         return binaryName;
     }

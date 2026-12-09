@@ -91,7 +91,7 @@ class GrirDebugInfoTest {
         Files.write(file, compiled.bytes());
 
         assertTrue(Files.size(file) > 0);
-        assertEquals("grir_ok_fibonacci_expected_grir", compiled.binaryName());
+        assertEquals("grir_ok_fibonacci_expected_grir_9ab6a086b960ecd3", compiled.binaryName());
         assertEquals(
                 compiled.binaryName(), new ClassReader(Files.readAllBytes(file)).getClassName());
     }
