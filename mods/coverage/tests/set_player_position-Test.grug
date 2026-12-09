@@ -3,12 +3,32 @@
 # position has to add the eye height and a loader that keeps the feet has to pass them through
 # (#1427). The room's floor is three blocks below the feet, so a move one block along x stays over
 # the floor and the player is read back before the game can tick them anywhere.
+# The move starts from a height the client has settled on (#3093). A 1.2.5 dedicated leg can hand
+# the test a player a fraction above the floor they stand on, either from the floor hold lifting a
+# player whose feet were inside the ground or from a restore that left them where the previous test
+# put them, and the client's own tick then falls that fraction between the move and the read-back:
+# the eye-height assertion below would then fail for the test's start rather than for the loader.
+# So the test lifts the feet to the top of the room's floor under them, a fifth of a block above it,
+# and waits until the camera's y agrees on two consecutive reads at the floor's eye height and its x
+# and z agree with the player's own copy, which is how a client still catching up with the runner's
+# snap shows itself. Only then does it name the stone and the move, from that settled eye. A resting
+# player's feet are the top of a block, so feet_y = Math.floor(eye_y - 1.62) is the block top they
+# stand on and the stone goes at feet_y - 1.0; both used to be read from a height the client had not
+# settled on, which put the stone a block low.
 started: bool = false
+lifted: bool = false
+rested: bool = false
+has_read: bool = false
+last_read_y: number = 0.0
+rest_y: number = 0.0
+waited: number = 0
 laid: bool = false
 moved: bool = false
+start_y: number = 0.0
 feet_x: number = 0.0
 feet_y: number = 0.0
 feet_z: number = 0.0
+message: string = ""
 
 export tick(ctx: TestTickContext) {
     if not started {
@@ -20,17 +40,62 @@ export tick(ctx: TestTickContext) {
         ctx.not_done()
         return
     }
-    if not laid {
+    if not lifted {
+        # A fifth of a block above the floor top is under the quarter block the two dedicated hosts
+        # that keep a feet height use for their start-height arm, so neither pins the player in the
+        # air: the client's own gravity brings them back down and the settle wait below proves they
+        # rest. The feet go to the top of the block under the player's own column, which is the
+        # room's stand block or the torch floor below it, so the lift cannot move the player out of
+        # the room or cost them fall damage.
+        feet: Vec3 = ctx.get_player().position()
+        top: number = _floor_top(ctx, feet.x(), feet.y(), feet.z())
+        ctx.assert(top > -999.0, "The room should hold a block under the test player's feet.")
+        # A player resting on the floor top has its eye 1.62 above it, so the settle wait below can
+        # require that height: two equal reads alone would also agree while the client is still
+        # falling, because a faster server reads a client that has not ticked between two reads.
+        rest_y = top + 1.62
+        ctx.set_player_position(feet.x(), top + 0.2, feet.z())
+        print3("[GRUG CI] lifted the test player to the floor top at ", top, " for the settle wait (#3093)")
+        lifted = true
+        ctx.not_done()
+        return
+    }
+    if not rested {
+        here: Vec3 = ctx.camera()
+        if not has_read {
+            has_read = true
+            last_read_y = here.y()
+            ctx.not_done()
+            return
+        }
+        if not _rested(ctx, here, last_read_y, rest_y) {
+            waited = waited + 1
+            player: Vec3 = ctx.get_player().position()
+            message = "The camera should rest before the move names a height; its reads were "
+            message = String.concat(message, _reads(last_read_y, here.y()))
+            message = String.concat(message, ", the floor puts the eye at ")
+            message = String.concat(message, String.from_number(rest_y))
+            message = String.concat(message, ", its eye at ")
+            message = String.concat(message, _position(here.x(), here.y(), here.z()))
+            message = String.concat(message, " and the player's feet at ")
+            message = String.concat(message, _position(player.x(), player.y(), player.z()))
+            ctx.assert(waited < 60, message)
+            last_read_y = here.y()
+            ctx.not_done()
+            return
+        }
+        rested = true
+        start_y = here.y()
+        feet_x = Math.floor(here.x() + 1.0)
+        feet_y = Math.floor(start_y - 1.62)
+        feet_z = Math.floor(here.z())
         # The client simulates its own player, so a client tick that lands between the move and the
         # read-back applies gravity to a player with nothing under them: the eye then reads 0.0784
         # lower, which is #1553's failure on 1.20.6-forge (a client tick falls in that gap about once
         # in a hundred moves). Stone under the destination holds the player at their feet, so the
         # read-back is the move alone however many client ticks run between.
-        start: Vec3 = ctx.camera()
-        feet_x = Math.floor(start.x() + 1.0)
-        feet_y = Math.floor(start.y() - 1.62 + 0.5)
-        feet_z = Math.floor(start.z())
         ctx.get_client_level().place_block(feet_x, feet_y - 1.0, feet_z, "minecraft:stone")
+        print3("[GRUG CI] the camera rested at eye ", start_y, " for the move (#3093)")
         laid = true
         ctx.not_done()
         return
@@ -43,6 +108,14 @@ export tick(ctx: TestTickContext) {
         }
         moved = true
         before: Vec3 = ctx.camera()
+        # The stone was placed from the settled eye and the player has not been moved since, so a
+        # read that differs is the client moving between the settle and the move, and the move would
+        # be named from a height the stone is not under.
+        message = "The eye should still be the height the settle read named; it read "
+        message = String.concat(message, _reads(start_y, before.y()))
+        message = String.concat(message, ", at feet ")
+        message = String.concat(message, _position(feet_x, feet_y, feet_z))
+        ctx.assert(_near(before.y(), start_y), message)
         # The origin is the camera plus 3 on y only, and the feet are 1.62 blocks under the eye, so
         # this stands one block along x at the same height and depth.
         i: number = 0
@@ -59,17 +132,78 @@ export tick(ctx: TestTickContext) {
         while i < repeats {
             ctx.set_player_position(before.x() + 1.0, before.y() - 1.62, before.z())
             after: Vec3 = ctx.camera()
-            ctx.assert(_near(after.x(), before.x() + 1.0), "The player moves to the x the test asked for.")
-            ctx.assert(_near(after.y(), before.y()), "A move at the feet keeps the eye height.")
-            ctx.assert(_near(after.z(), before.z()), "A move leaves the axis the test did not name alone.")
+            message = "The player moves to the x the test asked for; it read "
+            message = String.concat(message, String.from_number(after.x()))
+            message = String.concat(message, " at ")
+            message = String.concat(message, _position(after.x(), after.y(), after.z()))
+            ctx.assert(_near(after.x(), before.x() + 1.0), message)
+            message = "A move at the feet keeps the eye height; it read "
+            message = String.concat(message, _reads(before.y(), after.y()))
+            message = String.concat(message, ", at ")
+            message = String.concat(message, _position(after.x(), after.y(), after.z()))
+            ctx.assert(_near(after.y(), before.y()), message)
+            message = "A move leaves the axis the test did not name alone; it read "
+            message = String.concat(message, String.from_number(after.z()))
+            message = String.concat(message, " at ")
+            message = String.concat(message, _position(after.x(), after.y(), after.z()))
+            ctx.assert(_near(after.z(), before.z()), message)
             i = i + 1
         }
         return
     }
 }
 
+# The top of the highest block at or below the feet, which is the surface the player rests on. The
+# room's stand block goes in the block under the feet, and a player a fraction inside it names that
+# block, so a scan from the feet down finds the floor either way; a column with no stand block finds
+# the room's torch floor. -1000 is no floor at all.
+local _floor_top(ctx: TestTickContext, at_x: number, at_y: number, at_z: number) number {
+    level: Level = ctx.get_client_level()
+    top: number = -1000.0
+    y: number = Math.floor(at_y)
+    i: number = 0
+    while i < 8 and top < -999.0 {
+        if not level.is_air(Math.floor(at_x), y, Math.floor(at_z)) {
+            top = y + 1.0
+        }
+        y = y - 1.0
+        i = i + 1
+    }
+    return top
+}
+
+# True when the camera's y is the previous read's and the floor's resting eye, and its x and z are
+# the player's own: the first says the client has stopped moving, the second that it is resting on
+# the floor rather than mid-fall or on the height it started at, and the third that it has taken the
+# runner's snap.
+local _rested(ctx: TestTickContext, here: Vec3, last_y: number, rest_eye: number) bool {
+    player: Vec3 = ctx.get_player().position()
+    if not _near(here.y(), last_y) {
+        return false
+    }
+    if not _near(here.y(), rest_eye) {
+        return false
+    }
+    if not _near(here.x(), player.x()) {
+        return false
+    }
+    return _near(here.z(), player.z())
+}
+
 # A block in 1024, the tolerance camera-Test uses: the older loaders carry the position as a float,
 # so a coordinate near 70 expands when it is read back as a double.
 local _near(a: number, b: number) bool {
     return a > b - 0.0009765625 and a < b + 0.0009765625
+}
+
+# The two heights a message names, so a failure says what the camera read on the two reads.
+local _reads(first: number, second: number) string {
+    return String.concat(String.from_number(first), String.concat(" and ", String.from_number(second)))
+}
+
+# A position a failure names, written as x, y, z.
+local _position(x: number, y: number, z: number) string {
+    xs: string = String.concat(String.from_number(x), ", ")
+    ys: string = String.concat(String.from_number(y), ", ")
+    return String.concat(String.concat(xs, ys), String.from_number(z))
 }
