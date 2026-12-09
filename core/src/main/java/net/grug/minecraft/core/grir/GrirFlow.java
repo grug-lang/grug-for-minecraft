@@ -19,10 +19,10 @@ import java.util.Set;
  * text format is also writable by hand and a diagnostic belongs in {@code GrirCompileException}.
  *
  * <p>The analysis walks the same linear order the emitter does, because which slot a name means at
- * a read is decided by the text before it: a temporary is preferred while it has not been used,
- * then a local, and a name declared later in the text is not either of them. It records the slot
- * and line of every read and the slot an instruction writes, and then intersects what is assigned
- * over the control-flow edges. A read whose slot is missing from the intersection fails.
+ * a read is decided by the text before it: a name is a temp, a local or a parameter only from the
+ * point the text declares it, and a name the text makes both is refused as ambiguous. It records
+ * the slot and line of every read and the slot an instruction writes, and then intersects what is
+ * assigned over the control-flow edges. A read whose slot is missing from the intersection fails.
  *
  * <p>Only reachable instructions are checked. A load in code after a return is never executed and
  * the verifier does not type it, so rejecting it would refuse dead code the emitter may leave. The
@@ -32,6 +32,9 @@ import java.util.Set;
 final class GrirFlow {
     private static final String LOCAL = "local:";
     private static final String TEMP = "temp:";
+
+    /** A read whose name the text makes both a temp and a local or parameter. */
+    private static final String AMBIGUOUS = "ambiguous:";
 
     /** One instruction's reads, in evaluation order, and the slot it writes, if any. */
     private static final class Step {
@@ -108,7 +111,6 @@ final class GrirFlow {
     private void collect() {
         Set<String> locals = new HashSet<String>(parameters);
         Set<String> temps = new HashSet<String>();
-        Set<String> used = new HashSet<String>();
         for (int index = 0; index < body.size(); index++) {
             GrirInstr instruction = body.get(index);
             Step step = new Step();
@@ -120,21 +122,21 @@ final class GrirFlow {
                 case LABEL:
                     break;
                 case IF:
-                    reads(step, instruction.value, locals, temps, used);
+                    reads(step, instruction.value, locals, temps);
                     break;
                 case RETURN:
                     if (instruction.value != null) {
-                        reads(step, instruction.value, locals, temps, used);
+                        reads(step, instruction.value, locals, temps);
                     }
                     break;
                 case CALL:
                     for (GrirValue argument : instruction.args) {
-                        reads(step, argument, locals, temps, used);
+                        reads(step, argument, locals, temps);
                     }
                     break;
                 default:
-                    reads(step, instruction.value, locals, temps, used);
-                    declared(step, instruction, locals, temps, used);
+                    reads(step, instruction.value, locals, temps);
+                    declared(step, instruction, locals, temps);
                     break;
             }
             steps.add(step);
@@ -143,17 +145,12 @@ final class GrirFlow {
 
     /** Records the write an instruction makes, in the order the emitter evaluates and stores it. */
     private static void declared(
-            Step step,
-            GrirInstr instruction,
-            Set<String> locals,
-            Set<String> temps,
-            Set<String> used) {
+            Step step, GrirInstr instruction, Set<String> locals, Set<String> temps) {
         if (instruction.store == GrirInstr.Store.LOCAL) {
             locals.add(instruction.name);
             step.writes = LOCAL + instruction.name;
         } else if (instruction.store == GrirInstr.Store.TEMP) {
             temps.add(instruction.name);
-            used.remove(instruction.name);
             step.writes = TEMP + instruction.name;
         } else if (instruction.store == GrirInstr.Store.ASSIGN
                 && locals.contains(instruction.name)) {
@@ -162,10 +159,9 @@ final class GrirFlow {
     }
 
     /** Records every slot a value loads, in the order the emitter evaluates it. */
-    private static void reads(
-            Step step, GrirValue value, Set<String> locals, Set<String> temps, Set<String> used) {
+    private static void reads(Step step, GrirValue value, Set<String> locals, Set<String> temps) {
         if (value.kind == GrirValue.Kind.REF) {
-            Read read = new Read(slot(value.name, locals, temps, used), value.textLine);
+            Read read = new Read(slot(value.name, locals, temps), value.textLine);
             step.reads.add(read);
             return;
         }
@@ -173,19 +169,21 @@ final class GrirFlow {
                 || value.kind == GrirValue.Kind.BINARY
                 || value.kind == GrirValue.Kind.CALL) {
             for (GrirValue argument : value.args) {
-                reads(step, argument, locals, temps, used);
+                reads(step, argument, locals, temps);
             }
         }
     }
 
     /**
      * The slot a name loads at this point of the text, or null when it is a member or a host
-     * function, which are always readable.
+     * function, which are always readable. A name the text makes both a temp and a local answers
+     * the ambiguous marker, which no state ever holds, so the read fails with its line.
      */
-    private static String slot(
-            String name, Set<String> locals, Set<String> temps, Set<String> used) {
-        if (temps.contains(name) && (!used.contains(name) || !locals.contains(name))) {
-            used.add(name);
+    private static String slot(String name, Set<String> locals, Set<String> temps) {
+        if (temps.contains(name) && locals.contains(name)) {
+            return AMBIGUOUS + name;
+        }
+        if (temps.contains(name)) {
             return TEMP + name;
         }
         if (locals.contains(name)) {
@@ -232,6 +230,9 @@ final class GrirFlow {
     }
 
     private static String message(String slot) {
+        if (slot.startsWith(AMBIGUOUS)) {
+            return GrirBody.ambiguous(slot.substring(AMBIGUOUS.length()));
+        }
         String name = slot.substring(slot.indexOf(':') + 1);
         String kind = slot.startsWith(LOCAL) ? "local " : "temp ";
         return kind + name + " is read before every path writes it";

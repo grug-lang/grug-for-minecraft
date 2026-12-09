@@ -120,12 +120,28 @@ public final class GrirCompiler {
                 sourceName, 0, "the module body is too large for one JVM method" + size);
     }
 
-    /** The class's binary name, which is also its internal name because it has no package. */
+    /**
+     * The class's binary name, which is also its internal name because it has no package.
+     *
+     * <p>The readable part comes from the source name with every character that is not a letter or
+     * digit turned into {@code _}, which on its own maps two different names to one ({@code
+     * a-b.grir} and {@code a_b.grir}). A hex hash of the exact source path is appended to keep the
+     * name distinct, since two files compiled into one loader must not define one class twice.
+     */
     static String binaryName(String sourceName) {
         StringBuilder binaryName = new StringBuilder("grir_");
         for (int index = 0; index < sourceName.length(); index++) {
             char character = sourceName.charAt(index);
             binaryName.append(Character.isLetterOrDigit(character) ? character : '_');
+        }
+        binaryName.append('_');
+        long hash = 0xcbf29ce484222325L;
+        for (int index = 0; index < sourceName.length(); index++) {
+            hash ^= sourceName.charAt(index);
+            hash *= 0x100000001b3L;
+        }
+        for (int shift = 60; shift >= 0; shift -= 4) {
+            binaryName.append(Character.forDigit((int) (hash >>> shift) & 0xf, 16));
         }
         return binaryName.toString();
     }

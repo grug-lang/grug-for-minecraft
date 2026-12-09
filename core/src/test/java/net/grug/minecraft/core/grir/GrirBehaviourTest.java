@@ -2,6 +2,8 @@ package net.grug.minecraft.core.grir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
@@ -467,12 +469,43 @@ class GrirBehaviourTest {
                         "\n",
                         "export a(n: number) number",
                         "    local t1: number = n",
-                        "    t1: number = 6",
-                        "    local y: number = t1",
+                        "    t2: number = 6",
+                        "    local y: number = t2",
+                        "    initialize(y)",
                         "    return t1");
 
+        GrirTestHost.reset();
+        Class<?> generated = GrirTestSupport.define("micro.grir", text);
+
+        assertEquals(5.0, GrirTestSupport.call(generated, "a", 5.0));
+        assertEquals(Arrays.asList("initialize(6.0)"), GrirTestHost.calls());
+    }
+
+    @Test
+    void twoSourceNamesThatSanitizeAlikeGetDifferentClassNames()
+            throws ReflectiveOperationException {
+        String text = String.join("\n", "export a() number", "    return 1");
+        GrirCompiled dashed = GrirTestSupport.compile("a-b.grir", text);
+        GrirCompiled underscored = GrirTestSupport.compile("a_b.grir", text);
+
+        assertNotEquals(dashed.binaryName(), underscored.binaryName());
+        GrirClassLoader loader = new GrirClassLoader(GrirTestSupport.class.getClassLoader());
+        Class<?> first = loader.define(dashed.binaryName(), dashed.bytes());
+        Class<?> second = loader.define(underscored.binaryName(), underscored.bytes());
+
+        assertSame(first, loader.loadClass(dashed.binaryName()));
+        assertSame(second, loader.loadClass(underscored.binaryName()));
+        assertEquals(1.0, GrirTestSupport.call(first, "a"));
+        assertEquals(1.0, GrirTestSupport.call(second, "a"));
+    }
+
+    @Test
+    void oneSourceNameCompilesToTheSameClassNameEveryTime() {
+        String text = String.join("\n", "export a() number", "    return 1");
+
         assertEquals(
-                5.0, GrirTestSupport.call(GrirTestSupport.define("micro.grir", text), "a", 5.0));
+                GrirTestSupport.compile("a/b.grir", text).binaryName(),
+                GrirTestSupport.compile("a/b.grir", text).binaryName());
     }
 
     @Test

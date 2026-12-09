@@ -15,9 +15,10 @@ import java.util.List;
  *
  * <p>{@link #getMessage()} renders grug's own text, which grug-tests pins in each {@code
  * err_runtime/<name>/expected_error.txt}: one {@code called from} line per frame, outermost first
- * and indented four spaces, then the {@code Runtime Error:} line. The final {@code <line> $
- * <source>} line quotes the failing grug source line, which only the caller holding the {@code
- * .grug} text can produce, so the game's error path appends it.
+ * and indented four spaces, then the {@code Runtime Error:} line. A host entry that called
+ * generated code is one of those frames without a position, as the interpreter prints it. The final
+ * {@code <line> $ <source>} line quotes the failing grug source line, which only the caller holding
+ * the {@code .grug} text can produce, so the game's error path appends it.
  *
  * <p>A frame carries its own file, because a host entry may call generated code from another {@code
  * .grir} file and the chain then spans two of them.
@@ -28,7 +29,10 @@ import java.util.List;
 public final class GrirRuntimeError extends RuntimeException {
     private static final long serialVersionUID = 1L;
 
-    /** One call site in the chain: a file, a function and the grug position it was at. */
+    /**
+     * One call site in the chain: a file, a function and the grug position it was at, or a host
+     * entry, which is a function name and no position at all.
+     */
     public static final class Frame {
         private final String sourceName;
         private final String function;
@@ -42,9 +46,22 @@ public final class GrirRuntimeError extends RuntimeException {
             this.column = column;
         }
 
-        /** The {@code .grir} file the function belongs to. */
+        /** A host entry: grug-rs pushes one with no file path and no source span. */
+        private Frame(String function) {
+            this(null, function, 0, 0);
+        }
+
+        /**
+         * The {@code .grir} file the function belongs to, or null for a host entry, which the
+         * interpreter records without a file.
+         */
         public String sourceName() {
             return sourceName;
+        }
+
+        /** Whether this frame is a host entry, which prints without a position. */
+        public boolean isHost() {
+            return sourceName == null;
         }
 
         /** The function that was running, which is {@code init_globals} for the module body. */
@@ -52,12 +69,12 @@ public final class GrirRuntimeError extends RuntimeException {
             return function;
         }
 
-        /** The grug source line the instruction carries. */
+        /** The grug source line the instruction carries, or 0 for a host entry. */
         public int line() {
             return line;
         }
 
-        /** The grug source column, which the JVM's line table has no room for. */
+        /** The grug source column, or 0 for a host entry. */
         public int column() {
             return column;
         }
@@ -97,6 +114,15 @@ public final class GrirRuntimeError extends RuntimeException {
         return new GrirRuntimeError(sourceName, throwable, function, position);
     }
 
+    /**
+     * What a host entry that called generated code calls when that call failed: the error gains a
+     * position-less frame named after the host entry, on a copy, since grug-rs's interpreter pushes
+     * exactly that frame for a host function and prints it without a position.
+     */
+    public static GrirRuntimeError hostFrame(GrirRuntimeError error, String function) {
+        return new GrirRuntimeError(error).addHostFrame(function);
+    }
+
     /** Packs a grug position the way the generated {@code pos} local carries it. */
     public static long position(int line, int column) {
         return ((long) line << 32) | (column & 0xffffffffL);
@@ -121,6 +147,12 @@ public final class GrirRuntimeError extends RuntimeException {
         return this;
     }
 
+    /** Appends a host entry, which has no position, and answers the error itself. */
+    private GrirRuntimeError addHostFrame(String function) {
+        frames.add(new Frame(function));
+        return this;
+    }
+
     /** How many call sites the error has collected, innermost first. */
     public int frameCount() {
         return frames.size();
@@ -141,15 +173,17 @@ public final class GrirRuntimeError extends RuntimeException {
         StringBuilder text = new StringBuilder();
         for (int index = frames.size() - 1; index >= 0; index--) {
             Frame frame = frames.get(index);
-            text.append("    called from ")
-                    .append(frame.function())
-                    .append(" (")
-                    .append(frame.sourceName())
-                    .append(':')
-                    .append(frame.line())
-                    .append(':')
-                    .append(frame.column())
-                    .append(")\n");
+            text.append("    called from ").append(frame.function());
+            if (!frame.isHost()) {
+                text.append(" (")
+                        .append(frame.sourceName())
+                        .append(':')
+                        .append(frame.line())
+                        .append(':')
+                        .append(frame.column())
+                        .append(')');
+            }
+            text.append('\n');
         }
         text.append("Runtime Error: ").append(String.valueOf(getCause().getMessage()));
         return text.toString();
