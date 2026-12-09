@@ -1,0 +1,128 @@
+# A test's travel between dimensions must leave the joined client holding the destination's room
+# before the travel's call returns (#3046). A 1.2.5 dimension change queues every chunk of the new
+# view on the connection, and the game sends only one of them per client move packet, about every
+# twenty ticks for a player who stands still; while a chunk is queued, the game drops every block
+# change for it. So a test that travels and then reads a block of its room on the same tick reads a
+# client copy the respawn wiped, and only a later drain or settle repairs it.
+# This test places a chunk-mesh block with a grug block entity in the room, saves a number on it,
+# waits for the joined client's copy, travels to the nether and straight back, and reads the number
+# in the tick the return lands. The saved data reaches the client in a description packet sent with
+# the chunk, so a client that got the chunk but not the entity still answers 0 and the read proves
+# both arrived. The travel's wait ends only once the client has applied the room's saved data, so a
+# description packet still behind the connection's queue cannot be read around (#3101). The round
+# trip is repeated, each read in the tick of its own return.
+# The two travels of a round happen in one tick on purpose: a server tick between them would let the
+# game drain the player's own chunk, and the read would pass without the travel having waited.
+# Only a dedicated leg has a joined client to read: the client leg's travel is the local world,
+# which holds the block itself and never has the stale copy, so this test skips there. The block
+# sits at the origin's own column, so the overworld chunk it is in is loaded when the return lands.
+step: number = 0
+rounds: number = 0
+block_x: number = 0
+block_y: number = 0
+block_z: number = 0
+mesh_block: Option[BlockEntity] = Option.new()
+placed_tick: number = 0
+copy_tick: number = 0
+saved: bool = false
+misses: number = 0
+
+export init(ctx: TestInitContext) {
+    if _runs() {
+        # Six waits on the joined client and five settle rounds need more than the default 200.
+        ctx.set_max_ticks(1200)
+    }
+}
+
+export tick(ctx: TestTickContext) {
+    if not _runs() {
+        return
+    }
+    if step == 0 {
+        _place(ctx)
+        step = 1
+        ctx.not_done()
+        return
+    }
+    if step == 1 {
+        _wait_for_first_copy(ctx)
+        return
+    }
+    _round_trip(ctx)
+}
+
+# Whether this test has a side to prove anything on: a 1.2.5 dedicated server reads the copy of
+# the client joined to it, which is the copy the travel leaves stale.
+local _runs() bool {
+    return me.loader_name() == "1.2.5-forge" and me.on_dedicated_server()
+}
+
+# Puts the marker in the room and records where it is, so every read after a travel asks about the
+# same block. It is the block client_saved_number uses: a chunk-mesh block whose frame pass reads
+# saved data, which the entity's description packet carries to the client with its chunk.
+local _place(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    block_x = origin.x()
+    block_y = origin.y() - 1.88
+    block_z = origin.z() + 4
+    level.place_block(block_x, block_y, block_z, "grug:coverage_mesh_saved")
+    placed_tick = ctx.current_tick()
+    marker: Option[BlockEntity] = level.get_block_entity(block_x, block_y, block_z)
+    ctx.assert(marker.has(), "The chunk-mesh marker should have a block entity.")
+    mesh_block.set(marker.unwrap())
+}
+
+# Saves the number once the client has the block, then waits until its own copy of the number is
+# the saved one. The save waits, because the block goes in on the same tick the first ticks run in
+# and a save sent before the block would be dropped as a packet for another block, as
+# client_saved_number explains.
+local _wait_for_first_copy(ctx: TestTickContext) {
+    if not ctx.world_settled() {
+        ctx.not_done()
+        return
+    }
+    if ctx.current_tick() < placed_tick + 30 {
+        ctx.not_done()
+        return
+    }
+    if not saved {
+        mesh_block.unwrap().set_saved_number("travel_marker", 7)
+        saved = true
+        copy_tick = ctx.current_tick()
+        ctx.not_done()
+        return
+    }
+    if ctx.current_tick() < copy_tick + 10 {
+        ctx.not_done()
+        return
+    }
+    copy: number = ctx.client_saved_number(mesh_block.unwrap(), "travel_marker")
+    if copy != 7 {
+        misses = misses + 1
+        ctx.assert(misses < 40, "The saved number never reached the joined client's copy before a travel.")
+        copy_tick = ctx.current_tick()
+        ctx.not_done()
+        return
+    }
+    step = 2
+    ctx.not_done()
+}
+
+# Travels to the nether and back in one tick, so no server tick drains the overworld chunk between
+# the return and the read, then reads the client's copy of the marker in that same tick.
+local _round_trip(ctx: TestTickContext) {
+    ctx.assert(ctx.set_dimension("the_nether"), "The travel to the nether answers true.")
+    ctx.assert(ctx.set_dimension("overworld"), "The travel back answers true.")
+    # The handle is looked up again after the travel: the overworld chunk held it for the whole
+    # trip, but the server may have unloaded and reloaded the tile with the chunk.
+    level: Level = ctx.get_client_level()
+    marker: Option[BlockEntity] = level.get_block_entity(block_x, block_y, block_z)
+    ctx.assert(marker.has(), "The marker block entity should be in the overworld room after the return.")
+    copy: number = ctx.client_saved_number(marker.unwrap(), "travel_marker")
+    ctx.assert(copy == 7, "The joined client must hold the room's saved number in the tick the travel back returns, so the next test reads the room the server holds.")
+    rounds = rounds + 1
+    if rounds < 3 {
+        ctx.not_done()
+    }
+}
