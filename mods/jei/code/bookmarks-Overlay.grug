@@ -10,12 +10,14 @@
 # This is a second Overlay script beside jei-Overlay.grug, so the two have separate member state and
 # cannot call each other. The loader asks the overlay files in clean-name order and stops at the
 # first that takes a key, so this file's name, "bookmarks", is what makes it asked before
-# jei-Overlay: the Ctrl+O press flips both lists here and is taken there. They meet in two places:
-# Ctrl+O, which both flip without this one taking it, and the bookmark file, which both read and
-# write because the bookmark key works over this list and over the ingredient list alike, and both
-# have to save the change the reference's BookmarkList makes. A press over the ingredient list is
-# jei-Overlay's, so this script reloads the file on the frame after every such press; a press over
-# this list is its own, and it saves before the reload.
+# jei-Overlay: the Ctrl+O press flips both lists here and is taken there. They meet in three places:
+# Ctrl+O, which both flip without this one taking it; the bookmark file, which both read and write
+# because the bookmark key works over this list and over the ingredient list alike, and both have to
+# save the change the reference's BookmarkList makes; and the recipe view's open flag, which
+# jei-Overlay publishes as a digit in a runtime file and this script reads to leave every press to
+# the view while it is open. A press over the ingredient list is jei-Overlay's, so this script
+# reloads the file on the frame after every such press; a press over this list is its own, and it
+# saves before the reload.
 
 # The reference keeps one bookmark per line in config/jei/world/local/<world>/bookmarks.ini, a `T:`
 # line for an item stack holding the stack's NBT. A grug mod writes only under its own file root and
@@ -70,6 +72,11 @@ bookmarks_path: string = "config/jei/bookmarks.ini"
 # before the bookmark key is routed: a focused field types the letter instead. The two scripts cannot
 # call each other, so jei-Overlay writes the answer to this one-digit file.
 focus_path: string = "runtime/search_focus.txt"
+
+# Whether jei-Overlay's recipe view is open, the other digit that script publishes. The loader asks
+# this script before jei-Overlay, and while the view is open every press belongs to it: acting here
+# would give, delete or toggle behind the open view, and the view would never see the press.
+recipes_path: string = "runtime/recipes_open.txt"
 
 # Whether the bookmark key was pressed since the last frame, which is when jei-Overlay may have
 # rewritten the file: the two scripts cannot share state, and reading the file on every frame is
@@ -131,6 +138,14 @@ export render(ctx: OverlayRenderContext) {
 }
 
 export click(ctx: OverlayClickContext) {
+    # The recipe view is drawn by jei-Overlay and takes every press while it is open, because the
+    # reference's RecipesGui replaced the screen the list was drawn on. The loader asks this script
+    # first, so a press over this grid or its button would otherwise give, delete or toggle behind
+    # the view and the view would never see it: the flag jei-Overlay publishes says when to return,
+    # and the view's own click then takes the press.
+    if _recipe_view_open() {
+        return
+    }
     button: number = ctx.button()
     if button != 0 and button != 1 and button != 2 {
         return
@@ -220,6 +235,12 @@ export key(ctx: OverlayKeyContext) {
     # on the next frame. A control chord is the screen's, as it is for the ingredient list's keys, and
     # a letter with the search field focused is the field's to type, because the reference asks its
     # text field's handler before BookmarkInputHandler.
+    # With the recipe view open the reference hides the list, so BookmarkInputHandler's focus source
+    # finds no ingredient under the pointer and RecipesGui does not consume the key: nothing is
+    # deleted behind the view. The press is the view's, as it is for the click above.
+    if _recipe_view_open() {
+        return
+    }
     if ctx.key() == bookmark_key and not ctx.ctrl() {
         if _search_focused() {
             return
@@ -789,6 +810,17 @@ local _joined(first: string, second: string) string {
 local _search_focused() bool {
     files: File = File.open(r"files")
     text: Option[string] = files.read_text(focus_path)
+    if not text.has() {
+        return false
+    }
+    return text.unwrap() == "1"
+}
+
+# Whether jei-Overlay's recipe view is open, read from the one-digit file it publishes. A missing
+# file means the view has not opened in this session.
+local _recipe_view_open() bool {
+    files: File = File.open(r"files")
+    text: Option[string] = files.read_text(recipes_path)
     if not text.has() {
         return false
     }

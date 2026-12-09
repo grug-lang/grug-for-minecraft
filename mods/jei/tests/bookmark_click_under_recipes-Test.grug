@@ -1,0 +1,405 @@
+# A press that belongs to the open recipe view is not the bookmark list's (#3049). The loader asks
+# the overlay scripts in clean-name order and stops at the first that takes the press, and this mod's
+# "bookmarks" script sorts before "jei", so before the fix a bookmark or the list's button under the
+# pointer made the bookmark click give, delete or toggle behind the recipe view. The click now
+# returns while the view is open, reading the flag jei-Overlay publishes as a one-digit runtime file,
+# because the two scripts cannot share member state.
+
+# The test bookmarks the item under the pointer, opens the recipe view on it, and then presses where
+# the view is not: on the bookmark list's first cell, which holds that bookmark, with another stack
+# on the cursor, which a left click would delete; with a right click on the same cell, which would
+# give the bookmark; and on the list's button, which would hide the list. Every press has to be taken
+# by the recipe view and change nothing, and the bookmark key over the cell afterwards proves the
+# list is still shown and still holds its bookmark.
+
+# The pointer belongs to a client, so a dedicated server skips the test. The smoketest moves its own
+# overlay pointer with a wheel pass of zero around a point instead of moving a window's cursor.
+
+bookmark_key: number = 65
+recipe_key: number = 82
+frame_scale: number = 3
+
+started: bool = false
+opened: bool = false
+waited: number = 0
+step: number = 0
+retries: number = 0
+retry_at: number = 0
+cell: number = 0
+carried: number = 0
+file_before: string = ""
+
+export init(ctx: TestInitContext) {
+    # An open that waits for the frame the parked pointer needs, a give waited out, and several
+    # presses above the default 200 ticks.
+    ctx.set_max_ticks(1200)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if not me.overlay_supported() {
+            # This loader draws no overlays; the deviation is in about.json.
+            return
+        }
+        if me.on_dedicated_server() {
+            # The parked cursor and the cursor's stack are a client's own, and the server's test
+            # cannot move them.
+            return
+        }
+        # The test starts from an empty bookmark list, so it leaves one behind whatever an earlier
+        # test bookmarked. The press over neither list below is what makes the script read the file
+        # again, which is how a file written after its session load reaches it.
+        File.open(r"files").write_text(_bookmark_path(), "")
+        ctx.close_screen()
+        ctx.not_done()
+        return
+    }
+
+    # A world frame has to be drawn before a screen that shows the player opens (#1287).
+    if not opened {
+        waited = waited + 1
+        ctx.assert(waited < 1000, "The world should settle before the inventory opens.")
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        ctx.open_inventory(ctx.get_player())
+        opened = true
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if not ctx.screen_open() {
+        waited = waited + 1
+        ctx.assert(waited < 100, "The player's inventory screen should open.")
+        ctx.not_done()
+        return
+    }
+
+    # The search text outlives the screen, so the cell the item list shows is the host list's item at
+    # that index only once the field is empty: a right click empties it, and Escape gives the
+    # keyboard back to the screen.
+    if step == 0 {
+        ctx.assert(ctx.click_screen(_field_x(ctx), _field_y(ctx), 1), "A right click on the field should empty the search.")
+        ctx.assert(ctx.press_screen_key(256, false, false, true), "Escape should give the field's keyboard back.")
+        # The pointer is parked in the window's corner, where neither list is, before the press that
+        # reloads the emptied file: the press has to fall outside both lists to leave the file's
+        # reload to the bookmark script.
+        _park(ctx, 0, 0)
+        retry_at = ctx.current_tick()
+        step = 1
+        ctx.not_done()
+        return
+    }
+    if step == 1 {
+        if ctx.current_tick() < retry_at + _frame_ticks() {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(not ctx.press_screen_key(bookmark_key, false, false, true), "The bookmark key over neither list should not be taken.")
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    # The item the press below bookmarks is one a recipe produces, preferred one no recipe takes, so
+    # opening the view on it needs no direction to be guessed: which item a cell holds belongs to
+    # the running game.
+    if step == 2 {
+        cell = _cell_with(ctx, false, true)
+        if cell < 0 {
+            cell = _cell_with(ctx, false, false)
+        }
+        ctx.assert(cell >= 0, "The page should list an item that a recipe produces.")
+        ctx.assert(item_count() > 1, "The item list should hold an item besides the one pressed.")
+        _park_cell(ctx, cell)
+        retry_at = ctx.current_tick()
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    # The bookmark key over the ingredient list adds the item at the front and writes the file, and
+    # the recipe key then opens the view on that same item, whose hover the frame above drew.
+    if step == 3 {
+        if ctx.current_tick() < retry_at + _frame_ticks() {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(ctx.press_screen_key(bookmark_key, false, false, true), "The bookmark key over the ingredient list should be taken.")
+        ctx.assert(_file_text() == _one_line(_line(cell)), "The bookmark key should bookmark the item under the pointer.")
+        step = 4
+        retry_at = ctx.current_tick()
+        ctx.not_done()
+        return
+    }
+    if step == 4 {
+        if ctx.press_screen_key(recipe_key, false, false, true) {
+            step = 5
+            ctx.not_done()
+            return
+        }
+        retries = retries + 1
+        ctx.assert(retries < 8, "The recipe key should open the recipes that produce the hovered item.")
+        retry_at = ctx.current_tick() + _frame_ticks()
+        ctx.not_done()
+        return
+    }
+
+    # The view is open. The pointer is parked over the bookmark list's first cell, which holds the
+    # bookmark just made, and the hand is emptied so a give would be the test's own.
+    if step == 5 {
+        ctx.assert(_screen_open(ctx), "The recipe key should have left the recipe view open.")
+        ctx.clear_held_item(ctx.get_player())
+        _park(ctx, _cell_centre_x(0), _cell_centre_y())
+        retry_at = ctx.current_tick() + 40
+        step = 6
+        ctx.not_done()
+        return
+    }
+
+    # A left click over the bookmark with another stack on the cursor: the list's rule would delete
+    # the carried stack, so the press must leave it where it is and the hand empty.
+    if step == 6 {
+        if ctx.current_tick() < retry_at {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(ctx.get_held_count(ctx.get_player()) == 0, "The hand should be empty before the presses.")
+        carried = 0
+        if cell == 0 {
+            carried = 1
+        }
+        ctx.set_carried_item(item_at(carried))
+        ctx.assert(ctx.get_carried_item().has(), "The test should be able to put an item on the cursor.")
+        file_before = _file_text()
+        ctx.assert(ctx.click_screen(_cell_centre_x(0), _cell_centre_y(), 0), "The open recipe view should take a left click over the bookmark list.")
+        ctx.assert(ctx.get_carried_item().has(), "A press the recipe view took should not delete the stack on the cursor.")
+        if ctx.get_carried_item().has() {
+            ctx.assert(equals(ctx.get_carried_item().unwrap(), item_at(carried)), "The carried stack should be the one the test put there.")
+        }
+        ctx.assert(ctx.get_held_count(ctx.get_player()) == 0, "A left click the recipe view took should give nothing.")
+        ctx.assert(_file_text() == file_before, "A press the recipe view took should not change the bookmarks.")
+        ctx.clear_carried_item()
+        step = 7
+        ctx.not_done()
+        return
+    }
+
+    # A right click on the same cell would give the bookmark to the player, which the view must keep
+    # from happening. A give is queued to the integrated server on 1.20.6 and lands a tick or more
+    # later, so the hand is read again after the time such a give would need.
+    if step == 7 {
+        ctx.assert(ctx.click_screen(_cell_centre_x(0), _cell_centre_y(), 2), "The open recipe view should take a right click over the bookmark list.")
+        retry_at = ctx.current_tick() + 40
+        step = 8
+        ctx.not_done()
+        return
+    }
+    if step == 8 {
+        if ctx.current_tick() < retry_at {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(ctx.get_held_count(ctx.get_player()) == 0, "A right click the recipe view took should give no bookmark.")
+        ctx.assert(_file_text() == file_before, "A right click the recipe view took should not change the bookmarks.")
+        # The bookmark key over the list with the view open deletes nothing either: the reference
+        # hides the list behind the view, so its key handler finds no ingredient under the pointer and
+        # takes no press. On the tree before the guard the list took the press and deleted the
+        # bookmark behind the view.
+        ctx.press_screen_key(bookmark_key, false, false, true)
+        ctx.assert(_file_text() == file_before, "A bookmark key pressed over the list with the view open should not change the bookmarks.")
+        step = 9
+        ctx.not_done()
+        return
+    }
+
+    # The list's own show/hide button, with the list non-empty, would toggle the list off. The view
+    # takes the press instead, and the bookmark key over the cell below proves the list is still
+    # shown: a hidden list leaves that press to the screen and keeps its bookmark.
+    if step == 9 {
+        ctx.assert(ctx.click_screen(_button_x(), _button_y(ctx), 0), "The open recipe view should take a press on the bookmark list's button.")
+        ctx.assert(_screen_open(ctx), "The recipe view should still be open after the presses.")
+        ctx.assert(ctx.press_screen_key(256, false, false, true), "Escape should close the recipe view.")
+        ctx.assert(not _screen_open(ctx), "Escape should have closed the recipe view.")
+        ctx.assert(ctx.screen_open(), "Closing the recipe view should leave the inventory open.")
+        _park(ctx, _cell_centre_x(0), _cell_centre_y())
+        retry_at = ctx.current_tick()
+        step = 10
+        ctx.not_done()
+        return
+    }
+    if step == 10 {
+        if ctx.current_tick() < retry_at + _frame_ticks() {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(ctx.press_screen_key(bookmark_key, false, false, true), "The list should still be shown and hold its bookmark.")
+        ctx.assert(String.length(_file_text()) == 0, "The bookmark key should remove the bookmark the list still held.")
+        ctx.clear_carried_item()
+        ctx.clear_held_item(ctx.get_player())
+        ctx.close_screen()
+    }
+}
+
+# How many game ticks a frame can hide the pointer for: the runner runs up to ten ticks per frame at
+# the loader's top speed (#677), and twelve past the move hold one that drew it.
+local _frame_ticks() number {
+    return 12
+}
+
+# Parks the overlay's pointer at a point of the GUI. A real loader parks the client's cursor, which
+# reaches the overlay on the frame after the move; the smoketest has no window to move a cursor in,
+# so it moves its own overlay pointer with a wheel pass of zero around the point, which turns no
+# page. A pass the recipe view takes there is a zero movement that pages nothing.
+local _park(ctx: TestTickContext, x: number, y: number) {
+    if me.loader_name() == "smoketest" {
+        ctx.scroll_screen(x, y, 0)
+        return
+    }
+    ctx.set_mouse_position(x * frame_scale, y * frame_scale)
+}
+
+# Parks the pointer on a page-0 cell's middle.
+local _park_cell(ctx: TestTickContext, index: number) {
+    columns: number = _columns(ctx)
+    column: number = Math.remainder(index, columns)
+    row: number = Math.floor(index / columns)
+    _park(ctx, _grid_x(ctx) + column * 18 + 9, 28 + row * 18 + 9)
+}
+
+# Whether the recipe view takes a page key, which is what tells it from the item list below: the
+# list does not take one.
+local _screen_open(ctx: TestTickContext) bool {
+    return ctx.press_screen_key(267, false, false, true)
+}
+
+# The cell, on the list's first page, of the first item a recipe of the wanted direction is for,
+# preferring one whose recipes only go that way so the direction is the only one that can open it.
+local _cell_with(ctx: TestTickContext, uses: bool, only_this_way: bool) number {
+    columns: number = _columns(ctx)
+    cells: number = columns * _rows(ctx)
+    count: number = search_item_count("")
+    if count < cells {
+        cells = count
+    }
+    index: number = 0
+    while index < cells {
+        item: Item = item_at(index)
+        if _count_for(item, uses) > 0 {
+            if not only_this_way or _count_for(item, not uses) == 0 {
+                return index
+            }
+        }
+        index = index + 1
+    }
+    return -1
+}
+
+# How many recipes a category list holds for an item, in the direction the recipes of that item are
+# looked up: the view opens only when the index answers at least one.
+local _count_for(item: Item, uses: bool) number {
+    total: number = 0
+    category: number = 0
+    categories: number = recipe_category_count()
+    while category < categories {
+        total = total + recipe_count_for(category, item, uses)
+        category = category + 1
+    }
+    return total
+}
+
+local _bookmark_path() string {
+    return "config/jei/bookmarks.ini"
+}
+
+# The bookmark file as the two scripts write it, or an empty string when it does not exist.
+local _file_text() string {
+    files: File = File.open(r"files")
+    text: Option[string] = files.read_text(_bookmark_path())
+    if not text.has() {
+        return ""
+    }
+    return text.unwrap()
+}
+
+# The file a change leaves when one bookmark is in it, and a newline after it because Files.write
+# writes a line separator after every line.
+local _one_line(line: string) string {
+    return String.concat(line, _newline())
+}
+
+# The T: line the port writes for the item at a position of the host's list, which is the item's own
+# position followed by the name and the mod name the game gives it.
+local _line(position: number) string {
+    item: Item = item_at(position)
+    return String.concat("T:", String.concat(String.from_number(position), String.concat(_tab(), String.concat(item_name(item), String.concat(_tab(), item_mod_name(item))))))
+}
+
+# The bookmark list's first cell, in the column left of the GUI: a 6 pixel inset, the 22 pixel page
+# row above the grid, and 18 pixel cells.
+local _cell_centre_x(column: number) number {
+    return 6 + column * 18 + 9
+}
+
+local _cell_centre_y() number {
+    return 6 + 22 + 9
+}
+
+# The list's button: a 20 by 20 square in the display area's bottom-left corner.
+local _button_x() number {
+    return 6 + 10
+}
+
+local _button_y(ctx: TestTickContext) number {
+    return _screen_height(ctx) - 6 - 20 + 10
+}
+
+# The search field is a 20 pixel bar at the bottom of the item list's grid, 6 pixels above the
+# screen's edge, and the grid is right-aligned in the display area to the right of the GUI.
+local _field_x(ctx: TestTickContext) number {
+    return _grid_x(ctx) + 5
+}
+
+local _field_y(ctx: TestTickContext) number {
+    return _screen_height(ctx) - 16
+}
+
+local _grid_x(ctx: TestTickContext) number {
+    display_left: number = ctx.gui_left() + ctx.gui_width()
+    available_width: number = ctx.screen_width() - display_left - 12
+    return display_left + 6 + (available_width - _columns(ctx) * 18)
+}
+
+local _columns(ctx: TestTickContext) number {
+    available_width: number = ctx.screen_width() - ctx.gui_left() - ctx.gui_width() - 12
+    columns: number = Math.floor(available_width / 18)
+    if columns > 9 {
+        columns = 9
+    }
+    return columns
+}
+
+# The grid holds at most sixteen rows of 18 pixels between the two 22 pixel bands and the border.
+local _rows(ctx: TestTickContext) number {
+    rows: number = Math.floor((_screen_height(ctx) - 22 - 22 - 12) / 18)
+    if rows > 16 {
+        return 16
+    }
+    return rows
+}
+
+# The screen's height is not a test value, so it is read back from the centered container GUI.
+local _screen_height(ctx: TestTickContext) number {
+    return ctx.gui_top() * 2 + ctx.gui_height()
+}
+
+local _tab() string {
+    return String.from_character(9)
+}
+
+local _newline() string {
+    return String.from_character(10)
+}
