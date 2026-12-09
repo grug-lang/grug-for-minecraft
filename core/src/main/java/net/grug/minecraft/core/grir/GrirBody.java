@@ -26,9 +26,15 @@ import java.util.Set;
  * {@code pos} local, a long packed by {@link GrirRuntimeError#position}, which is set before every
  * call because a call is the only instruction that can throw.
  *
- * <p>Temps and locals are slots: one per name, reused when a sibling scope legally redeclares the
- * name with the same storage class. Parameters take the first slots, then {@code pos}, then the
- * catch's throwable, then the rest.
+ * <p>Temps and locals are slots in two separate namespaces: a grug local or parameter may be called
+ * {@code t1}, which is also the name the emitter gives its first temporary, so one map per kind
+ * keeps the two values from sharing a slot. A reference prefers a temporary that has not been used
+ * yet, because the emitter spends a temporary on exactly one use; after that use a local or
+ * parameter of the same name wins, since that name is the user's from then on. When no local has
+ * the name, a later reference can only mean the temporary, which is what a hand-written file may
+ * do. Locals are reused when a sibling scope legally redeclares the name with the same storage
+ * class. Parameters take the first slots, then {@code pos}, then the catch's throwable, then the
+ * rest.
  */
 final class GrirBody implements Opcodes {
     private static final String RUNTIME_ERROR = "net/grug/minecraft/core/grir/GrirRuntimeError";
@@ -49,8 +55,11 @@ final class GrirBody implements Opcodes {
     private final Map<String, GrirFunction> functions;
     private final List<GrirInstr> body;
     private final GrirStorage returnType;
-    private final Map<String, Integer> slots = new HashMap<String, Integer>();
-    private final Map<String, GrirStorage> slotTypes = new HashMap<String, GrirStorage>();
+    private final Map<String, Integer> localSlots = new HashMap<String, Integer>();
+    private final Map<String, GrirStorage> localTypes = new HashMap<String, GrirStorage>();
+    private final Map<String, Integer> tempSlots = new HashMap<String, Integer>();
+    private final Map<String, GrirStorage> tempTypes = new HashMap<String, GrirStorage>();
+    private final Set<String> usedTemps = new HashSet<String>();
     private final Map<String, Label> labels = new HashMap<String, Label>();
     private final int posSlot;
     private final int throwableSlot;
@@ -84,8 +93,8 @@ final class GrirBody implements Opcodes {
                         null);
         for (int index = 0; index < function.paramNames.size(); index++) {
             GrirStorage type = function.paramTypes.get(index);
-            slots.put(function.paramNames.get(index), nextSlot);
-            slotTypes.put(function.paramNames.get(index), type);
+            localSlots.put(function.paramNames.get(index), nextSlot);
+            localTypes.put(function.paramNames.get(index), type);
             nextSlot += type.slots();
         }
         posSlot = nextSlot;
@@ -278,8 +287,11 @@ final class GrirBody implements Opcodes {
     private void declared(GrirInstr instruction) {
         GrirStorage storage = value(instruction.value, instruction.position);
         matching(storage, instruction.type, instruction.name, instruction.textLine);
-        instruction.type.store(
-                method, slot(instruction.name, instruction.type, instruction.textLine));
+        int slot =
+                instruction.store == GrirInstr.Store.TEMP
+                        ? tempSlot(instruction.name, instruction.type, instruction.textLine)
+                        : localSlot(instruction.name, instruction.type, instruction.textLine);
+        instruction.type.store(method, slot);
     }
 
     private void member(GrirInstr instruction) {
@@ -296,36 +308,57 @@ final class GrirBody implements Opcodes {
 
     private void assign(GrirInstr instruction) {
         GrirStorage storage = value(instruction.value, instruction.position);
-        Integer slot = slots.get(instruction.name);
+        Integer slot = localSlots.get(instruction.name);
         if (slot != null) {
-            GrirStorage type = slotTypes.get(instruction.name);
+            GrirStorage type = localTypes.get(instruction.name);
             matching(storage, type, instruction.name, instruction.textLine);
             type.store(method, slot);
             return;
         }
         GrirStorage type = members.get(instruction.name);
-        if (type == null) {
-            throw error(
-                    instruction.textLine,
-                    "assignment to "
-                            + instruction.name
-                            + ", which is neither a local nor a member");
+        if (type != null) {
+            matching(storage, type, instruction.name, instruction.textLine);
+            method.visitFieldInsn(PUTSTATIC, className, instruction.name, type.descriptor());
+            return;
         }
-        matching(storage, type, instruction.name, instruction.textLine);
-        method.visitFieldInsn(PUTSTATIC, className, instruction.name, type.descriptor());
+        throw error(
+                instruction.textLine,
+                "assignment to " + instruction.name + ", which is neither a local nor a member");
     }
 
-    private int slot(String name, GrirStorage type, int textLine) {
-        Integer slot = slots.get(name);
+    private int localSlot(String name, GrirStorage type, int textLine) {
+        Integer slot = localSlots.get(name);
         if (slot != null) {
-            if (slotTypes.get(name) != type) {
+            if (localTypes.get(name) != type) {
                 throw error(textLine, name + " is redeclared with a different storage class");
             }
             return slot;
         }
+        return allocate(localSlots, localTypes, name, type);
+    }
+
+    private int tempSlot(String name, GrirStorage type, int textLine) {
+        Integer slot = tempSlots.get(name);
+        if (slot != null) {
+            if (tempTypes.get(name) != type) {
+                throw error(textLine, name + " is redeclared with a different storage class");
+            }
+            usedTemps.remove(name);
+            return slot;
+        }
+        int allocated = allocate(tempSlots, tempTypes, name, type);
+        usedTemps.remove(name);
+        return allocated;
+    }
+
+    private int allocate(
+            Map<String, Integer> slots,
+            Map<String, GrirStorage> types,
+            String name,
+            GrirStorage type) {
         int allocated = nextSlot;
         slots.put(name, allocated);
-        slotTypes.put(name, type);
+        types.put(name, type);
         nextSlot += type.slots();
         return allocated;
     }
@@ -353,9 +386,17 @@ final class GrirBody implements Opcodes {
     }
 
     private GrirStorage reference(GrirValue value, long position) {
-        Integer slot = slots.get(value.name);
+        Integer temp = tempSlots.get(value.name);
+        if (temp != null
+                && (!usedTemps.contains(value.name) || !localSlots.containsKey(value.name))) {
+            usedTemps.add(value.name);
+            GrirStorage type = tempTypes.get(value.name);
+            type.load(method, temp);
+            return type;
+        }
+        Integer slot = localSlots.get(value.name);
         if (slot != null) {
-            GrirStorage type = slotTypes.get(value.name);
+            GrirStorage type = localTypes.get(value.name);
             type.load(method, slot);
             return type;
         }

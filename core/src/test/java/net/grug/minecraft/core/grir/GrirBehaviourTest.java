@@ -443,7 +443,35 @@ class GrirBehaviourTest {
 
     @Test
     void anEmptyBodyAndABodyOfLabelsAloneBothCompileToAReturn() {
-        assertEquals(Arrays.asList("nothing()"), run("export a()\n    nothing()", "a"));
+        assertEquals(Arrays.asList(), run("export a()", "a"));
+        assertEquals(Arrays.asList(), run("export a()\nL1:", "a"));
+    }
+
+    @Test
+    void aDiscardedCallKeepsAnAssignmentSignInsideItsStringArgument() {
+        assertEquals(Arrays.asList("say(\"a = b\")"), run("export a()\n    say(\"a = b\")", "a"));
+    }
+
+    @Test
+    void aLocalStringKeepsAnAssignmentSignInsideItsValue() {
+        assertEquals(
+                Arrays.asList("say(\"a = b\")"),
+                run("export a()\n    local s: string = \"a = b\"\n    say(s)", "a"));
+    }
+
+    @Test
+    void aLocalNamedLikeATempKeepsItsOwnValue() {
+        String text =
+                String.join(
+                        "\n",
+                        "export a(n: number) number",
+                        "    local t1: number = n",
+                        "    t1: number = 6",
+                        "    local y: number = t1",
+                        "    return t1");
+
+        assertEquals(
+                5.0, GrirTestSupport.call(GrirTestSupport.define("micro.grir", text), "a", 5.0));
     }
 
     private static List<String> run(String text, String... exports) {

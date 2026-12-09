@@ -1,5 +1,6 @@
 package net.grug.minecraft.core.grir;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -131,6 +132,33 @@ class GrirCompileErrorTest {
         assertError(
                 "    local x: number = 1\n    local x: string = \"a\"",
                 "x is redeclared with a different storage class");
+    }
+
+    @Test
+    void aTempRedeclaredWithAnotherStorageClassFails() {
+        assertError(
+                "    t1: number = 1\n    t1: string = \"a\"",
+                "t1 is redeclared with a different storage class");
+    }
+
+    @Test
+    void anAssignmentDestinationThatIsNoNameFails() {
+        assertError("    foo.bar = 1", "not a name: foo.bar");
+    }
+
+    @Test
+    void anAssignmentSignWithoutItsTrailingSpaceIsNoSeparator() {
+        assertError("    foo =1", "unknown instruction: foo =1");
+    }
+
+    @Test
+    void aLastSpaceTooNearTheEndOfTheLineIsNoSeparator() {
+        assertError("    1 2", "unknown instruction: 1 2");
+    }
+
+    @Test
+    void aLocalDeclarationWhoseNameIsNoNameFails() {
+        assertError("    local 1x: number = 1", "not a name: 1x");
     }
 
     @Test
@@ -283,6 +311,99 @@ class GrirCompileErrorTest {
     @Test
     void aCallWhoseParenthesisNeverClosesIsNoCall() {
         assertError("    t1: number = foo(", "unknown instruction: foo(");
+    }
+
+    @Test
+    void aPositionPastTheIntRangeFails() {
+        assertError(
+                "    t1: number = 1 @99999999999999999999:1",
+                "a position is out of range: 99999999999999999999");
+    }
+
+    @Test
+    void aZeroPositionFails() {
+        assertError("    t1: number = 1 @0:1", "a position must be at least 1: 0");
+    }
+
+    @Test
+    void aFunctionHeaderForgetsThePreviousFunctionsPosition() {
+        GrirFile file =
+                GrirParser.parse(
+                        "bad.grir",
+                        "export a()\n    t1: number = 1 @7:3\n\n"
+                                + "export b()\n    t2: number = 2\n");
+
+        assertEquals(GrirRuntimeError.position(0, 0), file.functions.get(1).body.get(0).position);
+    }
+
+    @Test
+    void aFunctionNameThatIsNoNameFails() {
+        assertError("", "not a function name: 1a", "export 1a()");
+    }
+
+    @Test
+    void aParameterNameThatIsNoNameFails() {
+        assertError("", "not a parameter name: 1x", "export a(1x: number)");
+    }
+
+    @Test
+    void aHeaderPastTheJvmParameterLimitFails() {
+        StringBuilder header = new StringBuilder("export a(");
+        for (int index = 0; index < 128; index++) {
+            if (index > 0) {
+                header.append(", ");
+            }
+            header.append("p").append(index).append(": number");
+        }
+        header.append(')');
+
+        assertError(
+                "",
+                "a function takes at most 255 parameter slots, and this header takes more",
+                header.toString());
+    }
+
+    @Test
+    void twoFunctionsWithOneNameFailAtTheSecondHeader() {
+        assertError("export a()", "duplicate function a", "export a()");
+    }
+
+    @Test
+    void twoMembersWithOneNameFailEvenWhenTheirTypesDiffer() {
+        assertError("member x: number = 1\nmember x: string = \"a\"", "duplicate member x", "");
+    }
+
+    @Test
+    void aFunctionPastTheJvmMethodLimitIsNamed() {
+        StringBuilder text = new StringBuilder("export a()\n");
+        for (int index = 0; index < 20000; index++) {
+            text.append("    t1: number = 1\n");
+        }
+
+        GrirCompileException error =
+                assertThrows(
+                        GrirCompileException.class,
+                        () -> GrirTestSupport.compile("big.grir", text.toString()));
+        assertTrue(
+                error.getMessage().contains(": function a is too large for one JVM method ("),
+                error.getMessage());
+    }
+
+    @Test
+    void aModuleBodyPastTheJvmMethodLimitIsNamed() {
+        StringBuilder text = new StringBuilder();
+        for (int index = 0; index < 20000; index++) {
+            text.append("t1: number = 1\n");
+        }
+        text.append("export b()\n    return\n");
+
+        GrirCompileException error =
+                assertThrows(
+                        GrirCompileException.class,
+                        () -> GrirTestSupport.compile("big.grir", text.toString()));
+        assertTrue(
+                error.getMessage().contains(": the module body is too large for one JVM method ("),
+                error.getMessage());
     }
 
     private static void assertError(String body, String message) {

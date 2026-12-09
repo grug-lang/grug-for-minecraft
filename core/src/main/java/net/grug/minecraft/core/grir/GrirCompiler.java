@@ -1,6 +1,7 @@
 package net.grug.minecraft.core.grir;
 
 import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.MethodTooLargeException;
 import org.objectweb.asm.Opcodes;
 
 import java.util.LinkedHashMap;
@@ -31,14 +32,37 @@ public final class GrirCompiler {
             // Only a store carries a destination and a declared class, so a member declaration is
             // one whose destination kind is MEMBER; the rest of the module body is init's code.
             if (instruction.store == GrirInstr.Store.MEMBER) {
+                if (members.containsKey(instruction.name)) {
+                    throw new GrirCompileException(
+                            sourceName,
+                            instruction.textLine,
+                            "duplicate member " + instruction.name);
+                }
                 members.put(instruction.name, instruction.type);
             }
         }
         Map<String, GrirFunction> functions = new LinkedHashMap<String, GrirFunction>();
         for (GrirFunction function : file.functions) {
+            if (functions.containsKey(function.name)) {
+                throw new GrirCompileException(
+                        sourceName, function.headerLine, "duplicate function " + function.name);
+            }
             functions.put(function.name, function);
         }
 
+        try {
+            return generate(sourceName, file, members, functions, host);
+        } catch (MethodTooLargeException exception) {
+            throw tooLarge(sourceName, file, exception);
+        }
+    }
+
+    private static GrirCompiled generate(
+            String sourceName,
+            GrirFile file,
+            Map<String, GrirStorage> members,
+            Map<String, GrirFunction> functions,
+            GrirHost host) {
         String binaryName = binaryName(sourceName);
         ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
         writer.visit(
@@ -74,6 +98,25 @@ public final class GrirCompiler {
         }
         writer.visitEnd();
         return new GrirCompiled(binaryName, writer.toByteArray());
+    }
+
+    /** A method past the JVM's 64 KiB limit is a backend error, named against the file and line. */
+    private static GrirCompileException tooLarge(
+            String sourceName, GrirFile file, MethodTooLargeException exception) {
+        String method = exception.getMethodName();
+        String size = " (" + exception.getCodeSize() + " bytes)";
+        for (GrirFunction function : file.functions) {
+            if (function.name.equals(method)) {
+                return new GrirCompileException(
+                        sourceName,
+                        function.headerLine,
+                        "function " + method + " is too large for one JVM method" + size);
+            }
+        }
+        // The only method the file emits that is not a function is the module body, whose name no
+        // grug function may take because it contains a '$'.
+        return new GrirCompileException(
+                sourceName, 0, "the module body is too large for one JVM method" + size);
     }
 
     /** The class's binary name, which is also its internal name because it has no package. */
