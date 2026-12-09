@@ -1,0 +1,64 @@
+# Throwaway diagnostic for #2516: a portal hanging above the ground at the overworld return column.
+# Builds a stone column at (68, 24..25, 24) with a portal on top, so the return arrival is at 26.5
+# and the ground under it is 15 below, the geometry every failing run had. Removal before any
+# pull request; this file is not a test the tree keeps.
+
+level: Level = me.level()
+step: number = 0
+travelled: number = 0
+travels: number = 4
+next_dimension: string = "the_nether"
+healed: number = 0
+arrival_until: number = 0
+
+export init(ctx: TestInitContext) {
+    if me.on_dedicated_server() and me.loader_name() == "1.2.5-forge" {
+        ctx.set_max_ticks(40000)
+    }
+}
+
+export tick(ctx: TestTickContext) {
+    if step == 0 {
+        healed = ctx.healed_health()
+        if not (me.on_dedicated_server() and me.loader_name() == "1.2.5-forge") {
+            return
+        }
+        level.place_block(68, 24, 24, "minecraft:stone")
+        level.place_block(68, 25, 24, "minecraft:stone")
+        level.place_block(68, 26, 24, "minecraft:nether_portal")
+        level.place_block(68, 27, 24, "minecraft:nether_portal")
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        ctx.assert(ctx.set_dimension(next_dimension), "The travel answers true.")
+        if next_dimension == "the_nether" {
+            next_dimension = "overworld"
+        } else {
+            next_dimension = "the_nether"
+        }
+        arrival_until = ctx.elapsed_millis() + 3500
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        if not ctx.world_settled() or ctx.elapsed_millis() < arrival_until {
+            ctx.not_done()
+            return
+        }
+        now: number = ctx.healed_health()
+        ctx.assert(now == healed, String.concat("A travel cost health: ", String.from_number(now - healed)))
+        healed = now
+        travelled = travelled + 1
+        if travelled >= travels {
+            return
+        }
+        step = 1
+        ctx.not_done()
+        return
+    }
+}
