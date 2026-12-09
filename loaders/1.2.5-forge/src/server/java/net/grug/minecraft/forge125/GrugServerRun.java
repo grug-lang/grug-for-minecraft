@@ -19,6 +19,7 @@ import net.grug.minecraft.core.GrugTestPlayerSnap;
 import net.grug.minecraft.core.GrugTestRunner;
 import net.grug.minecraft.forge125.block.entity.GrugSavedDataPacket;
 import net.grug.minecraft.forge125.block.entity.GrugSavedDataServer125;
+import net.grug.minecraft.forge125.client.GrugContainer;
 import net.grug.minecraft.forge125.control.GrugControlFind;
 import net.grug.minecraft.forge125.control.GrugControlPacket;
 import net.grug.minecraft.forge125.control.GrugControlServer125;
@@ -162,6 +163,29 @@ public final class GrugServerRun implements ITickHandler {
                     player,
                     found -> found.playerNetServerHandler.sendPacket(packet));
         }
+    }
+
+    /**
+     * Whether a joined player has {@code blockInventory}'s GUI open, which is the other reason a
+     * saved number is visible to a client (#3037).
+     *
+     * <p>A container that is not a {@link GrugContainer} is the player's own inventory, which the
+     * game installs when a screen closes, so a closed screen answers false.
+     */
+    public static boolean hasOpenGui(World world, Object blockInventory) {
+        for (Object element : players()) {
+            EntityPlayerMP player = (EntityPlayerMP) element;
+            if (!world.equals(player.worldObj)) {
+                continue;
+            }
+            if (player.craftingInventory instanceof GrugContainer) {
+                GrugContainer container = (GrugContainer) player.craftingInventory;
+                if (container.holds(blockInventory)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static MinecraftServer server() {

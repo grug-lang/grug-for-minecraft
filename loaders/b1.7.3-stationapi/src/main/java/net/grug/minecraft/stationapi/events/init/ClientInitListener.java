@@ -139,9 +139,20 @@ public class ClientInitListener {
                                             : new SimpleInventory(
                                                     "Grug Inventory", placeholderSize(builder));
 
-                            return new GrugScreen(
-                                    new GrugScreenHandler(player, blockInventory, builder),
-                                    builder);
+                            // The handler carries its position, so a bar reads the block entity
+                            // the client holds now rather than the placeholder this screen opened
+                            // on (#3037).
+                            GrugScreenHandler handler =
+                                    new GrugScreenHandler(
+                                            player,
+                                            blockInventory,
+                                            builder,
+                                            player.world,
+                                            message.ints[1],
+                                            message.ints[2],
+                                            message.ints[3]);
+
+                            return new GrugScreen(handler, builder);
                         },
                         GrugBlockEntity::new));
     }

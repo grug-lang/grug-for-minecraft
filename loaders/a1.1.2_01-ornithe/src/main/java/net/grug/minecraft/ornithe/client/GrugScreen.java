@@ -7,6 +7,7 @@ import net.grug.minecraft.ornithe.GrugAlphaMenu;
 import net.grug.minecraft.ornithe.control.GrugControlAlphaClient;
 import net.grug.minecraft.ornithe.gui.GrugScreenClickPacket;
 import net.grug.minecraft.ornithe.gui.GrugScreenClosePacket;
+import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.client.entity.mob.player.ClientPlayerEntity;
 import net.minecraft.client.entity.mob.player.LocalClientPlayerEntity;
 import net.minecraft.client.gui.screen.inventory.menu.InventoryMenuScreen;
@@ -16,6 +17,7 @@ import net.minecraft.entity.mob.player.PlayerInventory;
 import net.minecraft.inventory.Inventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.network.Connection;
+import net.minecraft.world.World;
 import net.ornithemc.osl.lifecycle.api.client.MinecraftInstance;
 import net.ornithemc.osl.resource.loader.api.resource.manager.ResourceManager;
 
@@ -43,8 +45,14 @@ public class GrugScreen extends InventoryMenuScreen {
 
     /** A GUI the client opens itself, in singleplayer, where it also owns the slots. */
     public GrugScreen(
-            PlayerInventory playerInventory, Inventory blockInventory, GrugGuiBuilder layout) {
-        this(GrugAlphaMenu.build(playerInventory, blockInventory, layout), layout);
+            PlayerInventory playerInventory,
+            Inventory blockInventory,
+            GrugGuiBuilder layout,
+            World world,
+            int x,
+            int y,
+            int z) {
+        this(GrugAlphaMenu.build(playerInventory, blockInventory, layout, world, x, y, z), layout);
     }
 
     private GrugScreen(GrugAlphaMenu menu, GrugGuiBuilder layout) {
@@ -95,12 +103,18 @@ public class GrugScreen extends InventoryMenuScreen {
             // connection, so a packet without a player is one no screen could be drawn for.
             return null;
         }
+        // The menu carries its position, so a bar reads the block entity the client holds now
+        // rather than the placeholder this screen opened on (#3037).
         GrugAlphaMenu menu =
                 GrugAlphaMenu.build(
                         player.inventory,
                         GrugAlphaMenu.clientInventory(
                                 MinecraftInstance.get().world, x, y, z, layout),
-                        layout);
+                        layout,
+                        MinecraftInstance.get().world,
+                        x,
+                        y,
+                        z);
         menu.windowId = windowId;
         GrugScreen screen = new GrugScreen(menu, layout);
         MinecraftInstance.get().openScreen(screen);
@@ -150,7 +164,17 @@ public class GrugScreen extends InventoryMenuScreen {
             return;
         }
 
-        MinecraftInstance.get().openScreen(new GrugScreen(player.inventory, inventory, layout));
+        BlockEntity blockEntity = (BlockEntity) inventory;
+        MinecraftInstance.get()
+                .openScreen(
+                        new GrugScreen(
+                                player.inventory,
+                                inventory,
+                                layout,
+                                MinecraftInstance.get().world,
+                                blockEntity.x,
+                                blockEntity.y,
+                                blockEntity.z));
     }
 
     /**
@@ -260,7 +284,7 @@ public class GrugScreen extends InventoryMenuScreen {
         for (GrugGuiBuilder.ProgressBarDef bar : layout.progressBars) {
             int rows =
                     Math.min(
-                            (int) GrugSavedNumbers.get(menu.blockInventory, bar.savedNumber()),
+                            (int) GrugSavedNumbers.get(menu.blockInventory(), bar.savedNumber()),
                             bar.height());
             if (rows <= 0) {
                 continue;

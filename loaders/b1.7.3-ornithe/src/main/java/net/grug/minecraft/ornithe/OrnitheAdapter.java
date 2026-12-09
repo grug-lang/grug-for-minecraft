@@ -183,9 +183,10 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
         // The player and builder types cannot be wrong because of a script, so cast directly.
         PlayerEntity player = (PlayerEntity) playerObj;
         Inventory inventory = (Inventory) blockEntityObj;
+        BlockEntity blockEntity = (BlockEntity) blockEntityObj;
         GrugGuiBuilder builder = (GrugGuiBuilder) guiBuilderObj;
 
-        GrugScreen.open(player, inventory, builder);
+        GrugScreen.open(player, inventory, builder, blockEntity.x, blockEntity.y, blockEntity.z);
     }
 
     @Override

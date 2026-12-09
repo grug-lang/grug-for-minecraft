@@ -26,13 +26,17 @@ import java.util.WeakHashMap;
  * lives here and each loader only supplies the things only it can answer ({@link Transport}).
  *
  * <p>A block entity that may draw per frame is sent when its data changes, because its frame pass
- * reads the numbers on the next frame and nothing meshes the block again for them. The change send
- * never rebuilds a mesh: on 1.20.6 it is the game's own data packet without the redraw flag, and on
- * the four older loaders the packet's redraw boolean is false. {@link #redrawn} is the other path,
- * for the geometry in the chunk's mesh: the client's copy is given the data and the mark that makes
- * it build the mesh again, and a change to data that only the mesh draws therefore waits for the
- * script's {@code redraw}. On a client that shares the world (singleplayer and the integrated
- * server) {@code redraw} re-meshes that one world and the number is already there.
+ * reads the numbers on the next frame and nothing meshes the block again for them. A block entity a
+ * player has a GUI open on is sent the same way, whether or not it draws a frame: the frame test
+ * exists to avoid a packet for a number nobody can see, and an open screen is the other place a
+ * saved number is drawn, so a plain-cube machine with a progress bar reaches the joined client
+ * while its screen is up (#3037). The change send never rebuilds a mesh: on 1.20.6 it is the game's
+ * own data packet without the redraw flag, and on the four older loaders the packet's redraw
+ * boolean is false. {@link #redrawn} is the other path, for the geometry in the chunk's mesh: the
+ * client's copy is given the data and the mark that makes it build the mesh again, and a change to
+ * data that only the mesh draws therefore waits for the script's {@code redraw}. On a client that
+ * shares the world (singleplayer and the integrated server) {@code redraw} re-meshes that one world
+ * and the number is already there.
  *
  * <p>A send is left out when the data is what was last sent to that block entity, because a script
  * may save the same value every tick, and a machine's tick is not a reason for a packet. The data
@@ -70,6 +74,22 @@ public final class GrugSavedDataSync {
          * is drawn when its mesh is next built.
          */
         boolean drawsFrame(Object blockEntity);
+
+        /**
+         * Whether a player has a GUI open on this block entity, which is the other reason a saved
+         * number is visible to a client.
+         *
+         * <p>The frame test alone leaves a plain-cube machine's screen reading a copy that never
+         * changes, so a number the screen draws is sent while one is open on it (#3037). Every
+         * loader answers it from the menus and screens it actually has open, not from a flag it
+         * would have to keep in step with them.
+         *
+         * <p>False by default, so a loader whose screens do not read saved numbers is not asked to
+         * hold one.
+         */
+        default boolean guiOpen(Object blockEntity) {
+            return false;
+        }
 
         /** Sends the block entity's saved data to the clients that hold it. */
         void send(Object blockEntity);
@@ -200,7 +220,7 @@ public final class GrugSavedDataSync {
         if (!installed.onServer(blockEntity)) {
             return;
         }
-        if (!installed.drawsFrame(blockEntity)) {
+        if (!installed.drawsFrame(blockEntity) && !installed.guiOpen(blockEntity)) {
             return;
         }
         Object level = installed.levelOf(blockEntity);

@@ -4,6 +4,7 @@ import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.core.GrugSide;
 import net.grug.minecraft.grug.GrugGenerated;
+import net.grug.minecraft.ornithe.ServerOrnitheAdapter;
 import net.grug.minecraft.ornithe.block.GrugBlock;
 import net.grug.minecraft.ornithe.control.GrugControlAlpha;
 import net.minecraft.block.Block;
@@ -65,6 +66,16 @@ public final class GrugSavedDataAlpha implements GrugSavedDataSync.Transport {
         }
         Block block = Block.BY_ID[entity.world.getBlock(entity.x, entity.y, entity.z)];
         return block instanceof GrugBlock && ((GrugBlock) block).drawsCustomGeometry();
+    }
+
+    /**
+     * Whether a joined player has this block entity's GUI open, whose progress bars read its saved
+     * numbers. A plain-cube machine draws no frame, so its screen would otherwise keep the values
+     * its copy held when it opened (#3037).
+     */
+    @Override
+    public boolean guiOpen(Object blockEntity) {
+        return ServerOrnitheAdapter.hasOpenGui(blockEntity);
     }
 
     @Override

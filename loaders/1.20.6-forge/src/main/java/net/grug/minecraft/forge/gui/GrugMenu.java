@@ -1,9 +1,13 @@
 package net.grug.minecraft.forge.gui;
 
+import net.grug.minecraft.core.GrugLiveContainers;
 import net.grug.minecraft.forge.block.entity.GrugBlockEntity;
 import net.grug.minecraft.gui.GrugGuiBuilder;
+import net.grug.minecraft.gui.GrugGuiLayoutCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Inventory;
@@ -12,21 +16,39 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 
 public class GrugMenu extends AbstractContainerMenu {
     private final Container blockContainer;
     public final GrugGuiBuilder layout;
 
+    /**
+     * The level and position the menu's block container is read from at the moment a bar draws.
+     *
+     * <p>The open packet can reach the client before the block update that places the block, so the
+     * container this menu was built on can be a placeholder that the real block entity never fills.
+     * A screen therefore resolves its container through {@link #blockContainer()} instead of
+     * keeping the one it opened with, and the placeholder only answers while the block entity is
+     * still missing (#3037).
+     */
+    private final Level level;
+
+    private final BlockPos pos;
+
     public GrugMenu(
             MenuType<?> menuType,
             int containerId,
             Inventory playerInventory,
             Container blockContainer,
-            GrugGuiBuilder layout) {
+            GrugGuiBuilder layout,
+            Level level,
+            BlockPos pos) {
         super(menuType, containerId);
         this.blockContainer = blockContainer;
         this.layout = layout;
+        this.level = level;
+        this.pos = pos;
 
         // Crafting Grids
         for (GrugGuiBuilder.CraftingGridDef grid : layout.craftingGrids) {
@@ -116,14 +138,49 @@ public class GrugMenu extends AbstractContainerMenu {
     /**
      * The container the menu's block slots read, which is the client's block entity when it has
      * one.
+     *
+     * <p>The menu is built on the container it was opened with, which on a joined client whose
+     * block entity had not arrived yet is a placeholder. A bar reads this answer every frame, so
+     * the real block entity is picked up as soon as the client holds it (#3037).
      */
     public Container blockContainer() {
-        return blockContainer;
+        return GrugLiveContainers.liveOr(
+                level, () -> level.getBlockEntity(pos), Container.class, blockContainer);
+    }
+
+    /**
+     * Whether this menu was opened on {@code container}, which is the block entity a saved number
+     * is sent for while the menu is up (#3037).
+     */
+    public boolean holds(Object container) {
+        return blockContainer == container;
+    }
+
+    /**
+     * Whether a player on this server has a grug menu open on {@code blockEntity}, which is the
+     * other reason a saved number is visible to a client besides a per-frame draw (#3037).
+     *
+     * <p>The menu holds the block entity it was opened on, so a closed menu (the player is back on
+     * its own inventory) answers false and a screen that closed itself is never counted. A client
+     * has no player list, so only a server asks this.
+     */
+    public static boolean anyOpenOn(GrugBlockEntity blockEntity) {
+        if (!(blockEntity.getLevel() instanceof ServerLevel level)) {
+            return false;
+        }
+        for (ServerPlayer player : level.getServer().getPlayerList().getPlayers()) {
+            if (player.containerMenu instanceof GrugMenu menu && menu.holds(blockEntity)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static void writeMenuData(FriendlyByteBuf buf, BlockPos pos, GrugGuiBuilder builder) {
         buf.writeBlockPos(pos);
-        buf.writeUtf(builder.texturePath != null ? builder.texturePath : "");
+        buf.writeUtf(
+                builder.texturePath != null ? builder.texturePath : "",
+                GrugGuiLayoutCodec.MAX_TEXT);
         buf.writeBoolean(builder.hasPlayerInventory);
         buf.writeInt(builder.playerInvX);
         buf.writeInt(builder.playerInvY);
@@ -152,7 +209,7 @@ public class GrugMenu extends AbstractContainerMenu {
 
         buf.writeInt(builder.progressBars.size());
         for (GrugGuiBuilder.ProgressBarDef def : builder.progressBars) {
-            buf.writeUtf(def.savedNumber());
+            buf.writeUtf(def.savedNumber(), GrugGuiLayoutCodec.MAX_TEXT);
             buf.writeInt(def.x());
             buf.writeInt(def.y());
             buf.writeInt(def.width());
@@ -163,7 +220,7 @@ public class GrugMenu extends AbstractContainerMenu {
 
         buf.writeInt(builder.texts.size());
         for (GrugGuiBuilder.TextDef def : builder.texts) {
-            buf.writeUtf(def.text());
+            buf.writeUtf(def.text(), GrugGuiLayoutCodec.MAX_TEXT);
             buf.writeInt(def.x());
             buf.writeInt(def.y());
             buf.writeInt(def.color());
@@ -171,7 +228,7 @@ public class GrugMenu extends AbstractContainerMenu {
     }
 
     public static GrugGuiBuilder readBuilder(FriendlyByteBuf buf) {
-        GrugGuiBuilder b = new GrugGuiBuilder(buf.readUtf());
+        GrugGuiBuilder b = new GrugGuiBuilder(buf.readUtf(GrugGuiLayoutCodec.MAX_TEXT));
         b.hasPlayerInventory = buf.readBoolean();
         b.playerInvX = buf.readInt();
         b.playerInvY = buf.readInt();
@@ -200,7 +257,7 @@ public class GrugMenu extends AbstractContainerMenu {
         for (int i = 0; i < bars; i++) {
             b.progressBars.add(
                     new GrugGuiBuilder.ProgressBarDef(
-                            buf.readUtf(),
+                            buf.readUtf(GrugGuiLayoutCodec.MAX_TEXT),
                             buf.readInt(),
                             buf.readInt(),
                             buf.readInt(),
@@ -213,7 +270,10 @@ public class GrugMenu extends AbstractContainerMenu {
         for (int i = 0; i < texts; i++) {
             b.texts.add(
                     new GrugGuiBuilder.TextDef(
-                            buf.readUtf(), buf.readInt(), buf.readInt(), buf.readInt()));
+                            buf.readUtf(GrugGuiLayoutCodec.MAX_TEXT),
+                            buf.readInt(),
+                            buf.readInt(),
+                            buf.readInt()));
         }
         return b;
     }

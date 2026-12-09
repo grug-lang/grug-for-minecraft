@@ -100,6 +100,6 @@ class GrugAlphaCursorTest {
                 };
         GrugGuiBuilder layout = new GrugGuiBuilder("textures/gui/test.png");
         layout.craftingGrids.add(new GrugGuiBuilder.CraftingGridDef(0, 30, 17));
-        return GrugAlphaMenu.build(null, inventory, layout);
+        return GrugAlphaMenu.build(null, inventory, layout, null, 0, 0, 0);
     }
 }

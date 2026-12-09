@@ -156,7 +156,15 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
 
         GrugServerRun.closeOpenMenu(player);
 
-        GrugMenu menu = new GrugMenu(player, inventory, layout);
+        GrugMenu menu =
+                new GrugMenu(
+                        player,
+                        inventory,
+                        layout,
+                        player.world,
+                        blockEntity.x,
+                        blockEntity.y,
+                        blockEntity.z);
         int windowId = nextWindowId();
         menu.networkId = windowId;
         player.menu = menu;

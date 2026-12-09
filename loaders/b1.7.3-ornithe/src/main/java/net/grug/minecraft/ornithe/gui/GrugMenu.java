@@ -1,5 +1,6 @@
 package net.grug.minecraft.ornithe.gui;
 
+import net.grug.minecraft.core.GrugLiveContainers;
 import net.grug.minecraft.gui.GrugGuiBuilder;
 import net.grug.minecraft.ornithe.block.entity.GrugBlockEntity;
 import net.minecraft.entity.mob.player.PlayerEntity;
@@ -8,6 +9,7 @@ import net.minecraft.inventory.SimpleInventory;
 import net.minecraft.inventory.menu.InventoryMenu;
 import net.minecraft.inventory.slot.InventorySlot;
 import net.minecraft.item.ItemStack;
+import net.minecraft.world.World;
 
 /** Slot layout for a grug GUI, built from the `GrugGuiBuilder` a mod filled in. */
 public class GrugMenu extends InventoryMenu {
@@ -15,8 +17,29 @@ public class GrugMenu extends InventoryMenu {
     private final int customSlotCount;
     private final boolean hasPlayerSlots;
 
-    public GrugMenu(PlayerEntity player, Inventory blockInventory, GrugGuiBuilder layout) {
+    /**
+     * The world and position the block inventory is read from when a bar draws, which is what lets
+     * a screen opened on a placeholder pick the client's block entity up once it arrives (#3037).
+     */
+    private final World world;
+
+    private final int blockX;
+    private final int blockY;
+    private final int blockZ;
+
+    public GrugMenu(
+            PlayerEntity player,
+            Inventory blockInventory,
+            GrugGuiBuilder layout,
+            World world,
+            int blockX,
+            int blockY,
+            int blockZ) {
         this.blockInventory = blockInventory;
+        this.world = world;
+        this.blockX = blockX;
+        this.blockY = blockY;
+        this.blockZ = blockZ;
 
         for (GrugGuiBuilder.CraftingGridDef grid : layout.craftingGrids) {
             for (int row = 0; row < 3; row++) {
@@ -97,9 +120,24 @@ public class GrugMenu extends InventoryMenu {
     /**
      * The inventory the menu's block slots read, which is the client's block entity when it has
      * one.
+     *
+     * <p>The screen was built on a placeholder when the client's block entity had not arrived yet,
+     * so a bar asks this every frame and picks the real one up when it does (#3037).
      */
     public Inventory blockInventory() {
-        return blockInventory;
+        return GrugLiveContainers.liveOr(
+                world,
+                () -> world.getBlockEntity(blockX, blockY, blockZ),
+                Inventory.class,
+                blockInventory);
+    }
+
+    /**
+     * Whether this menu was opened on {@code inventory}, which is the block entity a saved number
+     * is sent for while the menu is up (#3037).
+     */
+    public boolean holds(Object inventory) {
+        return blockInventory == inventory;
     }
 
     @Override

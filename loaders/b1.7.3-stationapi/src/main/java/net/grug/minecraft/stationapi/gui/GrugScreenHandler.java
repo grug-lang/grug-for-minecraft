@@ -1,5 +1,6 @@
 package net.grug.minecraft.stationapi.gui;
 
+import net.grug.minecraft.core.GrugLiveContainers;
 import net.grug.minecraft.gui.GrugGuiBuilder;
 import net.grug.minecraft.stationapi.block.entity.GrugBlockEntity;
 import net.minecraft.entity.player.PlayerEntity;
@@ -8,12 +9,34 @@ import net.minecraft.inventory.SimpleInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.screen.ScreenHandler;
 import net.minecraft.screen.slot.Slot;
+import net.minecraft.world.World;
 
 public class GrugScreenHandler extends ScreenHandler {
     private final Inventory blockInventory;
 
-    public GrugScreenHandler(PlayerEntity player, Inventory blockInventory, GrugGuiBuilder layout) {
+    /**
+     * Where the handler's block entity stands, so a bar can read the client's copy once it arrives
+     * rather than the placeholder the screen opened on (#3037).
+     */
+    private final World world;
+
+    private final int blockX;
+    private final int blockY;
+    private final int blockZ;
+
+    public GrugScreenHandler(
+            PlayerEntity player,
+            Inventory blockInventory,
+            GrugGuiBuilder layout,
+            World world,
+            int blockX,
+            int blockY,
+            int blockZ) {
         this.blockInventory = blockInventory;
+        this.world = world;
+        this.blockX = blockX;
+        this.blockY = blockY;
+        this.blockZ = blockZ;
 
         // Crafting Grids (Standard Slots)
         for (GrugGuiBuilder.CraftingGridDef grid : layout.craftingGrids) {
@@ -140,8 +163,23 @@ public class GrugScreenHandler extends ScreenHandler {
     /**
      * The inventory the handler's block slots read, which is the client's block entity when it has
      * one.
+     *
+     * <p>The screen opened on a placeholder while the client's block entity had not arrived yet, so
+     * a bar asks this every frame and picks the real one up when it does (#3037).
      */
     public Inventory blockInventory() {
-        return blockInventory;
+        return GrugLiveContainers.liveOr(
+                world,
+                () -> world.getBlockEntity(blockX, blockY, blockZ),
+                Inventory.class,
+                blockInventory);
+    }
+
+    /**
+     * Whether this handler was opened on {@code inventory}, which is the block entity a saved
+     * number is sent for while the handler is up (#3037).
+     */
+    public boolean holds(Object inventory) {
+        return blockInventory == inventory;
     }
 }

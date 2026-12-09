@@ -1,0 +1,76 @@
+# A GUI opened before the joined client holds the block entity draws the number that copy already
+# has once it arrives, without the screen being reopened (#3037). The block is placed and used in
+# the same server tick, which is the moment #425 documents: the open packet can reach the client
+# before the block update that places the block, so the screen is built on a placeholder inventory.
+# The number is "local_bar", which coverage_gui_entity's tick saves on both sides, so the client's
+# own copy holds it without any packet; a screen that kept the placeholder it opened on reads zero
+# there and draws nothing. The bar is drawn from an 8 by 8 opaque patch of crafting.png at panel
+# (148, 60), so its capture at the 1280x720 scale of 3, with the panel at (376, 111), is (820, 291)
+# to (844, 315). The plain panel below it, panel (148, 70), is (820, 321) to (844, 345), so the two
+# regions differ only if the bar drew. The smoketest paints nothing and models no joined copy, so
+# it skips this and the game legs are the ones that prove it.
+block: Option[BlockEntity] = Option.new()
+misses: number = 0
+
+export init(ctx: TestInitContext) {
+    # The block update and the read that follows it take a tick or more, and each read is one round
+    # trip, so this only bounds the test.
+    ctx.set_max_ticks(900)
+}
+
+export tick(ctx: TestTickContext) {
+    if not me.screenshots_supported() {
+        return
+    }
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y()
+    z: number = origin.z()
+
+    if ctx.current_tick() == 0 {
+        _place_and_open(ctx, x, y, z)
+        ctx.not_done()
+        return
+    }
+    # On a server the screen is opened by a packet, so wait for the screen itself. See item_icon-Test.
+    if not ctx.screen_open() {
+        ctx.not_done()
+        return
+    }
+    if not ctx.world_settled() {
+        ctx.not_done()
+        return
+    }
+    # The screen opened on a placeholder. The client's copy arrives with the block update, and its
+    # own tick saves local_bar there, so no packet is needed for the number.
+    if not ctx.client_block_entity_present(x, y, z) {
+        ctx.not_done()
+        return
+    }
+    copy: number = ctx.client_saved_number(block.unwrap(), "local_bar")
+    if copy != 8 {
+        misses = misses + 1
+        ctx.assert(misses < 60, "The number the block entity's own tick saves never reached the joined client's copy.")
+        ctx.not_done()
+        return
+    }
+    # The client holds the number and the block entity, so the next frame draws the bar. A screen
+    # that kept the placeholder it opened on draws nothing there, however many frames pass.
+    bar: Screenshot = ctx.screenshot().capture(820, 291, 844, 315)
+    plain: Screenshot = ctx.screenshot().capture(820, 321, 844, 345)
+    bar.differs_from(plain, 40)
+    ctx.close_screen()
+}
+
+local _place_and_open(ctx: TestTickContext, x: number, y: number, z: number) {
+    level: Level = ctx.get_client_level()
+
+    level.place_block(x, y, z, "grug:coverage_gui")
+    block_opt: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    ctx.assert(block_opt.has(), "coverage_gui has no block entity after being placed.")
+    block.set(block_opt.unwrap())
+
+    # In the same tick, so the open packet can reach the client before the block update that makes
+    # its copy: the screen is then built on a placeholder.
+    ctx.use_block(level, x, y, z)
+}

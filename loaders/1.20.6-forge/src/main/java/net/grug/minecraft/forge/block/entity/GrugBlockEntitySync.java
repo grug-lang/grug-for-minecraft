@@ -2,6 +2,7 @@ package net.grug.minecraft.forge.block.entity;
 
 import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.forge.block.GrugBlock;
+import net.grug.minecraft.forge.gui.GrugMenu;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.server.level.ServerLevel;
@@ -45,6 +46,17 @@ public final class GrugBlockEntitySync implements GrugSavedDataSync.Transport {
         GrugBlockEntity entity = (GrugBlockEntity) blockEntity;
         GrugBlock block = (GrugBlock) entity.getBlockState().getBlock();
         return block.drawsCustomGeometry();
+    }
+
+    /**
+     * Whether a player has this block entity's GUI open on the server, which is where the progress
+     * bars a screen draws read their saved numbers from. A plain-cube machine draws no frame, so
+     * without this its screen would keep reading the numbers its copy held when the screen opened
+     * (#3037).
+     */
+    @Override
+    public boolean guiOpen(Object blockEntity) {
+        return GrugMenu.anyOpenOn((GrugBlockEntity) blockEntity);
     }
 
     @Override

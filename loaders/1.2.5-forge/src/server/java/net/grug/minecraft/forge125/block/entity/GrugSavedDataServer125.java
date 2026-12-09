@@ -39,6 +39,17 @@ public final class GrugSavedDataServer125 implements GrugSavedDataSync.Transport
         return block instanceof GrugBlock && ((GrugBlock) block).drawsCustomGeometry();
     }
 
+    /**
+     * Whether a joined player has this block entity's GUI open, whose progress bars read its saved
+     * numbers. A plain-cube machine draws no frame, so its screen would otherwise keep the values
+     * its copy held when it opened (#3037).
+     */
+    @Override
+    public boolean guiOpen(Object blockEntity) {
+        GrugBlockEntity entity = (GrugBlockEntity) blockEntity;
+        return entity.worldObj != null && GrugServerRun.hasOpenGui(entity.worldObj, entity);
+    }
+
     @Override
     public void send(Object blockEntity) {
         GrugBlockEntity entity = (GrugBlockEntity) blockEntity;

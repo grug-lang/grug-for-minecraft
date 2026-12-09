@@ -1,5 +1,6 @@
 package net.grug.minecraft.ornithe;
 
+import net.grug.minecraft.core.GrugLiveContainers;
 import net.grug.minecraft.core.GrugMenuClick;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.gui.GrugGuiBuilder;
@@ -67,6 +68,16 @@ public final class GrugAlphaMenu {
     public final Inventory blockInventory;
     public final PlayerInventory playerInventory;
 
+    /**
+     * The world and position the block inventory is read from when a bar draws, which is what lets
+     * a screen opened on a placeholder pick the client's block entity up once it arrives (#3037).
+     */
+    private final net.minecraft.world.World world;
+
+    private final int blockX;
+    private final int blockY;
+    private final int blockZ;
+
     /** The block entity behind {@link #blockInventory}, or null for a client's placeholder. */
     public final GrugBlockEntity blockEntity;
 
@@ -83,11 +94,19 @@ public final class GrugAlphaMenu {
             Inventory blockInventory,
             PlayerInventory playerInventory,
             Inventory resultInventory,
-            GrugBlockEntity blockEntity) {
+            GrugBlockEntity blockEntity,
+            net.minecraft.world.World world,
+            int blockX,
+            int blockY,
+            int blockZ) {
         this.blockInventory = blockInventory;
         this.playerInventory = playerInventory;
         this.resultInventory = resultInventory;
         this.blockEntity = blockEntity;
+        this.world = world;
+        this.blockX = blockX;
+        this.blockY = blockY;
+        this.blockZ = blockZ;
     }
 
     /**
@@ -95,13 +114,23 @@ public final class GrugAlphaMenu {
      * client's screen and the server's table both come from here, so neither can reorder them.
      */
     public static GrugAlphaMenu build(
-            PlayerInventory playerInventory, Inventory blockInventory, GrugGuiBuilder layout) {
+            PlayerInventory playerInventory,
+            Inventory blockInventory,
+            GrugGuiBuilder layout,
+            net.minecraft.world.World world,
+            int x,
+            int y,
+            int z) {
         GrugAlphaMenu menu =
                 new GrugAlphaMenu(
                         blockInventory,
                         playerInventory,
                         resultInventoryOf(blockInventory),
-                        blockEntityOf(blockInventory));
+                        blockEntityOf(blockInventory),
+                        world,
+                        x,
+                        y,
+                        z);
 
         for (GrugGuiBuilder.CraftingGridDef grid : layout.craftingGrids) {
             for (int row = 0; row < 3; row++) {
@@ -382,5 +411,30 @@ public final class GrugAlphaMenu {
             size = Math.max(size, slot.slot() + 1);
         }
         return new PlaceholderInventory(size);
+    }
+
+    /**
+     * The inventory a bar reads its saved number from, which is the client's block entity when it
+     * has one.
+     *
+     * <p>The screen was built on a placeholder when the client's block entity had not arrived yet,
+     * so a bar asks this every frame and picks the real one up when it does (#3037).
+     */
+    public Inventory blockInventory() {
+        return GrugLiveContainers.liveOr(
+                world,
+                () -> world.getBlockEntity(blockX, blockY, blockZ),
+                Inventory.class,
+                blockInventory);
+    }
+
+    /**
+     * Whether this menu was opened on {@code inventory}, which is the block entity a saved number
+     * is sent for while the menu is up (#3037). Only a dedicated server asks, when it decides
+     * whether a change is worth a packet.
+     */
+    @GrugGenerated("a dedicated server asks this: a client run never does")
+    public boolean holds(Object inventory) {
+        return blockInventory == inventory;
     }
 }

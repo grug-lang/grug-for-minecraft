@@ -169,7 +169,7 @@ public class StationApiAdapter extends GrugRecipeBookAdapter implements ModLoade
                     player,
                     Identifier.of("grug:dynamic_gui"),
                     inv,
-                    new GrugScreenHandler(player, inv, builder),
+                    new GrugScreenHandler(player, inv, builder, player.world, be.x, be.y, be.z),
                     messagePacket ->
                             StationGuiHelper.writeBuilderToPacket(
                                     builder,

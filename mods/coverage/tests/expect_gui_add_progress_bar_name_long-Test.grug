@@ -1,0 +1,18 @@
+# A bar's saved-number name longer than 32767 characters, the limit 1.20.6's default writeUtf put on
+# the menu packet, is refused at GUI.add_progress_bar with the store's own 256-byte limit (#3037).
+# The wire limit and the codec's text limit are now the same number, so a name the wire could not
+# carry cannot reach a menu, and a name between 32767 and the codec's 1 MiB is refused where it is
+# added rather than throwing while the menu opens. The name is built by doubling rather than written
+# out, because 32768 characters of a's is not a fixture anyone should read.
+export tick(ctx: TestTickContext) {
+    layout: GUI = gui(r"assets/grug/textures/gui/crafting.png")
+
+    name: string = "a"
+    while String.length(name) < 32768 {
+        name = String.concat(name, name)
+    }
+    ctx.assert(String.length(name) == 32768, "The doubled name should be 32768 characters long.")
+
+    ctx.expect_error("GUI.add_progress_bar: A GUI's saved number name is at most 256 bytes")
+    layout.add_progress_bar(name, 0, 0, 1, 1, 0, 0)
+}
