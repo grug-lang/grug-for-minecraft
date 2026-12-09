@@ -15,6 +15,7 @@ import net.grug.minecraft.core.GrugOperatorStatus;
 import net.grug.minecraft.core.GrugRecipeBook;
 import net.grug.minecraft.core.GrugRecipeBookAdapter;
 import net.grug.minecraft.core.GrugRecipeBookCache;
+import net.grug.minecraft.core.GrugRecipeTransfer;
 import net.grug.minecraft.core.GrugRenderSettle;
 import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.core.GrugSettleReport;
@@ -68,6 +69,14 @@ import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.AnvilMenu;
+import net.minecraft.world.inventory.BlastFurnaceMenu;
+import net.minecraft.world.inventory.BrewingStandMenu;
+import net.minecraft.world.inventory.CraftingMenu;
+import net.minecraft.world.inventory.FurnaceMenu;
+import net.minecraft.world.inventory.InventoryMenu;
+import net.minecraft.world.inventory.SmithingMenu;
+import net.minecraft.world.inventory.SmokerMenu;
 import net.minecraft.world.inventory.TransientCraftingContainer;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
@@ -2254,6 +2263,51 @@ public abstract class ForgeAdapter extends GrugRecipeBookAdapter implements ModL
     @Override
     protected GrugRecipeBook recipeBook() {
         return recipeBook.get(getLevel(), () -> ForgeRecipeIndex.build((Level) getLevel()));
+    }
+
+    /**
+     * The kind of the menu the player has open, with the same names the click areas use, so a
+     * dedicated server finds the transfer handler its client's screen asked about without having a
+     * screen itself (#867). The player a null object names is this side's own player.
+     */
+    @Override
+    public String containerMenuKind(Object playerObj) {
+        Player player = playerObj == null ? (Player) testPlayer() : (Player) playerObj;
+        if (player == null) {
+            return null;
+        }
+        AbstractContainerMenu menu = player.containerMenu;
+        if (menu instanceof CraftingMenu) {
+            return "crafting";
+        }
+        if (menu instanceof InventoryMenu) {
+            return "inventory";
+        }
+        if (menu instanceof FurnaceMenu) {
+            return "furnace";
+        }
+        if (menu instanceof SmokerMenu) {
+            return "smoker";
+        }
+        if (menu instanceof BlastFurnaceMenu) {
+            return "blast_furnace";
+        }
+        if (menu instanceof BrewingStandMenu) {
+            return "brewing_stand";
+        }
+        if (menu instanceof AnvilMenu) {
+            return "anvil";
+        }
+        if (menu instanceof SmithingMenu) {
+            return "smithing";
+        }
+        return null;
+    }
+
+    @Override
+    public GrugRecipeTransfer.Slots containerSlots(Object playerObj) {
+        Player player = playerObj == null ? (Player) testPlayer() : (Player) playerObj;
+        return player == null || player.containerMenu == null ? null : new ForgeMenuSlots(player);
     }
 
     @Override

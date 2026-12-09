@@ -1,0 +1,10 @@
+# A recipe index past the category's own recipes is reported rather than read: the toy crafting
+# category holds four recipes, so 100 is past them. Only the smoketest's table is this fixed list,
+# so the test skips on a loader.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+    ctx.expect_error("container_transfer_state: The recipe has to be a whole number from 0 to")
+    container_transfer_state(0, 100)
+}

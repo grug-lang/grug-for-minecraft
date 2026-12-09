@@ -7197,6 +7197,52 @@
 		}
 	},
 	"host_functions": {
+		"container_transfer": {
+			"description": "Moves a recipe's inputs into the open container menu, the way the recipe screen's transfer button does, and answers whether the move was asked of the server or made here. It reads the same rules `container_transfer_state` reports, so a button that looks available moves exactly what it promised, and a recipe it refuses moves nothing. With `max` false it moves one complete set of the recipe's inputs; with `max` true, which is the reference's shift-click, it moves as many complete sets as fit, stopping at the destination slots' stack sizes. A client joined to a grug server names the category, recipe and `max` to the server and the server moves its own copy of the menu, because the client's inventory is only a mirror; the server moves its own menu directly. True means the request was sent or the move happened, which is the reference's condition for closing the recipe screen.",
+			"return_type": {
+				"name": "bool"
+			},
+			"parameters": [
+				{
+					"name": "category",
+					"type": {
+						"name": "number"
+					}
+				},
+				{
+					"name": "recipe",
+					"type": {
+						"name": "number"
+					}
+				},
+				{
+					"name": "max",
+					"type": {
+						"name": "bool"
+					}
+				}
+			]
+		},
+		"container_transfer_state": {
+			"description": "Why the recipe screen's transfer button cannot move the recipe into the open container menu, as a number, or 0 when it can. 1 is an input the player's inventory does not hold, the reference's \"Missing Items\"; 2 is no grug server to move it, its \"The server must have JEI installed.\"; 3 is a recipe that does not fit the player's own 2 by 2 crafting grid, its \"Recipe is too large to craft in the 2x2 player crafting grid.\"; and 4 is an open menu the recipe has no transfer for, such as a stonecutter or a screen that is not a container, which the reference draws no button for. The state is computed for the category's reference recipe type and the open screen's own kind, which is the pair the reference registers a transfer handler for.",
+			"return_type": {
+				"name": "number"
+			},
+			"parameters": [
+				{
+					"name": "category",
+					"type": {
+						"name": "number"
+					}
+				},
+				{
+					"name": "recipe",
+					"type": {
+						"name": "number"
+					}
+				}
+			]
+		},
 		"declare_liquid": {
 			"description": "Makes a liquid name a liquid, so every call that names a liquid accepts it. A mod's liquid is named only by its declaration, even when it also has a still block: BuildCraft's fuel is an item, and its liquid has no block, so nothing else could name it. A name is a namespace, a colon and a path, such as \"buildcraft:fuel\", and a name of any other shape is reported. Declaring a name twice is not an error, because a name is a liquid once, and the declaration lasts as long as the game's process, because it is the mod's own liquid and not one test's. A block's or an item's init is where it goes, so the name is a liquid before any tick or test can name it. Only water and lava exist until a mod declares another, and a declared name is accepted beside them, never in place of them.",
 			"parameters": [
@@ -7624,6 +7670,40 @@
 				}
 			]
 		},
+		"recipe_catalyst_count": {
+			"description": "How many items the reference registers as the category's catalysts, drawn in a column beside the recipe: the blocks a player makes the category's recipes with, such as the crafting table, the three furnaces, the campfire and soul campfire, the brewing stand, the anvil and the smithing table. A category the reference lists no catalyst for answers 0.",
+			"return_type": {
+				"name": "number"
+			},
+			"parameters": [
+				{
+					"name": "category",
+					"type": {
+						"name": "number"
+					}
+				}
+			]
+		},
+		"recipe_catalyst_item": {
+			"description": "The item at one of the category's catalysts, where the position runs from 0 up to recipe_catalyst_count minus 1. Clicking it asks for the recipes that produce the item, or with `uses`, the recipes that take it, the same as a click on the item list.",
+			"return_type": {
+				"name": "Item"
+			},
+			"parameters": [
+				{
+					"name": "category",
+					"type": {
+						"name": "number"
+					}
+				},
+				{
+					"name": "index",
+					"type": {
+						"name": "number"
+					}
+				}
+			]
+		},
 		"recipe_category_count": {
 			"description": "How many recipe categories the host names, for the recipe screen's tabs. They are the categories the running game version has: 1.20.6 answers crafting, stonecutting, smelting, smoking, blasting, campfire cooking, smithing, composting, fuel and the internal information category, and a loader with no recipe manager answers 0. The order is the host's and stays the same for the run.",
 			"return_type": {
@@ -7646,6 +7726,20 @@
 		},
 		"recipe_category_name": {
 			"description": "The category's title in the language the game runs in: the block's own name for a category the game names after one, such as Smelting's Furnace or Smithing's Smithing Table, and the reference's own text for the categories it names itself, such as Crafting, Campfire Cooking, Composting, Fuel and Information.",
+			"return_type": {
+				"name": "string"
+			},
+			"parameters": [
+				{
+					"name": "category",
+					"type": {
+						"name": "number"
+					}
+				}
+			]
+		},
+		"recipe_category_reference": {
+			"description": "The reference recipe type the category stands for, as the name that type's own registry key carries: `crafting`, `stonecutting`, `smelting`, `smoking`, `blasting`, `campfire_cooking`, `fuel`, `brewing`, `anvil`, `smithing`, `composting` or `information`. It is what the click areas, the catalyst column and the transfer handlers name a category by, so a port cannot drift from the reference's own registrations. A category the reference names no recipe type for answers the empty string.",
 			"return_type": {
 				"name": "string"
 			},
@@ -7870,6 +7964,26 @@
 					"name": "resource_location_string",
 					"type": {
 						"name": "string"
+					}
+				}
+			]
+		},
+		"screen_click_area": {
+			"description": "The reference recipe types the open container screen's click area at a GUI-relative point asks for, comma separated, such as `smelting,fuel` for a furnace's arrow, or the empty string when no click area of the screen holds the point. The point is measured from the screen's own GUI corner, which is the frame an overlay's `gui_left` and `gui_top` give. It is what opens the recipe screen when a player presses the arrow of a crafting table, furnace, smoker, blast furnace, brewing stand, anvil or smithing table, or the player inventory's 2 by 2 grid. A screen with no click area, or a loader that does not name its screens, answers nothing.",
+			"return_type": {
+				"name": "string"
+			},
+			"parameters": [
+				{
+					"name": "x",
+					"type": {
+						"name": "number"
+					}
+				},
+				{
+					"name": "y",
+					"type": {
+						"name": "number"
 					}
 				}
 			]

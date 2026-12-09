@@ -125,6 +125,18 @@ class GrugRecipeBookAdapterTest {
     }
 
     @Test
+    void aCategoryAnswersItsReferenceTypeAndItsCatalysts() {
+        GrugRecipeBook book = book();
+        book.categories().get(0).catalysts().add(LOG);
+        GrugRecipeBookAdapter adapter = adapter(book);
+        assertEquals("crafting", adapter.recipeCategoryReference(0));
+        assertEquals("fuel", adapter.recipeCategoryReference(1));
+        assertEquals(1, adapter.recipeCatalystCount(0));
+        assertEquals(LOG, adapter.recipeCatalystItem(0, 0));
+        assertEquals(0, adapter.recipeCatalystCount(1));
+    }
+
+    @Test
     void anEmptyBookHasNoCategory() {
         GrugRecipeBookAdapter adapter = adapter(GrugRecipeBook.of(Collections.emptyList()));
         assertEquals(0, adapter.recipeCategoryCount());

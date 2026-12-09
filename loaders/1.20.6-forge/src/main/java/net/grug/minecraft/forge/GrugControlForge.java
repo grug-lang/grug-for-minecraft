@@ -87,10 +87,10 @@ public final class GrugControlForge {
                         // code 24 for the client block-entity read, which an older client has no
                         // arm for. #2306 took 19 with the call code 25 for the saved-data sequence
                         // a travel waits on, which an older client would reject as an unknown call
-                        // while reading the request. #3170 takes 20, so #3189's call code 26 for
-                        // the client
-                        // inventory count takes 21.
-                        .networkProtocolVersion(21)
+                        // while reading the request. #3189's call code 26 for the client
+                        // inventory count took 21. The recipe transfer request takes 22, which an
+                        // older server would refuse as an unknown message type.
+                        .networkProtocolVersion(22)
                         .optional()
                         .simpleChannel()
                         .messageBuilder(Packet.class, NetworkProtocol.PLAY)
@@ -177,6 +177,19 @@ public final class GrugControlForge {
             "only a joined client's own give calls it, and its JVM is a separate process whose"
                     + " coverage no job records: the dedicated leg records the server's alone")
     static boolean sendGiveToServer(net.minecraft.network.Connection connection, byte[] bytes) {
+        if (!channel.isRemotePresent(connection)) return false;
+        channel.send(new Packet(bytes), connection);
+        return true;
+    }
+
+    /**
+     * Asks the server of {@code connection} to move a recipe into its own copy of the menu (#867),
+     * and answers whether it could: a server without the channel is not asked.
+     */
+    @GrugGenerated(
+            "only a joined client's own transfer calls it, and its JVM is a separate process whose"
+                    + " coverage no job records: the dedicated leg records the server's alone")
+    static boolean sendTransferToServer(net.minecraft.network.Connection connection, byte[] bytes) {
         if (!channel.isRemotePresent(connection)) return false;
         channel.send(new Packet(bytes), connection);
         return true;

@@ -99,6 +99,32 @@ public abstract class GrugRecipeBookAdapter {
         return recipeBook().categories().get(category).recipes().get(recipe).value(name);
     }
 
+    /**
+     * The reference recipe type a category stands for, which the click areas, the catalysts and the
+     * transfer handlers name. It is derived from the category's kind and title rather than stored,
+     * so a loader that adds a category adds nothing here.
+     */
+    public String recipeCategoryReference(int category) {
+        GrugRecipeBook.Category named = recipeBook().categories().get(category);
+        return GrugRecipeTypes.reference(named.kind(), named.name());
+    }
+
+    public int recipeCatalystCount(int category) {
+        return recipeBook().categories().get(category).catalysts().size();
+    }
+
+    public Object recipeCatalystItem(int category, int catalyst) {
+        return recipeBook().categories().get(category).catalysts().get(catalyst);
+    }
+
+    /**
+     * One recipe, for the transfer's own reads of its input slots. The host has already checked the
+     * category and recipe against the counts this adapter gave.
+     */
+    public GrugRecipeBook.Entry recipeEntry(int category, int recipe) {
+        return recipeBook().categories().get(category).recipes().get(recipe);
+    }
+
     private static boolean holds(GrugRecipeBook.Entry recipe, Object item, boolean uses) {
         return (uses ? recipe.inputs() : recipe.outputs()).contains(item);
     }
