@@ -422,12 +422,20 @@ public final class PatchServer {
                     fallClear.add(
                             new FieldInsnNode(
                                     Opcodes.GETFIELD, node.name, "field_16_e", playerDesc));
+                    fallClear.add(new VarInsnNode(Opcodes.ALOAD, 0));
+                    fallClear.add(
+                            new FieldInsnNode(
+                                    Opcodes.GETFIELD, node.name, "field_16_e", playerDesc));
+                    fallClear.add(
+                            new FieldInsnNode(Opcodes.GETFIELD, player, "field_321_m", "D"));
+                    fallClear.add(new VarInsnNode(Opcodes.DLOAD, 3));
+                    fallClear.add(new InsnNode(Opcodes.DSUB));
                     fallClear.add(
                             new MethodInsnNode(
                                     Opcodes.INVOKESTATIC,
                                     "net/grug/minecraft/forge125/GrugServerRun",
                                     "clearTestPlayerFall",
-                                    "(" + playerDesc + ")V",
+                                    "(" + playerDesc + "D)V",
                                     false));
                     flying.instructions.insertBefore(fall[0], fallClear);
 

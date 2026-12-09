@@ -111,6 +111,7 @@ public final class GrugServerRun implements ITickHandler {
     private static int traceTravelCount = 0;
     private static int traceMoveCount = 0;
     private static int traceMoveHealthBefore = 0;
+    private static int traceClearedThisTick = 0;
 
     /** How much health the run has put back on the test player, for the tests that read it. */
     static int healedHealth() {
@@ -254,6 +255,7 @@ public final class GrugServerRun implements ITickHandler {
         // Before this tick's moves are applied, so a count of two is a batch and not the next
         // tick's first move (#2516).
         testPlayerMovesThisTick = 0;
+        traceClearedThisTick = 0;
     }
 
     @Override
@@ -271,10 +273,30 @@ public final class GrugServerRun implements ITickHandler {
 
     /** Throwaway diagnostic for #2516: where the player and the client's last move stand. */
     private static void traceEndOfTick() {
-        traceTick++;
-        if (testPlayer == null || System.currentTimeMillis() - traceLastTravelMillis > 8000) {
+        if (testPlayer == null || System.currentTimeMillis() - traceLastTravelMillis > 12000) {
+            traceTick++;
             return;
         }
+        if (testPlayerMovesThisTick > 0) {
+            System.out.println(
+                    "[GRUG TRACE] tickend tick="
+                            + traceTick
+                            + " moves="
+                            + testPlayerMovesThisTick
+                            + " cleared="
+                            + traceClearedThisTick
+                            + " latchAfter="
+                            + stallBatchPending
+                            + " health="
+                            + testPlayer.getHealth()
+                            + " fall="
+                            + testPlayer.fallDistance
+                            + " feet="
+                            + testPlayer.boundingBox.minY
+                            + " dim="
+                            + testPlayer.dimension);
+        }
+        traceTick++;
         System.out.println(
                 "[GRUG TRACE] tick "
                         + traceTick
@@ -705,7 +727,7 @@ public final class GrugServerRun implements ITickHandler {
     private static void traceMove(
             EntityPlayerMP player, String phase, double deltaY, boolean onGround) {
         long now = System.currentTimeMillis();
-        if (now - traceLastTravelMillis > 8000) {
+        if (now - traceLastTravelMillis > 12000) {
             return;
         }
         traceMoveCount++;
@@ -739,6 +761,29 @@ public final class GrugServerRun implements ITickHandler {
         if (phase.equals("after")) {
             traceLastMoveY = player.posY;
             traceLastMoveFeet = player.boundingBox.minY;
+            if (player.getHealth() < traceMoveHealthBefore) {
+                System.out.println(
+                        "[GRUG TRACE] booked dY="
+                                + deltaY
+                                + " cost="
+                                + (traceMoveHealthBefore - player.getHealth())
+                                + " healthBefore="
+                                + traceMoveHealthBefore
+                                + " healthAfter="
+                                + player.getHealth()
+                                + " fallAfter="
+                                + player.fallDistance
+                                + " feet="
+                                + player.boundingBox.minY
+                                + " onGround="
+                                + onGround
+                                + " dim="
+                                + player.dimension
+                                + " tick="
+                                + traceTick
+                                + " sinceTravel="
+                                + (now - traceLastTravelMillis));
+            }
         }
     }
 
@@ -789,12 +834,48 @@ public final class GrugServerRun implements ITickHandler {
             "it counts the moves the handler applies in one server tick, which a test cannot make"
                     + " the client batch, and it clears a field only the game's packet handling"
                     + " reads (#2516)")
-    public static void clearTestPlayerFall(EntityPlayerMP player) {
+    public static void clearTestPlayerFall(EntityPlayerMP player, double deltaY) {
         if (player == testPlayer) {
             testPlayerMovesThisTick++;
         }
-        if (GrugForge125Arms.clearsBatchedFall(
-                HELD.isHeld(), player == testPlayer, testPlayerMovesThisTick, stallBatchPending)) {
+        boolean cleared =
+                GrugForge125Arms.clearsBatchedFall(
+                        HELD.isHeld(),
+                        player == testPlayer,
+                        testPlayerMovesThisTick,
+                        stallBatchPending);
+        if (player == testPlayer) {
+            long now = System.currentTimeMillis();
+            if (now - traceLastTravelMillis <= 12000) {
+                System.out.println(
+                        "[GRUG TRACE] clamp tick="
+                                + traceTick
+                                + " move="
+                                + testPlayerMovesThisTick
+                                + " dY="
+                                + deltaY
+                                + " fallBefore="
+                                + player.fallDistance
+                                + " cleared="
+                                + cleared
+                                + " latchBefore="
+                                + stallBatchPending
+                                + " held="
+                                + HELD.isHeld()
+                                + " feet="
+                                + player.boundingBox.minY
+                                + " health="
+                                + player.getHealth()
+                                + " dim="
+                                + player.dimension
+                                + " sinceTravel="
+                                + (now - traceLastTravelMillis));
+            }
+            if (cleared) {
+                traceClearedThisTick++;
+            }
+        }
+        if (cleared) {
             player.fallDistance = 0;
         }
     }
