@@ -436,7 +436,30 @@ public class Grug125ServerAdapter extends Grug125Adapter {
         int feet = (int) Math.floor(player.boundingBox.minY);
         int chunkX = x >> 4;
         int chunkZ = z >> 4;
-        List<ChunkCoordIntPair> roomChunks = sendRoomChunks(player, destination, chunkX, chunkZ);
+        // The room the running test built stays where it was before the travel, while the
+        // destination's portal can land the player chunks away from it, so the drain covers both
+        // windows (#3101).
+        Vec3 room = GrugTestState.testOrigin;
+        int roomChunkX = room == null ? chunkX : ((int) Math.floor(room.x())) >> 4;
+        int roomChunkZ = room == null ? chunkZ : ((int) Math.floor(room.z())) >> 4;
+        // The client can only build a chunk it was told it has: this version's chunk provider
+        // answers an absent chunk with one shared empty chunk, so a map chunk that arrives before
+        // the pre-chunk packet the dimension change queued is written into that shared copy, which
+        // the pre-chunk then replaces, losing the blocks. Every pre-chunk of the new view was
+        // queued before this ask, and the connection sends normal packets in the order it queued
+        // them, so the answer proves the client's level is the destination and its chunks exist
+        // there. The drain is sent only after it (#3101).
+        Double barrier =
+                GrugForge125Arms.forwarded(
+                        () -> GrugControlServer125.server().savedDataApplied(),
+                        caller,
+                        Grug125ServerAdapter::forwardFailed,
+                        null);
+        if (barrier == null) {
+            return false;
+        }
+        List<ChunkCoordIntPair> roomChunks =
+                sendRoomChunks(player, destination, chunkX, chunkZ, roomChunkX, roomChunkZ);
         GrugBlockRegion region = new GrugBlockRegion();
         region.note(x, feet - 1, z);
         region.note(x, feet, z);
@@ -628,31 +651,36 @@ public class Grug125ServerAdapter extends Grug125Adapter {
                     + " queued is the game's, not a value a test can set; the decision is core's"
                     + " GrugForge125Arms.drainsChunk (#3046)")
     private static List<ChunkCoordIntPair> sendRoomChunks(
-            EntityPlayerMP player, WorldServer world, int centreX, int centreZ) {
+            EntityPlayerMP player,
+            WorldServer world,
+            int centreX,
+            int centreZ,
+            int roomX,
+            int roomZ) {
         List<ChunkCoordIntPair> sent = new ArrayList<>();
-        for (int dx = -ROOM_REACH_CHUNKS; dx <= ROOM_REACH_CHUNKS; dx++) {
-            for (int dz = -ROOM_REACH_CHUNKS; dz <= ROOM_REACH_CHUNKS; dz++) {
-                int cx = centreX + dx;
-                int cz = centreZ + dz;
-                ChunkCoordIntPair coord = new ChunkCoordIntPair(cx, cz);
-                boolean pending = player.loadedChunks.contains(coord);
-                if (!GrugForge125Arms.drainsChunk(pending, clientHasOrWillGet(world, cx, cz))) {
-                    continue;
-                }
-                Chunk chunk = world.getChunkFromChunkCoords(cx, cz);
-                if (chunk == null || !chunk.isTerrainPopulated) {
-                    continue;
-                }
-                player.loadedChunks.remove(coord);
-                player.playerNetServerHandler.sendPacket(new Packet51MapChunk(chunk, true, 0));
-                for (TileEntity one : chunkTileEntities(world, cx, cz)) {
-                    Packet packet = one.getDescriptionPacket();
-                    if (packet != null) {
-                        player.playerNetServerHandler.sendPacket(packet);
-                    }
-                }
-                sent.add(coord);
+        List<int[]> windows =
+                GrugForge125Arms.roomChunkWindow(centreX, centreZ, roomX, roomZ, ROOM_REACH_CHUNKS);
+        for (int[] window : windows) {
+            int cx = window[0];
+            int cz = window[1];
+            ChunkCoordIntPair coord = new ChunkCoordIntPair(cx, cz);
+            boolean pending = player.loadedChunks.contains(coord);
+            if (!GrugForge125Arms.drainsChunk(pending, clientHasOrWillGet(world, cx, cz))) {
+                continue;
             }
+            Chunk chunk = world.getChunkFromChunkCoords(cx, cz);
+            if (chunk == null || !chunk.isTerrainPopulated) {
+                continue;
+            }
+            player.loadedChunks.remove(coord);
+            player.playerNetServerHandler.sendPacket(new Packet51MapChunk(chunk, true, 0));
+            for (TileEntity one : chunkTileEntities(world, cx, cz)) {
+                Packet packet = one.getDescriptionPacket();
+                if (packet != null) {
+                    player.playerNetServerHandler.sendPacket(packet);
+                }
+            }
+            sent.add(coord);
         }
         return sent;
     }

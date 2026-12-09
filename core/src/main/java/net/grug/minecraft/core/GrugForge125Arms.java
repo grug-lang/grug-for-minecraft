@@ -323,6 +323,39 @@ public final class GrugForge125Arms {
     }
 
     /**
+     * The chunks a travel's drain covers: every chunk within {@code reach} of the player's own and
+     * every chunk within {@code reach} of the room the running test built, each once, the player's
+     * own window first (#3101).
+     *
+     * <p>A travel lands the player where the destination's portal puts them, which is not always
+     * the room's chunk, so a window around the player alone can leave the room's own chunk queued
+     * when the test reads it.
+     */
+    public static java.util.List<int[]> roomChunkWindow(
+            int centreX, int centreZ, int roomX, int roomZ, int reach) {
+        java.util.List<int[]> chunks = new java.util.ArrayList<>();
+        java.util.Set<Long> seen = new java.util.HashSet<>();
+        addChunkWindow(chunks, seen, centreX, centreZ, reach);
+        addChunkWindow(chunks, seen, roomX, roomZ, reach);
+        return chunks;
+    }
+
+    /** Adds every chunk of the window around ({@code x}, {@code z}) that is not in {@code seen}. */
+    private static void addChunkWindow(
+            java.util.List<int[]> chunks, java.util.Set<Long> seen, int x, int z, int reach) {
+        for (int dx = -reach; dx <= reach; dx++) {
+            for (int dz = -reach; dz <= reach; dz++) {
+                int cx = x + dx;
+                int cz = z + dz;
+                long key = ((long) cx << 32) | (cz & 0xFFFFFFFFL);
+                if (seen.add(key)) {
+                    chunks.add(new int[] {cx, cz});
+                }
+            }
+        }
+    }
+
+    /**
      * The distinct packed positions among {@code keys}, in the order they were first read, which a
      * travel's saved-data wait asks the joined client for (#3101).
      *

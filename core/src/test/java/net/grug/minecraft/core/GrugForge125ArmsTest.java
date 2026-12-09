@@ -376,6 +376,34 @@ class GrugForge125ArmsTest {
     }
 
     @Test
+    void aTravelDrainsTheRoomWindowAsWellAsThePlayersOwn() {
+        // The room mostly overlaps the player's own window when the travel lands nearby: the shared
+        // chunks are sent once, and the room's far row is added after the player's own window.
+        List<int[]> chunks = GrugForge125Arms.roomChunkWindow(0, 0, 1, 0, 2);
+        assertEquals(30, chunks.size());
+        assertEquals(1, countOf(chunks, 0, 0));
+        assertEquals(1, countOf(chunks, 0, 2));
+        assertEquals(1, countOf(chunks, 3, 2));
+        // The player's own window comes first, so a room far from the player only adds to it.
+        assertArrayEquals(new int[] {-2, -2}, chunks.get(0));
+        assertArrayEquals(new int[] {2, 2}, chunks.get(24));
+
+        // A room in the player's own chunk adds nothing.
+        assertEquals(25, GrugForge125Arms.roomChunkWindow(0, 0, 0, 0, 2).size());
+    }
+
+    /** How many times the window names the chunk {@code (x, z)}. */
+    private static int countOf(List<int[]> chunks, int x, int z) {
+        int count = 0;
+        for (int[] one : chunks) {
+            if (one[0] == x && one[1] == z) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    @Test
     void aCaptureReportsABadRectangleOrAFailedAsk() {
         java.util.List<String> failed = new java.util.ArrayList<>();
         assertNull(GrugForge125Arms.captured("bad", () -> "a", failed::add));
