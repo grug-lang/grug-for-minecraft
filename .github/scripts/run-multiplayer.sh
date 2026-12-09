@@ -260,9 +260,14 @@ xvfb_pid=""
 cleanup() {
   local status=$?
   # A run that did not pass leaves the stacks of both game JVMs next to the logs, which is the only
-  # way to see where a process that went quiet was stuck.
-  if [ "$status" -ne 0 ]; then
-    for pid in $(timeout 10 pgrep -f "${REPO_ROOT}.*(forge_userdev|ForgeBootstrap|BootstrapLauncher|fabric-server-launch|KnotServer)" 2>/dev/null); do
+  # way to see where a process that went quiet was stuck. The JVMs are every JVM `jcmd -l` names,
+  # less Gradle's own, and never a `pgrep -f` pattern: the pattern sat in pgrep's own command line,
+  # so the leg dumped its wrapper instead, and it named the server's main class only, so a joined
+  # client that went quiet had no stack at all (#3143, #3138).
+  if [ "$status" -ne 0 ] && command -v jcmd >/dev/null 2>&1; then
+    echo "==> JVMs found by jcmd:" >> "${REPO_ROOT}/${LOADER_DIR}/run-threads-ci.log"
+    jcmd -l 2>&1 | cut -c1-160 >> "${REPO_ROOT}/${LOADER_DIR}/run-threads-ci.log" || true
+    for pid in $(jcmd -l 2>/dev/null | python3 "${REPO_ROOT}/.github/scripts/jvm-pids.py"); do
       echo "==> Thread dump of java process ${pid}" >> "${REPO_ROOT}/${LOADER_DIR}/run-threads-ci.log"
       timeout 20 jcmd "$pid" Thread.print >> "${REPO_ROOT}/${LOADER_DIR}/run-threads-ci.log" 2>&1 || true
     done
