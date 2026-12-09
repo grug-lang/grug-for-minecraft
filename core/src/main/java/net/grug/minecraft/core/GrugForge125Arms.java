@@ -148,6 +148,48 @@ public final class GrugForge125Arms {
                 : arrivalFeet;
     }
 
+    /** What the 1.2.5 dedicated server does with its travel-scoped peaceful hold (#2516). */
+    public enum PeacefulAction {
+        /** No hold is on, and this call is not a travel: the difficulty is left alone. */
+        NONE,
+        /** A travel in a running test with no hold yet: capture the difficulty and hold it at 0. */
+        START,
+        /** The test that started the hold is still running: keep every world at 0. */
+        HOLD,
+        /** The runner moved to another test, or to none: restore each captured difficulty. */
+        RELEASE
+    }
+
+    /**
+     * What the travel-scoped peaceful hold does on a tick or a travel (#2516).
+     *
+     * <p>A 1.2.5 travel can arrive in the test save's mobbed ground, and the hostile damage that
+     * follows is what made {@code dimension_travel_health} read an arrival cost. The hold starts at
+     * a travel's seat and lasts only while the same test runs, so a test that never travels and the
+     * rest of the leg keep the world's own difficulty.
+     *
+     * <p>The hold does not weaken the guard it exists for: the game's {@code
+     * EntityPlayer.attackEntityFrom} scales only {@code EntityMob} and {@code EntityArrow} damage
+     * by the difficulty, so fall, drowning, lava and suffocation damage is unchanged and a travel
+     * that costs health that way still fails the guard. At difficulty 0 the hostile mobs {@code
+     * setDead} in their own update, and the loader's spawn flags turn natural hostile spawning off
+     * from the same field.
+     *
+     * @param travelled whether the player has just been seated after a travel
+     * @param held whether a capture exists
+     * @param capturedTest the test whose travel started the hold, or null
+     * @param currentTest the test the runner is on, or null
+     */
+    public static PeacefulAction peacefulAction(
+            boolean travelled, boolean held, String capturedTest, String currentTest) {
+        if (held) {
+            return currentTest != null && currentTest.equals(capturedTest)
+                    ? PeacefulAction.HOLD
+                    : PeacefulAction.RELEASE;
+        }
+        return travelled && currentTest != null ? PeacefulAction.START : PeacefulAction.NONE;
+    }
+
     /**
      * Whether the run may start: a player is here, the run has a starter, that starter's player is
      * found and their world is ready. {@code worldReady} is asked last, only for a found starter.

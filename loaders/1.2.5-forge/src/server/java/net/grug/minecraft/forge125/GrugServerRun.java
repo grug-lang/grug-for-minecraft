@@ -25,12 +25,14 @@ import net.grug.minecraft.forge125.control.GrugControlServer125;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugLevelKey;
 import net.grug.minecraft.grug.GrugModsWatcher;
+import net.grug.minecraft.grug.GrugTestState;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.src.EntityPlayerMP;
 import net.minecraft.src.NetworkManager;
 import net.minecraft.src.Packet;
 import net.minecraft.src.PlayerManager;
 import net.minecraft.src.World;
+import net.minecraft.src.WorldServer;
 
 import java.util.EnumSet;
 import java.util.List;
@@ -129,6 +131,18 @@ public final class GrugServerRun implements ITickHandler {
      * The batch's last move can arrive after the packet drain, so the tick after it is cleared too.
      */
     private static boolean stallBatchPending = false;
+
+    /**
+     * The difficulty each loaded world had before the travel-scoped peaceful hold captured it, by
+     * world index, or null when no hold is on (#2516).
+     */
+    private static int[] peacefulCaptured = null;
+
+    /** Which entries of {@link #peacefulCaptured} name a world the hold has already captured. */
+    private static boolean[] peacefulKnown = null;
+
+    /** The test whose travel started the peaceful hold, or null when no hold is on (#2516). */
+    private static String peacefulTest = null;
 
     /**
      * Whether a step of this server tick built a room, which ends the tick's remaining steps: the
@@ -239,6 +253,11 @@ public final class GrugServerRun implements ITickHandler {
         // Before this tick's moves are applied, so a count of two is a batch and not the next
         // tick's first move (#2516).
         testPlayerMovesThisTick = 0;
+        // The travel-scoped peaceful hold (#2516) is reconciled before this tick's world tick, so
+        // a travel starts it before the next world tick and the test after a travelling one gets
+        // its world's own difficulty back before that world tick could update a mob. A world the
+        // travel creates is captured on the tick it appears.
+        reconcilePeaceful(false);
     }
 
     @Override
@@ -575,6 +594,71 @@ public final class GrugServerRun implements ITickHandler {
                         + " after a travel, from the arrival at "
                         + feet
                         + ".");
+        // The arrival's own hostiles are what the guard caught (#2516): the seat starts a hold
+        // that lasts while this test runs. A test that travels on its first tick can still carry
+        // the previous test's hold, so release that first and then start this test's own.
+        reconcilePeaceful(false);
+        reconcilePeaceful(true);
+    }
+
+    /**
+     * Starts, keeps or restores the travel-scoped peaceful hold (#2516).
+     *
+     * <p>A travel starts it, every tick of the same test keeps it, and the first tick of another
+     * test restores each world's captured difficulty. Holding it every tick also catches a world
+     * the travel creates after the first capture. The decision is core's {@link
+     * GrugForge125Arms#peacefulAction}, whose comment says why the guard still sees falls.
+     */
+    private static void reconcilePeaceful(boolean travelled) {
+        GrugForge125Arms.PeacefulAction action =
+                GrugForge125Arms.peacefulAction(
+                        travelled,
+                        peacefulCaptured != null,
+                        peacefulTest,
+                        GrugTestState.currentTestPath);
+        if (action == GrugForge125Arms.PeacefulAction.START) {
+            peacefulCaptured = new int[server().worldMngr.length];
+            peacefulKnown = new boolean[server().worldMngr.length];
+            peacefulTest = GrugTestState.currentTestPath;
+            holdWorldsPeaceful();
+        } else if (action == GrugForge125Arms.PeacefulAction.HOLD) {
+            holdWorldsPeaceful();
+        } else if (action == GrugForge125Arms.PeacefulAction.RELEASE) {
+            restoreWorldsPeaceful();
+        }
+    }
+
+    /**
+     * Records each loaded world's own difficulty the first time the hold sees it, then sets it to
+     * 0. A world created after the capture is recorded on the tick it appears, so its exact
+     * difficulty comes back with the others.
+     */
+    private static void holdWorldsPeaceful() {
+        WorldServer[] worlds = server().worldMngr;
+        for (int index = 0; index < worlds.length && index < peacefulCaptured.length; index++) {
+            WorldServer world = worlds[index];
+            if (world == null) {
+                continue;
+            }
+            if (!peacefulKnown[index]) {
+                peacefulCaptured[index] = world.difficultySetting;
+                peacefulKnown[index] = true;
+            }
+            world.difficultySetting = 0;
+        }
+    }
+
+    /** Puts each captured difficulty back, and ends the hold. */
+    private static void restoreWorldsPeaceful() {
+        WorldServer[] worlds = server().worldMngr;
+        for (int index = 0; index < worlds.length && index < peacefulCaptured.length; index++) {
+            if (peacefulKnown[index] && worlds[index] != null) {
+                worlds[index].difficultySetting = peacefulCaptured[index];
+            }
+        }
+        peacefulCaptured = null;
+        peacefulKnown = null;
+        peacefulTest = null;
     }
 
     /**
