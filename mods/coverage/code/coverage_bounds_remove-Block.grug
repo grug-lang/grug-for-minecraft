@@ -1,0 +1,11 @@
+# A block whose block entity replaces it with air in render_bounds(), so the frame pass that follows
+# must not run for the grug entity the removal destroyed (#3098). It declares custom rendering and a
+# block entity, which is the state whose frame pass reads the entity after the bounds pass, and it
+# only draws from render_frame, which is the pass the removal must skip.
+export init(ctx: BlockInitContext) {
+    ctx.set_hardness(1)
+    ctx.set_material("stone")
+    ctx.set_block_entity(e"coverage_bounds_remove_entity")
+    ctx.set_frame_render()
+    ctx.set_frame_render_bounds()
+}

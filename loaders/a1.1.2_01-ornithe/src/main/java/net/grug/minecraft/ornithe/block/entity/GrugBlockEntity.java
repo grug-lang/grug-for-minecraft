@@ -6,6 +6,7 @@ import net.grug.minecraft.core.GrugStaleBlockEntity;
 import net.grug.minecraft.grug.ExportFns;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugEntities;
+import net.grug.minecraft.grug.GrugEntityHolder;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugObject;
 import net.grug.minecraft.grug.GrugPower;
@@ -34,7 +35,8 @@ public class GrugBlockEntity extends BlockEntity
                 GrugSavedNumbers.Holder,
                 GrugSavedStrings.Holder,
                 GrugSavedLists.Holder,
-                GrugPower.Holder {
+                GrugPower.Holder,
+                GrugEntityHolder {
     private long entityHandle = 0;
     private long tickFnId = Grug.INVALID_GRUG_EXPORT_FN_ID;
     private long renderFnId = Grug.INVALID_GRUG_EXPORT_FN_ID;
@@ -278,6 +280,16 @@ public class GrugBlockEntity extends BlockEntity
     public long getGrugEntityHandle() {
         dropGrugEntityIfTheBlockChanged();
         initGrug();
+        return entityHandle;
+    }
+
+    @Override
+    public long grugEntityHandle() {
+        return getGrugEntityHandle();
+    }
+
+    @Override
+    public long liveGrugEntityHandle() {
         return entityHandle;
     }
 

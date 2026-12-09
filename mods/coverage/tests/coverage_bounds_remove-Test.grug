@@ -1,0 +1,87 @@
+# A render_bounds() that replaces its own block hands the frame pass a freed grug entity handle
+# (#3098). The coverage_bounds_remove block's render_bounds() declares a volume and then places air
+# at its own position, which destroys the grug entity the bounds pass is running on, so the frame
+# pass is still reached. The pass that follows must ask the block entity for the handle it owns and
+# draw nothing; the block entity's render_frame() records that it ran, so a pass that ran with the
+# freed handle is visible even when the game survives it.
+
+# The placement destroys the block entity on the loaders whose client and server share the world,
+# so the test reads the world there. On 1.20.6 singleplayer the client draws its own copy of a world
+# the test places into through the integrated server, so the placement is the client's alone and the
+# world the test reads keeps the block: that is the asynchronous case, and the test places nothing
+# there. A dedicated server's joined client removes only its own copy for the same reason, so the
+# test skips those legs too. The smoketest is one process with one world, so it runs the test too.
+marker_wait: number = 0
+frame_wait: number = 0
+
+export init(ctx: TestInitContext) {
+    # The placement, the settle-free marker wait and the frames after it fit well inside 600.
+    ctx.set_max_ticks(600)
+}
+
+export tick(ctx: TestTickContext) {
+    # The smoketest is one client-side process with one world, so it is not asked whether it is a
+    # dedicated server: the stub that answers would mark the whole run STUBBED.
+    if me.loader_name() != "smoketest" and me.on_dedicated_server() {
+        # Nothing is placed, so this leg reads no marker and fails no assertion.
+        return
+    }
+    if me.loader_name() == "1.20.6-forge" {
+        # The client draws its own copy of a world the test places into through the integrated
+        # server, so the placement is the client's alone and the world the test reads keeps the
+        # block: this is the asynchronous case, and nothing is placed here either.
+        return
+    }
+    if ctx.current_tick() == 0 {
+        _place(ctx)
+        ctx.not_done()
+        return
+    }
+
+    files: File = File.open(r"files")
+    bounds: string = files.read_text("bounds_remove/bounds.txt").unwrap()
+    if bounds == "" {
+        # The block entity's render_bounds() runs every frame it is in view, so the first pass is
+        # due right after the placement.
+        marker_wait = marker_wait + 1
+        ctx.assert(marker_wait < 100, "The block entity's render_bounds() should have run.")
+        ctx.not_done()
+        return
+    }
+
+    # Give the frame pass of the frame after the removal, and one the loader may have queued, a
+    # chance to run before the marker is read.
+    frame_wait = frame_wait + 1
+    if frame_wait < 5 {
+        ctx.not_done()
+        return
+    }
+
+    frame: string = files.read_text("bounds_remove/frame.txt").unwrap()
+    ctx.assert(frame == "", "The frame pass ran for an entity its own render_bounds() had removed.")
+
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y()
+    z: number = origin.z()
+    ctx.assert(level.get_block(x, y - 1.88, z + 3) == "minecraft:air", "The bounds pass should have replaced its own block with air.")
+}
+
+local _place(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    ctx.set_box_radius(6)
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y()
+    z: number = origin.z()
+
+    # The writable directory outlives a run, so every marker starts empty before the placement can
+    # write one.
+    files: File = File.open(r"files")
+    files.write_text("bounds_remove/bounds.txt", "")
+    files.write_text("bounds_remove/frame.txt", "")
+
+    level.place_block(x, y - 1.88, z + 3, "grug:coverage_bounds_remove")
+    ctx.assert(level.get_block(x, y - 1.88, z + 3) == "grug:coverage_bounds_remove", "The block whose bounds pass replaces it should be in place.")
+}

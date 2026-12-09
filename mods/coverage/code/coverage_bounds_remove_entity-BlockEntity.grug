@@ -1,0 +1,32 @@
+# Replaces its own block with air the first time render_bounds() runs, which destroys this grug
+# entity while the bounds pass is still on the stack (#3098). The frame pass that follows must ask
+# the tile which handle it still owns and draw nothing, rather than call the freed handle.
+
+# The marker is written before the placement because the placement destroys this entity: nothing
+# after it may read `me`. The declared volume is declared before the placement too, so the frame
+# pass would run if its handle were still read from the one the renderer passed in. The frame
+# export records that it ran, which is what tells a skipped pass from one that drew nothing.
+placed: bool = false
+
+export render_frame(ctx: RenderFrameContext) {
+    files: File = File.open(r"files")
+    files.write_text("bounds_remove/frame.txt", "1")
+    ctx.draw_box(r"assets/grug/textures/block/coverage_block.png", -0.5, 0.0, -0.5, 1.5, 1.5, 1.5)
+}
+
+export render_bounds(ctx: RenderBoundsContext) {
+    if placed {
+        # The tile survived the placement on a loader that applies it later, so this pass declares
+        # its volume again and the frame pass runs on a live entity, which a delayed removal is
+        # allowed to do. See the test.
+        ctx.declare(0.0, 0.0, 0.0, 1.0, 1.0, 1.0)
+        return
+    }
+
+    placed = true
+    ctx.declare(0.0, 0.0, 0.0, 1.0, 1.0, 1.0)
+    files: File = File.open(r"files")
+    files.write_text("bounds_remove/bounds.txt", "1")
+    center: Vec3 = me.block_pos().center()
+    me.level().place_block(center.x() - 0.5, center.y() - 0.5, center.z() - 0.5, "minecraft:air")
+}
