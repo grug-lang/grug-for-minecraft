@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
+import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -472,6 +473,88 @@ class GrirBehaviourTest {
 
         assertEquals(
                 5.0, GrirTestSupport.call(GrirTestSupport.define("micro.grir", text), "a", 5.0));
+    }
+
+    @Test
+    void onlyTheExportsArePublicOnTheGeneratedClass() throws ReflectiveOperationException {
+        String text = String.join("\n", "export a()", "    _s()", "helper _s()", "host _h()");
+
+        Class<?> generated = GrirTestSupport.define("micro.grir", text);
+
+        assertTrue(Modifier.isPublic(generated.getDeclaredMethod("a").getModifiers()));
+        assertTrue(
+                Modifier.isPublic(
+                        generated.getDeclaredMethod(GrirBody.GLOBALS_METHOD).getModifiers()));
+        assertTrue(Modifier.isPrivate(generated.getDeclaredMethod("_s").getModifiers()));
+        assertTrue(Modifier.isPrivate(generated.getDeclaredMethod("_h").getModifiers()));
+    }
+
+    @Test
+    void aStringOperandKeepsItsSpacesAndItsEscapedQuote() {
+        String text =
+                String.join(
+                        "\n",
+                        "export a() bool",
+                        "    t1: bool = eq \"a b\" \"a b\"",
+                        "    return t1",
+                        "export b() bool",
+                        "    t1: bool = eq \"a\\\"b\" \"a\\\"b\"",
+                        "    return t1");
+
+        GrirTestHost.reset();
+        Class<?> generated = GrirTestSupport.define("micro.grir", text);
+        GrirTestSupport.init(generated);
+
+        assertEquals(Boolean.TRUE, GrirTestSupport.call(generated, "a"));
+        assertEquals(Boolean.TRUE, GrirTestSupport.call(generated, "b"));
+    }
+
+    @Test
+    void aBareReferenceToAZeroArgumentHostValueStillCallsIt() {
+        String text =
+                String.join("\n", "export a() bool", "    t1: bool = get_false", "    return t1");
+
+        assertEquals(
+                Boolean.FALSE,
+                GrirTestSupport.call(GrirTestSupport.define("micro.grir", text), "a"));
+    }
+
+    @Test
+    void aDeclarationBeforeABranchIsStillReadableAfterIt() {
+        String text =
+                String.join(
+                        "\n",
+                        "export a(b: bool) number",
+                        "    local x: number = 1",
+                        "    ifnot b goto L1",
+                        "    x = 2",
+                        "L1:",
+                        "    return x");
+
+        Class<?> generated = GrirTestSupport.define("micro.grir", text);
+
+        assertEquals(1.0, GrirTestSupport.call(generated, "a", Boolean.FALSE));
+        assertEquals(2.0, GrirTestSupport.call(generated, "a", Boolean.TRUE));
+    }
+
+    @Test
+    void aTempWrittenOnEveryBranchOfADiamondIsReadableAfterIt() {
+        String text =
+                String.join(
+                        "\n",
+                        "export a(b: bool) number",
+                        "    ifnot b goto L1",
+                        "    t1: number = 1",
+                        "    goto L2",
+                        "L1:",
+                        "    t1: number = 2",
+                        "L2:",
+                        "    return t1");
+
+        Class<?> generated = GrirTestSupport.define("micro.grir", text);
+
+        assertEquals(1.0, GrirTestSupport.call(generated, "a", Boolean.TRUE));
+        assertEquals(2.0, GrirTestSupport.call(generated, "a", Boolean.FALSE));
     }
 
     private static List<String> run(String text, String... exports) {

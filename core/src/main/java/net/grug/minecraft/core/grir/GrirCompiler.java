@@ -13,10 +13,10 @@ import java.util.Map;
  *
  * <p>One grug source file is one class: its module body becomes one {@code public static} method
  * ({@link GrirBody#GLOBALS_METHOD}, named so no grug function can collide with it), one {@code
- * public static} method per function, and one {@code public static} field per member. The class is
- * version 50 (Java 6), the lowest version whose specification includes the stack map frames {@link
- * ClassWriter#COMPUTE_FRAMES} writes, which both the Java 8 loader and the newer ones ran
- * correctly.
+ * static} method per function, public for an export and private for a helper or a host definition,
+ * and one {@code public static} field per member. The class is version 50 (Java 6), the lowest
+ * version whose specification includes the stack map frames {@link ClassWriter#COMPUTE_FRAMES}
+ * writes, which both the Java 8 loader and the newer ones ran correctly.
  *
  * <p>The caller supplies a {@link GrirHost} for the names the file does not declare, so this class
  * never names {@code HostFunctions} and can be tested without a game.
@@ -87,6 +87,7 @@ public final class GrirCompiler {
                 new GrirFunction(
                         GrirBody.GLOBALS,
                         0,
+                        false,
                         java.util.Collections.<String>emptyList(),
                         java.util.Collections.<GrirStorage>emptyList(),
                         null);

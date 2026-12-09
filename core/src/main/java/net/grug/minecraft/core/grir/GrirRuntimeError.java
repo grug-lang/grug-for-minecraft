@@ -47,7 +47,7 @@ public final class GrirRuntimeError extends RuntimeException {
             return sourceName;
         }
 
-        /** The function that was running, which is {@code init} for the module body. */
+        /** The function that was running, which is {@code init_globals} for the module body. */
         public String function() {
             return function;
         }
@@ -70,18 +70,29 @@ public final class GrirRuntimeError extends RuntimeException {
      * constructor is what the generated handler for a plain throwable runs.
      */
     public GrirRuntimeError(String sourceName, Throwable cause, String function, long position) {
-        super(cause);
+        // The message is getMessage(), so the cause's own text is never rendered: a toString that
+        // throws must not replace the grug error this class exists to report.
+        super(null, cause);
         addFrame(sourceName, function, position);
     }
 
+    /** Copies an existing error so its frames belong to the copy and not to the original. */
+    private GrirRuntimeError(GrirRuntimeError original) {
+        super(null, original.getCause());
+        frames.addAll(original.frames);
+    }
+
     /**
-     * What a generated handler calls: a grug error passing through gains a frame, and anything else
-     * becomes one with this call site as its innermost frame.
+     * What a generated handler calls: a grug error passing through gains a frame on a copy, so the
+     * same error object thrown through two different call chains does not keep the first chain's
+     * frames in the second report, and anything else becomes one with this call site as its
+     * innermost frame.
      */
     public static GrirRuntimeError frame(
             Throwable throwable, String sourceName, String function, long position) {
         if (throwable instanceof GrirRuntimeError) {
-            return ((GrirRuntimeError) throwable).addFrame(sourceName, function, position);
+            return new GrirRuntimeError((GrirRuntimeError) throwable)
+                    .addFrame(sourceName, function, position);
         }
         return new GrirRuntimeError(sourceName, throwable, function, position);
     }

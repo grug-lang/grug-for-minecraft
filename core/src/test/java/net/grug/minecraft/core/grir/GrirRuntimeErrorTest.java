@@ -1,6 +1,7 @@
 package net.grug.minecraft.core.grir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -106,6 +107,55 @@ class GrirRuntimeErrorTest {
         GrirRuntimeError error = assertThrows(GrirRuntimeError.class, () -> run(text, "a"));
 
         assertEquals("    called from a (micro.grir:2:3)\nRuntime Error: null", error.getMessage());
+    }
+
+    @Test
+    void anUnprintableFailureIsNotRenderedWhileTheErrorIsBuilt() {
+        String text = String.join("\n", "export a()", "    cause_unprintable_error() @2:3");
+
+        GrirRuntimeError error = assertThrows(GrirRuntimeError.class, () -> run(text, "a"));
+
+        assertEquals("    called from a (micro.grir:2:3)\nRuntime Error: null", error.getMessage());
+    }
+
+    @Test
+    void aComparisonThatThrowsNamesItsOwnPositionNotTheCallsThatProducedIt() {
+        String text =
+                String.join(
+                        "\n",
+                        "export a() bool",
+                        "    t1: string = _s() @2:5",
+                        "    t2: bool = eq t1 t1 @3:5",
+                        "    return t2",
+                        "helper _s() string");
+
+        GrirRuntimeError error = assertThrows(GrirRuntimeError.class, () -> run(text, "a"));
+
+        assertEquals(1, error.frameCount());
+        assertEquals(3, error.frame(0).line());
+        assertEquals(5, error.frame(0).column());
+        assertEquals("a", error.frame(0).function());
+    }
+
+    @Test
+    void framingAnExistingErrorLeavesTheOriginalAlone() {
+        GrirRuntimeError original =
+                new GrirRuntimeError(
+                        "a.grir",
+                        new IllegalStateException("boom"),
+                        "a",
+                        GrirRuntimeError.position(1, 1));
+
+        GrirRuntimeError framed =
+                GrirRuntimeError.frame(original, "b.grir", "b", GrirRuntimeError.position(2, 2));
+
+        assertNotSame(original, framed);
+        assertEquals(1, original.frameCount());
+        assertEquals(2, framed.frameCount());
+        assertEquals("a", framed.frame(0).function());
+        assertEquals("b", framed.frame(1).function());
+        assertSame(original.getCause(), framed.getCause());
+        assertEquals("    called from a (a.grir:1:1)\nRuntime Error: boom", original.getMessage());
     }
 
     @Test

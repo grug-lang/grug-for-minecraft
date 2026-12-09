@@ -53,6 +53,7 @@ final class GrirBody implements Opcodes {
     private final GrirHost host;
     private final Map<String, GrirStorage> members;
     private final Map<String, GrirFunction> functions;
+    private final List<String> parameterNames;
     private final List<GrirInstr> body;
     private final GrirStorage returnType;
     private final Map<String, Integer> localSlots = new HashMap<String, Integer>();
@@ -82,11 +83,13 @@ final class GrirBody implements Opcodes {
         this.host = host;
         this.members = members;
         this.functions = functions;
+        this.parameterNames = function.paramNames;
         this.body = function.body;
         this.returnType = function.returnType;
+        int visibility = module || function.exported ? ACC_PUBLIC : ACC_PRIVATE;
         this.method =
                 writer.visitMethod(
-                        ACC_PUBLIC | ACC_STATIC,
+                        visibility | ACC_STATIC,
                         module ? GLOBALS_METHOD : function.name,
                         GrirCompiler.descriptor(function.paramTypes, function.returnType),
                         null,
@@ -113,6 +116,7 @@ final class GrirBody implements Opcodes {
      */
     void emit() {
         validate();
+        GrirFlow.check(sourceName, body, parameterNames);
         method.visitCode();
         Label start = new Label();
         method.visitLabel(start);
@@ -409,6 +413,7 @@ final class GrirBody implements Opcodes {
         if (call.returnType() == null) {
             throw error(value.textLine, "host value " + value.name + " returns nothing");
         }
+        arguments(call, Collections.<GrirValue>emptyList(), position, value.textLine);
         setPosition(position);
         method.visitMethodInsn(INVOKESTATIC, call.owner(), call.name(), call.descriptor(), false);
         return call.returnType();
@@ -445,10 +450,11 @@ final class GrirBody implements Opcodes {
             method.visitInsn(operation.opcode());
             return GrirStorage.NUMBER;
         }
-        return compare(operation, left, value.textLine);
+        return compare(operation, left, value.textLine, position);
     }
 
-    private GrirStorage compare(GrirValue.BinOp operation, GrirStorage storage, int textLine) {
+    private GrirStorage compare(
+            GrirValue.BinOp operation, GrirStorage storage, int textLine, long position) {
         Label yes = new Label();
         Label done = new Label();
         int jump;
@@ -471,6 +477,10 @@ final class GrirBody implements Opcodes {
                 break;
             default:
                 ordered(operation, storage, textLine);
+                // Comparing strings calls a method, which throws on a null operand, so the
+                // position must be this line's and not the position of whatever produced the
+                // operand.
+                setPosition(position);
                 method.visitMethodInsn(
                         INVOKEVIRTUAL,
                         "java/lang/String",
