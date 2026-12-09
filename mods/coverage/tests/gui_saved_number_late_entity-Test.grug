@@ -1,14 +1,16 @@
-# A GUI opened before the joined client holds the block entity draws the number that copy already
-# has once it arrives, without the screen being reopened (#3037). The block is placed and used in
-# the same server tick, which is the moment #425 documents: the open packet can reach the client
-# before the block update that places the block, so the screen is built on a placeholder inventory.
-# The number is "local_bar", which coverage_gui_entity's tick saves on both sides, so the client's
-# own copy holds it without any packet; a screen that kept the placeholder it opened on reads zero
-# there and draws nothing. The bar is drawn from an 8 by 8 opaque patch of crafting.png at panel
-# (148, 60), so its capture at the 1280x720 scale of 3, with the panel at (376, 111), is (820, 291)
-# to (844, 315). The plain panel below it, panel (148, 70), is (820, 321) to (844, 345), so the two
-# regions differ only if the bar drew. The smoketest paints nothing and models no joined copy, so
-# it skips this and the game legs are the ones that prove it.
+# A GUI opened before the joined client holds the block entity draws the number that copy carries
+# once it arrives, without the screen being reopened (#3037). The block is placed and used in the
+# same server tick, which is the moment #425 documents: the open packet can reach the client before
+# the block update that places the block, so the screen is built on a placeholder container. The
+# number is "local_bar", saved on the placement tick before the use, so the description packet the
+# block change carries describes it (client_saved_number_on_place-Test.grug). The change send is
+# made before the client's copy exists, so it is not what delivers the number, and no client tick is
+# assumed: 1.20.6 does not tick a client's copy at all. A screen that kept the placeholder it opened
+# on reads zero there and draws nothing. The bar is drawn from an 8 by 8 opaque patch of
+# crafting.png at panel (148, 60), so its capture at the 1280x720 scale of 3, with the panel at
+# (376, 111), is (820, 291) to (844, 315). The plain panel below it, panel (148, 70), is (820, 321)
+# to (844, 345), so the two regions differ only if the bar drew. The smoketest paints nothing and
+# models no joined copy, so it skips this and the game legs are the ones that prove it.
 block: Option[BlockEntity] = Option.new()
 misses: number = 0
 
@@ -41,8 +43,8 @@ export tick(ctx: TestTickContext) {
         ctx.not_done()
         return
     }
-    # The screen opened on a placeholder. The client's copy arrives with the block update, and its
-    # own tick saves local_bar there, so no packet is needed for the number.
+    # The screen opened on a placeholder. The client's copy arrives with the block update, and the
+    # description packet carries local_bar with it, so no packet is needed for the number.
     if not ctx.client_block_entity_present(x, y, z) {
         ctx.not_done()
         return
@@ -50,7 +52,7 @@ export tick(ctx: TestTickContext) {
     copy: number = ctx.client_saved_number(block.unwrap(), "local_bar")
     if copy != 8 {
         misses = misses + 1
-        ctx.assert(misses < 60, "The number the block entity's own tick saves never reached the joined client's copy.")
+        ctx.assert(misses < 60, "The number the block change's description packet carries never reached the joined client's copy.")
         ctx.not_done()
         return
     }
@@ -69,6 +71,11 @@ local _place_and_open(ctx: TestTickContext, x: number, y: number, z: number) {
     block_opt: Option[BlockEntity] = level.get_block_entity(x, y, z)
     ctx.assert(block_opt.has(), "coverage_gui has no block entity after being placed.")
     block.set(block_opt.unwrap())
+
+    # Saved after the placement and before the use, on the same tick: the block change reaches the
+    # client at the end of it and its description packet carries the data the block entity holds by
+    # then. The change send itself is made while the client has no copy, so it drops it.
+    block.unwrap().set_saved_number("local_bar", 8)
 
     # In the same tick, so the open packet can reach the client before the block update that makes
     # its copy: the screen is then built on a placeholder.
