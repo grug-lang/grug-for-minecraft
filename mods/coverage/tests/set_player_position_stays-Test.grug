@@ -159,23 +159,42 @@ export tick(ctx: TestTickContext) {
     }
 }
 
-# The top of the highest block at or below the feet, which is the surface the player rests on. The
-# room's stand block goes in the block under the feet, and a player a fraction inside it names that
-# block, so a scan from the feet down finds the floor either way; a column with no stand block finds
-# the room's torch floor. -1000 is no floor at all.
+# The top of the highest block at or below the feet that the game collides with, which is the surface
+# the player rests on. A block's collision box is not its cube: a torch or a plant has none at all, so
+# a scan that asked is_air would call the room's torch a floor and put the feet a block above the real
+# stone, where a dedicated server's floor hold settles them lower than the settle wait expects. So the
+# scan asks whether the block overlaps a player-sized box under the player's column, then takes the
+# highest sixteenth of the block whose own slice still collides: a full cube answers its top, a slab
+# half a block up, and a torch no floor at all. The room's stand block goes in the block under the
+# feet, and a player a fraction inside it names that block, so a scan from the feet down finds the
+# floor either way; a column with no stand block finds the room's stone floor under the torch. -1000
+# is no floor at all.
 local _floor_top(ctx: TestTickContext, at_x: number, at_y: number, at_z: number) number {
     level: Level = ctx.get_client_level()
+    bx: number = Math.floor(at_x)
+    bz: number = Math.floor(at_z)
     top: number = -1000.0
     y: number = Math.floor(at_y)
     i: number = 0
     while i < 8 and top < -999.0 {
-        if not level.is_air(Math.floor(at_x), y, Math.floor(at_z)) {
-            top = y + 1.0
+        if _collides(ctx, level, bx, y, bz, 0.0, 1.0) {
+            h: number = 1.0
+            while h > 0.0 and not _collides(ctx, level, bx, y, bz, h - 0.001, h) {
+                h = h - 0.0625
+            }
+            top = y + h
         }
         y = y - 1.0
         i = i + 1
     }
     return top
+}
+
+# Whether the block at that position, as the game collides with it, overlaps a player-sized box in
+# the middle of the block, from a quarter in to three quarters on x and z. A collision box is not a
+# cube, so this asks the game rather than reading is_air.
+local _collides(ctx: TestTickContext, level: Level, x: number, y: number, z: number, low: number, high: number) bool {
+    return ctx.block_collision(level, x, y, z, 0.25, low, 0.25, 0.75, high, 0.75)
 }
 
 # True when the camera's y is the previous read's and the floor's resting eye, and its x and z are
