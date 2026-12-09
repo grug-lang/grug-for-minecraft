@@ -208,7 +208,7 @@ val grugRsUrl = "https://github.com/grug-lang/grug-rs.git"
 // This revision is grug-rs' grug-for-minecraft branch, which is not merged upstream, so the
 // maintainer decides whether it becomes the pin (#334). It is the per-file safe and unsafe mode
 // the issue needs, and this repository passes no mode yet: see adapter.c.
-val grugRsRevision = "40a897aefd2c975a8ebfcf54a1b50bf2beda8fd9"
+val grugRsRevision = "6a416f40d73ac8e386bb31f39baa255a1ed8ecb7"
 
 // Where the adapter links grug-rs from. cloneGrugRs and buildGrugRs both write this one file.
 val libGruggers = grugRsDir.resolve(
