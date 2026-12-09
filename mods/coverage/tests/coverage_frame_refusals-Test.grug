@@ -8,7 +8,9 @@
 # arm at a time, never captures, and finds "refused_started" holding the arm and "refused_accepted"
 # empty proves the call was refused. Both are read on the client's copy of the block entity, which
 # is the copy the frame pass runs on, so this holds on a dedicated server too, where the test runs
-# on the server and only the joined client renders.
+# on the server and only the joined client renders. Each marker is written every pass while it is
+# set, because the server's saved data for the block still replaces the client's copy after the
+# arm, which would drop a marker written only once and could hide an accepted call.
 frame_block: Option[BlockEntity] = Option.new()
 
 # The arm being proven: 0 before the first is armed, then 1, 2 and 3.

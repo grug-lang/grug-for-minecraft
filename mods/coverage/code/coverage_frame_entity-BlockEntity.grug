@@ -49,6 +49,13 @@ has_list_item: bool = false
 # reported and not drawn, like the two above. It is armed the same way, by "refused_arm".
 refused_box: bool = false
 
+# Which refusal arm's call returned, which it must not, or 0 when every armed call was refused. A
+# refusal aborts the frame export at the call, so only an accepted call sets this, and the frame
+# writes it as "refused_accepted" on every pass while it is set. The rewrite is for the same reason
+# the started marker has one: the server's saved data replaces a joined client's copy and would drop
+# a marker written once, which would hide a host that accepted a bad call.
+refused_accepted_arm: number = 0
+
 # Whether the frame has already asked for the box with a texture under textures/item. A refusal
 # raised while a capture renders the frame fails that capture on 1.20.6, so the call is made once
 # and the capture that follows compares the frame the refusal left behind.
@@ -171,24 +178,37 @@ export render_frame(ctx: RenderFrameContext) {
     # (#3124). The pass writes the armed number as "refused_started" and, only when the call
     # returned, as "refused_accepted"; a refusal ends the export at the call, so a test that never
     # captures can arm one call at a time and read both numbers on the client's copy, which is the
-    # copy this pass runs on.
+    # copy this pass runs on. The started marker is written every pass while armed, not once: after
+    # the test arms the number, the server's saved data for this block still reaches the client's
+    # copy and replaces it, which drops a marker written only in the pass that made the call. The
+    # same value marks nothing again, so a repeated write sends no packet. The accepted marker is
+    # rewritten the same way from a member, so a wipe cannot hide a host that wrongly accepts a call.
     refused_arm: number = me.get_saved_number("refused_arm")
-    if refused_arm == 1 and not refused_bad_count {
-        refused_bad_count = true
+    if refused_arm == 1 {
         me.set_saved_number("refused_started", 1)
-        ctx.draw_item(stick, 0, 1.5, 0.5, 0.5, 0.5)
-        me.set_saved_number("refused_accepted", 1)
-    } else if refused_arm == 2 and not refused_empty_model {
-        refused_empty_model = true
+        if not refused_bad_count {
+            refused_bad_count = true
+            ctx.draw_item(stick, 0, 1.5, 0.5, 0.5, 0.5)
+            refused_accepted_arm = 1
+        }
+    } else if refused_arm == 2 {
         me.set_saved_number("refused_started", 2)
-        ctx.draw_model(r"assets/grug/models/block/coverage_model_empty.json", 0, 0, 0, 0, 0, 0)
-        me.set_saved_number("refused_accepted", 2)
-    } else if refused_arm == 3 and not refused_box {
+        if not refused_empty_model {
+            refused_empty_model = true
+            ctx.draw_model(r"assets/grug/models/block/coverage_model_empty.json", 0, 0, 0, 0, 0, 0)
+            refused_accepted_arm = 2
+        }
+    } else if refused_arm == 3 {
         # An inverted pair is reported and nothing of the box is drawn, like the two above.
-        refused_box = true
         me.set_saved_number("refused_started", 3)
-        ctx.draw_box(r"assets/grug/textures/block/coverage_block.png", 1.0, 0.0, 0.0, 0.0, 1.0, 1.0)
-        me.set_saved_number("refused_accepted", 3)
+        if not refused_box {
+            refused_box = true
+            ctx.draw_box(r"assets/grug/textures/block/coverage_block.png", 1.0, 0.0, 0.0, 0.0, 1.0, 1.0)
+            refused_accepted_arm = 3
+        }
+    }
+    if refused_accepted_arm > 0 {
+        me.set_saved_number("refused_accepted", refused_accepted_arm)
     }
 
     # A texture under the mod's textures/item is not one draw_box draws: the box's texture has to be
