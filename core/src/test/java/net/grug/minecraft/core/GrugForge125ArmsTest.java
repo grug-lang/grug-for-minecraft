@@ -211,6 +211,39 @@ class GrugForge125ArmsTest {
     }
 
     @Test
+    void theTravelPeacefulHoldLastsOnlyForTheTestThatTravelled() {
+        // A test running before any travel has no hold to keep or release.
+        assertEquals(
+                GrugForge125Arms.PeacefulAction.NONE,
+                GrugForge125Arms.peacefulAction(false, false, null, "a-Test.grug"));
+        // The first travel captures the difficulty under that test's name.
+        assertEquals(
+                GrugForge125Arms.PeacefulAction.START,
+                GrugForge125Arms.peacefulAction(true, false, null, "a-Test.grug"));
+        // Every later tick of the same test, and a second travel in it, keep the hold.
+        assertEquals(
+                GrugForge125Arms.PeacefulAction.HOLD,
+                GrugForge125Arms.peacefulAction(false, true, "a-Test.grug", "a-Test.grug"));
+        assertEquals(
+                GrugForge125Arms.PeacefulAction.HOLD,
+                GrugForge125Arms.peacefulAction(true, true, "a-Test.grug", "a-Test.grug"));
+        // Another test, or the run moving on to none, restores what was captured.
+        assertEquals(
+                GrugForge125Arms.PeacefulAction.RELEASE,
+                GrugForge125Arms.peacefulAction(false, true, "a-Test.grug", "b-Test.grug"));
+        assertEquals(
+                GrugForge125Arms.PeacefulAction.RELEASE,
+                GrugForge125Arms.peacefulAction(true, true, "a-Test.grug", "b-Test.grug"));
+        assertEquals(
+                GrugForge125Arms.PeacefulAction.RELEASE,
+                GrugForge125Arms.peacefulAction(false, true, "a-Test.grug", null));
+        // A travel with no test running starts nothing.
+        assertEquals(
+                GrugForge125Arms.PeacefulAction.NONE,
+                GrugForge125Arms.peacefulAction(true, false, null, null));
+    }
+
+    @Test
     void theRunStartsOnlyForAFoundStarterWhoseWorldIsReady() {
         assertTrue(GrugForge125Arms.ready(true, true, true, () -> true));
         assertFalse(GrugForge125Arms.ready(true, true, true, () -> false));
