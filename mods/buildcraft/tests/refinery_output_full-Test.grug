@@ -1,0 +1,42 @@
+# Covers the two refusals in TileRefinery.n_ besides a missing recipe: a result holding another
+# liquid, and a result too full for the recipe's one millibucket. Neither consumes oil or energy, and
+# neither marks the recipe's time tracker, because the reference asks the tracker only after both
+# checks pass. The result keeps 4000 as LIQUID_PER_SLOT, while getCapacity answers 3000, which is the
+# reference's own oddity and is asserted by refinery_fill-Test.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 20
+    z: number = origin.z()
+    tick: number = ctx.current_tick()
+
+    if tick == 0 {
+        level.place_block(x, y, z, "grug:refinery")
+        refinery: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        ctx.assert(refinery.offer_liquid("buildcraft:oil", 1, 0, true) == 1, "The refinery should take one oil.")
+        refinery.set_saved_number("result_amount", 4000)
+        refinery.set_saved_string("result_liquid", "buildcraft:fuel")
+        ctx.assert(refinery.receive_energy(100) == 100, "The refinery should store the 100 energy it is sent.")
+        ctx.not_done()
+        return
+    }
+
+    refinery: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    if tick == 1 {
+        ctx.assert(refinery.get_saved_number("result_amount") == 4000, "A full result should refuse the recipe.")
+        ctx.assert(refinery.get_saved_number("slot1_amount") == 1, "A full result should not use the oil.")
+        ctx.assert(refinery.get_energy_stored() == 100, "A full result should not use the energy.")
+        # A result holding another liquid is the other refusal.
+        refinery.set_saved_number("result_amount", 1)
+        refinery.set_saved_string("result_liquid", "buildcraft:oil")
+        ctx.not_done()
+    } else if tick < 3 {
+        ctx.not_done()
+    } else {
+        ctx.assert(refinery.get_saved_number("result_amount") == 1, "A result holding another liquid should refuse the recipe.")
+        ctx.assert(refinery.get_saved_string("result_liquid").unwrap() == "buildcraft:oil", "The refused recipe should leave the result's liquid alone.")
+        ctx.assert(refinery.get_saved_number("slot1_amount") == 1, "A result holding another liquid should not use the oil.")
+        ctx.assert(refinery.get_energy_stored() == 100, "A result holding another liquid should not use the energy.")
+    }
+}
