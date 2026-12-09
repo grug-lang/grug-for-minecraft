@@ -117,6 +117,20 @@ public final class GrugServerRun implements ITickHandler {
     private static boolean heldOnFloorThisTick = false;
 
     /**
+     * How many moves of the test player this server tick has already booked, reset at the start of
+     * every tick before that tick's moves are applied. A tick with more than one is a batch a stall
+     * or a control freeze left behind, and only a batch clears the fall (#2516).
+     */
+    private static int testPlayerMovesThisTick = 0;
+
+    /**
+     * Whether the tick that is about to run still belongs to a stall batch, set at the end of a
+     * tick that booked more than one move and cleared by a tick that booked exactly one (#2516).
+     * The batch's last move can arrive after the packet drain, so the tick after it is cleared too.
+     */
+    private static boolean stallBatchPending = false;
+
+    /**
      * Whether a step of this server tick built a room, which ends the tick's remaining steps: the
      * runner builds a test's room before its first tick and the room must not tick again before the
      * client sees it. Reset at the top of every server tick.
@@ -221,10 +235,18 @@ public final class GrugServerRun implements ITickHandler {
     }
 
     @Override
-    public void tickStart(EnumSet<TickType> types, Object... data) {}
+    public void tickStart(EnumSet<TickType> types, Object... data) {
+        // Before this tick's moves are applied, so a count of two is a batch and not the next
+        // tick's first move (#2516).
+        testPlayerMovesThisTick = 0;
+    }
 
     @Override
     public void tickEnd(EnumSet<TickType> types, Object... data) {
+        // The packet drain of this tick has run, so the count is the whole tick's and decides
+        // whether the next tick is still part of a stall batch (#2516).
+        stallBatchPending =
+                GrugForge125Arms.stallBatchPendingAfter(testPlayerMovesThisTick, stallBatchPending);
         GrugLinkArms.deliverIf(
                 GrugForge125Arms.runs(done, advancing, "true".equals(System.getenv("GRUG_CI"))),
                 this,
@@ -579,48 +601,37 @@ public final class GrugServerRun implements ITickHandler {
     }
 
     /**
-     * Answers a move that would take the test player under the height the run holds, before the
-     * game applies it and books the fall (#2516).
+     * Clears the fall a move is about to book when this server tick is applying a batch of the test
+     * player's moves, which only a stall or a control freeze creates (#2516).
      *
-     * <p>A joined client whose copy of the destination still has no blocks falls, and the game
-     * books each move's own Y delta on the move that lands it, from the packet's position, before
-     * the run's own hold puts the server's copy back. The health that fall costs is then already
-     * gone, and a long enough drop kills the player before the heal can run. Answering the move
-     * with the seat's teleport, the same resync the game's own far-move branch uses, means the
-     * packet is never applied and the fall is never booked, and the client is put back on the seat
-     * rather than kicked.
+     * <p>The handler books each move's own Y delta into the player's fall before the run's hold
+     * corrects the server's copy, and a landing move charges the health of everything the tick's
+     * moves accumulated. A running client sends one move per client tick, so a running server
+     * applies one move per server tick and a real fall is charged the way the game charges it. A
+     * stalled or frozen server applies the whole backlog in one tick, and a joined client whose
+     * copy of the destination still had no blocks turns many small descents into one lethal charge.
+     * Clearing before the second and later move of such a tick, and before the first move of the
+     * tick after it (the batch's last move can arrive past that tick's packet drain), leaves only a
+     * move that books on a fall of its own, so an arrival can no longer cost health while a lone
+     * move keeps the game's own arithmetic.
      *
-     * <p>Only the run's own test player, only while the run holds a height, and only a move that
-     * carries a position under that height by more than the hold's tolerance reaches this arm: an
-     * ordinary client's move, a look-only packet and a player standing on the held feet all reach
-     * the game unchanged. The arm itself is a unit-tested decision in core's {@link
-     * GrugForge125Arms#answersBelowHold}.
-     *
-     * @return whether the move was answered, so the caller returns without applying it
+     * <p>Only the run's own test player is counted, and only while the run holds a height, so an
+     * ordinary client's backlog and a move before the run started are untouched. The decisions are
+     * core's {@link GrugForge125Arms#clearsBatchedFall} and {@link
+     * GrugForge125Arms#stallBatchPendingAfter}.
      */
     @GrugGenerated(
-            "it answers a position the joined client reports after a travel, which no unit test can"
-                    + " make the client send (#2516)")
-    public static boolean answerMoveUnderHold(
-            EntityPlayerMP player, boolean carriesPosition, double packetFeetY) {
-        if (!GrugForge125Arms.answersBelowHold(
-                HELD.isHeld(),
-                player == testPlayer,
-                carriesPosition,
-                packetFeetY,
-                HELD.feetY(),
-                HOLD_TOLERANCE)) {
-            return false;
+            "it counts the moves the handler applies in one server tick, which a test cannot make"
+                    + " the client batch, and it clears a field only the game's packet handling"
+                    + " reads (#2516)")
+    public static void clearTestPlayerFall(EntityPlayerMP player) {
+        if (player == testPlayer) {
+            testPlayerMovesThisTick++;
         }
-        double feet = player.boundingBox.minY;
-        player.playerNetServerHandler.teleportTo(
-                player.posX,
-                player.posY + (HELD.feetY() - feet),
-                player.posZ,
-                player.rotationYaw,
-                player.rotationPitch);
-        player.motionY = 0;
-        return true;
+        if (GrugForge125Arms.clearsBatchedFall(
+                HELD.isHeld(), player == testPlayer, testPlayerMovesThisTick, stallBatchPending)) {
+            player.fallDistance = 0;
+        }
     }
 
     /** The feet height the hold keeps the test player at, 0 before the run holds one. */
