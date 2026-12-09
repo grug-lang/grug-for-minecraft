@@ -4,6 +4,7 @@ import cpw.mods.fml.common.ITickHandler;
 import cpw.mods.fml.common.TickType;
 
 import net.grug.minecraft.core.GrugChat;
+import net.grug.minecraft.core.GrugCiWorldWait;
 import net.grug.minecraft.core.GrugConnectAddress;
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugFrameRequest;
@@ -81,14 +82,10 @@ public class GrugClientHooks implements ITickHandler {
     private boolean ciTestsRan = false;
 
     /**
-     * How long to wait for the client to receive the world before failing the run. A placement into
-     * a chunk that has not arrived is silently replaced later, so the wait is what keeps a setup
-     * from building into a placeholder chunk; the deadline is what keeps a world that never loads
-     * from hanging.
+     * The CI world-ready deadline, armed by the first tick of the wait and enforced on every tick
+     * after it, player or no player. See {@link GrugCiWorldWait} and #3151.
      */
-    private static final long WORLD_READY_TIMEOUT_MILLIS = 60000;
-
-    private long ciWorldWaitStartMillis = 0;
+    private final GrugCiWorldWait ciWorldWait = GrugCiWorldWait.create();
 
     private GrugTestRunner testRunner = null;
     private boolean testRunnerFromCI = false;
@@ -438,18 +435,24 @@ public class GrugClientHooks implements ITickHandler {
             GrugItemRenderer.register();
         }
 
-        if ("true".equals(System.getenv("GRUG_CI")) && !ciTestsRan && minecraft.thePlayer != null) {
+        if ("true".equals(System.getenv("GRUG_CI")) && !ciTestsRan) {
             // The runner starts as soon as the player exists, which can be before the client has
             // received the chunks the tests build in. Wait for them; a world that never arrives
             // fails the run instead of starting tests against placeholder chunks.
-            if (ciWorldWaitStartMillis == 0) {
-                ciWorldWaitStartMillis = System.currentTimeMillis();
-            }
-            boolean ready = GrugCore.getAdapter().isWorldReady(minecraft.thePlayer);
-            if (ready) {
+            //
+            // The deadline arms on this wait's first tick and is enforced on every tick after it,
+            // player or no player, so a client that never joins fails here instead of waiting for
+            // the job's run cap (#3151). The ready check needs a player, so it reads false on the
+            // playerless ticks, which is exactly what the timeout now runs on.
+            boolean worldReady =
+                    minecraft.thePlayer != null
+                            && GrugCore.getAdapter().isWorldReady(minecraft.thePlayer);
+            long now = System.currentTimeMillis();
+            GrugCiWorldWait.Decision decision = ciWorldWait.decide(worldReady, now);
+            if (decision == GrugCiWorldWait.Decision.START_TESTS) {
                 System.out.println(
                         "[GRUG CI] CI mode active & player loaded after "
-                                + (System.currentTimeMillis() - ciWorldWaitStartMillis)
+                                + ciWorldWait.elapsedMillis(now)
                                 + " ms. Firing tests!");
                 ciTestsRan = true;
                 if (window.beginRun()) {
@@ -457,12 +460,11 @@ public class GrugClientHooks implements ITickHandler {
                     testRunner = new GrugTestRunner();
                     testRunnerFromCI = true;
                 }
-            } else if (System.currentTimeMillis() - ciWorldWaitStartMillis
-                    >= WORLD_READY_TIMEOUT_MILLIS) {
+            } else if (decision == GrugCiWorldWait.Decision.FAIL_TIMEOUT) {
                 System.out.println("[GRUG CI] FAIL world readiness");
                 System.out.println(
                         "[GRUG CI] The client did not receive the world within "
-                                + (WORLD_READY_TIMEOUT_MILLIS / 1000)
+                                + (GrugCiWorldWait.TIMEOUT_MILLIS / 1000)
                                 + " seconds, so the tests were not started.");
                 ciTestsRan = true;
             }
