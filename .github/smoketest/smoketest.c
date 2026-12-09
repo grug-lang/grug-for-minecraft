@@ -2143,7 +2143,8 @@ static union grug_value hf_item_stack(ARGS) {
 }
 REGISTER(NULL, "item_stack", hf_item_stack);
 
-// BlockPos: the two methods the committed block entity scripts and tests call.
+// BlockPos: the methods the committed block entity scripts and item scripts call, and the item use
+// that names the block it clicked.
 static union grug_value BlockPos_above_n(ARGS) {
     UNUSED;
     struct obj* p = get_obj(a[0]._id, K_BLOCKPOS);
@@ -2164,6 +2165,29 @@ static union grug_value BlockPos_center(ARGS) {
     return id(v);
 }
 REGISTER("BlockPos", "center", BlockPos_center);
+// BlockPos.x, .y and .z: the block's own coordinates, which a Level method takes, as opposed to the
+// center a hit point inside the block would use.
+static union grug_value BlockPos_x(ARGS) {
+    UNUSED;
+    struct obj* p = get_obj(a[0]._id, K_BLOCKPOS);
+    if (!p) return fail("BlockPos.x: not a BlockPos");  // SMOKETEST_EXCL_BRANCH@2026-12-09T09:23Z: grug type-checks the receiver, so no test can pass another object and the refusal is untaken
+    return num(p->x);
+}
+REGISTER("BlockPos", "x", BlockPos_x);
+static union grug_value BlockPos_y(ARGS) {
+    UNUSED;
+    struct obj* p = get_obj(a[0]._id, K_BLOCKPOS);
+    if (!p) return fail("BlockPos.y: not a BlockPos");  // SMOKETEST_EXCL_BRANCH@2026-12-09T09:23Z: grug type-checks the receiver, so no test can pass another object and the refusal is untaken
+    return num(p->y);
+}
+REGISTER("BlockPos", "y", BlockPos_y);
+static union grug_value BlockPos_z(ARGS) {
+    UNUSED;
+    struct obj* p = get_obj(a[0]._id, K_BLOCKPOS);
+    if (!p) return fail("BlockPos.z: not a BlockPos");  // SMOKETEST_EXCL_BRANCH@2026-12-09T09:23Z: grug type-checks the receiver, so no test can pass another object and the refusal is untaken
+    return num(p->z);
+}
+REGISTER("BlockPos", "z", BlockPos_z);
 
 // The player and their inventory, as held_item-Test, hotbar_reset_a-Test and overlay-Test assert them:
 // one local player with 36 slots, the first of them the hotbar slot the game has selected, which is
@@ -2416,6 +2440,45 @@ static union grug_value hf_item_burn_time(ARGS) {
     return num(item_burn_time(item->str));
 }
 REGISTER(NULL, "item_burn_time", hf_item_burn_time);
+
+// The furnace's own smelting recipes (item_smelt_result), keyed by the input item and its damage: the
+// rows the committed tests read. A name and damage outside the table is no recipe, so it answers an
+// empty Option the way the furnace's own lookup does for an item it has no recipe for. The table is
+// documented in the mod's tests rather than being a stub, because a recipe lookup has an honest
+// answer for every item while a loot table the toy does not model has none (Level.get_block_drop).
+static const struct vanilla_smelt {
+    const char* input;
+    int damage;
+    const char* output;
+    int output_damage;
+} vanilla_smelts[] = {
+    {"minecraft:cobblestone", 0, "minecraft:stone", 0},
+    {"minecraft:sand", 0, "minecraft:glass", 0},
+    {"minecraft:iron_ore", 0, "minecraft:iron_ingot", 0},
+    {"minecraft:gold_ore", 0, "minecraft:gold_ingot", 0},
+    {"minecraft:clay_ball", 0, "minecraft:brick", 0},
+};
+static union grug_value hf_item_smelt_result(ARGS) {
+    UNUSED;
+    struct obj* item = get_obj(a[0]._id, K_ITEM);
+    if (!item) return fail("item_smelt_result: not an Item");  // SMOKETEST_EXCL_BRANCH@2026-12-09T09:23Z: grug type-checks the item argument, so no test can pass another object and the refusal is untaken
+    const char* name = item->str;  // before new_obj, which may move the object table
+    int damage = (int)java_int(a[1]._number);
+    uint64_t o = new_obj(K_OPTION);
+    for (size_t i = 0; i < sizeof vanilla_smelts / sizeof vanilla_smelts[0]; i++) {
+        if (strcmp(vanilla_smelts[i].input, name) || vanilla_smelts[i].damage != damage) continue;
+        uint64_t out = item_named(vanilla_smelts[i].output);
+        uint64_t st = new_obj(K_ITEM_STACK);
+        objs[st - 1].val = id(out);
+        objs[st - 1].x = (double)vanilla_smelts[i].output_damage;
+        objs[st - 1].y = 1;
+        objs[o - 1].has = true;
+        objs[o - 1].val = id(st);
+        break;
+    }
+    return id(o);
+}
+REGISTER(NULL, "item_smelt_result", hf_item_smelt_result);
 
 // The item a consumed item leaves behind (item_container_item-Test): a filled bucket leaves an
 // empty one, as every version but Alpha registers it, and any other item leaves nothing.
@@ -5638,6 +5701,22 @@ static union grug_value ItemStack_get_data(ARGS) {
     return stack_data_handle(a[0]._id);
 }
 REGISTER("ItemStack", "get_data", ItemStack_get_data);
+// ItemStack.damage and .item: the two numbers beside the item that the stack is looked up by, which
+// a tool reads to name the block a smelted result forms (Level.item_block).
+static union grug_value ItemStack_damage(ARGS) {
+    UNUSED;
+    struct obj* st = get_obj(a[0]._id, K_ITEM_STACK);
+    if (!st) return fail("ItemStack.damage: not an ItemStack");  // SMOKETEST_EXCL_BRANCH@2026-12-09T09:23Z: grug type-checks the receiver, so no test can pass another object and the refusal is untaken
+    return num(st->x);
+}
+REGISTER("ItemStack", "damage", ItemStack_damage);
+static union grug_value ItemStack_item(ARGS) {
+    UNUSED;
+    struct obj* st = get_obj(a[0]._id, K_ITEM_STACK);
+    if (!st) return fail("ItemStack.item: not an ItemStack");  // SMOKETEST_EXCL_BRANCH@2026-12-09T09:23Z: grug type-checks the receiver, so no test can pass another object and the refusal is untaken
+    return st->val;
+}
+REGISTER("ItemStack", "item", ItemStack_item);
 // TileEntityFurnace.getItemBurnTime's fuel table as 1.7.10 holds it, the version this mod targets.
 // A stack whose item is not here is not a fuel and answers 0. The damage is ignored because no
 // 1.7.10 fuel's burn time depends on it.
@@ -5870,14 +5949,44 @@ static union grug_value Player_get_name(ARGS) {
 }
 REGISTER("Player", "get_name", Player_get_name);
 // The context of an item's use(). It carries the mod store, which is how a portable cell publishes
-// the rows its screen shows into "portable/<player>" for GUI.add_item_view to read, and the sneak
-// key an item's behaviour reads.
+// the rows its screen shows into "portable/<player>" for GUI.add_item_view to read, the sneak
+// key an item's behaviour reads, and the block a block click hit: get_level answers the world to act
+// on, get_block_pos the block itself, and get_face its face. A click at the air, which is what
+// TestTickContext.use_held_item makes, leaves the block empty and its face -1.
 static union grug_value IUC_get_store(ARGS) {
     UNUSED;
     if (!get_obj(a[0]._id, K_ITEM_USE_CTX)) return fail("ItemUseContext.get_store: not an ItemUseContext");  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:40Z: grug type-checks the context argument, so no test can pass another object and the refusal is untaken
     return new_store_handle();
 }
 REGISTER("ItemUseContext", "get_store", IUC_get_store);
+static union grug_value IUC_get_level(ARGS) {
+    UNUSED;
+    if (!get_obj(a[0]._id, K_ITEM_USE_CTX)) return fail("ItemUseContext.get_level: not an ItemUseContext");  // SMOKETEST_EXCL_BRANCH@2026-12-09T09:23Z: grug type-checks the context argument, so no test can pass another object and the refusal is untaken
+    return id(new_obj(K_LEVEL));
+}
+REGISTER("ItemUseContext", "get_level", IUC_get_level);
+static union grug_value IUC_get_block_pos(ARGS) {
+    UNUSED;
+    struct obj* c = get_obj(a[0]._id, K_ITEM_USE_CTX);
+    if (!c) return fail("ItemUseContext.get_block_pos: not an ItemUseContext");  // SMOKETEST_EXCL_BRANCH@2026-12-09T09:23Z: grug type-checks the context argument, so no test can pass another object and the refusal is untaken
+    bool has = c->has;
+    double x = c->x, y = c->y, z = c->z;  // before new_obj, which may move the object table
+    uint64_t o = new_obj(K_OPTION);
+    if (!has) return id(o);
+    uint64_t p = new_obj(K_BLOCKPOS);
+    objs[p - 1].x = x; objs[p - 1].y = y; objs[p - 1].z = z;
+    objs[o - 1].has = true;
+    objs[o - 1].val = id(p);
+    return id(o);
+}
+REGISTER("ItemUseContext", "get_block_pos", IUC_get_block_pos);
+static union grug_value IUC_get_face(ARGS) {
+    UNUSED;
+    struct obj* c = get_obj(a[0]._id, K_ITEM_USE_CTX);
+    if (!c) return fail("ItemUseContext.get_face: not an ItemUseContext");  // SMOKETEST_EXCL_BRANCH@2026-12-09T09:23Z: grug type-checks the context argument, so no test can pass another object and the refusal is untaken
+    return num(c->has ? (double)c->seed : -1.0);
+}
+REGISTER("ItemUseContext", "get_face", IUC_get_face);
 static union grug_value IUC_is_sneaking(ARGS) {
     UNUSED;
     if (!get_obj(a[0]._id, K_ITEM_USE_CTX)) return fail("ItemUseContext.is_sneaking: not an ItemUseContext");  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:40Z: grug type-checks the context argument, so no test can pass another object and the refusal is untaken
@@ -5899,13 +6008,18 @@ static struct grug_file_info* item_file_of(const char* name) {
 // of its own. Answers whether the item owns the click: a grug item with a use export answers true, and
 // an item with no script, a vanilla item or a grug item with no use export answers false, which leaves
 // the game's own right-click in place. A fresh entity per click loses member state, which is right for
-// the item data this models; the item's state lives in its stack.
-static bool run_held_item_use(uint64_t player) {
+// the item data this models; the item's state lives in its stack. have_block is whether the click hit
+// a block, and x/y/z/face are that block and the face it was entered by, which the export reads
+// through ItemUseContext; a click at the air leaves the context with no block and its face -1.
+static bool run_held_item_use(uint64_t player, bool have_block, long x, long y, long z, int face) {
     if (!inv[0].has) return false;
     struct grug_file_info* fi = item_file_of(objs[inv[0].item - 1].str);
     if (!fi) return false;
     void* ent = grug_create_entity(g_state, fi->file_id);
     uint64_t c = new_obj(K_ITEM_USE_CTX);
+    objs[c - 1].has = have_block;
+    objs[c - 1].x = (double)x; objs[c - 1].y = (double)y; objs[c - 1].z = (double)z;
+    objs[c - 1].seed = (uint64_t)face;
     uint64_t st = held_stack_handle();
     union grug_value args[3] = {id(c), id(player), id(st)};
     bool ran = call_export(ent, item_use_fn, args, 3, NULL);
@@ -6088,7 +6202,7 @@ static union grug_value use_block_click(const union grug_value a[], const char* 
     // the game hands the click to the item after the block returns false. An item without a use
     // export leaves the game's own placement in place below. The player is the same fresh handle the
     // block's use took, since a block click is the test player's own.
-    if (run_held_item_use(new_obj(K_PLAYER))) return none();
+    if (run_held_item_use(new_obj(K_PLAYER), true, p[0], p[1], p[2], face)) return none();
     long at[3];
     face_step(face, p[0], p[1], p[2], at);
     // The held name is copied before any call that can create objects and move the object table.
@@ -6153,7 +6267,7 @@ REGISTER("TestTickContext", "use_block_face", TTC_use_block_face);
 static union grug_value TTC_use_held_item(ARGS) {
     UNUSED;
     if (!get_obj(a[1]._id, K_PLAYER)) return fail("TestTickContext.use_held_item: not a Player");  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:40Z: grug type-checks the player argument, so no test can pass another object and the refusal is untaken
-    if (!run_held_item_use(a[1]._id)) stubbed = true;  // an item with no use export is the game's own right-click, which this host does not model
+    if (!run_held_item_use(a[1]._id, false, 0, 0, 0, 0)) stubbed = true;  // an item with no use export is the game's own right-click, which this host does not model
     return none();
 }
 REGISTER("TestTickContext", "use_held_item", TTC_use_held_item);
@@ -6950,15 +7064,17 @@ REGISTER("TestTickContext", "break_block", TTC_break_block);
 // damage 0, which is
 // what its init() and the game's own break yield. The vanilla table below is the drop path of the
 // blocks committed tests read, in the reference's order (item id first, then count): stone answers
-// cobblestone, coal ore one coal, clay four clay balls, redstone ore four or five redstone drawn
-// from the host's own random, and glass nothing. A bookshelf answers three books on 1.2.5 and
-// 1.20.6 and nothing on Alpha and Beta, whose own drop path answers a count of 0; the toy is not
-// either of the two later loaders, so it answers the count-0 arm a test's else branch expects. Any
-// other vanilla block is STUBBED, since the toy host keeps no loot table, exactly as break_block
-// does.
+// cobblestone, cobblestone and iron ore answer themselves, coal ore one coal, clay four clay balls,
+// redstone ore four or five redstone drawn from the host's own random, and glass nothing. A
+// bookshelf answers three books on 1.2.5 and 1.20.6 and nothing on Alpha and Beta, whose own drop
+// path answers a count of 0; the toy is not either of the two later loaders, so it answers the
+// count-0 arm a test's else branch expects. Any other vanilla block is STUBBED, since the toy host
+// keeps no loot table, exactly as break_block does.
 struct vanilla_drop { const char* block; const char* item; int count; bool random_count; };
 static const struct vanilla_drop vanilla_drops[] = {
     {"minecraft:stone", "minecraft:cobblestone", 1, false},
+    {"minecraft:cobblestone", "minecraft:cobblestone", 1, false},
+    {"minecraft:iron_ore", "minecraft:iron_ore", 1, false},
     {"minecraft:coal_ore", "minecraft:coal", 1, false},
     {"minecraft:clay", "minecraft:clay_ball", 4, false},
     {"minecraft:redstone_ore", "minecraft:redstone", 4, true},  // 4 + nextInt(2) in 1.2.5

@@ -4,8 +4,8 @@
 # x 62, 80, 98 and y 19, 37, 55 live in the tool's own item data rather than a block entity's
 # inventory, so they are the item-slot gap recorded in the port notes, and the facade toggle button
 # and the power drain wait with them. Its own network status screen (GUI_NETWORK_STATUS) is a
-# deviation: the reference opens it only when the click hits a grid host, and grug has no item-use
-# entry that names the clicked block yet.
+# deviation: the reference opens it when the click hits a grid host, and the port opens the tool
+# panel for every right-click because the status screen is not ported yet.
 export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
     layout: GUI = gui(r"assets/grug/textures/gui/toolbox.png")
     layout.set_size(176, 166)

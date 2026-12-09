@@ -157,6 +157,9 @@ export tick(ctx: TestTickContext)
 ## BlockPos
 .above_n(n: number) BlockPos
 .center() Vec3
+.x() number
+.y() number
+.z() number
 
 ## BlockUseContext
 .decline_use()
@@ -222,10 +225,15 @@ File.open(root: resource) File
 .set_pickup_delay(ticks: number)
 
 ## ItemStack
+.damage() number
 .get_burn_time() number
 .get_data() Store
+.item() Item
 
 ## ItemUseContext
+.get_block_pos() Option[BlockPos]
+.get_face() number
+.get_level() Level
 .get_store() Store
 .is_sneaking() bool
 
@@ -626,6 +634,7 @@ item_list_index(item: Item) number
 item_max_stack(item: Item) number
 item_mod_name(item: Item) string
 item_name(item: Item) string
+item_smelt_result(item: Item, damage: number) Option[ItemStack]
 item_stack(item: Item, damage: number, count: number) ItemStack
 item_tooltip(item: Item) string
 play_ui_sound(sound: string, volume: number, pitch: number)

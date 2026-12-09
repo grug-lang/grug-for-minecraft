@@ -1971,6 +1971,24 @@
 					"return_type": {
 						"name": "Vec3"
 					}
+				},
+				"x": {
+					"description": "The x coordinate of the block the position names, as a whole number, which is what a Level method takes to read or change that block.",
+					"return_type": {
+						"name": "number"
+					}
+				},
+				"y": {
+					"description": "The y coordinate of the block the position names, as a whole number, which is what a Level method takes to read or change that block.",
+					"return_type": {
+						"name": "number"
+					}
+				},
+				"z": {
+					"description": "The z coordinate of the block the position names, as a whole number, which is what a Level method takes to read or change that block.",
+					"return_type": {
+						"name": "number"
+					}
 				}
 			}
 		},
@@ -2743,6 +2761,12 @@
 		"ItemStack": {
 			"description": "An item stack: an item, its damage and its count, as a slot, a saved record or a dropped item holds them. Its methods reach the data the stack carries beside those three, which is where a storage cell keeps its contents, an encoded pattern keeps its recipe and any modded item keeps its tag. A stack the host made with item_stack holds its own data for as long as the script keeps the stack; a stack a slot answers through BlockEntity.get_item_stack_in_slot shares the data of the stack in that slot.",
 			"methods": {
+				"damage": {
+					"description": "The damage the stack carries, the number that tells one variant of an item from another: a tool's wear, a wool colour on the versions that keep it in damage, or the block's metadata when the stack is a block item. `Level.item_block` takes it to name the block a block item forms, because two damages of one item can be two different blocks.",
+					"return_type": {
+						"name": "number"
+					}
+				},
 				"get_burn_time": {
 					"description": "How many ticks the game's own furnace would burn this item for, read from the loader's fuel table, or 0 for an item that is not a fuel. The stack is not changed: a machine that burns fuel asks this and then takes one item from its slot, which is what the reference's TileVibrationChamber does with its fuel. A loader whose fuel table is keyed by item and damage is looked up the way that loader's furnace looks the stack up.",
 					"return_type": {
@@ -2754,12 +2778,41 @@
 					"return_type": {
 						"name": "Store"
 					}
+				},
+				"item": {
+					"description": "The item this stack is a stack of, as `item` answers it from a resource location. The damage and the count beside it are the stack's own, and `Level.item_block` names the block a block item forms from the item and its damage together.",
+					"return_type": {
+						"name": "Item"
+					}
 				}
 			}
 		},
 		"ItemUseContext": {
 			"description": "The context of an item's use(), passed to it. A context is only valid while its use() call is running: saving it in a member variable and using it later is refused.",
 			"methods": {
+				"get_block_pos": {
+					"description": "The block the right-click hit, or an empty Option for a click at the air. An item that acts on what the player clicked reads it here, which is how a tool that changes a block's state knows where to look; `TestTickContext.use_held_item` right-clicks the air, so a stack used that way answers an empty Option. The position is the block itself, so its coordinates are the ones the Level methods take, unlike a hit point inside the block.",
+					"return_type": {
+						"name": "Option",
+						"generics": [
+							{
+								"name": "BlockPos"
+							}
+						]
+					}
+				},
+				"get_face": {
+					"description": "The face of the block the right-click hit, numbered as the game's directions are: 0 down, 1 up, 2 north, 3 south, 4 west, 5 east. It is -1 when the click hit no block, which is the click `get_block_pos` answers an empty Option for. A tool that acts on the cell beside the clicked block, such as one that puts a block against the clicked face, reads it here.",
+					"return_type": {
+						"name": "number"
+					}
+				},
+				"get_level": {
+					"description": "The world the click acts on, which is the level the game simulates, so an item that reads or changes blocks through the player's use reads the same Level a block entity's `level` answers.",
+					"return_type": {
+						"name": "Level"
+					}
+				},
 				"get_store": {
 					"description": "The calling mod's own store, the same rows `get_store` answers for a block entity or a test. An item is not a block entity, so this is how an item that keeps a list for its screen, such as a portable cell's contents, publishes that list where `GUI.add_item_view` reads it.",
 					"return_type": {
@@ -8154,6 +8207,31 @@
 			],
 			"return_type": {
 				"name": "string"
+			}
+		},
+		"item_smelt_result": {
+			"description": "The item a smelting recipe turns the item into, at the given damage, or an empty Option for an item no recipe takes: cobblestone answers stone, sand answers glass and iron ore answers iron ingot, with the version's own recipes for everything else. The answer is one smelting operation's output, so its count is the recipe's and not the input stack's, and a stack of several is looked up the way the furnace looks it up. A tool that smelts what it holds reads this rather than keeping its own recipe table, so a version's recipes are the game's answer.",
+			"parameters": [
+				{
+					"name": "item",
+					"type": {
+						"name": "Item"
+					}
+				},
+				{
+					"name": "damage",
+					"type": {
+						"name": "number"
+					}
+				}
+			],
+			"return_type": {
+				"name": "Option",
+				"generics": [
+					{
+						"name": "ItemStack"
+					}
+				]
 			}
 		},
 		"item_stack": {

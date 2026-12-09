@@ -1,0 +1,136 @@
+# The item use context: the entries once per click, which a right-click on a block answers with the
+# block's own position, the face, the level and the stack, and a right-click at the air answers with
+# no block and a face of -1. The block click is what an item that smelts what it points at reads, as
+# the Entropy Manipulator does, and the air click is the same item's click at nothing. The item that
+# records the answers is coverage_item_use_context, which appends one record per click
+# and reads every entry in this file's title: ItemUseContext.get_block_pos, get_face and get_level,
+# BlockPos.x, .y and .z, ItemStack.item and .damage, and item_smelt_result. A click on 1.20.6 reaches
+# the server by a packet, so each click waits for the record it appends rather than counting ticks.
+step: number = 0
+waited: number = 0
+before: number = 0.0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(600)
+}
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+    probe: Item = item(resource_location("grug:coverage_item_use_context"))
+
+    # A right-click on a stone block names that block, its face and the level that holds it.
+    if step == 0 {
+        ctx.set_held_item(player, probe)
+        level.place_block(x + 1, y, z, "minecraft:stone")
+        ctx.use_block_face(level, x + 1, y, z, 1)
+        step = 1
+        ctx.not_done()
+        return
+    }
+    if step == 1 {
+        stack_opt: Option[ItemStack] = player.get_held_stack()
+        ctx.assert(stack_opt.has(), "The test should hold the probe item.")
+        if not stack_opt.has() {
+            return
+        }
+        bag: Store = stack_opt.unwrap().get_data()
+        size: number = bag.list_size("clicks")
+        if size == 0.0 {
+            _wait(ctx, "A block click should run the probe item's use.")
+            return
+        }
+        index: number = size - 1.0
+        ctx.assert(bag.get_list_number("clicks", index, "has_block") == 1.0, "A block click should name a block.")
+        ctx.assert(bag.get_list_number("clicks", index, "x") == x + 1.0, "The context should name the clicked block's x.")
+        ctx.assert(bag.get_list_number("clicks", index, "y") == y, "The context should name the clicked block's y.")
+        ctx.assert(bag.get_list_number("clicks", index, "z") == z, "The context should name the clicked block's z.")
+        ctx.assert(bag.get_list_text("clicks", index, "block") == "minecraft:stone", "The context's level should hold the clicked block.")
+        ctx.assert(bag.get_list_number("clicks", index, "face") == 1.0, "The context should name the clicked face.")
+        ctx.assert(bag.get_list_number("clicks", index, "damage") == 0.0, "The held stack's damage should be the one it carries.")
+        ctx.assert(bag.get_list_number("clicks", index, "is_self") == 1.0, "The stack's own item should be the probe item.")
+        step = 2
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    # A right-click at the air names no block and answers a face of -1.
+    if step == 2 {
+        stack_opt: Option[ItemStack] = player.get_held_stack()
+        if not stack_opt.has() {
+            ctx.assert(false, "The test should still hold the probe item.")
+            return
+        }
+        before = stack_opt.unwrap().get_data().list_size("clicks")
+        ctx.use_held_item(player)
+        step = 3
+        ctx.not_done()
+        return
+    }
+    if step == 3 {
+        stack_opt: Option[ItemStack] = player.get_held_stack()
+        ctx.assert(stack_opt.has(), "The test should still hold the probe item.")
+        if not stack_opt.has() {
+            return
+        }
+        bag: Store = stack_opt.unwrap().get_data()
+        size: number = bag.list_size("clicks")
+        if size <= before {
+            _wait(ctx, "A click at the air should run the probe item's use.")
+            return
+        }
+        index: number = size - 1.0
+        ctx.assert(bag.get_list_number("clicks", index, "has_block") == 0.0, "A click at the air should name no block.")
+        ctx.assert(bag.get_list_number("clicks", index, "face") == -1.0, "A click at the air should answer a face of -1.")
+        ctx.assert(bag.get_list_number("clicks", index, "is_self") == 1.0, "The stack's own item should still be the probe item.")
+        step = 4
+        ctx.not_done()
+        return
+    }
+
+    # item_smelt_result answers the furnace's own recipe table: cobblestone smelts to stone and iron
+    # ore to an iron ingot, sand to glass and a clay ball to a brick, and a block or a damage the
+    # recipes do not take answers an empty Option.
+    if step == 4 {
+        ctx.assert(_smelts_to("minecraft:cobblestone", 0.0, "minecraft:stone"), "Smelting cobblestone should answer stone.")
+        ctx.assert(_smelt_damage("minecraft:cobblestone", 0.0) == 0.0, "The smelted stone should carry no damage.")
+        ctx.assert(_smelts_to("minecraft:sand", 0.0, "minecraft:glass"), "Smelting sand should answer glass.")
+        ctx.assert(_smelts_to("minecraft:clay_ball", 0.0, "minecraft:brick"), "Smelting a clay ball should answer a brick.")
+        ctx.assert(_smelts_to("minecraft:iron_ore", 0.0, "minecraft:iron_ingot"), "Smelting iron ore should answer an iron ingot.")
+        ctx.assert(_smelts_to("minecraft:gold_ore", 0.0, "minecraft:gold_ingot"), "Smelting gold ore should answer a gold ingot.")
+        ctx.assert(not item_smelt_result(item(resource_location("minecraft:stone")), 0.0).has(), "Smelting stone should answer nothing.")
+        ctx.assert(not item_smelt_result(item(resource_location("minecraft:cobblestone")), 1.0).has(), "Smelting at another damage should answer nothing.")
+    }
+}
+
+# Waits for a click's record, which a client on 1.20.6 reads from the server a tick or more later. A
+# click that never appends one fails the arm with its own message after the same 80 tick bound.
+local _wait(ctx: TestTickContext, message: string) {
+    waited = waited + 1
+    if waited >= 80 {
+        ctx.assert(false, message)
+        return
+    }
+    ctx.not_done()
+}
+
+local _smelts_to(name: string, damage: number, target: string) bool {
+    result_opt: Option[ItemStack] = item_smelt_result(item(resource_location(name)), damage)
+    if not result_opt.has() {
+        return false
+    }
+    return equals(result_opt.unwrap().item(), item(resource_location(target)))
+}
+
+local _smelt_damage(name: string, damage: number) number {
+    result_opt: Option[ItemStack] = item_smelt_result(item(resource_location(name)), damage)
+    if not result_opt.has() {
+        return -1.0
+    }
+    return result_opt.unwrap().damage()
+}
