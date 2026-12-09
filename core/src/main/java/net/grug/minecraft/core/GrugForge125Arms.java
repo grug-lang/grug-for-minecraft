@@ -322,6 +322,30 @@ public final class GrugForge125Arms {
         return pending && reaches;
     }
 
+    /**
+     * The distinct packed positions among {@code keys}, in the order they were first read, which a
+     * travel's saved-data wait asks the joined client for (#3101).
+     *
+     * <p>The wait resends the saved data of the room's grug block entities and then compares the
+     * client's answer with the number it sent. The client counts a position once, however often it
+     * is sent, so the target has to count a position once too: a room's block entity can be read
+     * from more than one chunk's tile entities, and a send counted per chunk would ask for an
+     * answer the client can never give (#3101's 1.2.5 red, where the client held 3 positions while
+     * the wait kept asking for more).
+     */
+    public static long[] distinctPositions(long[] keys) {
+        java.util.LinkedHashSet<Long> distinct = new java.util.LinkedHashSet<>();
+        for (long key : keys) {
+            distinct.add(key);
+        }
+        long[] positions = new long[distinct.size()];
+        int index = 0;
+        for (Long position : distinct) {
+            positions[index++] = position;
+        }
+        return positions;
+    }
+
     /** What the function gives for a value, or null for none. */
     public static <T, R> R map(T value, java.util.function.Function<T, R> function) {
         return value == null ? null : function.apply(value);

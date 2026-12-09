@@ -2,6 +2,7 @@ package net.grug.minecraft.forge125.block.entity;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import net.minecraft.src.Packet;
@@ -57,5 +58,28 @@ class GrugSavedDataPacketDirectionTest {
                 GrugSavedDataPacket.class,
                 Packet.readPacket(new DataInputStream(new ByteArrayInputStream(bytes)), false),
                 "the client must accept the id, which is the end the packet is for");
+    }
+
+    @Test
+    void twoBlockPositionsShareAKeyOnlyWhenTheyAreTheSamePosition() {
+        // The travel's wait counts the positions the client applied, keyed this way on both sides,
+        // so two positions that shared a key would let one stand in for the other (#3101).
+        assertEquals(
+                GrugSavedDataPacket.positionKey(16, 64, -16),
+                GrugSavedDataPacket.positionKey(16, 64, -16));
+        assertNotEquals(
+                GrugSavedDataPacket.positionKey(16, 64, -16),
+                GrugSavedDataPacket.positionKey(17, 64, -16));
+        assertNotEquals(
+                GrugSavedDataPacket.positionKey(16, 64, -16),
+                GrugSavedDataPacket.positionKey(16, 65, -16));
+        assertNotEquals(
+                GrugSavedDataPacket.positionKey(16, 64, -16),
+                GrugSavedDataPacket.positionKey(16, 64, -15));
+        // A step in one coordinate never borrows into another, so the corner of a chunk and the
+        // block beside it stay apart.
+        assertNotEquals(
+                GrugSavedDataPacket.positionKey(15, 255, 15),
+                GrugSavedDataPacket.positionKey(16, 0, 16));
     }
 }
