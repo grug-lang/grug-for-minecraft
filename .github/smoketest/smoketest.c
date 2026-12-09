@@ -7524,7 +7524,7 @@ static union grug_value GUI_add_slot(ARGS) {
     UNUSED;
     struct gui* gu = gui_of(a[0]._id, "GUI.add_slot");
     if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-08T20:18Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
-    if (gu->nslots >= GUI_MAX_SLOTS) return fail("GUI.add_slot: A GUI holds at most %d machine slots, so this one is not added.", GUI_MAX_SLOTS);  // SMOKETEST_EXCL_BRANCH@2026-12-08T20:18Z: the cell workbench's 66 are the most a committed mod binds, so no test reaches 128
+    if (gu->nslots >= GUI_MAX_SLOTS) return fail("GUI.add_slot: A GUI holds at most %d slots, so this one is not added.", GUI_MAX_SLOTS);  // SMOKETEST_EXCL_BRANCH@2026-12-08T20:18Z: the cell workbench's 66 are the most a committed mod binds, so no test reaches 128
     gu->slot_index[gu->nslots] = java_int(a[1]._number);
     gu->slot_x[gu->nslots] = java_int(a[2]._number);
     gu->slot_y[gu->nslots] = java_int(a[3]._number);
@@ -7588,7 +7588,7 @@ static union grug_value GUI_open(ARGS) {
         }
     for (size_t i = 0; i < gu->nslots; i++)
         if (gu->slot_index[i] < 0 || gu->slot_index[i] >= (int32_t)b->nslots)
-            return fail("GUI.open: The GUI shows slot %d, but the block entity only has %zu inventory slots.", gu->slot_index[i], b->nslots);
+            return fail("GUI.open: The GUI uses slot %d, but the block entity only has %zu inventory slots.", gu->slot_index[i], b->nslots);
     return gui_present(gu, a[2]._id);
 }
 REGISTER("GUI", "open", GUI_open);
