@@ -4584,10 +4584,20 @@ REGISTER("BlockEntity", "add_item", BE_add_item);
 // the still liquid's canonical name, and the smoketest keeps none of its own: every question is
 // dispatched to the block entity's export, as the host does. -1 is the host's answer to an offer or
 // a take that has no export, and 0 the answer to an amount it cannot ask for.
+// The liquids a mod declared with declare_liquid, beyond water and lava, which are liquids always.
+// A mod declares a liquid it has no block to register it by, as BuildCraft's fuel has no block. The
+// list lasts as long as the process and not one test, because the declaration is the mod's and a
+// later test must still see it, so the names are copied rather than kept in a test's arena.
+struct declared_liquid { const char* name; struct declared_liquid* next; };
+static struct declared_liquid* declared_liquids;
+static const char* declared_liquid(const char* name) {
+    for (struct declared_liquid* d = declared_liquids; d; d = d->next) if (!strcmp(d->name, name)) return d->name;
+    return NULL;
+}
 static const char* canonical_liquid(const char* name) {
     if (!strcmp(name, "minecraft:water") || !strcmp(name, "minecraft:flowing_water")) return "minecraft:water";
     if (!strcmp(name, "minecraft:lava") || !strcmp(name, "minecraft:flowing_lava")) return "minecraft:lava";
-    return NULL;
+    return declared_liquid(name);
 }
 // One answer's check. A fill's amount is signed like the request, so a request of -500 may be
 // answered from -500 to 0 and one of 500 from 0 to 500. A take's answer has no lower bound, because
@@ -7031,6 +7041,26 @@ static bool sound_name_ok(const char* n) {
     for (const char* p = c + 1; *p; p++) if (!(islower((unsigned char)*p) || isdigit((unsigned char)*p) || strchr("_./-", *p))) return false;
     return true;
 }
+// A mod declares a liquid it has no block for, such as BuildCraft's fuel, so every entry that names
+// a liquid accepts it (declare_liquid-Test, expect_declare_liquid_invalid-Test). A name has the
+// shape a sound name has, a namespace, a colon and a path, and declaring one name twice changes
+// nothing, because a name is a liquid once.
+static union grug_value hf_declare_liquid(ARGS) {
+    UNUSED;
+    const char* name = a[0]._string;
+    if (!sound_name_ok(name)) {
+        char msg[1024];
+        snprintf(msg, sizeof msg, "declare_liquid: %s is not a resource id. A liquid name is a namespace, a colon and a path, such as buildcraft:fuel.", name);
+        return fail("%s", msg);
+    }
+    if (declared_liquid(name)) return none();
+    struct declared_liquid* d = xmalloc(sizeof *d);
+    d->name = xstrdup(name);
+    d->next = declared_liquids;
+    declared_liquids = d;
+    return none();
+}
+REGISTER(NULL, "declare_liquid", hf_declare_liquid);
 static void sound_name_problem(const char* n, char* out, size_t cap) {
     snprintf(out, cap, "A sound name is a namespace, a colon and a path, such as \"minecraft:ui.button.click\", and \"%s\" is not one.", n);
 }

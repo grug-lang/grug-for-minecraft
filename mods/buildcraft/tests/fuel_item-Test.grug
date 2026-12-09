@@ -1,0 +1,39 @@
+# Covers BuildCraft 2.2.14's ItemFuel as an item: BuildCraftEnergy registers it (fuel.id) and names
+# its liquid id after the item, but never passes it to CoreProxy.addName and loads no recipe for it.
+# The refinery's output is the fuel, so the port names its result liquid buildcraft:fuel and ships
+# the item as grug:fuel. This proves the item exists as one identity, survives a container round
+# trip unchanged, and is not the diamond gear the refinery's recipe also uses. The fuel's bucket and
+# its role as the combustion engine's fuel are not in this slice; about.json records both under
+# #2429 and #3089.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 20
+    z: number = origin.z()
+
+    fuel: Item = item(resource_location("grug:fuel"))
+    same: Item = item(resource_location("grug:fuel"))
+    gear: Item = item(resource_location("grug:diamond_gear"))
+
+    # An Item is interned by its name, so two lookups are one item, and a different name is not it.
+    ctx.assert(equals(fuel, same), "Both lookups should answer the one fuel item.")
+    ctx.assert(not equals(fuel, gear), "The fuel item should not be the diamond gear.")
+
+    # A container keeps the item as the identity it was put in as.
+    level.place_block(x, y, z, "grug:autocrafting_table")
+    table: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    table.set_item_in_slot(0, fuel, 1)
+    ctx.assert(table.get_item_count_in_slot(0) == 1, "The container should hold the one fuel item.")
+    held: Option[Item] = table.get_item_in_slot(0)
+    ctx.assert(held.has(), "The container should answer the fuel item it holds.")
+    ctx.assert(equals(held.unwrap(), fuel), "The container should answer the same fuel item.")
+
+    # The refinery's result is the fuel: its liquid name is the item's, as the reference's resultId
+    # is the fuel's own id. This is the link that makes the refinery's output the item.
+    level.place_block(x + 2, y, z, "grug:refinery")
+    refinery: BlockEntity = level.get_block_entity(x + 2, y, z).unwrap()
+    refinery.set_saved_number("result_amount", 1)
+    refinery.set_saved_string("result_liquid", "buildcraft:fuel")
+    ctx.assert(refinery.get_liquid().unwrap() == "buildcraft:fuel", "The refinery's result liquid is the fuel's name.")
+}

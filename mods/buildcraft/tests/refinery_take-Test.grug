@@ -1,0 +1,33 @@
+# Covers TileRefinery.empty and getLiquidId: empty draws from the result alone, ignores the liquid it
+# is asked for, answers at most what the result holds, and take false only asks. An emptied result
+# still names the fuel it last made, because the reference never clears result.liquidId. getCapacity
+# answers 3000 here too, the reference's oddity that refinery_fill-Test asserts in full.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 20
+    z: number = origin.z()
+
+    level.place_block(x, y, z, "grug:refinery")
+    refinery: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    refinery.set_saved_number("result_amount", 5)
+    refinery.set_saved_string("result_liquid", "buildcraft:fuel")
+
+    ctx.assert(refinery.get_liquid().unwrap() == "buildcraft:fuel", "The result should name its fuel.")
+    ctx.assert(refinery.get_liquid_amount() == 5, "The result should hold five millibuckets.")
+    ctx.assert(refinery.get_liquid_capacity() == 3000, "getCapacity answers 3000 while the result slot holds 4000.")
+
+    # take false only asks.
+    ctx.assert(refinery.take_liquid(3, false) == 3, "A dry take should say what it would give.")
+    ctx.assert(refinery.get_liquid_amount() == 5, "A dry take should have changed nothing.")
+
+    ctx.assert(refinery.take_liquid(3, true) == 3, "The take should give what it asked for.")
+    ctx.assert(refinery.get_liquid_amount() == 2, "The result should have given three of its five.")
+
+    # More than it holds gives what it holds and empties it, and the result still names its fuel.
+    ctx.assert(refinery.take_liquid(100, true) == 2, "The take should be cut to what the result holds.")
+    ctx.assert(refinery.get_liquid_amount() == 0, "The result should be empty.")
+    ctx.assert(refinery.get_liquid().unwrap() == "buildcraft:fuel", "An emptied result should still name the fuel it held.")
+    ctx.assert(refinery.take_liquid(1, true) == 0, "An empty result should give nothing.")
+}

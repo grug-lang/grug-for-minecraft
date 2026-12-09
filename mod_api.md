@@ -555,6 +555,7 @@ Vec3.zero() Vec3
 
 # Host functions
 
+declare_liquid(name: string)
 drop_inventory(level: Level, x: number, y: number, z: number)
 equals(a: $Type, b: $Type) bool
 give_item(item: Item)
