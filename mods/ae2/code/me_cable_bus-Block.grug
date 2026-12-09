@@ -58,11 +58,12 @@ export init(ctx: BlockInitContext) {
     ctx.set_block_entity(e"me_cable_bus_entity")
     ctx.set_custom_render()
     ctx.set_drops_nothing()
-    # The five slots a terminal's view cells occupy, at the reference's 206, 8 + 18i. A terminal is a
-    # part of this block, not a block entity of its own, so the block entity stands in for the
-    # part's view-cell inventory; a bus with two terminals shares them, which is a phase-two
-    # deviation.
-    ctx.set_inventory_size(5)
+    # The five slots a terminal's view cells occupy, at the reference's 206, 8 + 18i, and the nine
+    # the crafting terminal's grid occupies after them. A terminal is a part of this block, not a
+    # block entity of its own, so the block entity stands in for the part's view-cell inventory and
+    # for the crafting terminal's nine-slot grid; a bus with two terminals shares each, which is a
+    # phase-two deviation.
+    ctx.set_inventory_size(14)
 }
 
 # A broken bus leaves the network at once rather than at the next scan. The game breaks the block
@@ -180,9 +181,11 @@ local _part_screen(entity: BlockEntity, side: number, player: Player) bool {
         # view-cell slots at 206, 8 + 18i. The block entity publishes the grid's rows filtered
         # through those slots each tick as "terminalview/<node>/<side>", so the view follows a cell
         # put in or taken out while the screen is open, as ItemRepo.setViewCell does. The crafting
-        # and pattern terminals' own grids and pattern slots belong to the part's saved inventory
-        # rather than the block entity's, so those areas are the phase-two gap recorded in the port
-        # notes; this lands the view and the reference's panel.
+        # terminal's own 3x3 grid sits at 37, ySize - 155 and its result at 131, ySize - 137, the
+        # reference's ContainerCraftingTerm slots after GuiMEMonitorable repositions them, and it
+        # shares the bus's slots 5 to 13. Its clear button waits for a host entry that moves a stack
+        # into the player's inventory, and the pattern terminal's grid and pattern slots need the
+        # item data of a pattern; both are phase two.
         node: number = entity.get_saved_number("node_slot") - 1
         items: string = ""
         if node >= 0 {
@@ -208,6 +211,8 @@ local _part_screen(entity: BlockEntity, side: number, player: Player) bool {
             layout18.add_text("Inventory", 8, -93, ink)
             layout18.add_player_inventory(8, -83, 8, -25)
             layout18.add_item_view(items, 9, 18, 9)
+            layout18.add_crafting_grid(5, 37, -155)
+            layout18.add_crafting_result(131, -137)
             _view_slots(layout18)
             layout18.open(player, entity)
         } else {
