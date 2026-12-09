@@ -618,6 +618,18 @@ public final class PatchServer {
                                     "(L" + player + ";L" + source + ";I)V",
                                     false));
                     damage.instructions.insert(before);
+                    MethodNode death = find(node, "func_142_f", "(L" + source + ";)V", player);
+                    InsnList died = new InsnList();
+                    died.add(new VarInsnNode(Opcodes.ALOAD, 0));
+                    died.add(new VarInsnNode(Opcodes.ALOAD, 1));
+                    died.add(
+                            new MethodInsnNode(
+                                    Opcodes.INVOKESTATIC,
+                                    run,
+                                    "traceDeath",
+                                    "(L" + player + ";L" + source + ";)V",
+                                    false));
+                    death.instructions.insert(died);
                 });
     }
 

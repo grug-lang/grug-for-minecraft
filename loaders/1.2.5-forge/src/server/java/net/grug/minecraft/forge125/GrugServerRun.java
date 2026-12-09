@@ -27,6 +27,8 @@ import net.grug.minecraft.grug.GrugLevelKey;
 import net.grug.minecraft.grug.GrugModsWatcher;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.src.DamageSource;
+import net.minecraft.src.Entity;
+import net.minecraft.src.EntityArrow;
 import net.minecraft.src.EntityPlayerMP;
 import net.minecraft.src.NetworkManager;
 import net.minecraft.src.Packet;
@@ -827,10 +829,14 @@ public final class GrugServerRun implements ITickHandler {
                         + amount
                         + " health="
                         + player.getHealth()
+                        + " pos="
+                        + player.posX
+                        + ","
+                        + player.posY
+                        + ","
+                        + player.posZ
                         + " feet="
                         + player.boundingBox.minY
-                        + " posY="
-                        + player.posY
                         + " fall="
                         + player.fallDistance
                         + " motionY="
@@ -839,6 +845,10 @@ public final class GrugServerRun implements ITickHandler {
                         + player.onGround
                         + " dim="
                         + player.dimension
+                        + " source="
+                        + describe(source == null ? null : source.getEntity())
+                        + " arrow="
+                        + describe(source == null ? null : source.getSourceOfDamage())
                         + " moves="
                         + testPlayerMovesThisTick
                         + " latch="
@@ -847,6 +857,68 @@ public final class GrugServerRun implements ITickHandler {
                         + traceTick
                         + " sinceTravel="
                         + (System.currentTimeMillis() - traceLastTravelMillis));
+    }
+
+    /**
+     * Throwaway diagnostic for #2516: the source that took the test player to zero, so a death the
+     * damage hook never saw still names what dealt it.
+     */
+    public static void traceDeath(EntityPlayerMP player, DamageSource source) {
+        if (testPlayer != null && player != testPlayer) {
+            return;
+        }
+        System.out.println(
+                "[GRUG TRACE] death type="
+                        + (source == null ? "null" : source.damageType)
+                        + " health="
+                        + player.getHealth()
+                        + " pos="
+                        + player.posX
+                        + ","
+                        + player.posY
+                        + ","
+                        + player.posZ
+                        + " feet="
+                        + player.boundingBox.minY
+                        + " fall="
+                        + player.fallDistance
+                        + " motionY="
+                        + player.motionY
+                        + " dim="
+                        + player.dimension
+                        + " source="
+                        + describe(source == null ? null : source.getEntity())
+                        + " arrow="
+                        + describe(source == null ? null : source.getSourceOfDamage())
+                        + " tick="
+                        + traceTick
+                        + " sinceTravel="
+                        + (System.currentTimeMillis() - traceLastTravelMillis));
+    }
+
+    /**
+     * The class, entity id and position of a damage source's entity, or "none". The entity of an
+     * indirect source is its shooter, and its source of damage is the projectile, so an arrow hit
+     * names both the skeleton and the arrow.
+     */
+    private static String describe(Entity entity) {
+        if (entity == null) {
+            return "none";
+        }
+        String shooter = "";
+        if (entity instanceof EntityArrow) {
+            shooter = "->" + describe(((EntityArrow) entity).shootingEntity);
+        }
+        return entity.getClass().getName()
+                + "#"
+                + entity.entityId
+                + "@"
+                + entity.posX
+                + ","
+                + entity.posY
+                + ","
+                + entity.posZ
+                + shooter;
     }
 
     /**
