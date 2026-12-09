@@ -97,6 +97,26 @@ class GrugModsWatcherTest {
     }
 
     @Test
+    void aBenchmarkHotReloadsLikeAnyOtherScript() {
+        String path = "watcher_test/benchmarks/some_scenario-Benchmark.grug";
+        GrugModsWatcher.applyReport(new FileInfo[] {file(path, 9)}, new String[0], errors::add);
+
+        assertEquals(1, GrugModsWatcher.reportedChangeCount(path));
+        assertEquals(0, errors.size());
+        assertEquals(9L, GrugModsWatcher.fileIds.get(path));
+    }
+
+    @Test
+    void aFileOutsideEveryScriptDirectoryIsStillIgnored() {
+        String path = "watcher_test/wrong/some_scenario-Benchmark.grug";
+        GrugModsWatcher.applyReport(new FileInfo[] {file(path, 9)}, new String[0], errors::add);
+
+        assertEquals(0, GrugModsWatcher.fileIds.getOrDefault(path, 0L).longValue());
+        assertEquals(1, errors.size());
+        assertEquals(true, errors.get(0).contains("'code/', 'tests/' or 'benchmarks/'"));
+    }
+
+    @Test
     void eachReportRaisesTheCountByOne() {
         String path = "watcher_test/code/twice-Item.grug";
         GrugModsWatcher.applyReport(new FileInfo[] {file(path, 8)}, new String[0], errors::add);

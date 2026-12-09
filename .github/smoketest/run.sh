@@ -8,6 +8,10 @@
 # cannot add an entry without its smoketest implementation (#1548). The counts of passing tests and
 # coverage are reported unless a switch below turns one into a failure.
 #
+# It also runs the benchmark mode's own test (#3104): the proof benchmark under
+# mods/coverage/benchmarks/ builds one row, once with SMOKETEST_BENCH_ITEMS and
+# SMOKETEST_BENCH_SLOTS naming the counts the row divides by and once without them.
+#
 #   GRUG_RS=<grug-rs checkout holding target/release/libgruggers.a> .github/smoketest/run.sh
 #
 #   SMOKETEST_MOD_NAMES=<mod>[,<mod>...|all]
@@ -78,6 +82,49 @@ run() { # <binary> <label>
 echo "== AddressSanitizer and UBSan =="
 make -C "$here" CC="$cc" CFLAGS="$cflags" OUT="$build/asan" SAN="-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer" >/dev/null || exit 1
 run "$build/asan" sanitizers
+
+# The benchmark mode's own test (#3104): the proof benchmark under mods/coverage/benchmarks/ builds a
+# row at a size the harness passes, and the same file is never part of the suite. The first run names
+# the item and slot counts the row divides by, the second leaves them unset so both arms are checked.
+echo "== benchmark mode: the proof benchmark's row =="
+bench=coverage/benchmarks/place_and_read-Benchmark.grug
+check_benchmark_log() { # <log> <items|-> <slots|->
+    local log=$1 items=$2 slots=$3 rows
+    rows=$(grep -c '^BENCHMARK' "$log" || true)
+    if [ "$rows" -ne 1 ]; then
+        echo "::error::the benchmark run printed $rows BENCHMARK rows instead of one"
+        cat "$log"
+        status=1
+        return
+    fi
+    if ! awk -F'\t' -v items="$items" -v slots="$slots" '
+        /^BENCHMARK/ {
+            ok = 1
+            for (i = 2; i <= NF; i++) {
+                split($i, kv, "=")
+                field[kv[1]] = kv[2]
+            }
+            if (field["scenario"] != "place_and_read-Benchmark.grug") ok = 0
+            if (field["nodes"] != "4") ok = 0
+            if (field["ticks"] + 0 <= 0) ok = 0
+            if (field["calls_per_tick"] + 0 <= 0) ok = 0
+            if (field["wall_ms"] + 0 < 0) ok = 0
+            if ((items == "-") ? field["calls_per_item"] != "-" : field["calls_per_item"] + 0 <= 0) ok = 0
+            if ((slots == "-") ? field["calls_per_slot"] != "-" : field["calls_per_slot"] + 0 <= 0) ok = 0
+        }
+        END { exit ok ? 0 : 1 }
+    ' "$log"; then
+        echo "::error::the benchmark row does not hold the fields and values the mode promises"
+        grep '^BENCHMARK' "$log"
+        status=1
+    else
+        grep '^BENCHMARK' "$log" | sed 's/^/  /'
+    fi
+}
+SMOKETEST_BENCH_ITEMS=40 SMOKETEST_BENCH_SLOTS=12 "$build/asan" "$root" --benchmark=4 "$bench" >"$build/bench.log" 2>&1 || status=1
+check_benchmark_log "$build/bench.log" 40 12
+"$build/asan" "$root" --benchmark=4 "$bench" >"$build/bench-nodividers.log" 2>&1 || status=1
+check_benchmark_log "$build/bench-nodividers.log" - -
 
 echo "== core/src/main/native: adapter.c and the generated adapter compile with the smoketest's own warning flags =="
 jdk=$(dirname "$(dirname "$(readlink -f "$(command -v javac)")")")

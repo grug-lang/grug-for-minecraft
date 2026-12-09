@@ -65,7 +65,40 @@ class GrugFileIndexTest {
                 assertThrows(
                         IllegalStateException.class,
                         () -> GrugFileIndex.classify(new FileInfo[] {bad}));
-        assertEquals(true, e.getMessage().contains("must be placed inside a 'code/' or 'tests/'"));
+        assertEquals(
+                true,
+                e.getMessage()
+                        .contains("must be placed inside a 'code/', 'tests/' or 'benchmarks/'"));
+    }
+
+    @Test
+    void acceptsABenchmarkUnderBenchmarks() {
+        List<GrugFileIndex.Entry> entries =
+                GrugFileIndex.classify(
+                        new FileInfo[] {
+                            file(
+                                    "mymod/benchmarks/some_scenario-Benchmark.grug",
+                                    "some_scenario-Benchmark",
+                                    "Benchmark",
+                                    4L)
+                        });
+        assertEquals(1, entries.size());
+        assertEquals("some_scenario", entries.get(0).cleanName());
+        assertEquals("Benchmark", entries.get(0).entityType());
+    }
+
+    @Test
+    void rejectsABenchmarkOutsideEveryScriptDirectory() {
+        FileInfo bad =
+                file("mymod/wrong/some_scenario-Benchmark.grug", "some_scenario", "Benchmark", 1L);
+        IllegalStateException e =
+                assertThrows(
+                        IllegalStateException.class,
+                        () -> GrugFileIndex.classify(new FileInfo[] {bad}));
+        assertEquals(
+                true,
+                e.getMessage()
+                        .contains("must be placed inside a 'code/', 'tests/' or 'benchmarks/'"));
     }
 
     @Test
@@ -75,6 +108,20 @@ class GrugFileIndexTest {
                         new FileInfo[] {file("mymod/tests/foo-Test.grug", "foo-Test", "Test", 3L)});
         assertEquals(1, entries.size());
         assertEquals(3L, entries.get(0).file().fileId());
+    }
+
+    @Test
+    void doesNotTreatABenchmarkAsAMisplacedTest() {
+        assertEquals(
+                List.of(),
+                GrugFileIndex.misplacedTests(
+                        new FileInfo[] {
+                            file(
+                                    "mymod/benchmarks/some_scenario-Benchmark.grug",
+                                    "some_scenario-Benchmark",
+                                    "Benchmark",
+                                    1L)
+                        }));
     }
 
     @Test
@@ -88,9 +135,10 @@ class GrugFileIndexTest {
     }
 
     @Test
-    void holdsScriptsOnlyForCodeAndTests() {
+    void holdsScriptsOnlyForCodeTestsAndBenchmarks() {
         assertEquals(true, GrugFileIndex.holdsScripts("code"));
         assertEquals(true, GrugFileIndex.holdsScripts("tests"));
+        assertEquals(true, GrugFileIndex.holdsScripts("benchmarks"));
         assertEquals(false, GrugFileIndex.holdsScripts("assets"));
         assertEquals(false, GrugFileIndex.holdsScripts("screenshots"));
     }

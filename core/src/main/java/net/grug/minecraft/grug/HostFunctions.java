@@ -922,6 +922,18 @@ public class HostFunctions {
         if (!requireTickContext("TestTickContext.reset_host_call_counts", contextId)) return;
     }
 
+    /**
+     * Test only: the size the smoketest's benchmark mode was started with, so one benchmark file
+     * builds its scenario at every size the harness asks for (#3104).
+     *
+     * <p>It answers 0 in an ordinary test run, and on a game host, which runs no benchmark mode
+     * yet, so a scenario that reads it builds nothing there rather than guessing a size.
+     */
+    public static double TestTickContext_benchmark_size(long contextId) {
+        if (!requireTickContext("TestTickContext.benchmark_size", contextId)) return 0;
+        return 0;
+    }
+
     /** Test only: stages a number in a block entity's own NBT. See {@link GrugBlockEntityNbt}. */
     public static void TestTickContext_set_nbt_number(
             long contextId, long blockEntityId, String path, String type, double value) {

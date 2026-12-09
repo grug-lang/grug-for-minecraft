@@ -2,6 +2,9 @@ Generated from mod_api.json by mod_api_catalog.py; do not edit. Descriptions are
 
 # Entities
 
+## Benchmark
+export tick(ctx: TestTickContext)
+
 ## Block
 export display_tick(ctx: DisplayTickContext, world: Level, x: number, y: number, z: number)
 export init(ctx: BlockInitContext)
@@ -443,6 +446,7 @@ String.trim(text: string) string
 
 ## TestTickContext
 .assert(condition: bool, message: string)
+.benchmark_size() number
 .block_collision(level: Level, x: number, y: number, z: number, x1: number, y1: number, z1: number, x2: number, y2: number, z2: number) bool
 .block_ray_trace(level: Level, x: number, y: number, z: number, start_x: number, start_y: number, start_z: number, end_x: number, end_y: number, end_z: number) bool
 .block_selection(level: Level, x: number, y: number, z: number, point_x: number, point_y: number, point_z: number) bool

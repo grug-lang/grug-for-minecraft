@@ -49,13 +49,15 @@ public final class GrugFileIndex {
     }
 
     /**
-     * Whether a mod-root subdirectory may hold grug scripts: {@code code} for the mod itself and
-     * {@code tests} for its tests. Shared with the hot-reload check in {@link
-     * GrugModsWatcher#update}, which has to accept the same set or an edited test would keep
-     * running its previous version.
+     * Whether a mod-root subdirectory may hold grug scripts: {@code code} for the mod itself,
+     * {@code tests} for its tests and {@code benchmarks} for the scenarios the smoketest's
+     * benchmark mode runs. Shared with the hot-reload check in {@link GrugModsWatcher#update},
+     * which has to accept the same set or an edited test would keep running its previous version.
      */
     public static boolean holdsScripts(String directoryName) {
-        return directoryName.equals("code") || directoryName.equals("tests");
+        return directoryName.equals("code")
+                || directoryName.equals("tests")
+                || directoryName.equals("benchmarks");
     }
 
     /**
@@ -82,8 +84,8 @@ public final class GrugFileIndex {
 
     /**
      * Classifies every compiled file, reporting one that failed to compile and skipping it,
-     * rejecting one that sits outside a {@code code/} or {@code tests/} directory, and reporting
-     * any test file that is not under its mod's {@code tests/}.
+     * rejecting one that sits outside a {@code code/}, {@code tests/} or {@code benchmarks/}
+     * directory, and reporting any test file that is not under its mod's {@code tests/}.
      */
     public static List<Entry> classify(FileInfo[] files) {
         List<Entry> result = new ArrayList<>();
@@ -99,7 +101,8 @@ public final class GrugFileIndex {
                 throw new IllegalStateException(
                         "Grug file misplaced! '"
                                 + file.path()
-                                + "' must be placed inside a 'code/' or 'tests/' directory.");
+                                + "' must be placed inside a 'code/', 'tests/' or 'benchmarks/'"
+                                + " directory.");
             }
 
             String cleanName = cleanEntityName(file.entityName());

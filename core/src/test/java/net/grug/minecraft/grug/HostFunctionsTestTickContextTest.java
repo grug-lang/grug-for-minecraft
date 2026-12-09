@@ -183,6 +183,30 @@ class HostFunctionsTestTickContextTest {
     }
 
     @Test
+    void aSavedBenchmarkSizeContextIsRefused() {
+        long context = contextId();
+        GrugTestState.closeTickContext();
+
+        HostFunctions.TestTickContext_benchmark_size(context);
+
+        List<String> reports = drain();
+        assertEquals(1, reports.size());
+        assertTrue(reports.get(0).contains("TestTickContext.benchmark_size"), reports.get(0));
+        assertTrue(reports.get(0).contains("saved in a member variable"), reports.get(0));
+    }
+
+    @Test
+    void aLiveContextAnswersTheGameSizeZeroAndReportsNothing() {
+        long context = contextId();
+
+        assertEquals(0.0, HostFunctions.TestTickContext_benchmark_size(context));
+
+        assertTrue(drain().isEmpty(), "A legal call reports nothing.");
+        assertFalse(GrugTestState.testNotDone, "It changes no test state.");
+        assertEquals(null, GrugTestState.testExpectedError);
+    }
+
+    @Test
     void aSavedClearInventoryContextIsRefused() {
         long context = contextId();
         GrugTestState.closeTickContext();

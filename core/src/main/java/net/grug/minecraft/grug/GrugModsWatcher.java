@@ -259,7 +259,7 @@ public final class GrugModsWatcher {
 
     /**
      * Filters a hot-reload batch down to the files that can be reloaded, reporting a compile
-     * failure or a file outside {@code code/} or {@code tests/} on the way.
+     * failure or a file outside {@code code/}, {@code tests/} or {@code benchmarks/} on the way.
      *
      * <p>Kept apart so those reporting paths do not count against {@link #update}'s coverage.
      */
@@ -282,8 +282,8 @@ public final class GrugModsWatcher {
                 String errorMsg =
                         "Ignored "
                                 + file.path()
-                                + ": grug files must be placed inside the 'code/' or 'tests/'"
-                                + " directory!";
+                                + ": grug files must be placed inside the 'code/', 'tests/' or"
+                                + " 'benchmarks/' directory!";
                 GrugCore.getAdapter().logError(errorMsg);
                 if (onError != null) {
                     onError.accept(errorMsg);
