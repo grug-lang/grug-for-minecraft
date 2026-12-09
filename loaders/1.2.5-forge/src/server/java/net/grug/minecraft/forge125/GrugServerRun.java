@@ -656,6 +656,12 @@ public final class GrugServerRun implements ITickHandler {
      * 0. A world created after the capture is recorded on the tick it appears, so its exact
      * difficulty comes back with the others.
      */
+    @GrugGenerated(
+            "every arm a run cannot take here is the game's own array: 1.2.5 creates every world"
+                    + " it lists, so the world manager holds no null slot, and the capture is sized"
+                    + " from that same manager, so the shorter-array guard cannot answer either."
+                    + " The decision is GrugForge125Arms.peacefulAction, whose unit test covers"
+                    + " every action (#2516)")
     private static void holdWorldsPeaceful() {
         WorldServer[] worlds = server().worldMngr;
         for (int index = 0; index < worlds.length && index < peacefulCaptured.length; index++) {
@@ -671,7 +677,16 @@ public final class GrugServerRun implements ITickHandler {
         }
     }
 
-    /** Puts each captured difficulty back, and ends the hold. */
+    /**
+     * Puts each captured difficulty back, and ends the hold. The arms a run cannot take are the
+     * same array as the hold's: no slot is null and the capture is the world manager's own length,
+     * and a release only runs while the hold records every world it lists, so the known flag is
+     * never false here. GrugForge125Arms.peacefulAction's unit test covers the release decision
+     * (#2516).
+     */
+    @GrugGenerated(
+            "the game's own array, as in holdWorldsPeaceful: no null slot and no shorter capture"
+                    + " on 1.2.5, and a release only runs over worlds the hold recorded (#2516)")
     private static void restoreWorldsPeaceful() {
         WorldServer[] worlds = server().worldMngr;
         for (int index = 0; index < worlds.length && index < peacefulCaptured.length; index++) {
