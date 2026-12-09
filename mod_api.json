@@ -7108,7 +7108,7 @@
 	},
 	"host_functions": {
 		"declare_liquid": {
-			"description": "Makes a liquid name a liquid, so every call that names a liquid accepts it. It is for a liquid whose mod registers no block for it: BuildCraft's fuel is an item, and its liquid has no block, so nothing else could name it. A name is a namespace, a colon and a path, such as \"buildcraft:fuel\", and a name of any other shape is reported. Declaring a name twice is not an error, because a name is a liquid once, and the declaration lasts as long as the game's process, because it is the mod's own liquid and not one test's. A block's or an item's init is where it goes, so the name is a liquid before any tick or test can name it. Only water and lava exist until a mod declares another, and a declared name is accepted beside them, never in place of them.",
+			"description": "Makes a liquid name a liquid, so every call that names a liquid accepts it. A mod's liquid is named only by its declaration, even when it also has a still block: BuildCraft's fuel is an item, and its liquid has no block, so nothing else could name it. A name is a namespace, a colon and a path, such as \"buildcraft:fuel\", and a name of any other shape is reported. Declaring a name twice is not an error, because a name is a liquid once, and the declaration lasts as long as the game's process, because it is the mod's own liquid and not one test's. A block's or an item's init is where it goes, so the name is a liquid before any tick or test can name it. Only water and lava exist until a mod declares another, and a declared name is accepted beside them, never in place of them.",
 			"parameters": [
 				{
 					"name": "name",

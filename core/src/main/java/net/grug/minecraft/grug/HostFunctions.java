@@ -7497,9 +7497,9 @@ public class HostFunctions {
                     hostFunction
                             + ": "
                             + name
-                            + " is not a liquid. A liquid is named by its still block, such as"
-                            + " minecraft:water or minecraft:lava, or declared with"
-                            + " declare_liquid when it has no block.");
+                            + " is not a liquid. Water and lava are liquids by their still block"
+                            + " name, such as minecraft:water or minecraft:lava, and a mod's"
+                            + " liquid only by the name it declares with declare_liquid.");
         }
         return canonical;
     }

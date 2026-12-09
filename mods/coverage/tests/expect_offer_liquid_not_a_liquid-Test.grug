@@ -1,6 +1,7 @@
-# A liquid is named by its still block, or by declare_liquid when it has none. A name that is no
-# liquid is reported, and the offer changes nothing, rather than reaching the block entity as a
-# liquid the game does not have.
+# Water and lava are named by their still block, and a mod's liquid only by the name it declares
+# with declare_liquid, even when it also has a still block. A name that is no liquid is reported,
+# and the offer changes nothing, rather than reaching the block entity as a liquid the game does
+# not have.
 export tick(ctx: TestTickContext) {
     level: Level = ctx.get_client_level()
     origin: Vec3 = ctx.get_origin()

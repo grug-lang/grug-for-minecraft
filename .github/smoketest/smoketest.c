@@ -4585,9 +4585,10 @@ REGISTER("BlockEntity", "add_item", BE_add_item);
 // dispatched to the block entity's export, as the host does. -1 is the host's answer to an offer or
 // a take that has no export, and 0 the answer to an amount it cannot ask for.
 // The liquids a mod declared with declare_liquid, beyond water and lava, which are liquids always.
-// A mod declares a liquid it has no block to register it by, as BuildCraft's fuel has no block. The
-// list lasts as long as the process and not one test, because the declaration is the mod's and a
-// later test must still see it, so the names are copied rather than kept in a test's arena.
+// A mod's liquid is named only by its declaration, even when it also has a still block, and
+// BuildCraft's fuel has no block at all. The list lasts as long as the process and not one test,
+// because the declaration is the mod's and a later test must still see it, so the names are copied
+// rather than kept in a test's arena.
 struct declared_liquid { const char* name; struct declared_liquid* next; };
 static struct declared_liquid* declared_liquids;
 static const char* declared_liquid(const char* name) {
@@ -4629,7 +4630,7 @@ static union grug_value BE_offer_liquid(ARGS) {
     struct be* b = be_of(a[0]._id);
     if (!b) return fail("BlockEntity.offer_liquid: not a live block entity");  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: grug never hands out a released block entity, so no committed test can pass one
     const char* liquid = canonical_liquid(a[1]._string);
-    if (!liquid) return fail("BlockEntity.offer_liquid: %s is not a liquid. A liquid is named by its still block, such as minecraft:water or minecraft:lava.", a[1]._string);
+    if (!liquid) return fail("BlockEntity.offer_liquid: %s is not a liquid. Water and lava are liquids by their still block name, such as minecraft:water or minecraft:lava, and a mod's liquid only by the name it declares with declare_liquid.", a[1]._string);
     if (!isfinite(a[2]._number)) {
         char amount_text[40];
         number_text(a[2]._number, amount_text, sizeof amount_text);
@@ -4651,7 +4652,7 @@ static union grug_value offer_here(ARGS, uint64_t fn) {
     struct be* b = be_of(a[0]._id);
     if (!b) return fail("BlockEntity.offer_liquid_here: not a live block entity");  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: grug never hands out a released block entity, so no committed test can pass one
     const char* liquid = canonical_liquid(a[1]._string);
-    if (!liquid) return fail("BlockEntity.offer_liquid_here: %s is not a liquid. A liquid is named by its still block, such as minecraft:water or minecraft:lava.", a[1]._string);
+    if (!liquid) return fail("BlockEntity.offer_liquid_here: %s is not a liquid. Water and lava are liquids by their still block name, such as minecraft:water or minecraft:lava, and a mod's liquid only by the name it declares with declare_liquid.", a[1]._string);
     if (!isfinite(a[2]._number)) {
         char amount_text[40];
         number_text(a[2]._number, amount_text, sizeof amount_text);

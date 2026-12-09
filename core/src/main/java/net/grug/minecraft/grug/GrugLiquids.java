@@ -11,11 +11,11 @@ import java.util.concurrent.ConcurrentHashMap;
  * <p>A liquid is a string, the still liquid's canonical name, and this class is where the host
  * resolves one: {@code minecraft:flowing_water} is the same liquid as {@code minecraft:water}, so a
  * script never sees a flowing name and two offers of the same liquid compare equal. The vanilla
- * liquids exist always; a mod adds another with {@code declare_liquid}, for a liquid it has no
- * block to name it by, such as BuildCraft's fuel, which is an item. Declaring a name twice changes
- * nothing, and the declaration lasts as long as the process, because it is the mod's own liquid and
- * not one test's. The set is thread safe because a mod's block initializers may run on more than
- * one thread.
+ * liquids exist always; a mod adds another with {@code declare_liquid}, and a mod's liquid is named
+ * only by its declaration, even when it also has a still block. BuildCraft's fuel is an item, so it
+ * has no block at all. Declaring a name twice changes nothing, and the declaration lasts as long as
+ * the process, because it is the mod's own liquid and not one test's. The set is thread safe
+ * because a mod's block initializers may run on more than one thread.
  *
  * <p>The state itself is the script's: the host holds no liquid. It asks the block entity's exports
  * and answers what they say, as {@link GrugSpecialInventory} does for an item.

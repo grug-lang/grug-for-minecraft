@@ -20,17 +20,25 @@ export tick(ctx: TestTickContext) {
     }
 
     refinery: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    if tick < 3 {
+        ctx.not_done()
+        return
+    }
     if tick == 3 {
         ctx.assert(refinery.get_saved_number("result_amount") == 0, "Without energy the refinery should make nothing.")
         ctx.assert(refinery.get_saved_number("slot1_amount") == 1, "Without energy the refinery should use no oil.")
         ctx.assert(refinery.get_energy_stored() == 0, "The refinery should hold no energy yet.")
         ctx.assert(refinery.receive_energy(10) == 10, "The refinery should take the 10 energy it is sent.")
         ctx.not_done()
-    } else if tick < 5 {
-        ctx.not_done()
-    } else {
-        ctx.assert(refinery.get_saved_number("result_amount") == 1, "The 10 energy should make one fuel.")
-        ctx.assert(refinery.get_saved_number("slot1_amount") == 0, "The oil should be gone.")
-        ctx.assert(refinery.get_energy_stored() == 0, "The recipe should have spent the 10 energy.")
+        return
     }
+    # The runner can run several test ticks between the refinery's world ticks, and the refinery
+    # writes its result only in its own world tick, so poll for it rather than count ticks.
+    if refinery.get_saved_number("result_amount") == 0 {
+        ctx.not_done()
+        return
+    }
+    ctx.assert(refinery.get_saved_number("result_amount") == 1, "The 10 energy should make one fuel.")
+    ctx.assert(refinery.get_saved_number("slot1_amount") == 0, "The oil should be gone.")
+    ctx.assert(refinery.get_energy_stored() == 0, "The recipe should have spent the 10 energy.")
 }
