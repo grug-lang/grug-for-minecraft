@@ -161,7 +161,21 @@ public class GrugSavedDataPacket extends Packet {
             return;
         }
         World world = (World) level;
-        if (world.getBlockId(x, y, z) != blockId) {
+        int found = world.getBlockId(x, y, z);
+        System.out.println(
+                "[GRUG CI] #3101 probe saved seq="
+                        + sequence
+                        + " at "
+                        + x
+                        + ","
+                        + y
+                        + ","
+                        + z
+                        + " sentblock="
+                        + blockId
+                        + " clientblock="
+                        + found);
+        if (found != blockId) {
             return;
         }
         // The client holds the block this packet is for, so a travel's wait may count it as applied
@@ -169,6 +183,8 @@ public class GrugSavedDataPacket extends Packet {
         // packet for a chunk the client does not hold reads as air here and is dropped, and the
         // wait then keeps asking rather than reporting arrival with the data lost.
         appliedTo(world, sequence);
+        System.out.println(
+                "[GRUG CI] #3101 probe applied seq=" + sequence + " recorded=" + applied(world));
         TileEntity blockEntity = world.getBlockTileEntity(x, y, z);
         if (blockEntity instanceof GrugBlockEntity) {
             ((GrugBlockEntity) blockEntity).readSavedData(data);

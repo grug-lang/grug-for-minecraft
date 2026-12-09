@@ -122,7 +122,7 @@ local _round_trip(ctx: TestTickContext) {
     copy: number = ctx.client_saved_number(marker.unwrap(), "travel_marker")
     ctx.assert(copy == 7, "The joined client must hold the room's saved number in the tick the travel back returns, so the next test reads the room the server holds.")
     rounds = rounds + 1
-    if rounds < 3 {
+    if rounds < 60 {
         ctx.not_done()
     }
 }

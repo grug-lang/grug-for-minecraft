@@ -1,6 +1,7 @@
 package net.grug.minecraft.forge125;
 
 import net.grug.minecraft.core.GrugBlockRegion;
+import net.grug.minecraft.core.GrugClientSavedNumbers;
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugForcedNormalization;
 import net.grug.minecraft.core.GrugLightSweep;
@@ -26,12 +27,15 @@ import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugJoinedLevel;
 import net.grug.minecraft.grug.GrugLevelKey;
 import net.grug.minecraft.grug.GrugOwnedScreen;
+import net.grug.minecraft.grug.GrugSavedNumbers;
 import net.grug.minecraft.grug.GrugScreenshots;
 import net.grug.minecraft.gui.GrugGuiBuilder;
 import net.minecraft.client.Minecraft;
 import net.minecraft.src.Achievement;
 import net.minecraft.src.AchievementList;
 import net.minecraft.src.Block;
+import net.minecraft.src.Chunk;
+import net.minecraft.src.ChunkPosition;
 import net.minecraft.src.EntityPlayer;
 import net.minecraft.src.EntityPlayerSP;
 import net.minecraft.src.GuiAchievement;
@@ -75,6 +79,42 @@ import java.util.List;
  * classes, so nothing in that class may name one (#166).
  */
 public class Grug125ClientAdapter extends Grug125Adapter {
+
+    /** Diagnostic for #3101: what the client's own copy holds when a test reads it. */
+    @Override
+    public double savedNumberOnClient(double x, double y, double z, String name) {
+        World world = (World) clientLevel();
+        int bx = (int) Math.floor(x);
+        int by = (int) Math.floor(y);
+        int bz = (int) Math.floor(z);
+        Chunk chunk = world == null ? null : world.getChunkFromChunkCoords(bx >> 4, bz >> 4);
+        Object held =
+                chunk == null
+                        ? null
+                        : chunk.chunkTileEntityMap.get(new ChunkPosition(bx & 15, by, bz & 15));
+        System.out.println(
+                "[GRUG CI] #3101 read "
+                        + name
+                        + " at "
+                        + bx
+                        + ","
+                        + by
+                        + ","
+                        + bz
+                        + " world="
+                        + (world == null ? "none" : String.valueOf(world.worldProvider.worldType))
+                        + " block="
+                        + (world == null ? -1 : world.getBlockId(bx, by, bz))
+                        + " chunk="
+                        + (chunk == null ? "none" : System.identityHashCode(chunk))
+                        + " held="
+                        + (held == null ? "none" : held.getClass().getSimpleName())
+                        + " value="
+                        + (held == null
+                                ? "n/a"
+                                : String.valueOf(GrugSavedNumbers.get(held, name))));
+        return GrugClientSavedNumbers.read(this, x, y, z, name);
+    }
 
     /** Whether this client booted the CI world, so a repeat boundary may enter it again. */
     private static volatile boolean levelReloadArmed = false;

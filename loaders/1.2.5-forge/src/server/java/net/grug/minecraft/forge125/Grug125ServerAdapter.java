@@ -468,6 +468,11 @@ public class Grug125ServerAdapter extends Grug125Adapter {
                 // it has built the chunk, where the block reads as air, and is dropped.
                 savedDataTarget = resendRoomSavedData(player, destination, roomChunks);
                 savedDataSent = true;
+                System.out.println(
+                        "[GRUG CI] #3101 probe settled room="
+                                + roomChunks.size()
+                                + " target="
+                                + savedDataTarget);
             }
             if (savedDataTarget > 0) {
                 Double applied =
@@ -480,6 +485,11 @@ public class Grug125ServerAdapter extends Grug125Adapter {
                     // The refusal is reported, as a refused settle ask is.
                     return false;
                 }
+                System.out.println(
+                        "[GRUG CI] #3101 probe wait target="
+                                + savedDataTarget
+                                + " applied="
+                                + applied);
                 if (applied < savedDataTarget) {
                     // The writer still has the resend queued, or the client has not handled it
                     // yet, so the next poll asks again. The deadline still bounds the wait.
@@ -543,6 +553,8 @@ public class Grug125ServerAdapter extends Grug125Adapter {
                 last = sequence;
             }
         }
+        System.out.println(
+                "[GRUG CI] #3101 probe resend chunks=" + chunks.size() + " target=" + last);
         return last;
     }
 
