@@ -97,6 +97,28 @@ public final class GrugForge125Arms {
     }
 
     /**
+     * Whether the hold answers a move before the game applies it: the run holds a height, the move
+     * is the test player's, it carries a position, and that position is under the held feet by more
+     * than the hold's tolerance (#2516).
+     *
+     * <p>The game books a fall on the move that lands it, from the packet's Y against the server
+     * player's Y before the move, so a joined client that falls while its copy of the destination
+     * has no blocks books the whole fall even though the hold puts the server's copy back
+     * afterwards. Answering the move instead, with the seat, means the packet is never applied and
+     * the fall is never booked. The tolerance is the one {@link #holdsStartHeight} uses, so a
+     * player standing on the held feet, or within a quarter block of it, is not answered.
+     */
+    public static boolean answersBelowHold(
+            boolean holdsHeight,
+            boolean testPlayer,
+            boolean carriesPosition,
+            double packetY,
+            double heldFeetY,
+            double tolerance) {
+        return holdsHeight && testPlayer && carriesPosition && packetY < heldFeetY - tolerance;
+    }
+
+    /**
      * The feet the 1.2.5 travel hold seats on: the floor under the arrival when the travel left the
      * player above it, so the server can put the joined client on that floor instead of leaving it
      * to fall onto it and be hurt, and the arrival's own feet when there is no floor under them or

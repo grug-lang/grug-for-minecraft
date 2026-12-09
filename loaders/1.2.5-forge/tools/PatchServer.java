@@ -325,6 +325,86 @@ public final class PatchServer {
                                 handler + "." + flying.name + " no longer tests 100.0");
                     }
 
+                    // A move that would drop the test player under the height the run holds is
+                    // answered with the seat before the game applies it, so the fall the packet
+                    // would book is never booked (#2516). The game books that fall from the
+                    // packet's own Y on the move that reaches func_9153_b below, after the run's
+                    // per-tick hold has already run, so the answer has to come first: the call
+                    // returns whether it answered, and the method then returns without applying
+                    // the packet or reaching func_9153_b.
+                    MethodInsnNode move = null;
+                    for (AbstractInsnNode i = flying.instructions.getFirst();
+                            i != null;
+                            i = i.getNext()) {
+                        if (i instanceof MethodInsnNode) {
+                            MethodInsnNode call = (MethodInsnNode) i;
+                            if (call.getOpcode() == Opcodes.INVOKEVIRTUAL
+                                    && call.owner.equals(player)
+                                    && call.name.equals("func_6095_b")
+                                    && call.desc.equals("(DDDFF)V")) {
+                                move = call;
+                            }
+                        }
+                    }
+                    if (move == null) {
+                        throw new IllegalStateException(
+                                handler
+                                        + "."
+                                        + flying.name
+                                        + " no longer applies the packet's move");
+                    }
+                    // The call's arguments are already on the stack, so the answer goes in front
+                    // of them, where the stack is empty and each branch of it is well formed.
+                    AbstractInsnNode moveStart = move;
+                    while (moveStart.getPrevious() != null) {
+                        int opcode = moveStart.getPrevious().getOpcode();
+                        boolean argument =
+                                opcode == Opcodes.ALOAD
+                                        || opcode == Opcodes.DLOAD
+                                        || opcode == Opcodes.FLOAD
+                                        || (moveStart.getPrevious() instanceof FieldInsnNode
+                                                && ((FieldInsnNode) moveStart.getPrevious())
+                                                        .name.equals("field_16_e"));
+                        if (!argument) {
+                            break;
+                        }
+                        moveStart = moveStart.getPrevious();
+                    }
+                    if (moveStart.getOpcode() != Opcodes.ALOAD
+                            || !(moveStart.getNext() instanceof FieldInsnNode)
+                            || !((FieldInsnNode) moveStart.getNext()).name.equals("field_16_e")) {
+                        throw new IllegalStateException(
+                                handler
+                                        + "."
+                                        + flying.name
+                                        + " no longer loads the packet's move arguments");
+                    }
+                    LabelNode applied = new LabelNode();
+                    InsnList seat = new InsnList();
+                    seat.add(new VarInsnNode(Opcodes.ALOAD, 0));
+                    seat.add(
+                            new FieldInsnNode(
+                                    Opcodes.GETFIELD, node.name, "field_16_e", "L" + player + ";"));
+                    seat.add(new VarInsnNode(Opcodes.ALOAD, 1));
+                    seat.add(
+                            new FieldInsnNode(
+                                    Opcodes.GETFIELD, src + "Packet10Flying", "field_66_h", "Z"));
+                    seat.add(new VarInsnNode(Opcodes.ALOAD, 1));
+                    seat.add(
+                            new FieldInsnNode(
+                                    Opcodes.GETFIELD, src + "Packet10Flying", "field_72_b", "D"));
+                    seat.add(
+                            new MethodInsnNode(
+                                    Opcodes.INVOKESTATIC,
+                                    "net/grug/minecraft/forge125/GrugServerRun",
+                                    "answerMoveUnderHold",
+                                    "(L" + player + ";ZD)Z",
+                                    false));
+                    seat.add(new JumpInsnNode(Opcodes.IFEQ, applied));
+                    seat.add(new InsnNode(Opcodes.RETURN));
+                    seat.add(applied);
+                    flying.instructions.insertBefore(moveStart, seat);
+
                     // Inside the branch the limit took: a far move after a travel is answered
                     // with the destination, and the game's own kick is left for the budget's end.
                     LabelNode kick = new LabelNode();
