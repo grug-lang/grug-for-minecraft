@@ -27,7 +27,7 @@ after it is the point. A `pull_request` run never blocks a dispatch, and neither
 `main`, whose four-hourly check is allowed to dispatch while main runs.
 
 Arguments after `<ref>` are passed through to `gh workflow run build.yml`, so this is the same call
-with the same `-f` inputs:
+with the same `-f` or `-F` inputs:
 
     .github/scripts/dispatch-build.py jei-panel -f mods=jei
 
@@ -56,6 +56,8 @@ import json
 import subprocess
 import sys
 import time
+
+import yaml
 
 # The statuses a run reports before it starts or while it runs. A run in one of these has not
 # produced a verdict yet, so the dispatch that would cancel it waits.
@@ -150,16 +152,16 @@ def refusal(run: dict) -> str:
 
 
 def fields(gh_args: list[str]) -> dict[str, str]:
-    """The `-f` inputs a caller passed, keyed by name, since `=`, `-f name=` and `--field=` all occur."""
+    """The inputs a caller passed, keyed by name, since `-f` and `-F` both occur in every spelling."""
     found: dict[str, str] = {}
     index = 0
     while index < len(gh_args):
         arg = gh_args[index]
         pair = None
-        if arg in ("-f", "--field", "--raw-field") and index + 1 < len(gh_args):
+        if arg in ("-f", "-F", "--field", "--raw-field") and index + 1 < len(gh_args):
             pair = gh_args[index + 1]
             index += 2
-        elif arg.startswith("-f") and len(arg) > 2:
+        elif (arg.startswith("-f") or arg.startswith("-F")) and len(arg) > 2:
             pair = arg[2:]
             index += 1
         elif arg.startswith("--field=") or arg.startswith("--raw-field="):
@@ -173,18 +175,54 @@ def fields(gh_args: list[str]) -> dict[str, str]:
     return found
 
 
+def boolean_input(value: str) -> bool:
+    """Whether a workflow input's value means true, whatever `-f` or `-F` typed it as.
+
+    gh passes a `-F` value through its typed field parser, so a boolean may arrive with surrounding
+    whitespace or in another case; both flags have to decide the same dispatch.
+    """
+    return value.strip().lower() == "true"
+
+
 def accepts_goldens(gh_args: list[str]) -> bool:
     """Whether the dispatch is an accept dispatch, which may run the full pipeline."""
     inputs = fields(gh_args)
     for name in FULL_PIPELINE_INPUTS:
-        if inputs.get(name, "").lower() == "true":
+        if boolean_input(inputs.get(name, "")):
             return True
     return False
 
 
+def job_disabled(value) -> bool:
+    """Whether one job's `if` value disables it.
+
+    YAML reads `if: false` as the boolean False and `if: ${{ false }}` as a string, and GitHub
+    evaluates the string as an expression, so both spellings mean the job never runs.
+    """
+    if value is False:
+        return True
+    if not isinstance(value, str):
+        return False
+    text = value.strip()
+    if text.startswith("${{") and text.endswith("}}"):
+        text = text[3:-2].strip()
+    return text.lower() == "false"
+
+
 def disables_jobs(build_yml: str) -> bool:
-    """Whether the ref's build.yml narrows the matrix by setting a job `if: false`."""
-    return "if: false" in build_yml
+    """Whether the ref's build.yml narrows the matrix by setting a job's `if` to false.
+
+    The job-level `if` values are read from the parsed YAML, so a comment that mentions
+    `if: false` does not count and a disabled job written as `if:  false` or `if: ${{ false }}` does.
+    """
+    try:
+        document = yaml.safe_load(build_yml)
+    except yaml.YAMLError:
+        return False
+    jobs = document.get("jobs") if isinstance(document, dict) else None
+    if not isinstance(jobs, dict):
+        return False
+    return any(isinstance(job, dict) and job_disabled(job.get("if")) for job in jobs.values())
 
 
 def light_tier_refusal(ref: str) -> str:

@@ -25,10 +25,15 @@ SPEC.loader.exec_module(dispatch_build)
 
 BRANCH = "jei-panel"
 
-# A build.yml that sets a job `if: false` runs the light tier; one that sets none is the full
-# pipeline, which a branch dispatch may only run when it says `--full` or narrows its inputs.
-BUILD_YML_LIGHT = "jobs:\n  discover:\n    if: false\n"
+# A build.yml that sets a job `if` to false runs the light tier, in either spelling; one that sets
+# none is the full pipeline, which a branch dispatch may only run when it says `--full` or narrows its
+# inputs.
+BUILD_YML_LIGHT = "jobs:\n  discover:\n    if:  false\n  coverage:\n    if: ${{ false }}\n"
 BUILD_YML_FULL = "jobs:\n  discover:\n"
+# The same full pipeline with a comment that mentions the text: a comment disables nothing.
+BUILD_YML_COMMENT = (
+    "jobs:\n  # if: false would narrow this, but a comment is not a job\n  discover:\n"
+)
 
 # A fake `gh` for main(): `run list` answers FAKE_GH_STDOUT with FAKE_GH_EXIT, every other call is
 # recorded in FAKE_GH_ARGS and answers FAKE_GH_RUN_EXIT, so a case says what GitHub answered without
@@ -311,6 +316,11 @@ class NarrowingTest(unittest.TestCase):
             ["-f", "update-goldens=true"],
             ["-faccept=true"],
             ["--field", "accept=true"],
+            ["-F", "accept=true"],
+            ["-Faccept=true"],
+            ["--field=accept=true"],
+            ["-F", "update-goldens=true"],
+            ["-F", "accept=TRUE"],
         ):
             with self.subTest(gh_args=gh_args):
                 self.assertTrue(dispatch_build.accepts_goldens(gh_args))
@@ -320,6 +330,8 @@ class NarrowingTest(unittest.TestCase):
             [],
             ["-f", "accept=false"],
             ["-f", "accept="],
+            ["-F", "accept=false"],
+            ["-F", "accept="],
             ["-f", "mods=coverage"],
             ["-f", "repeats=3"],
             ["-f", "base=main"],
@@ -330,6 +342,31 @@ class NarrowingTest(unittest.TestCase):
     def test_an_if_false_job_is_the_light_tier(self):
         self.assertTrue(dispatch_build.disables_jobs(BUILD_YML_LIGHT))
         self.assertFalse(dispatch_build.disables_jobs(BUILD_YML_FULL))
+
+    def test_either_spelling_of_a_disabled_job_is_the_light_tier(self):
+        for build_yml in (
+            "jobs:\n  discover:\n    if: false\n",
+            "jobs:\n  discover:\n    if:  false\n",
+            "jobs:\n  discover:\n    if: ${{ false }}\n",
+            "jobs:\n  discover:\n    if: ${{false}}\n",
+            "jobs:\n  discover:\n    if: 'false'\n",
+        ):
+            with self.subTest(build_yml=build_yml):
+                self.assertTrue(dispatch_build.disables_jobs(build_yml))
+
+    def test_a_comment_that_mentions_if_false_is_not_the_light_tier(self):
+        self.assertFalse(dispatch_build.disables_jobs(BUILD_YML_COMMENT))
+
+    def test_a_job_that_is_not_disabled_is_the_full_pipeline(self):
+        for build_yml in (
+            "jobs:\n  discover:\n    if: true\n",
+            "jobs:\n  discover:\n    if: ${{ true }}\n",
+            "jobs:\n  discover:\n    runs-on: ubuntu-latest\n",
+            "jobs: {}\n",
+            "",
+        ):
+            with self.subTest(build_yml=build_yml):
+                self.assertFalse(dispatch_build.disables_jobs(build_yml))
 
 
 class MainTest(unittest.TestCase):
@@ -520,6 +557,26 @@ class MainTest(unittest.TestCase):
         )
         self.assertEqual(code, 0)
         self.read.assert_not_called()
+
+    def test_an_accept_dispatch_sent_with_the_F_alias_dispatches_without_reading_the_build_yml(
+        self,
+    ):
+        code, _ = self.gh(
+            [],
+            gh_args=["-F", "accept=true", "-F", "update-goldens=true", "-F", "mods=buildcraft"],
+            build_yml=BUILD_YML_FULL,
+            started=run("queued"),
+        )
+        self.assertEqual(code, 0)
+        self.read.assert_not_called()
+
+    def test_a_comment_mentioning_if_false_does_not_allow_a_full_branch_dispatch(self):
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            code, argv = self.gh([], gh_args=[], build_yml=BUILD_YML_COMMENT)
+        self.assertEqual(code, 2)
+        self.assertIn("full pipeline", err.getvalue())
+        self.assertEqual(argv, dispatch_build.list_argv(BRANCH)[1:])
+        self.waited.assert_not_called()
 
     def test_main_is_never_refused_for_the_full_pipeline(self):
         for ref in dispatch_build.MAIN_REFS:
