@@ -9,14 +9,10 @@
 # The two drawn frames are the box and, after the box is asked away, the number's row: the row stands
 # inside the box's volume, so a loader's pixels would not see it while the box is drawn, though the
 # logic host's draw list would.
-# The coverage_frame block makes three once-only refused draws in its first frame passes, and a
-# refusal raised while a capture renders the frame fails that capture on 1.20.6. The captures below
-# start only after world_settled(), which waits for the client to show the placed block, exactly as
-# screenshot_same_as_content does with this block. A number the block saves from its frame pass is no
-# state to wait on (#2233): this test places the block at the spot screenshot_same_as_content uses,
-# and a loader whose client keeps a tile when the same block is placed at the same spot keeps its
-# script entity too, so the once-only refusal does not run again here, and the server's own data
-# replaces the numbers a frame pass saved. The gate is the world the capture draws, not a save.
+# The coverage_frame block's bad-argument refusals run only when the saved number "refused_arm" is
+# armed, and this test never arms one, so no refusal runs while these captures render. The captures
+# below start only after world_settled(), which waits for the room itself to settle, exactly as
+# screenshot_same_as_content does with this block.
 origin_x: number = 0
 origin_y: number = 0
 origin_z: number = 0
