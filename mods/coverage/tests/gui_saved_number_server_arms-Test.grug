@@ -1,0 +1,103 @@
+# The saved-data send asks the loader whether a joined player has the block's GUI open, and that
+# answer is what lets a plain-cube machine's screen keep its progress bars current (#3037). The
+# sync test drives the answer that finds the screen on the block. This one drives the two that do
+# not: a save with no screen open at all, and a save while a screen is open on another block, which
+# is the "a menu is open but holds a different block" answer. A server reaches both, and only then:
+# on a client the script holds the client's own copy, which is not the side that sends, so the
+# saves here only store their numbers. The same saves also write A's number, whose read proves the
+# screen-open answer still sends. The skipped send is not read back, because Alpha's own block
+# entity update carries a saved number to the client's copy after the save marks it dirty, so that
+# copy holds the number on Alpha whether or not the loader sent one. Every wait is for a condition,
+# because the runner may run ten game ticks in one drawn frame (#677).
+block_a: Option[BlockEntity] = Option.new()
+block_b: Option[BlockEntity] = Option.new()
+stage: number = 0
+misses: number = 0
+
+export init(ctx: TestInitContext) {
+    # A client copy arriving, a screen opened and closed, and the filled copy read back with its
+    # retries.
+    ctx.set_max_ticks(900)
+}
+
+export tick(ctx: TestTickContext) {
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y()
+    z: number = origin.z()
+
+    if ctx.current_tick() == 0 {
+        _place(ctx, x, y, z)
+        ctx.not_done()
+        return
+    }
+    if not ctx.world_settled() {
+        ctx.not_done()
+        return
+    }
+    # The joined client has to hold A's copy before the first save, so the read below cannot be a
+    # copy that arrived with a later block change instead of from the screen-open send.
+    if not ctx.client_block_entity_present(x, y, z) {
+        ctx.not_done()
+        return
+    }
+    if stage == 0 {
+        # Another test left a screen open, so close it: the answer under test is the one no screen
+        # gives. A player's own inventory is not a grug container, and no server menu holds this
+        # block, so the loader sends nothing and only stores the number.
+        if ctx.screen_open() {
+            ctx.close_screen()
+            ctx.not_done()
+            return
+        }
+        block_b.unwrap().set_saved_number("sync_bar", 1)
+        stage = 1
+        ctx.not_done()
+        return
+    }
+    if stage == 1 {
+        ctx.use_block(ctx.get_client_level(), x, y, z)
+        stage = 2
+        ctx.not_done()
+        return
+    }
+    if not ctx.screen_open() {
+        ctx.not_done()
+        return
+    }
+    if stage == 2 {
+        # A's screen is the one open. A save on A is sent, because the menu holds this block; a
+        # save on B is skipped by the loader, because the same menu holds A and not B.
+        block_a.unwrap().set_saved_number("sync_bar", 2)
+        block_b.unwrap().set_saved_number("sync_bar", 3)
+        stage = 3
+        ctx.not_done()
+        return
+    }
+    # Only the dedicated server sends, so only its leg has a joined copy to read. The read proves
+    # the screen-open answer still sends: A is the block whose screen is up.
+    if me.on_dedicated_server() {
+        copy: number = ctx.client_saved_number(block_a.unwrap(), "sync_bar")
+        if copy != 2 {
+            misses = misses + 1
+            ctx.assert(misses < 60, "The save with this block's screen open never reached the joined client.")
+            ctx.not_done()
+            return
+        }
+    }
+    ctx.close_screen()
+}
+
+local _place(ctx: TestTickContext, x: number, y: number, z: number) {
+    level: Level = ctx.get_client_level()
+
+    level.place_block(x, y, z, "grug:coverage_gui")
+    a: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    ctx.assert(a.has(), "coverage_gui has no block entity after being placed.")
+    block_a.set(a.unwrap())
+
+    level.place_block(x + 2, y, z, "grug:coverage_gui")
+    b: Option[BlockEntity] = level.get_block_entity(x + 2, y, z)
+    ctx.assert(b.has(), "the second coverage_gui has no block entity after being placed.")
+    block_b.set(b.unwrap())
+}

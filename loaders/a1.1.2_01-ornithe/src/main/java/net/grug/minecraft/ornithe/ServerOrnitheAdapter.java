@@ -217,7 +217,7 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
      */
     public static boolean hasOpenGui(Object blockInventory) {
         for (GrugAlphaMenu menu : MENUS.values()) {
-            if (menu != null && menu.holds(blockInventory)) {
+            if (menu.holds(blockInventory)) {
                 return true;
             }
         }
