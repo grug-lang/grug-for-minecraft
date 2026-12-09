@@ -349,6 +349,74 @@ def jacocoLaunchArgs = { String directoryName ->
     ]
 }
 
+// -- The Log4j JNDI mitigation (#3052) ------------------------------------------------------------
+//
+// 1.7.10's own pinned dependency set forces log4j-core 2.0-beta9, and log4j2.formatMsgNoLookups
+// arrived in 2.10, so setting it here would be a no-op. What works on this version is taking the
+// lookup class that resolves ${jndi:...} out of the jar the game loads (CVE-2021-44228). The task
+// writes a copy under build/, because the cache in ~/.gradle is never edited and no binary is
+// checked in.
+def log4jCoreStrippedJar = new File(buildDirFile, 'gamelibs/log4j-core-2.0-beta9-no-jndi.jar')
+def log4jJndiLookupEntry = 'org/apache/logging/log4j/core/lookup/JndiLookup.class'
+
+def stripLog4jJndi = tasks.register('stripLog4jJndi') {
+    description = 'Copies log4j-core without JndiLookup.class into build/, for the game classpath.'
+    // The whole resolved configuration, so a changed dependency set re-runs the copy instead of
+    // restoring a stale one from the build cache.
+    inputs.files(configurations.gameLibs)
+    outputs.file(log4jCoreStrippedJar)
+    doLast {
+        def coreJar = configurations.gameLibs.files.find { it.name.startsWith('log4j-core-') }
+        if (coreJar == null) {
+            throw new GradleException(
+                'The game classpath names no log4j-core, so the JNDI lookup cannot be stripped.')
+        }
+        log4jCoreStrippedJar.parentFile.mkdirs()
+        new java.util.zip.ZipFile(coreJar).withCloseable { source ->
+            new java.util.zip.ZipOutputStream(new FileOutputStream(log4jCoreStrippedJar))
+                .withCloseable { target ->
+                    source.entries().each { entry ->
+                        if (entry.name == log4jJndiLookupEntry) {
+                            return
+                        }
+                        // Every other entry is written with the bytes and the compression method it
+                        // had, so only the lookup class is gone.
+                        def copy = new java.util.zip.ZipEntry(entry.name)
+                        copy.time = entry.time
+                        copy.comment = entry.comment
+                        if (entry.method == java.util.zip.ZipEntry.STORED) {
+                            byte[] bytes = source.getInputStream(entry).bytes
+                            def crc = new java.util.zip.CRC32()
+                            crc.update(bytes)
+                            copy.method = java.util.zip.ZipEntry.STORED
+                            copy.size = bytes.length
+                            copy.compressedSize = bytes.length
+                            copy.crc = crc.value
+                            target.putNextEntry(copy)
+                            target.write(bytes)
+                        } else {
+                            target.putNextEntry(copy)
+                            target.write(source.getInputStream(entry).bytes)
+                        }
+                        target.closeEntry()
+                    }
+                }
+        }
+    }
+}
+
+// Every 1.7.10 launch builds its classpath here: the development client, the installed one and the
+// dedicated server. Only log4j-core is replaced by the stripped copy; every other entry is the
+// resolved gameLibs file it was.
+def gameClasspath = { File gameJar ->
+    def classpath = configurations.gameLibs.files.collect { jar ->
+        (jar.name.startsWith('log4j-core-') ? log4jCoreStrippedJar : jar).absolutePath
+    }
+    classpath << gameJar.absolutePath
+    classpath << forgeUniversalJar.absolutePath
+    classpath
+}
+
 // The java command that boots the obfuscated 1.7.10 client with LaunchWrapper and FML, the way an
 // installed game does.
 def launchCommand = { File gameDir, File assets ->
@@ -357,10 +425,7 @@ def launchCommand = { File gameDir, File assets ->
         throw new GradleException(
             'Java 8 is required to launch 1.7.10. Install it or set GRUG_JAVA8 / -Pgrug.java8.')
     }
-    def classpath = []
-    classpath.addAll(configurations.gameLibs.files.collect { it.absolutePath })
-    classpath << new File(downloadsDir, "client-${minecraft_version}.jar").absolutePath
-    classpath << forgeUniversalJar.absolutePath
+    def classpath = gameClasspath(new File(downloadsDir, "client-${minecraft_version}.jar"))
 
     def command = []
     // CI wraps the whole job in xvfb-run, which sets DISPLAY; only add one for a bare local run.
@@ -397,10 +462,7 @@ def serverLaunchCommand = { File gameDir ->
         throw new GradleException(
                 'Java 8 is required to run 1.7.10. Install it or set GRUG_JAVA8 / -Pgrug.java8.')
     }
-    def classpath = []
-    classpath.addAll(configurations.gameLibs.files.collect { it.absolutePath })
-    classpath << vanillaServerJar.absolutePath
-    classpath << forgeUniversalJar.absolutePath
+    def classpath = gameClasspath(vanillaServerJar)
     // No natives and no software-OpenGL flag: a dedicated server opens no window.
     def command = [java8]
     command += jacocoLaunchArgs('jacoco-server')
@@ -411,9 +473,53 @@ def serverLaunchCommand = { File gameDir ->
     return command
 }
 
+// The mitigation cannot regress silently: this fails the build if the stripped jar still holds the
+// lookup class, or if either launch command's -cp names the original log4j-core or a second copy of
+// it. The command half needs the Java 8 the game itself runs on, so it is checked where the game
+// can start (CI installs Java 8 for this loader); the jar is always checked.
+tasks.register('verifyLog4jJndiStripped') {
+    description = 'Fails when a 1.7.10 launch could still resolve a JNDI lookup (CVE-2021-44228).'
+    dependsOn stripLog4jJndi
+    doLast {
+        def entries = new java.util.zip.ZipFile(log4jCoreStrippedJar).withCloseable { zip ->
+            zip.entries().collect { it.name }
+        }
+        if (entries.contains(log4jJndiLookupEntry)) {
+            throw new GradleException(
+                "${log4jCoreStrippedJar} still holds ${log4jJndiLookupEntry}, so a logged " +
+                '${jndi:...} string could load a remote class (CVE-2021-44228).')
+        }
+        if (findJava8() == null) {
+            logger.info('No Java 8 here, so only the stripped jar itself was verified; the ' +
+                'launch commands are verified where the game can start.')
+            return
+        }
+        [launchCommand(runDir, new File(runDir, 'assets')), serverLaunchCommand(serverRunDir)]
+            .each { command ->
+                def index = command.indexOf('-cp')
+                if (index < 0 || index + 1 >= command.size()) {
+                    throw new GradleException("A launch command builds no -cp argument: ${command}")
+                }
+                def cores = command[index + 1]
+                    .split(java.util.regex.Pattern.quote(File.pathSeparator))
+                    .findAll { new File(it).name.startsWith('log4j-core-') }
+                if (cores != [log4jCoreStrippedJar.absolutePath]) {
+                    throw new GradleException(
+                        "A launch command's -cp names ${cores} rather than only the stripped jar " +
+                        "${log4jCoreStrippedJar}.")
+                }
+            }
+    }
+}
+
+tasks.named('check') {
+    dependsOn 'verifyLog4jJndiStripped'
+}
+
 tasks.register('runClient', Exec) {
     description = 'Launches the reobfuscated loader in a production-style 1.7.10 client on Java 8.'
-    dependsOn 'prepareRunDir', 'extractNatives', 'coverageClasses'
+    dependsOn 'prepareRunDir', 'extractNatives', 'coverageClasses', 'stripLog4jJndi',
+        'verifyLog4jJndiStripped'
     workingDir = runDir
     // GRUG_CI comes from the environment: run-loader.sh exports it, so CI runs the tests while a
     // plain runClient just launches the game to play. A reference run points GRUG_MODS_DIR at a
@@ -438,7 +544,7 @@ tasks.register('runClient', Exec) {
 // classpath pack serves the textures a frame draws, and the directory only has to exist.
 tasks.register('runProduction', Exec) {
     description = 'Launches the universal jar alone in a production-style 1.7.10 client on Java 8.'
-    dependsOn 'prepareMinecraft', 'extractNatives'
+    dependsOn 'prepareMinecraft', 'extractNatives', 'stripLog4jJndi', 'verifyLog4jJndiStripped'
     doFirst {
         def gameDirProperty = findProperty('grug.productionGameDir')
         if (!gameDirProperty) {
@@ -454,7 +560,7 @@ tasks.register('runProduction', Exec) {
 
 tasks.register('runServer', Exec) {
     description = 'Starts the 1.7.10 dedicated server the way an installed game does, on Java 8.'
-    dependsOn 'modJar', 'coverageClasses'
+    dependsOn 'modJar', 'coverageClasses', 'stripLog4jJndi', 'verifyLog4jJndiStripped'
     workingDir = serverRunDir
     // The dedicated leg's world, eula.txt and server.properties are run-multiplayer.sh's; this task
     // stages only mods/, which it owns, the way runClient's prepareRunDir owns run/mods.
