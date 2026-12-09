@@ -193,6 +193,22 @@ sleep "${FAKE_GRADLE_SLEEP:-2}"
 exit "${FAKE_GRADLE_EXIT:-0}"
 """
 
+# The `jcmd` a fake leg finds on its PATH. CI's runner has a JDK, so the real jcmd would list the
+# host's own JVMs and the dump would read a process this fixture never started. This one lists a
+# single pid of the fixture (itself, which is a process of the leg) and answers the dump with a
+# marker, so a case can tell that the leg dumped exactly what jvm-pids.py selected (#3143).
+FAKE_JCMD = """\
+#!/usr/bin/env bash
+if [ "$1" = "-l" ]; then
+  printf '%s net.fabricmc.loader.impl.launch.knot.KnotClient\\n' "$$"
+  exit 0
+fi
+printf 'fake thread dump of %s\\n' "$1"
+"""
+
+# What FAKE_JCMD prints for a dump, which a case looks for where the leg's stacks went.
+THREAD_DUMP = "fake thread dump of"
+
 
 class RunLoaderTest(unittest.TestCase):
     """Runs the real script against a fake repository root."""
@@ -210,9 +226,17 @@ class RunLoaderTest(unittest.TestCase):
             "game-crash-patterns.sh",
             "report-native-abort.sh",
             "mod-loaders.py",
+            # A failing leg dumps its JVMs through this, so a fake leg without it ran the real
+            # helper's path against a missing file and wrote no dump at all (#3143).
+            "jvm-pids.py",
         ):
             shutil.copy(SCRIPTS / name, scripts / name)
         (scripts / "report-native-abort.sh").chmod(0o755)
+        # The fake jcmd of every case, so the dump never lists the host's own JVMs.
+        self.bin = self.tmp / "bin"
+        self.bin.mkdir()
+        (self.bin / "jcmd").write_text(FAKE_JCMD)
+        (self.bin / "jcmd").chmod(0o755)
         # The mods selection reads each mod's about.json through the repository's metadata module, so
         # the fake repository carries it the way it carries the scripts.
         shutil.copy(REPO_ROOT / "recreation.py", self.tmp / "recreation.py")
@@ -258,7 +282,7 @@ class RunLoaderTest(unittest.TestCase):
             "FAKE_GRADLE_ARGS": str(self.tmp / "gradle-args.txt"),
             "DISPLAY": ":99",
             "HOME": str(self.tmp),
-            "PATH": "/usr/bin:/bin:/usr/local/bin",
+            "PATH": f"{self.bin}:/usr/bin:/bin:/usr/local/bin",
             "GRUG_CI_RUN_TIMEOUT": "30",
         }
         if sequence is not None:
@@ -1167,6 +1191,11 @@ class RunLoaderTest(unittest.TestCase):
         self.assertIn(
             "Timed out after 3s waiting for fake-loader to reach the title screen", result.stderr
         )
+        # A timed-out leg is the one whose stack nobody has after it ends, so it dumps what
+        # jvm-pids.py selects from the fake jcmd. Without the helper staged and on the path of the
+        # fake repository, this line is absent and the case read as a leg that dumped nothing.
+        self.assertIn("==> Thread dump of JVM", result.stderr)
+        self.assertIn(THREAD_DUMP, result.stderr)
 
     def test_a_build_that_never_ends_times_out_as_a_build(self):
         gradlew = self.tmp / "gradlew"

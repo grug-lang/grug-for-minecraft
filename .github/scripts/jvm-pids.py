@@ -42,7 +42,10 @@ def pids(listing: str) -> list[str]:
         # A pid and the main class or jar that JVM runs; jcmd prints both or neither.
         if len(fields) < 2 or not fields[0].isdigit():
             continue
-        if any(name in line for name in GRADLE):
+        # Only the main class or jar says which JVM this is. The rest of the line is that JVM's own
+        # arguments, and a game launched through Gradle carries Gradle's cache paths on its command
+        # line, so scanning the whole line skipped the game itself (#3143).
+        if any(name in fields[1] for name in GRADLE):
             continue
         found.append(fields[0])
     return found

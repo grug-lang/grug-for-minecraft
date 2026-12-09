@@ -273,7 +273,7 @@ cleanup() {
   if [ "$status" -ne 0 ] && command -v jcmd >/dev/null 2>&1; then
     echo "==> JVMs found by jcmd:" >> "${REPO_ROOT}/${LOADER_DIR}/run-threads-ci.log"
     jcmd -l 2>&1 | cut -c1-160 >> "${REPO_ROOT}/${LOADER_DIR}/run-threads-ci.log" || true
-    for pid in $(jcmd -l 2>/dev/null | python3 "${REPO_ROOT}/.github/scripts/jvm-pids.py"); do
+    for pid in $(jcmd -l 2>/dev/null | python3 "${SCRIPT_DIR}/jvm-pids.py"); do
       echo "==> Thread dump of java process ${pid}" >> "${REPO_ROOT}/${LOADER_DIR}/run-threads-ci.log"
       timeout 20 jcmd "$pid" Thread.print >> "${REPO_ROOT}/${LOADER_DIR}/run-threads-ci.log" 2>&1 || true
     done

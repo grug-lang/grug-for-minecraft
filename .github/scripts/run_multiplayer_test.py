@@ -51,11 +51,13 @@ def stage_scripts(scripts: Path, *names: str) -> None:
 
     Every leg that sets GRUG_CI_TESTS also asks leg-selection.py which filter it keeps (#3059), and
     that script reads a mod's declaration through mod-loaders.py and recreation.py, so the trio is
-    staged for every fixture rather than only the ones that set the filter today.
+    staged for every fixture rather than only the ones that set the filter today. jvm-pids.py is
+    staged for the same reason: a failing or timed-out leg runs it from its own scripts directory,
+    and a fixture without it wrote no thread dump at all (#3143).
     """
     for name in names:
         shutil.copy(SCRIPTS / name, scripts / name)
-    for name in ("leg-selection.py", "mod-loaders.py"):
+    for name in ("leg-selection.py", "mod-loaders.py", "jvm-pids.py"):
         shutil.copy(SCRIPTS / name, scripts / name)
     root = scripts.parent.parent
     shutil.copy(SCRIPTS.parent.parent / "recreation.py", root / "recreation.py")
@@ -200,6 +202,38 @@ JAVA = """\
 [ -n "${FAKE_JAVA_ARGV:-}" ] && printf '%s\\n' "$@" > "$FAKE_JAVA_ARGV"
 exit 0
 """
+
+# The `jcmd` a fake leg finds on its path. CI's runner has a JDK, so the real jcmd would list the
+# machine's own JVMs and the dump would read processes this fixture never started. This one answers
+# `-l` with a single pid of the fixture (itself, which is a process of the leg) and the dump with a
+# marker, so a case can tell the leg dumped exactly what jvm-pids.py selected (#3143).
+FAKE_JCMD = """\
+#!/usr/bin/env bash
+if [ "$1" = "-l" ]; then
+  printf '%s net.fabricmc.loader.impl.launch.knot.KnotServer\\n' "$$"
+  exit 0
+fi
+printf 'fake thread dump of %s\\n' "$1"
+"""
+
+# What FAKE_JCMD prints for a dump, which a case looks for where the leg's stacks went.
+THREAD_DUMP = "fake thread dump of"
+
+
+def stage_jcmd(root: Path) -> Path:
+    """Stages the fake `jcmd` in the fixture and returns the directory a leg's PATH starts with.
+
+    A fixture leg that fails runs run-multiplayer.sh's cleanup, which dumps every JVM jvm-pids.py
+    selects from `jcmd -l`. On the machine that would be the developer's or the runner's own JVMs,
+    so the fake stays inside the fixture and answers for one pid of the leg alone.
+    """
+    bin = root / "bin"
+    bin.mkdir(exist_ok=True)
+    path = bin / "jcmd"
+    path.write_text(FAKE_JCMD)
+    path.chmod(0o755)
+    return bin
+
 
 # The switch that makes a fixture's server build fail, or hang, on a given attempt (#1722): <n>.log
 # in FAKE_SERVER_FAILURES is the nth server build's output, <n>.hang holds that build alive without a
@@ -354,6 +388,7 @@ class RunMultiplayerTest(unittest.TestCase):
         self.set_executable(self.bin / "curl", CURL)
         self.set_executable(self.bin / "python3", PYTHON)
         self.set_executable(self.bin / "java", JAVA)
+        self.set_executable(self.bin / "jcmd", FAKE_JCMD)
         self.installer = self.tmp / "fake-installer"
         self.set_executable(self.installer, INSTALLER)
         self.sentinel = self.tmp / "installer-ran"
@@ -430,6 +465,22 @@ class RunMultiplayerTest(unittest.TestCase):
         self.assertTrue((self.installed() / "server.jar").is_file())
         # The run reached the launch, so the install returned success with the marker written.
         self.assertIn("exited before it was ready", result.stderr)
+
+    def test_a_failed_leg_writes_the_thread_dump_the_helper_selects(self):
+        # A leg ends non-zero here when the fake server exits before it is ready, and the cleanup
+        # then dumps what jvm-pids.py selects from `jcmd -l`. A fixture without the helper staged in
+        # its scripts directory, or without a jcmd of its own, wrote no dump at all, which is #3143.
+        result = self.run_script()
+
+        self.assertNotEqual(result.returncode, 0)
+        log = self.loader / "run-threads-ci.log"
+        self.assertTrue(log.is_file(), "a failed leg left no thread dump")
+        text = log.read_text()
+        self.assertIn("==> Thread dump of java process", text)
+        self.assertIn(THREAD_DUMP, text)
+        # The fake lists one pid of the leg and nothing else, so a dump of the machine's JVMs would
+        # show up here as a second one.
+        self.assertEqual(1, text.count("==> Thread dump of java process"))
 
     def test_the_server_is_launched_with_the_agent_and_its_own_directory(self):
         result = self.run_script()
@@ -569,6 +620,7 @@ class TwoClientLegFixture(unittest.TestCase):
         self.set_executable(self.bin / "java", SECOND_JAVA)
         self.set_executable(self.bin / "Xvfb", SECOND_XVFB)
         self.set_executable(self.bin / "xset", SECOND_XSET)
+        self.set_executable(self.bin / "jcmd", FAKE_JCMD)
         self.java_log = self.tmp / "java-launches.log"
         self.gradle_log = self.tmp / "gradle-invocations.log"
         self.xvfb_log = self.tmp / "xvfb.log"
@@ -1198,6 +1250,9 @@ class ServerUnlistedTest(unittest.TestCase):
         env.pop("JAVA_HOME", None)
         env.pop("GRUG_ORNNITHE_SERVER_HASH", None)
         env.pop("GRUG_ORNITHE_SERVER_HASH", None)
+        # The fixture's own jcmd first, so a leg that fails dumps what the fake lists and never the
+        # machine's JVMs, even where a case adds a shim of its own ahead of it.
+        env["PATH"] = f"{stage_jcmd(self.tmp)}{os.pathsep}{env['PATH']}"
         return subprocess.run(
             [str(self.tmp / ".github" / "scripts" / "run-multiplayer.sh"), loader or self.LOADER],
             cwd=self.tmp,
@@ -1508,6 +1563,9 @@ Execution failed for task ':compileJava'.
         )
         env.pop("JAVA_HOME", None)
         env.pop("GRUG_ORNITHE_SERVER_HASH", None)
+        # The fixture's own jcmd first, so a leg that fails dumps what the fake lists and never the
+        # machine's JVMs.
+        env["PATH"] = f"{stage_jcmd(self.tmp)}{os.pathsep}{env['PATH']}"
         if from_scripts_dir:
             # The invocation a contributor makes from inside the scripts directory: a bare file name
             # in BASH_SOURCE, which a source path resolved after the cd to the repository root
@@ -1900,6 +1958,9 @@ Execution failed for task ':downloadAssets'.
         env.update(overrides)
         env.pop("JAVA_HOME", None)
         env.pop("GRUG_ORNITHE_SERVER_HASH", None)
+        # The fixture's own jcmd first, so a leg that fails dumps what the fake lists and never the
+        # machine's JVMs.
+        env["PATH"] = f"{stage_jcmd(self.tmp)}{os.pathsep}{env['PATH']}"
         return subprocess.run(
             [str(self.tmp / ".github" / "scripts" / "run-multiplayer.sh"), self.LOADER],
             cwd=self.tmp,
@@ -2044,6 +2105,9 @@ Execution failed for task ':downloadAssets'.
         env.update(extra_env or {})
         env.pop("JAVA_HOME", None)
         env.pop("GRUG_ORNITHE_SERVER_HASH", None)
+        # The fixture's own jcmd first, so a leg that fails dumps what the fake lists and never the
+        # machine's JVMs.
+        env["PATH"] = f"{stage_jcmd(self.tmp)}{os.pathsep}{env['PATH']}"
         return subprocess.run(
             [str(self.tmp / ".github" / "scripts" / "run-multiplayer.sh"), self.LOADER],
             cwd=self.tmp,
@@ -2287,6 +2351,9 @@ class ServerOnlyTest(unittest.TestCase):
         env.update(extra_env or {})
         env.pop("JAVA_HOME", None)
         env.pop("GRUG_ORNITHE_SERVER_HASH", None)
+        # The fixture's own jcmd first, so a leg that fails dumps what the fake lists and never the
+        # machine's JVMs.
+        env["PATH"] = f"{stage_jcmd(self.tmp)}{os.pathsep}{env['PATH']}"
         return subprocess.run(
             [str(self.tmp / ".github" / "scripts" / "run-multiplayer.sh"), self.LOADER],
             cwd=self.tmp,
@@ -2465,6 +2532,9 @@ class ReadinessCrashTest(unittest.TestCase):
         env.update(extra_env or {})
         env.pop("JAVA_HOME", None)
         env.pop("GRUG_ORNITHE_SERVER_HASH", None)
+        # The fixture's own jcmd first, so a leg that fails dumps what the fake lists and never the
+        # machine's JVMs.
+        env["PATH"] = f"{stage_jcmd(self.tmp)}{os.pathsep}{env['PATH']}"
         started = time.monotonic()
         result = subprocess.run(
             [str(self.tmp / ".github" / "scripts" / "run-multiplayer.sh"), self.LOADER],
