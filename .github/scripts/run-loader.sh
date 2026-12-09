@@ -897,12 +897,13 @@ case "$status" in
     fi
 
     if command -v jcmd >/dev/null 2>&1; then
-      # The game's own command line holds Gradle's cache paths (its classpath), so excluding every
-      # line that mentions Gradle skipped the game JVM and printed no dump at all: only the Gradle
-      # daemon, wrapper and worker are left out, by their main class.
+      # Which JVMs to dump is jvm-pids.py, one rule for this script and run-multiplayer.sh: Gradle's
+      # own daemon, wrapper, launcher and worker are left out, and nothing else is, because the
+      # game's command line holds Gradle's cache paths and filtering on those once skipped the game
+      # entirely.
       echo "==> JVMs found by jcmd:" >&2
       jcmd -l 2>&1 | cut -c1-160 >&2 || true
-      for jp in $(jcmd -l 2>/dev/null | awk '!/JCmd|GradleDaemon|GradleWrapperMain|GradleWorkerMain|gradle-launcher/ {print $1}'); do
+      for jp in $(jcmd -l 2>/dev/null | "${PYTHON}" "${SCRIPT_DIR}/jvm-pids.py"); do
         # Every thread, not only the game's own: the holder of a lock the game threads wait on is
         # some other thread, and printing only the four game threads is what made #2405's dump
         # unable to name it.
