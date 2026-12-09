@@ -268,6 +268,15 @@ public final class PatchServer {
      * injected {@code grugArmDimensionTravel} on the player's handler immediately before the
      * server's travel, and no other path sets the field, so a normal client's distance check is
      * unchanged and a portal travel never sees the tolerance.
+     *
+     * <p>The fall a stalled arrival would book is cleared too (#2516). The handler books every
+     * applied move's own Y delta into the player's fall, and a landing move charges the health of
+     * what the tick accumulated, so a client that kept falling while the server was stalled turns
+     * the batch into one lethal charge when it resumes. A tick that applies more than one of the
+     * test player's moves is such a batch, and its moves, plus the first move of the tick after it
+     * (the batch's last move can arrive past that tick's packet drain), have the fall cleared
+     * before the game books it. A lone move of an ordinary tick is left alone, so a real fall is
+     * booked the way the game books it.
      */
     private static void tolerateDimensionMove(Map<String, byte[]> entries) {
         String src = "net/minecraft/src/";
@@ -325,14 +334,17 @@ public final class PatchServer {
                                 handler + "." + flying.name + " no longer tests 100.0");
                     }
 
-                    // A move that would drop the test player under the height the run holds is
-                    // answered with the seat before the game applies it, so the fall the packet
-                    // would book is never booked (#2516). The game books that fall from the
-                    // packet's own Y on the move that reaches func_9153_b below, after the run's
-                    // per-tick hold has already run, so the answer has to come first: the call
-                    // returns whether it answered, and the method then returns without applying
-                    // the packet or reaching func_9153_b.
-                    MethodInsnNode move = null;
+                    // The fall a landing move charges is cleared before the game books it when
+                    // this tick is applying a batch of the test player's moves, which only a
+                    // stall or a control freeze creates (#2516). The handler books each move's
+                    // own Y delta here, and a landing move charges the health of everything the
+                    // tick's moves accumulated. A running client sends one move per client tick,
+                    // so a running server applies one move per server tick; clearing on a batch's
+                    // moves, and on the first move of the tick after it because the batch's last
+                    // move can arrive past the packet drain, leaves a lone move booking the way
+                    // the game books it. The decisions are core's
+                    // GrugForge125Arms#clearsBatchedFall and #stallBatchPendingAfter.
+                    MethodInsnNode book = null;
                     for (AbstractInsnNode i = flying.instructions.getFirst();
                             i != null;
                             i = i.getNext()) {
@@ -340,70 +352,83 @@ public final class PatchServer {
                             MethodInsnNode call = (MethodInsnNode) i;
                             if (call.getOpcode() == Opcodes.INVOKEVIRTUAL
                                     && call.owner.equals(player)
-                                    && call.name.equals("func_6095_b")
-                                    && call.desc.equals("(DDDFF)V")) {
-                                move = call;
+                                    && call.name.equals("func_9153_b")
+                                    && call.desc.equals("(DZ)V")) {
+                                book = call;
                             }
                         }
                     }
-                    if (move == null) {
+                    if (book == null) {
                         throw new IllegalStateException(
-                                handler
-                                        + "."
-                                        + flying.name
-                                        + " no longer applies the packet's move");
+                                handler + "." + flying.name + " no longer books the move's fall");
                     }
-                    // The call's arguments are already on the stack, so the answer goes in front
-                    // of them, where the stack is empty and each branch of it is well formed.
-                    AbstractInsnNode moveStart = move;
-                    while (moveStart.getPrevious() != null) {
-                        int opcode = moveStart.getPrevious().getOpcode();
-                        boolean argument =
-                                opcode == Opcodes.ALOAD
-                                        || opcode == Opcodes.DLOAD
-                                        || opcode == Opcodes.FLOAD
-                                        || (moveStart.getPrevious() instanceof FieldInsnNode
-                                                && ((FieldInsnNode) moveStart.getPrevious())
-                                                        .name.equals("field_16_e"));
-                        if (!argument) {
-                            break;
+                    // The call's arguments are the move itself: the player's world Y before the
+                    // move, the Y after it and the packet's on-ground flag. The clear goes in
+                    // front of them, where the stack is empty and each branch of it is well
+                    // formed.
+                    AbstractInsnNode[] fall = new AbstractInsnNode[9];
+                    AbstractInsnNode after = book;
+                    for (int i = fall.length - 1; i >= 0; i--) {
+                        after = after.getPrevious();
+                        while (after != null && after.getOpcode() < 0) {
+                            after = after.getPrevious();
                         }
-                        moveStart = moveStart.getPrevious();
+                        if (after == null) {
+                            throw new IllegalStateException(
+                                    handler
+                                            + "."
+                                            + flying.name
+                                            + " no longer loads the move's fall arguments");
+                        }
+                        fall[i] = after;
                     }
-                    if (moveStart.getOpcode() != Opcodes.ALOAD
-                            || !(moveStart.getNext() instanceof FieldInsnNode)
-                            || !((FieldInsnNode) moveStart.getNext()).name.equals("field_16_e")) {
+                    String playerDesc = "L" + player + ";";
+                    boolean loadsFall =
+                            isVariable(fall[0], Opcodes.ALOAD, 0)
+                                    && isField(
+                                            fall[1],
+                                            Opcodes.GETFIELD,
+                                            node.name,
+                                            "field_16_e",
+                                            playerDesc)
+                                    && isVariable(fall[2], Opcodes.ALOAD, 0)
+                                    && isField(
+                                            fall[3],
+                                            Opcodes.GETFIELD,
+                                            node.name,
+                                            "field_16_e",
+                                            playerDesc)
+                                    && isField(
+                                            fall[4], Opcodes.GETFIELD, player, "field_321_m", "D")
+                                    && isVariable(fall[5], Opcodes.DLOAD, 3)
+                                    && fall[6].getOpcode() == Opcodes.DSUB
+                                    && isVariable(fall[7], Opcodes.ALOAD, 1)
+                                    && isField(
+                                            fall[8],
+                                            Opcodes.GETFIELD,
+                                            src + "Packet10Flying",
+                                            "field_67_g",
+                                            "Z");
+                    if (!loadsFall) {
                         throw new IllegalStateException(
                                 handler
                                         + "."
                                         + flying.name
-                                        + " no longer loads the packet's move arguments");
+                                        + " no longer books the move's fall from its arguments");
                     }
-                    LabelNode applied = new LabelNode();
-                    InsnList seat = new InsnList();
-                    seat.add(new VarInsnNode(Opcodes.ALOAD, 0));
-                    seat.add(
+                    InsnList fallClear = new InsnList();
+                    fallClear.add(new VarInsnNode(Opcodes.ALOAD, 0));
+                    fallClear.add(
                             new FieldInsnNode(
-                                    Opcodes.GETFIELD, node.name, "field_16_e", "L" + player + ";"));
-                    seat.add(new VarInsnNode(Opcodes.ALOAD, 1));
-                    seat.add(
-                            new FieldInsnNode(
-                                    Opcodes.GETFIELD, src + "Packet10Flying", "field_66_h", "Z"));
-                    seat.add(new VarInsnNode(Opcodes.ALOAD, 1));
-                    seat.add(
-                            new FieldInsnNode(
-                                    Opcodes.GETFIELD, src + "Packet10Flying", "field_72_b", "D"));
-                    seat.add(
+                                    Opcodes.GETFIELD, node.name, "field_16_e", playerDesc));
+                    fallClear.add(
                             new MethodInsnNode(
                                     Opcodes.INVOKESTATIC,
                                     "net/grug/minecraft/forge125/GrugServerRun",
-                                    "answerMoveUnderHold",
-                                    "(L" + player + ";ZD)Z",
+                                    "clearTestPlayerFall",
+                                    "(" + playerDesc + ")V",
                                     false));
-                    seat.add(new JumpInsnNode(Opcodes.IFEQ, applied));
-                    seat.add(new InsnNode(Opcodes.RETURN));
-                    seat.add(applied);
-                    flying.instructions.insertBefore(moveStart, seat);
+                    flying.instructions.insertBefore(fall[0], fallClear);
 
                     // Inside the branch the limit took: a far move after a travel is answered
                     // with the destination, and the game's own kick is left for the budget's end.
@@ -629,6 +654,23 @@ public final class PatchServer {
             next = next.getNext();
         }
         return next;
+    }
+
+    /** Whether {@code node} is a local variable load of that kind and slot. */
+    private static boolean isVariable(AbstractInsnNode node, int opcode, int index) {
+        return node.getOpcode() == opcode
+                && node instanceof VarInsnNode
+                && ((VarInsnNode) node).var == index;
+    }
+
+    /** Whether {@code node} is a field access of that owner, name, type and kind. */
+    private static boolean isField(
+            AbstractInsnNode node, int opcode, String owner, String name, String desc) {
+        if (node.getOpcode() != opcode || !(node instanceof FieldInsnNode)) {
+            return false;
+        }
+        FieldInsnNode field = (FieldInsnNode) node;
+        return field.owner.equals(owner) && field.name.equals(name) && field.desc.equals(desc);
     }
 
     private static MethodNode find(ClassNode node, String name, String desc, String owner) {

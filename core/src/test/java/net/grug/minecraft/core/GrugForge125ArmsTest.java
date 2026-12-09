@@ -1,5 +1,6 @@
 package net.grug.minecraft.core;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -128,25 +129,71 @@ class GrugForge125ArmsTest {
     }
 
     @Test
-    void aMoveIsAnsweredUnderTheHeldFeetOnlyForTheTestPlayerWithAPosition() {
-        // Every combination of the three questions the loader asks about a move, with a Y far
-        // under the hold so the height itself is never the reason an arm answers false.
-        for (int mask = 0; mask < 8; mask++) {
-            boolean holds = (mask & 1) != 0;
-            boolean testPlayer = (mask & 2) != 0;
-            boolean carriesPosition = (mask & 4) != 0;
-            assertEquals(
-                    holds && testPlayer && carriesPosition,
-                    GrugForge125Arms.answersBelowHold(
-                            holds, testPlayer, carriesPosition, 20.0, 26.0, 0.25));
+    void theRunClearsABatchedTickAndItsTrailingMoveButNeverALoneMove() {
+        // Every combination of the run holding a height, the move being the test player's, the
+        // move's place in the tick and a pending batch: a lone move of an ordinary tick is never
+        // cleared, because a running server applies one move per tick and a real fall has to keep
+        // accumulating (#2516).
+        for (int holds = 0; holds < 2; holds++) {
+            for (int testPlayer = 0; testPlayer < 2; testPlayer++) {
+                for (int moves = 0; moves <= 3; moves++) {
+                    for (int pending = 0; pending < 2; pending++) {
+                        assertEquals(
+                                holds == 1 && testPlayer == 1 && (moves > 1 || pending == 1),
+                                GrugForge125Arms.clearsBatchedFall(
+                                        holds == 1, testPlayer == 1, moves, pending == 1));
+                    }
+                }
+            }
         }
-        // The tolerance is the start-height hold's: standing on the held feet is never answered,
-        // and neither is a fall the hold would leave alone.
-        assertFalse(GrugForge125Arms.answersBelowHold(true, true, true, 26.0, 26.0, 0.25));
-        assertFalse(GrugForge125Arms.answersBelowHold(true, true, true, 25.8, 26.0, 0.25));
-        assertFalse(GrugForge125Arms.answersBelowHold(true, true, true, 25.75, 26.0, 0.25));
-        assertTrue(GrugForge125Arms.answersBelowHold(true, true, true, 25.7, 26.0, 0.25));
-        assertTrue(GrugForge125Arms.answersBelowHold(true, true, true, 11.5, 26.0, 0.25));
+    }
+
+    @Test
+    void aStallBatchKeepsItsLatchThroughItsTrailingMoveAndAnEmptyTickThenLetsGo() {
+        // A tick that booked more than one move is a batch, and a batch's last move can arrive
+        // past that tick's packet drain, so the next tick is part of it (#2516).
+        assertTrue(GrugForge125Arms.stallBatchPendingAfter(4, false));
+        assertTrue(GrugForge125Arms.stallBatchPendingAfter(4, true));
+        assertTrue(GrugForge125Arms.stallBatchPendingAfter(2, false));
+        // The trailing single move ends the batch, and an empty tick does not end it early.
+        assertFalse(GrugForge125Arms.stallBatchPendingAfter(1, true));
+        assertFalse(GrugForge125Arms.stallBatchPendingAfter(1, false));
+        assertTrue(GrugForge125Arms.stallBatchPendingAfter(0, true));
+        assertFalse(GrugForge125Arms.stallBatchPendingAfter(0, false));
+    }
+
+    @Test
+    void aStalledArrivalIsClearedThroughItsTrailingMoveWhileARealFallIsNot() {
+        // The moves the handler applies in each server tick: a three-move stall, the move that
+        // arrived past its drain, then ordinary ticks. Every move of the batch and the trailing
+        // move are cleared, and the next ordinary tick is not (#2516).
+        assertArrayEquals(
+                new boolean[] {false, true, true, true, false, false},
+                clearsBatchedMoves(new int[] {3, 1, 1, 1}));
+        // An empty tick between the batch and its trailing move keeps the latch.
+        assertArrayEquals(
+                new boolean[] {false, true, true, false},
+                clearsBatchedMoves(new int[] {2, 0, 1, 1}));
+        // A real one-move-per-tick fall is never cleared, so its landing books its own descent.
+        assertArrayEquals(
+                new boolean[] {false, false, false}, clearsBatchedMoves(new int[] {1, 1, 1}));
+    }
+
+    /** Which of the moves a run of per-tick counts applies are cleared, in order. */
+    private static boolean[] clearsBatchedMoves(int[] movesPerTick) {
+        List<Boolean> cleared = new ArrayList<>();
+        boolean pending = false;
+        for (int moves : movesPerTick) {
+            for (int move = 1; move <= moves; move++) {
+                cleared.add(GrugForge125Arms.clearsBatchedFall(true, true, move, pending));
+            }
+            pending = GrugForge125Arms.stallBatchPendingAfter(moves, pending);
+        }
+        boolean[] result = new boolean[cleared.size()];
+        for (int i = 0; i < result.length; i++) {
+            result[i] = cleared.get(i);
+        }
+        return result;
     }
 
     @Test

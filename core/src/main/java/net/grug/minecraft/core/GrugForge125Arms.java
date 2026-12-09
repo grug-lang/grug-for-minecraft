@@ -97,25 +97,37 @@ public final class GrugForge125Arms {
     }
 
     /**
-     * Whether the hold answers a move before the game applies it: the run holds a height, the move
-     * is the test player's, it carries a position, and that position is under the held feet by more
-     * than the hold's tolerance (#2516).
+     * Whether a move's fall is cleared before the game books it, because this server tick is
+     * applying a batch of the test player's moves rather than an ordinary tick's single move
+     * (#2516).
      *
-     * <p>The game books a fall on the move that lands it, from the packet's Y against the server
-     * player's Y before the move, so a joined client that falls while its copy of the destination
-     * has no blocks books the whole fall even though the hold puts the server's copy back
-     * afterwards. Answering the move instead, with the seat, means the packet is never applied and
-     * the fall is never booked. The tolerance is the one {@link #holdsStartHeight} uses, so a
-     * player standing on the held feet, or within a quarter block of it, is not answered.
+     * <p>A client sends one move per client tick, which a running server applies one per server
+     * tick. A control freeze or a server stall holds those moves back, and the first tick after it
+     * applies the whole backlog, so only a batch can sum many small descents into one charge. Such
+     * a tick sets the pending latch, whose last move can arrive in the next tick: while it is set,
+     * every move of the batch and that trailing first move are cleared. A tick that books exactly
+     * one move and no pending batch is never cleared, so a real fall keeps the game's own
+     * arithmetic.
      */
-    public static boolean answersBelowHold(
-            boolean holdsHeight,
-            boolean testPlayer,
-            boolean carriesPosition,
-            double packetY,
-            double heldFeetY,
-            double tolerance) {
-        return holdsHeight && testPlayer && carriesPosition && packetY < heldFeetY - tolerance;
+    public static boolean clearsBatchedFall(
+            boolean holdsHeight, boolean testPlayer, int movesThisTick, boolean batchPending) {
+        return holdsHeight && testPlayer && (movesThisTick > 1 || batchPending);
+    }
+
+    /**
+     * Whether the next tick still belongs to a stall batch: a tick that booked more than one move
+     * was one, and a batch may leave its last move for the next tick. A tick that booked exactly
+     * one move ends it, the trailing move or an ordinary one, and a tick with no move of the test
+     * player leaves the latch as it was (#2516).
+     */
+    public static boolean stallBatchPendingAfter(int movesThisTick, boolean batchPending) {
+        if (movesThisTick > 1) {
+            return true;
+        }
+        if (movesThisTick == 1) {
+            return false;
+        }
+        return batchPending;
     }
 
     /**
