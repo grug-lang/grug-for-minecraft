@@ -30,7 +30,7 @@
 step: number = 0
 # How many travels have arrived, and how many this test makes.
 travelled: number = 0
-travels: number = 32
+travels: number = 160
 # The dimension the next travel goes to, the runner's healed health at the last arrival, and the
 # wall clock past which the arrival's move burst has had its chance.
 next_dimension: string = "the_nether"
