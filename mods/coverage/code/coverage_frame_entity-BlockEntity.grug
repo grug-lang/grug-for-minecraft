@@ -31,23 +31,24 @@ soft_draw_step: number = 0
 frame_tick: number = 0
 frame_yaw: number = 0
 
-# Whether the frame's two bad calls, a stack whose count is not a whole number and a model with no
-# elements, have already run for this block entity. Each is reported and not drawn, and the frame
-# carries on afterwards, as a contained script error, so the run is unaffected. The calls themselves
-# are armed by the saved number "refused_arm", below, because a member does not survive the block
-# entity being recreated on 1.20.6: a refusal raised while a test's capture renders the frame fails
-# that capture (#3124). The members keep an armed call to one refusal per entity.
-refused_bad_count: bool = false
-refused_empty_model: bool = false
+# The arm whose bad call this block entity has already run, and 0 when it has run none. The frame's
+# three bad calls, a stack whose count is not a whole number, a model with no elements and a box
+# with an inverted pair, are each reported and not drawn, and the frame carries on afterwards, as a
+# contained script error, so the run is unaffected. The calls themselves are armed by the saved
+# number "refused_arm", below, because a member does not survive the block entity being recreated on
+# 1.20.6: a refusal raised while a test's capture renders the frame fails that capture (#3124). The
+# member keeps an armed call to one refusal per entity per arm: a call runs only while the armed
+# number differs from it. One member rather than a boolean per call is what lets a second run of the
+# suite prove the refusals on a loader whose client keeps the block entity across the clear and the
+# re-place (#3153): a boolean stayed true after the first run, so the re-armed call never ran and the
+# test passed on the marker alone, while the member remembers only the arm the last call ran for, and
+# the test arms its numbers in turn, so each arm of the second run differs from the member and runs.
+refused_ran_arm: number = 0
 
 # Whether the saved list holds a record with an item, read before the row is drawn. The size is
 # checked first, because get_saved_list_item errors when the record is missing rather than
 # returning an empty Option, and the golden has no list at all.
 has_list_item: bool = false
-
-# Whether the frame has already made its third bad call, a draw_box with an inverted pair, which is
-# reported and not drawn, like the two above. It is armed the same way, by "refused_arm".
-refused_box: bool = false
 
 # Which refusal arm's call returned, which it must not, or 0 when every armed call was refused. A
 # refusal aborts the frame export at the call, so only an accepted call sets this, and the frame
@@ -186,23 +187,23 @@ export render_frame(ctx: RenderFrameContext) {
     refused_arm: number = me.get_saved_number("refused_arm")
     if refused_arm == 1 {
         me.set_saved_number("refused_started", 1)
-        if not refused_bad_count {
-            refused_bad_count = true
+        if refused_ran_arm != 1 {
+            refused_ran_arm = 1
             ctx.draw_item(stick, 0, 1.5, 0.5, 0.5, 0.5)
             refused_accepted_arm = 1
         }
     } else if refused_arm == 2 {
         me.set_saved_number("refused_started", 2)
-        if not refused_empty_model {
-            refused_empty_model = true
+        if refused_ran_arm != 2 {
+            refused_ran_arm = 2
             ctx.draw_model(r"assets/grug/models/block/coverage_model_empty.json", 0, 0, 0, 0, 0, 0)
             refused_accepted_arm = 2
         }
     } else if refused_arm == 3 {
         # An inverted pair is reported and nothing of the box is drawn, like the two above.
         me.set_saved_number("refused_started", 3)
-        if not refused_box {
-            refused_box = true
+        if refused_ran_arm != 3 {
+            refused_ran_arm = 3
             ctx.draw_box(r"assets/grug/textures/block/coverage_block.png", 1.0, 0.0, 0.0, 0.0, 1.0, 1.0)
             refused_accepted_arm = 3
         }
