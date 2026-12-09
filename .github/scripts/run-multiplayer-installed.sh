@@ -18,6 +18,12 @@
 # client, so run it under xvfb-run.
 
 set -uo pipefail
+# A background job shares this shell's process group instead of getting a group of its own. Each
+# launch is put in a session of its own by the setsid below, which then execs in place because it is
+# not a group leader, so the pid this script samples and kills is the session leader that names the
+# whole launch. A step shell with job control on hands the job its own group, and setsid then forks
+# and exits at once, which loses the launch's group and a sample of its pid (#3146).
+set +m
 
 if [ "$#" -ne 1 ]; then
   echo "Usage: $0 <loader-dir-name>" >&2
@@ -177,8 +183,10 @@ url = next(
 )
 urllib.request.urlretrieve(url, out)
 PY
+  # --wait keeps the session leader server_pid names alive until the process it started has ended,
+  # so a setsid that decides to fork still leaves a pid the readiness wait can sample (#3146).
   echo "==> Starting the Ornithe server from the universal jar"
-  (cd "$SERVER_DIR" && exec setsid java -jar fabric-server-launch.jar nogui) >>"$SERVER_LOG" 2>&1 &
+  (cd "$SERVER_DIR" && exec setsid --wait java -jar fabric-server-launch.jar nogui) >>"$SERVER_LOG" 2>&1 &
   server_pid=$!
 }
 
@@ -198,8 +206,10 @@ install_forge_server() {
     echo "==> The Forge installer wrote no ${args}." >&2
     return 1
   fi
+  # --wait for the same reason the Ornithe launch gives above: server_pid has to name the launch
+  # for its whole life, so the readiness wait does not sample a leader the launch no longer has.
   echo "==> Starting the Forge server from the universal jar"
-  (cd "$SERVER_DIR" && exec setsid java "@${args}" nogui) >>"$SERVER_LOG" 2>&1 &
+  (cd "$SERVER_DIR" && exec setsid --wait java "@${args}" nogui) >>"$SERVER_LOG" 2>&1 &
   server_pid=$!
 }
 
@@ -234,9 +244,11 @@ while ! grep -qE "$READY_RE" "$SERVER_LOG"; do
 done
 echo "==> The server is ready after $((SECONDS - start_seconds)) s. Installing the client the way a player does and joining 127.0.0.1:${PORT}"
 
+# The client's own session leader, kept alive by --wait until the installed game has ended, so the
+# run loop's sample of client_pid names the launch rather than a setsid that already exited (#3146).
 printf 'onboardAccessibility:false\nnarrator:0\n' > "${CLIENT_DIR}/options.txt"
 client_start=$SECONDS
-GRUG_CI_CONNECT="127.0.0.1:${PORT}" setsid "${REPO_ROOT}/.github/scripts/launch-production.sh" "$LOADER" "$CLIENT_DIR" "$JAR" >"$CLIENT_LOG" 2>&1 &
+GRUG_CI_CONNECT="127.0.0.1:${PORT}" setsid --wait "${REPO_ROOT}/.github/scripts/launch-production.sh" "$LOADER" "$CLIENT_DIR" "$JAR" >"$CLIENT_LOG" 2>&1 &
 client_pid=$!
 tail -n +1 -F "$CLIENT_LOG" 2>/dev/null | sed -u 's/^/[client] /' &
 client_tail_pid=$!

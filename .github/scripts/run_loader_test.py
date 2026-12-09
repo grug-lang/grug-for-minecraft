@@ -402,6 +402,27 @@ class RunLoaderTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn("build/game process exited", result.stderr)
 
+    def test_a_launch_under_a_shell_with_job_control_is_still_seen_as_running(self):
+        # setsid forks and exits at once when its caller is already a process group leader, which is
+        # what a shell with job control on makes the launch's background job, so the pid the polls
+        # sample is a leader that is gone while Gradle is still building (#3146). SHELLOPTS hands
+        # the script that shape on a host whose own shell has job control off, as #3142's case does
+        # for run-multiplayer.sh, and the fake Gradle holds its passing log back past the second
+        # poll, so every poll before the log lands samples the leader while the launch is still
+        # building. Only a launch that keeps that leader alive names it.
+        result = self.run_script(
+            PASSING_LOG,
+            0,
+            {
+                "FAKE_GRADLE_START_DELAY": "2",
+                "SHELLOPTS": "braceexpand:hashall:interactive-comments:monitor",
+            },
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("successfully ran and passed all tests", result.stdout)
+        self.assertNotIn("build/game process exited", result.stderr)
+
     def test_boot_only_line_that_arrives_in_the_same_batch_as_a_crash_succeeds(self):
         # Gradle forwards the game's output in batches, so one poll can read the file before the
         # batch lands and the next check after it, with the boot-only line and the crash line in
