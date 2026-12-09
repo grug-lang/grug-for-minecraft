@@ -433,7 +433,6 @@ public final class GrugAlphaMenu {
      * is sent for while the menu is up (#3037). Only a dedicated server asks, when it decides
      * whether a change is worth a packet.
      */
-    @GrugGenerated("a dedicated server asks this: a client run never does")
     public boolean holds(Object inventory) {
         return blockInventory == inventory;
     }

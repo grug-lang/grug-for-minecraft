@@ -191,6 +191,9 @@ public abstract class ForgeAdapter extends GrugRecipeBookAdapter implements ModL
                                                 be.getBlockPos()),
                                 Component.literal("Grug GUI")),
                         buf -> GrugMenu.writeMenuData(buf, be.getBlockPos(), builder));
+                // A number saved while nothing drew and no screen was open was never sent, so the
+                // data goes out with the menu rather than a frame later (#3133).
+                GrugSavedDataSync.opened(be);
             }
         }
     }
