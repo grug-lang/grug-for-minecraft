@@ -212,6 +212,17 @@ public final class GrugForge125Arms {
         return waitStartMillis == 0 ? nowMillis : waitStartMillis;
     }
 
+    /**
+     * The seconds a failed wait spent, as its message reports them (#3145): whole seconds rounded
+     * down, so a wait that ended at its own deadline still says 20 while one a single blocking ask
+     * carried past the deadline says the wall time it really spent. A reader uses that to tell a
+     * slow client from a quiet one.
+     */
+    public static String waitedSeconds(long waitedNanos) {
+        long seconds = waitedNanos / 1_000_000_000L;
+        return seconds == 1 ? "1 second" : seconds + " seconds";
+    }
+
     /** A request to the joined client, which may fail with a reason the test reads. */
     public interface Forward<T> {
         T get() throws GrugControlServer.ControlException;

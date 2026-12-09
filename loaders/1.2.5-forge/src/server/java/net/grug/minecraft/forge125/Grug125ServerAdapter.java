@@ -430,7 +430,9 @@ public class Grug125ServerAdapter extends Grug125Adapter {
      * <p>The wait holds the server tick, so its deadline is the only bound: a client that never
      * holds the destination's blocks, or never applies the resent data, is reported under {@code
      * caller}'s name and the travel fails, rather than skips the arm as a host without the
-     * dimension.
+     * dimension. The report names the time the wait actually spent, because one blocking ask can
+     * carry it past the deadline and a reader uses that time to tell a slow client from a quiet one
+     * (#3145).
      */
     @GrugGenerated(
             "the timeout arm: a healthy client holds the destination's blocks within a few frames")
@@ -478,7 +480,8 @@ public class Grug125ServerAdapter extends Grug125Adapter {
                         destination.getChunkProvider()::chunkExists);
         // The chunk went out before this revision, so an answer settled at it is one about the
         // client's own copy of the destination's chunk (#2302, #1161).
-        long deadline = System.nanoTime() + DESTINATION_TIMEOUT_NANOS;
+        long started = System.nanoTime();
+        long deadline = started + DESTINATION_TIMEOUT_NANOS;
         GrugWorldRevision.bump();
         long savedDataBaseline = 0;
         long savedDataSent = 0;
@@ -556,14 +559,15 @@ public class Grug125ServerAdapter extends Grug125Adapter {
                     Grug.statePtr,
                     caller
                             + ": the joined client did not apply the saved data of the"
-                            + " destination's block entities within 20 seconds");
+                            + " destination's block entities within "
+                            + GrugForge125Arms.waitedSeconds(System.nanoTime() - started));
             return false;
         }
         Grug.hostFunctionErrorHappened(
                 Grug.statePtr,
                 caller
-                        + ": the joined client did not hold the destination's blocks within 20"
-                        + " seconds");
+                        + ": the joined client did not hold the destination's blocks within "
+                        + GrugForge125Arms.waitedSeconds(System.nanoTime() - started));
         return false;
     }
 

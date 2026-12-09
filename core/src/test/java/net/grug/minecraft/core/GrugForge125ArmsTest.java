@@ -273,6 +273,16 @@ class GrugForge125ArmsTest {
     }
 
     @Test
+    void aFailedWaitReportsTheTimeItSpentNotTheTimeItMeantToWait() {
+        // The deadline ends the loop, so a wait that ended there still says 20 seconds, and one a
+        // single blocking ask carried past it says the wall time it really spent (#3145).
+        assertEquals("20 seconds", GrugForge125Arms.waitedSeconds(20_000_000_000L));
+        assertEquals("39 seconds", GrugForge125Arms.waitedSeconds(39_400_000_000L));
+        assertEquals("1 second", GrugForge125Arms.waitedSeconds(1_500_000_000L));
+        assertEquals("0 seconds", GrugForge125Arms.waitedSeconds(400_000_000L));
+    }
+
+    @Test
     void aForwardedRequestAnswersOrReportsItsReason() throws Exception {
         java.util.List<String> failed = new java.util.ArrayList<>();
         assertEquals("a", GrugForge125Arms.forwarded(() -> "a", "x", failed::add, "b"));
