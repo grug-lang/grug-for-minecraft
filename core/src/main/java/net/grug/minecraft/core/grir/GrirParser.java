@@ -111,7 +111,8 @@ final class GrirParser {
         String rest = line.substring(close + 1).trim();
         GrirStorage returnType =
                 rest.isEmpty() || "void".equals(rest) ? null : storage(rest, textLine);
-        return new GrirFunction(name, textLine, names, types, returnType);
+        return new GrirFunction(
+                name, textLine, line.startsWith("export "), names, types, returnType);
     }
 
     private GrirInstr instruction(String line, int textLine) {
@@ -369,16 +370,39 @@ final class GrirParser {
         return expression;
     }
 
+    /**
+     * Splits an operation's operands on the spaces that are not inside a quoted string, so a string
+     * literal with a space stays one operand. An escaped quote does not end the literal.
+     */
     private List<String> operands(String text, int count, int textLine) {
-        String[] operands = text.trim().split(" ");
-        if (operands.length != count) {
+        List<String> operands = new ArrayList<String>();
+        int index = 0;
+        while (index < text.length()) {
+            if (text.charAt(index) == ' ') {
+                index++;
+                continue;
+            }
+            int start = index;
+            boolean quoted = false;
+            while (index < text.length()) {
+                char character = text.charAt(index);
+                if (quoted && character == '\\' && index + 1 < text.length()) {
+                    index += 2;
+                } else if (character == '"') {
+                    quoted = !quoted;
+                    index++;
+                } else if (!quoted && character == ' ') {
+                    break;
+                } else {
+                    index++;
+                }
+            }
+            operands.add(text.substring(start, index));
+        }
+        if (operands.size() != count) {
             throw error(textLine, "an operation takes " + count + " operands");
         }
-        List<String> list = new ArrayList<String>();
-        for (String operand : operands) {
-            list.add(operand);
-        }
-        return list;
+        return operands;
     }
 
     private GrirValue string(String text, int textLine) {

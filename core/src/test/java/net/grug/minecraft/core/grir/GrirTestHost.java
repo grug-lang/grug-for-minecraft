@@ -237,6 +237,21 @@ public final class GrirTestHost implements GrirHost {
         throw new IllegalStateException();
     }
 
+    /** A failure whose own text cannot be rendered, which a buggy host exception may be. */
+    public static boolean cause_unprintable_error() {
+        record("cause_unprintable_error");
+        throw new UnprintableFailure();
+    }
+
+    private static final class UnprintableFailure extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        @Override
+        public String toString() {
+            throw new IllegalStateException("cannot render this failure");
+        }
+    }
+
     /** A grug error from a host entry that itself called generated code. */
     public static boolean cause_runtime_error() {
         record("cause_runtime_error");

@@ -53,6 +53,34 @@ class GrirCompileErrorTest {
     }
 
     @Test
+    void aBareHostReferenceIsCheckedForArgumentsTheSameWayACallIs() {
+        assertError("    t1: number = max", "a call to max takes 2 arguments, not 0");
+    }
+
+    @Test
+    void aLocalReadAfterABranchThatMaySkipItsDeclarationFails() {
+        assertError(
+                "    goto L1\n    local x: number = 1\nL1:\n    initialize(x)",
+                "local x is read before every path writes it");
+    }
+
+    @Test
+    void aTempReadAfterABranchThatMaySkipItsDeclarationFails() {
+        assertError(
+                "    goto L1\n    t1: number = 1\nL1:\n    initialize(t1)",
+                "temp t1 is read before every path writes it");
+    }
+
+    @Test
+    void aBackEdgeThatSkipsADeclarationFails() {
+        assertError(
+                "    ifnot b goto L2\n    t1: number = 1\nL1:\n    return t1\nL2:\n    goto L1",
+                "temp t1 is read before every path writes it",
+                "export a(b: bool) number",
+                5);
+    }
+
+    @Test
     void aCallToAHostNameNothingDeclaresFails() {
         assertError("    nope()", "no host function named nope");
     }
@@ -75,6 +103,21 @@ class GrirCompileErrorTest {
     @Test
     void aStringEndingInABackslashFails() {
         assertError("    t1: string = \"abc\\\"", "string ends with a backslash");
+    }
+
+    @Test
+    void anOperandStringKeepsItsSpacesWhenItIsUnterminated() {
+        assertError("    t1: bool = eq \"a b\" \"c", "unterminated string literal");
+    }
+
+    @Test
+    void anOperandStringEndingInABackslashFails() {
+        assertError("    t1: bool = eq \"a b\" \"c\\\"", "string ends with a backslash");
+    }
+
+    @Test
+    void anOperandStringEndingInABareBackslashFails() {
+        assertError("    t1: bool = eq \"a b\" \"c\\", "unterminated string literal");
     }
 
     @Test
@@ -102,7 +145,8 @@ class GrirCompileErrorTest {
         assertError(
                 "",
                 "function header is not 'export|helper|host name(parameters) return'",
-                "export a");
+                "export a",
+                1);
     }
 
     @Test
@@ -165,7 +209,9 @@ class GrirCompileErrorTest {
     void aConditionalNeedsABool() {
         assertError(
                 "    t1: number = 1\n    if t1 goto L1\nL1:",
-                "a conditional needs a bool, not number");
+                "a conditional needs a bool, not number",
+                "export a()",
+                3);
     }
 
     @Test
@@ -338,12 +384,12 @@ class GrirCompileErrorTest {
 
     @Test
     void aFunctionNameThatIsNoNameFails() {
-        assertError("", "not a function name: 1a", "export 1a()");
+        assertError("", "not a function name: 1a", "export 1a()", 1);
     }
 
     @Test
     void aParameterNameThatIsNoNameFails() {
-        assertError("", "not a parameter name: 1x", "export a(1x: number)");
+        assertError("", "not a parameter name: 1x", "export a(1x: number)", 1);
     }
 
     @Test
@@ -360,7 +406,8 @@ class GrirCompileErrorTest {
         assertError(
                 "",
                 "a function takes at most 255 parameter slots, and this header takes more",
-                header.toString());
+                header.toString(),
+                1);
     }
 
     @Test
@@ -411,12 +458,22 @@ class GrirCompileErrorTest {
     }
 
     private static void assertError(String body, String message, String header) {
+        assertError(body, message, header, lastLine(header, body));
+    }
+
+    private static void assertError(String body, String message, String header, int line) {
         String text = header + "\n" + body;
         GrirCompileException error =
                 assertThrows(
                         GrirCompileException.class,
                         () -> GrirTestSupport.compile("bad.grir", text));
-        assertTrue(error.getMessage().endsWith(": " + message), error.getMessage());
-        assertTrue(error.getMessage().startsWith("bad.grir:"), error.getMessage());
+        assertEquals("bad.grir:" + line + ": " + message, error.getMessage());
+    }
+
+    /**
+     * The line an error on the instruction the test adds last reports, unless it says otherwise.
+     */
+    private static int lastLine(String header, String body) {
+        return header.split("\n").length + body.split("\n").length;
     }
 }
