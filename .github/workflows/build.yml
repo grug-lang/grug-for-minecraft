@@ -1519,7 +1519,7 @@ jobs:
           # job's client leg, which runs the GUI and capture test instead (#3039). The selection
           # grows with the adapter, and run-multiplayer.sh keeps this test or follows the
           # selection's mods, or runs no test when no selected mod declares the loader (#3059).
-          GRUG_CI_TESTS: 'coverage/tests/dimension_travel_health-Test.grug'
+          GRUG_CI_TESTS: ${{ matrix.loader == '1.7.10-forge' && 'coverage/tests/level_get_time-Test.grug' || '' }}
           GRUG_CI_REPEATS: ${{ inputs.repeats || '1' }}
           GRUG_CI_SERVER_ONLY: ${{ matrix.loader == '1.7.10-forge' && '1' || '' }}
 
