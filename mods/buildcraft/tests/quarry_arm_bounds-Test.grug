@@ -1,0 +1,378 @@
+# The quarry's frame pass is culled on the volume render_bounds() declares, and the arm's part of
+# that volume has to reach the head wherever findTarget sends it (#3051). TileQuarry.findTarget
+# walks every column from the quarry's y + 3 down to world y 0 with no box bound, so once the box's
+# bottom layers are mined the head hangs below the box, as far down as the world goes. A
+# declaration that stops at the box, or at the quarry's own y + 1, leaves such a head outside the
+# culled volume: a camera down at the head draws nothing.
+# This fixture stands the quarry beside a complete 5 by 5 by 5 frame, so its builder is done on the
+# first tick and makes the arm with no stripes left to draw. The arm's constructor head sits inside
+# the box, above the camera's view, so the frame pass is culled and the frame it is compared
+# against holds only the wall behind the head. The test proves that wall is in the frame and still,
+# then reloads the quarry's saved arm with the head eleven blocks below the box's bottom layer,
+# straddling the camera's eye five blocks in front of it. With the declaration reaching the head the
+# crop changes where the head and the y bar over it are drawn; a declaration that stops at the box
+# leaves the crop the wall alone, so one capture compared with the other is the whole assertion and
+# no reference image is needed.
+# The reference run returns: its arm is its own client entities and has no saved numbers to reload.
+quarry: Option[BlockEntity] = Option.new()
+
+# The wall's frame before the head is moved down, which the frame with the low head is compared
+# against, and the frame with no wall yet, which proves the wall reached the camera.
+bare: Option[Screenshot] = Option.new()
+wall: Option[Screenshot] = Option.new()
+
+# The camera's cell, the initial feet, the box's bottom layer, the constructor's head and the low
+# head.
+px: number = 0
+pz: number = 0
+feet: number = 0
+by: number = 0
+high_y: number = 0
+low_y: number = 0
+
+# 0 while the room settles and the constructor arm reaches the client, 1 while the wall is proven
+# drawn, 2 while its frame is proven still, 3 while the low head is waited for and compared.
+phase: number = 0
+
+# How many ticks the clock's packet needs, and how many settle answers in a row the world has
+# given. One settle answer is not enough for a capture that reads the frame before its ask on the
+# loaders that read the back buffer. See coverage_render-Test.grug.
+clock_ticks: number = 0
+settled: number = 0
+
+# The runner tick the next probe capture is due on, and the phase's attempts so far.
+probe_tick: number = 0
+attempts: number = 0
+saved_tick: number = 0
+
+# Whether the room and the fixture are placed.
+set_up: bool = false
+
+export init(ctx: TestInitContext) {
+    # The clock's 40 ticks, the room's settle, twelve wall probes twenty ticks apart, the low head's
+    # settle and eight retries thirty ticks apart stay well inside this.
+    ctx.set_max_ticks(2400)
+}
+
+export tick(ctx: TestTickContext) {
+    if me.is_reference() {
+        return
+    }
+    # Only 1.20.6's client culls a frame pass on the declared volume: every other loader's renderer
+    # keeps a frame-bounds block at every distance, and a dedicated server draws no frame.
+    if me.loader_name() != "1.20.6-forge" or me.on_dedicated_server() {
+        return
+    }
+
+    if ctx.current_tick() == 0 {
+        # Noon holds the room's darkness at 0 for thousands of ticks, so the wall's light is the
+        # same in every capture. See coverage_bounds_distance-Test.grug.
+        ctx.get_client_level().set_time(6000)
+        ctx.not_done()
+        return
+    }
+    if clock_ticks < 40 {
+        # A joined client and 1.20.6 learn the new time from a packet every 20 ticks.
+        clock_ticks = clock_ticks + 1
+        ctx.not_done()
+        return
+    }
+    if not set_up {
+        _setup(ctx)
+        set_up = true
+        ctx.not_done()
+        return
+    }
+
+    if phase == 0 {
+        if not _room_settled(ctx) or not _arm_high(ctx) {
+            ctx.not_done()
+            return
+        }
+        # The constructor head is above the view, so this crop is the room's own far wall: the frame
+        # the low head has to change.
+        bare.set(ctx.screenshot().capture(520, 100, 760, 560))
+        _wall(ctx)
+        settled = 0
+        attempts = 0
+        probe_tick = ctx.current_tick()
+        phase = 1
+        ctx.not_done()
+        return
+    }
+
+    if phase == 1 {
+        if ctx.current_tick() < probe_tick + 20 or not _room_settled(ctx) {
+            ctx.not_done()
+            return
+        }
+        probe: Screenshot = ctx.screenshot().capture(520, 100, 760, 560)
+        # The crop was the room's far wall, and the wall the head is drawn against is gold, so a
+        # crop that barely changed is one the wall never reached. Without this a wall that arrived
+        # between the two captures could pass for the head on a build that culls it.
+        if probe.change_from(bare.unwrap()) < 40 {
+            attempts = attempts + 1
+            if attempts >= 12 {
+                ctx.assert(false, "The wall behind the head never reached the camera's frame.")
+            }
+            probe_tick = ctx.current_tick()
+            ctx.not_done()
+            return
+        }
+        wall.set(probe)
+        settled = 0
+        attempts = 0
+        probe_tick = ctx.current_tick()
+        phase = 2
+        ctx.not_done()
+        return
+    }
+
+    if phase == 2 {
+        if ctx.current_tick() < probe_tick + 20 or not _room_settled(ctx) {
+            ctx.not_done()
+            return
+        }
+        probe: Screenshot = ctx.screenshot().capture(520, 100, 760, 560)
+        # The wall's mesh, its light and the client's copy of it can each land a few ticks after
+        # the block does, so the frame the head is compared against is one a later capture agrees
+        # with. A frame that still moved is the new baseline, not a reason to drop the run.
+        if probe.change_from(wall.unwrap()) >= 1 {
+            wall.set(probe)
+            attempts = attempts + 1
+            if attempts >= 12 {
+                ctx.assert(false, "The frame past the wall never settled.")
+            }
+            probe_tick = ctx.current_tick()
+            ctx.not_done()
+            return
+        }
+        _stage_low(ctx)
+        saved_tick = ctx.current_tick()
+        attempts = 0
+        phase = 3
+        ctx.not_done()
+        return
+    }
+
+    if ctx.current_tick() < saved_tick + 30 {
+        # Nothing marks the world unsettled for a saved-number change, as coverage_bounds_distance
+        # explains, so this short wait keeps the captures from spinning.
+        ctx.not_done()
+        return
+    }
+    if not _arm_low(ctx) {
+        attempts = attempts + 1
+        if attempts >= 12 {
+            ctx.assert(false, "The lowered arm's numbers never reached the client's copy of the quarry.")
+        }
+        saved_tick = ctx.current_tick()
+        ctx.not_done()
+        return
+    }
+    after: Screenshot = ctx.screenshot().capture(520, 100, 760, 560)
+    if after.change_from(wall.unwrap()) < 3 {
+        attempts = attempts + 1
+        if attempts >= 8 {
+            ctx.assert(false, "A head below the box should draw from a camera at its level, so the declared bounds have to reach it: the crop past the wall barely changed when the head moved down.")
+        }
+        saved_tick = ctx.current_tick()
+        ctx.not_done()
+        return
+    }
+    ctx.assert(quarry.unwrap().get_saved_number("arm_head_y") < by, "The staged head should still be below the box.")
+}
+
+local _setup(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+
+    # The room has to hold the box, the wall and the camera, and it is asked for before anything
+    # goes in so its clearing cannot take the fixture out again.
+    ctx.set_box_radius(12)
+
+    origin: Vec3 = ctx.get_origin()
+    px = Math.floor(origin.x())
+    pz = Math.floor(origin.z())
+    # The origin is the camera lifted by three and the eye is 1.62 above the feet, so the whole-block
+    # feet are four blocks under the origin's own floor.
+    feet = Math.floor(origin.y()) - 4
+    # The box's bottom layer is twelve blocks above the feet. That keeps its whole declared edge
+    # above the top of a level view even at a 110 degree field of view, so the constructor arm's
+    # pass is culled, while the low head is at the camera's eye.
+    by = feet + 12
+    high_y = by + 2.25
+    low_y = feet + 0.8
+
+    # The box's blueprint, complete, so findNextBlock finds nothing left and the quarry's builder is
+    # done: box_lasers stays 0 and the first tick makes the arm instead.
+    _frame(level, px - 2, by, pz + 3, 5)
+
+    # The quarry stands two blocks west of the box, outside it, where the reference's own fixtures
+    # keep it: the arm's corner is the box's, not the quarry's. Its own y is the box's bottom layer,
+    # which is what findNextBlock scans from.
+    level.place_block(px - 4, by, pz + 5, "grug:quarry")
+    placed: Option[BlockEntity] = level.get_block_entity(px - 4, by, pz + 5)
+    ctx.assert(placed.has(), "The quarry should have a block entity.")
+    quarry.set(placed.unwrap())
+
+    _stage_box(ctx)
+    # The first tick derives the builder from the box, finds the frame complete, makes the arm and
+    # joins it to the world. No energy is given, so the arm is never sent anywhere.
+    _tick_quarry(ctx)
+}
+
+# The port's box is its saved numbers, and load_nbt replaces the tile with one whose init reads
+# them, as quarry_arm-Test.grug stages its own box. The y is the quarry's own, which findNextBlock
+# scans from.
+local _stage_box(ctx: TestTickContext) {
+    entity: BlockEntity = quarry.unwrap()
+    entity.set_saved_number("meta", 3)
+    entity.set_saved_number("box_x", px - 2)
+    entity.set_saved_number("box_y", by)
+    entity.set_saved_number("box_z", pz + 3)
+    entity.set_saved_number("box_size_x", 5)
+    entity.set_saved_number("box_size_y", 5)
+    entity.set_saved_number("box_size_z", 5)
+    entity.set_saved_number("box_set", 1)
+    entity.set_saved_number("box_format", 1)
+    entity.set_saved_number("box_lasers", 0)
+    ctx.set_nbt_number(entity, "GrugExtra.b", "byte", 1)
+    ctx.load_nbt(entity)
+    _replace(ctx)
+}
+
+# The saved arm numbers a chunk would hold with the head mining below the box, loaded the way a
+# reloaded quarry reads them: TileQuarry.readFromNBT takes the head from the arm's compound, so
+# load_nbt sets both this tick's head and the previous one from the numbers, and the tick's own
+# save of the previous head then keeps them. No energy is given, so nothing moves them back, and
+# the arm's target is the head itself.
+local _stage_low(ctx: TestTickContext) {
+    entity: BlockEntity = quarry.unwrap()
+    entity.set_saved_number("has_arm", 1)
+    entity.set_saved_number("arm_head_x", px)
+    entity.set_saved_number("arm_head_y", low_y)
+    entity.set_saved_number("arm_head_z", pz + 5)
+    entity.set_saved_number("arm_target_x", px)
+    entity.set_saved_number("arm_target_y", low_y)
+    entity.set_saved_number("arm_target_z", pz + 5)
+    entity.set_saved_number("arm_xz", 0)
+    entity.set_saved_number("arm_y", 0)
+    ctx.set_nbt_number(entity, "GrugExtra.b", "byte", 1)
+    ctx.load_nbt(entity)
+    _replace(ctx)
+    _tick_quarry(ctx)
+}
+
+# The block entity load_nbt put in the quarry's place, which is the one everything after the load has
+# to tick and read.
+local _replace(ctx: TestTickContext) {
+    loaded: Option[BlockEntity] = ctx.get_client_level().get_block_entity(px - 4, by, pz + 5)
+    ctx.assert(loaded.has(), "The quarry should have a block entity after its NBT was loaded.")
+    quarry.set(loaded.unwrap())
+}
+
+# The first tick after a load derives the builder from the box and keeps the staged arm, because no
+# energy is given: the interior is air and the frame is complete, so findTarget mines nothing the
+# tick's provider could use, and the tick saves the loaded head as the tick's starting point.
+local _tick_quarry(ctx: TestTickContext) {
+    ctx.tick_block_entity(quarry.unwrap(), 1)
+}
+
+# The frame of the blueprint TileQuarry.initializeBluePrintBuilder lays out: every corner column, and
+# the rectangle of the box's bottom and top heights, which for a box is exactly its twelve edges.
+local _frame(level: Level, box_x: number, box_y: number, box_z: number, size: number) {
+    j: number = 0
+    while j < size {
+        i: number = 0
+        while i < size {
+            k: number = 0
+            while k < size {
+                on_x: bool = i == 0 or i == size - 1
+                on_z: bool = k == 0 or k == size - 1
+                if (on_x and on_z) or ((on_x or on_z) and (j == 0 or j == size - 1)) {
+                    level.place_block(box_x + i, box_y + j, box_z + k, "grug:frame")
+                }
+                k = k + 1
+            }
+            i = i + 1
+        }
+        j = j + 1
+    }
+}
+
+# The nine by nine gold wall behind the head, which the room's own far wall does not look like, so
+# the crop it fills is provably changed when it arrives. Placed after the constructor arm exists, so
+# it cannot stand in the builder's frame; it is outside the box's z range.
+local _wall(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    wy: number = feet - 2
+    while wy < feet + 7 {
+        wx: number = px - 4
+        while wx < px + 5 {
+            level.place_block(wx, wy, pz + 8, "minecraft:gold_block")
+            wx = wx + 1
+        }
+        wy = wy + 1
+    }
+}
+
+# Whether the constructor's arm has reached the client's copy and the builder is done, so the pass
+# draws the arm alone and its head is above the view.
+local _arm_high(ctx: TestTickContext) bool {
+    if not quarry.has() {
+        return false
+    }
+    if ctx.client_saved_number(quarry.unwrap(), "box_lasers") != 0 {
+        return false
+    }
+    if ctx.client_saved_number(quarry.unwrap(), "has_arm") != 1 {
+        return false
+    }
+    if not _near(_client(ctx, "arm_head_y"), high_y) {
+        return false
+    }
+    return _near(_client(ctx, "arm_head_y_prev"), high_y)
+}
+
+# Whether the staged low arm has reached the client's copy, in the position the crop expects: the
+# head and both saved positions at px and pz + 5, and the previous head equal, because the
+# declaration and the draw both read the saved numbers.
+local _arm_low(ctx: TestTickContext) bool {
+    if not quarry.has() {
+        return false
+    }
+    if ctx.client_saved_number(quarry.unwrap(), "has_arm") != 1 {
+        return false
+    }
+    if not _near(_client(ctx, "arm_head_x"), px) or not _near(_client(ctx, "arm_head_x_prev"), px) {
+        return false
+    }
+    if not _near(_client(ctx, "arm_head_z"), pz + 5) or not _near(_client(ctx, "arm_head_z_prev"), pz + 5) {
+        return false
+    }
+    if not _near(_client(ctx, "arm_head_y"), low_y) or not _near(_client(ctx, "arm_head_y_prev"), low_y) {
+        return false
+    }
+    return true
+}
+
+local _client(ctx: TestTickContext, name: string) number {
+    return ctx.client_saved_number(quarry.unwrap(), name)
+}
+
+local _near(value: number, expected: number) bool {
+    return Math.abs(value - expected) <= 0.001
+}
+
+# Whether the world has answered settled for five ticks in a row, holding the count between calls.
+local _room_settled(ctx: TestTickContext) bool {
+    if not ctx.world_settled() {
+        settled = 0
+        return false
+    }
+    if settled < 5 {
+        settled = settled + 1
+        return false
+    }
+    return true
+}
