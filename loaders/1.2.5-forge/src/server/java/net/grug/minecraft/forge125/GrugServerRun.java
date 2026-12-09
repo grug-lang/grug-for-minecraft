@@ -26,6 +26,7 @@ import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugLevelKey;
 import net.grug.minecraft.grug.GrugModsWatcher;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.src.DamageSource;
 import net.minecraft.src.EntityPlayerMP;
 import net.minecraft.src.NetworkManager;
 import net.minecraft.src.Packet;
@@ -808,6 +809,44 @@ public final class GrugServerRun implements ITickHandler {
                 player.rotationYaw,
                 player.rotationPitch);
         player.motionY = 0;
+    }
+
+    /**
+     * Throwaway diagnostic for #2516: every damage call on the test player, with the game's own
+     * source and the state the fall accounting left, so a health loss the move clamp never booked
+     * names where it actually came from.
+     */
+    public static void traceDamage(EntityPlayerMP player, DamageSource source, int amount) {
+        if (testPlayer != null && player != testPlayer) {
+            return;
+        }
+        System.out.println(
+                "[GRUG TRACE] damage type="
+                        + (source == null ? "null" : source.damageType)
+                        + " amount="
+                        + amount
+                        + " health="
+                        + player.getHealth()
+                        + " feet="
+                        + player.boundingBox.minY
+                        + " posY="
+                        + player.posY
+                        + " fall="
+                        + player.fallDistance
+                        + " motionY="
+                        + player.motionY
+                        + " onGround="
+                        + player.onGround
+                        + " dim="
+                        + player.dimension
+                        + " moves="
+                        + testPlayerMovesThisTick
+                        + " latch="
+                        + stallBatchPending
+                        + " tick="
+                        + traceTick
+                        + " sinceTravel="
+                        + (System.currentTimeMillis() - traceLastTravelMillis));
     }
 
     /**

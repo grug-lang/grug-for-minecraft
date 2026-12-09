@@ -96,6 +96,7 @@ public final class PatchServer {
         addForwarders(entries);
         tolerateDimensionMove(entries);
         traceAppliedMoves(entries);
+        traceDamageCalls(entries);
         try (ZipOutputStream out = new ZipOutputStream(new FileOutputStream(args[1]))) {
             for (Map.Entry<String, byte[]> entry : entries.entrySet()) {
                 out.putNextEntry(new ZipEntry(entry.getKey()));
@@ -426,8 +427,7 @@ public final class PatchServer {
                     fallClear.add(
                             new FieldInsnNode(
                                     Opcodes.GETFIELD, node.name, "field_16_e", playerDesc));
-                    fallClear.add(
-                            new FieldInsnNode(Opcodes.GETFIELD, player, "field_321_m", "D"));
+                    fallClear.add(new FieldInsnNode(Opcodes.GETFIELD, player, "field_321_m", "D"));
                     fallClear.add(new VarInsnNode(Opcodes.DLOAD, 3));
                     fallClear.add(new InsnNode(Opcodes.DSUB));
                     fallClear.add(
@@ -589,6 +589,35 @@ public final class PatchServer {
                             move.instructions.insertBefore(i, after);
                         }
                     }
+                });
+    }
+
+    /**
+     * Throwaway diagnostic for #2516: every damage call on a player, with the source the game
+     * passes, so a health loss the move clamp did not book names what dealt it.
+     */
+    private static void traceDamageCalls(Map<String, byte[]> entries) {
+        String src = "net/minecraft/src/";
+        String player = src + "EntityPlayerMP";
+        String source = src + "DamageSource";
+        String run = "net/grug/minecraft/forge125/GrugServerRun";
+        edit(
+                entries,
+                player,
+                node -> {
+                    MethodNode damage = find(node, "func_121_a", "(L" + source + ";I)Z", player);
+                    InsnList before = new InsnList();
+                    before.add(new VarInsnNode(Opcodes.ALOAD, 0));
+                    before.add(new VarInsnNode(Opcodes.ALOAD, 1));
+                    before.add(new VarInsnNode(Opcodes.ILOAD, 2));
+                    before.add(
+                            new MethodInsnNode(
+                                    Opcodes.INVOKESTATIC,
+                                    run,
+                                    "traceDamage",
+                                    "(L" + player + ";L" + source + ";I)V",
+                                    false));
+                    damage.instructions.insert(before);
                 });
     }
 
