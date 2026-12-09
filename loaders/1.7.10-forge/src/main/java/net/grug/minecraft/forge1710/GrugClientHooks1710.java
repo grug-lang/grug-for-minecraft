@@ -4,6 +4,7 @@ import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 
+import net.grug.minecraft.core.GrugCiWorldWait;
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugRunWindow;
 import net.grug.minecraft.core.GrugTestRunner;
@@ -51,14 +52,6 @@ import java.lang.reflect.Method;
  * loadable on a dedicated server, where the game's client classes do not exist.
  */
 public final class GrugClientHooks1710 {
-
-    /**
-     * How long to wait for the client to receive the world before failing the run. A placement into
-     * a chunk that has not arrived is silently replaced later, so the wait is what keeps a setup
-     * from building into a placeholder chunk; the deadline is what keeps a world that never loads
-     * from hanging.
-     */
-    private static final long WORLD_READY_TIMEOUT_MILLIS = 60000L;
 
     /** The game's "Minimal" particle setting, which spawns no ordinary particle at all. */
     private static final int MINIMAL_PARTICLES = 2;
@@ -153,7 +146,11 @@ public final class GrugClientHooks1710 {
     private boolean worldRequested = false;
     private boolean ciTestsRan = false;
 
-    private long ciWorldWaitStartMillis = 0;
+    /**
+     * The CI world-ready deadline, armed by the first tick of the wait and enforced on every tick
+     * after it, player or no player. See {@link GrugCiWorldWait} and #3151.
+     */
+    private final GrugCiWorldWait ciWorldWait = GrugCiWorldWait.create();
 
     private GrugTestRunner testRunner = null;
     private boolean testRunnerFromCI = false;
@@ -240,22 +237,28 @@ public final class GrugClientHooks1710 {
             minecraft.launchIntegratedServer("World1", "World1", null);
         }
 
-        if (ciRun() && worldRequested && !ciTestsRan && minecraft.thePlayer != null) {
+        if (ciRun() && worldRequested && !ciTestsRan) {
             // The runner starts as soon as the player exists, which can be before the client has
             // received the chunks the tests build in. Wait for them; a world that never arrives
             // fails the run instead of starting tests against placeholder chunks. The terrain
             // screen is the last part of the join: the client has a player before the server sends
             // the position that closes it, and until then the loading screen draws its own
-            // background over the world the first test would capture. Its wait counts toward the
-            // deadline, so a join that never finishes fails here rather than hanging the leg.
-            if (ciWorldWaitStartMillis == 0) {
-                ciWorldWaitStartMillis = System.currentTimeMillis();
-            }
-            boolean joined = !(minecraft.currentScreen instanceof GuiDownloadTerrain);
-            if (joined && GrugCore.getAdapter().isWorldReady(minecraft.thePlayer)) {
+            // background over the world the first test would capture.
+            //
+            // The deadline arms on this wait's first tick and is enforced on every tick after it,
+            // player or no player, so a client that never joins fails here instead of waiting for
+            // the job's run cap (#3151). The ready check needs a player, so it reads false on the
+            // playerless ticks, which is exactly what the timeout now runs on.
+            boolean worldReady =
+                    minecraft.thePlayer != null
+                            && !(minecraft.currentScreen instanceof GuiDownloadTerrain)
+                            && GrugCore.getAdapter().isWorldReady(minecraft.thePlayer);
+            long now = System.currentTimeMillis();
+            GrugCiWorldWait.Decision decision = ciWorldWait.decide(worldReady, now);
+            if (decision == GrugCiWorldWait.Decision.START_TESTS) {
                 System.out.println(
                         "[GRUG CI] CI mode active & player loaded after "
-                                + (System.currentTimeMillis() - ciWorldWaitStartMillis)
+                                + ciWorldWait.elapsedMillis(now)
                                 + " ms. Firing tests!");
                 ciTestsRan = true;
                 if (window.beginRun()) {
@@ -263,12 +266,11 @@ public final class GrugClientHooks1710 {
                     testRunner = new GrugTestRunner();
                     testRunnerFromCI = true;
                 }
-            } else if (System.currentTimeMillis() - ciWorldWaitStartMillis
-                    >= WORLD_READY_TIMEOUT_MILLIS) {
+            } else if (decision == GrugCiWorldWait.Decision.FAIL_TIMEOUT) {
                 System.out.println("[GRUG CI] FAIL world readiness");
                 System.out.println(
                         "[GRUG CI] The client did not receive the world within "
-                                + (WORLD_READY_TIMEOUT_MILLIS / 1000)
+                                + (GrugCiWorldWait.TIMEOUT_MILLIS / 1000)
                                 + " seconds, so the tests were not started.");
                 ciTestsRan = true;
                 // Ends the game's own loop, so the leg reports the failure now rather than sitting
