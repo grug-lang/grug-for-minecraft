@@ -7,8 +7,9 @@
 # texture, so the capture of the text and the inventory rows is unchanged. The third and fourth
 # bars draw opaque pixels of the texture while their saved numbers are set. "sync_bar" is set by a
 # test while a screen is open, so it proves the change send; "local_bar" is set by the block
-# entity's own tick on both sides, so it proves a screen reads the block entity once it arrives
-# (#3037). gui_builder-Test.grug checks the result.
+# test on the placement tick, so the block change's description packet carries it with the copy,
+# and it proves a screen reads the block entity once it arrives (#3037). gui_builder-Test.grug
+# checks the result.
 export init(ctx: BlockInitContext) {
     ctx.set_hardness(1)
     ctx.set_material("stone")
@@ -27,8 +28,9 @@ export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, 
     # "sync_bar" is set by a test while this screen is open, so the bar draws from an opaque pixel
     # of crafting.png and the sync tests can see it (#3037).
     gui_layout.add_progress_bar("sync_bar", 148, 50, 8, 8, 2, 0)
-    # "local_bar" is set by the block entity's own tick on both sides, so a screen opened before
-    # the client's copy arrived draws it only if it reads that copy once it does (#3037).
+    # "local_bar" is saved by the late-copy test on the placement tick, so the block change's
+    # description packet carries it with the client's copy, and the bar draws only if the screen
+    # reads that copy once it arrives (#3037).
     gui_layout.add_progress_bar("local_bar", 148, 60, 8, 8, 2, 0)
     gui_layout.add_text("Grug", 8, 6, Color.rgb(200, 0, 0))
 
