@@ -774,13 +774,11 @@ public abstract class Grug125Adapter extends GrugRecipeBookAdapter implements Mo
         for (Object entity :
                 world.getEntitiesWithinAABB(
                         EntityItem.class, AxisAlignedBB.getBoundingBox(x1, y1, z1, x2, y2, z2))) {
-            EntityItem item = (EntityItem) entity;
-            item.setDead();
             // setDead() alone leaves the entity in the loaded list until the world's own update,
             // which runs after the runner's tick, so a test that queries in the same tick would
-            // still see it. Do the rest of the removal here, the way World.updateEntities does.
-            removeFromChunk(world, item);
-            world.loadedEntityList.remove(item);
+            // still see it. removeEntity does the rest of the removal here, the way
+            // World.updateEntities does.
+            removeEntity(world, (EntityItem) entity);
         }
     }
 
@@ -843,8 +841,15 @@ public abstract class Grug125Adapter extends GrugRecipeBookAdapter implements Mo
         return found;
     }
 
-    /** Removes the entity as {@code World.updateEntities} does for a dead one. */
-    private static void removeEntity(World world, Entity entity) {
+    /**
+     * Removes the entity as {@code World.updateEntities} does for a dead one: dead, out of its
+     * chunk and out of the loaded list.
+     *
+     * <p>A dedicated server overrides this with the game's own full removal, {@code
+     * World.removePlayer}, which also clears the entity-ID map and the tracker entry (#3056). The
+     * client's {@code World} has no such method, so the base body is all the client can do.
+     */
+    void removeEntity(World world, Entity entity) {
         entity.setDead();
         removeFromChunkIfAdded(world, entity);
         world.loadedEntityList.remove(entity);
@@ -923,26 +928,6 @@ public abstract class Grug125Adapter extends GrugRecipeBookAdapter implements Mo
             spawnedMobs.add(entity);
         }
         return true;
-    }
-
-    /**
-     * Takes a dead item out of the chunk it was added to.
-     *
-     * <p>The box query reads the chunk's own list, so an item left there is found again by a later
-     * sweep (#427). The sweep runs before every test, and an item it sees has been through a world
-     * tick, which is what adds it to a chunk, so the guard has no other side a test can reach.
-     */
-    @GrugGenerated("an item the sweep sees has been through a world tick and is in a chunk")
-    private static void removeFromChunk(World world, EntityItem item) {
-        if (!item.addedToChunk) {
-            return;
-        }
-        removeLoadedItem(world, item);
-    }
-
-    /** Takes an item that is in a chunk out of it, the way the world's own update does. */
-    private static void removeLoadedItem(World world, EntityItem item) {
-        world.getChunkFromChunkCoords(item.chunkCoordX, item.chunkCoordZ).removeEntity(item);
     }
 
     @Override

@@ -880,10 +880,7 @@ public class StationApiAdapter extends GrugRecipeBookAdapter implements ModLoade
             // The mob sweep ran first and took every mob the box held. What is left stands
             // outside it, and goes here wherever it is, so no mob a test spawned with spawn_mob
             // outlives it (#2066).
-            mob.markDead();
-            world.getChunkFromPos((int) Math.floor(mob.x), (int) Math.floor(mob.z))
-                    .removeEntity(mob);
-            world.entities.remove(mob);
+            removeEntity(world, mob);
         }
         spawnedMobs.clear();
         // The game's own box query, so the filtering is its branches and not ours: the six
@@ -893,16 +890,11 @@ public class StationApiAdapter extends GrugRecipeBookAdapter implements ModLoade
         for (Object entity :
                 world.collectEntitiesByClass(
                         ItemEntity.class, Box.create(x1, y1, z1, x2, y2, z2))) {
-            ItemEntity item = (ItemEntity) entity;
             // markDead() is the dead flag and the world's list is what count_item_entities and
             // find_item_entity walk, but collectEntitiesByClass reads the chunk's own entity lists,
             // so the chunk has to be told too. Without that the item stays in the chunk and a later
             // query finds it again, which is how a dropped item survived the sweep (#427).
-            // 1.2.5-forge already removes from the chunk for the same reason.
-            item.markDead();
-            world.getChunkFromPos((int) Math.floor(item.x), (int) Math.floor(item.z))
-                    .removeEntity(item);
-            world.entities.remove(item);
+            removeEntity(world, (ItemEntity) entity);
         }
     }
 
@@ -1827,6 +1819,22 @@ public class StationApiAdapter extends GrugRecipeBookAdapter implements ModLoade
     }
 
     /**
+     * Removes one entity the way a dead one leaves the world's own update: dead, out of its chunk
+     * and out of the loaded list.
+     *
+     * <p>A dedicated server overrides this with the game's own removal, {@code World.serverRemove},
+     * which also reaches {@code World.notifyEntityRemoved} and so clears {@code
+     * ServerWorld.entitiesById} and the entity tracker entry (#3056). The client has no such
+     * method, and nothing there reads either map.
+     */
+    protected void removeEntity(World world, Entity entity) {
+        entity.markDead();
+        world.getChunkFromPos((int) Math.floor(entity.x), (int) Math.floor(entity.z))
+                .removeEntity(entity);
+        world.entities.remove(entity);
+    }
+
+    /**
      * Removes the entities the way the item sweep removes items: dead, out of the chunk and the
      * list.
      */
@@ -1834,10 +1842,7 @@ public class StationApiAdapter extends GrugRecipeBookAdapter implements ModLoade
     public void removeEntities(Object levelObj, String kind) {
         World world = (World) levelObj;
         for (Entity mob : entitiesOf(world, kind)) {
-            mob.markDead();
-            world.getChunkFromPos((int) Math.floor(mob.x), (int) Math.floor(mob.z))
-                    .removeEntity(mob);
-            world.entities.remove(mob);
+            removeEntity(world, mob);
             spawnedMobs.remove(mob);
         }
     }
@@ -1857,12 +1862,8 @@ public class StationApiAdapter extends GrugRecipeBookAdapter implements ModLoade
         // the operator and this sweep needs no player skip, unlike the Ornithe loaders' (#2066).
         for (Object entity :
                 world.collectEntitiesByClass(MobEntity.class, Box.create(x1, y1, z1, x2, y2, z2))) {
-            MobEntity mob = (MobEntity) entity;
-            mob.markDead();
-            world.getChunkFromPos((int) Math.floor(mob.x), (int) Math.floor(mob.z))
-                    .removeEntity(mob);
-            world.entities.remove(mob);
-            spawnedMobs.remove(mob);
+            removeEntity(world, (MobEntity) entity);
+            spawnedMobs.remove((MobEntity) entity);
         }
     }
 

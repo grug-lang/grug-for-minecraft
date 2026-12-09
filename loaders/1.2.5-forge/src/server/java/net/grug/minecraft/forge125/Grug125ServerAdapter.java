@@ -39,10 +39,8 @@ import net.minecraft.src.Block;
 import net.minecraft.src.Chunk;
 import net.minecraft.src.ChunkCoordIntPair;
 import net.minecraft.src.Entity;
-import net.minecraft.src.EntityItem;
 import net.minecraft.src.EntityPlayer;
 import net.minecraft.src.EntityPlayerMP;
-import net.minecraft.src.EntityTracker;
 import net.minecraft.src.EnumSkyBlock;
 import net.minecraft.src.IInventory;
 import net.minecraft.src.Item;
@@ -709,63 +707,14 @@ public class Grug125ServerAdapter extends Grug125Adapter {
     }
 
     /**
-     * Sweeps the items as the client-only game does, then tells the joined client they are gone.
-     * The sweep takes a dead item out of the world's lists itself, so the world's own update never
-     * reaches {@code releaseEntitySkin} for it and the entity tracker never sends the destroy
-     * packet: the joined client kept a ghost of every swept item, such as a diamond a pipe test
-     * dropped, and drew it into later captures (#1068).
+     * The server's own full removal, {@code World.removePlayer}, which clears the entity-ID map and
+     * untracks the entity as it goes. The inherited hand-rolled removal leaves both behind (#3056),
+     * and the explicit untrack loops this class used to run after a sweep were a workaround for
+     * exactly that.
      */
     @Override
-    public void clearItemEntities(
-            Object levelObj, double x1, double y1, double z1, double x2, double y2, double z2) {
-        World world = (World) levelObj;
-        List<?> items =
-                new ArrayList<Object>(
-                        world.getEntitiesWithinAABB(
-                                EntityItem.class,
-                                AxisAlignedBB.getBoundingBox(x1, y1, z1, x2, y2, z2)));
-        List<Entity> mobs = new ArrayList<>(spawnedMobs);
-        super.clearItemEntities(levelObj, x1, y1, z1, x2, y2, z2);
-        EntityTracker tracker = FMLServerHandler.instance().getServer().getEntityTracker(0);
-        for (Object item : items) {
-            tracker.untrackEntity((Entity) item);
-        }
-        for (Entity mob : mobs) {
-            tracker.untrackEntity(mob);
-        }
-    }
-
-    /**
-     * Removes the mobs as the client-only game does, then tells the joined client they are gone:
-     * the removal takes them out of the world's lists itself, so the entity tracker would never
-     * send the destroy packet and the client would keep a ghost of every mob it swept, which a
-     * later capture would draw (#1752).
-     */
-    @Override
-    public void clearMobEntities(
-            Object levelObj, double x1, double y1, double z1, double x2, double y2, double z2) {
-        World world = (World) levelObj;
-        List<Entity> mobs = mobsInBox(world, x1, y1, z1, x2, y2, z2);
-        super.clearMobEntities(levelObj, x1, y1, z1, x2, y2, z2);
-        EntityTracker tracker = FMLServerHandler.instance().getServer().getEntityTracker(0);
-        for (Entity mob : mobs) {
-            tracker.untrackEntity(mob);
-        }
-    }
-
-    /**
-     * Removes the entities as the client-only game does, then tells the joined client they are
-     * gone: the removal takes them out of the world's lists itself, so the entity tracker would
-     * never send the destroy packet and the client would keep a ghost of each.
-     */
-    @Override
-    public void removeEntities(Object levelObj, String kind) {
-        List<Entity> gone = entitiesOf((World) levelObj, kind);
-        super.removeEntities(levelObj, kind);
-        EntityTracker tracker = FMLServerHandler.instance().getServer().getEntityTracker(0);
-        for (Entity entity : gone) {
-            tracker.untrackEntity(entity);
-        }
+    void removeEntity(World world, Entity entity) {
+        world.removePlayer(entity);
     }
 
     /**
