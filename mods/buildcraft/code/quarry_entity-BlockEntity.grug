@@ -124,11 +124,11 @@ export render_frame(ctx: RenderFrameContext) {
 # size spans it, so the client draws it while any part of its own extent is in view, and a camera
 # inside the box still sees the stripes while the quarry that draws them stands behind it. The
 # declaration mirrors the two draws: the twelve stripes are the box's extent grown the way the Land
-# Mark's own box is declared (marker_entity-BlockEntity.grug), and the arm is the same extent with a
-# y range of its own, because it hangs from the quarry's top and not from the box's. Its x and z stay
-# inside the stripes' extent: the two long bars keep one corner on the box's corner, stop a quarter
-# short of the far one, and the head only travels between the box's inner cells. Nothing is declared
-# while the quarry draws neither pass, as render_frame() then draws nothing.
+# Mark's own box is declared (marker_entity-BlockEntity.grug), and the arm is the extent of its own
+# four boxes, which hang from the quarry's top and follow its head wherever findTarget sends it. Its
+# x and z stay inside the stripes' extent: the two long bars keep one corner on the box's corner,
+# stop a quarter short of the far one, and the head only travels between the box's inner cells.
+# Nothing is declared while the quarry draws neither pass, as render_frame() then draws nothing.
 export render_bounds(ctx: RenderBoundsContext) {
     stripes: bool = me.get_saved_number("box_lasers") != 0
     arm: bool = me.get_saved_number("has_arm") != 0
@@ -149,14 +149,28 @@ export render_bounds(ctx: RenderBoundsContext) {
     bottom: number = y_min + 0.45
     top: number = y_max + 0.55
     if arm {
-        # The head's box is one block tall and starts where findTarget sends it, between the
-        # quarry's y + 1 and y + 4, so it reaches as low as y + 1 and one block above y + 4. The
-        # three bars are 0.5 thick about the arm's base, a quarter above the box's top layer, which
-        # the quarry's own y + size_y - 1 + 0.25 puts a little above the stripes' top whenever the
-        # box sits below the quarry.
-        bottom = Math.min(bottom, 1.0)
-        top = Math.max(top, 5.0)
-        top = Math.max(top, me.get_saved_number("box_size_y") - 0.25)
+        # The four boxes _draw_arm draws, from the same saved numbers it reads. Its head and its y
+        # bar are drawn at the head interpolated between the previous tick's and this one's, so the
+        # range holds both ends. findTarget walks every column from the quarry's y + 3 down to world
+        # y 0 with no box bound, so once the box's bottom layer is mined the head hangs below it, as
+        # far down as the world goes: the quarry's own y + 1 is no floor, and a camera down in the
+        # pit at the head must see the pass.
+        base_world: number = me.get_saved_number("arm_base_y")
+        saved_y: number = me.get_saved_number("arm_head_y")
+        prev_y: number = me.get_saved_number("arm_head_y_prev")
+        base_y: number = base_world - y
+        bottom = Math.min(bottom, Math.min(prev_y, saved_y) - y)
+        bottom = Math.min(bottom, base_y)
+        top = Math.max(top, Math.max(prev_y, saved_y) - y + 1.0)
+        top = Math.max(top, base_y + 0.5)
+        # The y bar hangs from the head up to the base, and its length comes from this tick's head
+        # alone, so while the frame interpolates out of the previous head its top is
+        # max(prev_y, saved_y) + base_y - saved_y: above the base while the head moves down, and
+        # at the base once it settles. A bar with no length draws nothing, as _draw_arm's own check
+        # has it.
+        if base_world - saved_y - 1 > 0 {
+            top = Math.max(top, Math.max(prev_y, saved_y) + base_y - saved_y)
+        }
     }
     ctx.declare(x_min + 0.45, bottom, z_min + 0.45, x_max + 0.55, top, z_max + 0.55)
 }
