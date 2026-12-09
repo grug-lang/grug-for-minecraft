@@ -1,0 +1,7 @@
+# A liquid name is a resource id, a namespace, a colon and a path. A name of any other shape is
+# reported rather than declared, so a typo names its own call instead of quietly making a liquid
+# that no other name matches.
+export tick(ctx: TestTickContext) {
+    ctx.expect_error("is not a resource id")
+    declare_liquid("Not A Liquid")
+}
