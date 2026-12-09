@@ -459,7 +459,9 @@ public class Forge1710Adapter implements ModLoaderAdapter {
     @Override
     public void setWorldTime(Object levelObj, long time) {
         World world = (World) levelObj;
-        world.getWorldInfo().incrementTotalWorldTime(time - world.getTotalWorldTime());
+        // 1.7.10's incrementTotalWorldTime assigns its argument despite the name, so this passes
+        // the time itself and not the difference the name suggests (#3057).
+        world.getWorldInfo().incrementTotalWorldTime(time);
         world.setWorldTime(time);
     }
 
