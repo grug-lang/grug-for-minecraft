@@ -205,6 +205,12 @@ export tick(ctx: TestTickContext) {
         }
         ctx.assert(ctx.get_held_count(ctx.get_player()) == 0, "A right click the recipe view took should give no bookmark.")
         ctx.assert(_file_text() == file_before, "A right click the recipe view took should not change the bookmarks.")
+        # The bookmark key over the list with the view open deletes nothing either: the reference
+        # hides the list behind the view, so its key handler finds no ingredient under the pointer and
+        # takes no press. On the tree before the guard the list took the press and deleted the
+        # bookmark behind the view.
+        ctx.press_screen_key(bookmark_key, false, false, true)
+        ctx.assert(_file_text() == file_before, "A bookmark key pressed over the list with the view open should not change the bookmarks.")
         step = 9
         ctx.not_done()
         return
