@@ -578,6 +578,51 @@ public final class GrugServerRun implements ITickHandler {
         player.motionY = 0;
     }
 
+    /**
+     * Answers a move that would take the test player under the height the run holds, before the
+     * game applies it and books the fall (#2516).
+     *
+     * <p>A joined client whose copy of the destination still has no blocks falls, and the game
+     * books each move's own Y delta on the move that lands it, from the packet's position, before
+     * the run's own hold puts the server's copy back. The health that fall costs is then already
+     * gone, and a long enough drop kills the player before the heal can run. Answering the move
+     * with the seat's teleport, the same resync the game's own far-move branch uses, means the
+     * packet is never applied and the fall is never booked, and the client is put back on the seat
+     * rather than kicked.
+     *
+     * <p>Only the run's own test player, only while the run holds a height, and only a move that
+     * carries a position under that height by more than the hold's tolerance reaches this arm: an
+     * ordinary client's move, a look-only packet and a player standing on the held feet all reach
+     * the game unchanged. The arm itself is a unit-tested decision in core's {@link
+     * GrugForge125Arms#answersBelowHold}.
+     *
+     * @return whether the move was answered, so the caller returns without applying it
+     */
+    @GrugGenerated(
+            "it answers a position the joined client reports after a travel, which no unit test can"
+                    + " make the client send (#2516)")
+    public static boolean answerMoveUnderHold(
+            EntityPlayerMP player, boolean carriesPosition, double packetFeetY) {
+        if (!GrugForge125Arms.answersBelowHold(
+                HELD.isHeld(),
+                player == testPlayer,
+                carriesPosition,
+                packetFeetY,
+                HELD.feetY(),
+                HOLD_TOLERANCE)) {
+            return false;
+        }
+        double feet = player.boundingBox.minY;
+        player.playerNetServerHandler.teleportTo(
+                player.posX,
+                player.posY + (HELD.feetY() - feet),
+                player.posZ,
+                player.rotationYaw,
+                player.rotationPitch);
+        player.motionY = 0;
+        return true;
+    }
+
     /** The feet height the hold keeps the test player at, 0 before the run holds one. */
     static double heldFeetY() {
         return HELD.feetY();

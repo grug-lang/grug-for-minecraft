@@ -128,6 +128,28 @@ class GrugForge125ArmsTest {
     }
 
     @Test
+    void aMoveIsAnsweredUnderTheHeldFeetOnlyForTheTestPlayerWithAPosition() {
+        // Every combination of the three questions the loader asks about a move, with a Y far
+        // under the hold so the height itself is never the reason an arm answers false.
+        for (int mask = 0; mask < 8; mask++) {
+            boolean holds = (mask & 1) != 0;
+            boolean testPlayer = (mask & 2) != 0;
+            boolean carriesPosition = (mask & 4) != 0;
+            assertEquals(
+                    holds && testPlayer && carriesPosition,
+                    GrugForge125Arms.answersBelowHold(
+                            holds, testPlayer, carriesPosition, 20.0, 26.0, 0.25));
+        }
+        // The tolerance is the start-height hold's: standing on the held feet is never answered,
+        // and neither is a fall the hold would leave alone.
+        assertFalse(GrugForge125Arms.answersBelowHold(true, true, true, 26.0, 26.0, 0.25));
+        assertFalse(GrugForge125Arms.answersBelowHold(true, true, true, 25.8, 26.0, 0.25));
+        assertFalse(GrugForge125Arms.answersBelowHold(true, true, true, 25.75, 26.0, 0.25));
+        assertTrue(GrugForge125Arms.answersBelowHold(true, true, true, 25.7, 26.0, 0.25));
+        assertTrue(GrugForge125Arms.answersBelowHold(true, true, true, 11.5, 26.0, 0.25));
+    }
+
+    @Test
     void theTravelSeatUsesTheFloorUnderAnArrivalLeftAboveIt() {
         // A portal leaves the player half a block above its floor, and a stalled travel can leave
         // them forty blocks above the floor they will land on (#2516).
