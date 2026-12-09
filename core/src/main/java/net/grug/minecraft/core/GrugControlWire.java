@@ -353,12 +353,13 @@ public final class GrugControlWire {
     public static final byte CALL_CLIENT_BLOCK_ENTITY = 24;
 
     /**
-     * The call: the sequence number of the last saved-data packet the joined client applied to its
-     * own copy of the world it is in now, which a dimension travel waits for before it reports
-     * arrival (#2306). The number is 0 before any tagged packet, and each world starts at 0,
-     * because a respawn replaces the client's world: an answer about the world it left cannot
-     * complete a wait for the one it is in. A travel sends the destination's saved data tagged with
-     * a later number and asks this until the client's answer reaches it.
+     * The call: how far the joined client has applied the tagged saved-data packets of its own copy
+     * of the world it is in now, which a dimension travel waits for before it reports arrival
+     * (#2306). It is 0 before any tagged packet, and each world starts at 0, because a respawn
+     * replaces the client's world: an answer about the world it left cannot complete a wait for the
+     * one it is in. A loader that counts them answers the number of distinct positions it applied,
+     * and one that tags them answers the highest tag, so a travel sends the destination's saved
+     * data tagged and asks this until the client's answer reaches what it sent.
      *
      * <p>The code is 25, above the 24 of #2107, so a pair built either side of this call refuses
      * each other: a build that predates it rejects call 25 as an unknown call while reading the

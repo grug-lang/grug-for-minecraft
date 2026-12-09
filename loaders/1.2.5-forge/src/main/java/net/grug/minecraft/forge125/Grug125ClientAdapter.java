@@ -319,10 +319,11 @@ public class Grug125ClientAdapter extends Grug125Adapter {
     }
 
     /**
-     * The highest sequence this client applied to its own copy of the world it is in, which a
-     * travel's wait reads to know the destination's resent saved data arrived (#3101). A respawn
-     * replaces the client's world, and the record is per world, so the level it left answers
-     * nothing for the new one.
+     * How many distinct positions this client holds tagged saved data for in its own copy of the
+     * world it is in, which a travel's wait reads to know the destination's resent saved data
+     * arrived (#3101). A resend of a position already counted does not raise it, so the wait asks
+     * for the number of the room's block entities it sent. A respawn replaces the client's world,
+     * and the record is per world, so the level it left answers nothing for the new one.
      */
     @GrugGenerated(
             "joined client: only the client joined to a dedicated server answers a travel's"

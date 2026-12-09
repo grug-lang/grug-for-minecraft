@@ -1412,8 +1412,11 @@ public interface ModLoaderAdapter {
     }
 
     /**
-     * The sequence number of the last saved-data packet this client applied to the world it is in
-     * now, 0 before any such packet, as a dimension travel's destination wait asks (#2306).
+     * How far this client has applied the tagged saved-data packets of the world it is in now,
+     * which a dimension travel's destination wait reads to know the resent data arrived (#2306). A
+     * loader that counts them answers the number of distinct positions it applied, and one that
+     * tags them answers the highest tag, so the answer only rises as packets arrive and is 0 before
+     * any.
      *
      * <p>Only a loader whose travel replaces the client's level overrides this. The answer is 0 on
      * a side with no client world, and 0 again after a respawn replaced the client's world, so a
