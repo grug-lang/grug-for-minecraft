@@ -1,0 +1,26 @@
+# A load recreates the block entity from the compound, as GrugBlockEntityNbt.load does in the game,
+# so the new one runs its init again against the loaded saved numbers. The fixture block's init
+# saves "inited", so a staged 0 reads back as 1 only when the load ran the new entity's init: a load
+# that edited the live block entity in place would leave 0. The tick runs that init on a loader,
+# which creates the grug entity on the first tick after the replace; the smoketest's load runs it
+# itself, and ticking again does nothing.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 20
+    z: number = origin.z()
+
+    level.place_block(x, y, z, "grug:coverage_init_block")
+    be: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    ctx.assert(be.get_saved_number("inited") == 1, "The block entity's init should save inited when it is placed.")
+
+    # The compound keeps this 0, so only the recreated entity's init can raise it again. The byte is
+    # the harmless edit a load needs staged; the saved number alone is already on the block entity.
+    be.set_saved_number("inited", 0)
+    ctx.set_nbt_number(be, "GrugExtra.b", "byte", 1)
+    ctx.load_nbt(be)
+    be = level.get_block_entity(x, y, z).unwrap()
+    ctx.tick_block_entity(be, 1)
+    ctx.assert(be.get_saved_number("inited") == 1, "A load should run the recreated block entity's init.")
+}
