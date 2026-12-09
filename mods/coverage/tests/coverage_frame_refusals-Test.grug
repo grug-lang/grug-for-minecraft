@@ -1,0 +1,109 @@
+# The frame pass's three bad-argument arms are reported and not drawn. Each is armed by the saved
+# number "refused_arm" (1, 2 and 3): a stack whose count is not a whole number, a model with no
+# elements, and a box with an inverted pair. They used to fire on the first three frames of every
+# block entity, gated only by members, and a member does not survive the block entity being
+# recreated on 1.20.6, so on 1.20.6 one could fire inside another test's capture and fail it
+# (#3124). The pass writes the number it is armed with as "refused_started" and, only when the call
+# returned, as "refused_accepted". A refusal ends the export at the call, so a test that arms one
+# arm at a time, never captures, and finds "refused_started" holding the arm and "refused_accepted"
+# empty proves the call was refused. Both are read on the client's copy of the block entity, which
+# is the copy the frame pass runs on, so this holds on a dedicated server too, where the test runs
+# on the server and only the joined client renders.
+frame_block: Option[BlockEntity] = Option.new()
+
+# The arm being proven: 0 before the first is armed, then 1, 2 and 3.
+arm: number = 0
+
+# The runner tick the arm's started marker was found on, and 0 until it is found.
+seen_tick: number = 0
+
+# How many ticks have already waited for the arm's frame pass.
+waited: number = 0
+
+export init(ctx: TestInitContext) {
+    # The settle wait and the three arms, each with a few frames for its call and one more read for
+    # the disarm, fit well inside this.
+    ctx.set_max_ticks(600)
+}
+
+export tick(ctx: TestTickContext) {
+    if ctx.current_tick() == 0 {
+        _setup(ctx)
+        ctx.not_done()
+        return
+    }
+    if arm == 0 {
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        _arm(1)
+        ctx.not_done()
+        return
+    }
+    if arm > 3 {
+        # The arm has been cleared on the server, so wait for the client's copy to hold the cleared
+        # number before the test ends: a copy that still holds one would let the next test's capture
+        # render the refusal this test armed (#3124).
+        cleared: number = ctx.client_saved_number(frame_block.unwrap(), "refused_arm")
+        if cleared != 0 {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The cleared number should reach the client's copy.")
+            ctx.not_done()
+            return
+        }
+        return
+    }
+    started: number = ctx.client_saved_number(frame_block.unwrap(), "refused_started")
+    if started != arm {
+        waited = waited + 1
+        ctx.assert(waited < 200, "The block entity's frame pass should run the armed refusal.")
+        ctx.not_done()
+        return
+    }
+    if seen_tick == 0 {
+        # The marker is written in the same pass as the call, so wait a few ticks before reading the
+        # acceptance marker: a call that returned writes it in that pass, and a refusal never does.
+        seen_tick = ctx.current_tick() + 5
+        ctx.not_done()
+        return
+    }
+    if ctx.current_tick() < seen_tick {
+        ctx.not_done()
+        return
+    }
+    accepted: number = ctx.client_saved_number(frame_block.unwrap(), "refused_accepted")
+    ctx.assert(accepted == 0, "A refused draw should end the frame pass before it records an acceptance.")
+    if arm < 3 {
+        _arm(arm + 1)
+        ctx.not_done()
+        return
+    }
+    frame_block.unwrap().set_saved_number("refused_arm", 0)
+    arm = 4
+    waited = 0
+    ctx.not_done()
+}
+
+# Arms one refusal on the block entity the frame pass reads.
+local _arm(value: number) {
+    arm = value
+    waited = 0
+    seen_tick = 0
+    frame_block.unwrap().set_saved_number("refused_arm", value)
+}
+
+local _setup(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    ctx.set_box_radius(6)
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y()
+    z: number = origin.z()
+
+    level.place_block(x, y - 1.88, z + 3, "grug:coverage_frame")
+
+    be_opt: Option[BlockEntity] = level.get_block_entity(x, y - 1.88, z + 3)
+    ctx.assert(be_opt.has(), "The frame-rendered block should have a block entity.")
+    frame_block.set(be_opt.unwrap())
+}
