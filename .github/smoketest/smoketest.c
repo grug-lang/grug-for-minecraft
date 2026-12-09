@@ -7266,6 +7266,10 @@ static union grug_value TTC_load_nbt(ARGS) {
     UNUSED;
     struct be* b = be_of(a[1]._id);
     if (!b) return fail("TestTickContext.load_nbt: not a live block entity");  // SMOKETEST_EXCL_BRANCH@2026-12-09T00:59Z: a load releases the handle it replaced, and every committed test gets the block entity at the position again, so none passes a released one
+    // HostFunctions.TestTickContext_load_nbt calls worldChanged before the apply, because the load
+    // replaces the block entity and owes the redraw send, so a settle ask in the load's own tick
+    // is about frames drawn before it (#3114).
+    world_written(2);
     size_t idx = (size_t)(b - bes), kept = 0, taken = 0;
     char msg[512];
     bool bad = false;
