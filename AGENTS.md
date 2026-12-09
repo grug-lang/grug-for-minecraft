@@ -518,7 +518,12 @@ with `NoClassDefFoundError` (#1246).
   `GRUG_UPDATE_GOLDENS=1` on every loader job, dedicated leg and installed run, and an unmatched
   capture there is accepted under the running loader's own name instead of failing, so the run
   continues and writes the whole set. Each job uploads what it accepted as
-  `loader-<loader>-goldens`, red or not; merge the loaders' `mods/*/screenshots` trees. A capture is
+  `loader-<loader>-goldens`, red or not; merge the loaders' `mods/*/screenshots` trees. A golden
+  branch that rebases onto a `main` whose own goldens moved re-runs the accept on the rebased head
+  before its next push: the rebase drops the branch's accept commits as already upstream, while the
+  branch's sprites and main's move the shared sheet together, so the branch's old accepts no longer
+  match and the moved captures red the client and dedicated legs again (#3127's two reds, 252.7
+  runner minutes, on 2026-12-09). A capture is
   accepted only when it matches none of the directory's references, since `GrugScreenshots.verify`
   passes on a match with any of them, so a loader whose capture matched another loader's PNG writes
   nothing and keeps its older PNG through the retake. Review every PNG, and count them: a loader the
