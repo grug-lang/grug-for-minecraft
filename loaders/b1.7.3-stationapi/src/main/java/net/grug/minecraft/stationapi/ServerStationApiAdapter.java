@@ -30,14 +30,11 @@ import net.grug.minecraft.stationapi.block.entity.GrugSavedDataStation;
 import net.grug.minecraft.stationapi.control.GrugControlStation;
 import net.grug.minecraft.stationapi.server.GrugServerRun;
 import net.minecraft.block.Block;
-import net.minecraft.entity.ItemEntity;
-import net.minecraft.entity.MobEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.entity.player.ServerPlayerEntity;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.network.packet.s2c.play.WorldTimeUpdateS2CPacket;
-import net.minecraft.server.entity.EntityTracker;
 import net.minecraft.util.math.Box;
 import net.minecraft.world.LightType;
 import net.minecraft.world.World;
@@ -1138,80 +1135,15 @@ public class ServerStationApiAdapter extends StationApiAdapter {
     }
 
     /**
-     * Removes the entities as the client-only game does, then tells the joined client they are
-     * gone.
+     * The server's own full removal, {@code World.serverRemove}, which takes the entity out of the
+     * world's lists and then reaches {@code World.notifyEntityRemoved}: {@code
+     * ServerWorld.notifyEntityRemoved} clears {@code entitiesById} there, and the world's entity
+     * listener passes the removal to the entity tracker. The inherited hand-rolled removal and the
+     * explicit tracker calls this class used to make never reached the first of those, so the
+     * server's entity-ID map kept every swept entity (#3056).
      */
     @Override
-    public void removeEntities(Object levelObj, String kind) {
-        List<net.minecraft.entity.Entity> mobs = entitiesOf((World) levelObj, kind);
-        super.removeEntities(levelObj, kind);
-        EntityTracker tracker =
-                ((net.minecraft.server.MinecraftServer)
-                                net.fabricmc.loader.api.FabricLoader.getInstance()
-                                        .getGameInstance())
-                        .getEntityTracker(0);
-        for (net.minecraft.entity.Entity mob : mobs) {
-            tracker.onEntityRemoved(mob);
-        }
-    }
-
-    /**
-     * Sweeps the items as the client-only game does, then tells the joined client they are gone.
-     * The sweep takes a dead item out of the world's lists itself, so the world's own update never
-     * reaches the entity tracker for it and no destroy packet is sent: the joined client kept a
-     * ghost of every swept item, such as a diamond a pipe test dropped, and drew it into later
-     * captures (#1096, #1068).
-     */
-    @Override
-    public void clearItemEntities(
-            Object levelObj, double x1, double y1, double z1, double x2, double y2, double z2) {
-        World world = (World) levelObj;
-        List<ItemEntity> items =
-                new ArrayList<>(
-                        world.collectEntitiesByClass(
-                                ItemEntity.class, Box.create(x1, y1, z1, x2, y2, z2)));
-        List<net.minecraft.entity.Entity> mobs = new ArrayList<>(spawnedMobs);
-        // Every mob spawn_mob added that the mob sweep did not take is removed by the sweep below,
-        // so the client is told about each one of them here (#2066).
-        super.clearItemEntities(levelObj, x1, y1, z1, x2, y2, z2);
-        EntityTracker tracker =
-                ((net.minecraft.server.MinecraftServer)
-                                net.fabricmc.loader.api.FabricLoader.getInstance()
-                                        .getGameInstance())
-                        .getEntityTracker(0);
-        for (ItemEntity item : items) {
-            tracker.onEntityRemoved(item);
-        }
-        for (net.minecraft.entity.Entity mob : mobs) {
-            tracker.onEntityRemoved(mob);
-        }
-    }
-
-    /**
-     * Removes the mobs as the client-only game does, then tells the joined client they are gone:
-     * the removal takes them out of the world's lists itself, so the entity tracker never sends the
-     * destroy packet and the client would keep a ghost of every mob it swept, which a later capture
-     * would draw (#1752).
-     */
-    @Override
-    public void clearMobEntities(
-            Object levelObj, double x1, double y1, double z1, double x2, double y2, double z2) {
-        World world = (World) levelObj;
-        List<MobEntity> mobs =
-                new ArrayList<>(
-                        world.collectEntitiesByClass(
-                                MobEntity.class, Box.create(x1, y1, z1, x2, y2, z2)));
-        // biny's PlayerEntity extends LivingEntity rather than MobEntity, so the query holds no
-        // operator to filter, and the tracker is never told to forget the capture's own player
-        // (#2066).
-        super.clearMobEntities(levelObj, x1, y1, z1, x2, y2, z2);
-        EntityTracker tracker =
-                ((net.minecraft.server.MinecraftServer)
-                                net.fabricmc.loader.api.FabricLoader.getInstance()
-                                        .getGameInstance())
-                        .getEntityTracker(0);
-        for (MobEntity mob : mobs) {
-            tracker.onEntityRemoved(mob);
-        }
+    protected void removeEntity(World world, net.minecraft.entity.Entity entity) {
+        world.serverRemove(entity);
     }
 }

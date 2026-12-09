@@ -101,14 +101,18 @@ public class Forge1710Adapter implements ModLoaderAdapter {
         return BLOCKS.canonicalName(registryName.substring("minecraft:".length()));
     }
 
-    /** Removes an entity the way {@code World.updateEntities} removes a dead one. */
+    /**
+     * Removes an entity through the game's own removal, which marks it dead, takes it out of its
+     * chunk and the loaded list, and then calls {@code World.onEntityRemoved}. That last step is
+     * what tells the server's world accesses, so the entity-ID map and the entity tracker drop the
+     * entity too; a sweep that does the first three by hand leaves both behind (#3056).
+     *
+     * <p>{@code World.onEntityRemoved} is protected, and the public method that reaches it is
+     * {@code removePlayerEntityDangerously}, which is generic over every entity even though the
+     * game itself calls it for a player changing dimension.
+     */
     static void removeEntity(World world, Entity entity) {
-        entity.setDead();
-        if (entity.addedToChunk) {
-            world.getChunkFromChunkCoords(entity.chunkCoordX, entity.chunkCoordZ)
-                    .removeEntity(entity);
-        }
-        world.loadedEntityList.remove(entity);
+        world.removePlayerEntityDangerously(entity);
     }
 
     @Override
