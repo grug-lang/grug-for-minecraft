@@ -94,24 +94,33 @@ public final class GrugBlockGeometry {
      * pass uses; a loader that did not ask it declares here instead, so every loader asks exactly
      * once per frame.
      *
-     * @param entity the block entity the pass is for, which is what a kept answer must belong to: a
-     *     handle can be reused by a new entity after its owner is removed, and the new entity must
-     *     declare for itself rather than draw inside the dead one's volume
+     * <p>The frame pass asks the entity for its handle again after the bounds pass instead of
+     * reusing the one the pass started with. A {@code render_bounds()} may replace its own block
+     * with air, which on a loader that tears the tile down synchronously destroys the grug entity
+     * before this method gets to the frame pass, and the destroyed handle is a pointer to an arena
+     * entry that no longer holds an entity. A pass whose entity is gone therefore draws nothing
+     * (#3098).
+     *
+     * @param entity the block entity the pass is for, which is what a kept answer must belong to
+     *     and what answers for the handle after the bounds pass: a handle can be reused by a new
+     *     entity after its owner is removed, and the new entity must declare for itself rather than
+     *     draw inside the dead one's volume
      * @param boundsFnId the id of the {@code render_bounds} export, or {@link
      *     Grug#INVALID_GRUG_EXPORT_FN_ID} when the script has none, which declares nothing
      * @param blockX the block's world position, which moves the declared union into the world
      * @param view the frame's planes and eye, or {@link GrugRenderBounds.View#EVERYTHING} for a
      *     host with no camera
      * @return the stacks, models, liquids and boxes the frame pass drew, or an empty geometry when
-     *     the pass declared no volume in view and was not run
+     *     the pass declared no volume in view, or its entity was removed by the bounds pass, and it
+     *     was not run
      */
     @GrugGenerated(
             "running render_bounds() and then render_frame() needs a live grug entity; the union"
                     + " and the visibility decision it turns on are GrugRenderPassTest and"
-                    + " GrugRenderBoundsTest, and the cull itself is the game test")
+                    + " GrugRenderBoundsTest, the handle re-read and the skip of a removed entity"
+                    + " are GrugBlockGeometryReuseTest, and the cull itself is the game test")
     public static GrugFrameGeometry drawFrame(
-            long entityHandle,
-            Object entity,
+            GrugRenderEntity entity,
             long boundsFnId,
             long frameRenderFnId,
             double partialTick,
@@ -122,25 +131,29 @@ public final class GrugBlockGeometry {
             GrugRenderBounds.View view) {
         GrugStateLock.lock();
         try {
+            long entityHandle = entity.getGrugEntityHandle();
             GrugRenderBounds.Box union;
             if (GrugRenderPass.hasKeptBounds(entityHandle, entity)) {
                 union = GrugRenderPass.takeKeptBounds(entity);
             } else {
                 union = runBoundsPass(entityHandle, boundsFnId, blockX, blockY, blockZ);
             }
-            if (union == null || !GrugRenderBounds.visible(view, union)) {
+            // The bounds pass can remove the block that owns this entity, which tears the grug
+            // entity down on the loaders that do that synchronously, so the handle above can be a
+            // freed one by now. Ask the block entity again rather than handing the old handle to
+            // the frame export.
+            entityHandle = entity.getCurrentGrugEntityHandle();
+            if (union == null || !GrugRenderBounds.visible(view, union) || entityHandle == 0) {
                 return new GrugFrameGeometry(Collections.emptyList());
             }
             GrugRenderPass.openFrame(partialTick, cameraYaw);
             GrugFrameGeometry geometry;
             try {
-                if (entityHandle != 0) {
-                    callExport(
-                            entityHandle,
-                            frameRenderFnId,
-                            GrugEntityType.RenderContext,
-                            GrugRenderPass.context());
-                }
+                callExport(
+                        entityHandle,
+                        frameRenderFnId,
+                        GrugEntityType.RenderContext,
+                        GrugRenderPass.context());
             } finally {
                 geometry = GrugRenderPass.closeFrame();
             }
@@ -151,8 +164,8 @@ public final class GrugBlockGeometry {
     }
 
     /**
-     * The union of the volumes {@code entityHandle}'s {@code render_bounds()} declared, in world
-     * space, or null when it declared none.
+     * The union of the volumes {@code entity}'s {@code render_bounds()} declared, in world space,
+     * or null when it declared none.
      *
      * <p>This is what a loader that can ask the game to cull a block entity by a larger box does:
      * 1.20.6 answers its {@code getRenderBoundingBox()} from this, so the game visits the entity
@@ -161,17 +174,14 @@ public final class GrugBlockGeometry {
      * the pass read that answer.
      *
      * @param entity the block entity that declared it, kept beside the handle so a new entity that
-     *     reuses the handle cannot take the dead entity's answer
+     *     reuses the handle cannot take the dead entity's answer, and the source of the handle
+     *     whose entity the declaration runs on
      */
     public static GrugRenderBounds.Box renderBounds(
-            long entityHandle,
-            Object entity,
-            long boundsFnId,
-            double blockX,
-            double blockY,
-            double blockZ) {
+            GrugRenderEntity entity, long boundsFnId, double blockX, double blockY, double blockZ) {
         GrugStateLock.lock();
         try {
+            long entityHandle = entity.getGrugEntityHandle();
             GrugRenderBounds.Box union =
                     runBoundsPass(entityHandle, boundsFnId, blockX, blockY, blockZ);
             GrugRenderPass.keepBounds(entityHandle, entity, union);

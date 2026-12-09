@@ -13,6 +13,7 @@ import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugObject;
 import net.grug.minecraft.grug.GrugPower;
 import net.grug.minecraft.grug.GrugRenderBounds;
+import net.grug.minecraft.grug.GrugRenderEntity;
 import net.grug.minecraft.grug.GrugSavedLists;
 import net.grug.minecraft.grug.GrugSavedNumbers;
 import net.grug.minecraft.grug.GrugSavedStrings;
@@ -44,6 +45,7 @@ import java.util.Map;
 
 public class GrugBlockEntity extends BlockEntity
         implements Container,
+                GrugRenderEntity,
                 GrugSavedNumbers.Holder,
                 GrugSavedStrings.Holder,
                 GrugSavedLists.Holder,
@@ -217,6 +219,17 @@ public class GrugBlockEntity extends BlockEntity
     }
 
     /**
+     * {@inheritDoc}
+     *
+     * <p>The raw field rather than {@link #getGrugEntityHandle()}: after {@link #setRemoved} the
+     * entity is gone and must stay gone, so this cannot be the read that builds a new one.
+     */
+    @Override
+    public long getCurrentGrugEntityHandle() {
+        return entityHandle;
+    }
+
+    /**
      * The id of the {@code render} export, looked up once and remembered, because a chunk compile
      * asks for it per block and the lookup goes through the state lock.
      *
@@ -288,7 +301,6 @@ public class GrugBlockEntity extends BlockEntity
         }
         GrugRenderBounds.Box box =
                 GrugBlockGeometry.renderBounds(
-                        getGrugEntityHandle(),
                         this,
                         getBoundsFnId(),
                         worldPosition.getX(),

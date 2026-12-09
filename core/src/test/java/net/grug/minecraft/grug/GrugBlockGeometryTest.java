@@ -40,6 +40,23 @@ class GrugBlockGeometryTest {
 
     private static final String A_THIRD_BLOCK = "grug:a_third_machine at 7, 8, 9";
 
+    /**
+     * A block entity that was never created: both reads answer the zero handle a block with no
+     * block entity script has, which is the half of the guard a JVM test can reach.
+     */
+    private static final GrugRenderEntity NO_ENTITY =
+            new GrugRenderEntity() {
+                @Override
+                public long getGrugEntityHandle() {
+                    return 0;
+                }
+
+                @Override
+                public long getCurrentGrugEntityHandle() {
+                    return 0;
+                }
+            };
+
     private final List<String> reported = new ArrayList<>();
 
     @BeforeEach
@@ -147,7 +164,7 @@ class GrugBlockGeometryTest {
         // pass does.
         assertNull(
                 GrugBlockGeometry.renderBounds(
-                        0, null, Grug.INVALID_GRUG_EXPORT_FN_ID, 1.0, 2.0, 3.0),
+                        NO_ENTITY, Grug.INVALID_GRUG_EXPORT_FN_ID, 1.0, 2.0, 3.0),
                 "A block entity that was never created declares nothing.");
 
         assertFalse(

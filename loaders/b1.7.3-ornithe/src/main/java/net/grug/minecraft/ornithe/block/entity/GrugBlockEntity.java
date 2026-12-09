@@ -9,6 +9,7 @@ import net.grug.minecraft.grug.GrugEntities;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugObject;
 import net.grug.minecraft.grug.GrugPower;
+import net.grug.minecraft.grug.GrugRenderEntity;
 import net.grug.minecraft.grug.GrugSavedLists;
 import net.grug.minecraft.grug.GrugSavedNumbers;
 import net.grug.minecraft.grug.GrugSavedStrings;
@@ -32,6 +33,7 @@ import java.util.List;
 
 public class GrugBlockEntity extends BlockEntity
         implements Inventory,
+                GrugRenderEntity,
                 GrugSavedNumbers.Holder,
                 GrugSavedStrings.Holder,
                 GrugSavedLists.Holder,
@@ -284,6 +286,17 @@ public class GrugBlockEntity extends BlockEntity
     public long getGrugEntityHandle() {
         dropGrugEntityIfTheBlockChanged();
         initGrug();
+        return entityHandle;
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <p>The raw field rather than {@link #getGrugEntityHandle()}: that read drops a stale entity
+     * and builds a new one, and after {@link #markRemoved} the entity is gone and must stay gone.
+     */
+    @Override
+    public long getCurrentGrugEntityHandle() {
         return entityHandle;
     }
 

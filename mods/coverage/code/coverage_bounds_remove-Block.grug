@@ -1,0 +1,12 @@
+# A frame-rendered block whose render_bounds() replaces it with air (#3098). The frame pass that
+# follows a declaration runs on the block entity's grug entity, and removing the block tears that
+# entity down before the pass runs, so a pass that trusted the handle it started with would call
+# into freed memory. The block entity declares a visible volume first, so a pass that ran would draw
+# its box rather than being skipped for an empty declaration.
+export init(ctx: BlockInitContext) {
+    ctx.set_hardness(1)
+    ctx.set_material("stone")
+    ctx.set_block_entity(e"coverage_bounds_remove_entity")
+    ctx.set_frame_render()
+    ctx.set_frame_render_bounds()
+}

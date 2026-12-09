@@ -1,0 +1,20 @@
+# Replaces its own block with air from inside render_bounds() (#3098). The declaration is made
+# first, so the frame pass would draw its box if it ran, and then the block goes. The game tears the
+# block entity down when its block is replaced, which destroys its grug entity on every loader, so
+# the frame pass that follows must find the entity gone and draw nothing rather than hand the freed
+# handle to the engine.
+removed: bool = false
+
+export render_frame(ctx: RenderFrameContext) {
+    ctx.draw_box(r"assets/grug/textures/block/coverage_block.png", 0.0, 0.0, 0.0, 1.0, 1.0, 1.0)
+}
+
+export render_bounds(ctx: RenderBoundsContext) {
+    if removed {
+        return
+    }
+    removed = true
+    ctx.declare(0.0, 0.0, 0.0, 1.0, 1.0, 1.0)
+    center: Vec3 = me.block_pos().center()
+    me.level().place_block(center.x() - 0.5, center.y() - 0.5, center.z() - 0.5, "minecraft:air")
+}

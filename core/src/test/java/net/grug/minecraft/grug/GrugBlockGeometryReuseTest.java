@@ -34,6 +34,10 @@ import java.nio.file.Path;
  * therefore draws the declared volume and two asks draw nothing, so the fix is observed through the
  * geometry the pass returns instead of a counter the test keeps itself. Each ask also prints, which
  * is how the test counts the asks.
+ *
+ * <p>It also pins what the pass does when its entity is gone by the time the bounds pass has run:
+ * the handle is read again from the block entity rather than reused, the pass is skipped when it
+ * answers zero, and a kept answer does not run a pass for a removed or replaced entity (#3098).
  */
 class GrugBlockGeometryReuseTest {
 
@@ -45,6 +49,7 @@ class GrugBlockGeometryReuseTest {
             "asks: number = 0\n"
                 + "\n"
                 + "export render_frame(ctx: RenderFrameContext) {\n"
+                + "    print(\"frame\")\n"
                 + "    ctx.draw_box(r\"assets/grug/textures/block/reuse.png\", 0.0, 0.0, 0.0, 1.0,"
                 + " 1.0, 1.0)\n"
                 + "}\n"
@@ -192,18 +197,17 @@ class GrugBlockGeometryReuseTest {
     @Test
     void theCullAndThePassAfterItAskTheDeclarationOnce() {
         long entity = GrugEntities.createTestEntity(fileId);
-        Object owner = new Object();
+        GrugRenderEntity owner = new TestEntity(entity);
 
         GrugRenderBounds.Box union =
-                GrugBlockGeometry.renderBounds(
-                        entity, owner, boundsFnId, BLOCK_X, BLOCK_Y, BLOCK_Z);
+                GrugBlockGeometry.renderBounds(owner, boundsFnId, BLOCK_X, BLOCK_Y, BLOCK_Z);
 
         assertNotNull(union, "the cull's answer is the box the declaration made");
         assertEquals(BLOCK_X, union.x1, "the union is moved to the block's place");
         assertEquals(BLOCK_X + 1.0, union.x2);
         assertEquals(1, declarations(), "the cull asked once");
 
-        GrugFrameGeometry geometry = drawFrame(entity, owner);
+        GrugFrameGeometry geometry = drawFrame(owner);
 
         // The pass ran because it took the cull's answer. A second ask would have declared nothing,
         // so the old code returns no geometry here: this is the assertion that fails without the
@@ -220,7 +224,7 @@ class GrugBlockGeometryReuseTest {
         // declaration's first call declares the box, and the pass must draw it.
         long entity = GrugEntities.createTestEntity(fileId);
 
-        GrugFrameGeometry geometry = drawFrame(entity, new Object());
+        GrugFrameGeometry geometry = drawFrame(new TestEntity(entity));
 
         assertEquals(1, geometry.draws().size(), "the pass drew what it asked for itself");
         assertEquals(1, declarations(), "the pass asked the declaration exactly once");
@@ -229,24 +233,21 @@ class GrugBlockGeometryReuseTest {
     @Test
     void aCullWhosePassNeverRanIsReplacedByTheNextFramesCull() {
         long entity = GrugEntities.createTestEntity(fileId);
-        Object owner = new Object();
+        GrugRenderEntity owner = new TestEntity(entity);
 
         // Frame one: the cull declares the box, and the game culls the entity, so no pass runs.
-        assertNotNull(
-                GrugBlockGeometry.renderBounds(
-                        entity, owner, boundsFnId, BLOCK_X, BLOCK_Y, BLOCK_Z));
+        assertNotNull(GrugBlockGeometry.renderBounds(owner, boundsFnId, BLOCK_X, BLOCK_Y, BLOCK_Z));
         assertEquals(1, declarations());
 
         // Frame two: the cull asks again and this call declares nothing.
         assertNull(
-                GrugBlockGeometry.renderBounds(
-                        entity, owner, boundsFnId, BLOCK_X, BLOCK_Y, BLOCK_Z),
+                GrugBlockGeometry.renderBounds(owner, boundsFnId, BLOCK_X, BLOCK_Y, BLOCK_Z),
                 "the second call declares nothing");
         assertEquals(2, declarations());
 
         // The pass reads frame two's answer, not the culled frame's box. A kept answer that
         // survived the second cull would draw here, a frame late.
-        GrugFrameGeometry geometry = drawFrame(entity, owner);
+        GrugFrameGeometry geometry = drawFrame(owner);
 
         assertTrue(geometry.draws().isEmpty(), "the culled frame's box is not drawn a frame late");
         assertEquals(2, declarations(), "the pass reused the second cull's answer");
@@ -259,20 +260,115 @@ class GrugBlockGeometryReuseTest {
         // object at the same handle must declare for itself and draw nothing, rather than drawing
         // inside the dead entity's volume.
         long entity = GrugEntities.createTestEntity(fileId);
-        Object deadEntity = new Object();
-        Object reusedEntity = new Object();
+        GrugRenderEntity deadEntity = new TestEntity(entity);
+        GrugRenderEntity reusedEntity = new TestEntity(entity);
 
         assertNotNull(
-                GrugBlockGeometry.renderBounds(
-                        entity, deadEntity, boundsFnId, BLOCK_X, BLOCK_Y, BLOCK_Z));
+                GrugBlockGeometry.renderBounds(deadEntity, boundsFnId, BLOCK_X, BLOCK_Y, BLOCK_Z));
         assertEquals(1, declarations());
 
-        GrugFrameGeometry geometry = drawFrame(entity, reusedEntity);
+        GrugFrameGeometry geometry = drawFrame(reusedEntity);
 
         assertTrue(
                 geometry.draws().isEmpty(),
                 "the new entity at the dead one's handle drew inside its box");
         assertEquals(2, declarations(), "the pass declared for itself instead of taking the box");
+        assertEquals(0, frames(), "and its entity, which declared nothing, drew nothing");
+    }
+
+    @Test
+    void aFramePassWhoseEntityWasRemovedByItsBoundsPassDrawsNothing() {
+        // The bug (#3098): render_bounds() replaces the block with air, the game tears the tile
+        // down synchronously and destroys its grug entity, and the frame pass that follows drew
+        // with the handle the pass started with. That handle is a pointer into memory the arena no
+        // longer holds an entity in. The declaration still declares a visible box, so a pass that
+        // trusted its entry handle would run render_frame() and draw here; the re-read sees the
+        // entity gone and skips it.
+        long entity = GrugEntities.createTestEntity(fileId);
+        GrugRenderEntity owner = new TestEntity(entity, 0);
+
+        GrugFrameGeometry geometry = drawFrame(owner);
+
+        assertTrue(geometry.draws().isEmpty(), "a pass whose entity was removed draws nothing");
+        assertEquals(0, frames(), "the removed entity's render_frame() was never called");
+        assertEquals(
+                1,
+                declarations(),
+                "the declaration still ran, so the skip is the entity and not the declaration");
+    }
+
+    @Test
+    void aKeptBoundsAnswerDoesNotRunAFramePassWhoseEntityIsGone() {
+        // 1.20.6 keeps the cull's declaration for the frame pass that follows it. When the cull's
+        // bounds pass removed the block, that kept answer must not make the pass run with the
+        // handle the removed entity had: the re-read sees it gone and the pass draws nothing.
+        long entity = GrugEntities.createTestEntity(fileId);
+        TestEntity owner = new TestEntity(entity);
+
+        assertNotNull(GrugBlockGeometry.renderBounds(owner, boundsFnId, BLOCK_X, BLOCK_Y, BLOCK_Z));
+        assertEquals(1, declarations(), "the cull declared the box");
+        owner.current = 0;
+
+        GrugFrameGeometry geometry = drawFrame(owner);
+
+        assertTrue(geometry.draws().isEmpty(), "the kept box did not run a pass for a gone entity");
+        assertEquals(0, frames(), "the removed entity's render_frame() was never called");
+        assertEquals(1, declarations(), "the pass took the kept answer instead of asking again");
+    }
+
+    @Test
+    void aKeptBoundsAnswerDoesNotSurviveItsEntityBeingReplaced() {
+        // The same block entity can destroy its grug entity and make a new one. The box kept for
+        // the old handle belongs to the old entity, so the new one must declare for itself rather
+        // than draw inside the old volume. hasKeptBounds compares the handle as well as the object
+        // for exactly this.
+        long oldEntity = GrugEntities.createTestEntity(fileId);
+        long newEntity = GrugEntities.createTestEntity(fileId);
+        // The script declares only on its entity's first ask. Move the new entity past that ask, so
+        // its own declaration is empty and the pass has nothing to draw either way.
+        GrugBlockGeometry.renderBounds(
+                new TestEntity(newEntity), boundsFnId, BLOCK_X, BLOCK_Y, BLOCK_Z);
+        TestEntity owner = new TestEntity(oldEntity);
+
+        assertNotNull(GrugBlockGeometry.renderBounds(owner, boundsFnId, BLOCK_X, BLOCK_Y, BLOCK_Z));
+        assertEquals(2, declarations());
+
+        owner.entry = newEntity;
+        owner.current = newEntity;
+        GrugFrameGeometry geometry = drawFrame(owner);
+
+        assertTrue(geometry.draws().isEmpty(), "the new entity drew inside the replaced one's box");
+        assertEquals(3, declarations(), "the pass declared for itself instead of taking the box");
+        assertEquals(0, frames(), "the new entity's script declared nothing, so it drew nothing");
+    }
+
+    /**
+     * A block entity stand-in for the render path, so a test can say what its two reads answer. The
+     * entry handle is what it has before its bounds pass; the current one is what it has after,
+     * which differs when the pass removed the block or the grug entity was replaced.
+     */
+    private static final class TestEntity implements GrugRenderEntity {
+        private long entry;
+        private long current;
+
+        TestEntity(long handle) {
+            this(handle, handle);
+        }
+
+        TestEntity(long entry, long current) {
+            this.entry = entry;
+            this.current = current;
+        }
+
+        @Override
+        public long getGrugEntityHandle() {
+            return entry;
+        }
+
+        @Override
+        public long getCurrentGrugEntityHandle() {
+            return current;
+        }
     }
 
     /**
@@ -308,10 +404,9 @@ class GrugBlockGeometryReuseTest {
     }
 
     /** Runs the frame pass for {@code entity} with no camera, as 1.20.6 does after its cull. */
-    private static GrugFrameGeometry drawFrame(long entity, Object owner) {
+    private static GrugFrameGeometry drawFrame(GrugRenderEntity entity) {
         return GrugBlockGeometry.drawFrame(
                 entity,
-                owner,
                 boundsFnId,
                 frameFnId,
                 0.0,
@@ -323,10 +418,19 @@ class GrugBlockGeometryReuseTest {
     }
 
     private static int declarations() {
+        return prints("declaration");
+    }
+
+    private static int frames() {
+        return prints("frame");
+    }
+
+    /** How many lines the script printed with {@code text}, which is how a test counts a call. */
+    private static int prints(String text) {
         int count = 0;
         synchronized (GrugErrors.printQueue) {
             for (String line : GrugErrors.printQueue) {
-                if (line.equals("declaration")) count++;
+                if (line.equals(text)) count++;
             }
         }
         return count;

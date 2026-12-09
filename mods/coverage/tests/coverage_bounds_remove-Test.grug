@@ -1,0 +1,31 @@
+# A render_bounds() that replaces its own block with air destroys the block entity whose grug
+# entity the frame pass that follows would run on (#3098). The pass must see the entity gone and
+# skip itself rather than hand the freed handle to the engine, which is a use-after-free, and the
+# game must carry on. This test proves the loader tears the tile down synchronously and the run
+# survives; core's GrugBlockGeometryReuseTest pins the re-read and the skip without a game.
+phase: number = 0
+
+export init(ctx: TestInitContext) {
+    # The block goes on the first render frame after it is placed; a few ticks is ample, and
+    # anything left over is a run that never removed it rather than a slow one.
+    ctx.set_max_ticks(400)
+}
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() - 1.88
+    z: number = origin.z() + 3
+
+    if phase == 0 {
+        level.place_block(x, y, z, "grug:coverage_bounds_remove")
+        phase = 1
+        ctx.not_done()
+        return
+    }
+
+    if not level.is_air(x, y, z) {
+        ctx.not_done()
+    }
+}

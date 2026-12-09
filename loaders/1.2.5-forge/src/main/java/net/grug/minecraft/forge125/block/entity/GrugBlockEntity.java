@@ -9,6 +9,7 @@ import net.grug.minecraft.grug.GrugEntities;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugObject;
 import net.grug.minecraft.grug.GrugPower;
+import net.grug.minecraft.grug.GrugRenderEntity;
 import net.grug.minecraft.grug.GrugSavedLists;
 import net.grug.minecraft.grug.GrugSavedNumbers;
 import net.grug.minecraft.grug.GrugSavedStrings;
@@ -36,6 +37,7 @@ import java.util.Map;
  */
 public class GrugBlockEntity extends TileEntity
         implements IInventory,
+                GrugRenderEntity,
                 GrugSavedNumbers.Holder,
                 GrugSavedStrings.Holder,
                 GrugSavedLists.Holder,
@@ -210,6 +212,17 @@ public class GrugBlockEntity extends TileEntity
      */
     public long getGrugEntityHandle() {
         initGrug();
+        return entityHandle;
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <p>The raw field rather than {@link #getGrugEntityHandle()}: after {@link #invalidate} the
+     * entity is gone and must stay gone, so this cannot be the read that builds a new one.
+     */
+    @Override
+    public long getCurrentGrugEntityHandle() {
         return entityHandle;
     }
 
