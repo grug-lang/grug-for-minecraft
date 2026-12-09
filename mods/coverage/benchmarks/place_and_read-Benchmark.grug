@@ -1,0 +1,57 @@
+# The benchmark mode's proof scenario (#3104). It places `ctx.benchmark_size()` coverage blocks in a
+# row, spends one tick reading them back as a warmup, starts the measured window, and then spends a
+# fixed number of ticks reading the same row. Setup and warmup run before the reset, so the row the
+# smoketest prints counts only the reads. run.sh starts this file with --benchmark, and the suite
+# never selects it, because its name ends in -Benchmark.grug instead of -Test.grug.
+phase: number = 0
+reads: number = 0
+
+export tick(ctx: TestTickContext) {
+    size: number = ctx.benchmark_size()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 20
+    z: number = origin.z()
+
+    if phase == 0 {
+        i: number = 0
+        while i < size {
+            ctx.get_client_level().place_block(x + i, y, z, "grug:coverage_block")
+            i = i + 1
+        }
+        phase = 1
+        ctx.not_done()
+        return
+    }
+    if phase == 1 {
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        # The warmup read is outside the measured window: it fills the caches the measured reads use.
+        _read_all(ctx, x, y, z, size)
+        phase = 2
+        ctx.not_done()
+        return
+    }
+    if reads == 0 {
+        # The first measured tick starts the window before it does its own reads, so every measured
+        # tick does the same work and the row's count per tick is the read pass, not a setup tick.
+        ctx.reset_host_call_counts()
+    }
+    _read_all(ctx, x, y, z, size)
+    reads = reads + 1
+    if reads < 3 {
+        ctx.not_done()
+    }
+}
+
+local _read_all(ctx: TestTickContext, x: number, y: number, z: number, size: number) {
+    level: Level = ctx.get_client_level()
+    i: number = 0
+    while i < size {
+        block: string = level.get_block(x + i, y, z)
+        ctx.assert(block == "grug:coverage_block", "A benchmark should read back what it placed.")
+        i = i + 1
+    }
+}

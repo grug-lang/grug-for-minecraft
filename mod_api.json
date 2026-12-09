@@ -1,5 +1,23 @@
 {
 	"entities": {
+		"Benchmark": {
+			"description": "A scenario the smoketest's benchmark mode runs, from a mod's `benchmarks/` directory. It reuses a test's tick context, so the calls that build and read the scenario are the ones a test already has, and the file marks the start of its measured window with `TestTickContext.reset_host_call_counts()` once its setup and warmup are done. The suite, the coverage gate and the goldens never run a benchmark: it is named `<scenario>-Benchmark.grug`, so `GrugTestRunner` does not select it.",
+			"export_functions": [
+				{
+					"name": "tick",
+					"description": "Called once per tick by the smoketest's benchmark mode. A scenario does its setup and warmup in its first ticks, then calls `TestTickContext.reset_host_call_counts()` to mark the measured window, and stops calling `TestTickContext.not_done()` when that window is over. The mode prints one row for the run instead of a pass or a fail.",
+					"engine_called": true,
+					"parameters": [
+						{
+							"name": "ctx",
+							"type": {
+								"name": "TestTickContext"
+							}
+						}
+					]
+				}
+			]
+		},
 		"Block": {
 			"description": "A block.",
 			"export_functions": [
@@ -5595,6 +5613,12 @@
 							}
 						}
 					]
+				},
+				"benchmark_size": {
+					"description": "Test only: the size the smoketest's benchmark mode was started with, so one benchmark file builds its scenario at every size the harness asks for instead of copying the file. It is 0 in an ordinary test run, and on a game host, which runs no benchmark mode yet. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
+					"return_type": {
+						"name": "number"
+					}
 				},
 				"block_collision": {
 					"description": "Whether the block at that position, as the game collides with it, has a collision box that overlaps the given box. The box is in block-local coordinates, 0 to 1 from the block's minimum corner, so a test can put a player-sized box in a block's corner and ask whether the player would be kept out of it. It asks the game for the block's own collision boxes, so it answers for any block the loader knows, not only for grug blocks. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",

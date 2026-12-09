@@ -3,7 +3,10 @@
 //
 //   smoketest --contract                    every mod_api.json entry must have an implementation
 //   smoketest <repo> <test.grug>...         run tests, e.g. coverage/tests/block_query-Test.grug
-//   smoketest <repo> --compile-only         parse and compile every mods/*/code and tests file
+//   smoketest <repo> --compile-only         parse and compile every mods/ script under code, tests
+//                                           and benchmarks
+//   smoketest <repo> --benchmark=<size> <file-Benchmark.grug>
+//                                           run one scenario and print its row (#3104)
 //
 // Every entry of mod_api.json is registered with grug-rs, so its own check that nothing is missing
 // passes. An entry this file does not implement gets a stub that raises a runtime error naming it,
@@ -729,6 +732,13 @@ static long cur_tick;
 // where the real one would (#2053).
 static double test_elapsed_ms;
 static double test_started_ms;
+// Benchmark mode (#3104): the size the harness passed, and the measured window a scenario marks
+// with TestTickContext.reset_host_call_counts. The window counts every tick from the one that
+// marks it to the tick that stops the run, so the tick that does the last measured work is in it.
+static double bench_size;
+static bool bench_window_started;
+static long bench_window_ticks;
+static double bench_window_started_ms;
 static double monotonic_ms(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
@@ -6309,9 +6319,22 @@ REGISTER("TestTickContext", "force_gc", TTC_force_gc);
 static union grug_value TTC_reset_host_call_counts(ARGS) {
     UNUSED;
     memset(host_call_counts, 0, sizeof host_call_counts);
+    // The benchmark mode's window starts here (#3104). An ordinary test calls this too, which only
+    // starts a window the test never prints, because run_test resets the flag before its run.
+    bench_window_started = true;
+    bench_window_ticks = 0;
+    bench_window_started_ms = monotonic_ms();
     return none();
 }
 REGISTER("TestTickContext", "reset_host_call_counts", TTC_reset_host_call_counts);
+
+// Test only: the size the smoketest's benchmark mode was started with (#3104), so one benchmark
+// file builds its scenario at every size the harness asks for. A game host runs no benchmark mode
+// yet, so its implementation answers 0 and a scenario builds nothing there.
+// SMOKETEST_EXCL_START@2026-12-09T04:20Z: only a -Benchmark.grug file calls this entry, and the coverage run runs tests, so no mods/coverage test reaches it
+static union grug_value TTC_benchmark_size(ARGS) { UNUSED; return num(bench_size); }
+REGISTER("TestTickContext", "benchmark_size", TTC_benchmark_size);
+// SMOKETEST_EXCL_STOP@2026-12-09T04:20Z
 
 // Mod file states (the hot_reload*-Test files, expect_set_mod_file_state_*-Test). The real call
 // rewrites the file on disk and the engine's watcher reports the change; the smoketest rewrites
@@ -10713,7 +10736,42 @@ static const char* mod_of_file(uint64_t file_id) {
         if (G.f.ptr[i].file_id == file_id) return G.f.ptr[i].mod_name;
     return NULL;  // SMOKETEST_EXCL@2026-12-08T02:41Z: run_test is only ever handed a file id taken from G.f, so no committed test asks for the mod of any other file
 }
-static int run_test(const char* label, uint64_t file_id, uint64_t tick_fn, uint64_t init_fn) {
+// SMOKETEST_EXCL_START@2026-12-09T04:20Z: only the benchmark mode prints the row, and the coverage run runs tests, so no mods/coverage test reaches these helpers
+// The number an environment variable the benchmark row divides by names, or 0 when it is unset.
+// A scenario's item and slot counts are the invocation's, because only it knows what the scenario
+// moved and scanned; the size is the file's own setup and comes through the context instead.
+static double bench_env_number(const char* name) {
+    const char* text = getenv(name);
+    return text ? atof(text) : 0.0;
+}
+
+// One stable row for one benchmark run (#3104): the scenario, the size the file was built at, the
+// ticks in its measured window, the host calls per tick and per unit of work, and the wall time.
+// Tabs separate the fields and the row never wraps, so a harness parses it instead of reading prose.
+static void print_benchmark_row(const char* path, long ticks, double wall_ms) {
+    uint64_t total = 0;
+    for (size_t i = 0; i < NAPI; i++) total += host_call_counts[i];
+    double items = bench_env_number("SMOKETEST_BENCH_ITEMS");
+    double slots = bench_env_number("SMOKETEST_BENCH_SLOTS");
+    char per_item[32], per_slot[32];
+    if (items > 0) snprintf(per_item, sizeof per_item, "%.2f", (double)total / items);
+    else snprintf(per_item, sizeof per_item, "-");
+    if (slots > 0) snprintf(per_slot, sizeof per_slot, "%.2f", (double)total / slots);
+    else snprintf(per_slot, sizeof per_slot, "-");
+    const char* scenario = strrchr(path, '/');
+    scenario = scenario ? scenario + 1 : path;
+    printf("BENCHMARK\tscenario=%s\tnodes=%.0f\tticks=%ld\tcalls_per_tick=%.2f\tcalls_per_item=%s"
+           "\tcalls_per_slot=%s\twall_ms=%.2f\n",
+           scenario, bench_size, ticks, (double)total / (double)ticks, per_item, per_slot, wall_ms);
+}
+// SMOKETEST_EXCL_STOP@2026-12-09T04:20Z
+
+static int run_test(
+        const char* label,
+        uint64_t file_id,
+        uint64_t tick_fn,
+        uint64_t init_fn,
+        double benchmark_size) {
     clear_bes();
     free_test_state();
     draws_clear(&frame_draws);
@@ -10751,6 +10809,10 @@ static int run_test(const char* label, uint64_t file_id, uint64_t tick_fn, uint6
     capture_requests = 0;
     test_elapsed_ms = 0;
     test_started_ms = monotonic_ms();
+    bench_size = benchmark_size;
+    bench_window_started = false;
+    bench_window_ticks = 0;
+    bench_window_started_ms = 0;
     free(expected_error);
     expected_error = NULL;
     void* entity = grug_create_entity(g_state, file_id);
@@ -10790,6 +10852,9 @@ static int run_test(const char* label, uint64_t file_id, uint64_t tick_fn, uint6
         not_done_called = false;
         missing_entry[0] = 0;
         bool completed = grug_call_export_fn(g_state, entity, tick_fn, &arg, 1);
+        // A tick that ran after the benchmark window was marked is one measured tick, and the tick
+        // that stops the run did its work too, so it counts as well (#3104).
+        if (completed && bench_window_started) bench_window_ticks++;
         // The test's expected error as found in the message this tick failed with. The lookup runs
         // for every tick, so its two edges are both covered: a tick that names an expected error
         // takes one, and a tick that names none takes the other. A completed tick reads an empty
@@ -10861,7 +10926,7 @@ static int run_all(struct grug_files_slice files, uint64_t tick_fn, uint64_t ini
     for (size_t i = 0; i < files.len; i++) {  // SMOKETEST_EXCL@2026-12-08T02:41Z: the --all mode is started by run.sh and CI directly; a mods/coverage test runs inside the host's test runner and cannot start it in that mode
         const char* path = files.ptr[i].path;  // SMOKETEST_EXCL@2026-12-08T02:41Z: the --all mode is started by run.sh and CI directly; a mods/coverage test runs inside the host's test runner and cannot start it in that mode
         if (!strstr(path, "/tests/") || files.ptr[i].file_id == UINT64_MAX) continue;  // SMOKETEST_EXCL@2026-12-08T02:41Z: the --all mode is started by run.sh and CI directly; a mods/coverage test runs inside the host's test runner and cannot start it in that mode
-        int outcome = run_test(path, files.ptr[i].file_id, tick_fn, init_fn);  // SMOKETEST_EXCL@2026-12-08T02:41Z: the --all mode is started by run.sh and CI directly; a mods/coverage test runs inside the host's test runner and cannot start it in that mode
+        int outcome = run_test(path, files.ptr[i].file_id, tick_fn, init_fn, 0.0);  // SMOKETEST_EXCL@2026-12-08T02:41Z: the --all mode is started by run.sh and CI directly; a mods/coverage test runs inside the host's test runner and cannot start it in that mode
         if (outcome == OUT_PASS) { passed++; continue; }  // SMOKETEST_EXCL@2026-12-08T02:41Z: the --all mode is started by run.sh and CI directly; a mods/coverage test runs inside the host's test runner and cannot start it in that mode
         if (outcome == OUT_STUBBED) { stubbed_n++; continue; }  // SMOKETEST_EXCL@2026-12-08T02:41Z: the --all mode is started by run.sh and CI directly; a mods/coverage test runs inside the host's test runner and cannot start it in that mode
         failed++;  // SMOKETEST_EXCL@2026-12-08T02:41Z: the --all mode is started by run.sh and CI directly; a mods/coverage test runs inside the host's test runner and cannot start it in that mode
@@ -10891,7 +10956,7 @@ int main(int argc, char** argv) {
     if (argc == 2  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: the coverage run always passes a repository and test paths, so argc is never 2
         && !strcmp(argv[1], "--contract")) return contract();  // SMOKETEST_EXCL@2026-12-08T02:41Z: argc is never 2, so this argument check never runs
     if (argc < 3) {  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: the coverage run always passes a repository and test paths, so argc is never below 3
-        fprintf(stderr, "usage: smoketest --contract | smoketest <repo> --compile-only | smoketest <repo> <test.grug>...\n");  // SMOKETEST_EXCL@2026-12-08T02:41Z: the usage message is for a run with too few arguments, which run.sh never makes
+        fprintf(stderr, "usage: smoketest --contract | smoketest <repo> --compile-only | smoketest <repo> --benchmark=<size> <file-Benchmark.grug> | smoketest <repo> <test.grug>...\n");  // SMOKETEST_EXCL@2026-12-08T02:41Z: the usage message is for a run with too few arguments, which run.sh never makes
         return 2;  // SMOKETEST_EXCL@2026-12-08T02:41Z: run.sh and CI always pass a repository and test paths, so argc is never below 3 and this exit never runs
     }
     char api_path[4096], mods_path[4096];
@@ -11000,6 +11065,43 @@ int main(int argc, char** argv) {
     uint64_t tick_fn = grug_get_on_fn_id(g_state, "Test", "tick");
     uint64_t init_fn = grug_get_on_fn_id(g_state, "Test", "init");
     if (!strcmp(argv[2], "--all")) { rc = run_all(files, tick_fn, init_fn); goto done; }  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: run.sh names every coverage test on the command line, so --all is never the third argument
+    // Benchmark mode (#3104): smoketest <repo> --benchmark=<size> <file-Benchmark.grug> runs one
+    // scenario, whose file marks its own setup, warmup and measured window, and prints one row
+    // instead of a pass or a fail.
+    // SMOKETEST_EXCL_START@2026-12-09T04:10Z: only run.sh's self-test starts this mode, since a mods/coverage test runs inside the host's test runner and cannot start the host
+    if (!strncmp(argv[2], "--benchmark=", 12)) {
+        if (argc != 4) {
+            fprintf(stderr, "usage: smoketest <repo> --benchmark=<size> <file-Benchmark.grug>\n");
+            rc = 2;
+            goto done;
+        }
+        double size = atof(argv[2] + 12);
+        size_t found = files.len;
+        for (size_t j = 0; j < files.len; j++)
+            if (!strcmp(files.ptr[j].path, argv[3])) found = j;
+        if (found == files.len || files.ptr[found].file_id == UINT64_MAX) {
+            printf("FAIL %s: not compiled\n", argv[3]);
+            rc = 1;
+            goto done;
+        }
+        uint64_t benchmark_tick_fn = grug_get_on_fn_id(g_state, "Benchmark", "tick");
+        // quiet keeps the scenario's own print calls and run_test's per-test verdict out of the row's
+        // output, which carries the measurement instead.
+        quiet = true;
+        int outcome = run_test(argv[3], files.ptr[found].file_id, benchmark_tick_fn, UINT64_MAX, size);
+        quiet = false;
+        if (outcome == OUT_FAIL) {
+            printf("FAIL %s: %s\n", argv[3], fail_reason);
+            rc = 1;
+        } else if (!bench_window_started) {
+            printf("FAIL %s: never marked a measured window with TestTickContext.reset_host_call_counts()\n", argv[3]);
+            rc = 1;
+        } else {
+            print_benchmark_row(argv[3], bench_window_ticks, monotonic_ms() - bench_window_started_ms);
+        }
+        goto done;
+    }
+    // SMOKETEST_EXCL_STOP@2026-12-09T04:10Z
     int ran = 0;
     for (int i = 2; i < argc; i++) {
         size_t found = files.len;
@@ -11007,7 +11109,7 @@ int main(int argc, char** argv) {
         if (found == files.len  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: every path the coverage run names is a compiled file, so the lookup never misses
             || files.ptr[found].file_id == UINT64_MAX) { printf("FAIL %s: not compiled\n", argv[i]); rc = 1; continue; }  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: every file the coverage run finds is compiled, so none has UINT64_MAX
         double a = now_ms();
-        rc |= run_test(argv[i], files.ptr[found].file_id, tick_fn, init_fn) == OUT_FAIL;
+        rc |= run_test(argv[i], files.ptr[found].file_id, tick_fn, init_fn, 0.0) == OUT_FAIL;
         printf("  %s: %.3f ms\n", argv[i], now_ms() - a);
         ran++;
     }

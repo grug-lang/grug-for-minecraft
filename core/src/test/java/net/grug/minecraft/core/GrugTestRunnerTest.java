@@ -243,6 +243,21 @@ class GrugTestRunnerTest {
     }
 
     @Test
+    void ignoresABenchmarkFile() {
+        Map<String, Long> files = new LinkedHashMap<>();
+        files.put("mymod/benchmarks/scenario-Benchmark.grug", 1L);
+        files.put("mymod/tests/a-Test.grug", 2L);
+        FakeOps ops = new FakeOps();
+        ops.pathsAre(files);
+        GrugTestRunner runner = runner(ops, files);
+
+        runToEnd(runner);
+
+        assertEquals(1, ops.created);
+        assertEquals("mymod/tests/a-Test.grug", ops.activePath);
+    }
+
+    @Test
     void asksForNoFrameWhileATestRunsUntilItDoes() {
         // The runner turns drawing off once a test's room is built and back on when the test ends,
         // so a test that never captures draws nothing. See GrugFrameRequest and #770.
