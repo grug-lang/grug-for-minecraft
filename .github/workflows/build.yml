@@ -1530,6 +1530,8 @@ jobs:
           # The proof runs the two position tests five times in one launch, so the settle wait is
           # exercised on every pass rather than once.
           GRUG_CI_REPEATS: '5'
+          # The narrowed selection is the proof's subject, so the required-test list is skipped.
+          GRUG_CI_PROOF_NARROWED: '1'
           # An update-goldens dispatch accepts each unmatched capture into its own side's reference
           # directory, which is the only way the server goldens are generated (#1092). core reads
           # this, and run-multiplayer.sh prints which mode the leg is in.

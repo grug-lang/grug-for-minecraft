@@ -402,6 +402,9 @@ PY
 # (buildcraft/tests/x-Test.grug is buildcraft). An unset, empty or blank selection is a full run, in
 # which every required test is required, because that is what a pull request and a push to main run.
 mod_selected() {
+  # A narrowed proof leg on a throwaway branch runs a few tests on purpose, so which tests ran is
+  # read from its PASS lines and the required list is not its question. Not for merging.
+  [ -n "${GRUG_CI_PROOF_NARROWED:-}" ] && return 1
   local test_path="$1"
   local mod="${test_path%%/*}"
   local selection="${GRUG_CI_MODS:-}"

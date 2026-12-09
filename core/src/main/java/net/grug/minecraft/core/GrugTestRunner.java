@@ -1255,6 +1255,16 @@ public class GrugTestRunner {
      * {@code Test.tick()} call for it. Meant to be called once per real Minecraft tick.
      */
     public void tick(Object player) {
+        // A dedicated server has no client in this JVM, so the print lines a test queues would
+        // only reach the joined client's chat. This proof branch drains them into the log instead,
+        // so the run shows what the tests printed. Not for merging.
+        if (dedicatedServer) {
+            synchronized (GrugErrors.printQueue) {
+                while (!GrugErrors.printQueue.isEmpty()) {
+                    System.out.println("[GRUG CI] print: " + GrugErrors.printQueue.poll());
+                }
+            }
+        }
         roomBuiltThisTick = false;
         if (finished) return;
 
