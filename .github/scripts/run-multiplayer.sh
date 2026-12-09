@@ -36,6 +36,12 @@
 # a1.1.2_01-ornithe, b1.7.3-ornithe and b1.7.3-stationapi have a server run so far.
 
 set -uo pipefail
+# A background job shares this shell's process group instead of getting a group of its own. Each
+# launch is put in a session of its own by the setsid below, which then execs in place because it is
+# not a group leader, so the pid this script samples and kills is the session leader that names the
+# whole launch. A step shell with job control on hands the job its own group, and setsid then forks
+# and exits at once, which loses the launch's group and a sample of its pid (#3137).
+set +m
 
 if [ "$#" -ne 1 ]; then
   echo "Usage: $0 <loader-dir-name>" >&2
@@ -545,7 +551,10 @@ server_env=()
 server_dir="$REPO_ROOT"
 server_attempt=1
 # setsid gives each process its own group, so the cleanup ends Gradle and the game together, and
-# server_pid is the group's leader, which is what cleanup and the retry below end.
+# server_pid is the group's leader, which is what cleanup and the retry below end. --wait keeps that
+# leader alive until the child it starts has ended, so a setsid that decides to fork, which it does
+# when its caller is already a process group leader, leaves server_pid live for exactly as long as
+# the launch it names rather than dying while the launch still writes its log (#3137).
 start_server_build() {
   # A retry starts from an empty log, so what decided the leg is that attempt's output alone; the
   # first attempt keeps whatever the caller wrote before it, such as the standalone publish.
@@ -557,7 +566,7 @@ start_server_build() {
     # standalone loader. A directory that is gone by now fails here, before Gradle is started.
     cd "$server_dir" || exit 1
     exec >>"$SERVER_LOG" 2>&1
-    GRUG_CI=true setsid env "${server_env[@]}" "${server_command[@]}"
+    GRUG_CI=true setsid --wait env "${server_env[@]}" "${server_command[@]}"
   ) &
   server_pid=$!
 }
@@ -610,7 +619,9 @@ if [ -n "$SERVER_VERSION" ]; then
   # A restored build/ can hold the segments of an earlier run, which would be counted as this run's.
   rm -rf "${REPO_ROOT}/${LOADER_DIR}/build/jacoco-server"
   cd "$SERVER_DIR"
-  GRUG_CI=true setsid java \
+  # --wait for the reason start_server_build gives above: the pid sampled below is the launch's own
+  # only if the leader it names outlives the process it started (#3137).
+  GRUG_CI=true setsid --wait java \
     "-Dgrug.coverage.dir=${REPO_ROOT}/${LOADER_DIR}/build/jacoco-server" \
     "-javaagent:${jacoco_agent}=output=none,dumponexit=false,includes=net.grug.*:net.minecraft.crafting.*" \
     -jar fabric-server-launch.jar nogui >>"$SERVER_LOG" 2>&1 &
@@ -859,7 +870,10 @@ fi
 # real-time rule.
 start_client() {
   : > "$CLIENT_LOG"
-  (cd "$client_dir" && exec env -u GRUG_CI -u GRUG_CI_TESTS -u GRUG_CI_CONTROL_TIMEOUT_MILLIS GRUG_CI_CLIENT_GAME_SPEED="${GRUG_CI_MAX_GAME_SPEED:-10}" GRUG_CI_CONTROL_DROP_WIDTH=7 GRUG_CI_CONTROL_LATE_WIDTH=9 GRUG_CI_CONNECT="127.0.0.1:${PORT}" "${second_client_env[@]}" setsid ./gradlew "$client_task" "${gradle_args[@]}" -x test) >"$CLIENT_LOG" 2>&1 &
+  # --wait for the reason start_server_build gives: the client's own liveness checks below, and the
+  # starter kill above, read this pid as the launch, so it must outlive the launch's child too
+  # (#3137).
+  (cd "$client_dir" && exec env -u GRUG_CI -u GRUG_CI_TESTS -u GRUG_CI_CONTROL_TIMEOUT_MILLIS GRUG_CI_CLIENT_GAME_SPEED="${GRUG_CI_MAX_GAME_SPEED:-10}" GRUG_CI_CONTROL_DROP_WIDTH=7 GRUG_CI_CONTROL_LATE_WIDTH=9 GRUG_CI_CONNECT="127.0.0.1:${PORT}" "${second_client_env[@]}" setsid --wait ./gradlew "$client_task" "${gradle_args[@]}" -x test) >"$CLIENT_LOG" 2>&1 &
   client_pid=$!
 }
 
