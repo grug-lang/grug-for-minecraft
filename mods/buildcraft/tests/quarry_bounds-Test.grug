@@ -4,7 +4,7 @@
 # part's own extent is in view; the port draws all of them in one frame pass from the quarry, and
 # without a render_bounds declaration the game culls that pass on the quarry's own single block.
 # This fixture puts the camera inside the box, standing on a stone block on the box's bottom layer,
-# and the quarry outside it, two blocks south and four west of the camera, so the quarry itself is
+# and the quarry outside it, two blocks north and four west of the camera, so the quarry itself is
 # behind the camera and in no way in the crop, while the box's four long stripes and the far face's
 # edges cross it. Under the old culling the pass never ran, so the crop showed the fixture's wall
 # alone, and this golden is that defect's proof, as marker_bounds-Test.grug is #2453's.
@@ -135,7 +135,7 @@ local _setup(ctx: TestTickContext) {
     # to either side and two behind it to six ahead, so the camera is inside it.
     level.place_block(px, by, pz, "minecraft:stone")
 
-    # The quarry stands outside the box, two blocks south of the camera and four west of it, so the
+    # The quarry stands outside the box, two blocks north of the camera and four west of it, so the
     # block that draws the pass is behind the camera and outside the crop.
     level.place_block(px - 4, by, pz - 2, "grug:quarry")
     placed: Option[BlockEntity] = level.get_block_entity(px - 4, by, pz - 2)

@@ -135,7 +135,7 @@
 					"tracking_issue": 2083
 				},
 				{
-					"what": "The quarry's box stripes draw the reference's twelve edges at the same coordinates, but the live 1.2.5 capture differs from the reference mod's in 10 of 211,600 pixels, all one-pixel coverage differences at two stripe silhouette edges and a concave corner, so no golden is committed for the stripes and the drawing has no capture test.",
+					"what": "The quarry's box stripes draw the reference's twelve edges at the same coordinates, but the live 1.2.5 capture differs from the reference mod's in 10 of 211,600 pixels, all one-pixel coverage differences at two stripe silhouette edges and a concave corner, so the port's own accepted capture of the stripes and `quarry_bounds-Test.grug` hold its drawing but none matches the reference mod's.",
 					"why": "The reference leaves its laser entity's position as a double, casts the camera-relative position to float and adds 0.5 in the GL matrix, drawing the cube's -0.5 offset separately, while the frame pass casts the whole block-local vertex to float once and adds it to the translated position. That is one float ulp, about 0.0003 pixels, which flips a pixel whose centre sits within an ulp of an edge, and the smallest tolerance that would accept the capture is 17 percent, which allows 43 levels of change on every other pixel.",
 					"tracking_issue": 2470
 				},
