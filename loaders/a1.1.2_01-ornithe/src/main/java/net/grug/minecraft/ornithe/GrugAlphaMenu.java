@@ -427,13 +427,4 @@ public final class GrugAlphaMenu {
                 Inventory.class,
                 blockInventory);
     }
-
-    /**
-     * Whether this menu was opened on {@code inventory}, which is the block entity a saved number
-     * is sent for while the menu is up (#3037). Only a dedicated server asks, when it decides
-     * whether a change is worth a packet.
-     */
-    public boolean holds(Object inventory) {
-        return blockInventory == inventory;
-    }
 }
