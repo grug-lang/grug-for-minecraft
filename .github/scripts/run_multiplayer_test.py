@@ -204,13 +204,19 @@ exit 0
 # The switch that makes a fixture's server build fail, or hang, on a given attempt (#1722): <n>.log
 # in FAKE_SERVER_FAILURES is the nth server build's output, <n>.hang holds that build alive without a
 # ready line, and neither means the build succeeded. FAKE_SERVER_SLEEP holds a failing build before it
-# prints, so a case can make it die late in the build's window.
+# prints, so a case can make it die late in the build's window, and FAKE_SERVER_LEAVES_A_CHILD gives
+# a failing build a child that outlives it, as Gradle forking the game JVM does, whose pid it writes
+# to leftover.pid so a case can tell whether the retry ended the failed attempt's group.
 SERVER_FAILURES = """\
     if [ -n "${FAKE_SERVER_FAILURES:-}" ]; then
       count=$(cat "${FAKE_SERVER_FAILURES}/count" 2>/dev/null || echo 0)
       echo $((count + 1)) > "${FAKE_SERVER_FAILURES}/count"
       if [ -f "${FAKE_SERVER_FAILURES}/$((count + 1)).log" ]; then
         sleep "${FAKE_SERVER_SLEEP:-0}"
+        if [ "${FAKE_SERVER_LEAVES_A_CHILD:-0}" = "1" ]; then
+          sleep 30 &
+          printf '%s\\n' "$!" > "${FAKE_SERVER_FAILURES}/leftover.pid"
+        fi
         cat "${FAKE_SERVER_FAILURES}/$((count + 1)).log"
         exit 1
       fi
@@ -1962,7 +1968,8 @@ BOOT_ONLY_GRADLEW = """\
 #!/usr/bin/env bash
 case "$*" in
   *runServer*)
-@SERVER_FAILURES@    printf '[GRUG CI] GRUG LOADED\\n'
+@SERVER_FAILURES@    sleep "${FAKE_SERVER_LINE_DELAY:-0}"
+    printf '[GRUG CI] GRUG LOADED\\n'
     exit 0
     ;;
 esac
@@ -2050,6 +2057,19 @@ Execution failed for task ':downloadAssets'.
     def server_attempts(self):
         return int((self.failures / "count").read_text().strip())
 
+    def process_ended(self, pid, timeout=2.0):
+        # SIGKILL ends the child at once, but its new parent may not have collected the zombie yet,
+        # which is gone for this test's purpose.
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            try:
+                if Path(f"/proc/{pid}/stat").read_text().split()[2] == "Z":
+                    return True
+            except FileNotFoundError:
+                return True
+            time.sleep(0.02)
+        return False
+
     def test_a_boot_only_download_failure_is_retried_and_the_leg_passes(self):
         (self.failures / "1.log").write_text(self.DOWNLOAD_FAILURE)
         result = self.run_script()
@@ -2066,6 +2086,37 @@ Execution failed for task ':downloadAssets'.
             (self.loader / "run-server-ci.log.attempt-1").read_text(),
         )
         self.assertNotIn("Failed to get asset", (self.loader / "run-server-ci.log").read_text())
+
+    def test_a_boot_only_retry_whose_success_line_lands_late_is_not_judged_dead(self):
+        # Both waits sample liveness before they read the log, so a retry whose launch had not written
+        # its success line yet sampled a pid that was already gone while the launch itself was still
+        # running, and ended the leg while the line landed a moment later (#3137). setsid forks and
+        # exits at once when its caller is a process group leader, which is what a step shell with job
+        # control on makes the launch's background job; SHELLOPTS hands the script that shape on a
+        # host whose own shell has job control off. The fake server then holds its success line back,
+        # so the first pass after the retry always samples before the line exists.
+        (self.failures / "1.log").write_text(self.DOWNLOAD_FAILURE)
+        result = self.run_script(
+            {
+                "FAKE_SERVER_LINE_DELAY": "1",
+                "FAKE_SERVER_LEAVES_A_CHILD": "1",
+                "SHELLOPTS": "braceexpand:hashall:interactive-comments:monitor",
+            }
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(
+            "loaded grug. The tests were not run: this is a boot-only run.", result.stdout
+        )
+        self.assertIn("Retrying the server, attempt 2 of 2", result.stderr)
+        self.assertEqual(2, self.server_attempts())
+        # The failed attempt's own child is the game Gradle would have forked. The retry ends the
+        # attempt's whole group, so it is gone too; a run that only waited on the retry would leave
+        # it writing into the world the second attempt opens.
+        leftover = int((self.failures / "leftover.pid").read_text())
+        if not self.process_ended(leftover):
+            os.kill(leftover, 9)
+            self.fail(f"the failed attempt's child {leftover} outlived the retry")
 
     def test_a_boot_only_leg_that_dies_every_time_still_fails(self):
         (self.failures / "1.log").write_text(self.DOWNLOAD_FAILURE)
