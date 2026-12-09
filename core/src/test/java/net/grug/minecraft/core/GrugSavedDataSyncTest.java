@@ -49,6 +49,9 @@ class GrugSavedDataSyncTest {
         /** Whether its script draws per frame as well, as a pipe's does. */
         boolean drawsFrame = true;
 
+        /** Whether a player has a GUI open on it, whose bars read its saved numbers. */
+        boolean guiOpen = false;
+
         /** Whether it answers {@link Transport#defersSends} true, as the a1 server does. */
         boolean defers = false;
 
@@ -81,6 +84,11 @@ class GrugSavedDataSyncTest {
         @Override
         public boolean drawsFrame(Object blockEntity) {
             return drawsFrame;
+        }
+
+        @Override
+        public boolean guiOpen(Object blockEntity) {
+            return guiOpen;
         }
 
         @Override
@@ -150,6 +158,33 @@ class GrugSavedDataSyncTest {
         GrugSavedDataSync.changed(machine);
 
         assertEquals(0, recorder.sends, "no side is installed yet");
+    }
+
+    @Test
+    void aBlockThatDrawsNoFrameIsSentWhileAGuiIsOpenOnIt() {
+        Recorder recorder = new Recorder();
+        GrugSavedDataSync.install(recorder);
+        Machine machine = new Machine();
+
+        // A plain-cube machine: nothing of it is drawn between frames, so only an open screen can
+        // see the number the script saves (#3037).
+        recorder.drawsFrame = false;
+        recorder.guiOpen = true;
+        GrugSavedNumbers.set(machine, "bar", 1);
+        GrugSavedDataSync.changed(machine);
+
+        assertEquals(1, recorder.sends, "the open screen draws the number the client's copy holds");
+
+        GrugSavedDataSync.changed(machine);
+        assertEquals(1, recorder.sends, "the client already holds that data");
+
+        // The screen closes: the same block is no longer worth a packet, and the next change is not
+        // sent until something draws it again.
+        recorder.guiOpen = false;
+        GrugSavedNumbers.set(machine, "bar", 2);
+        GrugSavedDataSync.changed(machine);
+        assertEquals(
+                1, recorder.sends, "with no screen and no frame pass nothing shows the number");
     }
 
     @Test
@@ -719,6 +754,39 @@ class GrugSavedDataSyncTest {
                 List.of(machine),
                 sent,
                 "a loader that does not ask to defer keeps sending on every change");
+    }
+
+    @Test
+    void aSideThatSaysNothingAboutAGuiSendsNothingForAPlainBlock() {
+        List<Object> sent = new ArrayList<>();
+        GrugSavedDataSync.install(
+                new GrugSavedDataSync.Transport() {
+                    @Override
+                    public boolean onServer(Object blockEntity) {
+                        return true;
+                    }
+
+                    @Override
+                    public boolean drawsFrame(Object blockEntity) {
+                        return false;
+                    }
+
+                    @Override
+                    public void send(Object blockEntity) {
+                        sent.add(blockEntity);
+                    }
+
+                    @Override
+                    public void redraw(Object blockEntity) {}
+                });
+        Machine machine = new Machine();
+
+        GrugSavedNumbers.set(machine, "marker", 1);
+        GrugSavedDataSync.changed(machine);
+
+        assertTrue(
+                sent.isEmpty(),
+                "a loader whose screens do not read saved numbers keeps the frame test's answer");
     }
 
     @Test

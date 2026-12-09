@@ -172,7 +172,15 @@ public class Grug125ServerAdapter extends Grug125Adapter {
         // installs the next one, so nothing keeps sending that container's slots.
         player.closeCraftingGui();
 
-        GrugContainer container = new GrugContainer(player, inventory, layout);
+        GrugContainer container =
+                new GrugContainer(
+                        player,
+                        inventory,
+                        layout,
+                        player.worldObj,
+                        blockEntity.xCoord,
+                        blockEntity.yCoord,
+                        blockEntity.zCoord);
         int windowId = nextWindowId();
         container.windowId = windowId;
         player.craftingInventory = container;

@@ -246,8 +246,17 @@ public class GrugModLoader {
                                                 GrugMenu.clientContainer(
                                                         inv.player.level().getBlockEntity(pos),
                                                         builder);
+                                        // The menu carries its position, so a bar reads the
+                                        // block entity the client holds now rather than the
+                                        // placeholder it opened on (#3037).
                                         return new GrugMenu(
-                                                null, windowId, inv, container, builder);
+                                                null,
+                                                windowId,
+                                                inv,
+                                                container,
+                                                builder,
+                                                inv.player.level(),
+                                                pos);
                                     }));
 
     public static final RegistryObject<CreativeModeTab> GRUG_TAB =

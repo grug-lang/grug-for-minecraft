@@ -1,5 +1,6 @@
 package net.grug.minecraft.forge125.client;
 
+import net.grug.minecraft.core.GrugLiveContainers;
 import net.grug.minecraft.forge125.block.entity.GrugBlockEntity;
 import net.grug.minecraft.gui.GrugGuiBuilder;
 import net.minecraft.src.Container;
@@ -8,6 +9,7 @@ import net.minecraft.src.IInventory;
 import net.minecraft.src.InventoryBasic;
 import net.minecraft.src.ItemStack;
 import net.minecraft.src.Slot;
+import net.minecraft.src.World;
 
 /**
  * The slot layout behind {@link GrugScreen}: a {@code Container} built from a grug GUI definition.
@@ -23,8 +25,29 @@ import net.minecraft.src.Slot;
 public class GrugContainer extends Container {
     private final IInventory blockInventory;
 
-    public GrugContainer(EntityPlayer player, IInventory blockInventory, GrugGuiBuilder layout) {
+    /**
+     * Where the container's block entity stands, so a bar can read the copy the client holds now
+     * rather than the placeholder the screen opened on (#3037).
+     */
+    private final World world;
+
+    private final int blockX;
+    private final int blockY;
+    private final int blockZ;
+
+    public GrugContainer(
+            EntityPlayer player,
+            IInventory blockInventory,
+            GrugGuiBuilder layout,
+            World world,
+            int blockX,
+            int blockY,
+            int blockZ) {
         this.blockInventory = blockInventory;
+        this.world = world;
+        this.blockX = blockX;
+        this.blockY = blockY;
+        this.blockZ = blockZ;
 
         for (GrugGuiBuilder.CraftingGridDef grid : layout.craftingGrids) {
             for (int row = 0; row < 3; row++) {
@@ -92,9 +115,24 @@ public class GrugContainer extends Container {
     /**
      * The inventory the container's block slots read, which is the client's block entity when it
      * has one.
+     *
+     * <p>The screen opened on a placeholder while the client's block entity had not arrived yet, so
+     * a bar asks this every frame and picks the real one up when it does (#3037).
      */
     public IInventory blockInventory() {
-        return blockInventory;
+        return GrugLiveContainers.liveOr(
+                world,
+                () -> world.getBlockTileEntity(blockX, blockY, blockZ),
+                IInventory.class,
+                blockInventory);
+    }
+
+    /**
+     * Whether this container was opened on {@code inventory}, which is the block entity a saved
+     * number is sent for while the container is up (#3037).
+     */
+    public boolean holds(Object inventory) {
+        return blockInventory == inventory;
     }
 
     /**

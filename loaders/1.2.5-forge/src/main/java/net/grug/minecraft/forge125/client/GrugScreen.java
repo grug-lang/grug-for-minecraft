@@ -40,7 +40,8 @@ public class GrugScreen extends GuiContainer {
     }
 
     /** Opens the screen for the local singleplayer client. */
-    public static void open(EntityPlayer player, IInventory inventory, GrugGuiBuilder layout) {
+    public static void open(
+            EntityPlayer player, IInventory inventory, GrugGuiBuilder layout, int x, int y, int z) {
         if (!(player instanceof EntityPlayerSP)) {
             Grug.hostFunctionErrorHappened(
                     Grug.statePtr,
@@ -51,7 +52,10 @@ public class GrugScreen extends GuiContainer {
 
         ModLoader.getMinecraftInstance()
                 .displayGuiScreen(
-                        new GrugScreen(new GrugContainer(player, inventory, layout), layout));
+                        new GrugScreen(
+                                new GrugContainer(
+                                        player, inventory, layout, player.worldObj, x, y, z),
+                                layout));
     }
 
     /**
@@ -84,7 +88,14 @@ public class GrugScreen extends GuiContainer {
         }
 
         GrugContainer container =
-                new GrugContainer(player, blockInventory(player.worldObj, x, y, z, layout), layout);
+                new GrugContainer(
+                        player,
+                        blockInventory(player.worldObj, x, y, z, layout),
+                        layout,
+                        player.worldObj,
+                        x,
+                        y,
+                        z);
         container.windowId = windowId;
         player.craftingInventory = container;
         ModLoader.getMinecraftInstance().displayGuiScreen(new GrugScreen(container, layout));

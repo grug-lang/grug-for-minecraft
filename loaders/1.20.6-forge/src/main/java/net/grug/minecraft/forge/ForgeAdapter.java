@@ -186,7 +186,9 @@ public abstract class ForgeAdapter extends GrugRecipeBookAdapter implements ModL
                                                 windowId,
                                                 inv,
                                                 (Container) be,
-                                                builder),
+                                                builder,
+                                                player.level(),
+                                                be.getBlockPos()),
                                 Component.literal("Grug GUI")),
                         buf -> GrugMenu.writeMenuData(buf, be.getBlockPos(), builder));
             }

@@ -26,6 +26,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.entity.mob.player.ServerPlayerEntity;
 import net.minecraft.world.World;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.function.IntSupplier;
 
@@ -115,6 +116,15 @@ public final class GrugServerRun {
         return GrugLinkArms.mapOrNull(
                 net.ornithemc.osl.lifecycle.api.server.MinecraftServerInstance.get(),
                 server -> server.getWorld(0));
+    }
+
+    /** The joined players, or an empty list before the server exists. */
+    public static List<?> players() {
+        List<?> players =
+                GrugLinkArms.mapOrNull(
+                        net.ornithemc.osl.lifecycle.api.server.MinecraftServerInstance.get(),
+                        server -> server.playerManager.players);
+        return players == null ? Collections.emptyList() : players;
     }
 
     /** Sends {@code packet} to one player, the one a server-opened GUI belongs to (#1098). */

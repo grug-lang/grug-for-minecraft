@@ -1,7 +1,9 @@
 # A quiet block entity, for coverage_gui's inventory, which GUI.open needs a block entity with one to
-# open on. Its tick sets the saved number coverage_gui's progress bar reads, on a client too: the
-# bar is drawn from the client's own copy of the block entity, and its tick runs there as well as on
-# the server, so the number needs no packet to reach it.
+# open on. Its tick sets the saved numbers coverage_gui's progress bars read, on a client too: the
+# bars are drawn from the client's own copy of the block entity, and its tick runs there as well as
+# on the server, so those numbers need no packet to reach it. "sync_bar" is not set here: a test
+# saves it on the server while a screen is open, so only the change send can carry it (#3037).
 export tick() {
     me.set_saved_number("burn", 4)
+    me.set_saved_number("local_bar", 8)
 }

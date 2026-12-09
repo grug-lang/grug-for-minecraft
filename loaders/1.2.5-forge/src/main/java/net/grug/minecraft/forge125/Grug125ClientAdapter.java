@@ -48,6 +48,7 @@ import net.minecraft.src.MovingObjectPosition;
 import net.minecraft.src.PlayerControllerSP;
 import net.minecraft.src.RenderGlobal;
 import net.minecraft.src.ScaledResolution;
+import net.minecraft.src.TileEntity;
 import net.minecraft.src.Timer;
 import net.minecraft.src.Vec3D;
 import net.minecraft.src.World;
@@ -242,8 +243,15 @@ public class Grug125ClientAdapter extends Grug125Adapter {
         // The player and builder types cannot be wrong because of a script, so cast directly.
         EntityPlayer player = (EntityPlayer) playerObj;
         IInventory inventory = (IInventory) blockEntityObj;
+        TileEntity blockEntity = (TileEntity) blockEntityObj;
         GrugGuiBuilder builder = (GrugGuiBuilder) guiBuilderObj;
-        GrugScreen.open(player, inventory, builder);
+        GrugScreen.open(
+                player,
+                inventory,
+                builder,
+                blockEntity.xCoord,
+                blockEntity.yCoord,
+                blockEntity.zCoord);
     }
 
     @Override

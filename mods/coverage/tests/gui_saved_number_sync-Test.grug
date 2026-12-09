@@ -1,0 +1,85 @@
+# A saved number that changes while a screen is open on a block that draws no custom geometry
+# reaches the joined client, and the screen picks the number up without being reopened (#3037).
+# coverage_gui is a plain cube: nothing of it is drawn between frames, so before #3037 the change
+# send skipped it and a joined client's copy kept the number it had when the screen opened. The GUI
+# is opened the way a player opens it, and the number is saved only after the client holds its own
+# copy of the block entity, so the block change's description packet cannot be what delivered it:
+# the send the change makes is the only path. The bar is drawn from an 8 by 8 opaque patch of
+# crafting.png at panel (148, 50), so the capture at the 1280x720 scale of 3, with the panel at
+# (376, 111), is (820, 261) to (844, 285); it is plain panel until the number arrives. The client
+# read is what waits, and the capture is the second proof, because a screen built on a placeholder
+# would keep reading it and never draw the bar. The smoketest paints nothing and models no joined
+# copy, so it skips this and the game legs are the ones that prove it.
+block: Option[BlockEntity] = Option.new()
+empty: Option[Screenshot] = Option.new()
+saved: bool = false
+misses: number = 0
+
+export init(ctx: TestInitContext) {
+    # The send and its packet take a tick or more, and the read below is one round trip per try.
+    ctx.set_max_ticks(900)
+}
+
+export tick(ctx: TestTickContext) {
+    if not me.screenshots_supported() {
+        return
+    }
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y()
+    z: number = origin.z()
+
+    if ctx.current_tick() == 0 {
+        _open(ctx, x, y, z)
+        ctx.not_done()
+        return
+    }
+    # On a server the screen is opened by a packet, so wait for the screen itself. See item_icon-Test.
+    if not ctx.screen_open() {
+        ctx.not_done()
+        return
+    }
+    if not ctx.world_settled() {
+        ctx.not_done()
+        return
+    }
+    # The client's copy has to exist before the number is saved, or the block change that carried
+    # the copy would have described an entity with no sync_bar and the change send would not be the
+    # send under test.
+    if not ctx.client_block_entity_present(x, y, z) {
+        ctx.not_done()
+        return
+    }
+    if not empty.has() {
+        empty.set(ctx.screenshot().capture(820, 261, 844, 285))
+    }
+    if not saved {
+        block.unwrap().set_saved_number("sync_bar", 8)
+        saved = true
+    }
+    # The read is the joined client's own copy, so it is what tells a send that works from the one
+    # that was skipped. A change sends at the end of a tick, so the first reads may still see 0.
+    copy: number = ctx.client_saved_number(block.unwrap(), "sync_bar")
+    if copy != 8 {
+        misses = misses + 1
+        ctx.assert(misses < 60, "The number saved while the screen was open never reached the joined client's copy.")
+        ctx.not_done()
+        return
+    }
+    # The client holds the number, so the next frame draws the bar. A screen that kept the
+    # placeholder it opened on reads nothing there and draws no bar, however many frames pass.
+    filled: Screenshot = ctx.screenshot().capture(820, 261, 844, 285)
+    filled.differs_from(empty.unwrap(), 40)
+    ctx.close_screen()
+}
+
+local _open(ctx: TestTickContext, x: number, y: number, z: number) {
+    level: Level = ctx.get_client_level()
+
+    level.place_block(x, y, z, "grug:coverage_gui")
+    block_opt: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    ctx.assert(block_opt.has(), "coverage_gui has no block entity after being placed.")
+    block.set(block_opt.unwrap())
+
+    ctx.use_block(level, x, y, z)
+}

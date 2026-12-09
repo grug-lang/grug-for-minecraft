@@ -150,7 +150,15 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
         closeMenu(player);
         ItemStack carried = CARRIED_ITEMS.remove(player);
 
-        GrugAlphaMenu menu = GrugAlphaMenu.build(player.inventory, inventory, layout);
+        GrugAlphaMenu menu =
+                GrugAlphaMenu.build(
+                        player.inventory,
+                        inventory,
+                        layout,
+                        blockEntity.world,
+                        blockEntity.x,
+                        blockEntity.y,
+                        blockEntity.z);
         menu.windowId = nextWindowId();
         menu.cursor = carried;
         MENUS.put(player, menu);
@@ -198,6 +206,22 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
     /** The menu this server holds for {@code player} under {@code windowId}, or null when stale. */
     private static GrugAlphaMenu liveMenu(PlayerEntity player, int windowId) {
         return GrugLinkArms.matching(MENUS.get(player), windowId, menu -> menu.windowId);
+    }
+
+    /**
+     * Whether a joined player has {@code blockInventory}'s GUI open, which is the other reason a
+     * saved number is visible to a client besides a per-frame draw (#3037).
+     *
+     * <p>The server's menu holds the block entity it was opened on, so a closed menu (removed from
+     * the map) answers false and a screen that closed itself is never counted.
+     */
+    public static boolean hasOpenGui(Object blockInventory) {
+        for (GrugAlphaMenu menu : MENUS.values()) {
+            if (menu != null && menu.holds(blockInventory)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Closes the menu a joined client closed, dropping the stack it carried where it stands. */

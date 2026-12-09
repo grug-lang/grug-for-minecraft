@@ -41,7 +41,8 @@ public class GrugScreen extends InventoryMenuScreen {
      * Opens the screen for a singleplayer client. Beta 1.7.3 singleplayer has no server, so
      * `Block.use` runs on the client and no packets are needed.
      */
-    public static void open(PlayerEntity player, Inventory inventory, GrugGuiBuilder layout) {
+    public static void open(
+            PlayerEntity player, Inventory inventory, GrugGuiBuilder layout, int x, int y, int z) {
         if (!(player instanceof ClientPlayerEntity) || player instanceof LocalClientPlayerEntity) {
             Grug.hostFunctionErrorHappened(
                     Grug.statePtr, "GUI.open: Opening a GUI in multiplayer is not supported yet.");
@@ -49,7 +50,9 @@ public class GrugScreen extends InventoryMenuScreen {
         }
 
         Minecraft minecraft = MinecraftInstance.get();
-        minecraft.openScreen(new GrugScreen(new GrugMenu(player, inventory, layout), layout));
+        minecraft.openScreen(
+                new GrugScreen(
+                        new GrugMenu(player, inventory, layout, player.world, x, y, z), layout));
     }
 
     /**
@@ -69,7 +72,17 @@ public class GrugScreen extends InventoryMenuScreen {
             return;
         }
 
-        GrugMenu menu = new GrugMenu(player, blockInventory(player.world, x, y, z, layout), layout);
+        // The menu carries its position, so a bar reads the block entity the client holds now
+        // rather than the placeholder this screen opened on (#3037).
+        GrugMenu menu =
+                new GrugMenu(
+                        player,
+                        blockInventory(player.world, x, y, z, layout),
+                        layout,
+                        player.world,
+                        x,
+                        y,
+                        z);
         menu.networkId = windowId;
         minecraft.openScreen(new GrugScreen(menu, layout));
     }
