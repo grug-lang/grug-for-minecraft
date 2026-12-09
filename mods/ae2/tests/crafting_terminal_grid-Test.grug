@@ -1,0 +1,132 @@
+# The crafting terminal's 3x3 grid and its result (#2439), from Applied Energistics 2 rv3-beta-6.
+# ContainerCraftingTerm binds the grid at (37 + 18x, -72 + 18y) and the result at (131, -54), and
+# GuiMEMonitorable.repositionSlot adds ySize - 83 to every machine slot, so the grid top sits 155
+# pixels above the panel's bottom and the result 137. GuiCraftingTerm reserves 73 pixels for them.
+# The reference keeps the nine grid slots in the terminal part; the port shares the bus block
+# entity's nine slots after its five view cells, slots 5 to 13, and the bus recomputes the cached
+# result whenever those slots change. A take pays from the grid because the host has no network
+# recipe extraction, so the reference's template grid empties where the port consumes it.
+step: number = 0
+bus_x: number = 0
+bus_y: number = 0
+bus_z: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        bus_x = x + 1
+        bus_y = y
+        bus_z = z
+        level.place_block(x, y, z, "grug:me_controller")
+        level.place_block(x + 1, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x + 1, y, z)
+        ctx.set_held_item(player, item(resource_location("grug:me_crafting_terminal")))
+        ctx.use_block_face(level, x + 1, y, z, 3)
+        ctx.clear_held_item(player)
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        node: number = _slot(store, level, bus_x, bus_y, bus_z)
+        if store.get_list_number("nodes", node, "active") == 0 {
+            ctx.not_done()
+            return
+        }
+        bus: BlockEntity = level.get_block_entity(bus_x, bus_y, bus_z).unwrap()
+        ctx.assert(bus.get_inventory_size() == 14, "A cable bus should hold five view-cell slots and the crafting grid's nine.")
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        # The screen is the reference's 218 wide terminal panel, taller by the 73 pixels the grid
+        # reserves. Its grid starts at x 37 and 155 pixels above the bottom edge.
+        ctx.use_block_face(level, bus_x, bus_y, bus_z, 3)
+        ctx.assert(ctx.screen_open(), "A crafting terminal's right click should open its screen.")
+        rows: number = Math.floor((ctx.screen_height() - 115 - 73) / 18.0)
+        if rows > 6 {
+            rows = 6
+        }
+        if rows < 3 {
+            rows = 3
+        }
+        ctx.assert(ctx.gui_width() == 218, "A crafting terminal with its view cells should be 218 pixels wide.")
+        ctx.assert(ctx.gui_height() == 115 + rows * 18 + 73, "A crafting terminal should be its rows plus 115 and the 73 its grid reserves.")
+        wheat: Item = item(resource_location("minecraft:wheat"))
+        left: number = ctx.gui_left()
+        top: number = ctx.gui_top()
+        grid_y: number = ctx.gui_height() - 155
+        _place(ctx, left + 45, top + grid_y + 8, wheat)
+        _place(ctx, left + 63, top + grid_y + 8, wheat)
+        _place(ctx, left + 81, top + grid_y + 8, wheat)
+        ctx.close_screen()
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        bus: BlockEntity = level.get_block_entity(bus_x, bus_y, bus_z).unwrap()
+        bread: Option[Item] = bus.get_crafting_result_item()
+        ctx.assert(bread.has(), "Three wheat in the grid's first row should give a result.")
+        ctx.assert(equals(bread.unwrap(), item(resource_location("minecraft:bread"))), "Three wheat should give the reference's bread.")
+        ctx.assert(bus.take_crafting_result(1) == 1, "The result should be the one bread the recipe gives.")
+        ctx.assert(bus.get_item_count_in_slot(5) == 0, "A take should consume the first grid slot, as AppEngCraftingSlot does.")
+        ctx.assert(bus.get_item_count_in_slot(6) == 0, "A take should consume the second grid slot.")
+        ctx.assert(bus.get_item_count_in_slot(7) == 0, "A take should consume the third grid slot.")
+        ctx.assert(not bus.get_crafting_result_item().has(), "The emptied grid should have no result.")
+        bus.set_item_in_slot(5, item(resource_location("minecraft:oak_log")), 1)
+        step = 4
+        ctx.not_done()
+        return
+    }
+
+    if step == 4 {
+        # One log is the shapeless four-plank recipe, so a take of four proves the recipe's count.
+        bus: BlockEntity = level.get_block_entity(bus_x, bus_y, bus_z).unwrap()
+        planks: Option[Item] = bus.get_crafting_result_item()
+        ctx.assert(planks.has(), "A log in the grid should give a result.")
+        ctx.assert(equals(planks.unwrap(), item(resource_location("minecraft:oak_planks"))), "A log should give oak planks.")
+        ctx.assert(bus.take_crafting_result(4) == 4, "One log should give the recipe's four planks.")
+        ctx.assert(bus.get_item_count_in_slot(5) == 0, "The take should consume the log.")
+        ctx.assert(not bus.get_crafting_result_item().has(), "The emptied grid should have no result.")
+        return
+    }
+    ctx.not_done()
+}
+
+# Places one carried item in an empty grid cell. The press is the screen's own slot model, so it
+# also proves the cell's resolved position: a cell left at its negative y would sit above the panel
+# and the press would reach no slot.
+local _place(ctx: TestTickContext, x: number, y: number, held: Item) {
+    ctx.set_carried_item(held)
+    ctx.assert(not ctx.click_screen(x, y, 0), "A press on an empty grid cell should answer false.")
+    ctx.assert(not ctx.get_carried_item().has(), "The press should place the carried item in the cell.")
+}
+
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    dim: string = level.dimension()
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_number(key) - 1
+}

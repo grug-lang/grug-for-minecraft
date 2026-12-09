@@ -14,9 +14,31 @@
 # Part placement follows CableBusContainer.canAddPart: a cable needs the centre empty and every side
 # part to support a cable under it, and a side part needs its side empty. Every part the port
 # registers supports a cable, so only the empty-position rule is checked.
+# The crafting terminal also owns a 3x3 crafting grid and its result, which the reference keeps in
+# the part; the bus block entity stands in for the part's inventory here, so the grid is the bus's
+# slots 5 to 13 and the result is the bus's one cached crafting result. A bus with two crafting
+# terminals shares the grid, which is a phase-two deviation, as is the take paying from the grid
+# where the reference pulls the ingredients from the network.
+
+# Whether the crafting grid's result has been computed since this entity loaded. The result
+# container itself is not saved while the grid slots are, so the first tick after a chunk load has
+# to recompute it even when the slots read back unchanged; a member variable starts false on every
+# load, which is exactly that first tick.
+grid_synced: bool = false
 
 export init(ctx: BlockEntityInitContext) {
     _register()
+}
+
+# A take of the cached result. AppEngCraftingSlot.onPickupFromSlot consumes one of each grid slot
+# and SlotCraftingTerm refills the grid from the network; the port has no network recipe extraction,
+# so a take pays from the grid itself, as a crafting table does, and the result is recomputed from
+# what is left. The reference's grid therefore stays a template while the port's empties, which is a
+# phase-two deviation.
+export output_taken(amount: number) {
+    me.consume_crafting_ingredients(5)
+    me.update_recipe_output(5)
+    _remember_grid()
 }
 
 # PartCable.renderStatic for the centre cable and PartQuartzFiber and PartTerminal for the side parts.
@@ -33,6 +55,7 @@ export tick() {
         me.set_saved_number("recheck", 0)
         _register()
     }
+    _sync_crafting_grid()
     store: Store = me.get_store()
     if _part_type(6) < 0 {
         return
@@ -2021,6 +2044,82 @@ local _panel_brightness(type: number) number {
         return 2
     }
     return 1
+}
+
+# The crafting terminal's result. ContainerCraftingTerm recomputes it from the nine slots whenever
+# the matrix changes (SlotCraftingMatrix calls onCraftMatrixChanged), and the port has no slot-change
+# hook, so the bus compares the nine slots with the values its last result was made from and asks
+# the host for a new one only when a count, an item or a damage differs. The result container is not
+# saved while the slots are, so the first tick after a chunk load always recomputes.
+local _sync_crafting_grid() {
+    if not _has_part(18) {
+        return
+    }
+    if grid_synced and not _grid_changed() {
+        return
+    }
+    me.update_recipe_output(5)
+    _remember_grid()
+}
+
+# Whether a part of this type sits on any side of the bus.
+local _has_part(type: number) bool {
+    index: number = 0
+    while index < me.get_saved_list_size("parts") {
+        if me.get_saved_list_number("parts", index, "type") == type {
+            return true
+        }
+        index = index + 1
+    }
+    return false
+}
+
+# Whether one of the grid's nine slots differs from what the cached result was computed from. An
+# empty slot is compared by its count alone, because a saved record cannot drop its item.
+local _grid_changed() bool {
+    if me.get_saved_list_size("grid_last") != 9 {
+        return true
+    }
+    slot: number = 0
+    while slot < 9 {
+        count: number = me.get_item_count_in_slot(5 + slot)
+        if me.get_saved_list_number("grid_last", slot, "count") != count {
+            return true
+        }
+        if count > 0 {
+            item_opt: Option[Item] = me.get_item_in_slot(5 + slot)
+            last_opt: Option[Item] = me.get_saved_list_item("grid_last", slot)
+            if not item_opt.has() or not last_opt.has() {
+                return true
+            }
+            if not equals(item_opt.unwrap(), last_opt.unwrap()) {
+                return true
+            }
+            if me.get_saved_list_number("grid_last", slot, "damage") != me.get_item_damage_in_slot(5 + slot) {
+                return true
+            }
+        }
+        slot = slot + 1
+    }
+    return false
+}
+
+# Writes the grid's present contents into the saved list the next tick compares against.
+local _remember_grid() {
+    while me.get_saved_list_size("grid_last") < 9 {
+        me.append_saved_list_record("grid_last")
+    }
+    slot: number = 0
+    while slot < 9 {
+        item_opt: Option[Item] = me.get_item_in_slot(5 + slot)
+        me.set_saved_list_number("grid_last", slot, "count", me.get_item_count_in_slot(5 + slot))
+        me.set_saved_list_number("grid_last", slot, "damage", me.get_item_damage_in_slot(5 + slot))
+        if item_opt.has() {
+            me.set_saved_list_item("grid_last", slot, item_opt.unwrap())
+        }
+        slot = slot + 1
+    }
+    grid_synced = true
 }
 
 # PartTerminal and the crafting, pattern and interface terminals: a terminal is its GUI, and every

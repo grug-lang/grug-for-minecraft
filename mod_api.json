@@ -2422,7 +2422,7 @@
 					]
 				},
 				"add_crafting_grid": {
-					"description": "Adds a 3x3 crafting grid.",
+					"description": "Adds a 3x3 crafting grid whose nine slots are the block entity's inventory slots `start_slot` through `start_slot + 8`. A positive `y` counts from the panel's top and a negative one from its bottom edge, as `add_slot` does, so a screen whose height the window decides can keep its grid at a fixed distance from the bottom.",
 					"parameters": [
 						{
 							"name": "start_slot",
@@ -2445,7 +2445,7 @@
 					]
 				},
 				"add_crafting_result": {
-					"description": "Adds a crafting result at the given GUI position. The result is not an inventory slot.",
+					"description": "Adds a crafting result at the given GUI position. The result is not an inventory slot. A positive `y` counts from the panel's top and a negative one from its bottom edge, as `add_slot` does.",
 					"parameters": [
 						{
 							"name": "x",
