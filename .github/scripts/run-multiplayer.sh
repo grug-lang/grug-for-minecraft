@@ -648,7 +648,8 @@ build_deadline=$((SECONDS + ${GRUG_CI_BUILD_TIMEOUT:-600}))
 if [ -n "${GRUG_CI_BOOT_ONLY:-}" ]; then
   while ! grep -qF '[GRUG CI] GRUG LOADED' "$SERVER_LOG"; do
     # Sampled before the log is read, as the ready loop below and run-loader.sh since #597 do, so a
-    # server that wrote the line and exited between the two reads is seen on the next pass.
+    # launch that dies is read again in the dead branch below before this pass decides anything about
+    # it (#3126). A server still alive here is judged again on the next pass.
     server_alive=true
     kill -0 "$server_pid" 2>/dev/null || server_alive=false
     # The same crash read the ready loop below makes, and for the same reason: a boot-only leg's
@@ -665,6 +666,13 @@ if [ -n "${GRUG_CI_BOOT_ONLY:-}" ]; then
       exit 1
     fi
     if [ "$server_alive" = false ]; then
+      # The condition and the crash read above both ran before this sample, so a marker the launch
+      # wrote as it exited became readable only after them, and this pass would fail a leg that
+      # loaded grug (#3126). Read the log again before deciding, as the server-only loop below
+      # repeats its verdict read for the same reason.
+      if grep -qF '[GRUG CI] GRUG LOADED' "$SERVER_LOG"; then
+        break
+      fi
       # A leg that died fetching what it needs before grug loaded gets the same one retry the ready
       # loop below gives it, inside the same build window (#2479). A boot-only leg is still a Gradle
       # launch, so a transient download fails it where every other leg is allowed the retry.
@@ -686,9 +694,10 @@ if [ -n "${GRUG_CI_BOOT_ONLY:-}" ]; then
 fi
 while ! grep -qE "$READY_RE" "$SERVER_LOG"; do
   # Sampled before the log is read, never after, as the run loop below and run-loader.sh since #597
-  # do: a server that wrote its ready line and exited between this pass's condition and this sample
-  # has already written everything it ever will, so the reads below see it and the next pass ends the
-  # wait ready. A server still alive here is judged again on the next pass.
+  # do: a launch that wrote its ready line and exited between this pass's condition and this sample
+  # has already written everything it ever will, and the dead branch below reads the log again before
+  # it judges the launch, so that line is not lost (#3126). A server still alive here is judged again
+  # on the next pass.
   server_alive=true
   kill -0 "$server_pid" 2>/dev/null || server_alive=false
   # A server that crashed while it started writes the crash into its log and leaves the Gradle launch
@@ -714,6 +723,13 @@ while ! grep -qE "$READY_RE" "$SERVER_LOG"; do
     # instead of reporting that its build timed out.
     if retry_server_build; then
       continue
+    fi
+    # The condition read and the crash read above both ran before this sample, so a ready line the
+    # launch flushed as it exited became readable only after them, and this pass would fail a leg
+    # that became ready (#3126). An attempt that is not retryable is judged by that line before the
+    # exit is reported; a retryable one was repeated above, from an empty log, as it always was.
+    if grep -qE "$READY_RE" "$SERVER_LOG"; then
+      break
     fi
     echo "==> The dedicated server process exited before it was ready." >&2
     exit 1
