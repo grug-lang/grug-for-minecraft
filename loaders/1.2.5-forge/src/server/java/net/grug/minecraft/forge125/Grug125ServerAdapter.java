@@ -387,8 +387,9 @@ public class Grug125ServerAdapter extends Grug125Adapter {
 
     /**
      * Sends the joined client the initializing chunk packet the travel has queued for every chunk
-     * the next test's room can reach, and waits until its copy holds the destination's blocks at
-     * the player's column and the saved data of the room's grug block entities (#3046, #3101).
+     * the player's column and the running test's room can reach, and waits until its copy holds the
+     * destination's blocks at the player's column and the saved data of those chunks' grug block
+     * entities (#3046, #3101).
      *
      * <p>A dimension change adds every chunk of the new view to the connection's pending set
      * ({@code EntityPlayerMP.loadedChunks}), and the game drains only one of them per client move
@@ -400,12 +401,24 @@ public class Grug125ServerAdapter extends Grug125Adapter {
      * or older than the server's until a later drain or settle repairs it. This is the same defect
      * 1.20.6's {@code sendRoomChunks} fixes by draining the chunks before the next build (#2302).
      *
-     * <p>The send is the drain the game would make, for the chunks the room can reach ({@link
-     * #ROOM_REACH_CHUNKS}): a queued chunk is taken out of the pending set first and then sent as
-     * the initializing packet the game sends, so the changes the build makes are no longer dropped
-     * and the packet cannot land after them. The wait then asks the client, through the same settle
-     * ask a test uses, until its own copy holds this server's blocks at the player's column. A
-     * server with no starter has no client to wait for.
+     * <p>The client can only build a chunk it was told it has: this version's chunk provider
+     * answers an absent chunk with one shared empty chunk, so a map chunk that arrives before the
+     * pre-chunk packet the dimension change queued is written into that empty copy, which the
+     * pre-chunk then replaces with a real, empty chunk, and the blocks the map chunk carried are
+     * lost. The connection sends normal packets in the order they were queued, and every pre-chunk
+     * was queued before this wait began, so one control answer queued after them proves the
+     * client's level is the destination and its chunks exist there. The drain is sent only after
+     * that answer (#3101).
+     *
+     * <p>The drain covers every queued chunk within {@link #ROOM_REACH_CHUNKS} of the player's own
+     * and of the room the running test built, each once. The room stays where the test built it
+     * while the destination's portal can land the player chunks away from it, so a window around
+     * the player alone leaves the room's own chunk queued when the test reads it (#3101). A queued
+     * chunk is taken out of the pending set first and then sent as the initializing packet the game
+     * sends, so the changes the build makes are no longer dropped and the packet cannot land after
+     * them. The wait then asks the client, through the same settle ask a test uses, until its own
+     * copy holds this server's blocks at the player's column. A server with no starter has no
+     * client to wait for.
      *
      * <p>A settled answer proves the blocks, not the saved data its tile entities carry (#3101):
      * this version's description packets share the connection's chunk-data queue with the map
@@ -413,11 +426,11 @@ public class Grug125ServerAdapter extends Grug125Adapter {
      * packet on every pass, so the ask can reach the client while a description packet is still
      * behind it. A read in the returned tick then finds the marker block entity with none of its
      * data. The queue's empty state cannot prove delivery either, because the ask's own world flush
-     * queues more of its packets. So once the settle answer arrives, the room's grug block entities
-     * are sent again tagged with a sequence, and the wait asks the client for the last sequence it
-     * applied until it reaches that one, resending nothing more: a tagged packet is ordered behind
-     * the map chunk it describes, so it lands where a drop is impossible, and only the client's own
-     * answer can prove it arrived.
+     * queues more of its packets. So once the settle answer arrives, those chunks' grug block
+     * entities are sent again tagged with a sequence, and the wait asks the client for the last
+     * sequence it applied until it reaches that one, resending nothing more: a tagged packet is
+     * ordered behind the map chunk it describes, so it lands where a drop is impossible, and only
+     * the client's own answer can prove it arrived.
      *
      * <p>The wait holds the server tick, so its deadline is the only bound: a client that never
      * holds the destination's blocks, or never applies the resent data, is reported under {@code
@@ -436,7 +449,26 @@ public class Grug125ServerAdapter extends Grug125Adapter {
         int feet = (int) Math.floor(player.boundingBox.minY);
         int chunkX = x >> 4;
         int chunkZ = z >> 4;
-        List<ChunkCoordIntPair> roomChunks = sendRoomChunks(player, destination, chunkX, chunkZ);
+        // The room the running test built stays where it was before the travel, while the
+        // destination's portal can land the player chunks away from it.
+        Vec3 room = GrugTestState.testOrigin;
+        int roomChunkX = room == null ? chunkX : ((int) Math.floor(room.x())) >> 4;
+        int roomChunkZ = room == null ? chunkZ : ((int) Math.floor(room.z())) >> 4;
+        // The respawn and every pre-chunk packet of the new view were queued before this ask, and
+        // the client handles normal packets in that order, so an answer proves its level is the
+        // destination and its chunks exist there. The answer's number is not read: the ask is the
+        // barrier that keeps the drain below from landing in the shared empty chunk (#3101).
+        Double barrier =
+                GrugForge125Arms.forwarded(
+                        () -> GrugControlServer125.server().savedDataApplied(),
+                        caller,
+                        Grug125ServerAdapter::forwardFailed,
+                        null);
+        if (barrier == null) {
+            return false;
+        }
+        List<ChunkCoordIntPair> roomChunks =
+                sendRoomChunks(player, destination, chunkX, chunkZ, roomChunkX, roomChunkZ);
         GrugBlockRegion region = new GrugBlockRegion();
         region.note(x, feet - 1, z);
         region.note(x, feet, z);
@@ -524,9 +556,9 @@ public class Grug125ServerAdapter extends Grug125Adapter {
      * those map chunks, so its block check passes, and the client's applied sequence is the only
      * answer that proves it arrived.
      *
-     * <p>Only the room's chunks are resent, because those are the ones this travel just replaced in
-     * the client's copy. A chunk that was not queued is already the client's, and its data was
-     * never lost.
+     * <p>Only the chunks the drain sent are resent, because those are the ones this travel just
+     * replaced in the client's copy. A chunk that was not queued is already the client's, and its
+     * data was never lost.
      */
     @GrugGenerated(
             "only a travel with a queued chunk reaches it, and which of the view's chunks are still"
@@ -554,8 +586,9 @@ public class Grug125ServerAdapter extends Grug125Adapter {
 
     /**
      * Sends the joined client the map-chunk packet the travel owes it for every queued chunk within
-     * {@link #ROOM_REACH_CHUNKS} of the player's own, and takes each out of the pending set first
-     * so the next room's changes are not dropped (#3046).
+     * {@link #ROOM_REACH_CHUNKS} of the player's own or of the room the running test built, and
+     * takes each out of the pending set first so the next room's changes are not dropped (#3046,
+     * #3101).
      *
      * <p>The removal comes first, as it does in the game's own drain: a change the room makes after
      * it is not one the game still believes the initializing packet will carry. Only a queued chunk
@@ -568,33 +601,38 @@ public class Grug125ServerAdapter extends Grug125Adapter {
                     + " queued is the game's, not a value a test can set; the decision is core's"
                     + " GrugForge125Arms.drainsChunk (#3046)")
     private static List<ChunkCoordIntPair> sendRoomChunks(
-            EntityPlayerMP player, WorldServer world, int centreX, int centreZ) {
+            EntityPlayerMP player,
+            WorldServer world,
+            int centreX,
+            int centreZ,
+            int roomX,
+            int roomZ) {
         List<ChunkCoordIntPair> sent = new ArrayList<>();
-        for (int dx = -ROOM_REACH_CHUNKS; dx <= ROOM_REACH_CHUNKS; dx++) {
-            for (int dz = -ROOM_REACH_CHUNKS; dz <= ROOM_REACH_CHUNKS; dz++) {
-                int cx = centreX + dx;
-                int cz = centreZ + dz;
-                ChunkCoordIntPair coord = new ChunkCoordIntPair(cx, cz);
-                boolean pending = player.loadedChunks.contains(coord);
-                if (!GrugForge125Arms.drainsChunk(pending, clientHasOrWillGet(world, cx, cz))) {
-                    continue;
-                }
-                Chunk chunk = world.getChunkFromChunkCoords(cx, cz);
-                if (chunk == null || !chunk.isTerrainPopulated) {
-                    continue;
-                }
-                player.loadedChunks.remove(coord);
-                player.playerNetServerHandler.sendPacket(new Packet51MapChunk(chunk, true, 0));
-                for (Object one :
-                        world.getTileEntityList(
-                                cx << 4, 0, cz << 4, (cx << 4) + 16, 256, (cz << 4) + 16)) {
-                    Packet packet = ((TileEntity) one).getDescriptionPacket();
-                    if (packet != null) {
-                        player.playerNetServerHandler.sendPacket(packet);
-                    }
-                }
-                sent.add(coord);
+        List<int[]> windows =
+                GrugForge125Arms.roomChunkWindow(centreX, centreZ, roomX, roomZ, ROOM_REACH_CHUNKS);
+        for (int[] window : windows) {
+            int cx = window[0];
+            int cz = window[1];
+            ChunkCoordIntPair coord = new ChunkCoordIntPair(cx, cz);
+            boolean pending = player.loadedChunks.contains(coord);
+            if (!GrugForge125Arms.drainsChunk(pending, clientHasOrWillGet(world, cx, cz))) {
+                continue;
             }
+            Chunk chunk = world.getChunkFromChunkCoords(cx, cz);
+            if (chunk == null || !chunk.isTerrainPopulated) {
+                continue;
+            }
+            player.loadedChunks.remove(coord);
+            player.playerNetServerHandler.sendPacket(new Packet51MapChunk(chunk, true, 0));
+            for (Object one :
+                    world.getTileEntityList(
+                            cx << 4, 0, cz << 4, (cx << 4) + 16, 256, (cz << 4) + 16)) {
+                Packet packet = ((TileEntity) one).getDescriptionPacket();
+                if (packet != null) {
+                    player.playerNetServerHandler.sendPacket(packet);
+                }
+            }
+            sent.add(coord);
         }
         return sent;
     }
