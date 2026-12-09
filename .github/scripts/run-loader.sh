@@ -25,6 +25,12 @@
 # and GRUG_CI_RUN_TIMEOUT starts at the line that reports the game has launched (#725).
 
 set -uo pipefail
+# A background job shares this shell's process group instead of getting a group of its own. Each
+# launch is put in a session of its own by the setsid below, which then execs in place because it is
+# not a group leader, so the pid this script samples and kills is the session leader that names the
+# whole launch. A step shell with job control on hands the job its own group, and setsid then forks
+# and exits at once, which loses the launch's group and a sample of its pid (#3146).
+set +m
 
 if [ "$#" -ne 2 ] || { [ "$2" != build ] && [ "$2" != build-run ] && [ "$2" != run ] && [ "$2" != update-goldens ] && [ "$2" != production ]; }; then
   echo "Usage: $0 <loader-dir-name> <build|build-run|run|update-goldens|production>" >&2
@@ -572,7 +578,11 @@ elif [ "$PHASE" = production ]; then
 else
   echo "==> Launching $LOADER, waiting up to ${timeout_secs}s for the tests to pass..."
 fi
-SETSID=setsid
+# The launch runs under setsid, and --wait keeps the session leader this script samples alive until
+# the process it started has ended, so a setsid that decides to fork leaves a pid that names the
+# launch for its whole life (#3146). Windows has no setsid, and cleanup ends its Java processes by
+# name instead.
+SETSID="setsid --wait"
 [ "$WINDOWS" = true ] && SETSID=
 
 # The task is :runClient in a standalone loader's own build, which has no task prefix.
@@ -616,8 +626,9 @@ while :; do
   tail -f "$LOG_FILE" &
   tail_pid=$!
 
-  # setsid gives the launch its own process group so cleanup can kill Gradle and the game together.
-  # Windows has none, and cleanup ends its Java processes by name instead.
+  # setsid gives the launch its own process group so cleanup can kill Gradle and the game together,
+  # and --wait keeps that group's leader, whose pid the polls sample, alive until the launch has
+  # ended (#3146). Windows has no process group, and cleanup ends its Java processes by name instead.
   if [ "$PHASE" = production ]; then
     $SETSID "${REPO_ROOT}/.github/scripts/launch-production.sh" "$LOADER" "$GAME_DIR" "$UNIVERSAL_JAR" >"$LOG_FILE" 2>&1 &
   else
