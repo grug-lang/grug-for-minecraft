@@ -176,6 +176,18 @@ echo "Forge Mod Loader has successfully loaded 3 mods"
 exit 4
 """
 
+# A game that holds its `Launched` line and grug's error back past the script's polls, the shape of
+# a launch that is still starting while the polls run (#3146's case here). The script polls every
+# two seconds, samples the leader before it reads the log, and applies the dead verdict only after
+# that read, so a game whose error lands in the same poll that would judge the abandoned leader
+# exited passes instead. The leader is gone by the second poll, so the hold-back has to outlast it.
+GAME_WITH_A_DELAYED_ERROR = """\
+sleep 4
+echo "Launched"
+echo "net.grug.GrugUnsupportedGameException: grug does not run on this game: remove it"
+exec sleep 600
+"""
+
 
 class SmokeLaunchTest(unittest.TestCase):
     def run_script(
@@ -186,6 +198,7 @@ class SmokeLaunchTest(unittest.TestCase):
         heartbeat="30",
         portablemc=None,
         install=None,
+        extra_env=None,
     ):
         tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, tmp, True)
@@ -217,6 +230,7 @@ class SmokeLaunchTest(unittest.TestCase):
         )
         if install is not None:
             env["GRUG_SMOKE_INSTALL"] = install
+        env.update(extra_env or {})
         result = subprocess.run(
             [
                 str(scripts / "smoke-launch.sh"),
@@ -405,6 +419,26 @@ class SmokeLaunchTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("stopped with grug's error: grug does not run on this game", result.stdout)
         self.assertNotIn("Retrying the launch", result.stderr)
+
+    def test_a_launch_under_a_shell_with_job_control_is_still_seen_as_running(self):
+        # setsid forks and exits at once when its caller is already a process group leader, which is
+        # what a shell with job control on makes the launch's background job, so the pid the polls
+        # sample is a leader that is gone while the game is still starting (#3146). SHELLOPTS hands
+        # the script that shape on a host whose own shell has job control off, as #3142's case does
+        # for run-multiplayer.sh, and the fake game holds its `Launched` line and grug's error back
+        # past the polls, so the early polls sample the leader while the game is still
+        # starting. Only a launch that keeps that leader alive names it; a bare setsid is judged
+        # exited before the error lands.
+        result, _ = self.run_script(
+            GAME_WITH_A_DELAYED_ERROR,
+            timeout="15",
+            extra_env={"SHELLOPTS": "braceexpand:hashall:interactive-comments:monitor"},
+        )
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("stopped with grug's error: grug does not run on this game", result.stdout)
+        self.assertNotIn("the game exited without grug's error", result.stderr)
+        self.assertNotIn("before it started the game", result.stderr)
 
 
 def main(argv: list[str]) -> int:

@@ -44,6 +44,12 @@
 # `Launched` no budget applies, because a quiet game is what the game's own deadline reports.
 
 set -euo pipefail
+# A background job shares this shell's process group instead of getting a group of its own. Each
+# launch is put in a session of its own by the setsid below, which then execs in place because it is
+# not a group leader, so the pid this script samples and kills is the session leader that names the
+# whole launch. A step shell with job control on hands the job its own group, and setsid then forks
+# and exits at once, which loses the launch's group and a sample of its pid (#3146).
+set +m
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # shellcheck source-path=SCRIPTDIR source=launcher.sh
@@ -215,7 +221,10 @@ start_launch() {
   # from this attempt's start rather than from the launch's.
   launch_status=
   attempt_started=$SECONDS
-  setsid "$0" --launch "$RECIPE" "$GAME_DIR" >"$LOG" 2>&1 &
+  # --wait keeps the session leader GAME_PID names alive until the process it started has ended, so
+  # a setsid that decides to fork still leaves a pid the liveness samples and the status wait can
+  # read (#3146).
+  setsid --wait "$0" --launch "$RECIPE" "$GAME_DIR" >"$LOG" 2>&1 &
   GAME_PID=$!
 }
 start_launch
