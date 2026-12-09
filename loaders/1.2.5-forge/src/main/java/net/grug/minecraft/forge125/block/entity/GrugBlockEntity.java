@@ -6,6 +6,7 @@ import net.grug.minecraft.forge125.block.GrugBlock;
 import net.grug.minecraft.grug.ExportFns;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugEntities;
+import net.grug.minecraft.grug.GrugEntityHolder;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugObject;
 import net.grug.minecraft.grug.GrugPower;
@@ -39,7 +40,8 @@ public class GrugBlockEntity extends TileEntity
                 GrugSavedNumbers.Holder,
                 GrugSavedStrings.Holder,
                 GrugSavedLists.Holder,
-                GrugPower.Holder {
+                GrugPower.Holder,
+                GrugEntityHolder {
     private long entityHandle = 0;
     private long tickFnId = Grug.INVALID_GRUG_EXPORT_FN_ID;
     private long renderFnId = Grug.INVALID_GRUG_EXPORT_FN_ID;
@@ -210,6 +212,16 @@ public class GrugBlockEntity extends TileEntity
      */
     public long getGrugEntityHandle() {
         initGrug();
+        return entityHandle;
+    }
+
+    @Override
+    public long grugEntityHandle() {
+        return getGrugEntityHandle();
+    }
+
+    @Override
+    public long liveGrugEntityHandle() {
         return entityHandle;
     }
 

@@ -7575,7 +7575,7 @@ static void frame_pass(void) {
         if (b->frame_render_bounds && !run_bounds(i)) continue;
         // The bounds pass can place a block, which moves `bes` or replaces this entity.
         b = &bes[i];
-        if (!b->live || !b->entity) continue;  // SMOKETEST_EXCL_BRANCH@2026-12-08T03:50Z: a render_bounds() export that replaces its own block entity is the only caller that can clear this slot, and no committed mod does
+        if (!b->live || !b->entity) continue;  // SMOKETEST_EXCL_BRANCH@2026-12-09T00:19Z: coverage_bounds_remove takes the !b->live arm, while !b->entity cannot happen because a slot with has_render_frame has an entity
         void* entity = b->entity;
         frame_box_cubes = 0;
         frame_pass_serial = ++world_pass_count;

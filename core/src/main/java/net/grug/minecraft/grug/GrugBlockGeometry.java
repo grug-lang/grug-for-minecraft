@@ -94,7 +94,9 @@ public final class GrugBlockGeometry {
      * pass uses; a loader that did not ask it declares here instead, so every loader asks exactly
      * once per frame.
      *
-     * @param entity the block entity the pass is for, which is what a kept answer must belong to: a
+     * @param entity the block entity the pass is for, which carries the handle: it is read before
+     *     the bounds pass and asked for again after it, because that pass is a script that can
+     *     remove the block and destroy the entity. It is also what a kept answer must belong to: a
      *     handle can be reused by a new entity after its owner is removed, and the new entity must
      *     declare for itself rather than draw inside the dead one's volume
      * @param boundsFnId the id of the {@code render_bounds} export, or {@link
@@ -103,15 +105,15 @@ public final class GrugBlockGeometry {
      * @param view the frame's planes and eye, or {@link GrugRenderBounds.View#EVERYTHING} for a
      *     host with no camera
      * @return the stacks, models, liquids and boxes the frame pass drew, or an empty geometry when
-     *     the pass declared no volume in view and was not run
+     *     the pass declared no volume in view, was not run, or the entity was removed by its own
+     *     bounds pass
      */
     @GrugGenerated(
             "running render_bounds() and then render_frame() needs a live grug entity; the union"
                     + " and the visibility decision it turns on are GrugRenderPassTest and"
                     + " GrugRenderBoundsTest, and the cull itself is the game test")
     public static GrugFrameGeometry drawFrame(
-            long entityHandle,
-            Object entity,
+            GrugEntityHolder entity,
             long boundsFnId,
             long frameRenderFnId,
             double partialTick,
@@ -122,6 +124,7 @@ public final class GrugBlockGeometry {
             GrugRenderBounds.View view) {
         GrugStateLock.lock();
         try {
+            long entityHandle = entity.grugEntityHandle();
             GrugRenderBounds.Box union;
             if (GrugRenderPass.hasKeptBounds(entityHandle, entity)) {
                 union = GrugRenderPass.takeKeptBounds(entity);
@@ -131,16 +134,24 @@ public final class GrugBlockGeometry {
             if (union == null || !GrugRenderBounds.visible(view, union)) {
                 return new GrugFrameGeometry(Collections.emptyList());
             }
+            // render_bounds() is a script, and a script is free to remove its own block:
+            // place_block
+            // of air is what a mark does when it is broken. The removal destroys this entity, so
+            // the handle read before the pass is freed and the frame export would turn a deleted
+            // arena entry into a reference. Ask the tile what it owns now, which never builds the
+            // entity the removal just destroyed, and draw nothing when it is gone.
+            entityHandle = entity.liveGrugEntityHandle();
+            if (entityHandle == 0) {
+                return new GrugFrameGeometry(Collections.emptyList());
+            }
             GrugRenderPass.openFrame(partialTick, cameraYaw);
             GrugFrameGeometry geometry;
             try {
-                if (entityHandle != 0) {
-                    callExport(
-                            entityHandle,
-                            frameRenderFnId,
-                            GrugEntityType.RenderContext,
-                            GrugRenderPass.context());
-                }
+                callExport(
+                        entityHandle,
+                        frameRenderFnId,
+                        GrugEntityType.RenderContext,
+                        GrugRenderPass.context());
             } finally {
                 geometry = GrugRenderPass.closeFrame();
             }

@@ -135,7 +135,6 @@ public class GrugBlockEntityRenderer implements BlockEntityRenderer<GrugBlockEnt
             BlockPos pos = blockEntity.getBlockPos();
             geometry =
                     GrugBlockGeometry.drawFrame(
-                            blockEntity.getGrugEntityHandle(),
                             blockEntity,
                             blockEntity.getBoundsFnId(),
                             blockEntity.getFrameRenderFnId(),

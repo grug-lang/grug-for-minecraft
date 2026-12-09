@@ -115,7 +115,6 @@ public class GrugFrameRenderer extends BlockEntityRenderer {
                             BlockEntityRenderDispatcher.INSTANCE.cameraZ);
             geometry =
                     GrugBlockGeometry.drawFrame(
-                            grugBlockEntity.getGrugEntityHandle(),
                             grugBlockEntity,
                             grugBlockEntity.getBoundsFnId(),
                             grugBlockEntity.getFrameRenderFnId(),

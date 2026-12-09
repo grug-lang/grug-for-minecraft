@@ -9,6 +9,7 @@ import net.grug.minecraft.grug.ExportFns;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugBlockGeometry;
 import net.grug.minecraft.grug.GrugEntities;
+import net.grug.minecraft.grug.GrugEntityHolder;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugObject;
 import net.grug.minecraft.grug.GrugPower;
@@ -47,7 +48,8 @@ public class GrugBlockEntity extends BlockEntity
                 GrugSavedNumbers.Holder,
                 GrugSavedStrings.Holder,
                 GrugSavedLists.Holder,
-                GrugPower.Holder {
+                GrugPower.Holder,
+                GrugEntityHolder {
     /**
      * The key a redraw's block entity packet sets in its update tag, which the client's {@code
      * onDataPacket} reads to know it has to build the block's mesh again. A change send leaves it
@@ -213,6 +215,16 @@ public class GrugBlockEntity extends BlockEntity
      */
     public long getGrugEntityHandle() {
         initGrug();
+        return entityHandle;
+    }
+
+    @Override
+    public long grugEntityHandle() {
+        return getGrugEntityHandle();
+    }
+
+    @Override
+    public long liveGrugEntityHandle() {
         return entityHandle;
     }
 
