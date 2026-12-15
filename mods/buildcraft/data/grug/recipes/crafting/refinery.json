@@ -1,0 +1,22 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "pattern": [
+        "   ",
+        "RTR",
+        "TGT"
+    ],
+    "key": {
+        "R": {
+            "item": "minecraft:redstone_torch"
+        },
+        "T": {
+            "item": "grug:tank"
+        },
+        "G": {
+            "item": "grug:diamond_gear"
+        }
+    },
+    "result": {
+        "id": "grug:refinery"
+    }
+}

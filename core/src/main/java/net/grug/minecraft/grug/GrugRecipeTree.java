@@ -66,7 +66,16 @@ public final class GrugRecipeTree {
      * recipes for a mod it does not require.
      */
     public static boolean isWellFormedType(String type) {
-        return type != null && RESOURCE_ID.matcher(type).matches();
+        return isResourceId(type);
+    }
+
+    /**
+     * Whether {@code name} has the shape of a resource id: a namespace, a colon and a path. This is
+     * the shape a recipe type has to have, and the shape a mod names a liquid or anything else with
+     * when it has no block or item to name it by.
+     */
+    public static boolean isResourceId(String name) {
+        return name != null && RESOURCE_ID.matcher(name).matches();
     }
 
     /**
