@@ -84,6 +84,7 @@ export on_break(world: Level, x: number, y: number, z: number) {
         return
     }
     entity: BlockEntity = entity_opt.unwrap()
+    _drop_facades(world, x, y, z, entity)
     slot_plus_one: number = entity.get_saved_number("node_slot")
     if slot_plus_one == 0 {
         return
@@ -110,6 +111,9 @@ export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, 
         return
     }
     if _tunnel_click(ctx, world, x, y, z, player) {
+        return
+    }
+    if _facade_click(ctx, world, x, y, z, player) {
         return
     }
     held: Option[Item] = player.get_held_item()
@@ -311,6 +315,51 @@ local _set_part_type(entity: BlockEntity, side: number, type: number) {
     }
     entity.set_saved_number("recheck", 1)
     entity.redraw()
+}
+
+# PartPlacement's facade arm: a held facade covers the clicked side of a bus that has a centre cable
+# and no facade there, whatever part sits on that side. A facade is no part of the network, so
+# nothing is registered again. A refused facade changes nothing. The covered block and its metadata travel in the item's data, and an
+# item with none covers with glass, as ItemFacade.getBlock answers.
+local _facade_click(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) bool {
+    held: Option[Item] = player.get_held_item()
+    if not held.has() or not equals(held.unwrap(), item(resource_location("grug:me_cable_facade"))) {
+        return false
+    }
+    entity_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if not entity_opt.has() {
+        return false
+    }
+    entity: BlockEntity = entity_opt.unwrap()
+    side: number = ctx.get_face()
+    if not _has_part(entity, 6) or _facade_at(entity, side) >= 0 {
+        return true
+    }
+    bag: Store = player.get_held_stack().unwrap().get_data()
+    block: Item = item(resource_location("minecraft:glass"))
+    meta: number = 0
+    if bag.list_size("facade") > 0 {
+        block = bag.get_list_item("facade", 0, "item").unwrap()
+        meta = bag.get_list_number("facade", 0, "meta")
+    }
+    index: number = entity.append_saved_list_record("facades")
+    entity.set_saved_list_number("facades", index, "side", side)
+    entity.set_saved_list_item("facades", index, block)
+    entity.set_saved_list_number("facades", index, "meta", meta)
+    entity.redraw()
+    ctx.take_held_item()
+    return true
+}
+
+local _facade_at(entity: BlockEntity, side: number) number {
+    index: number = 0
+    while index < entity.get_saved_list_size("facades") {
+        if entity.get_saved_list_number("facades", index, "side") == side {
+            return index
+        }
+        index = index + 1
+    }
+    return -1
 }
 
 local _is_wrench(held: Option[Item]) bool {
@@ -682,6 +731,8 @@ local _held_part(held: Option[Item]) number {
         return 816
     } else if equals(it, item(resource_location("grug:me_p2p_tunnel_me"))) {
         return 848
+    } else if equals(it, item(resource_location("grug:me_cable_anchor"))) {
+        return 880
     }
     if equals(it, item(resource_location("grug:me_cable_glass_white"))) {
         return 0
@@ -1003,6 +1054,20 @@ local _spill(world: Level, x: number, y: number, z: number, entity: BlockEntity,
     while record < entity.get_saved_list_size("bus_pending") {
         _spill_pending(world, x, y, z, entity, store, record)
         record = record + 1
+    }
+}
+
+# CableBusContainer.getDrops gives every facade back, with the block it covers in its data.
+local _drop_facades(world: Level, x: number, y: number, z: number, entity: BlockEntity) {
+    index: number = 0
+    while index < entity.get_saved_list_size("facades") {
+        stack: ItemStack = item_stack(item(resource_location("grug:me_cable_facade")), 0, 1)
+        bag: Store = stack.get_data()
+        row: number = bag.list_append("facade")
+        bag.set_list_item("facade", row, "item", entity.get_saved_list_item("facades", index).unwrap())
+        bag.set_list_number("facade", row, "meta", entity.get_saved_list_number("facades", index, "meta"))
+        _drop(world, x, y, z, stack)
+        index = index + 1
     }
 }
 

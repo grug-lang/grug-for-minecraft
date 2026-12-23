@@ -1,1 +1,2 @@
-# Cable Anchor: PartType.CableAnchor (damage 120), an inert part item; its placement, behaviour and GUI land in a later wave.
+# Cable Anchor: PartType.CableAnchor (damage 120). The cable bus places it on a side, where it cuts
+# the connection through that side and needs no channel (#2727).

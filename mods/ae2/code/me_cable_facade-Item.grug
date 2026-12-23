@@ -1,1 +1,2 @@
-# Cable Facade: ItemFacade, an inert item; its contents need item data, which lands in a later wave.
+# Cable Facade: ItemFacade. The covered block and its metadata are the item's data, a "facade"
+# record with "item" and "meta"; the cable bus places the facade and drops it again (#2775).
