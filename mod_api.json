@@ -3267,23 +3267,6 @@
 						}
 					]
 				},
-				"set_slot_limit": {
-					"description": "The most items the player can put into the slot that `add_slot` added for the block entity's `slot`, through the open screen. The rest of a larger stack stays on the cursor.",
-					"parameters": [
-						{
-							"name": "slot",
-							"type": {
-								"name": "number"
-							}
-						},
-						{
-							"name": "limit",
-							"type": {
-								"name": "number"
-							}
-						}
-					]
-				},
 				"set_size": {
 					"description": "Sets the panel's size in GUI pixels, the width by the height, for the screen `open` shows. The panel is centered in the window, and a screen that draws its own texture at a non-default size declares that size here, so its texts, its slots and its player inventory keep the positions the reference draws them at. Both are whole numbers from 1 to 4096. A GUI that never calls this opens at 176 by 166, the size of a vanilla container screen.",
 					"parameters": [
@@ -3295,6 +3278,23 @@
 						},
 						{
 							"name": "height",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
+				"set_slot_limit": {
+					"description": "The most items the player can put into the slot that `add_slot` added for the block entity's `slot`, through the open screen. The rest of a larger stack stays on the cursor.",
+					"parameters": [
+						{
+							"name": "slot",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "limit",
 							"type": {
 								"name": "number"
 							}
