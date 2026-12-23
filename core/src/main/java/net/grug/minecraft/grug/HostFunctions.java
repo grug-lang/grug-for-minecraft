@@ -15,6 +15,7 @@ import net.grug.minecraft.core.GrugItemStacks;
 import net.grug.minecraft.core.GrugOperatorCalls;
 import net.grug.minecraft.core.GrugRunWindow;
 import net.grug.minecraft.core.GrugScreenCalls;
+import net.grug.minecraft.core.GrugSettleReport;
 import net.grug.minecraft.core.GrugSoundArgs;
 import net.grug.minecraft.core.GrugTestRunner;
 import net.grug.minecraft.core.GrugWorldRevision;
@@ -81,7 +82,9 @@ public class HostFunctions {
         if (!condition) {
             // A runtime error, not Grug.fatal: a failed assertion should fail just the test, not
             // take the whole game down.
-            Grug.hostFunctionErrorHappened(Grug.statePtr, "Assertion failed: " + message);
+            // The suffix says why the world was not settled, for a wait that gave up (#3130).
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr, "Assertion failed: " + message + GrugSettleReport.suffix());
         }
     }
 
