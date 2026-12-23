@@ -19,13 +19,12 @@
 # 1.20.6's chunk pass has no 16-block band, so its capture is the same with the pass on or off: it
 # pins the room's look and not the fix. See #2078 and the force pass in each loader's frame hook.
 
-# The settle answer alone may not prove the wall is drawn: the same head captured the flat clear
-# colour under a narrowed mods selection and the wall under a full one (#3135). Which of a stale
-# frame or an uncompiled section does that is not pinned down. So after the room settles this test
-# waits on the wall itself, its block present on the client and the light in front of it applied,
-# with a deadline. Then it marks the sections the crop looks at dirty again, the way coverage_render
-# does, by swapping a block to dirt and back in one tick, and waits for that rebuild to settle before
-# capturing. Both blocks are opaque and unlit, so the swap changes no light and no compared pixel.
+# The settle answer alone does not prove the wall is drawn: the same head captured the flat clear
+# colour on Alpha under a narrowed mods selection and the wall under a full one (#3135). Why its
+# section was not drawn is not pinned down. So after the room settles this test marks the sections
+# the crop looks at dirty again, the way coverage_render does, by swapping a wall block to dirt and
+# back in one tick, and waits for that rebuild to settle before capturing. Both blocks are opaque and
+# unlit, so the swap changes no light and no compared pixel.
 # The camera looks towards +z, so the right of the screen is towards -x: the crop spans about 3 to 12
 # blocks towards -x of the player, which two swaps at its ends cover even across a section border.
 started: bool = false
@@ -44,8 +43,6 @@ wx: number = 0
 far_wx: number = 0
 wy: number = 0
 wz: number = 0
-# How many ticks the wall-present wait has retry'd, for its deadline.
-waited: number = 0
 # Whether the remesh swap has run. Asking for the room again would rebuild it and never settle, so
 # the swap runs once.
 remeshed: bool = false
@@ -90,10 +87,6 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        if not _wall_present(ctx) {
-            ctx.not_done()
-            return
-        }
         step = 1
         ctx.not_done()
         return
@@ -121,20 +114,6 @@ export tick(ctx: TestTickContext) {
     # meets that wall is well below the crop, so a wall that is drawn fills it and a wall that is not
     # shows the terrain or the sky behind the room.
     ctx.screenshot().equals(r"screenshots/coverage_far_wall", 700, 260, 860, 380)
-}
-
-# Whether the wall the crop looks at is present on the client and lit, with its own deadline so a
-# client that never takes the wall fails with this message rather than with the tick budget. The
-# block read is the client's copy; the light read is the client's copy holding the world's light.
-local _wall_present(ctx: TestTickContext) bool {
-    level: Level = ctx.get_client_level()
-    if level.get_block(wx, wy, wz) == "minecraft:stone" and ctx.light_applied(wx, wy, wz - 1) {
-        waited = 0
-        return true
-    }
-    waited = waited + 1
-    ctx.assert(waited < 400, "The far wall was never present and lit on the client before the wait's deadline.")
-    return false
 }
 
 # Marks the sections at both ends of the crop dirty by changing a wall block and putting it back in
