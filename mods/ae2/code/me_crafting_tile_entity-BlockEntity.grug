@@ -36,6 +36,7 @@ export tick() {
         return
     }
     store.set_number(_idle_key(slot), 0.0)
+    _flush_returns(store)
     if me.get_saved_number("formed") == 1 {
         pos: BlockPos = me.block_pos()
         centre: Vec3 = pos.center()
@@ -201,7 +202,7 @@ local _form(store: Store, minx: number, maxx: number, miny: number, maxy: number
         store.set_list_number(key, 0, "job_count", 0)
         store.set_list_number(key, 0, "job_crafts", 0)
         store.set_list_number(key, 0, "job_started", 0)
-    } else if store.get_list_number(key, 0, "bytes") != bytes or store.get_list_number(key, 0, "coprocessors") != coprocessors {
+    } else if store.get_list_number(key, 0, "bytes") != bytes or store.get_list_number(key, 0, "coprocessors") != coprocessors or store.get_list_number(key, 0, "max_x") != maxx or store.get_list_number(key, 0, "max_y") != maxy or store.get_list_number(key, 0, "max_z") != maxz {
         # The reference destroys and re-creates the cluster when the box changes, which cancels its
         # job. A re-form of the same box keeps the job, so a neighbour change alone does not lose it.
         _cancel_job(store, key)
@@ -226,7 +227,13 @@ local _mark(tile: BlockEntity, minx: number, maxx: number, miny: number, maxy: n
         old_y: number = tile.get_saved_number("box_min_y")
         old_z: number = tile.get_saved_number("box_min_z")
         if old_x != minx or old_y != miny or old_z != minz {
-            tile.get_store().remove(_cpu_key(tile.level().dimension(), old_x, old_y, old_z))
+            # A box that moved its low corner is a new cluster, so the old one is destroyed: its
+            # job is cancelled before its row leaves the store.
+            old: string = _cpu_key(tile.level().dimension(), old_x, old_y, old_z)
+            if tile.get_store().list_size(old) > 0 {
+                _cancel_job(tile.get_store(), old)
+                tile.get_store().remove(old)
+            }
         }
     }
     if tile.get_saved_number("formed") != 1 {
@@ -293,8 +300,10 @@ local _clear(store: Store) {
             px = px + 1
         }
         gone: string = _cpu_key(me.level().dimension(), minx, miny, minz)
-        _cancel_job(store, gone)
-        store.remove(gone)
+        if store.list_size(gone) > 0 {
+            _cancel_job(store, gone)
+            store.remove(gone)
+        }
     }
     if me.get_saved_number("formed") != 0 {
         me.set_saved_number("formed", 0)
@@ -471,6 +480,7 @@ local _schedule(store: Store, slot: number) {
         credit = credit + fill
         store.set_number(_fill_key(slot), 0.0)
     }
+    _follow_grid(store, key, slot)
     _finish_ops(store, key)
     _collect(store, key)
     if store.get_list_number(key, 0, "busy") == 0 {
@@ -531,7 +541,7 @@ local _finish_ops(store: Store, key: string) {
             }
             _expect(store, key, -1)
         }
-        _put_back(store, store.get_list_text(key, 0, "job_grid"), reqs)
+        _put_back(store, key, reqs)
         store.set_list_number(key, 0, "job_started", store.get_list_number(key, 0, "job_started") - 1)
         store.remove(reqs)
         store.list_remove(ops, index)
@@ -548,6 +558,14 @@ local _post_push(store: Store, key: string, row: number, tag: number) {
     at: number = store.list_append(queue)
     store.set_list_number(queue, at, "tag", tag)
     store.set_list_number(queue, at, "crafting", store.get_list_number(key, 0, "job_crafting"))
+    ops: string = _ops_key(key)
+    index: number = 0
+    while index < store.list_size(ops) {
+        if store.get_list_number(ops, index, "tag") == tag {
+            store.set_list_text(ops, index, "queue", queue)
+        }
+        index = index + 1
+    }
     _expect(store, key, 1)
 }
 
@@ -676,6 +694,9 @@ local _begin(store: Store, key: string, grid: string, item: Item, damage: number
     store.set_list_item(key, 0, "job_item", item)
     store.set_list_number(key, 0, "job_damage", damage)
     store.set_list_text(key, 0, "job_grid", grid)
+    # The pattern's interface stays in the network of the job, so it says where a returned stack
+    # goes after a split or a rebuild has given that network a new grid id.
+    store.set_list_number(key, 0, "job_anchor", store.get_list_number("patterns", row, "node"))
     store.set_list_number(key, 0, "used_0", 0)
     store.set_list_number(key, 0, "used_1", 0)
     store.set_list_number(key, 0, "used_2", 0)
@@ -909,7 +930,9 @@ local _inventory(store: Store, grid: string, item: Item, damage: number) number 
     return total
 }
 
-local _put_back(store: Store, grid: string, reqs: string) {
+# Hands the extracted inputs of one craft back. They wait in "craft_return" until the graph is
+# rebuilt, because a request posted now would name a grid id that the rebuild may replace.
+local _put_back(store: Store, key: string, reqs: string) {
     index: number = 0
     while index < store.list_size(reqs) {
         request: number = store.get_list_number(reqs, index, "tag")
@@ -917,9 +940,61 @@ local _put_back(store: Store, grid: string, reqs: string) {
         if got > 0 {
             item_opt: Option[Item] = store.get_list_item(reqs, index, "item")
             if item_opt.has() {
-                damage: number = store.get_list_number(reqs, index, "damage")
-                _post_insert(store, grid, item_opt.unwrap(), damage, got, _next_tag(store))
+                row: number = store.list_append("craft_return")
+                store.set_list_text("craft_return", row, "grid", store.get_list_text(key, 0, "job_grid"))
+                store.set_list_number("craft_return", row, "anchor", store.get_list_number(key, 0, "job_anchor"))
+                store.set_list_item("craft_return", row, "item", item_opt.unwrap())
+                store.set_list_number("craft_return", row, "damage", store.get_list_number(reqs, index, "damage"))
+                store.set_list_number("craft_return", row, "count", got)
             }
+        }
+        index = index + 1
+    }
+}
+
+# Inserts the returned stacks into the job's grid, or into the one the anchor node is in now when a
+# split or a rebuild has dropped that grid. Every crafting tile runs this, so the tiles left of a
+# broken CPU return its inputs. A stack waits while neither grid can be named, as the reference's
+# CPU keeps what the network cannot take.
+local _flush_returns(store: Store) {
+    if store.get_number("dirty") != 0 {
+        return
+    }
+    index: number = store.list_size("craft_return") - 1
+    while index >= 0 {
+        anchor: number = store.get_list_number("craft_return", index, "anchor")
+        grid: string = store.get_list_text("craft_return", index, "grid")
+        if not store.has(String.concat("grid/", grid)) {
+            if store.get_list_number("nodes", anchor, "alive") == 0 or store.get_list_number("nodes", anchor, "active") == 0 {
+                index = index - 1
+                continue
+            }
+            grid = store.get_list_text("nodes", anchor, "grid")
+        }
+        item_opt: Option[Item] = store.get_list_item("craft_return", index, "item")
+        if item_opt.has() {
+            _post_insert(store, grid, item_opt.unwrap(), store.get_list_number("craft_return", index, "damage"), store.get_list_number("craft_return", index, "count"), _next_tag(store))
+        }
+        store.list_remove("craft_return", index)
+        index = index - 1
+    }
+}
+
+# A CPU's job belongs to the cluster, not to a grid id, so a busy CPU follows the grid its node is
+# in after a split, a rejoin or a chunk load, and takes its awaited outputs with it.
+local _follow_grid(store: Store, key: string, slot: number) {
+    if store.get_list_number(key, 0, "busy") == 0 or store.get_number("dirty") != 0 {
+        return
+    }
+    grid: string = store.get_list_text("nodes", slot, "grid")
+    if grid == "" or store.get_list_number("nodes", slot, "active") == 0 or grid == store.get_list_text(key, 0, "job_grid") {
+        return
+    }
+    store.set_list_text(key, 0, "job_grid", grid)
+    index: number = 0
+    while index < store.list_size("waiting") {
+        if store.get_list_text("waiting", index, "cpu") == key {
+            store.set_list_text("waiting", index, "grid", grid)
         }
         index = index + 1
     }
@@ -979,7 +1054,7 @@ local _cancel_job(store: Store, key: string) {
     ops: string = _ops_key(key)
     index: number = 0
     while index < store.list_size(ops) {
-        store.remove(_req_key(key, store.get_list_number(ops, index, "tag")))
+        _abort_op(store, key, index)
         index = index + 1
     }
     store.remove(ops)
@@ -998,6 +1073,40 @@ local _cancel_job(store: Store, key: string) {
     store.set_list_number(key, 0, "job_started", 0)
     store.set_list_number(key, 0, "job_crafts", 0)
     store.set_list_number(key, 0, "job_count", 0)
+}
+
+# CraftingCPUCluster.cancel returns what the CPU holds. A craft the network has handed out and no
+# interface has pushed goes back, and a request or a push still queued is withdrawn. What a
+# neighbour already took stays with it.
+local _abort_op(store: Store, key: string, op: number) {
+    ops: string = _ops_key(key)
+    tag: number = store.get_list_number(ops, op, "tag")
+    reqs: string = _req_key(key, tag)
+    if store.get_list_number(ops, op, "stage") == 0 {
+        index: number = 0
+        while index < store.list_size(reqs) {
+            _withdraw("request", store, store.get_list_number(reqs, index, "tag"))
+            index = index + 1
+        }
+        _put_back(store, key, reqs)
+    } else if store.get_number(_res_key("push_done", tag)) != 1 {
+        queue: string = store.get_list_text(ops, op, "queue")
+        _withdraw(queue, store, tag)
+        store.remove(_res_key("push_in", tag))
+        store.remove(_res_key("push_out", tag))
+        _put_back(store, key, reqs)
+    }
+    store.remove(reqs)
+}
+
+local _withdraw(queue: string, store: Store, tag: number) {
+    index: number = store.list_size(queue) - 1
+    while index >= 0 {
+        if store.get_list_number(queue, index, "tag") == tag {
+            store.list_remove(queue, index)
+        }
+        index = index - 1
+    }
 }
 
 local _budget(store: Store, key: string) number {
