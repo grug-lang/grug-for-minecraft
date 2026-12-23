@@ -180,6 +180,13 @@ export tick(ctx: TestTickContext) {
             panel_frame: Screenshot = ctx.screenshot().capture(_panel_left(ctx), _top(ctx), _right(ctx), _bottom(ctx))
             panel_changed = panel_frame.change_from(before_panel.unwrap())
         }
+        if me.is_reference() {
+            # The reference's frame is a measurement of real JEI, not a golden (#874), and it is
+            # read back above. Its list puts other items in these cells than the port's, so which
+            # way its tooltip lies, and whether an icon there animates, is not asserted.
+            ctx.close_screen()
+            return
+        }
         if drawn.change_from(before.unwrap()) < 1 or (expects_tooltip and panel_changed < 1) {
             attempts = attempts + 1
             ctx.assert(attempts < 8, "The hover tooltip never reached the frame.")
@@ -222,11 +229,7 @@ export tick(ctx: TestTickContext) {
         ctx.not_done()
         return
     }
-    # The reference's frame is a measurement of real JEI, not a golden (#874), and the captures
-    # above already read it back.
-    if not me.is_reference() {
-        ctx.screenshot().equals(r"screenshots/jei_hover_tooltip", _left(ctx), _top(ctx), _right(ctx), _bottom(ctx))
-    }
+    ctx.screenshot().equals(r"screenshots/jei_hover_tooltip", _left(ctx), _top(ctx), _right(ctx), _bottom(ctx))
     ctx.close_screen()
 }
 
