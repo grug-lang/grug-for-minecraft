@@ -1,13 +1,16 @@
-# Portable Cell: ToolPortableCell, a powered tool. The battery, the cell arithmetic and the network
-# insertion are the storage-cell work that a later wave adds; this file lands the right-click and the
-# screen it opens. The screen is GuiMEPortableCell, a GuiMEMonitorable with a cap of three rows, so its
-# panel is 185 wide and 115 + rows * 18 tall, its title is "Portable Cell" at (8, 6) and its player
-# inventory sits at the reference's (8, ySize - 83) and (8, ySize - 25). The rows it shows are the
-# stack's own data rows, which the drive and the chest write in the same format, published into the
-# mod's store under "portable/<player>": GUI.add_item_view reads a mod store list, and an Item is not
-# a block entity, so its data cannot be named by the view directly. The screen is per player because
-# the key carries the player's name; a use rebuilds it from the stack in the hand, which is the stack
-# the screen belongs to. The reference's power drain and its search and sort buttons stay deviations.
+# Portable Cell: ToolPortableCell, a powered tool and a storage cell of 512 bytes, 8 bytes per type
+# and 27 types with a 20000 AE battery. Its right-click opens GuiMEPortableCell, a GuiMEMonitorable
+# with a cap of three rows, so the panel is 185 wide and 115 + rows * 18 tall, its title is
+# "Portable Cell" at (8, 6) and its player inventory sits at the reference's (8, ySize - 83) and
+# (8, ySize - 25). The rows it shows are the stack's own data rows, which the drive and the chest
+# write in the same format, published into the mod's store under "portable/<player>":
+# GUI.add_item_view reads a mod store list, and an Item is not a block entity, so its data cannot be
+# named by the view directly. A row without a positive count is not an item
+# (CellInventory.loadCellItems), so it is not published. The screen is per player because the key
+# carries the player's name, and a use rebuilds it from the stack in the hand.
+# Deviations (#2717): an item view takes no clicks, so the screen cannot insert or extract; an item
+# has no export that runs while its screen is open, so the battery is not drained and the unpowered
+# screen is not dimmed; and the view keeps the data's order instead of sorting by name.
 export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
     store: Store = ctx.get_store()
     bag: Store = stack.get_data()
@@ -16,11 +19,12 @@ export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
     index: number = 0
     while index < bag.list_size("rows") {
         item_opt: Option[Item] = bag.get_list_item("rows", index, "item")
-        if item_opt.has() {
+        count: number = bag.get_list_number("rows", index, "count")
+        if item_opt.has() and count > 0 {
             row: number = store.list_append(key)
             store.set_list_item(key, row, "item", item_opt.unwrap())
             store.set_list_number(key, row, "damage", bag.get_list_number("rows", index, "damage"))
-            store.set_list_number(key, row, "count", bag.get_list_number("rows", index, "count"))
+            store.set_list_number(key, row, "count", count)
         }
         index = index + 1
     }
