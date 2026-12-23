@@ -10,9 +10,8 @@ export init(ctx: BlockInitContext) {
     ctx.set_material("metal")
     ctx.set_block_entity(e"refinery_entity")
     ctx.set_custom_render()
-    # The refinery is the only thing that names oil and fuel as liquids in this slice. Neither has a
-    # block yet, so declare_liquid is what makes the host accept them; the oil blocks and buckets
-    # land in the follow-up on #2429.
+    # Neither oil nor fuel has a block yet, so declare_liquid is what makes the host accept them as
+    # liquids; the oil blocks are still to come on #2429.
     declare_liquid("buildcraft:oil")
     declare_liquid("buildcraft:fuel")
 }
@@ -60,9 +59,33 @@ export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, 
     if held.has() {
         if equals(held.unwrap(), item(resource_location("grug:wrench"))) {
             _rotate(world, x, y, z)
+        } else if equals(held.unwrap(), item(resource_location("minecraft:water_bucket"))) {
+            _fill_from_bucket(ctx, world, x, y, z, "minecraft:water")
+            return
+        } else if equals(held.unwrap(), item(resource_location("minecraft:lava_bucket"))) {
+            _fill_from_bucket(ctx, world, x, y, z, "minecraft:lava")
+            return
+        } else if equals(held.unwrap(), item(resource_location("grug:oil_bucket"))) {
+            _fill_from_bucket(ctx, world, x, y, z, "buildcraft:oil")
+            return
+        } else if equals(held.unwrap(), item(resource_location("grug:fuel_bucket"))) {
+            _fill_from_bucket(ctx, world, x, y, z, "buildcraft:fuel")
+            return
         }
     }
     ctx.decline_use()
+}
+
+# BlockRefinery.b's bucket branch: a liquid bucket is always consumed as a click, and the hand is
+# emptied only when the refinery took some of it, which only its oil input can.
+local _fill_from_bucket(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, liquid: string) {
+    refinery_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if not refinery_opt.has() {
+        return
+    }
+    if refinery_opt.unwrap().offer_liquid(liquid, 1000, 6, true) != 0 {
+        ctx.replace_held_item(item(resource_location("minecraft:bucket")))
+    }
 }
 
 local _rotate(world: Level, x: number, y: number, z: number) {

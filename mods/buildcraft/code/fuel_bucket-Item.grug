@@ -1,0 +1,3 @@
+# BuildCraft 2.2.14's bucketFuel, "Fuel Bucket", as a liquid container: the tank and the combustion
+# engine empty it into themselves, and an empty bucket on a tank of fuel fills it. It has no recipe,
+# as in the reference.

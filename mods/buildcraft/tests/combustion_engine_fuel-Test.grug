@@ -5,8 +5,7 @@
 # caller passes and hands EngineIron.fill a true, so a dry offer fills the engine anyway, which the
 # port reproduces. TileEngine.getLiquidQuantity and getLiquidId answer 0 and nothing even while the
 # engine holds a fuel.
-# The reference's fuel table also holds oil and fuel, but the port has no oil or fuel liquid, so they
-# are not fuels here; about.json records that as a deviation.
+# Oil and fuel are in the fuel table too, which combustion_engine_oil-Test.grug covers.
 engine: Option[BlockEntity] = Option.new()
 
 export tick(ctx: TestTickContext) {
@@ -40,9 +39,6 @@ export tick(ctx: TestTickContext) {
     ctx.assert(engine.unwrap().offer_liquid("minecraft:lava", 20000, 0, true) == 9500, "The offer should be cut to the room left.")
     ctx.assert(_num("liquid_qty") == 10000, "The engine should be full.")
     ctx.assert(engine.unwrap().offer_liquid("minecraft:lava", 1, 0, true) == 0, "A full engine should take nothing.")
-
-    # A liquid that is not a fuel is refused, but the only liquids a port can be offered are water
-    # and lava, and water goes to coolant, so the refusal is not reachable and not tested here.
 
     # Water is coolant, not fuel, and a dry offer fills it too.
     engine.set(_place(ctx, level, x, y, z + 6, true))

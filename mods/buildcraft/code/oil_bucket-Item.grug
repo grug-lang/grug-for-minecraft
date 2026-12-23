@@ -1,0 +1,3 @@
+# BuildCraft 2.2.14's ItemBucketOil, "Oil Bucket", as a liquid container: the refinery, the tank and
+# the combustion engine empty it into themselves, and an empty bucket on a tank of oil fills it. It
+# has no recipe. Placing its oil in the world waits for the oil blocks (#2429).

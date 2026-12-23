@@ -1,0 +1,43 @@
+# Covers BuildCraft 2.2.14's Oil Bucket and Fuel Bucket in item form, icons 1 and 3 of
+# buildcraft/core/gui/item_textures.png, drawn in the first two slots of an autocrafting table's grid.
+# See gear_items-Test.grug for the fixture and the crop, which this one narrows to the two slots.
+export tick(ctx: TestTickContext) {
+    if ctx.current_tick() == 0 {
+        _setup(ctx)
+        ctx.not_done()
+    } else if not ctx.screen_open() {
+        ctx.not_done()
+    } else if not ctx.world_settled() {
+        ctx.not_done()
+    } else {
+        ctx.screenshot().equals(r"screenshots/bucket_items", 460, 156, 574, 216)
+        ctx.close_screen()
+    }
+}
+
+local _setup(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y()
+    z: number = origin.z()
+
+    if me.is_reference() {
+        level.place_block(x, y, z, "buildcraft:autoWorkbenchBlock")
+    } else {
+        level.place_block(x, y, z, "grug:autocrafting_table")
+    }
+    table_opt: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    ctx.assert(table_opt.has(), "The autocrafting table should have a block entity.")
+    table: BlockEntity = table_opt.unwrap()
+
+    if me.is_reference() {
+        table.set_item_in_slot(0, item(resource_location("buildcraft:bucketOil")), 1)
+        table.set_item_in_slot(1, item(resource_location("buildcraft:bucketFuel")), 1)
+    } else {
+        table.set_item_in_slot(0, item(resource_location("grug:oil_bucket")), 1)
+        table.set_item_in_slot(1, item(resource_location("grug:fuel_bucket")), 1)
+    }
+
+    ctx.use_block(level, x, y, z)
+}
