@@ -1,0 +1,240 @@
+# The crafting request and status screens of a terminal (#2803), from Applied Energistics 2
+# rv3-beta-6: the view's craftable item and the press that asks to craft it, GuiCraftAmount's amounts
+# and number field, GuiCraftConfirm's plan and CPU button, and GuiCraftingCPU's rows and Cancel, driven by the CPU's job loop. The pattern makes one stone
+# from four cobblestone into a chest that never answers, so the job stays running until cancelled.
+step: number = 0
+node: number = 0
+grid: string = ""
+cpu: string = ""
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        ctx.set_box_radius(12)
+        _build(ctx, level, x, y, z)
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        node = _slot(store, level, x + 1, y, z)
+        if node < 0 or store.get_list_number("nodes", node, "active") == 0 {
+            ctx.not_done()
+            return
+        }
+        grid = store.get_list_text("nodes", node, "grid")
+        if store.list_size("cpus") < 1 or store.list_size(_key("terminalview", node, 3)) < 2 or _inv(store, grid, "minecraft:cobblestone") != 20 {
+            ctx.not_done()
+            return
+        }
+        cpu = store.get_list_text("cpus", 0, "key")
+        _amounts(ctx, store, level, x + 1, y, z)
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        # The job runs: one craft in flight, so one stone is being crafted and one is scheduled.
+        if store.list_size(String.concat("cpu_ops/", cpu)) != 1 or store.get_list_number(cpu, 0, "job_started") != 1 or store.list_size("waiting") < 1 {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(store.get_list_number(cpu, 0, "busy") == 1, "Start should give the CPU the job.")
+        ctx.use_block_face(level, x + 1, y, z, 3)
+        _press(ctx, 180, 8)
+        ctx.assert(ctx.gui_width() == 238 and ctx.gui_height() == 184, "The status screen should be 238 by 184.")
+        rows: string = _key("cpu_status", node, 3)
+        ctx.assert(store.list_size(rows) == 1, "The status should list the stone the job makes.")
+        ctx.assert(store.get_list_number(rows, 0, "crafting") == 1, "One stone should be in the making.")
+        ctx.assert(store.get_list_number(rows, 0, "scheduled") == 1, "One stone should be scheduled.")
+        _press(ctx, 60, 165)
+        ctx.assert(level.get_block_entity(x + 1, y, z).unwrap().get_saved_number("status_cpu_3") == 0, "The CPU button should wrap to the only busy CPU.")
+        _press(ctx, 170, 165)
+        ctx.close_screen()
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        if store.get_list_number(cpu, 0, "busy") != 0 {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(store.get_list_number(cpu, 0, "cancel") == 0, "The CPU should take the cancel.")
+        ctx.assert(store.list_size("waiting") == 0, "A cancelled job should wait for nothing.")
+        ctx.use_block_face(level, x + 1, y, z, 3)
+        _press(ctx, 180, 8)
+        ctx.assert(store.list_size(_key("cpu_status", node, 3)) == 0, "With no busy CPU the status should be empty.")
+        ctx.close_screen()
+        return
+    }
+}
+
+# The amount buttons, the plan of a job that lacks items and of one that does not, the CPU button and
+# Start.
+local _amounts(ctx: TestTickContext, store: Store, level: Level, x: number, y: number, z: number) {
+    bus: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    ctx.use_block_face(level, x, y, z, 3)
+    view: string = _key("terminalview", node, 3)
+    ctx.assert(store.list_size(view) == 2, "The view should list the cobblestone and the craftable stone.")
+    ctx.assert(store.get_list_number(view, 1, "count") == 0, "A craftable item with none stored should be listed at 0.")
+    _press(ctx, 17, 26)
+    ctx.assert(ctx.gui_width() == 218, "A left press on a stored item should not ask to craft it.")
+    _press(ctx, 35, 26)
+    ctx.assert(ctx.gui_width() == 176 and ctx.gui_height() == 166, "A left press on the craftable stone should open the amount screen.")
+    ctx.assert(bus.get_saved_number("craft_amount_3") == 1, "The amount should start at 1.")
+    _press(ctx, 60, 30)
+    ctx.assert(bus.get_saved_number("craft_amount_3") == 10, "+10 on the default 1 should give 10.")
+    _press(ctx, 30, 30)
+    ctx.assert(bus.get_saved_number("craft_amount_3") == 11, "+1 should add 1.")
+    _press(ctx, 60, 80)
+    ctx.assert(bus.get_saved_number("craft_amount_3") == 1, "-10 should take 10.")
+    _press(ctx, 60, 80)
+    ctx.assert(bus.get_saved_number("craft_amount_3") == 1, "The amount should not fall below 1.")
+    _press(ctx, 90, 61)
+    ctx.press_screen_key(8, false, false, false)
+    ctx.assert(bus.get_saved_number("craft_amount_3") == 0, "Emptying the field should leave nothing to craft.")
+    ctx.press_screen_key(50, false, false, false)
+    ctx.press_screen_key(53, false, false, false)
+    ctx.assert(bus.get_saved_number("craft_amount_3") == 25, "The field should take typed digits.")
+    ctx.press_screen_key(65, false, false, false)
+    ctx.assert(bus.get_saved_number("craft_amount_3") == 25, "The field should not take a letter.")
+    ctx.press_screen_key(8, false, false, false)
+    ctx.press_screen_key(8, false, false, false)
+    ctx.press_screen_key(49, false, false, false)
+    _press(ctx, 130, 30)
+    ctx.assert(bus.get_saved_number("craft_amount_3") == 1000, "+1000 on the default 1 should give 1000.")
+
+    _press(ctx, 140, 55)
+    ctx.assert(ctx.gui_width() == 238 and ctx.gui_height() == 206, "Next should open the 238 by 206 plan.")
+    plan: string = _key("plan", node, 3)
+    ctx.assert(store.list_size(plan) == 2, "The plan should have the output and its one input.")
+    ctx.assert(store.get_list_number(plan, 0, "craft") == 1000, "The plan should craft the amount.")
+    ctx.assert(store.get_list_number(plan, 1, "stored") == 20, "The plan should use the network's 20 cobblestone.")
+    ctx.assert(store.get_list_number(plan, 1, "missing") == 3980, "The plan should name what is missing.")
+    ctx.assert(bus.get_saved_number("craft_bytes_3") == 1016, "The bytes should be 8 + 8 per input + 1 per craft.")
+    _press(ctx, 170, 185)
+    ctx.assert(store.list_size("craft_request") == 0, "A plan with missing items should not start.")
+    _press(ctx, 50, 185)
+    ctx.assert(ctx.gui_width() == 218, "Cancel should return to the terminal.")
+
+    _press(ctx, 35, 26)
+    _press(ctx, 30, 30)
+    _press(ctx, 140, 55)
+    ctx.assert(store.get_list_number(plan, 1, "stored") == 8, "Two stone should take eight cobblestone.")
+    ctx.assert(store.get_list_number(plan, 1, "missing") == 0, "Nothing should be missing.")
+    _press(ctx, 100, 145)
+    ctx.assert(bus.get_saved_number("craft_cpu_3") == 0, "The CPU button should choose the idle CPU.")
+    _press(ctx, 100, 145)
+    ctx.assert(bus.get_saved_number("craft_cpu_3") == -1, "The CPU button should come back to Automatic.")
+    _press(ctx, 100, 145)
+    _press(ctx, 170, 185)
+    ctx.assert(store.list_size("craft_request") == 1, "Start should queue the job.")
+    ctx.assert(store.get_list_text("craft_request", 0, "cpu") == cpu, "The job should be for the chosen CPU.")
+    ctx.assert(ctx.gui_width() == 218, "Start should return to the terminal.")
+    store.remove("craft_request")
+
+    # Shift on Next starts the job on the automatic CPU without the plan screen.
+    _press(ctx, 35, 26)
+    _press(ctx, 30, 30)
+    ctx.set_shift_down(true)
+    _press(ctx, 140, 55)
+    ctx.set_shift_down(false)
+    ctx.assert(ctx.gui_width() == 218, "Shift on Next should start at once and return to the terminal.")
+    ctx.assert(store.list_size("craft_request") == 1, "Shift on Next should queue the job.")
+    ctx.assert(store.get_list_text("craft_request", 0, "cpu") == "", "Shift on Next should leave the CPU to the network.")
+    ctx.close_screen()
+}
+
+local _press(ctx: TestTickContext, x: number, y: number) {
+    ctx.assert(not ctx.click_screen(ctx.gui_left() + x, ctx.gui_top() + y, 0), "A press on a button is the button's.")
+}
+
+local _build(ctx: TestTickContext, level: Level, x: number, y: number, z: number) {
+    level.place_block(x, y, z, "grug:me_controller")
+    level.place_block(x + 1, y, z, "grug:me_cable_bus")
+    ctx.set_held_item(ctx.get_player(), item(resource_location("grug:me_cable_glass_fluix")))
+    ctx.use_block(level, x + 1, y, z)
+    ctx.set_held_item(ctx.get_player(), item(resource_location("grug:me_terminal")))
+    ctx.use_block_face(level, x + 1, y, z, 3)
+    ctx.clear_held_item(ctx.get_player())
+    level.place_block(x + 1, y + 1, z, "grug:me_drive")
+    drive: BlockEntity = level.get_block_entity(x + 1, y + 1, z).unwrap()
+    drive.set_item_in_slot(0, item(resource_location("grug:me_storage_cell_1k")), 1)
+    cell: Store = drive.get_item_stack_in_slot(0).unwrap().get_data()
+    cell.remove("rows")
+    _row(cell, "rows", "minecraft:cobblestone", 20)
+    level.place_block(x, y + 1, z, "grug:me_creative_energy_cell")
+    level.place_block(x + 2, y, z, "grug:me_crafting_unit")
+    level.place_block(x + 3, y, z, "grug:me_crafting_storage_1k")
+
+    level.place_block(x + 1, y, z - 1, "grug:me_interface")
+    interface: BlockEntity = level.get_block_entity(x + 1, y, z - 1).unwrap()
+    interface.set_item_in_slot(9, item(resource_location("grug:me_encoded_pattern")), 1)
+    bag: Store = interface.get_item_stack_in_slot(9).unwrap().get_data()
+    bag.set_number("crafting", 0)
+    index: number = 0
+    while index < 9 {
+        row: number = bag.list_append("in")
+        if index < 4 {
+            bag.set_list_item("in", row, "item", item(resource_location("minecraft:cobblestone")))
+            bag.set_list_number("in", row, "count", 1)
+        }
+        index = index + 1
+    }
+    _row(bag, "out", "minecraft:stone", 1)
+    level.place_block(x + 1, y, z - 2, "minecraft:chest")
+}
+
+local _row(bag: Store, list: string, name: string, count: number) {
+    row: number = bag.list_append(list)
+    bag.set_list_item(list, row, "item", item(resource_location(name)))
+    bag.set_list_number(list, row, "damage", 0)
+    bag.set_list_number(list, row, "count", count)
+}
+
+local _inv(store: Store, grid_id: string, name: string) number {
+    key: string = String.concat("inventory/", grid_id)
+    target: Item = item(resource_location(name))
+    total: number = 0
+    index: number = 0
+    while index < store.list_size(key) {
+        item_opt: Option[Item] = store.get_list_item(key, index, "item")
+        if item_opt.has() and equals(item_opt.unwrap(), target) {
+            total = total + store.get_list_number(key, index, "count")
+        }
+        index = index + 1
+    }
+    return total
+}
+
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    key: string = String.concat("node/", level.dimension())
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_number(key) - 1
+}
+
+local _key(prefix: string, n: number, side: number) string {
+    key: string = String.concat(prefix, "/")
+    key = String.concat(key, String.from_number(n))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(side))
+}

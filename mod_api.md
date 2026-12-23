@@ -209,18 +209,24 @@ Color.rgba(r: number, g: number, b: number, a: number) Color
 File.open(root: resource) File
 
 ## GUI
+.add_aligned_text(text: string, x: number, y: number, color: Color, align: number, scale: number)
 .add_button(name: string, text: string, x: number, y: number, width: number, height: number)
 .add_crafting_grid(start_slot: number, x: number, y: number)
 .add_crafting_result(x: number, y: number)
 .add_image(x: number, y: number, u: number, v: number, width: number, height: number)
+.add_item(item: Item, damage: number, x: number, y: number, tooltip: string)
 .add_item_view(list: string, x: number, y: number, columns: number)
 .add_liquid_gauge(saved_number: string, saved_liquid: string, x: number, y: number, height: number)
 .add_player_inventory(main_x: number, main_y: number, hotbar_x: number, hotbar_y: number)
 .add_progress_bar(saved_number: string, x: number, y: number, width: number, height: number, u: number, v: number)
+.add_rect(x: number, y: number, width: number, height: number, color: Color)
+.add_scrollbar(name: string, x: number, y: number, height: number, last: number, value: number)
 .add_slot(slot: number, x: number, y: number)
 .add_text(text: string, x: number, y: number, color: Color)
+.add_text_field(name: string, text: string, x: number, y: number, width: number, height: number)
 .open(player: Player, block_entity: BlockEntity)
 .open_item(player: Player, stack: ItemStack)
+.set_item_view_button(name: string)
 .set_size(width: number, height: number)
 .set_terminal_size(width: number, base_height: number, reserved_space: number, max_rows: number)
 
@@ -404,6 +410,7 @@ Option.new() Option[$Value]
 .get_held_item() Option[Item]
 .get_held_stack() Option[ItemStack]
 .get_name() string
+.is_shift_down() bool
 .pitch() number
 .position() Vec3
 .yaw() number
@@ -591,6 +598,7 @@ String.trim(text: string) string
 .set_nbt_number(block_entity: BlockEntity, path: string, type: string, value: number)
 .set_player_position(x: number, y: number, z: number)
 .set_player_rotation(yaw: number, pitch: number)
+.set_shift_down(shift: bool)
 .set_sneaking(player: Player, sneaking: bool)
 .spawn_mob(level: Level, id: string, x: number, y: number, z: number)
 .spawn_world_mob(level: Level, id: string, x: number, y: number, z: number)
