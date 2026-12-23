@@ -57,7 +57,7 @@ export gui_button(world: Level, x: number, y: number, z: number, player: Player,
         return
     }
     if type == 19 {
-        _pattern_button(entity, side, player, verb)
+        _pattern_button(entity, side, player, verb, argument)
         return
     }
     if type == 6 or type == 7 or type == 8 or type == 9 or type == 12 or type == 21 {
@@ -117,7 +117,9 @@ export on_break(world: Level, x: number, y: number, z: number) {
     _drop_parts(world, x, y, z, entity)
     _drop_facades(world, x, y, z, entity)
     # What the parts' slots hold: view cells, the crafting and pattern grids, patterns and the
-    # tunnels' buffers. The reference's pattern grid holds copies, but the port's holds real items.
+    # tunnels' buffers. The pattern terminal's grid and outputs are ghost copies, so they are
+    # emptied first and drop nothing.
+    _clear_pattern(entity)
     drop_inventory(world, x, y, z)
     slot_plus_one: number = entity.get_saved_number("node_slot")
     if slot_plus_one == 0 {
@@ -555,11 +557,10 @@ local _part_screen(entity: BlockEntity, side: number, player: Player) bool {
         # put in or taken out while the screen is open, as ItemRepo.setViewCell does. The crafting
         # terminal's own 3x3 grid sits at 37, ySize - 155 and its result at 131, ySize - 137, the
         # reference's ContainerCraftingTerm slots after GuiMEMonitorable repositions them, and it
-        # shares the bus's slots 5 to 13. Its clear button waits for a host entry that moves a stack
-        # into the player's inventory, which the pattern terminal's clear button waits for too. The
-        # pattern terminal's slots follow ContainerPatternTerm: the grid at 18, ySize - 157, the
-        # processing outputs beside it, and the blank and encoded pattern slots at 147. Its slots
-        # are real slots, so the player's items sit in them rather than in the reference's fakes.
+        # shares the bus's slots 5 to 13. The pattern terminal's slots follow ContainerPatternTerm:
+        # the grid at 18, ySize - 157, the processing outputs beside it, and the blank and encoded
+        # pattern slots at 147. The grid and outputs are the reference's fakes: the bus's slots 14 to
+        # 25 hold copies that only its press areas write.
         node: number = entity.get_saved_number("node_slot") - 1
         items: string = ""
         if node >= 0 {
@@ -606,9 +607,10 @@ local _part_screen(entity: BlockEntity, side: number, player: Player) bool {
             layout19.add_text("Inventory", 8, -93, ink)
             layout19.add_player_inventory(8, -83, 8, -25)
             layout19.add_item_view(items, 9, 18, 9)
-            _term_widgets(layout19, entity, side)
             _view_slots(layout19)
-            _pattern_slots(layout19, side, processing)
+            _pattern_slots(layout19, entity, side, processing)
+            # After the pattern's ticker, which it replaces while the network owes an answer.
+            _term_widgets(layout19, entity, side)
             _craft_tabs(layout19, side)
             layout19.open(player, entity)
         }
@@ -936,26 +938,60 @@ local _grid_clear(entity: BlockEntity, store: Store, node: number, side: number)
     entity.update_recipe_output(5)
 }
 
-# The pattern terminal's grid, processing outputs (GuiPatternTerm shows them only in processing
-# mode), pattern slots and buttons.
-local _pattern_slots(layout: GUI, side: number, processing: bool) {
+# The pattern terminal's ghost grid, then the crafting result in crafting mode or the three ghost
+# outputs in processing mode (ContainerPatternTerm), the two pattern slots and the buttons. A screen
+# already open is drawn again when a pattern put in the encoded slot rewrites the ghosts.
+local _pattern_slots(layout: GUI, entity: BlockEntity, side: number, processing: bool) {
     cell: number = 0
     while cell < 9 {
-        layout.add_slot(14 + cell, 18 + Math.remainder(cell, 3) * 18, -157 + Math.floor(cell / 3) * 18)
+        _pattern_ghost(layout, entity, side, 14 + cell, 18 + Math.remainder(cell, 3) * 18, -157 + Math.floor(cell / 3) * 18)
         cell = cell + 1
     }
     if processing {
         row: number = 0
         while row < 3 {
-            layout.add_slot(23 + row, 110, -157 + row * 18)
+            _pattern_ghost(layout, entity, side, 23 + row, 110, -157 + row * 18)
             row = row + 1
         }
+    } else {
+        _pattern_result(layout, entity, side)
     }
     layout.add_slot(26, 147, -162)
     layout.add_slot(27, 147, -119)
     layout.add_button(_part_button(side, "tab"), "", 173, -177, 22, 22)
     layout.add_button(_part_button(side, "substitute"), "", 84, -163, 8, 8)
+    layout.add_button(_part_button(side, "patclear"), "", 74, -163, 8, 8)
     layout.add_button(_part_button(side, "encode"), "", 147, -142, 16, 16)
+    layout.add_ticker(_part_button(side, String.concat("loaded", String.from_number(entity.get_saved_number("pattern_loads")))), 1)
+}
+
+local _pattern_ghost(layout: GUI, entity: BlockEntity, side: number, slot: number, x: number, y: number) {
+    name: string = String.concat(_part_button(side, "ghost"), ":")
+    layout.add_press_area(String.concat(name, String.from_number(slot)), x, y, 16, 16)
+    count: number = entity.get_item_count_in_slot(slot)
+    if count <= 0 {
+        return
+    }
+    layout.add_item(entity.get_item_in_slot(slot).unwrap(), entity.get_item_damage_in_slot(slot), x, y, "")
+    if count > 1 {
+        layout.add_text(String.from_number(count), x + 8, y + 9, Color.rgb(255, 255, 255))
+    }
+}
+
+# What the ghost grid makes, shown where SlotPatternTerm draws it. The bus has one cached crafting
+# result, which the crafting terminal's screen shows, so the crafting grid's is computed again.
+local _pattern_result(layout: GUI, entity: BlockEntity, side: number) {
+    layout.add_press_area(_part_button(side, "patresult"), 110, -139, 16, 16)
+    entity.update_recipe_output(14)
+    item_opt: Option[Item] = entity.get_crafting_result_item()
+    if item_opt.has() {
+        layout.add_item(item_opt.unwrap(), entity.get_crafting_result_damage(), 110, -139, "")
+        count: number = entity.get_crafting_result_count()
+        if count > 1 {
+            layout.add_text(String.from_number(count), 118, -130, Color.rgb(255, 255, 255))
+        }
+    }
+    entity.update_recipe_output(5)
 }
 
 # The five view-cell slots of a terminal, at the reference's 206, 8 + 18i, bound to this block
@@ -1617,19 +1653,141 @@ local _at_key(dim: string, x: number, y: number, z: number) string {
 }
 
 # The pattern terminal's buttons (GuiPatternTerm): the crafting and processing tabs, the
-# substitution toggle and encode. The tabs and the toggle rebuild the screen because they change
-# what it shows; encode changes only slots the open screen already reads.
-local _pattern_button(entity: BlockEntity, side: number, player: Player, verb: string) {
+# substitution toggle, clear, encode, the ghost slots and the result. All but encode rebuild the
+# screen because they change what it shows; encode changes only slots the open screen already reads.
+local _pattern_button(entity: BlockEntity, side: number, player: Player, verb: string, argument: string) {
     if verb == "encode" {
         _encode_pattern(entity)
         return
     }
     if verb == "tab" {
         entity.set_saved_number("pattern_processing", 1 - entity.get_saved_number("pattern_processing"))
+        if entity.get_saved_number("pattern_processing") == 0 {
+            _fix_grid(entity)
+        }
     } else if verb == "substitute" {
         entity.set_saved_number("pattern_substitute", 1 - entity.get_saved_number("pattern_substitute"))
+    } else if verb == "ghost" {
+        _pattern_press(entity, player, argument)
+    } else if verb == "patclear" {
+        _clear_pattern(entity)
+    } else if verb == "patresult" {
+        _take_pattern_result(entity, side, player)
+    } else if verb == String.concat("loaded", String.from_number(entity.get_saved_number("pattern_loads"))) {
+        return
+    } else if String.index_of(verb, "loaded") != 0 {
+        return
     }
     _part_screen(entity, side, player)
+}
+
+# AEBaseContainer.doAction on a SlotFake: the left button copies the carried stack, count and all, or
+# empties the slot, and the right one adds or removes one. A crafting pattern's ingredients count
+# once, as PartPatternTerminal.fixCraftingRecipes keeps them.
+local _pattern_press(entity: BlockEntity, player: Player, argument: string) {
+    colon: number = String.index_of(argument, ":")
+    if colon < 0 {
+        return
+    }
+    slot_opt: Option[number] = String.to_integer(String.substring(argument, 0, colon))
+    button: string = String.substring(argument, colon + 1, String.length(argument))
+    if not slot_opt.has() or button == "2" {
+        return
+    }
+    slot: number = slot_opt.unwrap()
+    held: Option[ItemStack] = player.get_cursor_stack()
+    have: number = entity.get_item_count_in_slot(slot)
+    if button == "1" and have > 0 {
+        current: Item = entity.get_item_in_slot(slot).unwrap()
+        damage: number = entity.get_item_damage_in_slot(slot)
+        if not held.has() {
+            _set_ghost(entity, slot, current, damage, have - 1)
+            return
+        }
+        if equals(current, held.unwrap().item()) and damage == held.unwrap().damage() {
+            _set_ghost(entity, slot, current, damage, Math.min(have + 1, item_max_stack(current)))
+            return
+        }
+    }
+    if not held.has() {
+        if button == "0" and have > 0 {
+            _set_ghost(entity, slot, entity.get_item_in_slot(slot).unwrap(), 0, 0)
+        }
+        return
+    }
+    count: number = 1
+    if button == "0" {
+        count = held.unwrap().count()
+    }
+    _set_ghost(entity, slot, held.unwrap().item(), held.unwrap().damage(), count)
+}
+
+local _set_ghost(entity: BlockEntity, slot: number, item: Item, damage: number, count: number) {
+    if count <= 0 {
+        _empty_ghost(entity, slot)
+        return
+    }
+    kept: number = count
+    if slot < 23 and entity.get_saved_number("pattern_processing") == 0 {
+        kept = 1
+    }
+    entity.set_item_stack_in_slot(slot, item_stack(item, damage, kept))
+}
+
+# ContainerPatternTerm.clear.
+local _clear_pattern(entity: BlockEntity) {
+    slot: number = 14
+    while slot < 26 {
+        _empty_ghost(entity, slot)
+        slot = slot + 1
+    }
+}
+
+# Taken out rather than written with a count of 0, which leaves a stack in the slot that breaking
+# the bus would drop.
+local _empty_ghost(entity: BlockEntity, slot: number) {
+    count: number = entity.get_item_count_in_slot(slot)
+    if count > 0 {
+        entity.take_item_from_slot(slot, count)
+    }
+}
+
+# Going back to the crafting tab counts every ingredient once again.
+local _fix_grid(entity: BlockEntity) {
+    slot: number = 14
+    while slot < 23 {
+        if entity.get_item_count_in_slot(slot) > 1 {
+            _set_ghost(entity, slot, entity.get_item_in_slot(slot).unwrap(), entity.get_item_damage_in_slot(slot), 1)
+        }
+        slot = slot + 1
+    }
+}
+
+# A press on the crafting-mode result takes that item out of the network, to the cursor or with
+# shift into the inventory (ContainerPatternTerm.craftOrGetItem).
+local _take_pattern_result(entity: BlockEntity, side: number, player: Player) {
+    node: number = entity.get_saved_number("node_slot") - 1
+    if node < 0 or player.get_cursor_stack().has() and not player.is_shift_down() {
+        return
+    }
+    store: Store = entity.get_store()
+    entity.update_recipe_output(14)
+    item_opt: Option[Item] = entity.get_crafting_result_item()
+    damage: number = 0
+    count: number = 0
+    if item_opt.has() {
+        damage = entity.get_crafting_result_damage()
+        count = entity.get_crafting_result_count()
+    }
+    entity.update_recipe_output(5)
+    if not item_opt.has() or _network_count(store, store.get_list_text("nodes", node, "grid"), item_opt.unwrap(), damage) < count {
+        return
+    }
+    mode: number = 0
+    if player.is_shift_down() {
+        mode = 1
+    }
+    _term_request(entity, store, node, side, item_opt.unwrap(), damage, count, 1, mode)
 }
 
 # ContainerPatternTerm.encode. The grid must hold something and the result must exist: the recipe's

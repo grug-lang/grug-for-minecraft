@@ -32,11 +32,14 @@ export tick(ctx: TestTickContext) {
     } else if step == 1 {
         bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
         ctx.use_block_face(level, x + 1, y, z, 3)
-        bus.set_item_in_slot(26, item(resource_location("grug:me_blank_pattern")), 1)
-        bus.set_item_in_slot(14, item(resource_location("minecraft:wheat")), 1)
-        bus.set_item_in_slot(15, item(resource_location("minecraft:wheat")), 1)
-        bus.set_item_in_slot(16, item(resource_location("minecraft:wheat")), 1)
-        ctx.click_screen(ctx.gui_left() + 148, ctx.gui_top() + ctx.gui_height() - 141, 0)
+        _hold(ctx, "grug:me_blank_pattern", 1)
+        _press(ctx, 147, -162)
+        _hold(ctx, "minecraft:wheat", 1)
+        _press(ctx, 18, -157)
+        _press(ctx, 36, -157)
+        _press(ctx, 54, -157)
+        _stow(ctx)
+        _press(ctx, 147, -142)
         ctx.assert(bus.get_item_count_in_slot(27) == 1, "The terminal should encode the wheat pattern.")
         holder: BlockEntity = level.get_block_entity(x + 1, y, z - 1).unwrap()
         holder.set_item_stack_in_slot(9, bus.get_item_stack_in_slot(27).unwrap())
@@ -115,4 +118,28 @@ local _row(bag: Store, list: string, name: string, count: number) {
     bag.set_list_item(list, row, "item", item(resource_location(name)))
     bag.set_list_number(list, row, "damage", 0)
     bag.set_list_number(list, row, "count", count)
+}
+
+# Presses inside a button or slot placed from the panel's bottom edge.
+local _press(ctx: TestTickContext, x: number, y: number) {
+    _click(ctx, x, y, 0)
+}
+
+local _click(ctx: TestTickContext, x: number, y: number, button: number) {
+    ctx.click_screen(ctx.gui_left() + x + 1, ctx.gui_top() + ctx.gui_height() + y + 1, button)
+}
+
+# Puts `count` of an item in the second hotbar slot and picks the stack up onto the cursor, as a
+# player does. The first slot is one the coverage overlay takes presses on, so dirt fills it.
+local _hold(ctx: TestTickContext, name: string, count: number) {
+    ctx.clear_inventory()
+    give_item(item(resource_location("minecraft:dirt")))
+    left: number = ctx.get_player().give_stack(item_stack(item(resource_location(name)), 0, count))
+    ctx.assert(left == 0, "The inventory should hold the stack.")
+    _click(ctx, 26, -25, 0)
+}
+
+# Puts what the cursor holds back into the second hotbar slot, which is then empty.
+local _stow(ctx: TestTickContext) {
+    _click(ctx, 26, -25, 0)
 }

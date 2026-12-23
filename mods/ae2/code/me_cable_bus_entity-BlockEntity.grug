@@ -2210,6 +2210,30 @@ local _sync_pattern() {
     }
     me.set_saved_number("pattern_processing", 1 - bag.get_number("crafting"))
     me.set_saved_number("pattern_substitute", bag.get_number("substitute"))
+    # PartPatternTerminal.onChangeInventory also writes the pattern's ingredients and outputs into
+    # the ghost slots, the grid at 14 to 22 and the outputs at 23 to 25.
+    _load_ghosts(bag, "in", 14, 9)
+    _load_ghosts(bag, "out", 23, 3)
+    me.set_saved_number("pattern_loads", me.get_saved_number("pattern_loads") + 1)
+}
+
+local _load_ghosts(bag: Store, list: string, first: number, size: number) {
+    row: number = 0
+    while row < size {
+        item_opt: Option[Item] = Option.new()
+        count: number = 0
+        if row < bag.list_size(list) {
+            item_opt = bag.get_list_item(list, row, "item")
+            count = bag.get_list_number(list, row, "count")
+        }
+        slot: number = first + row
+        if item_opt.has() and count > 0 {
+            me.set_item_stack_in_slot(slot, item_stack(item_opt.unwrap(), bag.get_list_number(list, row, "damage"), count))
+        } else if me.get_item_count_in_slot(slot) > 0 {
+            me.take_item_from_slot(slot, me.get_item_count_in_slot(slot))
+        }
+        row = row + 1
+    }
 }
 
 # Whether a part of this type sits on any side of the bus.

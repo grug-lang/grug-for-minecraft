@@ -1,6 +1,7 @@
-# The ME Pattern Terminal (#2797): ContainerPatternTerm.encode writes a crafting or processing pattern
-# into the stack's data, taking a blank pattern only when the encoded slot is empty. The slots and
-# buttons sit at GuiPatternTerm's positions, and a press reaches the bus's gui_button.
+# The ME Pattern Terminal (#2797): the grid holds ghost copies of what is pressed on it, and
+# ContainerPatternTerm.encode writes a crafting pattern into the stack's data, taking a blank pattern
+# only when the encoded slot is empty. Slots and buttons sit at GuiPatternTerm's positions, and every
+# step is a press a player can make.
 step: number = 0
 ax: number = 0
 ay: number = 0
@@ -37,38 +38,57 @@ export tick(ctx: TestTickContext) {
     if step == 1 {
         bus: BlockEntity = level.get_block_entity(ax, ay, az).unwrap()
         # The crafting terminal's own grid makes four planks, which encoding must not disturb.
-        bus.set_item_in_slot(5, item(resource_location("minecraft:oak_log")), 1)
+        ctx.use_block_face(level, ax, ay, az, 4)
+        _hold(ctx, "minecraft:oak_log", 1)
+        _click(ctx, 37, -155, 0)
+        ctx.close_screen()
         ctx.use_block_face(level, ax, ay, az, 3)
 
         # An empty grid encodes nothing and takes no blank.
-        bus.set_item_in_slot(26, blank, 2)
+        _hold(ctx, "grug:me_blank_pattern", 2)
+        _press(ctx, 147, -162)
+        ctx.assert(bus.get_item_count_in_slot(26) == 2, "The blank slot should take the held blanks.")
         _press(ctx, 147, -142)
         ctx.assert(bus.get_item_count_in_slot(27) == 0, "An empty grid should encode nothing.")
         ctx.assert(bus.get_item_count_in_slot(26) == 2, "An empty grid should take no blank.")
+        _press(ctx, 147, -162)
+        _stow(ctx)
 
-        # A grid no recipe matches encodes nothing.
-        bus.set_item_in_slot(14, item(resource_location("minecraft:diamond")), 1)
+        # A grid no recipe matches encodes nothing, and the press leaves the cursor's stack.
+        _hold(ctx, "minecraft:diamond", 1)
+        _press(ctx, 18, -157)
+        ctx.assert(equals(ctx.get_carried_item().unwrap(), item(resource_location("minecraft:diamond"))), "A ghost slot takes no real item.")
+        ctx.assert(equals(bus.get_item_in_slot(14).unwrap(), item(resource_location("minecraft:diamond"))), "The ghost slot should show the diamond.")
+        _stow(ctx)
         _press(ctx, 147, -142)
         ctx.assert(bus.get_item_count_in_slot(27) == 0, "A crafting grid with no recipe should encode nothing.")
 
+        # A crafting ingredient counts once, however large the carried stack.
+        _hold(ctx, "minecraft:wheat", 2)
+        _press(ctx, 18, -157)
+        _press(ctx, 36, -157)
+        _press(ctx, 54, -157)
+        _stow(ctx)
+        ctx.assert(bus.get_item_count_in_slot(14) == 1, "A crafting ghost holds one item.")
+
         # Without a blank, or with something else in the blank slot, there is no pattern to write.
-        bus.set_item_in_slot(14, wheat, 2)
-        bus.set_item_in_slot(15, wheat, 1)
-        bus.set_item_in_slot(16, wheat, 1)
-        bus.take_item_from_slot(26, 2)
         _press(ctx, 147, -142)
         ctx.assert(bus.get_item_count_in_slot(27) == 0, "No blank pattern should encode nothing.")
-        bus.set_item_in_slot(26, item(resource_location("minecraft:stone")), 1)
+        _hold(ctx, "minecraft:stone", 1)
+        _press(ctx, 147, -162)
         _press(ctx, 147, -142)
         ctx.assert(bus.get_item_count_in_slot(27) == 0, "A stone in the blank slot is not a pattern.")
         ctx.assert(bus.get_item_count_in_slot(26) == 1, "The stone should stay.")
+        _press(ctx, 147, -162)
+        _stow(ctx)
 
-        bus.set_item_in_slot(26, blank, 2)
+        _hold(ctx, "grug:me_blank_pattern", 2)
+        _press(ctx, 147, -162)
         _press(ctx, 147, -142)
         ctx.assert(equals(bus.get_item_in_slot(27).unwrap(), encoded), "Three wheat should encode a pattern.")
         ctx.assert(bus.get_item_count_in_slot(27) == 1, "The encoded slot holds one pattern.")
         ctx.assert(bus.get_item_count_in_slot(26) == 1, "Encoding into an empty slot should take one blank.")
-        ctx.assert(bus.get_item_count_in_slot(14) == 2, "Encoding should leave the grid alone.")
+        ctx.assert(bus.get_item_count_in_slot(14) == 1, "Encoding should leave the grid alone.")
         bag: Store = bus.get_item_stack_in_slot(27).unwrap().get_data()
         ctx.assert(bag.get_number("crafting") == 1, "The default tab makes a crafting pattern.")
         ctx.assert(bag.get_number("substitute") == 0, "Substitution starts off.")
@@ -93,17 +113,29 @@ export tick(ctx: TestTickContext) {
         ctx.assert(bag.list_size("out") == 1, "Rewriting should replace the output.")
 
         # The encoded slot sits where GuiPatternTerm draws it.
-        _press(ctx, 154, -112)
+        _press(ctx, 147, -119)
         ctx.assert(equals(ctx.get_carried_item().unwrap(), encoded), "A press on the encoded slot should pick the pattern up.")
         ctx.assert(bus.get_item_count_in_slot(27) == 0, "The slot should be empty.")
-        ctx.clear_carried_item()
+        ctx.clear_inventory()
+        give_item(item(resource_location("minecraft:dirt")))
+        _stow(ctx)
 
         # Anything else in the encoded slot is left alone.
-        bus.set_item_in_slot(27, item(resource_location("minecraft:stone")), 1)
+        _hold(ctx, "minecraft:stone", 1)
+        _press(ctx, 147, -119)
         _press(ctx, 147, -142)
         ctx.assert(equals(bus.get_item_in_slot(27).unwrap(), item(resource_location("minecraft:stone"))), "Encoding should not overwrite another item.")
         ctx.assert(bus.get_item_count_in_slot(26) == 1, "No blank should be taken.")
-        bus.take_item_from_slot(27, 1)
+        _press(ctx, 147, -119)
+        _stow(ctx)
+
+        # An empty cursor clears a ghost, and the clear button empties them all.
+        _press(ctx, 18, -157)
+        ctx.assert(bus.get_item_count_in_slot(14) == 0, "An empty cursor should clear a ghost slot.")
+        ctx.assert(bus.get_item_count_in_slot(15) == 1, "Only the pressed ghost should clear.")
+        _press(ctx, 74, -163)
+        ctx.assert(bus.get_item_count_in_slot(15) == 0 and bus.get_item_count_in_slot(16) == 0, "The clear button should empty the grid.")
+        ctx.assert(bus.get_item_count_in_slot(26) == 1, "The clear button should leave the blank patterns.")
         ctx.close_screen()
         return
     }
@@ -112,5 +144,24 @@ export tick(ctx: TestTickContext) {
 
 # Presses inside a button or slot placed from the panel's bottom edge.
 local _press(ctx: TestTickContext, x: number, y: number) {
-    ctx.click_screen(ctx.gui_left() + x + 1, ctx.gui_top() + ctx.gui_height() + y + 1, 0)
+    _click(ctx, x, y, 0)
+}
+
+local _click(ctx: TestTickContext, x: number, y: number, button: number) {
+    ctx.click_screen(ctx.gui_left() + x + 1, ctx.gui_top() + ctx.gui_height() + y + 1, button)
+}
+
+# Puts `count` of an item in the second hotbar slot and picks the stack up onto the cursor, as a
+# player does. The first slot is one the coverage overlay takes presses on, so dirt fills it.
+local _hold(ctx: TestTickContext, name: string, count: number) {
+    ctx.clear_inventory()
+    give_item(item(resource_location("minecraft:dirt")))
+    left: number = ctx.get_player().give_stack(item_stack(item(resource_location(name)), 0, count))
+    ctx.assert(left == 0, "The inventory should hold the stack.")
+    _click(ctx, 26, -25, 0)
+}
+
+# Puts what the cursor holds back into the second hotbar slot, which is then empty.
+local _stow(ctx: TestTickContext) {
+    _click(ctx, 26, -25, 0)
 }
