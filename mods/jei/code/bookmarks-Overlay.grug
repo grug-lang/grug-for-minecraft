@@ -14,7 +14,7 @@
 # Ctrl+O, which both flip without this one taking it; the bookmark file, which both read and write
 # because the bookmark key works over this list and over the ingredient list alike, and both have to
 # save the change the reference's BookmarkList makes; and the recipe view's open flag, which
-# jei-Overlay publishes as a digit in a runtime file and this script reads to leave every press to
+# jei-Overlay publishes as a digit in a runtime file and this script reads to leave every click to
 # the view while it is open. A press over the ingredient list is jei-Overlay's, so this script
 # reloads the file on the frame after every such press; a press over this list is its own, and it
 # saves before the reload.
@@ -74,8 +74,10 @@ bookmarks_path: string = "config/jei/bookmarks.ini"
 focus_path: string = "runtime/search_focus.txt"
 
 # Whether jei-Overlay's recipe view is open, the other digit that script publishes. The loader asks
-# this script before jei-Overlay, and while the view is open every press belongs to it: acting here
-# would give, delete or toggle behind the open view, and the view would never see the press.
+# this script before jei-Overlay, and while the view is open every click belongs to it: acting here
+# would give, delete or toggle behind the open view, and the view would never see the click. The
+# bookmark key is not asked this: the reference draws the list beside its recipe screen and the key
+# still removes the bookmark under the pointer there.
 recipes_path: string = "runtime/recipes_open.txt"
 
 # Whether the bookmark key was pressed since the last frame, which is when jei-Overlay may have
@@ -138,11 +140,11 @@ export render(ctx: OverlayRenderContext) {
 }
 
 export click(ctx: OverlayClickContext) {
-    # The recipe view is drawn by jei-Overlay and takes every press while it is open, because the
-    # reference's RecipesGui replaced the screen the list was drawn on. The loader asks this script
-    # first, so a press over this grid or its button would otherwise give, delete or toggle behind
-    # the view and the view would never see it: the flag jei-Overlay publishes says when to return,
-    # and the view's own click then takes the press.
+    # The recipe view is drawn by jei-Overlay and takes every click while it is open. The loader
+    # asks this script first, so a click over this grid or its button would otherwise give, delete or
+    # toggle behind the view and the view would never see it: the flag jei-Overlay publishes says
+    # when to return, and the view's own click then takes the press. The reference's list still takes
+    # clicks beside its recipe screen, which about.json records.
     if _recipe_view_open() {
         return
     }
@@ -235,12 +237,9 @@ export key(ctx: OverlayKeyContext) {
     # on the next frame. A control chord is the screen's, as it is for the ingredient list's keys, and
     # a letter with the search field focused is the field's to type, because the reference asks its
     # text field's handler before BookmarkInputHandler.
-    # With the recipe view open the reference hides the list, so BookmarkInputHandler's focus source
-    # finds no ingredient under the pointer and RecipesGui does not consume the key: nothing is
-    # deleted behind the view. The press is the view's, as it is for the click above.
-    if _recipe_view_open() {
-        return
-    }
+    # The recipe view does not change this: the reference draws the list beside its recipe screen,
+    # and BookmarkInputHandler's focus source still finds the bookmark under the pointer there. A
+    # press elsewhere is left for jei-Overlay, whose recipe view takes it.
     if ctx.key() == bookmark_key and not ctx.ctrl() {
         if _search_focused() {
             return
