@@ -25,7 +25,9 @@ class GrugEnderTeleportsTest {
         int before = GrugEnderTeleports.held();
 
         assertTrue(GrugEnderTeleports.hold());
-        assertTrue(GrugEnderTeleports.hold(false));
+        assertTrue(GrugEnderTeleports.cancel(true, false));
+        assertFalse(GrugEnderTeleports.cancel(false, false));
+        assertTrue(GrugEnderTeleports.cancel(false, true));
         assertEquals(before + 2, GrugEnderTeleports.held());
     }
 
@@ -35,8 +37,8 @@ class GrugEnderTeleportsTest {
         int before = GrugEnderTeleports.held();
 
         assertFalse(GrugEnderTeleports.hold());
-        assertFalse(GrugEnderTeleports.hold(false));
-        assertTrue(GrugEnderTeleports.hold(true));
+        assertFalse(GrugEnderTeleports.cancel(true, false));
+        assertTrue(GrugEnderTeleports.cancel(true, true));
         assertEquals(before, GrugEnderTeleports.held());
     }
 }

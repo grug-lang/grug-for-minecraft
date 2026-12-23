@@ -27,11 +27,11 @@ public final class GrugEnderTeleports {
     }
 
     /**
-     * {@link #hold} for a loader whose event can already be cancelled by another mod, which stays
-     * cancelled outside a run, so the loader needs no branch of its own.
+     * What a loader's teleport event should be cancelled to. Forge posts it for more than endermen,
+     * and only theirs is refused; an event another mod already cancelled stays cancelled.
      */
-    public static boolean hold(boolean alreadyCancelled) {
-        return hold() || alreadyCancelled;
+    public static boolean cancel(boolean enderman, boolean alreadyCancelled) {
+        return enderman && hold() || alreadyCancelled;
     }
 
     /** The count a test reads to know a teleport was refused. */

@@ -340,12 +340,17 @@ public class GrugModLoader {
 
     /**
      * A test run refuses enderman teleports, which would otherwise move one into the sealed test
-     * room and into a capture. See {@link GrugEnderTeleports} and #3091.
+     * room and into a capture. Forge fires this event for shulkers too, which are left alone. See
+     * {@link GrugEnderTeleports} and #3091.
      */
     @net.minecraftforge.eventbus.api.SubscribeEvent
     public void onEnderTeleport(
             net.minecraftforge.event.entity.EntityTeleportEvent.EnderEntity event) {
-        event.setCanceled(GrugEnderTeleports.hold(event.isCanceled()));
+        event.setCanceled(
+                GrugEnderTeleports.cancel(
+                        event.getEntityLiving()
+                                instanceof net.minecraft.world.entity.monster.EnderMan,
+                        event.isCanceled()));
     }
 
     public static File getActiveGrugModsDir() {

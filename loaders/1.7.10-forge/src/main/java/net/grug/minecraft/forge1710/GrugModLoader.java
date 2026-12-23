@@ -17,6 +17,7 @@ import net.grug.minecraft.grug.GrugFileIndex;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugModsDirectory;
 import net.grug.minecraft.grug.GrugModsWatcher;
+import net.minecraft.entity.monster.EntityEnderman;
 import net.minecraft.server.MinecraftServer;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.living.EnderTeleportEvent;
@@ -113,11 +114,16 @@ public class GrugModLoader {
         }
     }
 
-    /** A test run refuses enderman teleports. See {@link GrugEnderTeleports} and #3091. */
+    /**
+     * A test run refuses enderman teleports. Forge posts this event for a thrown ender pearl too,
+     * which is left alone. See {@link GrugEnderTeleports} and #3091.
+     */
     @GrugGenerated("1.7.10 has no spawn_mob yet, so no test can put an enderman in its world")
     @SubscribeEvent
     public void onEnderTeleport(EnderTeleportEvent event) {
-        event.setCanceled(GrugEnderTeleports.hold(event.isCanceled()));
+        event.setCanceled(
+                GrugEnderTeleports.cancel(
+                        event.entityLiving instanceof EntityEnderman, event.isCanceled()));
     }
 
     /** Whether this run asked to stop as soon as grug loaded. */
