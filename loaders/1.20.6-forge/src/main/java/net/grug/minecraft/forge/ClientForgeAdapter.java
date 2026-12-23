@@ -994,17 +994,19 @@ public class ClientForgeAdapter extends ForgeAdapter {
         // its own that only a poll landing while light packets are queued, a frame landing while a
         // test's block edit is owed, or a screen closing between two frames could meet. See #424,
         // #804 and #2071.
+        long screen = screenIdentityForTest();
         return GrugSettleReport.client(
                 GrugModLoader.isReloading(),
                 minecraft.level.getChunkSource().getLightEngine().hasLightWork(),
                 minecraft.level.isLightUpdateQueueEmpty(),
-                RENDER_SETTLE.settledForScreen(screenIdentityForTest()),
+                RENDER_SETTLE.settledForScreen(screen),
                 // The client can be lit and idle while a test's own block is still a packet away:
                 // only its copy of the block says whether the frame a capture reads shows the
                 // edit. The answer refreshes from the simulated world first, so a capture whose
                 // wait has no settle call in front of it compares the client against what the
                 // world holds now rather than against a block the world replaced. See #804.
-                BLOCK_SYNC.settled((x, y, z) -> blockNameAt((Level) simulated, x, y, z)));
+                BLOCK_SYNC.settled((x, y, z) -> blockNameAt((Level) simulated, x, y, z)),
+                screen);
     }
 
     /**
@@ -1861,6 +1863,7 @@ public class ClientForgeAdapter extends ForgeAdapter {
         // server's change only from a packet: the two idle frames a placement waits for are what
         // the settle answer needs here too (#2370).
         RENDER_SETTLE.noteBusy();
+        GrugSettleReport.busy("a block use");
         ItemStack held = mc.player.getMainHandItem();
         InteractionResult result = mc.gameMode.useItemOn(mc.player, InteractionHand.MAIN_HAND, hit);
         // The game's right-click falls through to the held item's own use when the block leaves the

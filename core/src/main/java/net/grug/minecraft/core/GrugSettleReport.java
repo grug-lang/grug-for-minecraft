@@ -41,9 +41,19 @@ public final class GrugSettleReport {
     /** What made the last answer false, or null when it was settled or nothing has reported. */
     private static String last;
 
-    /** Why the frame that was busy last was busy. */
-    private static String lastBusyFrame = "none seen";
+    /** What kept the frames from counting as idle last: a busy frame, or a call between two. */
+    private static String lastBusy = "none seen";
 
+    /** Frames drawn since the test started. */
+    private static long frames;
+
+    /** {@link #frames} when {@link #lastBusy} was recorded. */
+    private static long lastBusyAt;
+
+    /** {@link #frames} at the last false answer. */
+    private static long framesAtFalse;
+
+    /** The screen the last frame drew, which outlives a test as the loader's own does. */
     private static long frameScreen;
 
     private GrugSettleReport() {}
@@ -52,7 +62,10 @@ public final class GrugSettleReport {
     public static synchronized void reset() {
         COUNTS.clear();
         last = null;
-        lastBusyFrame = "none seen";
+        lastBusy = "none seen";
+        frames = 0;
+        lastBusyAt = 0;
+        framesAtFalse = 0;
     }
 
     /** {@link GrugRenderSettle#serverLightSettled}, remembering a false answer. */
@@ -71,7 +84,7 @@ public final class GrugSettleReport {
             add(busy, updateScheduled, "a scheduled batch");
             add(busy, checksInbound, "inbound checks");
             count(Arm.SERVER_LIGHT);
-            last = busy.toString();
+            answeredFalse(busy.toString());
         }
         return settled;
     }
@@ -80,7 +93,7 @@ public final class GrugSettleReport {
     public static synchronized boolean roomLight(boolean matched) {
         if (!matched) {
             count(Arm.ROOM_LIGHT);
-            last = "the client's room light differs: " + GrugLightSync.roomDifference();
+            answeredFalse("the client's room light differs: " + GrugLightSync.roomDifference());
         }
         return matched;
     }
@@ -88,19 +101,32 @@ public final class GrugSettleReport {
     /** A settle answer that was false because the first-person hand moved. */
     public static synchronized void hand() {
         count(Arm.HAND);
-        last = "the hand moved";
+        busy("a moving hand");
+        answeredFalse("the hand moved");
+    }
+
+    /**
+     * The loader made the frames drawn so far say nothing, between two frames: {@link
+     * GrugRenderSettle#noteBusy} or a reset.
+     */
+    public static synchronized void busy(String cause) {
+        lastBusy = cause;
+        lastBusyAt = frames;
     }
 
     /**
      * The client's half of the settle answer: no resource reload, and {@link
      * GrugRenderSettle#clientSettled}. A true answer is the whole answer being true.
+     *
+     * @param screen the screen open at the question
      */
     public static synchronized boolean client(
             boolean reloading,
             boolean engineHasLightWork,
             boolean updateQueueEmpty,
             boolean framesIdleForScreen,
-            boolean blocksIdle) {
+            boolean blocksIdle,
+            long screen) {
         boolean settled =
                 !reloading
                         && GrugRenderSettle.clientSettled(
@@ -113,6 +139,7 @@ public final class GrugSettleReport {
             return true;
         }
         StringJoiner busy = new StringJoiner(", ");
+        long sinceFalse = frames - framesAtFalse;
         if (reloading) {
             count(Arm.RELOAD);
             busy.add("a resource reload is running");
@@ -124,19 +151,30 @@ public final class GrugSettleReport {
         }
         if (!framesIdleForScreen) {
             count(Arm.FRAMES);
-            busy.add("the frames are not idle (last busy frame: " + lastBusyFrame + ")");
+            add(busy, screen != frameScreen, "the screen changed with no frame drawn since");
+            busy.add(
+                    "the frames are not idle (last busy: "
+                            + lastBusy
+                            + ", "
+                            + (frames - lastBusyAt)
+                            + " frames ago; "
+                            + sinceFalse
+                            + " frames drawn since the previous false answer, "
+                            + frames
+                            + " in this test)");
         }
         if (!blocksIdle) {
             count(Arm.BLOCKS);
             busy.add("a test's block is still owed to the client");
         }
-        last = busy.toString();
+        answeredFalse(busy.toString());
         return false;
     }
 
     /**
      * One completed frame, with what the loader passes {@link GrugRenderSettle#onFrame} and what
-     * made it up, so that a false frames answer can name the last thing that kept a frame busy.
+     * made it up, so that a false frames answer can name the last thing that kept a frame busy and
+     * say whether frames are being drawn at all.
      *
      * @param rendererBusy whether the chunk renderer still had work
      * @param handMoved whether the first-person hand was moving
@@ -158,8 +196,9 @@ public final class GrugSettleReport {
         add(why, blocksPending, "an owed block");
         add(why, screen != frameScreen, "a screen change");
         frameScreen = screen;
+        frames++;
         if (why.length() > 0) {
-            lastBusyFrame = why.toString();
+            busy(why.toString());
         }
     }
 
@@ -174,7 +213,8 @@ public final class GrugSettleReport {
         }
         return " The last world_settled answer was false because "
                 + last
-                + ". False answers since the test started: "
+                + ". First failing stage of the false answers since the test started, as later"
+                + " stages are not read: "
                 + counts
                 + ".";
     }
@@ -183,6 +223,11 @@ public final class GrugSettleReport {
         if (condition) {
             joiner.add(text);
         }
+    }
+
+    private static void answeredFalse(String why) {
+        last = why;
+        framesAtFalse = frames;
     }
 
     private static void count(Arm arm) {

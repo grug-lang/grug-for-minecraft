@@ -9,7 +9,9 @@ import org.junit.jupiter.api.Test;
 
 class GrugSettleReportTest {
     private static final String PREFIX = " The last world_settled answer was false because ";
-    private static final String COUNTS = ". False answers since the test started: ";
+    private static final String COUNTS =
+            ". First failing stage of the false answers since the test started, as later stages are"
+                    + " not read: ";
 
     @BeforeEach
     void reset() {
@@ -24,14 +26,14 @@ class GrugSettleReportTest {
         assertEquals("", GrugSettleReport.suffix());
         assertTrue(GrugSettleReport.server(false, false, false, false));
         assertTrue(GrugSettleReport.roomLight(true));
-        assertTrue(GrugSettleReport.client(false, false, true, true, true));
+        assertTrue(GrugSettleReport.client(false, false, true, true, true, 0));
         assertEquals("", GrugSettleReport.suffix());
     }
 
     @Test
     void aSettledAnswerForgetsTheFalseOneBeforeIt() {
         GrugSettleReport.hand();
-        assertTrue(GrugSettleReport.client(false, false, true, true, true));
+        assertTrue(GrugSettleReport.client(false, false, true, true, true, 0));
         assertEquals("", GrugSettleReport.suffix());
     }
 
@@ -76,18 +78,19 @@ class GrugSettleReportTest {
     @Test
     void namesEveryClientPartThatIsFalseAndCountsThem() {
         GrugSettleReport.hand();
-        assertFalse(GrugSettleReport.client(true, true, false, false, false));
+        assertFalse(GrugSettleReport.client(true, true, false, false, false, 0));
         assertEquals(
                 PREFIX
                         + "a resource reload is running, the client light engine has work, light"
-                        + " packets are queued, the frames are not idle (last busy frame: none"
-                        + " seen), a test's block is still owed to the client"
+                        + " packets are queued, the frames are not idle (last busy: a moving"
+                        + " hand, 0 frames ago; 0 frames drawn since the previous false answer, 0"
+                        + " in this test), a test's block is still owed to the client"
                         + COUNTS
                         + "hand 1, resource reload 1, client light 1, frames 1, test blocks 1.",
                 GrugSettleReport.suffix());
-        assertFalse(GrugSettleReport.client(false, false, false, true, true));
+        assertFalse(GrugSettleReport.client(false, false, false, true, true, 0));
         assertTrue(GrugSettleReport.suffix().startsWith(PREFIX + "light packets are queued."));
-        assertFalse(GrugSettleReport.client(false, true, true, true, true));
+        assertFalse(GrugSettleReport.client(false, true, true, true, true, 0));
         assertTrue(
                 GrugSettleReport.suffix().startsWith(PREFIX + "the client light engine has work."));
     }
@@ -99,8 +102,31 @@ class GrugSettleReportTest {
         assertBusyFrame("a moved camera", false, false, true, false, 0);
         assertBusyFrame("an owed block", false, false, false, true, 0);
         assertBusyFrame("a screen change", false, false, false, false, 7);
-        // An idle frame after it leaves the last busy one named.
-        assertBusyFrame("a screen change", false, false, false, false, 7);
+        // An idle frame after it leaves the last busy one named, one frame older.
+        GrugSettleReport.frame(false, false, false, false, 7);
+        GrugSettleReport.client(false, false, true, false, true, 7);
+        assertContains("(last busy: a screen change, 1 frames ago; 1 frames drawn since");
+    }
+
+    @Test
+    void namesACallBetweenFramesAndAStalledRenderer() {
+        GrugSettleReport.frame(false, false, false, false, 0);
+        GrugSettleReport.busy("a placed block");
+        GrugSettleReport.client(false, false, true, false, true, 0);
+        GrugSettleReport.client(false, false, true, false, true, 0);
+        assertContains(
+                "(last busy: a placed block, 0 frames ago; 0 frames drawn since the previous false"
+                        + " answer, 1 in this test)");
+    }
+
+    @Test
+    void namesAScreenThatNoFrameHasDrawn() {
+        GrugSettleReport.client(false, false, true, false, true, 9);
+        assertContains("because the screen changed with no frame drawn since, the frames");
+    }
+
+    private static void assertContains(String text) {
+        assertTrue(GrugSettleReport.suffix().contains(text), GrugSettleReport.suffix());
     }
 
     private static void assertBusyFrame(
@@ -111,9 +137,7 @@ class GrugSettleReportTest {
             boolean blocksPending,
             long screen) {
         GrugSettleReport.frame(rendererBusy, handMoved, busy, blocksPending, screen);
-        GrugSettleReport.client(false, false, true, false, true);
-        assertTrue(
-                GrugSettleReport.suffix().contains("(last busy frame: " + why + ")"),
-                GrugSettleReport.suffix());
+        GrugSettleReport.client(false, false, true, false, true, screen);
+        assertContains("(last busy: " + why + ", 0 frames ago;");
     }
 }
