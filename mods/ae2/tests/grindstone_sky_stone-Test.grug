@@ -1,0 +1,40 @@
+# The grinder's sky stone recipe is grind.recipe's BlockSkyStone:0, the raw Sky Stone, and not the
+# Sky Stone Block of metadata 1. The block sits in the earlier input slot, so a port that grinds it
+# takes it first.
+step: number = 0
+ticks: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_quartz_grindstone")
+        level.place_block(x, y, z + 1, "grug:me_wooden_crank")
+        grinder: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        grinder.set_item_in_slot(0, item(resource_location("grug:me_sky_stone_block")), 1)
+        grinder.set_item_in_slot(1, item(resource_location("grug:me_sky_stone")), 1)
+        ctx.clear_held_item(ctx.get_player())
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    ticks = ticks + 1
+    crank: BlockEntity = level.get_block_entity(x, y, z + 1).unwrap()
+    if crank.get_saved_number("rotation") < 3.0 {
+        ctx.use_block(level, x, y, z + 1)
+    }
+    if ticks < 260 {
+        ctx.not_done()
+        return
+    }
+    after: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    ctx.assert(after.get_item_count_in_slot(1) == 0, "The grinder should take the Sky Stone.")
+    ctx.assert(after.get_item_count_in_slot(3) == 1, "Sky Stone should grind into one dust.")
+    ctx.assert(equals(after.get_item_in_slot(3).unwrap(), item(resource_location("grug:me_sky_stone_dust"))), "Sky Stone should grind into Sky Stone Dust.")
+    ctx.assert(after.get_item_count_in_slot(0) == 1, "The Sky Stone Block has no grinding recipe.")
+}

@@ -48,6 +48,7 @@ export on_break(world: Level, x: number, y: number, z: number) {
     }
     store: Store = entity.get_store()
     slot: number = slot_plus_one - 1
+    _spill(world, x, y, z, entity, store, slot)
     store.set_list_number("nodes", slot, "alive", 0)
     store.set_list_number("nodes", slot, "channels", 0)
     store.set_list_number("nodes", slot, "active", 0)
@@ -156,4 +157,38 @@ local _at_key(dim: string, x: number, y: number, z: number) string {
     key = String.concat(key, String.from_number(y))
     key = String.concat(key, "/")
     return String.concat(key, String.from_number(z))
+}
+
+# DualityInterface.addDrops also drops what still waits to be sent, and the port's inbox of items the
+# network refused goes with it. The stock rows mirror the slots that drop with the block, so they are
+# only removed: a node that reuses this slot must not inherit them.
+local _spill(world: Level, x: number, y: number, z: number, entity: BlockEntity, store: Store, node: number) {
+    index: number = 0
+    while index < entity.get_saved_list_size("iface_send") {
+        item_opt: Option[Item] = entity.get_saved_list_item("iface_send", index)
+        if item_opt.has() {
+            _drop(world, x, y, z, item_stack(item_opt.unwrap(), entity.get_saved_list_number("iface_send", index, "damage"), entity.get_saved_list_number("iface_send", index, "count")))
+        }
+        index = index + 1
+    }
+    inbox: string = String.concat("iface_inbox/", String.from_number(node))
+    inbox = String.concat(inbox, "/0")
+    while store.list_size(inbox) > 0 {
+        returned: Option[Item] = store.get_list_item(inbox, 0, "item")
+        if returned.has() {
+            _drop(world, x, y, z, item_stack(returned.unwrap(), store.get_list_number(inbox, 0, "damage"), store.get_list_number(inbox, 0, "count")))
+        }
+        store.list_remove(inbox, 0)
+    }
+    stock: string = String.concat("iface_slots/", String.from_number(node))
+    stock = String.concat(stock, "/0")
+    while store.list_size(stock) > 0 {
+        store.list_remove(stock, 0)
+    }
+}
+
+local _drop(world: Level, x: number, y: number, z: number, stack: ItemStack) {
+    dropped: ItemEntity = item_entity(world, x + 0.5, y + 0.5, z + 0.5, stack)
+    dropped.set_pickup_delay(10)
+    dropped.entity().spawn(world)
 }

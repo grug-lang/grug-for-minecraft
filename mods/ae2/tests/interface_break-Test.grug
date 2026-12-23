@@ -1,0 +1,51 @@
+# A broken or wrenched ME Interface drops what DualityInterface.addDrops names, the items still
+# waiting to be sent among them, and its stock rows leave the store with it, so a later node that
+# reuses its slot starts empty.
+step: number = 0
+slot: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 1
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_interface")
+        step = 1
+        ctx.not_done()
+        return
+    }
+    if step == 1 {
+        iface: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        slot = iface.get_saved_number("node_slot") - 1
+        if slot < 0 {
+            ctx.not_done()
+            return
+        }
+        key: string = _stock_key(slot)
+        row: number = store.list_append(key)
+        store.set_list_item(key, row, "item", item(resource_location("minecraft:wheat")))
+        store.set_list_number(key, row, "damage", 0)
+        store.set_list_number(key, row, "count", 5)
+        record: number = iface.append_saved_list_record("iface_send")
+        iface.set_saved_list_number("iface_send", record, "side", 0)
+        iface.set_saved_list_item("iface_send", record, item(resource_location("minecraft:bread")))
+        iface.set_saved_list_number("iface_send", record, "damage", 0)
+        iface.set_saved_list_number("iface_send", record, "count", 3)
+        ctx.break_block(level, x, y, z)
+        step = 2
+        ctx.not_done()
+        return
+    }
+    bread: Item = item(resource_location("minecraft:bread"))
+    ctx.assert(level.count_item_entities_of(x, y, z, 2, bread) >= 1, "The items waiting to be sent should drop.")
+    ctx.assert(store.list_size(_stock_key(slot)) == 0, "A broken interface should leave no stock rows.")
+}
+
+local _stock_key(node: number) string {
+    key: string = String.concat("iface_slots/", String.from_number(node))
+    return String.concat(key, "/0")
+}

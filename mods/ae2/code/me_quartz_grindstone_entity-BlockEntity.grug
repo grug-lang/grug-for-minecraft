@@ -159,7 +159,7 @@ local _recipe(item: Item) number {
     if equals(item, item(resource_location("minecraft:wheat"))) {
         return 11
     }
-    if equals(item, item(resource_location("grug:me_sky_stone_block"))) {
+    if equals(item, item(resource_location("grug:me_sky_stone"))) {
         return 12
     }
     if equals(item, item(resource_location("minecraft:gravel"))) {
@@ -206,7 +206,7 @@ local _input_item(kind: number) Item {
         return item(resource_location("minecraft:wheat"))
     }
     if kind == 12.0 {
-        return item(resource_location("grug:me_sky_stone_block"))
+        return item(resource_location("grug:me_sky_stone"))
     }
     if kind == 13.0 {
         return item(resource_location("minecraft:gravel"))
