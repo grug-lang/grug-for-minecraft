@@ -9291,6 +9291,9 @@ static double overlay_pass_count;   // the serial the last opened pass took, whi
 static double click_pass_serial, key_pass_serial, scroll_pass_serial;
 static double overlay_mouse_x, overlay_mouse_y;
 static bool overlay_pass_drew;
+// Set while another mod's overlay has its pass: the host paints nothing and a test cannot read
+// another mod's overlay, so that pass's text_width does not mark the run STUBBED.
+static bool overlay_pass_foreign;
 static bool overlay_key_held;
 static double overlay_key_held_code;
 static uint64_t overlay_render_fn = UINT64_MAX;
@@ -9394,7 +9397,9 @@ static void render_overlays(void) {
         uint64_t context = new_obj(K_OVERLAY_RENDER);
         objs[context - 1].x = overlay_pass_serial;
         union grug_value arg = id(context);
+        overlay_pass_foreign = strcmp(overlays[i].mod, current_test_mod) != 0;
         call_overlay_export(overlays[i].entity, overlay_render_fn, &arg, 1);
+        overlay_pass_foreign = false;
         overlay_pass_serial = 0;
         if (overlay_pass_drew && !strcmp(overlays[i].mod, current_test_mod)) overlay_drawn = true;
     }
@@ -10883,7 +10888,7 @@ static double estimated_text_width(const char* text) {
 static union grug_value ORC_text_width(ARGS) {
     UNUSED;
     if (!render_context(a[0]._id)) return fail("OverlayRenderContext.text_width: not a render pass");
-    stubbed = true;  // see estimated_text_width: this is not the game's font
+    if (!overlay_pass_foreign) stubbed = true;  // see estimated_text_width: this is not the game's font
     return num(estimated_text_width(a[1]._string));
 }
 REGISTER("OverlayRenderContext", "text_width", ORC_text_width);
