@@ -3785,6 +3785,7 @@ static long resolve_block(const char* name) {
 static const struct { const char* name; double resistance; } vanilla_resistance[] = {
     {"minecraft:bookshelf", 1.5},
     {"minecraft:glass", 0.3},
+    {"minecraft:obsidian", 1200.0},
     {"minecraft:redstone_torch", 0.0},
     {"minecraft:stone", 6.0},
 };
@@ -11697,6 +11698,23 @@ static union grug_value String_translate_with(ARGS) {
 }
 REGISTER("String", "translate_with", String_translate_with);
 
+
+// =============================================================================================
+// SECTION: AE2 Tiny TNT
+// =============================================================================================
+// Level.get_explosion_resistance (me_tiny_tnt_explodes-Test): the resistance the block registry
+// above answers for explode, so a blast a mod runs itself sees the same numbers as the game's own.
+static union grug_value Level_get_explosion_resistance(ARGS) {
+    UNUSED;
+    long p[3];
+    pos_arg(a, p);
+    struct block* b = find_block(p[0], p[1], p[2]);
+    if (!b || !strcmp(b->name, "minecraft:air")) return num(0.0);
+    double resistance = explosion_resistance(b->name);
+    if (resistance < 0) return fail("Level.get_explosion_resistance: the smoketest has no explosion resistance for %s", b->name);
+    return num(resistance);
+}
+REGISTER("Level", "get_explosion_resistance", Level_get_explosion_resistance);
 
 // =============================================================================================
 // SECTION: Registry and contract

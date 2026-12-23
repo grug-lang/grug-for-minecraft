@@ -95,6 +95,14 @@ export placed(world: Level, x: number, y: number, z: number, placer: Player) {
 # chest's front that opens GUI_ME is phase two, because the host has no part inventory. The
 # priority tab GuiChest adds sits at (154, 0).
 export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
+    held: Option[Item] = player.get_held_item()
+    if held.has() {
+        if equals(held.unwrap(), item(resource_location("grug:me_memory_card"))) {
+            # The Memory Card copies or pastes through its own use (ToolMemoryCard).
+            ctx.decline_use()
+            return
+        }
+    }
     entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
     _chest_panel(player, entity)
 }

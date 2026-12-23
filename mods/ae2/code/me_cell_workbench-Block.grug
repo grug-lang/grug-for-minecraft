@@ -15,6 +15,14 @@ export init(ctx: BlockInitContext) {
 # ContainerCellWorkbench binds them. The reference's config slots are fake type-only slots and the
 # port keeps them as real slots, which is the deviation the block entity records.
 export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
+    held: Option[Item] = player.get_held_item()
+    if held.has() {
+        if equals(held.unwrap(), item(resource_location("grug:me_memory_card"))) {
+            # The Memory Card copies or pastes through its own use (ToolMemoryCard).
+            ctx.decline_use()
+            return
+        }
+    }
     layout: GUI = gui(r"assets/grug/textures/gui/cellworkbench.png")
     ink: Color = Color.rgb(64, 64, 64)
     slot: number = 1

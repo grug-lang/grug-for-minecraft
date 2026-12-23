@@ -11,8 +11,9 @@
 #   heat: ice to water, water and flowing water to air, and snow to flowing water. The host places a
 #         liquid by its still block and cannot carry a flow level, so snow becomes water (also in
 #         #2958).
-# The reference primes TNT and Tiny TNT before it heats or smelts anything, which needs a primed TNT
-# entity the port cannot spawn, so the port leaves both alone rather than falling through to fire.
+# The reference primes TNT and Tiny TNT before it heats or smelts anything, spending no power. Tiny
+# TNT is primed here through its block entity; vanilla TNT needs a primed TNT entity the port cannot
+# spawn, so the port leaves it alone rather than falling through to fire.
 # It also plays fire.ignite at the smelt and at the fire, which needs a positional sound entry the
 # host does not have, so the port plays nothing there. Hitting a mob with the tool sets it on fire
 # for eight ticks for the same 1600 AE, and a dispenser holding the tool runs the same use; grug has
@@ -51,6 +52,7 @@ export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
         return
     }
     if name == "grug:me_tiny_tnt" {
+        _prime(level, x, y, z)
         return
     }
     if _heat(level, x, y, z, name) {
@@ -68,6 +70,15 @@ export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
     if level.is_air(fire_x, fire_y, fire_z) {
         _spend(stack)
         level.place_block(fire_x, fire_y, fire_z, "minecraft:fire")
+    }
+}
+
+# BlockTinyTNT.startFuse, on the block entity that stands in for the primed entity.
+local _prime(level: Level, x: number, y: number, z: number) {
+    entity: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    if entity.get_saved_number("primed") == 0 {
+        entity.set_saved_number("primed", 1)
+        entity.set_saved_number("fuse", 80)
     }
 }
 

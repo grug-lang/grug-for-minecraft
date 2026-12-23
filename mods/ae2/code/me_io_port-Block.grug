@@ -40,6 +40,14 @@ export on_break(world: Level, x: number, y: number, z: number) {
 # (122, 17), input cells 0 to 5 and output cells 6 to 11; the two mode booleans are phase two,
 # because the GUI builder draws no button.
 export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
+    held: Option[Item] = player.get_held_item()
+    if held.has() {
+        if equals(held.unwrap(), item(resource_location("grug:me_memory_card"))) {
+            # The Memory Card copies or pastes through its own use (ToolMemoryCard).
+            ctx.decline_use()
+            return
+        }
+    }
     layout: GUI = gui(r"assets/grug/textures/gui/ioport.png")
     ink: Color = Color.rgb(64, 64, 64)
     slot: number = 0
