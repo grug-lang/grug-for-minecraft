@@ -3,8 +3,8 @@
 # from the network. The stock is the interface's own inventory, which a neighbour pulls from: the
 # reference pushes only crafted pattern results (waitingToSend), never its stock, so a chest beside
 # the part stays empty. The network sees the stock through InterfaceInventory and can extract it. The
-# reference's patterns, crafting card and priority need the crafting CPU and an item-data model the
-# host does not have yet and are recorded as deviations.
+# reference's crafting card and a part's priority are deviations, and interface_part_pattern_push
+# covers its patterns.
 step: number = 0
 node: number = 0
 grid: string = ""
