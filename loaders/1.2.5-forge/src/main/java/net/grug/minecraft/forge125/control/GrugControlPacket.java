@@ -1,5 +1,6 @@
 package net.grug.minecraft.forge125.control;
 
+import net.grug.minecraft.core.GrugControlTrace;
 import net.grug.minecraft.core.GrugControlWire;
 import net.grug.minecraft.core.GrugPacketDirection;
 import net.grug.minecraft.grug.GrugGenerated;
@@ -52,6 +53,7 @@ public class GrugControlPacket extends Packet {
     @Override
     public void readPacketData(DataInputStream in) throws IOException {
         bytes = GrugControlWire.readFrame(in);
+        GrugControlTrace.read(bytes);
         GrugControlRouter target = router;
         consumed = target != null && target.onRead(Thread.currentThread(), bytes);
     }
@@ -59,6 +61,7 @@ public class GrugControlPacket extends Packet {
     @Override
     public void writePacketData(DataOutputStream out) throws IOException {
         GrugControlWire.writeFrame(out, bytes);
+        GrugControlTrace.written(bytes);
     }
 
     @Override

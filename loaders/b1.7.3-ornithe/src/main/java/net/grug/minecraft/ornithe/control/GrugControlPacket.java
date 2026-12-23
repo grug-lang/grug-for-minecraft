@@ -1,5 +1,6 @@
 package net.grug.minecraft.ornithe.control;
 
+import net.grug.minecraft.core.GrugControlTrace;
 import net.grug.minecraft.core.GrugControlWire;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.minecraft.network.PacketHandler;
@@ -43,6 +44,7 @@ public class GrugControlPacket extends Packet {
     @Override
     public void read(DataInputStream in) throws IOException {
         bytes = GrugControlWire.readFrame(in);
+        GrugControlTrace.read(bytes);
         consumed = GrugControlBeta.onRead(bytes);
     }
 
@@ -53,6 +55,7 @@ public class GrugControlPacket extends Packet {
         // sleep, so a control frame would otherwise leave at that thread's next wake and every
         // call would pay it (#2391). One control frame is the whole message, so it flushes itself.
         out.flush();
+        GrugControlTrace.written(bytes);
     }
 
     @Override

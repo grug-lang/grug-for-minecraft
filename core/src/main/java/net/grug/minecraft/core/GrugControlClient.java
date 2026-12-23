@@ -562,6 +562,7 @@ public final class GrugControlClient {
 
     /** The player started a run: the flag first, then the message that tells the server. */
     public void beginRun() {
+        GrugControlTrace.onGameThread();
         runActive = true;
         seenRevision = Long.MIN_VALUE;
         owedRegion = null;
@@ -645,6 +646,7 @@ public final class GrugControlClient {
                 && message.type != GrugControlWire.CALL_REQUEST) {
             return;
         }
+        GrugControlTrace.performing(bytes);
         long id = message.id;
         if (!runActive) {
             link.send(
