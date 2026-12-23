@@ -68,9 +68,11 @@ public class Forge1710Adapter implements ModLoaderAdapter {
     static final GrugVanillaBlocks.Loader BLOCKS = GrugVanillaBlocks.forLoader(LOADER_NAME);
 
     /**
-     * Where a server-only run builds and stands: the test save's own player, as feet. The save's
-     * player is at 37.5, 71.62, 24.5 as an eye, which is the feet 70.0, and the 1.2.5 leg builds
-     * around the same point (#1213). A client reads the same point from its own player.
+     * Where a server-only run builds and stands: the test save's own player, as feet. This
+     * version's server reads a saved player's position as their feet, so the save holds 37.5, 70.0,
+     * 24.5: with 1.2.5's eye height there the player spawned 1.62 above the floor and was still
+     * falling when the tests started (#3085). The 1.2.5 leg builds around the same point (#1213). A
+     * client reads it from its own player.
      */
     static final double START_X = 37.5;
 
