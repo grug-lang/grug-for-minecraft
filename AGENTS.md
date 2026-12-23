@@ -32,7 +32,7 @@ messages until it ends. A subagent that would edit the same files as another is 
 instead. The review queue is the orchestrator's own bottleneck, so it merges as work reports rather
 than letting a backlog build; when ten disjoint tasks cannot be named, the issue body records which
 area is blocked and why rather than starting overlapping work. Pull request runs may overlap only
-while the 60 shared job slots allow it. The orchestrator may change its own process without asking,
+while the 120 shared job slots allow it. The orchestrator may change its own process without asking,
 unless the change is drastic, such as a different model or servers the maintainer would have to
 rent: it applies the optimization, records it in the issue or pull request, and reports what it
 changed.
@@ -237,7 +237,7 @@ build batch with `./gradlew --stop` in that loader's directory.
   mod declares (#2118). #2118's probe, on a branch that re-encoded one golden, ran 35 jobs: five
   build, five layer, five installed and five dedicated-server legs, the last because the carried-over
   server exec data predated a core change rather than because of the golden. The 35 jobs are a large
-  share of the 60 shared slots, and none can be dropped: a capture is drawn per loader, and
+  share of the 120 shared slots, and none can be dropped: a capture is drawn per loader, and
   `universal_jar.py check` needs a layer for every `loaders/` directory, so an installed job cannot
   start without all six layers and the release jar.
 - A pull request also runs the dedicated-server leg of each loader whose own code its diff touches
@@ -359,10 +359,10 @@ build batch with `./gradlew --stop` in that loader's directory.
   `.github/actions/setup-loader-build/action.yml`, a loader's `gradle.properties` or
   a build file misses the exact cache keys; editing `build.yml` does not. The Gradle dependencies
   fall back to the loader's previous entry (`restore-keys`), but the Minecraft toolchain has no
-  fallback, so a miss there fetches it again, about 60 s on `1.20.6-forge`. The plan allows 60
-  concurrent jobs, shared by all runs, so a proof, a measurement or a release an agent dispatches
-  runs beside the day's merges instead of behind them; two full dispatches at once still fill the
-  pool. The four-hourly check above dispatches when due and lets its jobs queue. A key miss writes
+  fallback, so a miss there fetches it again, about 60 s on `1.20.6-forge`. The plan allows 120
+  concurrent jobs (GitHub raised it from 60 on a support ticket), shared by all runs, so a proof, a
+  measurement or a release an agent dispatches runs beside the day's merges instead of behind them;
+  two full dispatches at once take most of the pool. The four-hourly check above dispatches when due and lets its jobs queue. A key miss writes
   a new entry beside the old one, which nothing deletes, so
   editing the action stores every entry it rekeys again: #699 measured one generation at 1.97 GB,
   into a store capped at 10 GB where the least recently used entry goes first.
