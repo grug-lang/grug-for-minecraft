@@ -636,6 +636,7 @@ public final class GrugControlClient {
         try {
             message = GrugControlWire.decode(bytes);
         } catch (IllegalArgumentException e) {
+            GrugControlTrace.undecodable(bytes, e.getMessage());
             return;
         }
         if (message.type == GrugControlWire.RUN_END) {

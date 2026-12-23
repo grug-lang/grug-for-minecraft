@@ -1514,7 +1514,7 @@ class GrugControlTest {
     }
 
     @Test
-    void theClientIgnoresMessagesItCannotUseSilently() {
+    void theClientAnswersNothingItCannotUse() {
         Loopback loop = wire(1000, -1, solid(0));
 
         String printed =
@@ -1524,7 +1524,9 @@ class GrugControlTest {
                             loop.client.onMessage(GrugControlWire.runStart());
                         });
 
-        assertEquals("", printed);
+        assertTrue(
+                printed.startsWith("[GRUG CONTROL] wire: request 0 could not be decoded"), printed);
+        assertEquals(1, printed.trim().split("\n").length, printed);
         assertTrue(loop.toServer.isEmpty());
     }
 
