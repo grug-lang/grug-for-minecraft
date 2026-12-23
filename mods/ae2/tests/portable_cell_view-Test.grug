@@ -1,0 +1,61 @@
+# The rows the Portable Cell's screen shows are the cell's stored items (#2717), from Applied
+# Energistics 2 rv3-beta-6. CellInventory.loadCellItems keeps only records with a positive count, so
+# an emptied record is not a row, and each damage value is its own type. A cell that was never
+# written opens with an empty view, and every right click rebuilds the view from the data the stack
+# holds then, so nothing from the last opening remains.
+step: number = 0
+
+export tick(ctx: TestTickContext) {
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        ctx.set_held_item(player, item(resource_location("grug:me_portable_cell")))
+        ctx.use_held_item(player)
+        ctx.assert(ctx.screen_open(), "A new portable cell should open its screen.")
+        ctx.assert(not ctx.gui_item_view_item(0, 0).has(), "A new portable cell's view should be empty.")
+        ctx.close_screen()
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        bag: Store = _data(ctx, player)
+        _row(bag, 0, 0)
+        _row(bag, 1, 7)
+        _row(bag, 2, 9)
+        ctx.use_held_item(player)
+        ctx.assert(ctx.screen_open(), "The portable cell should open its screen again.")
+        ctx.assert(ctx.gui_item_view_count(0, 0) == 7, "A record with no items should not take a row.")
+        ctx.assert(ctx.gui_item_view_count(0, 1) == 9, "Each damage value should keep its own row and count.")
+        ctx.assert(not ctx.gui_item_view_item(0, 2).has(), "Two stored types should show two rows.")
+        ctx.close_screen()
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        bag: Store = _data(ctx, player)
+        bag.remove("rows")
+        ctx.use_held_item(player)
+        ctx.assert(ctx.screen_open(), "An emptied portable cell should still open its screen.")
+        ctx.assert(not ctx.gui_item_view_item(0, 0).has(), "The view should forget the rows the cell no longer holds.")
+        ctx.close_screen()
+        return
+    }
+    ctx.not_done()
+}
+
+local _data(ctx: TestTickContext, player: Player) Store {
+    stack_opt: Option[ItemStack] = player.get_held_stack()
+    ctx.assert(stack_opt.has(), "The test should hold the portable cell.")
+    return stack_opt.unwrap().get_data()
+}
+
+local _row(bag: Store, damage: number, count: number) {
+    row: number = bag.list_append("rows")
+    bag.set_list_item("rows", row, "item", item(resource_location("minecraft:stone")))
+    bag.set_list_number("rows", row, "damage", damage)
+    bag.set_list_number("rows", row, "count", count)
+}
