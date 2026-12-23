@@ -33,10 +33,15 @@ export tick(ctx: TestTickContext) {
         bag.set_list_number("rows", row, "count", 8)
         level.place_block(x + 1, y, z + 1, "minecraft:chest")
         _part(ctx, player, level, x + 1, y, z, 3, "grug:me_interface_part")
-        bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
-        bus.set_saved_list_item("iface_config", 0, item(resource_location("minecraft:oak_planks")))
-        bus.set_saved_list_number("iface_config", 0, "damage", 0)
-        bus.set_saved_list_number("iface_config", 0, "count", 8)
+        # Eight planks on the cursor, left-clicked on the first config slot, ask for a stock of eight.
+        ctx.clear_inventory()
+        ctx.clear_held_item(player)
+        ctx.use_block_face(level, x + 1, y, z, 3)
+        give_item(item(resource_location("minecraft:dirt")))
+        player.give_stack(item_stack(item(resource_location("minecraft:oak_planks")), 0, 8))
+        ctx.click_screen(ctx.gui_left() + 34, ctx.gui_top() + 195, 0)
+        ctx.click_screen(ctx.gui_left() + 16, ctx.gui_top() + 43, 0)
+        ctx.close_screen()
         step = 1
         ctx.not_done()
     } else if step == 1 {

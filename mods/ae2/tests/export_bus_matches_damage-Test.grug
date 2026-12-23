@@ -26,12 +26,13 @@ export tick(ctx: TestTickContext) {
         bag.set_list_number("rows", 1, "damage", 1)
         ctx.set_held_item(player, item(resource_location("grug:me_export_bus")))
         ctx.use_block_face(level, x + 1, y, z, 2)
-        bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
-        record: number = bus.append_saved_list_record("bus_config")
-        bus.set_saved_list_number("bus_config", record, "side", 2)
-        bus.set_saved_list_number("bus_config", record, "slot", 0)
-        bus.set_saved_list_item("bus_config", record, item(resource_location("minecraft:coal")))
-        bus.set_saved_list_number("bus_config", record, "damage", 1)
+        # Charcoal is coal of damage 1, taken up and put on the config slot.
+        _open(ctx, level, x + 1, y, z, 2)
+        give_item(item(resource_location("minecraft:dirt")))
+        player.give_stack(item_stack(item(resource_location("minecraft:coal")), 1, 1))
+        ctx.click_screen(ctx.gui_left() + 34, ctx.gui_top() + 168, 0)
+        ctx.click_screen(ctx.gui_left() + 88, ctx.gui_top() + 48, 0)
+        ctx.close_screen()
         step = 1
         ctx.not_done()
     } else if step < 150 {
@@ -84,4 +85,10 @@ local _slot(store: Store, level: Level, x: number, y: number, z: number) number 
     key = String.concat(key, "/")
     key = String.concat(key, String.from_number(z))
     return store.get_number(key) - 1
+}
+
+local _open(ctx: TestTickContext, level: Level, x: number, y: number, z: number, side: number) {
+    ctx.clear_inventory()
+    ctx.clear_held_item(ctx.get_player())
+    ctx.use_block_face(level, x, y, z, side)
 }

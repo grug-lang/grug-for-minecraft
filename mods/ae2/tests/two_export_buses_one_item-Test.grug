@@ -68,12 +68,7 @@ local _cell(level: Level, x: number, y: number, z: number, count: number) {
 local _bus(ctx: TestTickContext, level: Level, x: number, y: number, z: number) {
     ctx.set_held_item(ctx.get_player(), item(resource_location("grug:me_export_bus")))
     ctx.use_block_face(level, x, y, z, 2)
-    bus: BlockEntity = level.get_block_entity(x, y, z).unwrap()
-    record: number = bus.append_saved_list_record("bus_config")
-    bus.set_saved_list_number("bus_config", record, "side", 2)
-    bus.set_saved_list_number("bus_config", record, "slot", 0)
-    bus.set_saved_list_item("bus_config", record, item(resource_location("minecraft:stick")))
-    bus.set_saved_list_number("bus_config", record, "damage", 0)
+    _ghost(ctx, level, x, y, z, 2, "minecraft:stick", 80, 40, 184)
 }
 
 local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
@@ -121,4 +116,22 @@ local _row(bag: Store, list: string, name: string, count: number) {
     bag.set_list_item(list, row, "item", item(resource_location(name)))
     bag.set_list_number(list, row, "damage", 0)
     bag.set_list_number(list, row, "count", count)
+}
+
+# Picks the item up from the hotbar, presses the config slot at that position with it and puts it back.
+local _ghost(ctx: TestTickContext, level: Level, x: number, y: number, z: number, side: number, name: string, slot_x: number, slot_y: number, height: number) {
+    _open(ctx, level, x, y, z, side)
+    # The first hotbar slot is one the coverage overlay takes presses on, so the second is used.
+    give_item(item(resource_location("minecraft:dirt")))
+    give_item(item(resource_location(name)))
+    ctx.click_screen(ctx.gui_left() + 34, ctx.gui_top() + height - 16, 0)
+    ctx.click_screen(ctx.gui_left() + slot_x + 8, ctx.gui_top() + slot_y + 8, 0)
+    ctx.click_screen(ctx.gui_left() + 34, ctx.gui_top() + height - 16, 0)
+    ctx.close_screen()
+}
+
+local _open(ctx: TestTickContext, level: Level, x: number, y: number, z: number, side: number) {
+    ctx.clear_inventory()
+    ctx.clear_held_item(ctx.get_player())
+    ctx.use_block_face(level, x, y, z, side)
 }

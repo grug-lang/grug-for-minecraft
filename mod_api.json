@@ -3158,7 +3158,7 @@
 					]
 				},
 				"open": {
-					"description": "Opens the dynamically built GUI for the player.",
+					"description": "Opens the dynamically built GUI for the player. Opening over the open screen of the same block entity redraws it and keeps what the player's cursor holds.",
 					"parameters": [
 						{
 							"name": "player",
@@ -3304,6 +3304,12 @@
 		"ItemStack": {
 			"description": "An item stack: an item, its damage and its count, as a slot, a saved record or a dropped item holds them. Its methods reach the data the stack carries beside those three, which is where a storage cell keeps its contents, an encoded pattern keeps its recipe and any modded item keeps its tag. A stack the host made with item_stack holds its own data for as long as the script keeps the stack; a stack a slot answers through BlockEntity.get_item_stack_in_slot shares the data of the stack in that slot.",
 			"methods": {
+				"count": {
+					"description": "How many items the stack holds.",
+					"return_type": {
+						"name": "number"
+					}
+				},
 				"damage": {
 					"description": "The damage the stack carries, the number that tells one variant of an item from another: a tool's wear, a wool colour on the versions that keep it in damage, or the block's metadata when the stack is a block item. `Level.item_block` takes it to name the block a block item forms, because two damages of one item can be two different blocks.",
 					"return_type": {

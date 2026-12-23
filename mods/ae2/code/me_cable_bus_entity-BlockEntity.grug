@@ -95,6 +95,7 @@ export tick() {
     }
     _sync_crafting_grid()
     _sync_pattern()
+    _sync_upgrades()
     store: Store = me.get_store()
     if _part_type(6) < 0 {
         return
@@ -108,6 +109,45 @@ export tick() {
     _refresh_sides(store, slot)
     _tick_tunnels(store, slot)
     _tick_buses(store, slot)
+}
+
+# The upgrade cards in a part's five slots set the numbers its work reads: each card's count up to
+# the reference's own limit, two capacity cards, four acceleration cards and one of the others.
+local _sync_upgrades() {
+    index: number = 0
+    while index < me.get_saved_list_size("parts") {
+        type: number = me.get_saved_list_number("parts", index, "type")
+        side: number = me.get_saved_list_number("parts", index, "side")
+        if type == 12 {
+            me.set_saved_number(_saved("plane_capacity", side), _cards(side, "grug:me_capacity_card", 2))
+            me.set_saved_number(_saved("plane_fuzzy", side), _cards(side, "grug:me_fuzzy_card", 1))
+            me.set_saved_number(_saved("plane_inverter", side), _cards(side, "grug:me_inverter_card", 1))
+        } else if type == 9 {
+            me.set_saved_number(_saved("le_crafting", side), _cards(side, "grug:me_crafting_card", 1))
+            me.set_saved_number(_saved("le_fuzzy", side), _cards(side, "grug:me_fuzzy_card", 1))
+        } else if type == 6 or type == 7 or type == 8 {
+            me.set_saved_number(_saved("bus_capacity", side), _cards(side, "grug:me_capacity_card", 2))
+            me.set_saved_number(_saved("bus_fuzzy", side), _cards(side, "grug:me_fuzzy_card", 1))
+            me.set_saved_number(_saved("bus_inverter", side), _cards(side, "grug:me_inverter_card", 1))
+            me.set_saved_number(_saved("bus_speed", side), _cards(side, "grug:me_acceleration_card", 4))
+            me.set_saved_number(_saved("bus_redstone", side), _cards(side, "grug:me_redstone_card", 1))
+            me.set_saved_number(_saved("bus_crafting", side), _cards(side, "grug:me_crafting_card", 1))
+        }
+        index = index + 1
+    }
+}
+
+local _cards(side: number, name: string, limit: number) number {
+    total: number = 0
+    slot: number = 88 + side * 5
+    while slot < 93 + side * 5 {
+        item_opt: Option[Item] = me.get_item_in_slot(slot)
+        if item_opt.has() and equals(item_opt.unwrap(), item(resource_location(name))) {
+            total = total + me.get_item_count_in_slot(slot)
+        }
+        slot = slot + 1
+    }
+    return Math.min(total, limit)
 }
 
 # A toggle bus's side changes with the block's redstone signal, so the node's side mask is rewritten

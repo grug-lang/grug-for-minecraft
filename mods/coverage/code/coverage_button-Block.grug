@@ -183,6 +183,7 @@ local _cursor_press(entity: BlockEntity, player: Player, button: string) {
         entity.set_saved_number("cursor_count", 0)
         if held.has() {
             entity.set_saved_number("cursor_count", held.unwrap().damage() + 100)
+            entity.set_saved_number("cursor_size", held.unwrap().count())
             entity.set_saved_number("cursor_left", player.give_stack(held.unwrap()))
             player.clear_cursor_stack()
         }

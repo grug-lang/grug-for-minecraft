@@ -57,6 +57,11 @@ export gui_button(world: Level, x: number, y: number, z: number, player: Player,
         _pattern_button(entity, side, player, verb)
         return
     }
+    if type == 6 or type == 7 or type == 8 or type == 9 or type == 12 or type == 21 {
+        if _config_button(entity, side, player, type, verb, argument) {
+            return
+        }
+    }
     if type != 6 and type != 12 and type != 21 {
         return
     }
@@ -87,11 +92,12 @@ export init(ctx: BlockInitContext) {
     # crafting terminal's grid occupies after them, and the pattern terminal's nine-slot grid (14 to
     # 22), three processing outputs (23 to 25), blank pattern slot (26) and encoded pattern slot (27),
     # and then nine pattern slots for an interface on each of the six sides (28 to 81), and one buffer
-    # slot per side for an item P2P tunnel's input (82 to 87).
+    # slot per side for an item P2P tunnel's input (82 to 87), and five upgrade card slots per side
+    # (88 to 117).
     # A terminal is a part of this block, not a block entity of its own, so the block entity stands
     # in for the part's inventories; a bus with two terminals of one kind shares them, which is a
     # phase-two deviation.
-    ctx.set_inventory_size(88)
+    ctx.set_inventory_size(118)
 }
 
 # A broken bus leaves the network at once rather than at the next scan. The game breaks the block
@@ -515,23 +521,28 @@ local _part_screen(entity: BlockEntity, side: number, player: Player) bool {
         layout: GUI = gui(r"assets/grug/textures/gui/storagebus.png")
         _part_frame(layout, "ME Storage Bus", 211, 251)
         layout.add_button(_part_button(side, "priority"), "", 154, 0, 22, 22)
+        _part_config(layout, entity, side, 6)
         layout.open(player, entity)
     } else if type == 7 {
         layout7: GUI = gui(r"assets/grug/textures/gui/bus.png")
         _part_frame(layout7, "ME Import Bus", 211, 184)
+        _part_config(layout7, entity, side, 7)
         layout7.open(player, entity)
     } else if type == 8 {
         layout8: GUI = gui(r"assets/grug/textures/gui/bus.png")
         _part_frame(layout8, "ME Export Bus", 211, 184)
+        _part_config(layout8, entity, side, 8)
         layout8.open(player, entity)
     } else if type == 9 {
         layout9: GUI = gui(r"assets/grug/textures/gui/lvlemitter.png")
         _part_frame(layout9, "ME Level Emitter", 211, 184)
+        _part_config(layout9, entity, side, 9)
         layout9.open(player, entity)
     } else if type == 12 {
         layout12: GUI = gui(r"assets/grug/textures/gui/storagebus.png")
         _part_frame(layout12, "Formation Plane", 211, 251)
         layout12.add_button(_part_button(side, "priority"), "", 154, 0, 22, 22)
+        _part_config(layout12, entity, side, 12)
         layout12.open(player, entity)
     } else if type == 5 or type == 18 or type == 19 {
         # A terminal shows the item monitor of its grid. A terminal is an IViewCellStorage in the
@@ -615,6 +626,7 @@ local _part_screen(entity: BlockEntity, side: number, player: Player) bool {
             layout21.add_slot(28 + side * 9 + slot, 8 + slot * 18, 97)
             slot = slot + 1
         }
+        _part_config(layout21, entity, side, 21)
         layout21.open(player, entity)
     } else {
         return false
@@ -663,6 +675,392 @@ local _part_frame(layout: GUI, title: string, width: number, height: number) {
     layout.add_text(title, 8, 6, ink)
     layout.add_text("Inventory", 8, height - 93, ink)
     layout.add_player_inventory(8, height - 82, 8, height - 24)
+}
+
+# A part's config slots, its upgrade card slots and its setting buttons. The config slots are the
+# reference's SlotFake: they hold a copy of what was on the cursor and no real items. The upgrade
+# cards are real slots, five per side from 88, and the buttons sit left of the panel as
+# GuiUpgradeable's do, their labels standing in for the reference's icons.
+local _part_config(layout: GUI, entity: BlockEntity, side: number, type: number) {
+    layout.set_shift_click_button(_part_button(side, "cfgshift"))
+    slot: number = 0
+    while slot < _config_size(entity, side, type) {
+        _ghost_slot(layout, entity, side, type, slot)
+        slot = slot + 1
+    }
+    upgrade: number = 0
+    while upgrade < _upgrade_size(type) {
+        layout.add_slot(88 + side * 5 + upgrade, 187, 8 + upgrade * 18)
+        upgrade = upgrade + 1
+    }
+    # A card put in by a press on its slot adds config slots, so the screen is drawn again then.
+    if type == 6 or type == 7 or type == 8 or type == 12 {
+        layout.add_ticker(_part_button(side, String.concat("cards", String.from_number(_capacity_cards(entity, side)))), 1)
+    }
+    if type == 6 {
+        layout.add_button(_part_button(side, "clear"), "C", -18, 8, 16, 16)
+        layout.add_button(_part_button(side, "access"), _access_label(entity, side), -18, 28, 16, 16)
+        layout.add_button(_part_button(side, "filter"), _flag_label(entity, "bus_filter_", side, "F"), -18, 48, 16, 16)
+    } else if type == 7 or type == 8 {
+        layout.add_button(_part_button(side, "redstone"), String.from_number(entity.get_saved_number(_side_number("bus_redstone_mode_", side))), -18, 8, 16, 16)
+        if type == 8 {
+            layout.add_button(_part_button(side, "craftonly"), _flag_label(entity, "bus_craft_only_", side, "K"), -18, 48, 16, 16)
+        }
+    } else if type == 9 {
+        layout.add_button(_part_button(side, "mode"), String.from_number(entity.get_saved_number(_side_number("le_mode_", side))), -18, 8, 16, 16)
+        layout.add_text_field(_part_button(side, "level"), String.from_number(entity.get_saved_number(_side_number("le_threshold_", side))), 24, 43, 79, 9)
+        layout.add_button(_part_button(side, "leveltype"), String.from_number(entity.get_saved_number(_side_number("le_level_type_", side))), -18, 28, 16, 16)
+        layout.add_button(_part_button(side, "raise1"), "+1", 20, 17, 22, 20)
+        layout.add_button(_part_button(side, "raise10"), "+10", 48, 17, 28, 20)
+        layout.add_button(_part_button(side, "raise100"), "+100", 82, 17, 32, 20)
+        layout.add_button(_part_button(side, "raise1000"), "+1000", 120, 17, 38, 20)
+        layout.add_button(_part_button(side, "lower1"), "-1", 20, 59, 22, 20)
+        layout.add_button(_part_button(side, "lower10"), "-10", 48, 59, 28, 20)
+        layout.add_button(_part_button(side, "lower100"), "-100", 82, 59, 32, 20)
+        layout.add_button(_part_button(side, "lower1000"), "-1000", 120, 59, 38, 20)
+    } else if type == 12 {
+        layout.add_button(_part_button(side, "place"), _flag_label(entity, "plane_place_", side, "P"), -18, 8, 16, 16)
+    }
+}
+
+local _access_label(entity: BlockEntity, side: number) string {
+    access: number = entity.get_saved_number(_side_number("bus_access_", side))
+    if access == 1 {
+        return "R"
+    }
+    if access == 2 {
+        return "W"
+    }
+    return "RW"
+}
+
+# The label of an on/off setting: its letter, lower-cased to a dash when it is off.
+local _flag_label(entity: BlockEntity, prefix: string, side: number, letter: string) string {
+    if entity.get_saved_number(_side_number(prefix, side)) == 0 {
+        return "-"
+    }
+    return letter
+}
+
+local _upgrade_size(type: number) number {
+    if type == 6 or type == 12 {
+        return 5
+    }
+    if type == 7 or type == 8 {
+        return 4
+    }
+    if type == 9 {
+        return 1
+    }
+    return 0
+}
+
+# The number of config slots in use. A storage bus and a formation plane show two rows and one more
+# per capacity card, and an import or export bus one slot and four more per capacity card.
+local _config_size(entity: BlockEntity, side: number, type: number) number {
+    if type == 9 {
+        return 1
+    }
+    if type == 21 {
+        return 9
+    }
+    if type == 7 or type == 8 {
+        return 1 + 4 * _capacity_cards(entity, side)
+    }
+    return 18 + 9 * _capacity_cards(entity, side)
+}
+
+# The capacity cards in a side's upgrade slots, of which a part counts at most two.
+local _capacity_cards(entity: BlockEntity, side: number) number {
+    total: number = 0
+    slot: number = 88 + side * 5
+    while slot < 93 + side * 5 {
+        item_opt: Option[Item] = entity.get_item_in_slot(slot)
+        if item_opt.has() and equals(item_opt.unwrap(), item(resource_location("grug:me_capacity_card"))) {
+            total = total + entity.get_item_count_in_slot(slot)
+        }
+        slot = slot + 1
+    }
+    return Math.min(total, 2)
+}
+
+local _ghost_slot(layout: GUI, entity: BlockEntity, side: number, type: number, slot: number) {
+    x: number = 8 + Math.remainder(slot, 9) * 18
+    y: number = 29 + Math.floor(slot / 9) * 18
+    if type == 7 or type == 8 {
+        # ContainerUpgradeable's cross around (80, 40): the middle, then the four beside it, then the corners.
+        x = 80
+        y = 40
+        if slot == 1 or slot == 5 or slot == 7 {
+            x = 62
+        }
+        if slot == 2 or slot == 6 or slot == 8 {
+            x = 98
+        }
+        if slot == 3 or slot == 5 or slot == 6 {
+            y = 22
+        }
+        if slot == 4 or slot == 7 or slot == 8 {
+            y = 58
+        }
+    } else if type == 9 {
+        x = 124
+        y = 40
+    } else if type == 21 {
+        y = 35
+    }
+    name: string = String.concat(_part_button(side, "cfg"), ":")
+    layout.add_press_area(String.concat(name, String.from_number(slot)), x, y, 16, 16)
+    list: string = _config_list(type)
+    record: number = _config_record(entity, list, side, slot)
+    if record < 0 {
+        return
+    }
+    item_opt: Option[Item] = entity.get_saved_list_item(list, record)
+    if not item_opt.has() {
+        return
+    }
+    layout.add_item(item_opt.unwrap(), entity.get_saved_list_number(list, record, "damage"), x, y, "")
+    if type == 21 {
+        layout.add_text(String.from_number(entity.get_saved_list_number(list, record, "count")), x + 8, y + 9, Color.rgb(255, 255, 255))
+    }
+}
+
+local _config_list(type: number) string {
+    if type == 9 {
+        return "le_config"
+    }
+    if type == 12 {
+        return "plane_config"
+    }
+    if type == 21 {
+        return "iface_config"
+    }
+    return "bus_config"
+}
+
+# The record of one config slot. The level emitter has one slot, and its record names none.
+local _config_record(entity: BlockEntity, list: string, side: number, slot: number) number {
+    index: number = 0
+    while index < entity.get_saved_list_size(list) {
+        if entity.get_saved_list_number(list, index, "side") == side and entity.get_saved_list_number(list, index, "slot") == slot {
+            return index
+        }
+        index = index + 1
+    }
+    return -1
+}
+
+# The config slots and setting buttons of a part's screen. A press draws the screen again, which
+# keeps what the cursor holds.
+local _config_button(entity: BlockEntity, side: number, player: Player, type: number, verb: string, argument: string) bool {
+    if String.index_of(verb, "cards") == 0 {
+        if verb == String.concat("cards", String.from_number(_capacity_cards(entity, side))) {
+            return true
+        }
+    } else if verb == "cfg" {
+        _ghost_click(entity, player, type, side, argument)
+    } else if verb == "cfgshift" {
+        _config_shift(entity, player, type, side, argument)
+    } else if verb == "clear" {
+        slot: number = 0
+        while slot < 63 {
+            _config_clear(entity, "bus_config", side, slot)
+            slot = slot + 1
+        }
+    } else if verb == "access" {
+        key: string = _side_number("bus_access_", side)
+        entity.set_saved_number(key, Math.remainder(entity.get_saved_number(key), 3) + 1)
+    } else if verb == "filter" {
+        _toggle(entity, _side_number("bus_filter_", side))
+    } else if verb == "craftonly" {
+        _toggle(entity, _side_number("bus_craft_only_", side))
+    } else if verb == "place" {
+        _toggle(entity, _side_number("plane_place_", side))
+    } else if verb == "redstone" {
+        mode: string = _side_number("bus_redstone_mode_", side)
+        entity.set_saved_number(mode, Math.remainder(entity.get_saved_number(mode) + 1, 4))
+    } else if verb == "mode" {
+        emitter: string = _side_number("le_mode_", side)
+        entity.set_saved_number(emitter, 3 - entity.get_saved_number(emitter))
+    } else if verb == "leveltype" {
+        _toggle(entity, _side_number("le_level_type_", side))
+    } else if verb == "level" {
+        # The number box: an empty one is 0, and a text that is no number changes nothing. The box
+        # is not drawn again, so typing carries on.
+        level_opt: Option[number] = String.to_number(argument)
+        if argument == "" {
+            entity.set_saved_number(_side_number("le_threshold_", side), 0)
+        } else if level_opt.has() {
+            entity.set_saved_number(_side_number("le_threshold_", side), Math.max(0, Math.floor(level_opt.unwrap())))
+        }
+        return true
+    } else if _threshold_step(verb) != 0 {
+        threshold: string = _side_number("le_threshold_", side)
+        entity.set_saved_number(threshold, Math.max(0, entity.get_saved_number(threshold) + _threshold_step(verb)))
+    } else {
+        return false
+    }
+    _part_screen(entity, side, player)
+    return true
+}
+
+local _config_clear(entity: BlockEntity, list: string, side: number, slot: number) {
+    record: number = _config_record(entity, list, side, slot)
+    if record >= 0 {
+        entity.remove_saved_list_record(list, record)
+    }
+}
+
+# The shift-click of a stack in the player's inventory: a card goes into a free upgrade slot, and
+# anything else into the first free config slot unless it is listed already.
+local _config_shift(entity: BlockEntity, player: Player, type: number, side: number, argument: string) {
+    from_opt: Option[number] = String.to_integer(argument)
+    if not from_opt.has() {
+        return
+    }
+    held: Option[ItemStack] = player.get_inventory_stack(from_opt.unwrap())
+    if not held.has() {
+        return
+    }
+    item: Item = held.unwrap().item()
+    damage: number = held.unwrap().damage()
+    if _is_card(item) {
+        upgrade: number = 0
+        while upgrade < _upgrade_size(type) {
+            slot: number = 88 + side * 5 + upgrade
+            if entity.get_item_count_in_slot(slot) == 0 {
+                entity.set_item_in_slot(slot, item, 1)
+                player.take_inventory_items(from_opt.unwrap(), 1)
+                return
+            }
+            upgrade = upgrade + 1
+        }
+    }
+    list: string = _config_list(type)
+    free: number = -1
+    at: number = _config_size(entity, side, type) - 1
+    while at >= 0 {
+        record: number = _config_record(entity, list, side, at)
+        if record < 0 {
+            free = at
+        } else {
+            listed: Option[Item] = entity.get_saved_list_item(list, record)
+            if not listed.has() {
+                free = at
+            } else if equals(listed.unwrap(), item) and entity.get_saved_list_number(list, record, "damage") == damage {
+                return
+            }
+        }
+        at = at - 1
+    }
+    if free >= 0 {
+        count: number = 1
+        if type == 21 {
+            count = held.unwrap().count()
+        }
+        _config_set(entity, list, side, free, item, damage, count)
+    }
+}
+
+local _is_card(it: Item) bool {
+    return equals(it, item(resource_location("grug:me_capacity_card"))) or equals(it, item(resource_location("grug:me_fuzzy_card"))) or equals(it, item(resource_location("grug:me_inverter_card"))) or equals(it, item(resource_location("grug:me_redstone_card"))) or equals(it, item(resource_location("grug:me_crafting_card"))) or equals(it, item(resource_location("grug:me_acceleration_card")))
+}
+
+local _config_set(entity: BlockEntity, list: string, side: number, slot: number, item: Item, damage: number, count: number) {
+    _config_clear(entity, list, side, slot)
+    record: number = entity.append_saved_list_record(list)
+    entity.set_saved_list_number(list, record, "side", side)
+    entity.set_saved_list_number(list, record, "slot", slot)
+    entity.set_saved_list_item(list, record, item)
+    entity.set_saved_list_number(list, record, "damage", damage)
+    entity.set_saved_list_number(list, record, "count", count)
+}
+
+# AEBaseContainer's fake slot clicks. A filter slot takes one of what the cursor holds and an empty
+# cursor empties it. An interface slot also keeps a count: the left button sets the carried stack's,
+# and the right one adds or removes one.
+local _ghost_click(entity: BlockEntity, player: Player, type: number, side: number, argument: string) {
+    colon: number = String.index_of(argument, ":")
+    if colon < 0 {
+        return
+    }
+    slot_opt: Option[number] = String.to_integer(String.substring(argument, 0, colon))
+    button: string = String.substring(argument, colon + 1, String.length(argument))
+    if not slot_opt.has() or button == "2" {
+        return
+    }
+    slot: number = slot_opt.unwrap()
+    list: string = _config_list(type)
+    held: Option[ItemStack] = player.get_cursor_stack()
+    if type != 21 {
+        if held.has() {
+            _config_set(entity, list, side, slot, held.unwrap().item(), held.unwrap().damage(), 1)
+        } else {
+            _config_clear(entity, list, side, slot)
+        }
+        return
+    }
+    record: number = _config_record(entity, list, side, slot)
+    if button == "0" {
+        if held.has() {
+            _config_set(entity, list, side, slot, held.unwrap().item(), held.unwrap().damage(), held.unwrap().count())
+        } else {
+            _config_clear(entity, list, side, slot)
+        }
+        return
+    }
+    if record >= 0 {
+        want: number = entity.get_saved_list_number(list, record, "count")
+        if not held.has() {
+            if want <= 1 {
+                _config_clear(entity, list, side, slot)
+            } else {
+                entity.set_saved_list_number(list, record, "count", want - 1)
+            }
+            return
+        }
+        item_opt: Option[Item] = entity.get_saved_list_item(list, record)
+        if item_opt.has() and equals(item_opt.unwrap(), held.unwrap().item()) and entity.get_saved_list_number(list, record, "damage") == held.unwrap().damage() {
+            entity.set_saved_list_number(list, record, "count", Math.min(want + 1, item_max_stack(item_opt.unwrap())))
+            return
+        }
+    }
+    if held.has() {
+        _config_set(entity, list, side, slot, held.unwrap().item(), held.unwrap().damage(), 1)
+    }
+}
+
+local _toggle(entity: BlockEntity, key: string) {
+    entity.set_saved_number(key, 1 - entity.get_saved_number(key))
+}
+
+local _threshold_step(verb: string) number {
+    if verb == "raise1" {
+        return 1
+    }
+    if verb == "raise10" {
+        return 10
+    }
+    if verb == "raise100" {
+        return 100
+    }
+    if verb == "raise1000" {
+        return 1000
+    }
+    if verb == "lower1" {
+        return -1
+    }
+    if verb == "lower10" {
+        return -10
+    }
+    if verb == "lower100" {
+        return -100
+    }
+    if verb == "lower1000" {
+        return -1000
+    }
+    return 0
 }
 
 # The type of the part on a side, or -1 when none sits there.

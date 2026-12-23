@@ -57,8 +57,10 @@ export tick(ctx: TestTickContext) {
             ctx.assert(_count(store, _cell(_slot(store, level, x + 1, y + 1, z)), "minecraft:oak_planks") == 1, "The cell should take the plank.")
             bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
             ctx.assert(bus.get_saved_number("bus_rate_2") == 20, "A pass that moved items should speed the rate up by two.")
-            bus.set_saved_number("bus_speed_2", 4)
-            bus.set_saved_number("bus_capacity_2", 2)
+            _shift_in(ctx, level, x + 1, y, z, 2, "grug:me_acceleration_card", 184)
+            _shift_in(ctx, level, x + 1, y, z, 2, "grug:me_acceleration_card", 184)
+            _shift_in(ctx, level, x + 1, y, z, 2, "grug:me_acceleration_card", 184)
+            _shift_in(ctx, level, x + 1, y, z, 2, "grug:me_acceleration_card", 184)
             step = 3
             ctx.not_done()
         }
@@ -112,4 +114,23 @@ local _slot(store: Store, level: Level, x: number, y: number, z: number) number 
     key = String.concat(key, "/")
     key = String.concat(key, String.from_number(z))
     return store.get_number(key) - 1
+}
+
+# Shift-clicks one item from the second hotbar slot into the part's screen: a card goes to an upgrade
+# slot.
+local _shift_in(ctx: TestTickContext, level: Level, x: number, y: number, z: number, side: number, name: string, height: number) {
+    _open(ctx, level, x, y, z, side)
+    # The first hotbar slot is one the coverage overlay takes presses on, so the second is used.
+    give_item(item(resource_location("minecraft:dirt")))
+    give_item(item(resource_location(name)))
+    ctx.set_shift_down(true)
+    ctx.click_screen(ctx.gui_left() + 34, ctx.gui_top() + height - 16, 0)
+    ctx.set_shift_down(false)
+    ctx.close_screen()
+}
+
+local _open(ctx: TestTickContext, level: Level, x: number, y: number, z: number, side: number) {
+    ctx.clear_inventory()
+    ctx.clear_held_item(ctx.get_player())
+    ctx.use_block_face(level, x, y, z, side)
 }

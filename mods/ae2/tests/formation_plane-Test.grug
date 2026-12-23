@@ -22,11 +22,7 @@ export tick(ctx: TestTickContext) {
         ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
         ctx.use_block(level, x + 1, y, z)
         _part(ctx, player, level, x + 1, y, z, 3, "grug:me_formation_plane")
-        bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
-        at: number = bus.append_saved_list_record("plane_config")
-        bus.set_saved_list_number("plane_config", at, "side", 3)
-        bus.set_saved_list_item("plane_config", at, item(resource_location("grug:me_fluix_block")))
-        bus.set_saved_list_number("plane_config", at, "damage", 0)
+        _ghost(ctx, level, x + 1, y, z, 3, "grug:me_fluix_block", 8, 29, 251)
         step = 1
         ctx.not_done()
     } else if step == 1 {
@@ -77,4 +73,22 @@ local _key(prefix: string, n: number, side: number) string {
     key = String.concat(key, String.from_number(n))
     key = String.concat(key, "/")
     return String.concat(key, String.from_number(side))
+}
+
+# Picks the item up from the hotbar, presses the config slot at that position with it and puts it back.
+local _ghost(ctx: TestTickContext, level: Level, x: number, y: number, z: number, side: number, name: string, slot_x: number, slot_y: number, height: number) {
+    _open(ctx, level, x, y, z, side)
+    # The first hotbar slot is one the coverage overlay takes presses on, so the second is used.
+    give_item(item(resource_location("minecraft:dirt")))
+    give_item(item(resource_location(name)))
+    ctx.click_screen(ctx.gui_left() + 34, ctx.gui_top() + height - 16, 0)
+    ctx.click_screen(ctx.gui_left() + slot_x + 8, ctx.gui_top() + slot_y + 8, 0)
+    ctx.click_screen(ctx.gui_left() + 34, ctx.gui_top() + height - 16, 0)
+    ctx.close_screen()
+}
+
+local _open(ctx: TestTickContext, level: Level, x: number, y: number, z: number, side: number) {
+    ctx.clear_inventory()
+    ctx.clear_held_item(ctx.get_player())
+    ctx.use_block_face(level, x, y, z, side)
 }

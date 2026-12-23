@@ -47,7 +47,7 @@ export tick(ctx: TestTickContext) {
             return
         }
         bus: BlockEntity = level.get_block_entity(bus_x, bus_y, bus_z).unwrap()
-        ctx.assert(bus.get_inventory_size() == 88, "A cable bus should hold the view cells, both terminals' slots, six sides of patterns and tunnel buffers.")
+        ctx.assert(bus.get_inventory_size() == 118, "A cable bus should hold the view cells, both terminals' slots, six sides of patterns and tunnel buffers and upgrade cards.")
         step = 2
         ctx.not_done()
         return

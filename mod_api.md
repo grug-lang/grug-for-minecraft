@@ -246,6 +246,7 @@ File.open(root: resource) File
 .set_pickup_delay(ticks: number)
 
 ## ItemStack
+.count() number
 .damage() number
 .get_burn_time() number
 .get_custom_name() Option[string]

@@ -52,6 +52,8 @@ export tick(ctx: TestTickContext) {
     ctx.click_screen(left + 68, top + 114, 0)
     ctx.assert(entity.get_saved_number("cursor_count") == 100, "The area should see the carried stone.")
     ctx.assert(entity.get_saved_number("cursor_left") == 0, "All of them should fit.")
+    # One of the half stack was put into the next slot.
+    ctx.assert(entity.get_saved_number("cursor_size") == 31, "The stack should answer how many it holds.")
     ctx.assert(not ctx.get_carried_item().has(), "The cursor should be empty.")
     ctx.click_screen(left + 68, top + 114, 0)
     ctx.assert(entity.get_saved_number("cursor_count") == 0, "An empty cursor should answer none.")

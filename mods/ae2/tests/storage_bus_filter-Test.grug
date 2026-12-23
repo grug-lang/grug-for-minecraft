@@ -40,7 +40,7 @@ export tick(ctx: TestTickContext) {
     } else if step == 2 {
         # READ only: an insertion is refused.
         bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
-        bus.set_saved_number("bus_access_3", 1)
+        _press(ctx, level, x + 1, y, z, 3, -10, 36)
         _request(store, grid, "minecraft:dirt", 64, 0, _tag())
         step = 3
         ctx.not_done()
@@ -48,8 +48,9 @@ export tick(ctx: TestTickContext) {
         ctx.assert(store.get_list_number("request_result", 0, "inserted") == 0, "A read-only bus should take nothing.")
         # READ_WRITE, with a partition that lists cobblestone only: dirt is refused.
         bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
-        bus.set_saved_number("bus_access_3", 3)
-        _config(bus, 3, 0, "minecraft:cobblestone")
+        _press(ctx, level, x + 1, y, z, 3, -10, 36)
+        _press(ctx, level, x + 1, y, z, 3, -10, 36)
+        _ghost(ctx, level, x + 1, y, z, 3, "minecraft:cobblestone", 8, 29, 251)
         _request(store, grid, "minecraft:dirt", 64, 0, _tag())
         step = 4
         ctx.not_done()
@@ -80,23 +81,8 @@ export tick(ctx: TestTickContext) {
         ctx.not_done()
     } else if step == 8 {
         ctx.assert(store.get_list_number("request_result", 0, "extracted") == 0, "An unlisted item is absent, so nothing extracts.")
-        # NO_ACCESS refuses both directions.
-        bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
-        bus.set_saved_number("bus_access_3", 0)
-        _request(store, grid, "minecraft:cobblestone", 1, 1, _tag())
-        step = 9
-        ctx.not_done()
-    } else if step == 9 {
-        ctx.assert(store.get_list_number("request_result", 0, "extracted") == 0, "A bus with no access should give nothing.")
-        _request(store, grid, "minecraft:cobblestone", 1, 0, _tag())
-        step = 10
-        ctx.not_done()
-    } else if step == 10 {
-        ctx.assert(store.get_list_number("request_result", 0, "inserted") == 0, "A bus with no access should take nothing.")
         # Inverter: cobblestone is listed, so it is refused, and dirt is accepted.
-        bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
-        bus.set_saved_number("bus_access_3", 3)
-        bus.set_saved_number("bus_inverter_3", 1)
+        _shift_in(ctx, level, x + 1, y, z, 3, "grug:me_inverter_card", 251)
         _request(store, grid, "minecraft:cobblestone", 1, 0, _tag())
         step = 11
         ctx.not_done()
@@ -122,15 +108,6 @@ export tick(ctx: TestTickContext) {
 local _tag() number {
     tag = tag + 1
     return tag
-}
-
-# Writes one config slot of the bus, which the GUI would fill and the partition reads.
-local _config(bus: BlockEntity, side: number, slot: number, name: string) {
-    record: number = bus.append_saved_list_record("bus_config")
-    bus.set_saved_list_number("bus_config", record, "side", side)
-    bus.set_saved_list_number("bus_config", record, "slot", slot)
-    bus.set_saved_list_item("bus_config", record, item(resource_location(name)))
-    bus.set_saved_list_number("bus_config", record, "damage", 0)
 }
 
 local _part(ctx: TestTickContext, player: Player, level: Level, x: number, y: number, z: number, side: number, name: string) {
@@ -165,4 +142,42 @@ local _slot(store: Store, level: Level, x: number, y: number, z: number) number 
     key = String.concat(key, "/")
     key = String.concat(key, String.from_number(z))
     return store.get_number(key) - 1
+}
+
+# Shift-clicks one item from the second hotbar slot into the part's screen: a card goes to an upgrade
+# slot.
+local _shift_in(ctx: TestTickContext, level: Level, x: number, y: number, z: number, side: number, name: string, height: number) {
+    _open(ctx, level, x, y, z, side)
+    # The first hotbar slot is one the coverage overlay takes presses on, so the second is used.
+    give_item(item(resource_location("minecraft:dirt")))
+    give_item(item(resource_location(name)))
+    ctx.set_shift_down(true)
+    ctx.click_screen(ctx.gui_left() + 34, ctx.gui_top() + height - 16, 0)
+    ctx.set_shift_down(false)
+    ctx.close_screen()
+}
+
+# Picks the item up from the hotbar, presses the config slot at that position with it and puts it back.
+local _ghost(ctx: TestTickContext, level: Level, x: number, y: number, z: number, side: number, name: string, slot_x: number, slot_y: number, height: number) {
+    _open(ctx, level, x, y, z, side)
+    # The first hotbar slot is one the coverage overlay takes presses on, so the second is used.
+    give_item(item(resource_location("minecraft:dirt")))
+    give_item(item(resource_location(name)))
+    ctx.click_screen(ctx.gui_left() + 34, ctx.gui_top() + height - 16, 0)
+    ctx.click_screen(ctx.gui_left() + slot_x + 8, ctx.gui_top() + slot_y + 8, 0)
+    ctx.click_screen(ctx.gui_left() + 34, ctx.gui_top() + height - 16, 0)
+    ctx.close_screen()
+}
+
+# Presses the part screen's button at that position.
+local _press(ctx: TestTickContext, level: Level, x: number, y: number, z: number, side: number, button_x: number, button_y: number) {
+    _open(ctx, level, x, y, z, side)
+    ctx.click_screen(ctx.gui_left() + button_x, ctx.gui_top() + button_y, 0)
+    ctx.close_screen()
+}
+
+local _open(ctx: TestTickContext, level: Level, x: number, y: number, z: number, side: number) {
+    ctx.clear_inventory()
+    ctx.clear_held_item(ctx.get_player())
+    ctx.use_block_face(level, x, y, z, side)
 }

@@ -33,7 +33,7 @@ export tick(ctx: TestTickContext) {
             slot = slot + 1
         }
         bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
-        _config(bus, 2, 0, "minecraft:stick")
+        _ghost(ctx, level, x + 1, y, z, 2, "minecraft:stick", 80, 40, 184)
         bus.set_saved_number("bus_rate_2", 5)
         bus.set_saved_number("bus_timer_2", 4)
         step = 1
@@ -59,14 +59,6 @@ export tick(ctx: TestTickContext) {
             ctx.assert(_count(store, cell, "minecraft:stick") == 10, "The network should keep its sticks.")
         }
     }
-}
-
-local _config(bus: BlockEntity, side: number, slot: number, name: string) {
-    record: number = bus.append_saved_list_record("bus_config")
-    bus.set_saved_list_number("bus_config", record, "side", side)
-    bus.set_saved_list_number("bus_config", record, "slot", slot)
-    bus.set_saved_list_item("bus_config", record, item(resource_location(name)))
-    bus.set_saved_list_number("bus_config", record, "damage", 0)
 }
 
 local _fill(entity: BlockEntity, slot: number, name: string, count: number) {
@@ -112,4 +104,22 @@ local _slot(store: Store, level: Level, x: number, y: number, z: number) number 
     key = String.concat(key, "/")
     key = String.concat(key, String.from_number(z))
     return store.get_number(key) - 1
+}
+
+# Picks the item up from the hotbar, presses the config slot at that position with it and puts it back.
+local _ghost(ctx: TestTickContext, level: Level, x: number, y: number, z: number, side: number, name: string, slot_x: number, slot_y: number, height: number) {
+    _open(ctx, level, x, y, z, side)
+    # The first hotbar slot is one the coverage overlay takes presses on, so the second is used.
+    give_item(item(resource_location("minecraft:dirt")))
+    give_item(item(resource_location(name)))
+    ctx.click_screen(ctx.gui_left() + 34, ctx.gui_top() + height - 16, 0)
+    ctx.click_screen(ctx.gui_left() + slot_x + 8, ctx.gui_top() + slot_y + 8, 0)
+    ctx.click_screen(ctx.gui_left() + 34, ctx.gui_top() + height - 16, 0)
+    ctx.close_screen()
+}
+
+local _open(ctx: TestTickContext, level: Level, x: number, y: number, z: number, side: number) {
+    ctx.clear_inventory()
+    ctx.clear_held_item(ctx.get_player())
+    ctx.use_block_face(level, x, y, z, side)
 }

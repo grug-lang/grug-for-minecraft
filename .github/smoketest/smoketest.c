@@ -5827,6 +5827,12 @@ static union grug_value ItemStack_damage(ARGS) {
     return num(st->x);
 }
 REGISTER("ItemStack", "damage", ItemStack_damage);
+static union grug_value ItemStack_count(ARGS) {
+    UNUSED;
+    struct obj* st = get_obj(a[0]._id, K_ITEM_STACK);
+    return num(st->y);
+}
+REGISTER("ItemStack", "count", ItemStack_count);
 static union grug_value ItemStack_item(ARGS) {
     UNUSED;
     struct obj* st = get_obj(a[0]._id, K_ITEM_STACK);
@@ -8077,11 +8083,13 @@ static union grug_value gui_present(struct gui* gu, uint64_t be_handle) {
     const struct gui* old = screen_is_open && screen_kind == SCREEN_GUI ? &guis[screen_gui] : NULL;
     if (!old || !old->field_name || !gu->field_name || strcmp(old->field_name, gu->field_name))
         snprintf(field_focus, sizeof field_focus, "%s", gu->field_name ? gu->field_name : "");
+    // A redraw of the screen that is open, on the same block entity, keeps what the cursor holds.
+    bool redraw = screen_is_open && screen_kind == SCREEN_GUI && be_of(screen_be) && be_of(screen_be) == be_of(be_handle);
     screen_is_open = true;
     screen_kind = SCREEN_GUI;
     screen_gui = (size_t)(gu - guis);
     screen_be = be_handle;
-    carried_has = false;
+    if (!redraw) carried_has = false;
     mod_screen_close_open();
     return none();
 }

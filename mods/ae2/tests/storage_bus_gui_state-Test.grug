@@ -39,7 +39,11 @@ export tick(ctx: TestTickContext) {
             ctx.assert(bus.get_saved_number("bus_inverter_3") == 0, "A new bus should have no inverter.")
             # A config slot in the seventh row (slot 30) is kept, but with no capacity card the
             # partition stops at slot 17, so the partition is still empty and accepts anything.
-            _config(bus, 3, 30, "minecraft:cobblestone")
+            _shift_in(ctx, level, x + 1, y, z, 3, "grug:me_capacity_card", 251)
+            _shift_in(ctx, level, x + 1, y, z, 3, "grug:me_capacity_card", 251)
+            _ghost(ctx, level, x + 1, y, z, 3, "minecraft:cobblestone", 62, 83, 251)
+            _take_card(ctx, level, x + 1, y, z, 3, 251)
+            _take_card(ctx, level, x + 1, y, z, 3, 251)
             grid = store.get_list_text("nodes", node, "grid")
             _request(store, grid, "minecraft:dirt", 1, 0, 1)
             step = 2
@@ -49,7 +53,8 @@ export tick(ctx: TestTickContext) {
         ctx.assert(store.get_list_number("request_result", 0, "inserted") == 1, "A slot past the partition range should be ignored.")
         # Two capacity cards grow the partition to 36 slots, so slot 30 now lists cobblestone.
         bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
-        bus.set_saved_number("bus_capacity_3", 2)
+        _shift_in(ctx, level, x + 1, y, z, 3, "grug:me_capacity_card", 251)
+        _shift_in(ctx, level, x + 1, y, z, 3, "grug:me_capacity_card", 251)
         _request(store, grid, "minecraft:dirt", 1, 0, 2)
         step = 3
         ctx.not_done()
@@ -73,14 +78,6 @@ export tick(ctx: TestTickContext) {
             ctx.assert(store.get_number(_bus_key("bus_filter", node, 3)) == 1, "The storage filter should reach the root.")
         }
     }
-}
-
-local _config(bus: BlockEntity, side: number, slot: number, name: string) {
-    record: number = bus.append_saved_list_record("bus_config")
-    bus.set_saved_list_number("bus_config", record, "side", side)
-    bus.set_saved_list_number("bus_config", record, "slot", slot)
-    bus.set_saved_list_item("bus_config", record, item(resource_location(name)))
-    bus.set_saved_list_number("bus_config", record, "damage", 0)
 }
 
 local _part(ctx: TestTickContext, player: Player, level: Level, x: number, y: number, z: number, side: number, name: string) {
@@ -115,4 +112,43 @@ local _slot(store: Store, level: Level, x: number, y: number, z: number) number 
     key = String.concat(key, "/")
     key = String.concat(key, String.from_number(z))
     return store.get_number(key) - 1
+}
+
+# Shift-clicks one item from the second hotbar slot into the part's screen: a card goes to an upgrade
+# slot.
+local _shift_in(ctx: TestTickContext, level: Level, x: number, y: number, z: number, side: number, name: string, height: number) {
+    _open(ctx, level, x, y, z, side)
+    # The first hotbar slot is one the coverage overlay takes presses on, so the second is used.
+    give_item(item(resource_location("minecraft:dirt")))
+    give_item(item(resource_location(name)))
+    ctx.set_shift_down(true)
+    ctx.click_screen(ctx.gui_left() + 34, ctx.gui_top() + height - 16, 0)
+    ctx.set_shift_down(false)
+    ctx.close_screen()
+}
+
+# Picks the item up from the hotbar, presses the config slot at that position with it and puts it back.
+local _ghost(ctx: TestTickContext, level: Level, x: number, y: number, z: number, side: number, name: string, slot_x: number, slot_y: number, height: number) {
+    _open(ctx, level, x, y, z, side)
+    # The first hotbar slot is one the coverage overlay takes presses on, so the second is used.
+    give_item(item(resource_location("minecraft:dirt")))
+    give_item(item(resource_location(name)))
+    ctx.click_screen(ctx.gui_left() + 34, ctx.gui_top() + height - 16, 0)
+    ctx.click_screen(ctx.gui_left() + slot_x + 8, ctx.gui_top() + slot_y + 8, 0)
+    ctx.click_screen(ctx.gui_left() + 34, ctx.gui_top() + height - 16, 0)
+    ctx.close_screen()
+}
+
+# Picks the card out of the first upgrade slot and puts it in the inventory.
+local _take_card(ctx: TestTickContext, level: Level, x: number, y: number, z: number, side: number, height: number) {
+    _open(ctx, level, x, y, z, side)
+    ctx.click_screen(ctx.gui_left() + 195, ctx.gui_top() + 16, 0)
+    ctx.click_screen(ctx.gui_left() + 34, ctx.gui_top() + height - 16, 0)
+    ctx.close_screen()
+}
+
+local _open(ctx: TestTickContext, level: Level, x: number, y: number, z: number, side: number) {
+    ctx.clear_inventory()
+    ctx.clear_held_item(ctx.get_player())
+    ctx.use_block_face(level, x, y, z, side)
 }

@@ -29,9 +29,12 @@ export tick(ctx: TestTickContext) {
         chest.set_item_in_slot(0, item(resource_location("minecraft:stick")), 10)
         chest.set_item_in_slot(1, item(resource_location("minecraft:oak_planks")), 10)
         bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
-        _config(bus, 2, 0, "minecraft:stick")
+        _ghost(ctx, level, x + 1, y, z, 2, "minecraft:stick", 80, 40, 184)
         # Move a whole configured stack in one pass so the test does not wait out the default cadence.
-        bus.set_saved_number("bus_speed_2", 4)
+        _shift_in(ctx, level, x + 1, y, z, 2, "grug:me_acceleration_card", 184)
+        _shift_in(ctx, level, x + 1, y, z, 2, "grug:me_acceleration_card", 184)
+        _shift_in(ctx, level, x + 1, y, z, 2, "grug:me_acceleration_card", 184)
+        _shift_in(ctx, level, x + 1, y, z, 2, "grug:me_acceleration_card", 184)
         bus.set_saved_number("bus_rate_2", 5)
         bus.set_saved_number("bus_timer_2", 4)
         step = 1
@@ -47,14 +50,6 @@ export tick(ctx: TestTickContext) {
             ctx.assert(_count(store, cell, "minecraft:oak_planks") == 0, "The unlisted planks should not reach the cell.")
         }
     }
-}
-
-local _config(bus: BlockEntity, side: number, slot: number, name: string) {
-    record: number = bus.append_saved_list_record("bus_config")
-    bus.set_saved_list_number("bus_config", record, "side", side)
-    bus.set_saved_list_number("bus_config", record, "slot", slot)
-    bus.set_saved_list_item("bus_config", record, item(resource_location(name)))
-    bus.set_saved_list_number("bus_config", record, "damage", 0)
 }
 
 local _part(ctx: TestTickContext, player: Player, level: Level, x: number, y: number, z: number, side: number, name: string) {
@@ -91,4 +86,35 @@ local _slot(store: Store, level: Level, x: number, y: number, z: number) number 
     key = String.concat(key, "/")
     key = String.concat(key, String.from_number(z))
     return store.get_number(key) - 1
+}
+
+# Shift-clicks one item from the second hotbar slot into the part's screen: a card goes to an upgrade
+# slot.
+local _shift_in(ctx: TestTickContext, level: Level, x: number, y: number, z: number, side: number, name: string, height: number) {
+    _open(ctx, level, x, y, z, side)
+    # The first hotbar slot is one the coverage overlay takes presses on, so the second is used.
+    give_item(item(resource_location("minecraft:dirt")))
+    give_item(item(resource_location(name)))
+    ctx.set_shift_down(true)
+    ctx.click_screen(ctx.gui_left() + 34, ctx.gui_top() + height - 16, 0)
+    ctx.set_shift_down(false)
+    ctx.close_screen()
+}
+
+# Picks the item up from the hotbar, presses the config slot at that position with it and puts it back.
+local _ghost(ctx: TestTickContext, level: Level, x: number, y: number, z: number, side: number, name: string, slot_x: number, slot_y: number, height: number) {
+    _open(ctx, level, x, y, z, side)
+    # The first hotbar slot is one the coverage overlay takes presses on, so the second is used.
+    give_item(item(resource_location("minecraft:dirt")))
+    give_item(item(resource_location(name)))
+    ctx.click_screen(ctx.gui_left() + 34, ctx.gui_top() + height - 16, 0)
+    ctx.click_screen(ctx.gui_left() + slot_x + 8, ctx.gui_top() + slot_y + 8, 0)
+    ctx.click_screen(ctx.gui_left() + 34, ctx.gui_top() + height - 16, 0)
+    ctx.close_screen()
+}
+
+local _open(ctx: TestTickContext, level: Level, x: number, y: number, z: number, side: number) {
+    ctx.clear_inventory()
+    ctx.clear_held_item(ctx.get_player())
+    ctx.use_block_face(level, x, y, z, side)
 }
