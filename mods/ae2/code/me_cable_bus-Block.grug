@@ -247,17 +247,28 @@ local _tunnel_click(ctx: BlockUseContext, world: Level, x: number, y: number, z:
     side: number = ctx.get_face()
     type: number = _part_type(entity, side)
     held: Option[Item] = player.get_held_item()
-    if type < 24 or type > 26 or not held.has() {
+    if not held.has() {
         return false
     }
+    tunnel: bool = type >= 24 and type <= 26
     if equals(held.unwrap(), item(resource_location("grug:me_memory_card"))) {
+        if not tunnel and _settings_name(type) == "" {
+            return false
+        }
         bag: Store = player.get_held_stack().unwrap().get_data()
-        if ctx.is_sneaking() {
+        if tunnel and ctx.is_sneaking() {
             _save_tunnel(entity, side, type, bag)
-        } else {
+        } else if tunnel {
             _load_tunnel(entity, side, bag)
+        } else if ctx.is_sneaking() {
+            _save_part(entity, side, type, bag)
+        } else {
+            _load_part(entity, side, type, bag)
         }
         return true
+    }
+    if not tunnel {
+        return false
     }
     attuned: number = _attuned(held.unwrap(), held)
     if ctx.is_sneaking() or attuned < 0 or attuned == type {
@@ -265,6 +276,118 @@ local _tunnel_click(ctx: BlockUseContext, world: Level, x: number, y: number, z:
     }
     _set_part_type(entity, side, attuned)
     return true
+}
+
+# The parts whose settings a memory card keeps (AEBasePart.useMemoryCard), named for their items; ""
+# for a part with none. A P2P tunnel is copied on its own above.
+local _settings_name(type: number) string {
+    if type == 6 {
+        return "grug:me_storage_bus"
+    } else if type == 7 {
+        return "grug:me_import_bus"
+    } else if type == 8 {
+        return "grug:me_export_bus"
+    } else if type == 9 {
+        return "grug:me_level_emitter"
+    } else if type == 12 {
+        return "grug:me_formation_plane"
+    } else if type == 21 {
+        return "grug:me_interface_part"
+    }
+    return ""
+}
+
+# AEBasePart.downloadSettings: the config manager's settings, the priority and the config slots. The
+# level emitter's number is none of those, so it stays behind.
+local _save_part(entity: BlockEntity, side: number, type: number, bag: Store) {
+    bag.remove("card")
+    bag.remove("config")
+    row: number = bag.list_append("card")
+    bag.set_list_text("card", row, "name", _settings_name(type))
+    at: number = 0
+    while at < _setting_count(type) {
+        bag.set_number(_setting(type, at), entity.get_saved_number(_side_number(String.concat(_setting(type, at), "_"), side)))
+        at = at + 1
+    }
+    list: string = _config_list(type)
+    index: number = 0
+    while index < entity.get_saved_list_size(list) {
+        item_opt: Option[Item] = entity.get_saved_list_item(list, index)
+        if item_opt.has() and entity.get_saved_list_number(list, index, "side") == side {
+            config: number = bag.list_append("config")
+            bag.set_list_item("config", config, "item", item_opt.unwrap())
+            bag.set_list_number("config", config, "slot", entity.get_saved_list_number(list, index, "slot"))
+            bag.set_list_number("config", config, "count", entity.get_saved_list_number(list, index, "count"))
+            bag.set_list_number("config", config, "damage", entity.get_saved_list_number(list, index, "damage"))
+        }
+        index = index + 1
+    }
+    Chat.send("Successfully saved settings.")
+}
+
+local _load_part(entity: BlockEntity, side: number, type: number, bag: Store) {
+    if bag.list_size("card") == 0 or bag.get_list_text("card", 0, "name") != _settings_name(type) {
+        Chat.send("Invalid Machine.")
+        return
+    }
+    at: number = 0
+    while at < _setting_count(type) {
+        entity.set_saved_number(_side_number(String.concat(_setting(type, at), "_"), side), bag.get_number(_setting(type, at)))
+        at = at + 1
+    }
+    list: string = _config_list(type)
+    slot: number = 0
+    while slot < 63 {
+        _config_clear(entity, list, side, slot)
+        slot = slot + 1
+    }
+    row: number = 0
+    while row < bag.list_size("config") {
+        item_opt: Option[Item] = bag.get_list_item("config", row, "item")
+        _config_set(entity, list, side, bag.get_list_number("config", row, "slot"), item_opt.unwrap(), bag.get_list_number("config", row, "damage"), bag.get_list_number("config", row, "count"))
+        row = row + 1
+    }
+    Chat.send("Successfully loaded settings.")
+}
+
+local _setting_count(type: number) number {
+    if type == 6 {
+        return 3
+    } else if type == 7 or type == 21 {
+        return 1
+    }
+    return 2
+}
+
+# The saved numbers, without their side, that hold a part's priority and config manager settings.
+local _setting(type: number, at: number) string {
+    if type == 6 {
+        if at == 0 {
+            return "bus_priority"
+        } else if at == 1 {
+            return "bus_access"
+        }
+        return "bus_filter"
+    }
+    if type == 7 or type == 8 {
+        if at == 0 {
+            return "bus_redstone_mode"
+        }
+        return "bus_craft_only"
+    }
+    if type == 9 {
+        if at == 0 {
+            return "le_mode"
+        }
+        return "le_level_type"
+    }
+    if type == 12 {
+        if at == 0 {
+            return "plane_priority"
+        }
+        return "plane_place"
+    }
+    return "iface_priority"
 }
 
 local _save_tunnel(entity: BlockEntity, side: number, type: number, bag: Store) {

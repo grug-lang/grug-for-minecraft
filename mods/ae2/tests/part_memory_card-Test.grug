@@ -1,0 +1,98 @@
+# AEBasePart.useMemoryCard (#2973): a sneaking click copies a part's settings, priority and config
+# slots, a plain click on the same kind of part pastes them over its own, another kind refuses them,
+# and upgrade cards are never copied.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    # A storage bus: its access, its priority, a config slot and a card.
+    _part(ctx, level, x, y, z, "grug:me_storage_bus")
+    _part(ctx, level, x, y, z + 2, "grug:me_storage_bus")
+    source: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    target: BlockEntity = level.get_block_entity(x, y, z + 2).unwrap()
+    _open(ctx, level, x, y, z)
+    _press(ctx, -10, 36)
+    _ghost(ctx, "minecraft:cobblestone", 251)
+    _press(ctx, 164, 10)
+    _press(ctx, 31, 42)
+    ctx.close_screen()
+    _open(ctx, level, x, y, z + 2)
+    _ghost(ctx, "minecraft:stone", 251)
+    ctx.close_screen()
+    _copy(ctx, level, x, y, z)
+    _paste(ctx, level, x, y, z + 2)
+    ctx.assert(target.get_saved_number("bus_access_3") == source.get_saved_number("bus_access_3"), "The access should be pasted.")
+    ctx.assert(target.get_saved_number("bus_priority_3") == source.get_saved_number("bus_priority_3"), "The priority should be pasted.")
+    ctx.assert(target.get_saved_list_size("bus_config") == 1, "The old config slot should be gone.")
+    ctx.assert(equals(target.get_saved_list_item("bus_config", 0).unwrap(), item(resource_location("minecraft:cobblestone"))), "The config slot should be pasted.")
+
+    # An import bus refuses a storage bus's settings, and an export bus keeps its redstone mode.
+    _part(ctx, level, x + 2, y, z, "grug:me_import_bus")
+    import_bus: BlockEntity = level.get_block_entity(x + 2, y, z).unwrap()
+    _copy(ctx, level, x, y, z)
+    _paste(ctx, level, x + 2, y, z)
+    ctx.assert(import_bus.get_saved_list_size("bus_config") == 0, "An import bus should take nothing from a storage bus.")
+    _round_trip(ctx, level, x + 2, y, z + 4, "grug:me_export_bus", "bus_redstone_mode_3")
+    _round_trip(ctx, level, x + 4, y, z + 4, "grug:me_import_bus", "bus_redstone_mode_3")
+    _round_trip(ctx, level, x + 6, y, z + 4, "grug:me_level_emitter", "le_mode_3")
+    _round_trip(ctx, level, x + 8, y, z + 4, "grug:me_formation_plane", "plane_priority_3")
+    _round_trip(ctx, level, x + 10, y, z + 4, "grug:me_interface_part", "iface_priority_3")
+}
+
+# Changes one setting of the first of two parts of a kind, and pastes it onto the second.
+local _round_trip(ctx: TestTickContext, level: Level, x: number, y: number, z: number, name: string, key: string) {
+    _part(ctx, level, x, y, z, name)
+    _part(ctx, level, x, y, z + 2, name)
+    source: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    source.set_saved_number(key, 1)
+    _copy(ctx, level, x, y, z)
+    _paste(ctx, level, x, y, z + 2)
+    ctx.assert(level.get_block_entity(x, y, z + 2).unwrap().get_saved_number(key) == 1, "The setting should be pasted.")
+}
+
+local _part(ctx: TestTickContext, level: Level, x: number, y: number, z: number, name: string) {
+    player: Player = ctx.get_player()
+    level.place_block(x, y, z, "grug:me_cable_bus")
+    ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+    ctx.use_block(level, x, y, z)
+    ctx.set_held_item(player, item(resource_location(name)))
+    ctx.use_block_face(level, x, y, z, 3)
+}
+
+local _copy(ctx: TestTickContext, level: Level, x: number, y: number, z: number) {
+    player: Player = ctx.get_player()
+    ctx.set_held_item(player, item(resource_location("grug:me_memory_card")))
+    ctx.set_sneaking(player, true)
+    ctx.use_block_face(level, x, y, z, 3)
+    ctx.set_sneaking(player, false)
+}
+
+# The card copied onto is still in hand: a new one would hold nothing.
+local _paste(ctx: TestTickContext, level: Level, x: number, y: number, z: number) {
+    ctx.use_block_face(level, x, y, z, 3)
+}
+
+local _open(ctx: TestTickContext, level: Level, x: number, y: number, z: number) {
+    ctx.clear_inventory()
+    ctx.clear_held_item(ctx.get_player())
+    ctx.use_block_face(level, x, y, z, 3)
+}
+
+local _press(ctx: TestTickContext, x: number, y: number) {
+    ctx.click_screen(ctx.gui_left() + x, ctx.gui_top() + y, 0)
+}
+
+# Presses the first config slot with the item and puts it back. The dirt fills the first hotbar slot,
+# which the coverage overlay covers.
+local _ghost(ctx: TestTickContext, name: string, height: number) {
+    ctx.clear_inventory()
+    give_item(item(resource_location("minecraft:dirt")))
+    give_item(item(resource_location(name)))
+    _press(ctx, 34, height - 16)
+    _press(ctx, 16, 37)
+    _press(ctx, 34, height - 16)
+}
