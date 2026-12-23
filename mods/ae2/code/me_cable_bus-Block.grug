@@ -49,6 +49,10 @@ export gui_button(world: Level, x: number, y: number, z: number, player: Player,
             return
         }
     }
+    if type == 20 {
+        _ifterm_button(entity, side, player, verb, argument)
+        return
+    }
     if type == 19 {
         _pattern_button(entity, side, player, verb)
         return
@@ -592,6 +596,7 @@ local _part_screen(entity: BlockEntity, side: number, player: Player) bool {
     } else if type == 20 {
         layout20: GUI = gui(r"assets/grug/textures/gui/interfaceterminal.png")
         _part_frame(layout20, "Interface Terminal", 195, 222)
+        _interface_terminal(layout20, entity, side)
         layout20.open(player, entity)
     } else if type == 21 {
         layout21: GUI = gui(r"assets/grug/textures/gui/interface.png")
@@ -1713,7 +1718,7 @@ local _confirm_screen(entity: BlockEntity, side: number, player: Player) {
     size: number = store.list_size(plan)
     last: number = Math.max(Math.ceil(size / 3) - 5, 0)
     scroll: number = Math.min(entity.get_saved_number(_side_number("craft_scroll_", side)), last)
-    layout.add_scrollbar(_part_button(side, "plan_row"), 218, 19, 114, last, scroll)
+    layout.add_scrollbar(_part_button(side, "plan_row"), 218, 19, 114, last, scroll, 1)
     index: number = scroll * 3
     while index < size and index < scroll * 3 + 15 {
         _plan_cell(layout, store, plan, index, index - scroll * 3, ink)
@@ -1817,7 +1822,7 @@ local _status_screen(entity: BlockEntity, store: Store, node: number, side: numb
     size: number = store.list_size(rows)
     last: number = Math.max(Math.ceil(size / 3) - 6, 0)
     scroll: number = Math.min(entity.get_saved_number(_side_number("status_scroll_", side)), last)
-    layout.add_scrollbar(_part_button(side, "status_row"), 218, 19, 137, last, scroll)
+    layout.add_scrollbar(_part_button(side, "status_row"), 218, 19, 137, last, scroll, 1)
     index: number = scroll * 3
     while index < size and index < scroll * 3 + 18 {
         _status_cell(layout, store, rows, index, index - scroll * 3, ink)
@@ -2021,5 +2026,198 @@ local _type_priority(entity: BlockEntity, side: number, type: number, player: Pl
     }
     if String.from_number(value) != text {
         _part_priority_panel(entity, side, type, player, value)
+    }
+}
+
+# GuiInterfaceTerminal and ContainerInterfaceTerminal (#2617): the pattern slots of every active
+# interface on the terminal's network, grouped under the name each takes from the machine it feeds,
+# six lines at a time with a scrollbar that steps two, and a search box that keeps the interfaces
+# whose name, or one of whose patterns' outputs, contains the text. rv3-beta-6 has no teleport.
+local _ifterm_button(entity: BlockEntity, side: number, player: Player, verb: string, argument: string) {
+    if verb == "ifterm_row" {
+        _set_row(entity, _side_number("iterm_scroll_", side), argument)
+        _part_screen(entity, side, player)
+    } else if verb == "ifterm_search" {
+        # A space typed into an empty box is dropped, which redrawing the saved text does.
+        if argument != " " {
+            _save_search(entity, side, argument)
+        }
+        _part_screen(entity, side, player)
+    }
+}
+
+local _save_search(entity: BlockEntity, side: number, argument: string) {
+    text: string = argument
+    if String.length(text) > 25 {
+        text = String.substring(text, 0, 25)
+    }
+    entity.set_saved_string(_side_number("iterm_search_", side), text)
+}
+
+local _interface_terminal(layout: GUI, entity: BlockEntity, side: number) {
+    term: string = ""
+    saved: Option[string] = entity.get_saved_string(_side_number("iterm_search_", side))
+    if saved.has() {
+        term = saved.unwrap()
+    }
+    layout.add_search_field(_part_button(side, "ifterm_search"), term, 104, 4, 65, 12)
+    node: number = entity.get_saved_number("node_slot") - 1
+    if node < 0 {
+        return
+    }
+    store: Store = entity.get_store()
+    found: string = _screen_key("iterm_found", node, side)
+    _ifterm_find(entity, store, node, found, String.lowercase(term))
+    lines: string = _screen_key("iterm_lines", node, side)
+    _ifterm_lines(store, found, lines)
+    size: number = store.list_size(lines)
+    last: number = Math.max(size - 6, 0)
+    scroll: number = Math.min(entity.get_saved_number(_side_number("iterm_scroll_", side)), last)
+    layout.add_scrollbar(_part_button(side, "ifterm_row"), 175, 18, 106, last, scroll, 2)
+    line: number = scroll
+    while line < size and line < scroll + 6 {
+        _ifterm_line(layout, entity, store, found, lines, line, 17 + (line - scroll) * 18)
+        line = line + 1
+    }
+}
+
+# The interfaces the terminal lists: none unless its own node is active.
+local _ifterm_find(entity: BlockEntity, store: Store, node: number, found: string, term: string) {
+    store.remove(found)
+    if store.get_list_number("nodes", node, "active") == 0 {
+        return
+    }
+    grid: string = store.get_list_text("nodes", node, "grid")
+    row: number = 0
+    while row < store.list_size("ifterm_rows") {
+        other: number = store.get_list_number("ifterm_rows", row, "node")
+        if store.get_list_number("nodes", other, "alive") != 0 and store.get_list_number("nodes", other, "active") != 0 and store.get_list_text("nodes", other, "grid") == grid and store.get_list_number("ifterm_rows", row, "seen") >= store.get_number("tick_no") - 1 {
+            _ifterm_add(entity, store, found, row, other, term)
+        }
+        row = row + 1
+    }
+}
+
+local _ifterm_add(entity: BlockEntity, store: Store, found: string, row: number, node: number, term: string) {
+    x: number = store.get_list_number("nodes", node, "x")
+    y: number = store.get_list_number("nodes", node, "y")
+    z: number = store.get_list_number("nodes", node, "z")
+    holder: Option[BlockEntity] = entity.level().get_block_entity(x, y, z)
+    if not holder.has() {
+        return
+    }
+    name: string = store.get_list_text("ifterm_rows", row, "name")
+    side: number = store.get_list_number("ifterm_rows", row, "side")
+    # A block keeps its patterns in slots 9 to 17, a part on a side in nine slots from 28.
+    first: number = 9
+    if side >= 0 {
+        first = 28 + side * 9
+    }
+    if String.index_of(String.lowercase(name), term) < 0 and not _ifterm_makes(holder.unwrap(), first, term) {
+        return
+    }
+    at: number = store.list_append(found)
+    store.set_list_text(found, at, "name", name)
+    store.set_list_number(found, at, "x", x)
+    store.set_list_number(found, at, "y", y)
+    store.set_list_number(found, at, "z", z)
+    store.set_list_number(found, at, "first", first)
+    # DualityInterface.getSortValue.
+    store.set_list_number(found, at, "sort", Math.xor(Math.xor(z * 16777216, x * 256), y))
+    store.set_list_number(found, at, "used", 0)
+}
+
+# Whether one of the nine patterns makes something whose name contains the text.
+local _ifterm_makes(holder: BlockEntity, first: number, term: string) bool {
+    encoded: Item = item(resource_location("grug:me_encoded_pattern"))
+    slot: number = first
+    while slot < first + 9 {
+        if holder.get_item_count_in_slot(slot) > 0 and equals(holder.get_item_in_slot(slot).unwrap(), encoded) {
+            bag: Store = holder.get_item_stack_in_slot(slot).unwrap().get_data()
+            out: number = 0
+            while out < bag.list_size("out") {
+                made: Option[Item] = bag.get_list_item("out", out, "item")
+                if made.has() and String.index_of(String.lowercase(item_name(made.unwrap())), term) >= 0 {
+                    return true
+                }
+                out = out + 1
+            }
+        }
+        slot = slot + 1
+    }
+    return false
+}
+
+# The lines in drawing order: the names sorted, and under each a header line then its interfaces
+# ordered by getSortValue.
+# A header line holds -1 in "entry".
+local _ifterm_lines(store: Store, found: string, lines: string) {
+    store.remove(lines)
+    name: string = ""
+    header: number = -1
+    index: number = _ifterm_next(store, found)
+    while index >= 0 {
+        store.set_list_number(found, index, "used", 1)
+        next_name: string = store.get_list_text(found, index, "name")
+        if header < 0 or next_name != name {
+            name = next_name
+            header = store.list_append(lines)
+            store.set_list_text(lines, header, "name", name)
+            store.set_list_number(lines, header, "entry", -1)
+            store.set_list_number(lines, header, "count", 0)
+        }
+        store.set_list_number(lines, header, "count", store.get_list_number(lines, header, "count") + 1)
+        line: number = store.list_append(lines)
+        store.set_list_number(lines, line, "entry", index)
+        index = _ifterm_next(store, found)
+    }
+}
+
+local _ifterm_next(store: Store, found: string) number {
+    best: number = -1
+    index: number = 0
+    while index < store.list_size(found) {
+        if store.get_list_number(found, index, "used") == 0 {
+            if best < 0 or _ifterm_before(store, found, index, best) {
+                best = index
+            }
+        }
+        index = index + 1
+    }
+    return best
+}
+
+local _ifterm_before(store: Store, found: string, index: number, than: number) bool {
+    order: number = String.compare(store.get_list_text(found, index, "name"), store.get_list_text(found, than, "name"))
+    if order != 0 {
+        return order < 0
+    }
+    return store.get_list_number(found, index, "sort") < store.get_list_number(found, than, "sort")
+}
+
+local _ifterm_line(layout: GUI, entity: BlockEntity, store: Store, found: string, lines: string, line: number, offset: number) {
+    index: number = store.get_list_number(lines, line, "entry")
+    if index < 0 {
+        label: string = store.get_list_text(lines, line, "name")
+        count: number = store.get_list_number(lines, line, "count")
+        if count > 1 {
+            label = String.concat(label, " (")
+            label = String.concat(label, String.from_number(count))
+            label = String.concat(label, ")")
+        }
+        layout.add_trimmed_text(label, 10, 6 + offset, Color.rgb(64, 64, 64), 155)
+        return
+    }
+    x: number = store.get_list_number(found, index, "x")
+    y: number = store.get_list_number(found, index, "y")
+    z: number = store.get_list_number(found, index, "z")
+    first: number = store.get_list_number(found, index, "first")
+    holder: BlockEntity = entity.level().get_block_entity(x, y, z).unwrap()
+    encoded: Item = item(resource_location("grug:me_encoded_pattern"))
+    layout.add_image(7, offset, 7, 139, 162, 18)
+    slot: number = 0
+    while slot < 9 {
+        layout.add_filtered_block_slot(holder, first + slot, slot * 18 + 8, 1 + offset, encoded)
+        slot = slot + 1
     }
 }

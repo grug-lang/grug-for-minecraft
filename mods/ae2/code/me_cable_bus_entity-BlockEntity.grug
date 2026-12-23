@@ -2461,6 +2461,7 @@ local _interface(store: Store, node: number, side: number, grid: string) {
     _send_waiting(side)
     _pushes(store, node, side)
     _publish(store, node, side, me.get_saved_number(_saved("iface_priority", side)))
+    _publish_name(store, node, side)
     _iface_plan(store, node, side, grid)
 }
 
@@ -3244,4 +3245,35 @@ local _insert_into(target: BlockEntity, item: Item, damage: number, amount: numb
         return added
     }
     return target.insert_item_into_inventory(item, damage, amount, side, insert)
+}
+
+# The name the interface terminal files this interface under, DualityInterface.getTermName: the item
+# name of the first neighbour it can push into that is a machine or an inventory, or "Nothing". An
+# interface of the same network and a cable bus are passed over.
+local _publish_name(store: Store, node: number, side: number) {
+    name: string = "Nothing"
+    d: number = 0
+    while d < 6 and name == "Nothing" {
+        if _faces(side, d) {
+            target: Option[BlockEntity] = _neighbour(d)
+            if target.has() and target.unwrap().get_inventory_size() > 0 {
+                block: string = _neighbour_block(d)
+                if block != "grug:me_cable_bus" and not (block == "grug:me_interface" and _same_grid(store, node, target.unwrap())) {
+                    name = item_name(item(resource_location(block)))
+                }
+            }
+        }
+        d = d + 1
+    }
+    row: number = 0
+    while row < store.list_size("ifterm_rows") and not (store.get_list_number("ifterm_rows", row, "node") == node and store.get_list_number("ifterm_rows", row, "side") == side) {
+        row = row + 1
+    }
+    if row == store.list_size("ifterm_rows") {
+        row = store.list_append("ifterm_rows")
+        store.set_list_number("ifterm_rows", row, "node", node)
+        store.set_list_number("ifterm_rows", row, "side", side)
+    }
+    store.set_list_text("ifterm_rows", row, "name", name)
+    store.set_list_number("ifterm_rows", row, "seen", store.get_number("tick_no"))
 }

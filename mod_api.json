@@ -2550,6 +2550,41 @@
 						}
 					]
 				},
+				"add_filtered_block_slot": {
+					"description": "Adds one inventory slot of another block entity to the GUI, so the player can move items through a machine that is not the one whose screen this is. The slot only takes stacks of `accepts`; taking from it is always allowed. The interface terminal shows the pattern slots of every interface on its network this way. `x` and `y` are in GUI pixels as for `add_slot`, and the block entity must have the slot.",
+					"parameters": [
+						{
+							"name": "block_entity",
+							"type": {
+								"name": "BlockEntity"
+							}
+						},
+						{
+							"name": "slot",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "accepts",
+							"type": {
+								"name": "Item"
+							}
+						}
+					]
+				},
 				"add_image": {
 					"description": "Adds a still image from the GUI's own background texture at the given GUI position: the (u, v, width, height) rectangle of the panel texture, drawn at (x, y). Images are drawn after the progress bars and the liquid gauges, so one can sit over a gauge's liquid, the way BuildCraft's gauge scale sits over its gauge.",
 					"parameters": [
@@ -2802,7 +2837,7 @@
 					]
 				},
 				"add_scrollbar": {
-					"description": "Adds the game's scrollbar, a 12 pixel wide track `height` pixels tall with its handle at `value` of `last`. A wheel notch over the panel moves it one step, and a left press on the track moves it to that place; either calls the block's `gui_button` export with `name`, a colon and the new whole value from 0 to `last`, and the block opens the screen again showing that row. A GUI holds one scrollbar, and `last` 0 draws a handle that does not move.",
+					"description": "Adds the game's scrollbar, a 12 pixel wide track `height` pixels tall with its handle at `value` of `last`. A wheel notch over the panel moves it `step` rows, and a left press on the track moves it to that place; either calls the block's `gui_button` export with `name`, a colon and the new whole value from 0 to `last`, and the block opens the screen again showing that row. A GUI holds one scrollbar, and `last` 0 draws a handle that does not move.",
 					"parameters": [
 						{
 							"name": "name",
@@ -2836,6 +2871,53 @@
 						},
 						{
 							"name": "value",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "step",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
+				"add_search_field": {
+					"description": "As add_text_field, for a search box: a right press on the field also empties it, gives it the keyboard and calls gui_button with the empty text.",
+					"parameters": [
+						{
+							"name": "name",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "text",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "width",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "height",
 							"type": {
 								"name": "number"
 							}
@@ -2895,7 +2977,7 @@
 					]
 				},
 				"add_text_field": {
-					"description": "Adds a one line text field holding `text`. A left press on it gives it the keyboard, and every edit then calls the block's `gui_button` export with `name`, a colon and the field's new text. The field keeps the keyboard when the block opens a screen that has a field of the same name, so a search can redraw the screen as the player types. A GUI holds one text field.",
+					"description": "Adds a one line text field holding `text`. A press on it gives it the keyboard, and every edit then calls the block's `gui_button` export with `name`, a colon and the field's new text. The field keeps the keyboard when the block opens a screen that has a field of the same name, so a search can redraw the screen as the player types. A GUI holds one text field. The field has the keyboard when the screen opens, and a press elsewhere takes it away.",
 					"parameters": [
 						{
 							"name": "name",
@@ -2929,6 +3011,41 @@
 						},
 						{
 							"name": "height",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
+				"add_trimmed_text": {
+					"description": "Draws text at (x, y) in the GUI in the given color, dropping characters from its end until it is no wider than width pixels in the client's font.",
+					"parameters": [
+						{
+							"name": "text",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "color",
+							"type": {
+								"name": "Color"
+							}
+						},
+						{
+							"name": "width",
 							"type": {
 								"name": "number"
 							}
@@ -4111,6 +4228,26 @@
 					"parameters": [
 						{
 							"name": "radians",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
+				"xor": {
+					"description": "The bitwise exclusive or of two numbers as Java's int ^ answers it: each is cut to a whole number and its low 32 bits, and the result is a signed 32 bit number. NaN and the infinities count as 0.",
+					"return_type": {
+						"name": "number"
+					},
+					"parameters": [
+						{
+							"name": "a",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "b",
 							"type": {
 								"name": "number"
 							}
@@ -6314,6 +6451,26 @@
 		"String": {
 			"description": "Functions on text that need no instance.",
 			"static_methods": {
+				"compare": {
+					"description": "Orders two strings by their characters, as sorting a list of names does: -1 when `text` comes first, 1 when `other` does, and 0 when they are equal. A shorter string comes before a longer one it starts.",
+					"parameters": [
+						{
+							"name": "text",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "other",
+							"type": {
+								"name": "string"
+							}
+						}
+					],
+					"return_type": {
+						"name": "number"
+					}
+				},
 				"concat": {
 					"description": "The two texts joined, the first and then the second, since `+` does not join strings: String.concat(\"ab\", \"c\") is \"abc\". It is how a mod builds a text it edits, such as the text of a search field.",
 					"return_type": {
@@ -6443,6 +6600,20 @@
 							}
 						}
 					]
+				},
+				"lowercase": {
+					"description": "The text with its capital letters made small, for a search that ignores case.",
+					"parameters": [
+						{
+							"name": "text",
+							"type": {
+								"name": "string"
+							}
+						}
+					],
+					"return_type": {
+						"name": "string"
+					}
 				},
 				"substring": {
 					"description": "The characters of the text from start up to but not including end, counted from 0 in the characters String.length counts: String.substring(\"abcd\", 1, 3) is \"bc\", and String.substring(text, 0, String.length(text) - 1) is the text without its last character. Both have to be whole numbers with 0 <= start <= end <= String.length(text), or it is reported and the text is empty.",

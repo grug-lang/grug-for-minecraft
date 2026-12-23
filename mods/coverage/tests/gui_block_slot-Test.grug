@@ -1,0 +1,84 @@
+# Covers GUI.add_filtered_block_slot (#2617): the slot shows another block entity's inventory, gives
+# up what it holds, takes only its accepted item, and does nothing once that block is gone. Only the
+# smoketest maps these presses, so the test asserts nothing elsewhere.
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(200)
+}
+
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y()
+    z: number = origin.z()
+    stone: Item = item(resource_location("minecraft:stone"))
+    level.place_block(x, y, z, "grug:coverage_button")
+    level.place_block(x + 1, y, z, "minecraft:chest")
+    chest: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+    chest.set_item_in_slot(0, stone, 5)
+    ctx.set_held_item(ctx.get_player(), item(resource_location("minecraft:bone")))
+    ctx.use_block(level, x, y, z)
+    ctx.clear_held_item(ctx.get_player())
+    ctx.assert(ctx.screen_open(), "The bone should open the block slot screen.")
+
+    _press(ctx)
+    carried: Option[Item] = ctx.get_carried_item()
+    ctx.assert(carried.has() and equals(carried.unwrap(), stone), "A press should take the chest's stack.")
+    ctx.assert(chest.get_item_count_in_slot(0) == 0, "The stack should leave the chest.")
+    _press(ctx)
+    ctx.assert(chest.get_item_count_in_slot(0) == 5, "The accepted item should go back in.")
+
+    _press(ctx)
+    ctx.set_carried_item(item(resource_location("minecraft:stick")))
+    _press(ctx)
+    ctx.assert(chest.get_item_count_in_slot(0) == 0, "Another item should be refused.")
+
+    level.place_block(x + 1, y, z, "minecraft:air")
+    _press(ctx)
+    ctx.assert(ctx.get_carried_item().has(), "A slot whose block is gone should take nothing.")
+    ctx.clear_carried_item()
+
+    # A right press on a search field empties it, and then it has the keyboard.
+    level.place_block(x + 1, y, z, "minecraft:chest")
+    entity: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    ctx.click_screen(ctx.gui_left() + 20, ctx.gui_top() + 64, 1)
+    ctx.assert(_sent(entity, "slot_search:"), "A right press should empty the search field.")
+    ctx.press_screen_key(65, false, false, false)
+    ctx.assert(_sent(entity, "slot_search:a"), "The emptied field should have the keyboard.")
+
+    # A screen has the keyboard on its field whatever screen it follows: one with another field, one
+    # with none, or a chest's.
+    _open(ctx, "minecraft:stick")
+    ctx.click_screen(ctx.gui_left() + 20, ctx.gui_top() + 84, 1)
+    presses: number = entity.get_saved_number("widget_presses")
+    ctx.press_screen_key(65, false, false, false)
+    ctx.assert(entity.get_saved_number("widget_presses") == presses + 1, "A right press should give a plain field the keyboard.")
+    _open(ctx, "minecraft:feather")
+    _open(ctx, "minecraft:bone")
+    ctx.press_screen_key(66, false, false, false)
+    ctx.assert(_sent(entity, "slot_search:ab"), "A field opened after a screen without one should have the keyboard.")
+    ctx.use_block(level, x + 1, y, z)
+    _open(ctx, "minecraft:bone")
+    ctx.press_screen_key(67, false, false, false)
+    ctx.assert(_sent(entity, "slot_search:abc"), "A field opened over a chest should have the keyboard.")
+    ctx.close_screen()
+}
+
+local _press(ctx: TestTickContext) {
+    ctx.click_screen(ctx.gui_left() + 16, ctx.gui_top() + 26, 0)
+}
+
+local _sent(entity: BlockEntity, text: string) bool {
+    saved: Option[string] = entity.get_saved_string("slot_search")
+    return saved.has() and saved.unwrap() == text
+}
+
+local _open(ctx: TestTickContext, held: string) {
+    origin: Vec3 = ctx.get_origin()
+    ctx.set_held_item(ctx.get_player(), item(resource_location(held)))
+    ctx.use_block(ctx.get_client_level(), origin.x(), origin.y(), origin.z())
+    ctx.clear_held_item(ctx.get_player())
+}

@@ -1,0 +1,11 @@
+# GUI.add_filtered_block_slot refuses a slot the block entity does not have (#2617).
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    level.place_block(origin.x(), origin.y(), origin.z(), "minecraft:chest")
+    chest: BlockEntity = level.get_block_entity(origin.x(), origin.y(), origin.z()).unwrap()
+    layout: GUI = gui(r"assets/grug/textures/gui/crafting.png")
+
+    ctx.expect_error("has no slot")
+    layout.add_filtered_block_slot(chest, 99, 8, 18, item(resource_location("minecraft:stone")))
+}
