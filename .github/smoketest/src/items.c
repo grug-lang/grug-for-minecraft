@@ -301,7 +301,106 @@ void build_toy_items(void) {
 // diamond sword and the two filled buckets, and inventory_insert-Test asks a water bucket through
 // insert_item_into_inventory). A name outside the table stacks to 64, and adding a 16-stack item
 // later is a row here rather than another branch at each caller (#865, #2039).
+uint64_t item_properties_fn;
+static struct itemdef* itemdefs;
+static size_t nitemdefs;
+static struct itemdef cur_idef;
+void clear_item_defs(void) { nitemdefs = 0; }
+struct itemdef item_def(const char* name) {
+    for (size_t i = 0; i < nitemdefs; i++)
+        if (!strcmp(itemdefs[i].name, name)) return itemdefs[i];
+    struct itemdef def = {keep(xstrdup(name)), 64, 0, 0, 1, 1, ""};
+    static const struct { const char* name; double level, speed, durability; } pickaxes[] = {
+        {"minecraft:wooden_pickaxe", 0, 2, 59}, {"minecraft:stone_pickaxe", 1, 4, 131},
+        {"minecraft:iron_pickaxe", 2, 6, 250}, {"minecraft:diamond_pickaxe", 3, 8, 1561},
+    };
+    for (size_t i = 0; i < sizeof pickaxes / sizeof pickaxes[0]; i++)
+        if (!strcmp(pickaxes[i].name, name)) {
+            strcpy(def.tool, "pickaxe");
+            def.level = pickaxes[i].level; def.speed = pickaxes[i].speed; def.durability = pickaxes[i].durability; def.max_stack = 1;
+        }
+    for (size_t i = 0; i < G.f.len && !strncmp(name, "grug:", 5); i++) {
+        struct grug_file_info* fi = &G.f.ptr[i];
+        if (fi->file_id == UINT64_MAX || !fi->entity_type) continue;
+        if (strcmp(fi->entity_type, "Item") || strcmp(fi->entity_name, name + 5)) continue;
+        struct itemdef outer = cur_idef;
+        cur_idef = def;
+        void* ent = grug_create_entity(g_state, fi->file_id);
+        union grug_value arg = id(new_obj(K_CTX));
+        call_contained(ent, item_properties_fn, &arg, 1);
+        grug_deinit_entity(g_state, ent);
+        def = cur_idef;
+        cur_idef = outer;
+    }
+    itemdefs = xrealloc(itemdefs, (nitemdefs + 1) * sizeof *itemdefs);
+    itemdefs[nitemdefs++] = def;
+    return def;
+}
+static union grug_value IIC_set_max_stack_size(ARGS) {
+    UNUSED;
+    if (!(a[1]._number >= 1 && a[1]._number <= 64)) return fail("ItemInitContext.set_max_stack_size: the size has to be from 1 to 64, and was %g.", a[1]._number);
+    cur_idef.max_stack = a[1]._number;
+    return none();
+}
+REGISTER("ItemInitContext", "set_max_stack_size", IIC_set_max_stack_size);
+static union grug_value IIC_set_durability(ARGS) {
+    UNUSED;
+    if (!(a[1]._number >= 1)) return fail("ItemInitContext.set_durability: the uses have to be at least 1, and were %g.", a[1]._number);
+    cur_idef.durability = a[1]._number;
+    cur_idef.max_stack = 1;
+    return none();
+}
+REGISTER("ItemInitContext", "set_durability", IIC_set_durability);
+static union grug_value IIC_set_tool(ARGS) {
+    UNUSED;
+    static const char* const classes[] = {"pickaxe", "axe", "shovel", "hoe", "sword"};
+    for (size_t i = 0; i < 5; i++)
+        if (!strcmp(a[1]._string, classes[i])) {
+            strcpy(cur_idef.tool, classes[i]);
+            cur_idef.level = a[2]._number;
+            cur_idef.speed = a[3]._number;
+            return none();
+        }
+    return fail("ItemInitContext.set_tool: \"%s\" is not a tool class.", a[1]._string);
+}
+REGISTER("ItemInitContext", "set_tool", IIC_set_tool);
+static union grug_value IIC_set_attack_damage(ARGS) {
+    UNUSED;
+    cur_idef.attack = a[1]._number;
+    return none();
+}
+REGISTER("ItemInitContext", "set_attack_damage", IIC_set_attack_damage);
+bool wear_slot(struct inv_slot* slot, double amount) {
+    if (!slot->has) return false;
+    struct itemdef def = item_def(objs[slot->item - 1].str);
+    if (def.durability <= 0) return false;
+    slot->damage += amount;
+    if (slot->damage <= def.durability) return false;
+    slot->damage = 0;
+    slot->data = 0;
+    if (--slot->count <= 0) { slot->has = false; slot->count = 0; }
+    return true;
+}
+static union grug_value ItemStack_wear(ARGS) {
+    UNUSED;
+    struct obj* st = get_obj(a[0]._id, K_ITEM_STACK);
+    if (!st) return fail("ItemStack.wear: not an ItemStack");
+    double amount = a[1]._number;
+    for (size_t i = 0; i < INV_SLOTS; i++) {
+        if (!st->seed || !inv[i].has || inv[i].data != st->seed) continue;
+        bool broke = wear_slot(&inv[i], amount);
+        st = get_obj(a[0]._id, K_ITEM_STACK);  // the item's properties may have made objects
+        st->x = inv[i].damage;
+        st->y = inv[i].count;
+        return boolean(broke);
+    }
+    stubbed = true;  // a stack outside the inventory, which this host does not wear
+    return boolean(false);
+}
+REGISTER("ItemStack", "wear", ItemStack_wear);
+
 double item_max_stack(const char* name) {
+    if (!strncmp(name, "grug:", 5)) return item_def(name).max_stack;
     static const struct { const char* name; double size; } sizes[] = {
         {"minecraft:bucket", 1},
         {"minecraft:water_bucket", 1},

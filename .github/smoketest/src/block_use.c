@@ -6,7 +6,7 @@
 // The stack in the test player's hand, as a live handle whose data is the hand's own bag. The bag is
 // made on the first read, as get_item_stack_in_slot makes a slot's, so a write through get_data here
 // is what the item's own use reads and what the next read answers.
-static uint64_t held_stack_handle(void) {
+uint64_t held_stack_handle(void) {
     if (inv[0].data == 0) inv[0].data = (uint64_t)(new_item_data_store() - stores) + 1;
     uint64_t st = new_obj(K_ITEM_STACK);
     objs[st - 1].val = id(inv[0].item);
@@ -193,7 +193,7 @@ static union grug_value IUC_replace_held_item(ARGS) {
 }
 REGISTER("ItemUseContext", "replace_held_item", IUC_replace_held_item);
 uint64_t item_use_fn;
-static struct grug_file_info* item_file_of(const char* name) {
+struct grug_file_info* item_file_of(const char* name) {
     if (strncmp(name, "grug:", 5)) return NULL;  // a vanilla item has no script to run, which use_held_item reports as a stub
     for (size_t i = 0; i < G.f.len; i++) {  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:40Z: every committed item click names a grug item the tree declares, so the loop always returns from inside and its exit is never taken
         struct grug_file_info* fi = &G.f.ptr[i];

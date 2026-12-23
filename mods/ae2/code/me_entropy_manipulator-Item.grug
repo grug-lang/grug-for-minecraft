@@ -25,6 +25,10 @@
 # The reference smelts a block whose drops all smelt, unless the result is that same block again,
 # which is why heating stone puts fire beside it rather than turning it into anything: its drop is
 # cobblestone and cobblestone smelts back to stone.
+export properties(ctx: ItemInitContext) {
+    ctx.set_max_stack_size(1)
+}
+
 export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
     pos_opt: Option[BlockPos] = ctx.get_block_pos()
     if not pos_opt.has() {
@@ -70,6 +74,16 @@ export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
     if level.is_air(fire_x, fire_y, fire_z) {
         _spend(stack)
         level.place_block(fire_x, fire_y, fire_z, "minecraft:fire")
+    }
+}
+
+# ToolEntropyManipulator.hitEntity: a hit on a living entity sets it on fire for eight seconds and
+# costs the same 1600 AE.
+export hit_entity(level: Level, target: Entity, player: Player, stack: ItemStack) {
+    bag: Store = stack.get_data()
+    if bag.get_number("internalCurrentPower") > 1600.0 {
+        _spend(stack)
+        target.set_on_fire(8)
     }
 }
 

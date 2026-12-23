@@ -1,1 +1,16 @@
-# Charged Staff: ToolChargedStaff, a powered tool. Its power, right-click use and GUI need item data and item use, which land in a later wave.
+# Charged Staff (#2963): ToolChargedStaff, a powered tool that a Charger fills. Hitting a living
+# entity with more than 300 AE left takes 300 AE and does six half hearts of magic damage.
+# Deviation: the reference's lightning particles are not drawn.
+
+export properties(ctx: ItemInitContext) {
+    ctx.set_max_stack_size(1)
+}
+
+export hit_entity(level: Level, target: Entity, player: Player, stack: ItemStack) {
+    bag: Store = stack.get_data()
+    power: number = bag.get_number("internalCurrentPower")
+    if power > 300.0 {
+        bag.set_number("internalCurrentPower", power - 300.0)
+        target.damage(6)
+    }
+}

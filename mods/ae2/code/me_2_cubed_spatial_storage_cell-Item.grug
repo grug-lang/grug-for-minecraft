@@ -7,3 +7,7 @@
 # port keeps both in the stack's data, so a cell lifted out of a port carries its region with it. The
 # item itself has no use in phase one, and the reference's tooltip that shows the stored size needs a
 # client tooltip hook this milestone does not have.
+
+export properties(ctx: ItemInitContext) {
+    ctx.set_max_stack_size(1)
+}

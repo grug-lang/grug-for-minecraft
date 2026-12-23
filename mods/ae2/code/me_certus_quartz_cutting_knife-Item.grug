@@ -4,6 +4,10 @@
 # name field at (24, 32) and the cutting itself live in the tool's own item data, so they are the
 # item-slot and text-field gap recorded in the port notes; the durability the reference gives the tool
 # waits with them.
+export properties(ctx: ItemInitContext) {
+    ctx.set_durability(50)
+}
+
 export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
     layout: GUI = gui(r"assets/grug/textures/gui/quartzknife.png")
     layout.set_size(176, 184)

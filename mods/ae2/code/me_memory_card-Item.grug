@@ -12,6 +12,10 @@
 # scheduling modes and a terminal's view settings (which the port does not keep) are not copied; the Cell Workbench's config
 # slots are real slots here, so pasting them would copy items; the card stacks and has no tooltip; and
 # a sneaking click on an AE2 machine with no settings does nothing where the reference opens it.
+export properties(ctx: ItemInitContext) {
+    ctx.set_max_stack_size(1)
+}
+
 export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
     bag: Store = stack.get_data()
     pos_opt: Option[BlockPos] = ctx.get_block_pos()

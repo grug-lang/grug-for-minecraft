@@ -9,7 +9,7 @@
 // two sweeps are two flags: its clearMobs takes every spawned mob inside the box, and its clearItems
 // takes the tracked mobs, the ones spawn_mob added, out of the whole level. A mob spawn_world_mob
 // added is left to the area sweep alone, which is the distinction #2128's test needs.
-struct mob { double x, y, z; const char* category; bool spawned; bool tracked; };
+struct mob { double x, y, z; const char* category; bool spawned; bool tracked; double health, height, fire; int sheep; };
 static struct mob* mobs;
 static size_t nmobs, capmobs;
 // The three categories Level.count_mobs and remove_entities take, in the contract's order.
@@ -32,6 +32,10 @@ static const struct toy_mob toy_mobs[] = {
     {"minecraft:zombified_piglin", "hostile"},
     {"minecraft:slime", "hostile"},
     {"minecraft:squid", "water"},
+    {"Sheep", "passive"},
+    {"minecraft:sheep", "passive"},
+    {"Zombie", "hostile"},
+    {"minecraft:zombie", "hostile"},
 };
 static const char* mob_category_of(const char* id) {
     for (size_t i = 0; i < sizeof toy_mobs / sizeof toy_mobs[0]; i++)
@@ -92,6 +96,10 @@ static union grug_value spawn_mob_common(const union grug_value a[], bool track,
     m->category = category;
     m->spawned = true;
     m->tracked = track;
+    bool sheep = strstr(id, "heep") != NULL, pig = !strcmp(id, "Pig") || !strcmp(id, "minecraft:pig");
+    m->health = sheep ? 8 : pig ? 10 : strstr(id, "ombie") ? 20 : 10;
+    m->height = sheep ? 1.3 : pig ? 0.9 : 1.8;
+    m->sheep = sheep ? 0 : -1;
     // The mob is in the world, so a settle answer taken before the spawn is out of date (#2169).
     world_written(2);
     return none();
@@ -284,6 +292,7 @@ static union grug_value TTC_item_entity_position(ARGS) {
 REGISTER("TestTickContext", "item_entity_position", TTC_item_entity_position);
 static union grug_value Entity_set_delta_movement(ARGS) {
     UNUSED;
+    if (get_obj(a[0]._id, K_ENTITY)->has) { stubbed = true; return none(); }  // this host moves no mob
     struct ent* e = ent_of(a[0]._id, K_ENTITY);
     struct obj* v = get_obj(a[1]._id, K_VEC3);
     if (!e) return fail("Entity.set_delta_movement: not an Entity");  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: grug type-checks the entity argument, so no test can pass another object and the refusal is untaken
@@ -294,6 +303,7 @@ static union grug_value Entity_set_delta_movement(ARGS) {
 REGISTER("Entity", "set_delta_movement", Entity_set_delta_movement);
 static union grug_value Entity_get_delta_movement(ARGS) {
     UNUSED;
+    if (get_obj(a[0]._id, K_ENTITY)->has) { stubbed = true; return none(); }  // this host moves no mob
     struct ent* e = ent_of(a[0]._id, K_ENTITY);
     if (!e) return fail("Entity.get_delta_movement: not an Entity");  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: grug type-checks the entity argument, so no test can pass another object and the refusal is untaken
     double vx = e->vx, vy = e->vy, vz = e->vz;  // before new_obj, which may move the table
@@ -304,6 +314,7 @@ static union grug_value Entity_get_delta_movement(ARGS) {
 REGISTER("Entity", "get_delta_movement", Entity_get_delta_movement);
 static union grug_value Entity_spawn(ARGS) {
     UNUSED;
+    if (get_obj(a[0]._id, K_ENTITY)->has) { stubbed = true; return none(); }  // this host moves no mob
     struct ent* e = ent_of(a[0]._id, K_ENTITY);
     if (!e) return fail("Entity.spawn: not an Entity");  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: grug type-checks the entity argument, so no test can pass another object and the refusal is untaken
     if (e->spawned) stubbed = true;
@@ -498,29 +509,12 @@ static bool block_drops_nothing(const char* name) {
         if (!strcmp(blockdefs[i].name, name)) return blockdefs[i].drops_nothing;
     return false;
 }
+static void destroy_block(const long p[3], bool harvest, double fortune, bool silk);
 static union grug_value TTC_break_block(ARGS) {
     UNUSED;
     long p[3];
     pos_arg(a + 1, p);
-    struct block* b = find_block(p[0], p[1], p[2]);
-    // A cell no test wrote reads as air, which is how Level.get_block and Level.is_air answer it.
-    const char* name = b ? b->name : "minecraft:air";
-    if (!strcmp(name, "minecraft:air")) return none();
-    bool drop = !block_drops_nothing(name);
-    // vanilla loot table, so what the game leaves there is not known here.
-    if (strncmp(name, "grug:", 5)) stubbed = true;  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: this host models no vanilla loot table, so a vanilla block a test breaks cannot be answered and no committed test breaks one
-    if (drop) {
-        // The item id must outlive the write below, which frees the name it is looked up by, so the
-        // name goes into the test's arena first.
-        uint64_t item = item_named(keep(xstrdup(name)));
-        struct ent* e = ent_new();
-        e->x = (double)p[0] + 0.5; e->y = (double)p[1] + 0.5; e->z = (double)p[2] + 0.5;
-        e->item = item; e->count = 1; e->spawned = true;
-    }
-    on_block_break(p[0], p[1], p[2]);
-    set_block(p[0], p[1], p[2], "minecraft:air");
-    world_written(2);  // a removed block is work the frames counted so far have not seen
-    on_block_placed(p[0], p[1], p[2], "minecraft:air");
+    destroy_block(p, true, 0, false);
     return none();
 }
 REGISTER("TestTickContext", "break_block", TTC_break_block);
@@ -747,3 +741,273 @@ static union grug_value Color_rgba(ARGS) {
     return id(o);
 }
 REGISTER("Color", "rgba", Color_rgba);
+
+// =============================================================================================
+// SECTION: Living entities
+// =============================================================================================
+static uint64_t mob_handle(size_t index) {
+    uint64_t n = new_obj(K_ENTITY);
+    objs[n - 1].has = true;
+    objs[n - 1].x = (double)index;
+    return n;
+}
+static struct mob* mob_of(uint64_t h) {
+    struct obj* o = get_obj(h, K_ENTITY);
+    return o && o->has ? &mobs[(size_t)o->x] : NULL;
+}
+static void hurt(struct mob* m, double amount) {
+    if (!m->spawned || amount <= 0) return;
+    m->health -= amount;
+    if (m->health <= 0) { m->health = 0; m->spawned = false; m->tracked = false; world_written(2); }
+}
+static union grug_value Entity_damage(ARGS) {
+    UNUSED;
+    struct mob* m = mob_of(a[0]._id);
+    if (m) hurt(m, a[1]._number);
+    return none();
+}
+REGISTER("Entity", "damage", Entity_damage);
+static union grug_value Entity_health(ARGS) {
+    UNUSED;
+    struct mob* m = mob_of(a[0]._id);
+    return num(m ? m->health : 0);
+}
+REGISTER("Entity", "health", Entity_health);
+static union grug_value Entity_set_on_fire(ARGS) {
+    UNUSED;
+    struct mob* m = mob_of(a[0]._id);
+    if (m) m->fire = a[1]._number;
+    return none();
+}
+REGISTER("Entity", "set_on_fire", Entity_set_on_fire);
+static union grug_value TTC_is_on_fire(ARGS) {
+    UNUSED;
+    struct mob* m = mob_of(a[1]._id);
+    return boolean(m && m->fire > 0);
+}
+REGISTER("TestTickContext", "is_on_fire", TTC_is_on_fire);
+static union grug_value TTC_sheep_color(ARGS) {
+    UNUSED;
+    struct mob* m = mob_of(a[1]._id);
+    return num(m ? m->sheep : -1);
+}
+REGISTER("TestTickContext", "sheep_color", TTC_sheep_color);
+static union grug_value Entity_set_sheep_color(ARGS) {
+    UNUSED;
+    struct mob* m = mob_of(a[0]._id);
+    if (m && m->sheep >= 0 && a[1]._number >= 0 && a[1]._number <= 15) m->sheep = (int)a[1]._number;
+    return none();
+}
+REGISTER("Entity", "set_sheep_color", Entity_set_sheep_color);
+static union grug_value option_of(uint64_t value) {
+    uint64_t o = new_obj(K_OPTION);
+    objs[o - 1].has = value != 0;
+    if (value) objs[o - 1].val = id(value);
+    return id(o);
+}
+static union grug_value TTC_find_mob(ARGS) {
+    UNUSED;
+    for (size_t i = 0; i < nmobs; i++) {
+        double dx = mobs[i].x - a[2]._number, dy = mobs[i].y - a[3]._number, dz = mobs[i].z - a[4]._number;
+        if (mobs[i].spawned && sqrt(dx * dx + dy * dy + dz * dz) <= a[5]._number) return option_of(mob_handle(i));
+    }
+    return option_of(0);
+}
+REGISTER("TestTickContext", "find_mob", TTC_find_mob);
+// The distance along a unit ray to a box, or -1.
+static double ray_box(const double from[3], const double dir[3], const double lo[3], const double hi[3]) {
+    double near = 0, far = 1e9;
+    for (int i = 0; i < 3; i++) {
+        if (dir[i] == 0) {
+            if (from[i] < lo[i] || from[i] > hi[i]) return -1;
+            continue;
+        }
+        double t1 = (lo[i] - from[i]) / dir[i], t2 = (hi[i] - from[i]) / dir[i];
+        near = fmax(near, fmin(t1, t2));
+        far = fmin(far, fmax(t1, t2));
+    }
+    return near <= far ? near : -1;
+}
+static union grug_value Player_ray_trace(ARGS) {
+    UNUSED;
+    double reach = a[1]._number;
+    double yaw = player_yaw * 3.14159265358979323846 / 180, pitch = player_pitch * 3.14159265358979323846 / 180;
+    double from[3] = {player_x, player_y + (double)1.62F, player_z};
+    double dir[3] = {-sin(yaw) * cos(pitch), -sin(pitch), cos(yaw) * cos(pitch)};
+    double best = reach;
+    size_t hit_mob = SIZE_MAX;
+    for (size_t i = 0; i < nmobs; i++) {
+        struct mob* m = &mobs[i];
+        if (!m->spawned) continue;
+        double lo[3] = {m->x - 0.75, m->y - 0.3, m->z - 0.75}, hi[3] = {m->x + 0.75, m->y + m->height + 0.3, m->z + 0.75};
+        double t = ray_box(from, dir, lo, hi);
+        if (t >= 0 && t <= best) { best = t; hit_mob = i; }
+    }
+    long last[3] = {(long)floor(from[0]), (long)floor(from[1]), (long)floor(from[2])};
+    for (double t = 0; t <= best; t += 0.01) {
+        long p[3] = {(long)floor(from[0] + dir[0] * t), (long)floor(from[1] + dir[1] * t), (long)floor(from[2] + dir[2] * t)};
+        struct block* b = find_block(p[0], p[1], p[2]);
+        if (b && strcmp(b->name, "minecraft:air") && !strstr(b->name, "water") && !strstr(b->name, "lava")) {
+            int face = p[1] != last[1] ? (dir[1] > 0 ? 0 : 1) : p[2] != last[2] ? (dir[2] > 0 ? 2 : 3) : (dir[0] > 0 ? 4 : 5);
+            uint64_t h = new_obj(K_RAY_HIT);
+            objs[h - 1].x = (double)p[0]; objs[h - 1].y = (double)p[1]; objs[h - 1].z = (double)p[2];
+            objs[h - 1].seed = (uint64_t)face;
+            return option_of(h);
+        }
+        memcpy(last, p, sizeof p);
+    }
+    if (hit_mob == SIZE_MAX) return option_of(0);
+    uint64_t h = new_obj(K_RAY_HIT);
+    objs[h - 1].has = true;
+    objs[h - 1].x = (double)hit_mob;
+    return option_of(h);
+}
+REGISTER("Player", "ray_trace", Player_ray_trace);
+static union grug_value RayHit_block_pos(ARGS) {
+    UNUSED;
+    struct obj h = *get_obj(a[0]._id, K_RAY_HIT);
+    if (h.has) return option_of(0);
+    uint64_t p = new_obj(K_BLOCKPOS);
+    objs[p - 1].x = h.x; objs[p - 1].y = h.y; objs[p - 1].z = h.z;
+    return option_of(p);
+}
+REGISTER("RayHit", "block_pos", RayHit_block_pos);
+static union grug_value RayHit_entity(ARGS) {
+    UNUSED;
+    struct obj h = *get_obj(a[0]._id, K_RAY_HIT);
+    return option_of(h.has ? mob_handle((size_t)h.x) : 0);
+}
+REGISTER("RayHit", "entity", RayHit_entity);
+static union grug_value RayHit_face(ARGS) {
+    UNUSED;
+    struct obj* h = get_obj(a[0]._id, K_RAY_HIT);
+    return num(h->has ? -1 : (double)h->seed);
+}
+REGISTER("RayHit", "face", RayHit_face);
+
+uint64_t item_hit_entity_fn;
+static union grug_value TTC_attack_entity(ARGS) {
+    UNUSED;
+    if (!mob_of(a[2]._id)) { stubbed = true; return none(); }  // only a living entity takes a hit here
+    if (!inv[0].has) { hurt(mob_of(a[2]._id), 1); return none(); }
+    struct itemdef def = item_def(objs[inv[0].item - 1].str);
+    hurt(mob_of(a[2]._id), def.attack);
+    struct grug_file_info* fi = item_file_of(objs[inv[0].item - 1].str);
+    if (fi) {
+        void* ent = grug_create_entity(g_state, fi->file_id);
+        uint64_t level = new_obj(K_LEVEL);
+        uint64_t st = held_stack_handle();
+        union grug_value args[4] = {id(level), a[2], a[1], id(st)};
+        call_contained(ent, item_hit_entity_fn, args, 4);
+        grug_deinit_entity(g_state, ent);
+    }
+    if (def.tool[0]) wear_slot(&inv[0], strcmp(def.tool, "sword") ? 2 : 1);
+    return none();
+}
+REGISTER("TestTickContext", "attack_entity", TTC_attack_entity);
+
+// =============================================================================================
+// SECTION: Harvesting
+// =============================================================================================
+static const struct blockdef* def_of_block(const char* name) {
+    for (size_t i = 0; i < nblockdefs; i++)
+        if (!strcmp(blockdefs[i].name, name)) return &blockdefs[i];
+    return NULL;
+}
+// The hardness of the vanilla blocks tests place; -2 for one this host does not know.
+static double block_hardness(const char* name) {
+    static const struct { const char* name; double hardness; } vanilla[] = {
+        {"minecraft:air", 0}, {"minecraft:stone", 1.5}, {"minecraft:cobblestone", 2}, {"minecraft:dirt", 0.5},
+        {"minecraft:grass", 0.6}, {"minecraft:glass", 0.3}, {"minecraft:planks", 2}, {"minecraft:sand", 0.5},
+        {"minecraft:obsidian", 50}, {"minecraft:bedrock", -1},
+    };
+    for (size_t i = 0; i < sizeof vanilla / sizeof vanilla[0]; i++)
+        if (!strcmp(vanilla[i].name, name)) return vanilla[i].hardness;
+    const struct blockdef* def = def_of_block(name);
+    return def ? def->hardness : -2;
+}
+static union grug_value Level_get_block_hardness(ARGS) {
+    UNUSED;
+    long p[3];
+    pos_arg(a, p);
+    struct block* b = find_block(p[0], p[1], p[2]);
+    double hardness = block_hardness(b ? b->name : "minecraft:air");
+    if (hardness == -2) { stubbed = true; return num(1); }
+    return num(hardness);
+}
+REGISTER("Level", "get_block_hardness", Level_get_block_hardness);
+static void destroy_block(const long p[3], bool harvest, double fortune, bool silk) {
+    struct block* b = find_block(p[0], p[1], p[2]);
+    // A cell no test wrote reads as air, which is how Level.get_block and Level.is_air answer it.
+    // The name outlives the write below, which frees the one it is looked up by.
+    const char* name = keep(xstrdup(b ? b->name : "minecraft:air"));
+    if (!strcmp(name, "minecraft:air")) return;
+    bool grug = !strncmp(name, "grug:", 5);
+    const char* drop = grug && !block_drops_nothing(name) ? name : NULL;
+    double count = 1;
+    if (!grug) {
+        size_t i = 0, n = sizeof vanilla_drops / sizeof vanilla_drops[0];
+        while (i < n && strcmp(vanilla_drops[i].block, name)) i++;
+        if (i == n) stubbed = true;  // this host models no vanilla loot table past the blocks above
+        else {
+            drop = vanilla_drops[i].item;
+            count = vanilla_drops[i].count;
+        }
+    }
+    if (harvest && drop) {
+        uint64_t item = item_named(drop);
+        struct ent* e = ent_new();
+        e->x = (double)p[0] + 0.5; e->y = (double)p[1] + 0.5; e->z = (double)p[2] + 0.5;
+        e->item = item; e->count = count; e->spawned = true;
+    }
+    on_block_break(p[0], p[1], p[2]);
+    set_block(p[0], p[1], p[2], "minecraft:air");
+    world_written(2);  // a removed block is work the frames counted so far have not seen
+    on_block_placed(p[0], p[1], p[2], "minecraft:air");
+    if (harvest && grug) run_harvest(name, p, fortune, silk);
+}
+static union grug_value Level_break_block(ARGS) {
+    UNUSED;
+    long p[3];
+    pos_arg(a, p);
+    destroy_block(p, true, 0, false);
+    return none();
+}
+REGISTER("Level", "break_block", Level_break_block);
+static union grug_value TTC_mine_block(ARGS) {
+    UNUSED;
+    long p[3];
+    pos_arg(a + 1, p);
+    struct block* b = find_block(p[0], p[1], p[2]);
+    if (!b) return none();
+    const struct blockdef* def = def_of_block(b->name);
+    double hardness = block_hardness(b->name);
+    if (hardness < 0) return none();
+    struct itemdef tool = {"", 64, 0, 0, 1, 1, ""};
+    double fortune = 0;
+    bool silk = false;
+    if (inv[0].has) {
+        tool = item_def(objs[inv[0].item - 1].str);
+        if (inv[0].data) {
+            fortune = stores[inv[0].data - 1].fortune;
+            silk = stores[inv[0].data - 1].silk_touch > 0;
+        }
+    }
+    const char* needed = def && def->harvest_tool[0] ? def->harvest_tool : def && def->needs_pickaxe ? "pickaxe" : "";
+    bool harvest = !needed[0] || (!strcmp(needed, tool.tool) && tool.level >= (def ? def->harvest_level : 0));
+    destroy_block(p, harvest, fortune, silk);
+    if (tool.tool[0] && hardness > 0) wear_slot(&inv[0], strcmp(tool.tool, "sword") ? 1 : 2);
+    return none();
+}
+REGISTER("TestTickContext", "mine_block", TTC_mine_block);
+static union grug_value TTC_enchant_held_item(ARGS) {
+    UNUSED;
+    if (!inv[0].has) return fail("TestTickContext.enchant_held_item: the hand is empty");
+    bool silk = !strcmp(a[2]._string, "silk_touch");
+    if (!silk && strcmp(a[2]._string, "fortune")) return fail("TestTickContext.enchant_held_item: \"%s\" is not an enchantment.", a[2]._string);
+    if (inv[0].data == 0) inv[0].data = (uint64_t)(new_item_data_store() - stores) + 1;
+    if (silk) stores[inv[0].data - 1].silk_touch = a[3]._number;
+    else stores[inv[0].data - 1].fortune = a[3]._number;
+    return none();
+}
+REGISTER("TestTickContext", "enchant_held_item", TTC_enchant_held_item);

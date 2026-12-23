@@ -1,1 +1,7 @@
-# Certus Quartz Shovel: ToolCertusQuartzSpade, a durability tool. Grug cannot set a stack size or a durability yet, so the item is registered as data only.
+# Certus Quartz Shovel (#2947): ToolCertusQuartzSpade, a vanilla tool of the iron tool material: harvest
+# level 2, speed 6, 250 uses.
+export properties(ctx: ItemInitContext) {
+    ctx.set_durability(250)
+    ctx.set_tool("shovel", 2, 6)
+    ctx.set_attack_damage(3)
+}

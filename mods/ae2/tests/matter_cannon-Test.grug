@@ -1,0 +1,82 @@
+# The Matter Cannon (#2968) and the Charged Staff (#2963). An iron nugget breaks glass and keeps
+# flying to break the glass behind it but stops at obsidian, a paint ball leaves paint against the
+# face it hits and dyes a sheep, each shot takes 1600 AE and one piece of ammunition, and a charged
+# staff's hit does six more damage for 300 AE.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 20
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    level.place_block(x, y, z + 3, "minecraft:glass")
+    level.place_block(x, y, z + 5, "minecraft:glass")
+    level.place_block(x, y, z + 7, "minecraft:obsidian")
+    ctx.set_player_position(x + 0.5, y - 1.12, z + 0.5)
+    ctx.set_player_rotation(0, 0)
+
+    ctx.set_held_item(player, item(resource_location("grug:me_matter_cannon")))
+    _load(ctx, player, item(resource_location("grug:me_iron_nugget")), 2)
+    _load(ctx, player, item(resource_location("grug:me_paint_ball_orange")), 2)
+    _charge(ctx, player, 1600.0)
+    ctx.use_held_item(player)
+    ctx.assert(level.get_block(x, y, z + 3) == "minecraft:glass", "1600 AE is not more than a shot costs.")
+
+    _charge(ctx, player, 10000.0)
+    ctx.use_held_item(player)
+    ctx.assert(level.is_air(x, y, z + 3) and level.is_air(x, y, z + 5), "An iron nugget should break both panes.")
+    ctx.assert(level.get_block(x, y, z + 7) == "minecraft:obsidian", "Obsidian should stop the shot.")
+    ctx.assert(_power(ctx, player) == 8400.0, "A shot costs 1600 AE.")
+
+    ctx.use_held_item(player)
+    ctx.use_held_item(player)
+    ctx.assert(level.get_block(x, y, z + 6) == "grug:me_paint", "A paint ball should leave paint on the obsidian's face.")
+    ctx.assert(level.get_block_metadata(x, y, z + 6) == 1, "The paint should be orange.")
+
+    ctx.spawn_world_mob(level, "minecraft:sheep", x + 0.5, y, z + 2.5)
+    ctx.use_held_item(player)
+    sheep: Entity = ctx.find_mob(level, x + 0.5, y, z + 2.5, 1).unwrap()
+    ctx.assert(ctx.sheep_color(sheep) == 1, "A paint ball should dye a sheep orange.")
+    ctx.assert(sheep.health() == 8, "A paint ball should do a sheep no harm.")
+
+    ctx.set_held_item(player, item(resource_location("grug:me_entropy_manipulator")))
+    _charge(ctx, player, 2000.0)
+    ctx.spawn_world_mob(level, "minecraft:zombie", x + 6.5, y, z + 0.5)
+    zombie: Entity = ctx.find_mob(level, x + 6.5, y, z + 0.5, 1).unwrap()
+    ctx.attack_entity(player, zombie)
+    ctx.assert(ctx.is_on_fire(zombie), "A charged Entropy Manipulator's hit should set the target on fire.")
+    ctx.assert(_power(ctx, player) == 400.0, "The manipulator's hit costs 1600 AE.")
+
+    ctx.set_held_item(player, item(resource_location("grug:me_charged_staff")))
+    _charge(ctx, player, 300.0)
+    ctx.attack_entity(player, sheep)
+    ctx.assert(sheep.health() == 7, "A staff without more than 300 AE hits like a fist.")
+    _charge(ctx, player, 500.0)
+    ctx.attack_entity(player, sheep)
+    ctx.assert(sheep.health() == 0, "A charged staff should add six damage to the hit.")
+    ctx.assert(_power(ctx, player) == 200.0, "The staff's hit costs 300 AE.")
+}
+
+local _load(ctx: TestTickContext, player: Player, ball: Item, count: number) {
+    bag: Store = _bag(ctx, player)
+    index: number = bag.list_append("rows")
+    bag.set_list_item("rows", index, "item", ball)
+    bag.set_list_number("rows", index, "count", count)
+}
+
+local _bag(ctx: TestTickContext, player: Player) Store {
+    stack_opt: Option[ItemStack] = player.get_held_stack()
+    ctx.assert(stack_opt.has(), "The test should hold the tool.")
+    return stack_opt.unwrap().get_data()
+}
+
+local _charge(ctx: TestTickContext, player: Player, power: number) {
+    bag: Store = _bag(ctx, player)
+    bag.set_number("internalCurrentPower", power)
+}
+
+local _power(ctx: TestTickContext, player: Player) number {
+    bag: Store = _bag(ctx, player)
+    return bag.get_number("internalCurrentPower")
+}

@@ -1878,7 +1878,13 @@ local _annihilation_plane(store: Store, node: number, side: number, grid: string
     }
     drop_opt: Option[BlockDrop] = level.get_block_drop(x, y, z)
     if not drop_opt.has() {
-        _plane_idle(side, rate)
+        # A quartz ore declares its drops in harvest(), so it is broken into the world and the
+        # plane takes what lands against its face.
+        if name == "grug:me_certus_quartz_ore" or name == "grug:me_charged_certus_quartz_ore" {
+            level.break_block(x, y, z)
+        } else {
+            _plane_idle(side, rate)
+        }
         return
     }
     drop: BlockDrop = drop_opt.unwrap()

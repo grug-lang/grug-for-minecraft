@@ -163,6 +163,8 @@ enum kind {
     K_ITEM_STACK,
     K_ITEM_ENTITY,
     K_ENTITY,
+    K_HARVEST,
+    K_RAY_HIT,
     K_USE_CTX,
     K_ITEM_USE_CTX,
     K_COLOR,
@@ -298,7 +300,7 @@ struct store_row {
 // `is_item_data` marks a bag that belongs to an item stack (ItemStack.get_data) rather than to a
 // mod. `store_for` never hands one out, because a mod's get_store names the mod's own rows, and
 // `store_of` still finds it by index, which is what the stack's handle carries.
-struct store { char* mod; struct store_row* rows; size_t nrows; bool is_item_data; const char* custom_name; };
+struct store { char* mod; struct store_row* rows; size_t nrows; bool is_item_data; const char* custom_name; double fortune, silk_touch; };
 // Block entities. A block with a BlockEntity script gets a grug entity when it is placed, whose
 // init() runs at once (block_entity_init_moment-Test) and whose tick() runs once per runner tick
 // (the toy world has no game-tick/frame split). A block entity's handle is its grug entity's id,
@@ -372,7 +374,7 @@ struct files_ref {
 // The host stores hardness, resistance and light as a float (HostFunctions.BlockInitContext_set_*),
 // and every loader computes the light level from that float, so the model keeps the same width: a
 // double 0.33333333 times 15 truncates to 4 where the game's float times 15 gives 5 (#2130).
-struct blockdef { const char* name; long be_file; long slots; bool shape; bool drops_nothing; bool custom_render; bool opaque_cube; bool display_tick; bool frame_render_bounds; float resistance; float light; bool slab; bool stairs; bool face_meta; };
+struct blockdef { const char* name; long be_file; long slots; bool shape; bool drops_nothing; bool custom_render; bool opaque_cube; bool display_tick; bool frame_render_bounds; float resistance; float light; bool slab; bool stairs; bool face_meta; float hardness; bool needs_pickaxe; char harvest_tool[10]; double harvest_level; };
 enum { BLOCK_UNRESOLVED = -2, BLOCK_NO_ENTITY = -1 };  // anything else is the BlockEntity file's index
 // LiquidResponse's three answers (the liquidity rules in mods/coverage/tests). r->x holds an
 // amount and r->str a liquid name; r->z is the answer's kind.
@@ -595,6 +597,19 @@ extern struct inv_slot inv[INV_SLOTS];
 extern struct grug_files_slice* toy_files;
 void build_toy_items(void);
 double item_max_stack(const char* name);
+// What an item's properties() declared, and the defaults of a plain item.
+struct itemdef { const char* name; double max_stack, durability, level, speed, attack; char tool[10]; };
+struct itemdef item_def(const char* name);
+void clear_item_defs(void);
+// Wears the tool a slot holds, removing one of it when it breaks, and answers whether it did.
+bool wear_slot(struct inv_slot* slot, double amount);
+void run_harvest(const char* name, const long p[3], double fortune, bool silk);
+void clear_orbs(void);
+// mobs.c: the hit entity of a ray, or 0.
+uint64_t ray_hit_mob(const double from[3], const double dir[3], double reach, double* distance);
+uint64_t held_stack_handle(void);
+struct grug_file_info* item_file_of(const char* name);
+extern uint64_t item_hit_entity_fn, block_harvest_fn, item_properties_fn;
 
 // recipes.c
 extern struct draw_list chunk_draws;

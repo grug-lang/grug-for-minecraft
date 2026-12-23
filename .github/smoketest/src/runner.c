@@ -225,6 +225,8 @@ static int run_test(
     clear_missed_closes();
     note_test_mod(label);
     nblockdefs = 0;
+    clear_item_defs();
+    clear_orbs();
     max_ticks = 200;
     rnd_reset();
     rnd_unseeded = 0;
@@ -500,6 +502,9 @@ int main(int argc, char** argv) {
     item_entity_exploded_fn = grug_get_on_fn_id(g_state, "Item", "entity_exploded");
     block_placed_fn = grug_get_on_fn_id(g_state, "Block", "placed");
     block_break_fn = grug_get_on_fn_id(g_state, "Block", "on_break");
+    block_harvest_fn = grug_get_on_fn_id(g_state, "Block", "harvest");
+    item_hit_entity_fn = grug_get_on_fn_id(g_state, "Item", "hit_entity");
+    item_properties_fn = grug_get_on_fn_id(g_state, "Item", "properties");
     block_shape_fn = grug_get_on_fn_id(g_state, "Block", "shape");
     block_display_tick_fn = grug_get_on_fn_id(g_state, "Block", "display_tick");
     G.be_init = grug_get_on_fn_id(g_state, "BlockEntity", "init");

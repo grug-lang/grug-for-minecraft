@@ -136,9 +136,12 @@ static union grug_value Level_explode(ARGS) {
     }
     for (size_t i = 0; i < n; i++) {
         // An explosion removes the block, so its on_break runs, as a replacement's does.
+        const char* name = keep(xstrdup(find_block(hit[i].x, hit[i].y, hit[i].z)->name));
         on_block_break(hit[i].x, hit[i].y, hit[i].z);
         set_block(hit[i].x, hit[i].y, hit[i].z, "minecraft:air");
         on_block_placed(hit[i].x, hit[i].y, hit[i].z, "minecraft:air");
+        long at[3] = {hit[i].x, hit[i].y, hit[i].z};
+        run_harvest(name, at, 0, false);
     }
     if (n) world_written(2);  // the broken blocks are work the frames counted so far have not seen
     free(hit);

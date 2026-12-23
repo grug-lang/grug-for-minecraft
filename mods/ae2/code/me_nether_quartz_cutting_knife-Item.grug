@@ -1,1 +1,5 @@
-# Nether Quartz Cutting Knife: ToolNetherQuartzCuttingKnife, a durability tool. Grug cannot set a stack size or a durability yet, so the item is registered as data only.
+# Nether Quartz Cutting Knife: ToolNetherQuartzCuttingKnife, 50 uses.
+
+export properties(ctx: ItemInitContext) {
+    ctx.set_durability(50)
+}

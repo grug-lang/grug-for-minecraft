@@ -1,0 +1,75 @@
+# The quartz tools (#2947, #2953) and the harvest of the quartz ores and sky stone (#2439):
+# ToolMaterial.IRON tools harvest level 2 and wear by one for each block they break, the ores need
+# any pickaxe and take Fortune and Silk Touch as OreQuartz does, and sky stone needs a diamond one.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 20
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+    crystal: Item = item(resource_location("grug:me_certus_quartz_crystal"))
+    ore: Item = item(resource_location("grug:me_certus_quartz_ore"))
+    sky: Item = item(resource_location("grug:me_sky_stone"))
+    pickaxe: Item = item(resource_location("grug:me_certus_quartz_pickaxe"))
+
+    # A bare hand breaks the ore without harvesting it.
+    level.place_block(x, y, z, "grug:me_certus_quartz_ore")
+    ctx.clear_held_item(player)
+    ctx.mine_block(level, x, y, z)
+    ctx.assert(level.get_block(x, y, z) == "minecraft:air", "The hand should still break the ore.")
+    ctx.assert(level.count_item_entities(x, y, z, 2) == 0, "A bare hand should harvest nothing from ore.")
+    ctx.assert(ctx.dropped_experience(x, y, z, 2) == 0, "A bare hand should earn no experience.")
+
+    # The certus pickaxe harvests crystals and experience, and wears by one.
+    level.place_block(x + 4, y, z, "grug:me_certus_quartz_ore")
+    ctx.set_held_item(player, pickaxe)
+    ctx.mine_block(level, x + 4, y, z)
+    ctx.assert(level.count_item_entities_of(x + 4, y, z, 2, crystal) == 1, "A pickaxe should harvest a crystal stack.")
+    experience: number = ctx.dropped_experience(x + 4, y, z, 2)
+    ctx.assert(experience >= 2 and experience <= 5, "A certus ore gives two to five experience.")
+    ctx.assert(player.get_held_stack().unwrap().damage() == 1, "Breaking a block should wear the pickaxe by one.")
+
+    # Silk Touch takes the ore itself.
+    level.place_block(x + 8, y, z, "grug:me_certus_quartz_ore")
+    ctx.enchant_held_item(player, "silk_touch", 1)
+    ctx.mine_block(level, x + 8, y, z)
+    ctx.assert(level.count_item_entities_of(x + 8, y, z, 2, ore) == 1, "Silk Touch should drop the ore.")
+    ctx.assert(level.count_item_entities_of(x + 8, y, z, 2, crystal) == 0, "Silk Touch should drop no crystal.")
+
+    # Fortune multiplies the one or two crystals by up to four.
+    ctx.set_held_item(player, item(resource_location("grug:me_nether_quartz_pickaxe")))
+    ctx.enchant_held_item(player, "fortune", 3)
+    index: number = 0
+    most: number = 0
+    while index < 20 {
+        fx: number = x + 12 + index * 3
+        level.place_block(fx, y, z, "grug:me_certus_quartz_ore")
+        ctx.mine_block(level, fx, y, z)
+        count: number = level.find_item_entity(fx, y, z, 1).unwrap().count()
+        ctx.assert(count >= 1 and count <= 8, "Fortune III gives between one and eight crystals.")
+        if count > most {
+            most = count
+        }
+        index = index + 1
+    }
+    ctx.assert(most > 2, "Fortune III should beat two crystals in twenty ores.")
+
+    # Sky stone takes a diamond pickaxe; an iron-tier one breaks it for nothing.
+    level.place_block(x, y, z + 4, "grug:me_sky_stone")
+    ctx.set_held_item(player, pickaxe)
+    ctx.mine_block(level, x, y, z + 4)
+    ctx.assert(level.count_item_entities(x, y, z + 4, 2) == 0, "A level 2 pickaxe should not harvest sky stone.")
+    level.place_block(x + 4, y, z + 4, "grug:me_sky_stone")
+    ctx.set_held_item(player, item(resource_location("minecraft:diamond_pickaxe")))
+    ctx.mine_block(level, x + 4, y, z + 4)
+    ctx.assert(level.count_item_entities_of(x + 4, y, z + 4, 2, sky) == 1, "A diamond pickaxe should harvest sky stone.")
+
+    # The cutting knife lasts 50 uses, and the 51st breaks it.
+    ctx.set_held_item(player, item(resource_location("grug:me_certus_quartz_cutting_knife")))
+    knife: ItemStack = player.get_held_stack().unwrap()
+    ctx.assert(not knife.wear(50), "Fifty uses should not break the knife.")
+    ctx.assert(player.get_held_stack().unwrap().damage() == 50, "The knife should show its wear.")
+    ctx.assert(knife.wear(1), "The fifty-first use should break the knife.")
+    ctx.assert(not player.get_held_stack().has(), "A broken knife leaves the hand.")
+}

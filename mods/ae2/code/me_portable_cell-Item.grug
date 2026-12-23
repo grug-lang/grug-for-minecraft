@@ -13,6 +13,10 @@
 # a tick while the screen is open, taken every eleventh tick.
 # Deviations (#2717): an unpowered screen is not dimmed, and the view keeps the data's order instead
 # of sorting by name.
+export properties(ctx: ItemInitContext) {
+    ctx.set_max_stack_size(1)
+}
+
 export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
     store: Store = ctx.get_store()
     _publish(store, player, stack.get_data())

@@ -13,8 +13,12 @@
 # use opens their screen before the item is used; dyes are not accepted because the host has no ore
 # dictionary; build permissions and the mouse wheel are not modelled, so a colour that runs out passes
 # to the next one where the reference waits for the wheel; only white, black and Fluix cables have
-# textures, so another colour draws as Fluix; and the stack size, power bar, tooltip and name suffix
-# are not set.
+# textures, so another colour draws as Fluix; and the power bar, tooltip and name suffix are not
+# set.
+export properties(ctx: ItemInitContext) {
+    ctx.set_max_stack_size(1)
+}
+
 export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
     bag: Store = stack.get_data()
     if _paint(ctx, bag) {

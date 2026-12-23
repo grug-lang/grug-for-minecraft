@@ -143,6 +143,43 @@
 					]
 				},
 				{
+					"name": "harvest",
+					"description": "Called on the server when the block is harvested, by a player holding a tool that can harvest it or by an explosion that drops it, after the block has left the world. It is where a block says what it drops when that is not one of itself: a block with this export declares set_drops_nothing and drops through `ctx`. Forge's getDrops and getExpDrop, Fabric's loot tables.",
+					"engine_called": true,
+					"parameters": [
+						{
+							"name": "ctx",
+							"type": {
+								"name": "HarvestContext"
+							}
+						},
+						{
+							"name": "world",
+							"type": {
+								"name": "Level"
+							}
+						},
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "z",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
+				{
 					"name": "placed",
 					"description": "Called by the game after a player placed this block, once the block is in the world and its block entity exists. It runs only for a placement by a player, through the game's own placing of a block item, and not for a block a test or a mod writes with `Level.place_block`, a piston or an explosion. `placer` is the player who placed it, so a block can read where they stood with `Player.position` and face away from them the way the game's own directional blocks do. A block without this export is placed as usual. A loader that does not call it yet is told apart by `Test.placed_supported`.",
 					"parameters": [
@@ -1505,6 +1542,19 @@
 					"engine_called": true
 				},
 				{
+					"name": "properties",
+					"description": "Called once for each item at registration time, after `init`, to declare what kind of item the game makes it: how many stack, how long it lasts, what it mines and how hard it hits. An item without it is a plain item that stacks to 64. Forge declares these on the Item (setMaxStackSize, setMaxDamage, ItemTool and ToolMaterial) and Fabric on Item.Settings and ToolMaterial.",
+					"engine_called": true,
+					"parameters": [
+						{
+							"name": "ctx",
+							"type": {
+								"name": "ItemInitContext"
+							}
+						}
+					]
+				},
+				{
 					"name": "use",
 					"description": "Called when a player right-clicks while this item is in their hand, at the air or at a block whose own `use` declined the click. It runs on the server, and on a version whose client predicts a click it runs there too as that prediction. `stack` is the stack in the hand, so `stack.get_data` is the item's own data, which an item that keeps its state in its stack reads and writes here. A screen an item opens is opened with `GUI.open_item`, because an item has no block entity for `GUI.open`. An item without this export keeps the game's own right-click: the game places it when it is a block item, and does nothing for an item with no behaviour of its own.",
 					"parameters": [
@@ -1512,6 +1562,36 @@
 							"name": "ctx",
 							"type": {
 								"name": "ItemUseContext"
+							}
+						},
+						{
+							"name": "player",
+							"type": {
+								"name": "Player"
+							}
+						},
+						{
+							"name": "stack",
+							"type": {
+								"name": "ItemStack"
+							}
+						}
+					]
+				},
+				{
+					"name": "hit_entity",
+					"description": "Called on the server when a player hits an entity with this item in hand, after the hit's own damage. Forge's Item.hitEntity, Fabric's Item.postHit.",
+					"parameters": [
+						{
+							"name": "level",
+							"type": {
+								"name": "Level"
+							}
+						},
+						{
+							"name": "target",
+							"type": {
+								"name": "Entity"
 							}
 						},
 						{
@@ -2044,6 +2124,23 @@
 						}
 					]
 				},
+				"set_harvest_tool": {
+					"description": "Declares the tool a player needs for the block to drop: a tool of this class (\"pickaxe\", \"axe\" or \"shovel\") with at least this harvest level. Without it a \"stone\" or \"iron\" block needs any pickaxe and every other material needs no tool. Forge's Block.setHarvestLevel, Fabric's needs_iron_tool and needs_diamond_tool block tags. Only legal on the context init() was passed, while that call is running: a context saved for later is refused.",
+					"parameters": [
+						{
+							"name": "tool_class",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "harvest_level",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
 				"set_inventory_size": {
 					"description": "Declares how many item slots this block's block entity has. Only legal on the context init() was passed, while that call is running: a context saved for later is refused.",
 					"parameters": [
@@ -2355,10 +2452,27 @@
 		"Entity": {
 			"description": "A generic entity.",
 			"methods": {
+				"damage": {
+					"description": "Hurts a living entity by this many half hearts, as magic does, which armour does not reduce; a player's kill drops what the entity drops. Forge's attackEntityFrom, Fabric's damage.",
+					"parameters": [
+						{
+							"name": "amount",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
 				"get_delta_movement": {
 					"description": "The entity's delta movement, the vector it moves by on each tick.",
 					"return_type": {
 						"name": "Vec3"
+					}
+				},
+				"health": {
+					"description": "The entity's health in half hearts, 0 once it is dead and for an entity that is not alive.",
+					"return_type": {
+						"name": "number"
 					}
 				},
 				"set_delta_movement": {
@@ -2368,6 +2482,28 @@
 							"name": "vec3",
 							"type": {
 								"name": "Vec3"
+							}
+						}
+					]
+				},
+				"set_on_fire": {
+					"description": "Sets the entity on fire for this many seconds.",
+					"parameters": [
+						{
+							"name": "seconds",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
+				"set_sheep_color": {
+					"description": "Dyes a sheep's fleece to a wool damage value from 0 to 15; any other entity is left alone.",
+					"parameters": [
+						{
+							"name": "color",
+							"type": {
+								"name": "number"
 							}
 						}
 					]
@@ -3407,6 +3543,45 @@
 				}
 			}
 		},
+		"HarvestContext": {
+			"description": "What a block's harvest() is told about the harvest, and drops through.",
+			"methods": {
+				"drop": {
+					"description": "Drops a stack where the block stood.",
+					"parameters": [
+						{
+							"name": "stack",
+							"type": {
+								"name": "ItemStack"
+							}
+						}
+					]
+				},
+				"drop_experience": {
+					"description": "Drops experience orbs worth this many points where the block stood.",
+					"parameters": [
+						{
+							"name": "amount",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
+				"fortune": {
+					"description": "The Fortune level of the tool that harvested the block, 0 when it has none or no player harvested it.",
+					"return_type": {
+						"name": "number"
+					}
+				},
+				"silk_touch": {
+					"description": "Whether the tool that harvested the block has Silk Touch.",
+					"return_type": {
+						"name": "bool"
+					}
+				}
+			}
+		},
 		"ItemEntity": {
 			"description": "An item entity.",
 			"methods": {
@@ -3482,6 +3657,67 @@
 				}
 			}
 		},
+		"ItemInitContext": {
+			"description": "What an item's properties() declares about the item.",
+			"methods": {
+				"set_attack_damage": {
+					"description": "Sets the damage one melee hit with the item does, in half hearts. Only legal on the context properties() was passed, while that call is running: a context saved for later is refused.",
+					"parameters": [
+						{
+							"name": "damage",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
+				"set_durability": {
+					"description": "Makes the item wear out after this many uses: the stack's damage counts the wear and the stack is gone once it passes the durability. A tool declared with set_tool wears by itself, one point for each block with a hardness it breaks and two for each hit, and a sword the other way round, which is what the game's own tools do; anything else that uses the item up calls ItemStack.wear. An item with a durability stacks to 1. Only legal on the context properties() was passed, while that call is running: a context saved for later is refused.",
+					"parameters": [
+						{
+							"name": "uses",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
+				"set_max_stack_size": {
+					"description": "Sets how many of the item one stack holds, from 1 to 64. Only legal on the context properties() was passed, while that call is running: a context saved for later is refused.",
+					"parameters": [
+						{
+							"name": "size",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
+				"set_tool": {
+					"description": "Makes the item a mining tool of a class, \"pickaxe\", \"axe\", \"shovel\", \"hoe\" or \"sword\", with a harvest level (0 wood and gold, 1 stone, 2 iron, 3 diamond) and the speed it breaks the blocks of its class at (2 wood, 4 stone, 6 iron, 8 diamond). Forge's setHarvestLevel and ToolMaterial, Fabric's ToolMaterial. Only legal on the context properties() was passed, while that call is running: a context saved for later is refused.",
+					"parameters": [
+						{
+							"name": "tool_class",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "harvest_level",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "speed",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				}
+			}
+		},
 		"ItemStack": {
 			"description": "An item stack: an item, its damage and its count, as a slot, a saved record or a dropped item holds them. Its methods reach the data the stack carries beside those three, which is where a storage cell keeps its contents, an encoded pattern keeps its recipe and any modded item keeps its tag. A stack the host made with item_stack holds its own data for as long as the script keeps the stack; a stack a slot answers through BlockEntity.get_item_stack_in_slot shares the data of the stack in that slot.",
 			"methods": {
@@ -3534,6 +3770,20 @@
 							"name": "name",
 							"type": {
 								"name": "string"
+							}
+						}
+					]
+				},
+				"wear": {
+					"description": "Wears the stack by this many points of its durability, as using a tool does, and answers whether that broke it, which removes one item of the stack from the hand or slot it is in. Does nothing to an item without a durability. Forge's ItemStack.damageItem, Fabric's ItemStack.damage.",
+					"return_type": {
+						"name": "bool"
+					},
+					"parameters": [
+						{
+							"name": "amount",
+							"type": {
+								"name": "number"
 							}
 						}
 					]
@@ -3594,6 +3844,29 @@
 		"Level": {
 			"description": "A dimension or world: always the one the game simulates, the same on every loader. On 1.20.6 that is the integrated server's level, never the client's mirror, which nothing ticks.",
 			"methods": {
+				"break_block": {
+					"description": "Breaks the block at a position as the game destroys a block with drops: what it drops for a tool that can harvest it lands in the world and its on_break runs. Forge's World.func_147480_a(x, y, z, true), Fabric's World.breakBlock(pos, true).",
+					"parameters": [
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "z",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
 				"count_item_entities": {
 					"description": "The number of item entities within radius blocks of the specified coordinates.",
 					"return_type": {
@@ -3816,6 +4089,32 @@
 								"name": "BlockEntity"
 							}
 						]
+					},
+					"parameters": [
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "z",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
+				"get_block_hardness": {
+					"description": "The mining hardness of the block at a position, 0 for air and a negative number for a block that cannot be broken.",
+					"return_type": {
+						"name": "number"
 					},
 					"parameters": [
 						{
@@ -5752,6 +6051,25 @@
 						"name": "Vec3"
 					}
 				},
+				"ray_trace": {
+					"description": "What the player is looking at within a reach in blocks: the nearest of the first block and the first living entity along the view, or an empty Option. Forge's rayTraceBlocks with an entity box search, Fabric's ProjectileUtil.raycast.",
+					"return_type": {
+						"name": "Option",
+						"generics": [
+							{
+								"name": "RayHit"
+							}
+						]
+					},
+					"parameters": [
+						{
+							"name": "reach",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
 				"set_cursor_stack": {
 					"description": "Puts a stack on the cursor of the player's open screen, replacing what it held.",
 					"parameters": [
@@ -5841,6 +6159,39 @@
 							}
 						}
 					]
+				}
+			}
+		},
+		"RayHit": {
+			"description": "What Player.ray_trace hit.",
+			"methods": {
+				"block_pos": {
+					"description": "The block hit, empty when the hit is an entity.",
+					"return_type": {
+						"name": "Option",
+						"generics": [
+							{
+								"name": "BlockPos"
+							}
+						]
+					}
+				},
+				"entity": {
+					"description": "The entity hit, empty when the hit is a block.",
+					"return_type": {
+						"name": "Option",
+						"generics": [
+							{
+								"name": "Entity"
+							}
+						]
+					}
+				},
+				"face": {
+					"description": "The face of the block that was hit (0 down, 1 up, 2 north, 3 south, 4 west, 5 east), and -1 for an entity.",
+					"return_type": {
+						"name": "number"
+					}
 				}
 			}
 		},
@@ -7412,6 +7763,23 @@
 						}
 					]
 				},
+				"attack_entity": {
+					"description": "Test only: the player hits the entity with the stack in the hand, as a left click does: the held item's attack damage, its wear and its hit_entity run.",
+					"parameters": [
+						{
+							"name": "player",
+							"type": {
+								"name": "Player"
+							}
+						},
+						{
+							"name": "target",
+							"type": {
+								"name": "Entity"
+							}
+						}
+					]
+				},
 				"benchmark_size": {
 					"description": "Test only: the size the smoketest's benchmark mode was started with, so one benchmark file builds its scenario at every size the harness asks for instead of copying the file. It is 0 in an ordinary test run, and on a game host, which runs no benchmark mode yet. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
 					"return_type": {
@@ -7807,11 +8175,66 @@
 						}
 					]
 				},
+				"dropped_experience": {
+					"description": "Test only: the experience points of the orbs within the radius of the point.",
+					"return_type": {
+						"name": "number"
+					},
+					"parameters": [
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "z",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "radius",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
 				"elapsed_millis": {
 					"description": "Test only: how many milliseconds of wall-clock time have passed since the running test started, measured from the same instant the runner records as its start, so the setup before its first tick is included. It is not a count of game ticks: a starved 1.20.6 integrated server can run thousands of game ticks behind, so a wait bounded by ticks lasts a fraction of a second there, and a test whose real duration matters bounds it with this instead (#2053). A wait still asserts the condition it waits for; this is the bound, not the signal. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
 					"return_type": {
 						"name": "number"
 					}
+				},
+				"enchant_held_item": {
+					"description": "Test only: gives the stack in the player's hand an enchantment, as an anvil does. The names are \"fortune\" and \"silk_touch\".",
+					"parameters": [
+						{
+							"name": "player",
+							"type": {
+								"name": "Player"
+							}
+						},
+						{
+							"name": "enchantment",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "level",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
 				},
 				"expect_error": {
 					"description": "Marks the current test as expecting the next host call to fail with an error whose message contains the given substring. The runner then accepts the resulting abort as a pass, which is how the error branches of host functions are exercised. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
@@ -7820,6 +8243,49 @@
 							"name": "message",
 							"type": {
 								"name": "string"
+							}
+						}
+					]
+				},
+				"find_mob": {
+					"description": "Test only: a living entity other than a player within the radius of a point, or an empty Option.",
+					"return_type": {
+						"name": "Option",
+						"generics": [
+							{
+								"name": "Entity"
+							}
+						]
+					},
+					"parameters": [
+						{
+							"name": "level",
+							"type": {
+								"name": "Level"
+							}
+						},
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "z",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "radius",
+							"type": {
+								"name": "number"
 							}
 						}
 					]
@@ -8018,6 +8484,20 @@
 						"name": "number"
 					}
 				},
+				"is_on_fire": {
+					"description": "Test only: whether the entity is burning.",
+					"return_type": {
+						"name": "bool"
+					},
+					"parameters": [
+						{
+							"name": "target",
+							"type": {
+								"name": "Entity"
+							}
+						}
+					]
+				},
 				"item_entity_position": {
 					"description": "Test only: where an item entity's own origin is in the world. The level's item queries take the entity's bounding box, so a query of a point as little as 0.09 from the drop still finds it even when the drop's own position is a valid 0.1 away; this reads the position itself, which a drop test needs to show where the drop was placed. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
 					"parameters": [
@@ -8071,6 +8551,35 @@
 							"name": "block_entity",
 							"type": {
 								"name": "BlockEntity"
+							}
+						}
+					]
+				},
+				"mine_block": {
+					"description": "Test only: the player breaks the block with the stack in the hand, as in survival: the block's on_break runs, it drops only when the held tool can harvest it, its harvest() is told the tool's enchantments, and the tool wears. TestTickContext.break_block instead always drops.",
+					"parameters": [
+						{
+							"name": "level",
+							"type": {
+								"name": "Level"
+							}
+						},
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "z",
+							"type": {
+								"name": "number"
 							}
 						}
 					]
@@ -8696,6 +9205,20 @@
 							"name": "sneaking",
 							"type": {
 								"name": "bool"
+							}
+						}
+					]
+				},
+				"sheep_color": {
+					"description": "Test only: the fleece colour of a sheep, as a wool damage value from 0 (white) to 15 (black), and -1 for any other entity.",
+					"return_type": {
+						"name": "number"
+					},
+					"parameters": [
+						{
+							"name": "target",
+							"type": {
+								"name": "Entity"
 							}
 						}
 					]

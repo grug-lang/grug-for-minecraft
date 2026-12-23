@@ -18,6 +18,10 @@
 # walks out of range, because a screen an item opens has no tick; the reference drains
 # wireless_getDrainRate(range), one AE per tick per block of distance, every 11 ticks. A Charger
 # fills the battery.
+export properties(ctx: ItemInitContext) {
+    ctx.set_max_stack_size(1)
+}
+
 export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
     bag: Store = stack.get_data()
     if bag.list_size("text") == 0 {

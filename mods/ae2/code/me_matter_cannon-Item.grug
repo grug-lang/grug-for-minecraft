@@ -1,3 +1,156 @@
-# Matter Cannon: ToolMassCannon, a powered tool and a storage cell of one ammunition type. A Charger
-# fills its battery, and an ME Chest or IO Port loads it with gold nuggets, iron nuggets or paint
-# balls. Its right-click shot needs an entity ray trace and entity damage, so it does not fire yet.
+# Matter Cannon (#2968): ToolMassCannon, a powered tool and a storage cell of one ammunition type. A
+# Charger fills its battery, and an ME Chest or IO Port loads it. A right-click with more than
+# 1600 AE and ammunition fires 32 blocks along the view for 1600 AE and one piece of ammunition.
+# An iron nugget has the penetration of its atomic weight, 55.845: a living entity takes a twentieth
+# of it, rounded up, as damage, and a block whose hardness times nine is below it breaks with its
+# drops while the shot flies on with what is left. A paint ball dyes a sheep, or leaves paint against
+# the face it hits.
+# Deviations: the port's cannon takes no upgrade cards, so it fires one shot a click (the reference
+# fires one more for each speed card); gold nuggets are not ammunition, as the versions before Beta
+# 1.9 have none; a shot pushes no entity back and colours no player.
+
+export properties(ctx: ItemInitContext) {
+    ctx.set_max_stack_size(1)
+}
+
+export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
+    bag: Store = stack.get_data()
+    if bag.get_number("internalCurrentPower") <= 1600.0 or bag.list_size("rows") == 0 {
+        return
+    }
+    held: Option[Item] = bag.get_list_item("rows", 0, "item")
+    if not held.has() {
+        return
+    }
+    ammunition: Item = held.unwrap()
+    bag.set_number("internalCurrentPower", bag.get_number("internalCurrentPower") - 1600.0)
+    count: number = bag.get_list_number("rows", 0, "count")
+    if count <= 1 {
+        bag.list_remove("rows", 0)
+    } else {
+        bag.set_list_number("rows", 0, "count", count - 1)
+    }
+    if equals(ammunition, item(resource_location("grug:me_iron_nugget"))) {
+        _shoot(ctx.get_level(), player, 55.845)
+    } else {
+        _paint(ctx.get_level(), player, _colour_of(ammunition))
+    }
+}
+
+local _shoot(level: Level, player: Player, power: number) {
+    penetration: number = power
+    while penetration > 0 {
+        hit_opt: Option[RayHit] = player.ray_trace(32)
+        if not hit_opt.has() {
+            return
+        }
+        hit: RayHit = hit_opt.unwrap()
+        target: Option[Entity] = hit.entity()
+        if target.has() {
+            entity: Entity = target.unwrap()
+            damage: number = Math.ceil(penetration / 20)
+            penetration = penetration - damage
+            entity.damage(damage)
+            if entity.health() > 0 {
+                return
+            }
+        } else {
+            pos: BlockPos = hit.block_pos().unwrap()
+            hardness: number = level.get_block_hardness(pos.x(), pos.y(), pos.z())
+            if hardness < 0 or hardness * 9 >= penetration {
+                return
+            }
+            level.break_block(pos.x(), pos.y(), pos.z())
+            penetration = (penetration - hardness) * 0.6
+        }
+    }
+}
+
+local _paint(level: Level, player: Player, colour: number) {
+    hit_opt: Option[RayHit] = player.ray_trace(32)
+    if colour < 0 or not hit_opt.has() {
+        return
+    }
+    hit: RayHit = hit_opt.unwrap()
+    target: Option[Entity] = hit.entity()
+    if target.has() {
+        entity: Entity = target.unwrap()
+        entity.set_sheep_color(colour)
+        return
+    }
+    pos: BlockPos = hit.block_pos().unwrap()
+    face: number = hit.face()
+    x: number = pos.x()
+    y: number = pos.y()
+    z: number = pos.z()
+    if face == 0 {
+        y = y - 1
+    } else if face == 1 {
+        y = y + 1
+    } else if face == 2 {
+        z = z - 1
+    } else if face == 3 {
+        z = z + 1
+    } else if face == 4 {
+        x = x - 1
+    } else {
+        x = x + 1
+    }
+    if level.is_air(x, y, z) {
+        level.place_block(x, y, z, "grug:me_paint")
+        level.set_block_metadata(x, y, z, colour)
+    }
+}
+
+# The wool colour of a paint ball record, 0 to 15, and -1 for any other ammunition.
+local _colour_of(it: Item) number {
+    if equals(it, item(resource_location("grug:me_paint_ball_white"))) or equals(it, item(resource_location("grug:me_lumen_paint_ball_white"))) {
+        return 0
+    }
+    if equals(it, item(resource_location("grug:me_paint_ball_orange"))) or equals(it, item(resource_location("grug:me_lumen_paint_ball_orange"))) {
+        return 1
+    }
+    if equals(it, item(resource_location("grug:me_paint_ball_magenta"))) or equals(it, item(resource_location("grug:me_lumen_paint_ball_magenta"))) {
+        return 2
+    }
+    if equals(it, item(resource_location("grug:me_paint_ball_light_blue"))) or equals(it, item(resource_location("grug:me_lumen_paint_ball_light_blue"))) {
+        return 3
+    }
+    if equals(it, item(resource_location("grug:me_paint_ball_yellow"))) or equals(it, item(resource_location("grug:me_lumen_paint_ball_yellow"))) {
+        return 4
+    }
+    if equals(it, item(resource_location("grug:me_paint_ball_lime"))) or equals(it, item(resource_location("grug:me_lumen_paint_ball_lime"))) {
+        return 5
+    }
+    if equals(it, item(resource_location("grug:me_paint_ball_pink"))) or equals(it, item(resource_location("grug:me_lumen_paint_ball_pink"))) {
+        return 6
+    }
+    if equals(it, item(resource_location("grug:me_paint_ball_gray"))) or equals(it, item(resource_location("grug:me_lumen_paint_ball_gray"))) {
+        return 7
+    }
+    if equals(it, item(resource_location("grug:me_paint_ball_light_gray"))) or equals(it, item(resource_location("grug:me_lumen_paint_ball_light_gray"))) {
+        return 8
+    }
+    if equals(it, item(resource_location("grug:me_paint_ball_cyan"))) or equals(it, item(resource_location("grug:me_lumen_paint_ball_cyan"))) {
+        return 9
+    }
+    if equals(it, item(resource_location("grug:me_paint_ball_purple"))) or equals(it, item(resource_location("grug:me_lumen_paint_ball_purple"))) {
+        return 10
+    }
+    if equals(it, item(resource_location("grug:me_paint_ball_blue"))) or equals(it, item(resource_location("grug:me_lumen_paint_ball_blue"))) {
+        return 11
+    }
+    if equals(it, item(resource_location("grug:me_paint_ball_brown"))) or equals(it, item(resource_location("grug:me_lumen_paint_ball_brown"))) {
+        return 12
+    }
+    if equals(it, item(resource_location("grug:me_paint_ball_green"))) or equals(it, item(resource_location("grug:me_lumen_paint_ball_green"))) {
+        return 13
+    }
+    if equals(it, item(resource_location("grug:me_paint_ball_red"))) or equals(it, item(resource_location("grug:me_lumen_paint_ball_red"))) {
+        return 14
+    }
+    if equals(it, item(resource_location("grug:me_paint_ball_black"))) or equals(it, item(resource_location("grug:me_lumen_paint_ball_black"))) {
+        return 15
+    }
+    return -1
+}

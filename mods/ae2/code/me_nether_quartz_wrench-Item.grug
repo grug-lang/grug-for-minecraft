@@ -6,7 +6,11 @@
 # for a sneaking player, so it opens its screen instead; a cable bus keeps its parts, because
 # PartPlacement's part removal belongs to the cable bus; the dropped block carries none of the tile's
 # settings or stored power; rotating a machine with a plain right-click waits for a block metadata
-# write; there is no build permission to consult; and grug cannot set a durability or a stack size.
+# write; there is no build permission to consult.
+export properties(ctx: ItemInitContext) {
+    ctx.set_max_stack_size(1)
+}
+
 export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
     if not ctx.is_sneaking() {
         return

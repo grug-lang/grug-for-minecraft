@@ -9,6 +9,10 @@
 # TileSecurity.readPermissions turns those five bits into the network's permission map, and the
 # terminal's test pins that map.
 
+export properties(ctx: ItemInitContext) {
+    ctx.set_max_stack_size(1)
+}
+
 # ToolBiometricCard.onItemRightClick encodes only while the player sneaks: the profile cleared when it
 # already names this player, and this player's name saved otherwise. The reference's other encode path,
 # tapping a player with the card, needs an entity-interaction entry the API does not have yet, so it is

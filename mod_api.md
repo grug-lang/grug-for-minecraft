@@ -8,6 +8,7 @@ export tick(ctx: TestTickContext)
 ## Block
 export display_tick(ctx: DisplayTickContext, world: Level, x: number, y: number, z: number)
 export gui_button(world: Level, x: number, y: number, z: number, player: Player, button: string)
+export harvest(ctx: HarvestContext, world: Level, x: number, y: number, z: number)
 export init(ctx: BlockInitContext)
 export on_break(world: Level, x: number, y: number, z: number)
 export placed(world: Level, x: number, y: number, z: number, placer: Player)
@@ -91,7 +92,9 @@ export tick()
 export entity_exploded(level: Level, item_entity: ItemEntity)
 export entity_tick(level: Level, item_entity: ItemEntity)
 export gui_button(ctx: ItemUseContext, player: Player, stack: ItemStack, button: string)
+export hit_entity(level: Level, target: Entity, player: Player, stack: ItemStack)
 export init()
+export properties(ctx: ItemInitContext)
 export use(ctx: ItemUseContext, player: Player, stack: ItemStack)
 
 ## Overlay
@@ -159,6 +162,7 @@ export tick(ctx: TestTickContext)
 .set_frame_render()
 .set_frame_render_bounds()
 .set_hardness(value: number)
+.set_harvest_tool(tool_class: string, harvest_level: number)
 .set_inventory_size(size: number)
 .set_light(value: number)
 .set_material(material_name: string)
@@ -198,8 +202,12 @@ Color.rgba(r: number, g: number, b: number, a: number) Color
 .random() number
 
 ## Entity
+.damage(amount: number)
 .get_delta_movement() Vec3
+.health() number
 .set_delta_movement(vec3: Vec3)
+.set_on_fire(seconds: number)
+.set_sheep_color(color: number)
 .spawn(level: Level)
 
 ## ExtractResponse
@@ -248,6 +256,12 @@ File.open(root: resource) File
 .set_slot_limit(slot: number, limit: number)
 .set_terminal_size(width: number, base_height: number, reserved_space: number, max_rows: number)
 
+## HarvestContext
+.drop(stack: ItemStack)
+.drop_experience(amount: number)
+.fortune() number
+.silk_touch() bool
+
 ## ItemEntity
 .count() number
 .damage() number
@@ -261,6 +275,12 @@ File.open(root: resource) File
 .set_unlimited_lifetime()
 .stack() ItemStack
 
+## ItemInitContext
+.set_attack_damage(damage: number)
+.set_durability(uses: number)
+.set_max_stack_size(size: number)
+.set_tool(tool_class: string, harvest_level: number, speed: number)
+
 ## ItemStack
 .count() number
 .damage() number
@@ -269,6 +289,7 @@ File.open(root: resource) File
 .get_data() Store
 .item() Item
 .set_custom_name(name: string)
+.wear(amount: number) bool
 
 ## ItemUseContext
 .get_block_pos() Option[BlockPos]
@@ -279,6 +300,7 @@ File.open(root: resource) File
 .replace_held_item(item: Item)
 
 ## Level
+.break_block(x: number, y: number, z: number)
 .count_item_entities(x: number, y: number, z: number, radius: number) number
 .count_item_entities_of(x: number, y: number, z: number, radius: number, item: Item) number
 .count_mobs(category: string) number
@@ -288,6 +310,7 @@ File.open(root: resource) File
 .get_block(x: number, y: number, z: number) string
 .get_block_drop(x: number, y: number, z: number) Option[BlockDrop]
 .get_block_entity(x: number, y: number, z: number) Option[BlockEntity]
+.get_block_hardness(x: number, y: number, z: number) number
 .get_block_light(x: number, y: number, z: number) number
 .get_block_metadata(x: number, y: number, z: number) number
 .get_explosion_resistance(x: number, y: number, z: number) number
@@ -452,6 +475,7 @@ Option.new() Option[$Value]
 .is_shift_down() bool
 .pitch() number
 .position() Vec3
+.ray_trace(reach: number) Option[RayHit]
 .set_cursor_stack(stack: ItemStack)
 .take_inventory_items(slot: number, count: number) number
 .yaw() number
@@ -462,6 +486,11 @@ Option.new() Option[$Value]
 .next_int(bound: number) number
 Random.new() Random
 Random.new_seeded(seed: number) Random
+
+## RayHit
+.block_pos() Option[BlockPos]
+.entity() Option[Entity]
+.face() number
 
 ## RenderBoundsContext
 .declare(x1: number, y1: number, z1: number, x2: number, y2: number, z2: number)
@@ -557,6 +586,7 @@ String.trim(text: string) string
 
 ## TestTickContext
 .assert(condition: bool, message: string)
+.attack_entity(player: Player, target: Entity)
 .benchmark_size() number
 .block_collision(level: Level, x: number, y: number, z: number, x1: number, y1: number, z1: number, x2: number, y2: number, z2: number) bool
 .block_ray_trace(level: Level, x: number, y: number, z: number, start_x: number, start_y: number, start_z: number, end_x: number, end_y: number, end_z: number) bool
@@ -575,8 +605,11 @@ String.trim(text: string) string
 .current_tick() number
 .declared_binding_key(mod: string, id: string) number
 .display_tick(level: Level, x: number, y: number, z: number, seed: number) number
+.dropped_experience(x: number, y: number, z: number, radius: number) number
 .elapsed_millis() number
+.enchant_held_item(player: Player, enchantment: string, level: number)
 .expect_error(message: string)
+.find_mob(level: Level, x: number, y: number, z: number, radius: number) Option[Entity]
 .force_gc()
 .get_carried_item() Option[Item]
 .get_client_level() Level
@@ -598,10 +631,12 @@ String.trim(text: string) string
 .healed_health() number
 .high_block_round_trip() number
 .hot_reload_count(relative_path: string) number
+.is_on_fire(target: Entity) bool
 .item_entity_position(item_entity: ItemEntity) Vec3
 .light_applied(x: number, y: number, z: number) bool
 .list_row_error() string
 .load_nbt(block_entity: BlockEntity)
+.mine_block(level: Level, x: number, y: number, z: number)
 .mining_crack(level: Level, x: number, y: number, z: number) bool
 .normalization_forced() bool
 .not_done()
@@ -644,6 +679,7 @@ String.trim(text: string) string
 .set_player_rotation(yaw: number, pitch: number)
 .set_shift_down(shift: bool)
 .set_sneaking(player: Player, sneaking: bool)
+.sheep_color(target: Entity) number
 .spawn_mob(level: Level, id: string, x: number, y: number, z: number)
 .spawn_world_mob(level: Level, id: string, x: number, y: number, z: number)
 .stall(milliseconds: number)
