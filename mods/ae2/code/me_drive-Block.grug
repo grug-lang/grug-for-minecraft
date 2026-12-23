@@ -95,6 +95,14 @@ export placed(world: Level, x: number, y: number, z: number, placer: Player) {
 # player's inventory at 8, 117, the drive's ten cell slots two columns by five rows from (71, 14),
 # which is where ContainerDrive adds them, and the priority tab GuiDrive adds at (154, 0).
 export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
+    held: Option[Item] = player.get_held_item()
+    if held.has() {
+        if equals(held.unwrap(), item(resource_location("grug:me_memory_card"))) {
+            # The Memory Card copies or pastes through its own use (ToolMemoryCard).
+            ctx.decline_use()
+            return
+        }
+    }
     entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
     _drive_panel(player, entity)
 }

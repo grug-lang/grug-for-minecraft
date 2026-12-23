@@ -14,6 +14,14 @@ export init(ctx: BlockInitContext) {
 # (105, 52) and its storage component at (101, 26), as ContainerCondenser binds them; the stored
 # energy bar is phase two, because the GUI builder draws no progress.
 export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
+    held: Option[Item] = player.get_held_item()
+    if held.has() {
+        if equals(held.unwrap(), item(resource_location("grug:me_memory_card"))) {
+            # The Memory Card copies or pastes through its own use (ToolMemoryCard).
+            ctx.decline_use()
+            return
+        }
+    }
     layout: GUI = gui(r"assets/grug/textures/gui/condenser.png")
     ink: Color = Color.rgb(64, 64, 64)
     layout.set_size(176, 197)
