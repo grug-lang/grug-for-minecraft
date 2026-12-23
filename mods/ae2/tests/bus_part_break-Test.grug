@@ -1,0 +1,122 @@
+# A broken cable bus drops what its import bus, export bus, formation plane, annihilation plane and
+# storage bus still hold on the way to or from the network. The reference moves these stacks within
+# one call, so none of them can be lost there; the port carries them over a tick, so a break drops
+# them. A request the root has not answered is withdrawn, so nothing leaves the network afterwards,
+# and the store rows leave with the bus so a later node that reuses the slot starts empty.
+step: number = 0
+node: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 1
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x, y, z)
+        ctx.set_held_item(player, item(resource_location("grug:me_import_bus")))
+        ctx.use_block_face(level, x, y, z, 2)
+        ctx.set_held_item(player, item(resource_location("grug:me_export_bus")))
+        ctx.use_block_face(level, x, y, z, 3)
+        ctx.set_held_item(player, item(resource_location("grug:me_formation_plane")))
+        ctx.use_block_face(level, x, y, z, 4)
+        step = 1
+        ctx.not_done()
+        return
+    }
+    if step == 1 {
+        bus: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        node = bus.get_saved_number("node_slot") - 1
+        if node < 0 {
+            ctx.not_done()
+            return
+        }
+        # An import the network refused part of, and one still waiting in the queue.
+        _pending(bus, 9101, 2, 1, item(resource_location("minecraft:wheat")))
+        store.set_number("res_done/9101", 1)
+        store.set_number("res_rem/9101", 4)
+        _pending(bus, 9102, 2, 1, item(resource_location("minecraft:apple")))
+        _queue(store, 9102, 0, item(resource_location("minecraft:apple")), 6)
+        # An export the network answered, and one it has not answered yet.
+        _pending(bus, 9103, 3, 2, item(resource_location("minecraft:bread")))
+        store.set_number("res_done/9103", 1)
+        store.set_number("res_ext/9103", 3)
+        _pending(bus, 9104, 3, 2, item(resource_location("minecraft:stick")))
+        _queue(store, 9104, 1, item(resource_location("minecraft:stick")), 5)
+        # An annihilation plane's insert and the remainder it holds.
+        _pending(bus, 9105, 5, 4, item(resource_location("minecraft:carrot")))
+        _queue(store, 9105, 0, item(resource_location("minecraft:carrot")), 1)
+        held: number = bus.append_saved_list_record("plane_hold")
+        bus.set_saved_list_number("plane_hold", held, "side", 5)
+        bus.set_saved_list_item("plane_hold", held, item(resource_location("minecraft:potato")))
+        bus.set_saved_list_number("plane_hold", held, "damage", 0)
+        bus.set_saved_list_number("plane_hold", held, "count", 2)
+        # What the network already gave the formation plane and the storage bus.
+        _row(store, _key("plane_ops", node, 4), 1, item(resource_location("minecraft:cobblestone")))
+        _row(store, _key("bus_ops", node, 0), 1, item(resource_location("minecraft:egg")))
+        _row(store, _key("bus_ops", node, 0), 0, item(resource_location("minecraft:sugar")))
+        store.set_number(_key("plane_present", node, 4), 1)
+        store.set_number(_key("bus_present", node, 0), 1)
+        ctx.break_block(level, x, y, z)
+        step = 2
+        ctx.not_done()
+        return
+    }
+    ctx.assert(_drops(level, x, y, z, item(resource_location("minecraft:wheat"))) == 1, "An import's remainder should drop.")
+    ctx.assert(_drops(level, x, y, z, item(resource_location("minecraft:apple"))) == 1, "A queued import should drop.")
+    ctx.assert(_drops(level, x, y, z, item(resource_location("minecraft:bread"))) == 1, "An answered export should drop.")
+    ctx.assert(_drops(level, x, y, z, item(resource_location("minecraft:stick"))) == 0, "An unanswered export holds nothing.")
+    ctx.assert(_drops(level, x, y, z, item(resource_location("minecraft:carrot"))) == 1, "A plane's queued insert should drop.")
+    ctx.assert(_drops(level, x, y, z, item(resource_location("minecraft:potato"))) == 1, "A plane's held remainder should drop.")
+    ctx.assert(_drops(level, x, y, z, item(resource_location("minecraft:cobblestone"))) == 1, "A formation plane's queued block should drop.")
+    ctx.assert(_drops(level, x, y, z, item(resource_location("minecraft:egg"))) == 1, "A storage bus's queued insert should drop.")
+    ctx.assert(_drops(level, x, y, z, item(resource_location("minecraft:sugar"))) == 0, "A queued extraction is still in the inventory beside the bus.")
+    ctx.assert(store.list_size("request") == 0, "Every queued request should be withdrawn.")
+    ctx.assert(store.list_size(_key("plane_ops", node, 4)) == 0, "A broken plane should leave no queued rows.")
+    ctx.assert(store.list_size(_key("bus_ops", node, 0)) == 0, "A broken bus should leave no queued rows.")
+    ctx.assert(store.get_number(_key("plane_present", node, 4)) == 0, "A broken plane should leave no handler behind.")
+    ctx.assert(store.get_number(_key("bus_present", node, 0)) == 0, "A broken bus should leave no handler behind.")
+}
+
+local _drops(level: Level, x: number, y: number, z: number, it: Item) number {
+    return level.count_item_entities_of(x, y, z, 2, it)
+}
+
+local _key(prefix: string, n: number, side: number) string {
+    key: string = String.concat(prefix, "/")
+    key = String.concat(key, String.from_number(n))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(side))
+}
+
+local _row(store: Store, key: string, insert: number, it: Item) {
+    row: number = store.list_append(key)
+    store.set_list_item(key, row, "item", it)
+    store.set_list_number(key, row, "damage", 0)
+    store.set_list_number(key, row, "count", 1)
+    store.set_list_number(key, row, "insert", insert)
+}
+
+local _pending(bus: BlockEntity, tag: number, side: number, mode: number, it: Item) {
+    record: number = bus.append_saved_list_record("bus_pending")
+    bus.set_saved_list_number("bus_pending", record, "side", side)
+    bus.set_saved_list_number("bus_pending", record, "tag", tag)
+    bus.set_saved_list_number("bus_pending", record, "mode", mode)
+    bus.set_saved_list_item("bus_pending", record, it)
+    bus.set_saved_list_number("bus_pending", record, "damage", 0)
+}
+
+local _queue(store: Store, tag: number, extract: number, it: Item, count: number) {
+    at: number = store.list_append("request")
+    store.set_list_text("request", at, "grid", "")
+    store.set_list_item("request", at, "item", it)
+    store.set_list_number("request", at, "damage", 0)
+    store.set_list_number("request", at, "count", count)
+    store.set_list_number("request", at, "extract", extract)
+    store.set_list_number("request", at, "tag", tag)
+}
