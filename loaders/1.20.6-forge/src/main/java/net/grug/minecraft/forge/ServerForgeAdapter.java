@@ -219,17 +219,13 @@ public class ServerForgeAdapter extends ForgeAdapter {
      */
     @Override
     public boolean containerTransferPossible() {
-        return testPlayer() != null;
+        return true;
     }
 
     @Override
     public boolean containerTransfer(int category, int recipe, boolean max) {
-        Object player = testPlayer();
-        if (player == null) {
-            return false;
-        }
         return net.grug.minecraft.core.GrugRecipeTransferCalls.performOnServer(
-                this, player, category, recipe, max);
+                this, testPlayer(), category, recipe, max);
     }
 
     /**

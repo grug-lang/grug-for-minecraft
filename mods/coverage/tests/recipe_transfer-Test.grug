@@ -10,10 +10,12 @@
 # included, answers the no-server state, opens no recipe screen and lists no catalyst.
 started: bool = false
 opened: bool = false
+inventory_checked: bool = false
 waited: number = 0
 step: number = 0
 category: number = -1
 planks: number = -1
+slab: number = -1
 
 export init(ctx: TestInitContext) {
     ctx.set_max_ticks(1600)
@@ -26,8 +28,8 @@ export tick(ctx: TestTickContext) {
             # This loader draws no overlays; the deviation is in about.json.
             return
         }
-        if me.on_dedicated_server() {
-            # The click areas, the catalysts and the transfer read the client's screen and menu.
+        if me.on_dedicated_server() and me.loader_name() != "1.20.6-forge" {
+            # Only 1.20.6-forge carries the transfer between a joined client and its server.
             return
         }
         ctx.close_screen()
@@ -44,7 +46,10 @@ export tick(ctx: TestTickContext) {
             ctx.assert(recipe_catalyst_count(category) > 0, "The crafting category should list the crafting table as its catalyst.")
         }
         index: number = 0
-        categories: number = recipe_category_count()
+        categories: number = 0
+        if not me.on_dedicated_server() {
+            categories = recipe_category_count()
+        }
         while index < categories {
             count: number = recipe_catalyst_count(index)
             slot: number = 0
@@ -62,6 +67,27 @@ export tick(ctx: TestTickContext) {
             ctx.assert(not container_transfer(category, 0, false), "A loader without the transfer wire should move nothing.")
             return
         }
+        # With no screen open the menu is the player's own, whose 2 by 2 grid takes a log.
+        ctx.assert(container_transfer_state(category, 0) != 2, "A loader with the transfer wire should answer for the player's own menu.")
+        ctx.open_inventory(ctx.get_player())
+        ctx.not_done()
+        return
+    }
+
+    # The creative player's inventory key opens the creative screen, which has no transfer.
+    if not inventory_checked {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The inventory screen should open.")
+            ctx.not_done()
+            return
+        }
+        if not me.on_dedicated_server() {
+            ctx.assert(container_transfer_state(category, 0) == 4, "The creative screen should have no transfer.")
+        }
+        ctx.close_screen()
+        inventory_checked = true
+        waited = 0
         ctx.not_done()
         return
     }
@@ -136,16 +162,93 @@ export tick(ctx: TestTickContext) {
             return
         }
         ctx.assert(ctx.get_held_count(ctx.get_player()) == 1, "The hand should hold the log the recipe needs.")
-        ctx.assert(container_transfer(category, planks, false), "The available recipe should move into the crafting table.")
         waited = 0
         step = 4
         ctx.not_done()
         return
     }
     if step == 4 {
+        # The client's copy of the hand can trail the server's, so the press repeats until the
+        # client finds the recipe available.
+        if not ctx.press_screen_key(84, true, true, true) {
+            waited = waited + 1
+            ctx.assert(waited < 600, "The client should transfer the recipe.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        step = 5
+        ctx.not_done()
+        return
+    }
+    if step == 5 {
         if ctx.get_held_count(ctx.get_player()) > 0 {
             waited = waited + 1
             ctx.assert(waited < 600, "The log should leave the hand into the crafting grid.")
+            ctx.not_done()
+            return
+        }
+        # A stack of 64 planks makes 21 sets of three for the slab and leaves one, so the 22nd set
+        # takes a plank, fails and puts it back. The log in the grid goes back to the inventory.
+        ctx.clear_inventory()
+        give_item_stack(item(resource_location("minecraft:oak_planks")))
+        slab = recipe_index_for(category, item(resource_location("minecraft:oak_slab")), 0, false)
+        ctx.assert(slab >= 0, "The crafting category should hold the slab recipe.")
+        waited = 0
+        step = 6
+        ctx.not_done()
+        return
+    }
+    if step == 6 {
+        if container_transfer_state(category, slab) != 0 {
+            waited = waited + 1
+            ctx.assert(waited < 600, "The planks in the hand should make the slab available.")
+            ctx.not_done()
+            return
+        }
+        ctx.assert(container_transfer(category, slab, true), "A whole stack of planks should move into the grid.")
+        waited = 0
+        step = 7
+        ctx.not_done()
+        return
+    }
+    if step == 7 {
+        if ctx.get_held_count(ctx.get_player()) != 1 {
+            waited = waited + 1
+            ctx.assert(waited < 600, "All but one plank should leave the hand.")
+            ctx.not_done()
+            return
+        }
+        # A full inventory leaves the planks in the grid nowhere to go, so they are dropped.
+        ctx.clear_inventory()
+        give_item_stack(item(resource_location("minecraft:oak_log")))
+        slot: number = 1
+        while slot < 36 {
+            give_item_stack(item(resource_location("minecraft:cobblestone")))
+            slot = slot + 1
+        }
+        waited = 0
+        step = 8
+        ctx.not_done()
+        return
+    }
+    if step == 8 {
+        if container_transfer_state(category, planks) != 0 {
+            waited = waited + 1
+            ctx.assert(waited < 600, "The logs should make the planks available again.")
+            ctx.not_done()
+            return
+        }
+        ctx.assert(container_transfer(category, planks, false), "A log should move although the inventory is full.")
+        waited = 0
+        step = 9
+        ctx.not_done()
+        return
+    }
+    if step == 9 {
+        if ctx.get_held_count(ctx.get_player()) != 63 {
+            waited = waited + 1
+            ctx.assert(waited < 600, "One log should leave the stack.")
             ctx.not_done()
             return
         }

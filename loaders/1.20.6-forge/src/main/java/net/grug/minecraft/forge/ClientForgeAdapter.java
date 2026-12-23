@@ -40,14 +40,8 @@ import net.minecraft.client.gui.screens.GenericMessageScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
-import net.minecraft.client.gui.screens.inventory.AnvilScreen;
-import net.minecraft.client.gui.screens.inventory.BlastFurnaceScreen;
-import net.minecraft.client.gui.screens.inventory.BrewingStandScreen;
-import net.minecraft.client.gui.screens.inventory.CraftingScreen;
-import net.minecraft.client.gui.screens.inventory.FurnaceScreen;
+import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
-import net.minecraft.client.gui.screens.inventory.SmithingScreen;
-import net.minecraft.client.gui.screens.inventory.SmokerScreen;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.player.LocalPlayer;
@@ -123,31 +117,12 @@ public class ClientForgeAdapter extends ForgeAdapter {
     @Override
     public String containerScreenKind() {
         Screen screen = Minecraft.getInstance().screen;
-        if (screen instanceof CraftingScreen) {
-            return "crafting";
+        // The creative screen's menu is the client's own and has no type to name.
+        if (screen instanceof CreativeModeInventoryScreen
+                || !(screen instanceof AbstractContainerScreen<?>)) {
+            return null;
         }
-        if (screen instanceof InventoryScreen) {
-            return "inventory";
-        }
-        if (screen instanceof BrewingStandScreen) {
-            return "brewing_stand";
-        }
-        if (screen instanceof FurnaceScreen) {
-            return "furnace";
-        }
-        if (screen instanceof SmokerScreen) {
-            return "smoker";
-        }
-        if (screen instanceof BlastFurnaceScreen) {
-            return "blast_furnace";
-        }
-        if (screen instanceof AnvilScreen) {
-            return "anvil";
-        }
-        if (screen instanceof SmithingScreen) {
-            return "smithing";
-        }
-        return null;
+        return menuKind(((AbstractContainerScreen<?>) screen).getMenu());
     }
 
     /**
@@ -157,7 +132,7 @@ public class ClientForgeAdapter extends ForgeAdapter {
     @Override
     public boolean containerTransferPossible() {
         Minecraft mc = Minecraft.getInstance();
-        return mc.getSingleplayerServer() != null || GrugControlClient.runActiveHere();
+        return mc.getSingleplayerServer() != null | GrugControlClient.runActiveHere();
     }
 
     /**
@@ -168,22 +143,19 @@ public class ClientForgeAdapter extends ForgeAdapter {
     @Override
     public boolean containerTransfer(int category, int recipe, boolean max) {
         Minecraft mc = Minecraft.getInstance();
-        if (GrugControlClient.runActiveHere()) {
-            return askServerToTransfer(category, recipe, max);
-        }
         MinecraftServer server = mc.getSingleplayerServer();
-        if (server == null || mc.player == null) {
-            return false;
+        if (server == null) {
+            return askServerToTransfer(category, recipe, max);
         }
         java.util.UUID who = mc.player.getUUID();
         server.execute(
-                () -> {
-                    ServerPlayer player = server.getPlayerList().getPlayer(who);
-                    if (player != null) {
+                () ->
                         net.grug.minecraft.core.GrugRecipeTransferCalls.performOnServer(
-                                this, player, category, recipe, max);
-                    }
-                });
+                                this,
+                                server.getPlayerList().getPlayer(who),
+                                category,
+                                recipe,
+                                max));
         return true;
     }
 
@@ -197,9 +169,6 @@ public class ClientForgeAdapter extends ForgeAdapter {
                     + " job does")
     public boolean askServerToTransfer(int category, int recipe, boolean max) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.getConnection() == null) {
-            return false;
-        }
         return GrugControlForge.sendTransferToServer(
                 mc.getConnection().getConnection(),
                 net.grug.minecraft.core.GrugControlWire.transferRequest(category, recipe, max));
