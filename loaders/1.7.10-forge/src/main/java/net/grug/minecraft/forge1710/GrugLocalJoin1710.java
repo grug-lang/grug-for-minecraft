@@ -26,8 +26,10 @@ import java.util.List;
 public class GrugLocalJoin1710 {
 
     /**
-     * A world loads on the server thread while the server starts, before an integrated client is
-     * let connect, so the list is in place before the first connection.
+     * An integrated server is created long after the mods are, and its world loads on the server
+     * thread before its client is let connect, so the list is in place before the first connection.
+     * A dedicated server already exists when the mods load and gets the list there, before it opens
+     * its port.
      */
     @SubscribeEvent
     public void onWorldLoad(WorldEvent.Load event) {
@@ -38,16 +40,16 @@ public class GrugLocalJoin1710 {
 
     /** Swaps the system's connection list for one that hides the managers with no channel yet. */
     static void install(NetworkSystem system) {
-        Field field = connectionsField();
+        Field field = field(NetworkSystem.class, "networkManagers", "field_151272_f");
+        Field channel = field(NetworkManager.class, "channel", "field_150746_k");
         try {
             List<?> connections = (List<?>) field.get(system);
             if (connections instanceof GrugPendingList) {
                 return;
             }
-            // A manager has no remote address until channelActive has run.
+            // A manager has no channel until channelActive has run.
             GrugPendingList<Object> replacement =
-                    new GrugPendingList<Object>(
-                            manager -> ((NetworkManager) manager).getRemoteAddress() == null);
+                    new GrugPendingList<Object>(manager -> value(channel, manager) == null);
             synchronized (connections) {
                 replacement.addAll(connections);
                 field.set(system, replacement);
@@ -57,15 +59,22 @@ public class GrugLocalJoin1710 {
         }
     }
 
+    private static Object value(Field field, Object owner) {
+        try {
+            return field.get(owner);
+        } catch (IllegalAccessException e) {
+            throw Grug.fatal("The field " + field.getName() + " could not be read", e);
+        }
+    }
+
     /** The field, under the name this class compiled against or the one the launched game has. */
-    private static Field connectionsField() {
-        for (Field field : NetworkSystem.class.getDeclaredFields()) {
-            if (field.getName().equals("networkManagers")
-                    || field.getName().equals("field_151272_f")) {
+    private static Field field(Class<?> owner, String name, String srgName) {
+        for (Field field : owner.getDeclaredFields()) {
+            if (field.getName().equals(name) || field.getName().equals(srgName)) {
                 field.setAccessible(true);
                 return field;
             }
         }
-        throw Grug.fatal("NetworkSystem has no list of connections");
+        throw Grug.fatal(owner.getSimpleName() + " has no field " + name);
     }
 }
