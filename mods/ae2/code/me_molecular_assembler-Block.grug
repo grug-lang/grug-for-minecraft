@@ -8,8 +8,9 @@ export init(ctx: BlockInitContext) {
     ctx.set_material("iron")
     ctx.set_hardness(2.2)
     ctx.set_block_entity(e"me_molecular_assembler_entity")
-    # TileMolecularAssembler.getInternalInventory is 9 + 2.
-    ctx.set_inventory_size(11)
+    # TileMolecularAssembler.getInternalInventory is 9 + 2, and ContainerMAC adds five upgrade slots,
+    # which the port keeps as slots 11 to 15.
+    ctx.set_inventory_size(16)
 }
 
 # BlockMolecularAssembler.onActivated opens GUI_MAC: a 211 by 197 screen titled "Molecular
@@ -31,6 +32,11 @@ export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, 
     }
     layout.add_slot(10, 126, 16)
     layout.add_slot(9, 126, 48)
+    slot = 0
+    while slot < 5 {
+        layout.add_slot(11 + slot, 187, 8 + slot * 18)
+        slot = slot + 1
+    }
     entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
     layout.open(player, entity)
 }

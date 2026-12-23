@@ -22,8 +22,11 @@ export tick(ctx: TestTickContext) {
         _row(net, "grug:me_paint_ball_red", 30)
         level.place_block(x, y, z + 1, "grug:me_io_port")
         first: BlockEntity = level.get_block_entity(x, y, z + 1).unwrap()
-        first.set_saved_number("io_operation", 0)
-        first.set_saved_number("io_fullness", 2)
+        ctx.use_block(level, x, y, z + 1)
+        ctx.click_screen(ctx.gui_left() + 88, ctx.gui_top() + 25, 0)
+        ctx.click_screen(ctx.gui_left() - 10, ctx.gui_top() + 16, 0)
+        ctx.click_screen(ctx.gui_left() - 10, ctx.gui_top() + 16, 0)
+        ctx.close_screen()
         first.set_item_in_slot(0, item(resource_location("grug:me_color_applicator")), 1)
         step = 1
         ctx.not_done()

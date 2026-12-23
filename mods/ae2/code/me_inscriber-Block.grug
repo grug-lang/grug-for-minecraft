@@ -8,8 +8,9 @@ export init(ctx: BlockInitContext) {
     ctx.set_material("iron")
     ctx.set_hardness(2.2)
     ctx.set_block_entity(e"me_inscriber_entity")
-    # TileInscriber.getInternalInventory is 4.
-    ctx.set_inventory_size(4)
+    # TileInscriber.getInternalInventory is 4, and ContainerInscriber adds three upgrade slots, which
+    # the port keeps as slots 4 to 6.
+    ctx.set_inventory_size(7)
 }
 
 # A broken node leaves the network at once rather than at the next scan. The game breaks the block
@@ -51,6 +52,9 @@ export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, 
     layout.add_slot(1, 45, 62)
     layout.add_slot(2, 63, 39)
     layout.add_slot(3, 113, 40)
+    layout.add_slot(4, 187, 8)
+    layout.add_slot(5, 187, 26)
+    layout.add_slot(6, 187, 44)
     entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
     layout.open(player, entity)
 }

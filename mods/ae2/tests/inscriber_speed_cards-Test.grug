@@ -1,7 +1,7 @@
 # TileInscriber.tickingRequest's speed cards, from Applied Energistics 2 rv3-beta-6 (#2439). A speed
 # card multiplies both sides of a processing tick: two cards make the speed factor 3, so one tick
 # takes 30 AE and adds 3 to the processing time where an unupgraded inscriber takes 10 and adds 1.
-# The reference reads a three-slot upgrade inventory; the port reads a saved count for phase one.
+# The cards go into the upgrade slots 4 and 5.
 step: number = 0
 ticks: number = 0
 
@@ -19,7 +19,8 @@ export tick(ctx: TestTickContext) {
         fast: BlockEntity = level.get_block_entity(x + 2, y, z).unwrap()
         _task(normal)
         _task(fast)
-        fast.set_saved_number("speed_upgrades", 2.0)
+        fast.set_item_in_slot(4, item(resource_location("grug:me_acceleration_card")), 1)
+        fast.set_item_in_slot(5, item(resource_location("grug:me_acceleration_card")), 1)
         normal.receive_energy(1500.0)
         fast.receive_energy(1500.0)
         step = 1

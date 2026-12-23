@@ -2,7 +2,8 @@
 # stack size to stored power, which a storage component in slot 2 caps at 8 per byte (8192 for 1k,
 # 524288 for 64k). MATTER_BALLS spends 256 stored power on a matter ball and SINGULARITY 256000 on a
 # singularity; TRASH spends none. With no storage component stored power is capped at 0, so nothing
-# is ever produced. The mode is a saved number here because its GUI is out of scope.
+# is ever produced. The mode is chosen with the GUI's button, and the singularity's power is fed in as
+# 4000 stacks, the way a player would have to.
 step: number = 0
 
 export tick(ctx: TestTickContext) {
@@ -18,13 +19,21 @@ export tick(ctx: TestTickContext) {
         level.place_block(x + 4, y, z, "grug:me_matter_condenser")
         balls: BlockEntity = level.get_block_entity(x, y, z).unwrap()
         balls.set_item_in_slot(2, item(resource_location("grug:me_1k_me_storage_component")), 1)
-        balls.set_saved_number("mode", 1.0)
+        _press_mode(ctx, level, x, y, z, 1)
         singularity: BlockEntity = level.get_block_entity(x + 2, y, z).unwrap()
         singularity.set_item_in_slot(2, item(resource_location("grug:me_64k_me_storage_component")), 1)
-        singularity.set_saved_number("mode", 2.0)
-        singularity.set_saved_number("stored_power", 255999.0)
+        _press_mode(ctx, level, x + 2, y, z, 2)
+        fed: number = 0
+        while fed < 3999 {
+            singularity.set_item_in_slot(0, item(resource_location("minecraft:dirt")), 64)
+            ctx.tick_block_entity(singularity, 1)
+            fed = fed + 1
+        }
+        singularity.set_item_in_slot(0, item(resource_location("minecraft:dirt")), 63)
+        ctx.tick_block_entity(singularity, 1)
+        ctx.assert(singularity.get_saved_number("stored_power") == 255999.0, "255999 items should store 255999 power.")
         trash: BlockEntity = level.get_block_entity(x + 4, y, z).unwrap()
-        trash.set_saved_number("mode", 1.0)
+        _press_mode(ctx, level, x + 4, y, z, 1)
         step = 1
         ctx.not_done()
     } else if step == 1 {
@@ -71,4 +80,16 @@ export tick(ctx: TestTickContext) {
         ctx.assert(equals(singularity.get_item_in_slot(1).unwrap(), item(resource_location("grug:me_singularity"))), "The output should be a singularity.")
         ctx.assert(singularity.get_item_count_in_slot(1) == 1, "One singularity should be made.")
     }
+}
+
+local _press_mode(ctx: TestTickContext, level: Level, x: number, y: number, z: number, presses: number) {
+    ctx.use_block(level, x, y, z)
+    done: number = 0
+    while done < presses {
+        ctx.click_screen(ctx.gui_left() + 136, ctx.gui_top() + 60, 0)
+        done = done + 1
+    }
+    condenser: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    ctx.assert(condenser.get_saved_number("mode") == presses, "Each press should step the output mode.")
+    ctx.close_screen()
 }

@@ -1,6 +1,17 @@
 # BlockCondenser (#2439): Material.iron with AEBaseBlock's default hardness 2.2, three slots (input,
 # output and storage component) and its block entity. The reference draws the output item and a
 # progress bar from RenderCondenser; those are a screen wave's, so this block keeps the default cube.
+# GuiCondenser's output button steps TRASH (0), MATTER_BALLS (1), SINGULARITY (2), and a changed
+# setting spends the stored power at once (TileCondenser.updateSetting), which the entity's next tick
+# does. A right click steps backwards in the reference; the host's button press carries no mouse
+# button, which is a deviation.
+export gui_button(world: Level, x: number, y: number, z: number, player: Player, button: string) {
+    entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
+    entity.set_saved_number("mode", Math.remainder(entity.get_saved_number("mode") + 1, 3))
+    entity.set_saved_number("mode_changed", 1)
+    _panel(player, entity)
+}
+
 export init(ctx: BlockInitContext) {
     ctx.set_material("iron")
     ctx.set_hardness(2.2)
@@ -22,6 +33,11 @@ export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, 
             return
         }
     }
+    entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
+    _panel(player, entity)
+}
+
+local _panel(player: Player, entity: BlockEntity) {
     layout: GUI = gui(r"assets/grug/textures/gui/condenser.png")
     ink: Color = Color.rgb(64, 64, 64)
     layout.set_size(176, 197)
@@ -31,6 +47,12 @@ export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, 
     layout.add_slot(0, 51, 52)
     layout.add_slot(1, 105, 52)
     layout.add_slot(2, 101, 26)
-    entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
+    label: string = "T"
+    if entity.get_saved_number("mode") == 1 {
+        label = "B"
+    } else if entity.get_saved_number("mode") == 2 {
+        label = "S"
+    }
+    layout.add_button("mode", label, 128, 52, 16, 16)
     layout.open(player, entity)
 }

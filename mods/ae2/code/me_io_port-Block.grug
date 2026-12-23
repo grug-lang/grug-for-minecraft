@@ -3,12 +3,29 @@
 # output cells (6 to 11). CanInsertItem accepts only the input slots, CanExtractItem only the output
 # ones, and the sides are the reference's: from above or below the input slots, from a horizontal
 # side the output slots.
+# GuiIOPort's three settings buttons, each stepping to the next value of its enum. The redstone mode
+# steps through IGNORE, LOW_SIGNAL, HIGH_SIGNAL and SIGNAL_PULSE, the fullness mode through EMPTY,
+# HALF and FULL, and the operation between FILL (0) and EMPTY (1). A right click steps backwards in
+# the reference; the host's button press carries no mouse button, which is a deviation.
+export gui_button(world: Level, x: number, y: number, z: number, player: Player, button: string) {
+    entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
+    if button == "operation" {
+        entity.set_saved_number("io_operation", 1 - entity.get_saved_number("io_operation"))
+    } else if button == "fullness" {
+        entity.set_saved_number("io_fullness", Math.remainder(entity.get_saved_number("io_fullness") + 1, 3))
+    } else if button == "redstone" {
+        entity.set_saved_number("io_rs_mode", Math.remainder(entity.get_saved_number("io_rs_mode") + 1, 4))
+    }
+    _panel(player, entity)
+}
+
 export init(ctx: BlockInitContext) {
     ctx.set_material("iron")
     ctx.set_hardness(2.2)
     ctx.set_block_entity(e"me_io_port_entity")
-    # TileIOPort.getSizeInventory is 12, six input and six output cells.
-    ctx.set_inventory_size(12)
+    # TileIOPort.getSizeInventory is 12, six input and six output cells, and ContainerIOPort adds
+    # three upgrade slots, which the port keeps as slots 12 to 14.
+    ctx.set_inventory_size(15)
 }
 
 # A broken node leaves the network at once rather than at the next scan. The game breaks the block
@@ -37,8 +54,11 @@ export on_break(world: Level, x: number, y: number, z: number) {
 
 # BlockIOPort.onActivated opens GUI_IOPORT: a 211 by 166 screen titled "ME IO Port" with the
 # player's inventory at 8, 84. Its twelve cell slots are two three-row columns from (19, 17) and
-# (122, 17), input cells 0 to 5 and output cells 6 to 11; the two mode booleans are phase two,
-# because the GUI builder draws no button.
+# (122, 17), input cells 0 to 5 and output cells 6 to 11, and its three upgrade slots are at x 187.
+# The operation button is at (80, 17) and the fullness and redstone buttons left of the panel, the
+# redstone one only while a redstone card is installed, as GuiUpgradeable hides it otherwise. The
+# panel is built when it opens, so a card inserted into an open screen shows the button on the next
+# open or button press.
 export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
     held: Option[Item] = player.get_held_item()
     if held.has() {
@@ -48,6 +68,11 @@ export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, 
             return
         }
     }
+    entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
+    _panel(player, entity)
+}
+
+local _panel(player: Player, entity: BlockEntity) {
     layout: GUI = gui(r"assets/grug/textures/gui/ioport.png")
     ink: Color = Color.rgb(64, 64, 64)
     slot: number = 0
@@ -63,8 +88,52 @@ export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, 
         layout.add_slot(slot, 122 + Math.remainder(slot - 6, 2) * 18, 17 + Math.floor((slot - 6) / 2) * 18)
         slot = slot + 1
     }
-    entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
+    layout.add_slot(12, 187, 8)
+    layout.add_slot(13, 187, 26)
+    layout.add_slot(14, 187, 44)
+    operation: string = "F"
+    if entity.get_saved_number("io_operation") == 1 {
+        operation = "E"
+    }
+    layout.add_button("operation", operation, 80, 17, 16, 16)
+    layout.add_button("fullness", _fullness_label(entity.get_saved_number("io_fullness")), -18, 8, 16, 16)
+    if _has_redstone_card(entity) {
+        layout.add_button("redstone", _redstone_label(entity.get_saved_number("io_rs_mode")), -18, 28, 16, 16)
+    }
     layout.open(player, entity)
+}
+
+local _fullness_label(mode: number) string {
+    if mode == 1 {
+        return "H"
+    } else if mode == 2 {
+        return "F"
+    }
+    return "E"
+}
+
+local _redstone_label(mode: number) string {
+    if mode == 1 {
+        return "L"
+    } else if mode == 2 {
+        return "H"
+    } else if mode == 3 {
+        return "P"
+    }
+    return "I"
+}
+
+local _has_redstone_card(entity: BlockEntity) bool {
+    card: Item = item(resource_location("grug:me_redstone_card"))
+    slot: number = 12
+    while slot < 15 {
+        item_opt: Option[Item] = entity.get_item_in_slot(slot)
+        if item_opt.has() and equals(item_opt.unwrap(), card) {
+            return true
+        }
+        slot = slot + 1
+    }
+    return false
 }
 
 local _at_key(dim: string, x: number, y: number, z: number) string {

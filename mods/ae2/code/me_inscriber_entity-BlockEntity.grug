@@ -1,9 +1,8 @@
 # The Inscriber (#2439), a TileInscriber. Its node needs no channel and carries eight, stores 1500 AE
 # of its own and draws nothing while idle; a processing tick costs 10 AE for each speed factor, and
 # a speed factor is one plus the installed speed cards (TileInscriber.tickingRequest). The reference
-# has three upgrade slots; the port has no per-slot upgrade inventory, so the installed card count is
-# a saved number, the same shape the assembler's speed takes, and the slots themselves are phase-two
-# container work. Slots 0 and 1 hold presses, the slot the reference calls bottom, slot 2 holds the
+# has three upgrade slots, which the port keeps as slots 4 to 6 where the sides do not reach them,
+# each counting as at most one card. Slots 0 and 1 hold presses, the slot the reference calls bottom, slot 2 holds the
 # item being worked and slot 3 the output. Each slot holds one item (getInventoryStackLimit is 1).
 # The reference lets a press sit on either of the two press slots and requires the other to be empty
 # for an inscribe recipe, and needs both slots for a press recipe; the task matcher below reproduces
@@ -13,6 +12,8 @@
 # and marks the graph dirty, so the root rebuilds the component the inscriber joined.
 export init(ctx: BlockEntityInitContext) {
     ctx.set_power_receiver(1500.0)
+    ctx.set_insertable_slots(0, 3)
+    ctx.set_extractable_slots(0, 3)
     _register()
 }
 
@@ -84,17 +85,19 @@ local _work() {
     me.set_saved_number("processing_time", time)
 }
 
-# TileInscriber.tickingRequest's speedFactor, 1 plus the installed speed upgrades, capped at the
-# reference's three upgrade slots. The count is a saved number until the upgrade container lands.
+# TileInscriber.tickingRequest's speedFactor, 1 plus the speed cards in the three upgrade slots.
 local _speed_factor() number {
-    cards: number = me.get_saved_number("speed_upgrades")
-    if cards < 0.0 {
-        return 1.0
+    card: Item = item(resource_location("grug:me_acceleration_card"))
+    factor: number = 1.0
+    slot: number = 4
+    while slot < 7 {
+        item_opt: Option[Item] = me.get_item_in_slot(slot)
+        if item_opt.has() and equals(item_opt.unwrap(), card) {
+            factor = factor + 1.0
+        }
+        slot = slot + 1
     }
-    if cards > 3.0 {
-        return 4.0
-    }
-    return 1.0 + cards
+    return factor
 }
 
 # TileInscriber.getTask, one recipe at a time in the reference's registration order (the presses file

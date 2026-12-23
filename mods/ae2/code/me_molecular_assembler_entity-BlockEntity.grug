@@ -3,14 +3,15 @@
 # pushed with the grid, names what it makes: the grid has to match the plan's cells and the recipe its
 # output, and ten ticks of work per item at the default speed craft it. The output goes back into the
 # interface that pushed it, or into any neighbouring inventory. The reference's substitution of
-# ore-dictionary ingredients is a deviation. The five speed upgrades are a separate upgrade inventory
-# the reference reads; the port has no per-slot upgrade inventory, so the installed count is a saved
-# number, the same shape the condenser's output mode takes, and the reference's speed table is
-# otherwise kept.
+# ore-dictionary ingredients is a deviation. The five upgrade slots are slots 11 to 15, which the
+# sides do not reach, each counting as at most one speed card, and the reference's speed table is
+# kept.
 # The node needs no channel and carries eight, has no idle draw, and extracts its work power from
 # its own 1500 buffer, which the grid's draw/fill rows top up each tick.
 export init(ctx: BlockEntityInitContext) {
     ctx.set_power_receiver(1500.0)
+    ctx.set_insertable_slots(0, 10)
+    ctx.set_extractable_slots(0, 10)
     _register()
 }
 
@@ -55,7 +56,7 @@ local _work() {
     if not _has_mats() {
         return
     }
-    speed: number = me.get_saved_number("speed_upgrades")
+    speed: number = _speed_cards()
     bonus: number = _speed(speed)
     tax: number = _tax(speed)
     want: number = Math.floor(bonus * tax)
@@ -69,6 +70,21 @@ local _work() {
         _craft()
     }
     me.set_saved_number("progress", progress)
+}
+
+# The speed cards in the five upgrade slots.
+local _speed_cards() number {
+    card: Item = item(resource_location("grug:me_acceleration_card"))
+    count: number = 0
+    slot: number = 11
+    while slot < 16 {
+        item_opt: Option[Item] = me.get_item_in_slot(slot)
+        if item_opt.has() and equals(item_opt.unwrap(), card) {
+            count = count + 1
+        }
+        slot = slot + 1
+    }
+    return count
 }
 
 # recalculatePlan for the pattern slot: a crafting pattern there is the plan, anything else is none.
