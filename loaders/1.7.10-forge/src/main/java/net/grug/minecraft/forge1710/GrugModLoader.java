@@ -14,6 +14,7 @@ import net.grug.minecraft.grug.GrugEntities;
 import net.grug.minecraft.grug.GrugFileIndex;
 import net.grug.minecraft.grug.GrugModsDirectory;
 import net.grug.minecraft.grug.GrugModsWatcher;
+import net.minecraft.server.MinecraftServer;
 import net.minecraftforge.common.MinecraftForge;
 
 import java.io.File;
@@ -44,6 +45,11 @@ public class GrugModLoader {
 
         // Both sides: an integrated server's join and a dedicated server's can lose a connection.
         MinecraftForge.EVENT_BUS.register(new GrugLocalJoin1710());
+        // A dedicated server exists already, and has not opened its port yet.
+        MinecraftServer server = MinecraftServer.getServer();
+        if (server != null) {
+            GrugLocalJoin1710.install(server.getNetworkSystem());
+        }
 
         // The client's adapter names the game's own client classes, so it is reached through a
         // method whose signature is the shared interface: the game's dedicated server has none of

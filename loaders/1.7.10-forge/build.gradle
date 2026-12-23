@@ -71,8 +71,6 @@ configurations {
     gameLibs
     // LWJGL 2 and JInput natives for -Djava.library.path.
     natives
-    // The unit tests load the game's classes beside the libraries the game has.
-    testImplementation.extendsFrom gameLibs
 }
 
 dependencies {
@@ -129,13 +127,6 @@ dependencies {
     def nativeClassifier = System.getProperty('os.name').startsWith('Windows') ? 'windows' : 'linux'
     natives "org.lwjgl.lwjgl:lwjgl-platform:2.9.1:natives-${nativeClassifier}"
     natives "net.java.jinput:jinput-platform:2.0.5:natives-${nativeClassifier}"
-
-    // The unit tests run the game's own network tick, so they need the game's classes and the
-    // libraries it loads them beside (#3162). JUnit 5 is the line that still runs on Java 8.
-    testImplementation files(minecraftDevJar, forgeDevJar)
-    testImplementation 'org.junit.jupiter:junit-jupiter-api:5.10.2'
-    testImplementation 'org.junit.jupiter:junit-jupiter-engine:5.10.2'
-    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.10.2'
 }
 
 // The loader's unit tests run against the game's own classes and libraries, which pins what only
@@ -153,6 +144,8 @@ configurations {
 
 tasks.withType(Test).configureEach {
     useJUnitPlatform()
+    // The game's log4j configuration writes logs/ under the working directory.
+    workingDir = layout.buildDirectory.get().asFile
 }
 
 tasks.named('compileTestJava') {
@@ -196,18 +189,6 @@ tasks.named('compileJava') {
     if (System.getenv('GRUG_CI') == 'true') {
         options.incremental = false
     }
-}
-
-tasks.named('compileTestJava') {
-    dependsOn prepareMinecraft
-    options.encoding = 'UTF-8'
-    options.release = 8
-}
-
-tasks.named('test') {
-    useJUnitPlatform()
-    // The game's log4j configuration writes logs/ under the working directory.
-    workingDir = layout.buildDirectory.get().asFile
 }
 
 tasks.named('processResources', ProcessResources) {
