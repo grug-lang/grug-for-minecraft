@@ -128,6 +128,25 @@ static union grug_value Level_get_redstone_signal(ARGS) {
     return num(best);
 }
 REGISTER("Level", "get_redstone_signal", Level_get_redstone_signal);
+static union grug_value Level_get_redstone_output(ARGS) {
+    UNUSED;
+    long p[3];
+    pos_arg(a, p);
+    double face = a[4]._number;
+    if (!whole_in(face, 0, 5))
+        return fail("Level.get_redstone_output: The face has to be a whole number from 0 to 5, and was %g.", face);
+    struct be* e = be_at(p[0], p[1], p[2]);
+    if (e) return num(e->out[(int)face]);
+    struct block* b = find_block(p[0], p[1], p[2]);
+    if (!b || strncmp(b->name, "minecraft:", 10)) return num(0);
+    // A torch gives nothing to the block it stands on.
+    if (strcmp(b->name, "minecraft:redstone_torch") == 0) return num(face == 0 ? 0 : 15);
+    if (strcmp(b->name, "minecraft:redstone_block") == 0) return num(15);
+    if (strstr(b->name, "lever") || strstr(b->name, "button")) return num(b->powered ? 15 : 0);
+    if (strcmp(b->name, "minecraft:redstone_wire") == 0 || unmodelled_redstone_part(b->name)) stubbed = true;
+    return num(0);
+}
+REGISTER("Level", "get_redstone_output", Level_get_redstone_output);
 static union grug_value BE_set_redstone_output(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);

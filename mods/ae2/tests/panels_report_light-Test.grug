@@ -55,6 +55,7 @@ export tick(ctx: TestTickContext) {
             _panel(ctx, store, on, 1, 16, 1)
             _panel(ctx, store, on, 2, 17, 2)
             ctx.assert(store.get_number(_key("panel_light", off, 2)) == 15, "A powered panel should light at 15.")
+            ctx.assert(level.get_block_light(x + 1, y + 1, z + 4) == 14, "The panels should light the block above the bus.")
             # A second controller beside the same cable cannot reach the first, so the grid is a
             # conflict and gives its nodes no channel.
             level.place_block(x + 2, y, z, "grug:me_controller")

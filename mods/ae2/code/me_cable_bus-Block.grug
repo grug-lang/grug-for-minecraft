@@ -250,7 +250,7 @@ local _tunnel_click(ctx: BlockUseContext, world: Level, x: number, y: number, z:
     if not held.has() {
         return false
     }
-    tunnel: bool = type >= 24 and type <= 26
+    tunnel: bool = (type >= 24 and type <= 26) or type == 28 or type == 29
     if equals(held.unwrap(), item(resource_location("grug:me_memory_card"))) {
         if not tunnel and _settings_name(type) == "" {
             return false
@@ -415,8 +415,8 @@ local _load_tunnel(entity: BlockEntity, side: number, bag: Store) {
     if bag.list_size("card") > 0 {
         name: string = bag.get_list_text("card", 0, "name")
         kind: number = 24
-        while kind <= 26 {
-            if name == _tunnel_name(kind) {
+        while kind <= 29 {
+            if kind != 27 and name == _tunnel_name(kind) {
                 type = kind
             }
             kind = kind + 1
@@ -438,6 +438,10 @@ local _tunnel_name(type: number) string {
         return "grug:me_p2p_tunnel_item"
     } else if type == 25 {
         return "grug:me_p2p_tunnel_fluid"
+    } else if type == 28 {
+        return "grug:me_p2p_tunnel_redstone"
+    } else if type == 29 {
+        return "grug:me_p2p_tunnel_light"
     }
     return "grug:me_p2p_tunnel_me"
 }
@@ -461,6 +465,15 @@ local _attuned(it: Item, held: Option[Item]) number {
     }
     if equals(it, item(resource_location("minecraft:bucket"))) or equals(it, item(resource_location("minecraft:water_bucket"))) or equals(it, item(resource_location("minecraft:lava_bucket"))) {
         return 25
+    }
+    if equals(it, item(resource_location("minecraft:torch"))) or equals(it, item(resource_location("minecraft:glowstone"))) {
+        return 29
+    }
+    if equals(it, item(resource_location("minecraft:redstone"))) or equals(it, item(resource_location("minecraft:repeater"))) or equals(it, item(resource_location("minecraft:redstone_lamp"))) {
+        return 28
+    }
+    if equals(it, item(resource_location("minecraft:comparator"))) or equals(it, item(resource_location("minecraft:daylight_detector"))) or equals(it, item(resource_location("minecraft:redstone_block"))) or equals(it, item(resource_location("minecraft:lever"))) {
+        return 28
     }
     return -1
 }
@@ -1705,6 +1718,10 @@ local _held_part(held: Option[Item]) number {
         return 816
     } else if equals(it, item(resource_location("grug:me_p2p_tunnel_me"))) {
         return 848
+    } else if equals(it, item(resource_location("grug:me_p2p_tunnel_redstone"))) {
+        return 912
+    } else if equals(it, item(resource_location("grug:me_p2p_tunnel_light"))) {
+        return 944
     } else if equals(it, item(resource_location("grug:me_cable_anchor"))) {
         return 880
     }
@@ -2253,6 +2270,12 @@ local _part_item(type: number, colour: number) Item {
     }
     if type == 27 {
         return item(resource_location("grug:me_cable_anchor"))
+    }
+    if type == 28 {
+        return item(resource_location("grug:me_p2p_tunnel_redstone"))
+    }
+    if type == 29 {
+        return item(resource_location("grug:me_p2p_tunnel_light"))
     }
     return item(resource_location("grug:me_p2p_tunnel_me"))
 }

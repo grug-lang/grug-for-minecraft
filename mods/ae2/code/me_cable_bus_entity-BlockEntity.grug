@@ -109,6 +109,7 @@ export tick() {
     _refresh_sides(store, slot)
     _tick_tunnels(store, slot)
     _tick_buses(store, slot)
+    _emit(store, slot)
 }
 
 # The upgrade cards in a part's five slots set the numbers its work reads: each card's count up to
@@ -257,6 +258,9 @@ local _idle() number {
                 count = count + 0.0625
             } else if type >= 24 and type <= 26 {
                 count = count + 1
+            } else if type == 28 or type == 29 {
+                # PartP2PRedstone and PartP2PLight override getPowerDrainPerTick to half a unit.
+                count = count + 0.5
             }
         }
         index = index + 1
@@ -3154,8 +3158,11 @@ local _tick_tunnels(store: Store, slot: number) {
     side: number = 0
     while side < 6 {
         type: number = _part_type(side)
-        if type >= 24 and type <= 26 {
+        if (type >= 24 and type <= 26) or type == 28 or type == 29 {
             _tunnel_row(store, slot, side, type)
+        }
+        if type == 28 or type == 29 {
+            _carry_signal(store, slot, side, type)
         }
         if type == 26 {
             _outer_node(store, slot, side)
@@ -3194,6 +3201,78 @@ local _tunnel_row(store: Store, node: number, side: number, type: number) {
     store.set_list_number("p2p", row, "type", type)
     store.set_list_number("p2p", row, "freq", me.get_saved_number(String.concat("p2p_freq_", String.from_number(side))))
     store.set_list_number("p2p", row, "output", me.get_saved_number(String.concat("p2p_out_", String.from_number(side))))
+}
+
+# PartP2PRedstone and PartP2PLight: an input records the redstone power the block on its face gives
+# the bus, or the light level at the position on its face (getBlockLightValue, which counts the sky),
+# and an active output takes the value of the input of its frequency. An output with no input keeps
+# its last value, as the reference's does.
+local _carry_signal(store: Store, node: number, side: number, type: number) {
+    value_key: string = _saved("p2p_value", side)
+    if me.get_saved_number(_saved("p2p_out", side)) == 0 {
+        x: number = store.get_list_number("nodes", node, "x") + _dx(side)
+        y: number = store.get_list_number("nodes", node, "y") + _dy(side)
+        z: number = store.get_list_number("nodes", node, "z") + _dz(side)
+        level: Level = me.level()
+        value: number = 0
+        if type == 28 {
+            value = level.get_redstone_output(x, y, z, _opposite(side))
+        } else {
+            value = Math.max(level.get_block_light(x, y, z), level.get_sky_light(x, y, z))
+        }
+        me.set_saved_number(value_key, value)
+        store.set_list_number("p2p", me.get_saved_number(_saved("p2p_row", side)) - 1, "value", value)
+        return
+    }
+    freq: number = me.get_saved_number(_saved("p2p_freq", side))
+    if freq == 0 or store.get_list_number("nodes", node, "active") == 0 {
+        return
+    }
+    grid: string = store.get_list_text("nodes", node, "grid")
+    row: number = 0
+    rows: number = store.list_size("p2p")
+    while row < rows {
+        if _peer(store, row, type, freq, 0, grid) {
+            me.set_saved_number(value_key, store.get_list_number("p2p", row, "value"))
+        }
+        row = row + 1
+    }
+}
+
+# What the bus gives the world: a level emitter's and a redstone tunnel output's signal on their
+# faces, and the brightest of its lit parts (AbstractPartReporting.getLightLevel,
+# PartP2PLight.getLightLevel).
+local _emit(store: Store, node: number) {
+    active: bool = store.get_list_number("nodes", node, "active") != 0
+    light: number = 0
+    side: number = 0
+    while side < 6 {
+        type: number = _part_type(side)
+        if type == 9 {
+            me.set_redstone_output(side, 15 * me.get_saved_number(_saved("le_emitting", side)))
+        } else if type == 28 and me.get_saved_number(_saved("p2p_out", side)) != 0 {
+            me.set_redstone_output(side, me.get_saved_number(_saved("p2p_value", side)))
+        } else if type >= 13 and type <= 17 {
+            light = Math.max(light, store.get_number(_bus_key("panel_light", node, side)))
+            light = Math.max(light, store.get_number(_bus_key("monitor_light", node, side)))
+        } else if type == 29 and active and me.get_saved_number(_saved("p2p_out", side)) != 0 {
+            light = Math.max(light, _passed_light(store, node, side))
+        }
+        side = side + 1
+    }
+    me.set_light(light)
+}
+
+# PartP2PLight.blockLight: the value dimmed by the opacity of the block on the face, which the port
+# knows only as open or solid.
+local _passed_light(store: Store, node: number, side: number) number {
+    x: number = store.get_list_number("nodes", node, "x") + _dx(side)
+    y: number = store.get_list_number("nodes", node, "y") + _dy(side)
+    z: number = store.get_list_number("nodes", node, "z") + _dz(side)
+    if me.level().is_side_solid(x, y, z, _opposite(side)) {
+        return 0
+    }
+    return me.get_saved_number(_saved("p2p_value", side))
 }
 
 local _forward_items(store: Store, node: number, side: number) {

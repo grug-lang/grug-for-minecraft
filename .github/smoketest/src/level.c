@@ -150,7 +150,7 @@ REGISTER("Level", "explode", Level_explode);
 // but one of these can power a neighbour from a state or orientation the host does not keep, so a
 // queried block beside one marks the run STUBBED rather than answering unpowered. A repeater, a
 // comparator and an observer are the parts whose names do not say "redstone".
-static bool unmodelled_redstone_part(const char* name) {
+bool unmodelled_redstone_part(const char* name) {
     static const char* const part[] = {"minecraft:redstone_block", "minecraft:repeater",
         "minecraft:comparator", "minecraft:observer", "minecraft:piston", "minecraft:sticky_piston",
         "minecraft:daylight_detector", "minecraft:trapped_chest", "minecraft:tripwire_hook",

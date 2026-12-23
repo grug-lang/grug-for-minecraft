@@ -536,6 +536,7 @@ extern bool not_done_called;
 extern char* expected_error;
 extern bool quiet;
 extern bool stubbed;
+bool unmodelled_redstone_part(const char* name);
 extern int settle_ticks;
 void settle_after_tick(void);
 extern char last_row_error[4096];
