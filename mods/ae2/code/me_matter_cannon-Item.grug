@@ -1,1 +1,3 @@
-# Matter Cannon: ToolMassCannon, a powered tool. Its power, right-click use and GUI need item data and item use, which land in a later wave.
+# Matter Cannon: ToolMassCannon, a powered tool and a storage cell of one ammunition type. A Charger
+# fills its battery, and an ME Chest or IO Port loads it with gold nuggets, iron nuggets or paint
+# balls. Its right-click shot needs an entity ray trace and entity damage, so it does not fire yet.

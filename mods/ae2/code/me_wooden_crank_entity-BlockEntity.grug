@@ -20,8 +20,10 @@ export tick() {
     me.set_saved_number("charge", charge)
 }
 
-# Tick_TileCrank's full rotation: getGrinder is the grinder beside the crank, and the turn is the
-# half-second of the animation. The store row is the one the grinder reads in _turn_key.
+# Tick_TileCrank's full rotation: getGrinder is the grinder or charger beside the crank, and the turn
+# is the half-second of the animation. The store row is the one the grinder reads in _turn_key. A
+# charger is turned directly (TileCharger.applyTurn): 150 AE, and a certus quartz crystal in a full
+# charger becomes charged quartz at once.
 local _apply_turn() {
     pos: BlockPos = me.block_pos()
     centre: Vec3 = pos.center()
@@ -34,13 +36,31 @@ local _apply_turn() {
         nx: number = x + _side_x(side)
         ny: number = y + _side_y(side)
         nz: number = z + _side_z(side)
-        if me.level().get_block(nx, ny, nz) == "grug:me_quartz_grindstone" {
+        name: string = me.level().get_block(nx, ny, nz)
+        if name == "grug:me_charger" and side < 2 {
+            _turn_charger(me.level().get_block_entity(nx, ny, nz).unwrap())
+            return
+        }
+        if name == "grug:me_quartz_grindstone" {
             key: string = _turn_key(dim, nx, ny, nz)
             store: Store = me.get_store()
             store.set_number(key, store.get_number(key) + 1)
             return
         }
         side = side + 1
+    }
+}
+
+local _turn_charger(charger: BlockEntity) {
+    charger.receive_energy(150.0)
+    if charger.get_energy_stored() <= 1499.0 {
+        return
+    }
+    held: Option[Item] = charger.get_item_in_slot(0)
+    if held.has() and equals(held.unwrap(), item(resource_location("grug:me_certus_quartz_crystal"))) {
+        charger.extract_energy(1500.0)
+        count: number = charger.get_item_count_in_slot(0)
+        charger.set_item_in_slot(0, item(resource_location("grug:me_charged_certus_quartz_crystal")), count)
     }
 }
 

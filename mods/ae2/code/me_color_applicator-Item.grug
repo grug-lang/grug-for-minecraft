@@ -5,7 +5,8 @@
 # next colour, in damage order as the reference's findNextColor sorts (a snowball's damage is 0, as
 # white paint's is).
 # The stack's own data holds "internalCurrentPower", the key AERootPoweredItem writes, the list
-# "paint" of records "item" and "count", and the "selected" record's index.
+# "rows" of records "item", "damage" and "count" (the storage cell format, which the ME Chest and IO
+# Port fill), and the "selected" record's index. A Charger fills the battery.
 # Deviations (#2439), each a host gap: carpet, glass, panes and clay are recoloured by block metadata,
 # which the host cannot write; a snowball cannot clean a paint splat because the paint block has no
 # source in the port; the chest, security terminal and monitor keep their colour because their block
@@ -29,7 +30,7 @@ local _paint(ctx: ItemUseContext, bag: Store) bool {
     if not pos_opt.has() {
         return false
     }
-    if bag.list_size("paint") == 0 {
+    if bag.list_size("rows") == 0 {
         return false
     }
     power: number = bag.get_number("internalCurrentPower")
@@ -46,11 +47,11 @@ local _paint(ctx: ItemUseContext, bag: Store) bool {
         return false
     }
     bag.set_number("internalCurrentPower", power - 100.0)
-    count: number = bag.get_list_number("paint", index, "count")
+    count: number = bag.get_list_number("rows", index, "count")
     if count <= 1 {
-        bag.list_remove("paint", index)
+        bag.list_remove("rows", index)
     } else {
-        bag.set_list_number("paint", index, "count", count - 1)
+        bag.set_list_number("rows", index, "count", count - 1)
     }
     return true
 }
@@ -85,14 +86,14 @@ local _recolour(level: Level, x: number, y: number, z: number, colour: number) b
 # The selected record, starting over when the list has shrunk below it.
 local _selected(bag: Store) number {
     index: number = bag.get_number("selected")
-    if index >= bag.list_size("paint") {
+    if index >= bag.list_size("rows") {
         return 0
     }
     return index
 }
 
 local _cycle(bag: Store) {
-    size: number = bag.list_size("paint")
+    size: number = bag.list_size("rows")
     if size == 0 {
         return
     }
@@ -135,7 +136,7 @@ local _damage(bag: Store, index: number) number {
 # The AEColor of a record's item: 0 to 15 for a paint ball, 16 (Transparent) for a snowball, and -1
 # for anything the reference's cell refuses, lumen paint balls included.
 local _colour_of(bag: Store, index: number) number {
-    held: Option[Item] = bag.get_list_item("paint", index, "item")
+    held: Option[Item] = bag.get_list_item("rows", index, "item")
     if not held.has() {
         return -1
     }

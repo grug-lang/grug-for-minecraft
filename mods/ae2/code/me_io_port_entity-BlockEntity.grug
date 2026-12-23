@@ -128,8 +128,8 @@ local _post(store: Store, node: number, items: number) {
     if not cell_opt.has() {
         return
     }
-    kb: number = _cell_kb(cell_opt.unwrap())
-    if kb <= 0 {
+    cell: Item = cell_opt.unwrap()
+    if _bytes(cell) <= 0 {
         _move_slot(slot)
         return
     }
@@ -139,7 +139,7 @@ local _post(store: Store, node: number, items: number) {
     }
     grid: string = store.get_list_text("nodes", node, "grid")
     if me.get_saved_number("io_operation") == 0 {
-        _post_fill(store, grid, slot, stack_opt.unwrap().get_data(), kb, items)
+        _post_fill(store, grid, slot, stack_opt.unwrap().get_data(), cell, items)
     } else {
         _post_empty(store, grid, slot, stack_opt.unwrap().get_data(), items)
     }
@@ -168,7 +168,7 @@ local _post_empty(store: Store, grid: string, slot: number, bag: Store, items: n
 
 # FILL: the grid's published item inventory is the source. One extract request per item type, only
 # as much as the cell has room for, so the network keeps what the cell cannot take.
-local _post_fill(store: Store, grid: string, slot: number, bag: Store, kb: number, items: number) {
+local _post_fill(store: Store, grid: string, slot: number, bag: Store, cell: Item, items: number) {
     budget: number = items
     types: number = _cell_types(bag)
     held: number = _cell_items(bag)
@@ -178,10 +178,10 @@ local _post_fill(store: Store, grid: string, slot: number, bag: Store, kb: numbe
     while index < count and budget > 0 {
         item_opt: Option[Item] = store.get_list_item(key, index, "item")
         stored: number = store.get_list_number(key, index, "count")
-        if item_opt.has() and stored > 0 {
+        if item_opt.has() and stored > 0 and _accepts(cell, item_opt.unwrap()) {
             damage: number = store.get_list_number(key, index, "damage")
             found: bool = _cell_find(bag, item_opt.unwrap(), damage)
-            ask: number = Math.min(stored, _room_of(types, held, kb, found))
+            ask: number = Math.min(stored, _room_of(cell, types, held, found))
             if ask > budget {
                 ask = budget
             }
@@ -269,7 +269,7 @@ local _should_move(slot: number) bool {
     if not item_opt.has() {
         return false
     }
-    kb: number = _cell_kb(item_opt.unwrap())
+    cell: Item = item_opt.unwrap()
     if fullness == 0 {
         return _cell_empty(bag)
     }
@@ -278,7 +278,7 @@ local _should_move(slot: number) bool {
     while index < count {
         first_opt: Option[Item] = bag.get_list_item("rows", index, "item")
         if first_opt.has() and bag.get_list_number("rows", index, "count") > 0 {
-            return _room(bag, kb, first_opt.unwrap(), bag.get_list_number("rows", index, "damage")) <= 0
+            return _room(bag, cell, first_opt.unwrap(), bag.get_list_number("rows", index, "damage")) <= 0
         }
         index = index + 1
     }
@@ -316,38 +316,19 @@ local _cell_empty(bag: Store) bool {
     return true
 }
 
-# Whether this item is one of the storage cells, by its identity rather than its name, which a
-# script cannot read. The reference tells them apart by damage, so a grug port with one item per
-# size matches the item itself.
-local _cell_kb(item: Item) number {
-    if equals(item, item(resource_location("grug:me_storage_cell_1k"))) {
-        return 1
-    }
-    if equals(item, item(resource_location("grug:me_storage_cell_4k"))) {
-        return 4
-    }
-    if equals(item, item(resource_location("grug:me_storage_cell_16k"))) {
-        return 16
-    }
-    if equals(item, item(resource_location("grug:me_storage_cell_64k"))) {
-        return 64
-    }
-    return 0
-}
-
-local _room(bag: Store, kb: number, item: Item, damage: number) number {
+local _room(bag: Store, cell: Item, item: Item, damage: number) number {
     found: bool = _cell_find(bag, item, damage)
-    return _room_of(_cell_types(bag), _cell_items(bag), kb, found)
+    return _room_of(cell, _cell_types(bag), _cell_items(bag), found)
 }
 
 # The same room from the cell's already counted types and items, so a batch of FILL requests for new
 # types is asked against the state the earlier requests in the batch will leave.
-local _room_of(types: number, items: number, kb: number, found: bool) number {
-    if kb <= 0 {
+local _room_of(cell: Item, types: number, items: number, found: bool) number {
+    total: number = _bytes(cell)
+    if total <= 0 {
         return 0
     }
-    bpt: number = _per_type(kb)
-    total: number = kb * 1024
+    bpt: number = _bytes_per_type(cell)
     unused: number = _unused(items)
     used: number = types * bpt + Math.floor((items + unused) / 8)
     free: number = total - used
@@ -358,28 +339,14 @@ local _room_of(types: number, items: number, kb: number, found: bool) number {
         return free * 8 + unused
     }
     type_room: number = Math.floor(free / bpt)
-    if 63 - types < type_room {
-        type_room = 63 - types
+    if _max_types(cell) - types < type_room {
+        type_room = _max_types(cell) - types
     }
     room: number = free * 8 + unused - bpt * 8
     if type_room <= 0 or room <= 0 {
         return 0
     }
     return room
-}
-
-# getBytesPerType for a cell of that many kilobytes.
-local _per_type(kb: number) number {
-    if kb >= 64 {
-        return 512
-    }
-    if kb >= 16 {
-        return 128
-    }
-    if kb >= 4 {
-        return 32
-    }
-    return 8
 }
 
 # The reference's getUnusedItemCount: the part of the last byte the item count does not fill.
@@ -474,6 +441,201 @@ local _cell_add(bag: Store, item: Item, damage: number, count: number) {
     bag.set_list_item("rows", at, "item", item)
     bag.set_list_number("rows", at, "damage", damage)
     bag.set_list_number("rows", at, "count", count)
+}
+
+# The tool cells' blacklists. The applicator takes paint balls that are not lumen and snowballs (the
+# reference also takes ore dictionary dyes, which the host has no dictionary for), the cannon takes
+# its ammunition, any paint ball and iron nuggets (gold nuggets are left out because the versions
+# before Beta 1.9 have no such item), and everything else takes anything.
+local _accepts(cell: Item, held: Item) bool {
+    if equals(cell, item(resource_location("grug:me_color_applicator"))) {
+        return _paint_ball(held) or equals(held, item(resource_location("minecraft:snowball")))
+    }
+    if equals(cell, item(resource_location("grug:me_matter_cannon"))) {
+        return _paint_ball(held) or _lumen_ball(held) or equals(held, item(resource_location("grug:me_iron_nugget")))
+    }
+    return true
+}
+
+# The sixteen paint balls.
+local _paint_ball(held: Item) bool {
+    if equals(held, item(resource_location("grug:me_paint_ball_white"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_paint_ball_orange"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_paint_ball_magenta"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_paint_ball_light_blue"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_paint_ball_yellow"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_paint_ball_lime"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_paint_ball_pink"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_paint_ball_gray"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_paint_ball_light_gray"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_paint_ball_cyan"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_paint_ball_purple"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_paint_ball_blue"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_paint_ball_brown"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_paint_ball_green"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_paint_ball_red"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_paint_ball_black"))) {
+        return true
+    }
+    return false
+}
+
+# The sixteen lumen paint balls.
+local _lumen_ball(held: Item) bool {
+    if equals(held, item(resource_location("grug:me_lumen_paint_ball_white"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_lumen_paint_ball_orange"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_lumen_paint_ball_magenta"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_lumen_paint_ball_light_blue"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_lumen_paint_ball_yellow"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_lumen_paint_ball_lime"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_lumen_paint_ball_pink"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_lumen_paint_ball_gray"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_lumen_paint_ball_light_gray"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_lumen_paint_ball_cyan"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_lumen_paint_ball_purple"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_lumen_paint_ball_blue"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_lumen_paint_ball_brown"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_lumen_paint_ball_green"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_lumen_paint_ball_red"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_lumen_paint_ball_black"))) {
+        return true
+    }
+    return false
+}
+
+local _bytes(cell: Item) number {
+    kb: number = _cell_kb(cell)
+    if kb > 0 {
+        return kb * 1024
+    }
+    if _tool_types(cell) > 0 {
+        return 512
+    }
+    return 0
+}
+
+# The portable cell, Color Applicator and Matter Cannon are storage cells in the reference too
+# (ToolPortableCell, ToolColorApplicator and ToolMassCannon implement IStorageCell): 512 bytes, 8
+# bytes a type, 0.5 AE a tick, with 27, 27 and 1 types. Answers the type limit of those, or 0.
+local _tool_types(cell: Item) number {
+    if equals(cell, item(resource_location("grug:me_portable_cell"))) {
+        return 27
+    }
+    if equals(cell, item(resource_location("grug:me_color_applicator"))) {
+        return 27
+    }
+    if equals(cell, item(resource_location("grug:me_matter_cannon"))) {
+        return 1
+    }
+    return 0
+}
+
+# Whether this item is one of the storage cells, by its identity rather than its name, which a
+# script cannot read. The reference tells them apart by damage, so a grug port with one item per
+# size matches the item itself.
+local _cell_kb(item: Item) number {
+    if equals(item, item(resource_location("grug:me_storage_cell_1k"))) {
+        return 1
+    }
+    if equals(item, item(resource_location("grug:me_storage_cell_4k"))) {
+        return 4
+    }
+    if equals(item, item(resource_location("grug:me_storage_cell_16k"))) {
+        return 16
+    }
+    if equals(item, item(resource_location("grug:me_storage_cell_64k"))) {
+        return 64
+    }
+    return 0
+}
+
+local _bytes_per_type(cell: Item) number {
+    kb: number = _cell_kb(cell)
+    if kb > 0 {
+        return _per_type(kb)
+    }
+    return 8
+}
+
+# getBytesPerType for a cell of that many kilobytes.
+local _per_type(kb: number) number {
+    if kb >= 64 {
+        return 512
+    }
+    if kb >= 16 {
+        return 128
+    }
+    if kb >= 4 {
+        return 32
+    }
+    return 8
+}
+
+local _max_types(cell: Item) number {
+    if _cell_kb(cell) > 0 {
+        return 63
+    }
+    return _tool_types(cell)
 }
 
 local _register() {
