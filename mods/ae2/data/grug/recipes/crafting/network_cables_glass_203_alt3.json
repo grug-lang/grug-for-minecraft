@@ -1,0 +1,20 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "pattern": [
+        "aaa",
+        "aba",
+        "aaa"
+    ],
+    "key": {
+        "a": {
+            "item": "grug:me_cable_glass_black"
+        },
+        "b": {
+            "item": "minecraft:black_dye"
+        }
+    },
+    "result": {
+        "id": "grug:me_cable_glass_black",
+        "count": 8
+    }
+}
