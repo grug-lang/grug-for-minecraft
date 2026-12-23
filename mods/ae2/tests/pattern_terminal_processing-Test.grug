@@ -1,0 +1,105 @@
+# The processing tab (#2797): outputs are the three slots beside the grid, counts are kept, and a
+# pattern put into another terminal's encoded slot sets that terminal to the pattern's mode once, as
+# PartPatternTerminal.onChangeInventory does.
+step: number = 0
+ax: number = 0
+ay: number = 0
+az: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+    cobble: Item = item(resource_location("minecraft:cobblestone"))
+    iron: Item = item(resource_location("minecraft:iron_ingot"))
+    gold: Item = item(resource_location("minecraft:gold_ingot"))
+
+    if step == 0 {
+        _build(ctx, level, player, x, y, z)
+        _build(ctx, level, player, x + 2, y, z)
+        ctx.clear_held_item(player)
+        ax = x
+        ay = y
+        az = z
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        bus: BlockEntity = level.get_block_entity(ax, ay, az).unwrap()
+        ctx.use_block_face(level, ax, ay, az, 3)
+        _press(ctx, 173, -177)
+        ctx.assert(bus.get_saved_number("pattern_processing") == 1, "The tab should switch to processing.")
+        bus.set_item_in_slot(26, item(resource_location("grug:me_blank_pattern")), 1)
+        bus.set_item_in_slot(14, cobble, 5)
+        _press(ctx, 147, -142)
+        ctx.assert(bus.get_item_count_in_slot(27) == 0, "A processing pattern needs an output.")
+        bus.set_item_in_slot(23, iron, 2)
+        bus.set_item_in_slot(25, gold, 3)
+        _press(ctx, 147, -142)
+        ctx.assert(bus.get_item_count_in_slot(27) == 1, "A processing pattern should be encoded.")
+        ctx.assert(bus.get_item_count_in_slot(26) == 0, "The last blank should be used up.")
+        bag: Store = bus.get_item_stack_in_slot(27).unwrap().get_data()
+        ctx.assert(bag.get_number("crafting") == 0, "The pattern should be a processing one.")
+        ctx.assert(bag.get_list_number("in", 0, "count") == 5, "A processing ingredient keeps its count.")
+        ctx.assert(bag.list_size("out") == 2, "Only the filled outputs are listed.")
+        ctx.assert(equals(bag.get_list_item("out", 0, "item").unwrap(), iron), "The first output should be iron.")
+        ctx.assert(bag.get_list_number("out", 0, "count") == 2, "The first output keeps its count.")
+        ctx.assert(equals(bag.get_list_item("out", 1, "item").unwrap(), gold), "The second output should be gold.")
+        ctx.assert(bag.get_list_number("out", 1, "count") == 3, "The second output keeps its count.")
+
+        # The outputs' slots are on the processing tab, where GuiPatternTerm draws them.
+        _press(ctx, 110, -157)
+        ctx.assert(equals(ctx.get_carried_item().unwrap(), iron), "The first output slot should sit at 110, -157.")
+        ctx.clear_carried_item()
+        ctx.close_screen()
+
+        other: BlockEntity = level.get_block_entity(ax + 2, ay, az).unwrap()
+        other.set_item_stack_in_slot(27, bus.get_item_stack_in_slot(27).unwrap())
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        other: BlockEntity = level.get_block_entity(ax + 2, ay, az).unwrap()
+        if other.get_saved_number("pattern_seen") == 0 {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(other.get_saved_number("pattern_processing") == 1, "An inserted processing pattern should set the processing tab.")
+        bag: Store = other.get_item_stack_in_slot(27).unwrap().get_data()
+        ctx.assert(bag.get_list_number("out", 1, "count") == 3, "The pattern's data should travel with the stack.")
+
+        # The mode is taken once, so the player can switch back while the pattern stays.
+        ctx.use_block_face(level, ax + 2, ay, az, 3)
+        _press(ctx, 173, -177)
+        ctx.close_screen()
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        other: BlockEntity = level.get_block_entity(ax + 2, ay, az).unwrap()
+        ctx.assert(other.get_saved_number("pattern_processing") == 0, "A tick should not put the processing tab back.")
+        return
+    }
+    ctx.not_done()
+}
+
+local _build(ctx: TestTickContext, level: Level, player: Player, x: number, y: number, z: number) {
+    level.place_block(x, y, z, "grug:me_cable_bus")
+    ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+    ctx.use_block(level, x, y, z)
+    ctx.set_held_item(player, item(resource_location("grug:me_pattern_terminal")))
+    ctx.use_block_face(level, x, y, z, 3)
+}
+
+local _press(ctx: TestTickContext, x: number, y: number) {
+    ctx.click_screen(ctx.gui_left() + x + 1, ctx.gui_top() + ctx.gui_height() + y + 1, 0)
+}

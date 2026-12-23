@@ -4581,6 +4581,13 @@ static union grug_value BE_get_crafting_result_item(ARGS) {
     return id(o);
 }
 REGISTER("BlockEntity", "get_crafting_result_item", BE_get_crafting_result_item);
+static union grug_value BE_get_crafting_result_count(ARGS) {
+    UNUSED;
+    struct be* b = be_of(a[0]._id);
+    if (!b) return fail("BlockEntity.get_crafting_result_count: not a live block entity");  // SMOKETEST_EXCL_BRANCH@2026-12-23T16:00Z: grug never hands out a released block entity, so no committed test can pass one
+    return num(b->has_result ? b->res_count : 0);
+}
+REGISTER("BlockEntity", "get_crafting_result_count", BE_get_crafting_result_count);
 static union grug_value BE_get_crafting_result_damage(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
@@ -6025,6 +6032,21 @@ static union grug_value IUC_is_sneaking(ARGS) {
     return boolean(player_sneaking);
 }
 REGISTER("ItemUseContext", "is_sneaking", IUC_is_sneaking);
+// ItemUseContext.replace_held_item (encoded_pattern_clear-Test): the held item's own use turns it into
+// another. A stack of several loses one and keeps its item; otherwise the hand holds one of the named
+// item with no data of the old stack.
+static union grug_value IUC_replace_held_item(ARGS) {
+    UNUSED;
+    if (!get_obj(a[0]._id, K_ITEM_USE_CTX)) return fail("ItemUseContext.replace_held_item: not an ItemUseContext");  // SMOKETEST_EXCL_BRANCH@2026-12-23T16:00Z: grug type-checks the context argument, so no test can pass another object and the refusal is untaken
+    if (!get_obj(a[1]._id, K_ITEM)) return fail("ItemUseContext.replace_held_item: not an Item");  // SMOKETEST_EXCL_BRANCH@2026-12-23T16:00Z: grug type-checks the item argument, so no test can pass another object and the refusal is untaken
+    if (inv[0].has && inv[0].count >= 2) {
+        inv[0].count -= 1;
+    } else {
+        inv[0].has = true; inv[0].item = a[1]._id; inv[0].count = 1; inv[0].data = 0;
+    }
+    return none();
+}
+REGISTER("ItemUseContext", "replace_held_item", IUC_replace_held_item);
 static uint64_t item_use_fn;
 static struct grug_file_info* item_file_of(const char* name) {
     if (strncmp(name, "grug:", 5)) return NULL;  // a vanilla item has no script to run, which use_held_item reports as a stub

@@ -56,6 +56,7 @@ export tick() {
         _register()
     }
     _sync_crafting_grid()
+    _sync_pattern()
     store: Store = me.get_store()
     if _part_type(6) < 0 {
         return
@@ -2063,6 +2064,30 @@ local _sync_crafting_grid() {
     }
     me.update_recipe_output(5)
     _remember_grid()
+}
+
+# PartPatternTerminal.onChangeInventory for the encoded pattern slot: a pattern put there sets the
+# terminal to the pattern's mode and substitution once. The reference also copies the pattern into
+# its fake grid and outputs, which the port's real slots cannot do without creating items.
+local _sync_pattern() {
+    if not _has_part(19) {
+        return
+    }
+    current: Option[Item] = me.get_item_in_slot(27)
+    if not current.has() or not equals(current.unwrap(), item(resource_location("grug:me_encoded_pattern"))) {
+        me.set_saved_number("pattern_seen", 0)
+        return
+    }
+    if me.get_saved_number("pattern_seen") != 0 {
+        return
+    }
+    me.set_saved_number("pattern_seen", 1)
+    bag: Store = me.get_item_stack_in_slot(27).unwrap().get_data()
+    if bag.list_size("in") == 0 or bag.list_size("out") == 0 {
+        return
+    }
+    me.set_saved_number("pattern_processing", 1 - bag.get_number("crafting"))
+    me.set_saved_number("pattern_substitute", bag.get_number("substitute"))
 }
 
 # Whether a part of this type sits on any side of the bus.
