@@ -1,7 +1,10 @@
-# Vibrant Quartz Glass (BlockQuartzLamp): inert registration for wave one, so the recipes and the later
-# waves have a name to use. Its behaviour, GUI and renderer land in a later wave.
+# Vibrant Quartz Glass (BlockQuartzLamp): a BlockQuartzGlass with lightValue 1.0, so it lets light
+# through as the plain glass does and also emits the full 15. Its randomDisplayTick particles are
+# phase four's work.
 export init(ctx: BlockInitContext) {
     ctx.set_material("glass")
     ctx.set_hardness(2.2)
     ctx.set_light(1.0)
+    ctx.set_block_entity(e"me_quartz_glass_entity")
+    ctx.set_custom_render()
 }

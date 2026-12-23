@@ -1,0 +1,6 @@
+# Draws the full cube of both quartz glasses, which declare a custom render so that they let light
+# through as BlockQuartzGlass does (lightOpacity 0, isOpaque false). RenderQuartzGlass draws the
+# connected edges and culls the faces between two glasses, which is phase four's work.
+export render(ctx: RenderContext) {
+    ctx.draw_box(0, 0, 0, 1, 1, 1)
+}
