@@ -863,6 +863,10 @@ extern size_t carried_data;
 // block_use.c
 extern uint64_t item_use_fn;
 extern uint64_t block_gui_button_fn;
+extern uint64_t item_gui_button_fn;
+// The stack data bag of the item whose screen is open, or 0 when the open screen is a block's.
+extern size_t screen_item_data;
+void run_item_gui_button(const char* button);
 void run_gui_button(long x, long y, long z, const char* button);
 
 // mobs.c

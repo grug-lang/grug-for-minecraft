@@ -492,6 +492,7 @@ REGISTER("GUI", "add_text", GUI_add_text);
 // The tail every screen open shares: a fitted panel takes its rows from the window, an item view
 // starts at the first row, and the screen becomes the open one. A block GUI passes its block entity's
 // handle, and an item screen passes none.
+size_t screen_item_data;
 static union grug_value gui_present(struct gui* gu, uint64_t be_handle) {
     // A terminal fits its item rows to the window the screen opens on, which is the reference's own
     // initGui: floor((height - fixed - reserved) / 18) rows, at least 3 and at most max_rows.
@@ -528,6 +529,7 @@ static union grug_value gui_present(struct gui* gu, uint64_t be_handle) {
     screen_kind = SCREEN_GUI;
     screen_gui = (size_t)(gu - guis);
     screen_be = be_handle;
+    screen_item_data = 0;
     if (!redraw) carried_has = false;
     mod_screen_close_open();
     return none();
@@ -551,7 +553,8 @@ static union grug_value GUI_open(ARGS) {
 }
 REGISTER("GUI", "open", GUI_open);
 // GUI.open_item: a screen an item opens for itself, such as the portable cell's. It has no block
-// entity, so it binds no machine slot and holds no crafting grid; the item's own rows reach the view
+// entity, so it binds no machine slot and holds no crafting grid; its presses go to the item's
+// gui_button export, and the item's own rows reach the view
 // through a mod store list the item's use publishes. The window fit, the view scroll reset and the
 // open screen are the same as a block GUI's.
 static union grug_value GUI_open_item(ARGS) {
@@ -559,9 +562,12 @@ static union grug_value GUI_open_item(ARGS) {
     struct gui* gu = gui_of(a[0]._id, "GUI.open_item");
     if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:40Z: gui_of already raised for a non-GUI, so only another object type could take this
     if (!get_obj(a[2]._id, K_ITEM_STACK)) return fail("GUI.open_item: not an item stack");  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:40Z: grug type-checks the stack argument, so no test can pass another object and the refusal is untaken
-    if (gu->ngrids > 0 || gu->nslots > 0 || gu->nbuttons > 0)
-        return fail("GUI.open_item: An item screen has no block entity, so it cannot bind machine slots or a crafting grid, and no block handles its buttons.");  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:29Z: no committed item screen binds one, because an item has no inventory for add_slot to name and no block for a button to reach
-    return gui_present(gu, 0);
+    if (gu->ngrids > 0 || gu->nslots > 0)
+        return fail("GUI.open_item: An item screen has no block entity, so it cannot bind machine slots or a crafting grid.");  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:29Z: no committed item screen binds one, because an item has no inventory for add_slot to name and no block for a button to reach
+    size_t data = get_obj(a[2]._id, K_ITEM_STACK)->seed;
+    union grug_value shown = gui_present(gu, 0);
+    screen_item_data = data;
+    return shown;
 }
 REGISTER("GUI", "open_item", GUI_open_item);
 static union grug_value GUI_set_size(ARGS) {
@@ -758,12 +764,16 @@ bool slot_hovered(double mx, double my, double sx, double sy) {
 // already holds something while the cursor carries, the result slot, a press outside every slot) is
 // not modelled and marks the run stubbed. A slot answers a press from one pixel left of and above
 // its 16 by 16 square to one pixel past it (AbstractContainerScreen.isHovering).
-// The handle of the block that owns a screen gets its widgets' presses as a button's name.
+// A press goes to the block that owns the screen, or for a screen with no block to the item.
+static void screen_press(const struct be* b, const char* button) {
+    if (b) run_gui_button(b->x, b->y, b->z, button);
+    else run_item_gui_button(button);
+}
+// The owner of a screen gets its widgets' presses as a button's name.
 void gui_send(const struct be* b, const char* name, const char* value) {
     char press[600];
     snprintf(press, sizeof press, "%s:%s", name, value);
-    long x = b->x, y = b->y, z = b->z;
-    run_gui_button(x, y, z, press);
+    screen_press(b, press);
 }
 // One game tick of the open screen's ticker, which calls the block's gui_button export every so many
 // ticks while the screen stays open.
@@ -771,7 +781,7 @@ void gui_tick(void) {
     if (!screen_is_open || screen_kind != SCREEN_GUI) return;
     struct gui* gu = &guis[screen_gui];
     const struct be* b = be_of(screen_be);
-    if (!gu->ticker_name || !b || ++gu->ticker_age < gu->ticker_ticks) return;  // SMOKETEST_EXCL_BRANCH@2026-12-23T12:00Z: a screen with a ticker is closed with its block in every committed test, so b is never NULL here
+    if (!gu->ticker_name || (!b && !screen_item_data) || ++gu->ticker_age < gu->ticker_ticks) return;  // SMOKETEST_EXCL_BRANCH@2026-12-23T12:00Z: a screen with a ticker is closed with its block in every committed test, so b is never NULL here
     gu->ticker_age = 0;
     gui_send(b, gu->ticker_name, "");
 }
@@ -815,12 +825,14 @@ static bool player_slot_press(const struct gui* gu, const struct be* b, double m
         double sy = i < 9 ? gu->hot_y : gu->main_y + (i - 9) / 9 * 18;
         if (!slot_hovered(mx, my, sx, sy)) continue;
         struct inv_slot* sl = &inv[i];
+        // An item's container locks the slot its stack is held in (lockPlayerInventorySlot).
+        if (!b && i == 0) return true;
         if (player_shift) {
             if (!gu->shift_button) stubbed = true;
             else if (sl->has) {
                 char value[300];
                 snprintf(value, sizeof value, "%s:%d", gu->shift_button, i);
-                run_gui_button(b->x, b->y, b->z, value);
+                screen_press(b, value);
             }
         } else if (button > 1) {
             stubbed = true;
@@ -856,7 +868,7 @@ static union grug_value TTC_click_screen(ARGS) {
     if (mod_screen_open()) return boolean(mod_screen_click(a[1]._number, a[2]._number, a[3]._number));
     if (!screen_is_open) { stubbed = true; return boolean(false); }  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: a click_screen with no screen open would take this, and no committed click does
     struct be* b = be_of(screen_be);
-    if (!b) { stubbed = true; return boolean(false); }  // the player's inventory screen has no block entity, and the vanilla slot overlay-Test presses on it is not modelled, so that run is STUBBED
+    if (!b && (screen_kind != SCREEN_GUI || !screen_item_data)) { stubbed = true; return boolean(false); }  // the player's inventory screen has no block entity, and the vanilla slot overlay-Test presses on it is not modelled, so that run is STUBBED
     double mx = a[1]._number - gui_geometry(0), my = a[2]._number - gui_geometry(1);
     struct slot* hit = NULL;
     uint64_t accepts = 0;  // the only item a filtered slot takes, 0 for a slot that takes any
@@ -888,7 +900,7 @@ static union grug_value TTC_click_screen(ARGS) {
             char value[300];
             if (area) snprintf(value, sizeof value, "%s:%d", press, (int)a[3]._number);
             else snprintf(value, sizeof value, "%s", press);
-            run_gui_button(b->x, b->y, b->z, value);
+            screen_press(b, value);
             return boolean(false);
         }
         if (player_slot_press(gu, b, mx, my, (int)a[3]._number)) return boolean(false);
@@ -928,7 +940,7 @@ static union grug_value TTC_click_screen(ARGS) {
             carried_has = false;
         } else stubbed = true;
     }
-    if (b->item_inserted) stubbed = true;
+    if (b && b->item_inserted) stubbed = true;
     return boolean(false);
 }
 REGISTER("TestTickContext", "click_screen", TTC_click_screen);

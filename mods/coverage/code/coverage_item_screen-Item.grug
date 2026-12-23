@@ -1,0 +1,35 @@
+# A screen an item opens for itself takes presses, which reach the item's gui_button export with the
+# stack in the hand. Each press is written into the stack's data for the test to read.
+export init() {
+    print("coverage_item_screen")
+}
+
+export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
+    store: Store = ctx.get_store()
+    store.remove("item_screen_rows")
+    row: number = store.list_append("item_screen_rows")
+    store.set_list_item("item_screen_rows", row, "item", item(resource_location("minecraft:stone")))
+    store.set_list_number("item_screen_rows", row, "damage", 0)
+    store.set_list_number("item_screen_rows", row, "count", 3)
+    layout: GUI = gui(r"assets/grug/textures/gui/crafting.png")
+    layout.set_terminal_size(185, 115, 0, 3)
+    layout.add_player_inventory(8, -83, 8, -25)
+    layout.add_item_view("item_screen_rows", 9, 18, 9)
+    layout.set_item_view_button("cell")
+    layout.set_shift_click_button("shift")
+    layout.add_button("plain", "Go", 100, 80, 20, 20)
+    layout.add_press_area("area", 130, 80, 16, 16)
+    layout.add_ticker("tick", 2)
+    layout.open_item(player, stack)
+}
+
+export gui_button(ctx: ItemUseContext, player: Player, stack: ItemStack, button: string) {
+    bag: Store = stack.get_data()
+    if button == "tick:" {
+        bag.set_number("ticks", bag.get_number("ticks") + 1)
+        return
+    }
+    bag.set_number("presses", bag.get_number("presses") + 1)
+    at: number = bag.list_append("pressed")
+    bag.set_list_text("pressed", at, "name", button)
+}

@@ -1461,6 +1461,37 @@
 							}
 						}
 					]
+				},
+				{
+					"name": "gui_button",
+					"description": "Called on the screen an item opened with `GUI.open_item`, with the name of the button, press area, item view, shift click button or ticker, in the same form a block's `gui_button` export receives it. `stack` is the stack in the player's hand, which the screen belongs to, so an item that keeps its state in its stack reads and writes it here. The screen stays as it is unless the export opens it again, and an item view draws what its store list holds at the time.",
+					"engine_called": true,
+					"parameters": [
+						{
+							"name": "ctx",
+							"type": {
+								"name": "ItemUseContext"
+							}
+						},
+						{
+							"name": "player",
+							"type": {
+								"name": "Player"
+							}
+						},
+						{
+							"name": "stack",
+							"type": {
+								"name": "ItemStack"
+							}
+						},
+						{
+							"name": "button",
+							"type": {
+								"name": "string"
+							}
+						}
+					]
 				}
 			]
 		},
@@ -3175,7 +3206,7 @@
 					]
 				},
 				"open_item": {
-					"description": "Opens the dynamically built GUI for the player from an item rather than a block entity, which is how a tool such as the portable cell shows a screen of its own. `stack` is the stack the screen belongs to, so the host keeps the screen tied to the hand that holds it, and a screen opened this way declares no machine slots: `add_slot` and `add_crafting_grid` bind a block entity's inventory, which an item does not have, so `open_item` refuses a GUI that uses them. An item's own data is a `Store` through `ItemStack.get_data`, and a list an item shows in an item view is published by the item into the store `ItemUseContext.get_store` answers.",
+					"description": "Opens the dynamically built GUI for the player from an item rather than a block entity, which is how a tool such as the portable cell shows a screen of its own. `stack` is the stack the screen belongs to, so the host keeps the screen tied to the hand that holds it, and its buttons, press areas, item view presses, shift click button and ticker call the item's `gui_button` export. The player inventory slot that holds the stack takes no presses, as an item's own container locks it, so the player cannot move the item from under its screen. A screen opened this way declares no machine slots: `add_slot` and `add_crafting_grid` bind a block entity's inventory, which an item does not have, so `open_item` refuses a GUI that uses them. An item's own data is a `Store` through `ItemStack.get_data`, and a list an item shows in an item view is published by the item into the store `ItemUseContext.get_store` answers.",
 					"parameters": [
 						{
 							"name": "player",

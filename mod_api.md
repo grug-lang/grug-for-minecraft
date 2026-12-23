@@ -86,6 +86,7 @@ export tick()
 .update_recipe_output(start_slot: number)
 
 ## Item
+export gui_button(ctx: ItemUseContext, player: Player, stack: ItemStack, button: string)
 export init()
 export use(ctx: ItemUseContext, player: Player, stack: ItemStack)
 

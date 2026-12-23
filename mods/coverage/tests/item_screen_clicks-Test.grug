@@ -1,0 +1,37 @@
+# The presses on a screen an item opened reach the item: a button, a press area with its mouse
+# button, an item view cell, a shift click on an inventory slot and the ticker. The slot that holds
+# the item takes no press.
+export tick(ctx: TestTickContext) {
+    player: Player = ctx.get_player()
+    held: Option[ItemStack] = player.get_held_stack()
+    if not held.has() {
+        ctx.clear_inventory()
+        ctx.set_held_item(player, item(resource_location("grug:coverage_item_screen")))
+        left: number = player.give_stack(item_stack(item(resource_location("minecraft:cobblestone")), 0, 5))
+        ctx.assert(left == 0, "The inventory should hold the cobblestone.")
+        ctx.use_held_item(player)
+        ctx.assert(ctx.screen_open(), "The item should open its screen.")
+        ctx.click_screen(ctx.gui_left() + 101, ctx.gui_top() + 81, 0)
+        ctx.click_screen(ctx.gui_left() + 131, ctx.gui_top() + 81, 1)
+        ctx.click_screen(ctx.gui_left() + 17, ctx.gui_top() + 26, 0)
+        ctx.set_shift_down(true)
+        ctx.click_screen(ctx.gui_left() + 34, ctx.gui_top() + ctx.gui_height() - 17, 0)
+        ctx.click_screen(ctx.gui_left() + 16, ctx.gui_top() + ctx.gui_height() - 17, 0)
+        ctx.set_shift_down(false)
+        ctx.click_screen(ctx.gui_left() + 16, ctx.gui_top() + ctx.gui_height() - 17, 0)
+        ctx.assert(not ctx.get_carried_item().has(), "The held slot should not be picked up.")
+        bag: Store = player.get_held_stack().unwrap().get_data()
+        ctx.assert(bag.get_number("presses") == 4, "Four presses should reach the item.")
+        ctx.assert(bag.get_list_text("pressed", 0, "name") == "plain", "A button sends its name.")
+        ctx.assert(bag.get_list_text("pressed", 1, "name") == "area:1", "A press area sends the mouse button.")
+        ctx.assert(bag.get_list_text("pressed", 2, "name") == "cell:0:0", "A view press sends the button and cell.")
+        ctx.assert(bag.get_list_text("pressed", 3, "name") == "shift:1", "A shift click sends the slot.")
+        ctx.not_done()
+        return
+    }
+    if held.unwrap().get_data().get_number("ticks") < 2 {
+        ctx.not_done()
+        return
+    }
+    ctx.close_screen()
+}

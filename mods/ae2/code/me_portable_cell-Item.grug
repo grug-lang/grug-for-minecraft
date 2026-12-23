@@ -8,13 +8,50 @@
 # named by the view directly. A row without a positive count is not an item
 # (CellInventory.loadCellItems), so it is not published. The screen is per player because the key
 # carries the player's name, and a use rebuilds it from the stack in the hand.
-# Deviations (#2717): an item view takes no clicks, so the screen cannot insert or extract; an item
-# has no export that runs while its screen is open, so the battery is not drained and the unpowered
-# screen is not dimmed; and the view keeps the data's order instead of sorting by name.
+# Its clicks are the terminal's (AEBaseContainer.doAction), and every item moved costs 1 AE, rounded
+# up as Platform.poweredInsert and poweredExtraction round it. ContainerMEPortableCell drains 0.5 AE
+# a tick while the screen is open, taken every eleventh tick.
+# Deviations (#2717): an unpowered screen is not dimmed, and the view keeps the data's order instead
+# of sorting by name.
 export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
     store: Store = ctx.get_store()
+    _publish(store, player, stack.get_data())
+    layout: GUI = gui(r"assets/grug/textures/gui/terminal.png")
+    layout.set_terminal_size(185, 115, 0, 3)
+    ink: Color = Color.rgb(64, 64, 64)
+    layout.add_text("Portable Cell", 8, 6, ink)
+    layout.add_text("Inventory", 8, -93, ink)
+    layout.add_player_inventory(8, -83, 8, -25)
+    layout.add_item_view(_view_key(player), 9, 18, 9)
+    layout.set_item_view_button("pick")
+    layout.set_shift_click_button("deposit")
+    layout.add_ticker("drain", 11)
+    layout.open_item(player, stack)
+}
+
+export gui_button(ctx: ItemUseContext, player: Player, stack: ItemStack, button: string) {
     bag: Store = stack.get_data()
-    key: string = String.concat("portable/", player.get_name())
+    colon: number = String.index_of(button, ":")
+    verb: string = String.substring(button, 0, colon)
+    argument: string = String.substring(button, colon + 1, String.length(button))
+    if verb == "drain" {
+        _drain(bag, 5.5)
+        return
+    }
+    if verb == "deposit" {
+        _deposit(player, bag, argument)
+    } else {
+        _pick(player, bag, argument)
+    }
+    _publish(ctx.get_store(), player, bag)
+}
+
+local _view_key(player: Player) string {
+    return String.concat("portable/", player.get_name())
+}
+
+local _publish(store: Store, player: Player, bag: Store) {
+    key: string = _view_key(player)
     store.remove(key)
     index: number = 0
     while index < bag.list_size("rows") {
@@ -28,12 +65,178 @@ export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
         }
         index = index + 1
     }
-    layout: GUI = gui(r"assets/grug/textures/gui/terminal.png")
-    layout.set_terminal_size(185, 115, 0, 3)
-    ink: Color = Color.rgb(64, 64, 64)
-    layout.add_text("Portable Cell", 8, 6, ink)
-    layout.add_text("Inventory", 8, -93, ink)
-    layout.add_player_inventory(8, -83, 8, -25)
-    layout.add_item_view(key, 9, 18, 9)
-    layout.open_item(player, stack)
+}
+
+local _drain(bag: Store, amount: number) {
+    power: number = bag.get_number("internalCurrentPower")
+    if power > 0 {
+        bag.set_number("internalCurrentPower", power - Math.min(power, amount))
+    }
+}
+
+# A press on the view: a carried stack goes in, whole on the left button and one on the right.
+# An empty cursor takes a stack or half of one, and with shift a stack to the inventory, or one to
+# the cursor on the right button.
+local _pick(player: Player, bag: Store, argument: string) {
+    colon: number = String.index_of(argument, ":")
+    button: string = String.substring(argument, 0, colon)
+    if button == "2" {
+        return
+    }
+    held: Option[ItemStack] = player.get_cursor_stack()
+    if held.has() {
+        count: number = held.unwrap().count()
+        if button == "1" {
+            count = 1
+        }
+        item: Item = held.unwrap().item()
+        damage: number = held.unwrap().damage()
+        rest: number = held.unwrap().count()
+        # A storage cell that holds items is not nested.
+        if held.unwrap().get_data().list_size("rows") > 0 {
+            return
+        }
+        storable: number = Math.min(count, _room(bag, item, damage))
+        moved: number = _powered(bag, storable)
+        if moved <= 0 {
+            return
+        }
+        _drain(bag, storable)
+        _add(bag, item, damage, moved)
+        player.clear_cursor_stack()
+        if rest > moved {
+            player.set_cursor_stack(item_stack(item, damage, rest - moved))
+        }
+        return
+    }
+    index_opt: Option[number] = String.to_integer(String.substring(argument, colon + 1, String.length(argument)))
+    if not index_opt.has() {
+        return
+    }
+    row: number = _row_of_view(bag, index_opt.unwrap())
+    if row < 0 {
+        return
+    }
+    _take(player, bag, row, button)
+}
+
+local _take(player: Player, bag: Store, row: number, button: string) {
+    item: Item = bag.get_list_item("rows", row, "item").unwrap()
+    damage: number = bag.get_list_number("rows", row, "damage")
+    stored: number = bag.get_list_number("rows", row, "count")
+    wanted: number = Math.min(stored, item_max_stack(item))
+    shift: bool = player.is_shift_down()
+    if button == "1" {
+        if shift {
+            wanted = 1
+        } else {
+            wanted = Math.floor((wanted + 1) / 2)
+        }
+    }
+    moved: number = _powered(bag, wanted)
+    if moved <= 0 {
+        return
+    }
+    if shift and button == "0" {
+        moved = moved - player.give_stack(item_stack(item, damage, moved))
+        if moved <= 0 {
+            return
+        }
+        _drain(bag, moved)
+    } else {
+        player.set_cursor_stack(item_stack(item, damage, moved))
+        _drain(bag, wanted)
+    }
+    bag.set_list_number("rows", row, "count", stored - moved)
+}
+
+# A shift press on one of the player's own slots sends the stack into the cell.
+local _deposit(player: Player, bag: Store, argument: string) {
+    from_opt: Option[number] = String.to_integer(argument)
+    if not from_opt.has() {
+        return
+    }
+    held: Option[ItemStack] = player.get_inventory_stack(from_opt.unwrap())
+    if not held.has() or held.unwrap().get_data().list_size("rows") > 0 {
+        return
+    }
+    item: Item = held.unwrap().item()
+    damage: number = held.unwrap().damage()
+    storable: number = Math.min(held.unwrap().count(), _room(bag, item, damage))
+    moved: number = _powered(bag, storable)
+    if moved <= 0 {
+        return
+    }
+    _drain(bag, storable)
+    _add(bag, item, damage, player.take_inventory_items(from_opt.unwrap(), moved))
+}
+
+# How many of the wanted items the battery moves.
+local _powered(bag: Store, wanted: number) number {
+    return Math.min(Math.floor(bag.get_number("internalCurrentPower") + 0.9), wanted)
+}
+
+# The data row the view shows at this index, which counts only the rows with items, or -1.
+local _row_of_view(bag: Store, shown: number) number {
+    index: number = 0
+    seen: number = 0
+    while index < bag.list_size("rows") {
+        if bag.get_list_item("rows", index, "item").has() and bag.get_list_number("rows", index, "count") > 0 {
+            if seen == shown {
+                return index
+            }
+            seen = seen + 1
+        }
+        index = index + 1
+    }
+    return -1
+}
+
+# CellInventory's room for one item: 8 items a byte, 8 bytes a type, 27 types, 512 bytes.
+local _room(bag: Store, item: Item, damage: number) number {
+    types: number = 0
+    items: number = 0
+    found: bool = false
+    index: number = 0
+    while index < bag.list_size("rows") {
+        count: number = bag.get_list_number("rows", index, "count")
+        item_opt: Option[Item] = bag.get_list_item("rows", index, "item")
+        if item_opt.has() and count > 0 {
+            types = types + 1
+            items = items + count
+            if equals(item_opt.unwrap(), item) and bag.get_list_number("rows", index, "damage") == damage {
+                found = true
+            }
+        }
+        index = index + 1
+    }
+    unused: number = 8 - Math.remainder(items, 8)
+    if unused == 8 {
+        unused = 0
+    }
+    free: number = 512 - types * 8 - (items + unused) / 8
+    free = Math.max(free, 0)
+    if found {
+        return free * 8 + unused
+    }
+    if types >= 27 {
+        return 0
+    }
+    return Math.max(free * 8 + unused - 64, 0)
+}
+
+local _add(bag: Store, item: Item, damage: number, count: number) {
+    index: number = 0
+    while index < bag.list_size("rows") {
+        item_opt: Option[Item] = bag.get_list_item("rows", index, "item")
+        if item_opt.has() and equals(item_opt.unwrap(), item) and bag.get_list_number("rows", index, "damage") == damage {
+            bag.set_list_number("rows", index, "count", bag.get_list_number("rows", index, "count") + count)
+            return
+        }
+        index = index + 1
+    }
+    row: number = bag.list_append("rows")
+    bag.set_list_item("rows", row, "item", item)
+    bag.set_list_number("rows", row, "damage", damage)
+    bag.set_list_number("rows", row, "count", count)
 }

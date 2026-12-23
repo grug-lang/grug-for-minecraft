@@ -216,6 +216,23 @@ static bool run_held_item_use(uint64_t player, bool have_block, long x, long y, 
     return ran;
 }
 
+// A press on the screen an item opened, which the item's gui_button export handles, with the held
+// stack the screen belongs to (portable_cell_clicks-Test, item_screen_clicks-Test).
+uint64_t item_gui_button_fn;
+void run_item_gui_button(const char* button) {
+    struct grug_file_info* fi = inv[0].has && inv[0].data == screen_item_data ? item_file_of(objs[inv[0].item - 1].str) : NULL;
+    if (!fi) { stubbed = true; return; }  // a press after the hand let go of the stack, where the game closes the screen, is not modelled
+    void* ent = grug_create_entity(g_state, fi->file_id);
+    uint64_t c = new_obj(K_ITEM_USE_CTX);
+    objs[c - 1].has = false;
+    objs[c - 1].seed = (uint64_t)-1;
+    uint64_t player = id(new_obj(K_PLAYER))._id;
+    uint64_t st = held_stack_handle();
+    union grug_value args[4] = {id(c), id(player), id(st), str(keep(xstrdup(button)))};
+    call_contained(ent, item_gui_button_fn, args, 4);
+    grug_deinit_entity(g_state, ent);
+}
+
 // =============================================================================================
 // SECTION: Block use
 // =============================================================================================
