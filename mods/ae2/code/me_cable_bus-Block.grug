@@ -1256,12 +1256,12 @@ local _spill_bus_ops(world: Level, x: number, y: number, z: number, store: Store
 
 # The items one unanswered or uncollected request holds. An insert holds them until the answer says
 # how many the network kept: an import's (mode 1), a plane's (4), an interface's return (5) and a
-# monitor's (7). An extraction holds them once answered: an export's (2), an interface's (3) and a
-# monitor's (6).
+# monitor's (7) and a crafting terminal's return of an unused refill (9). An extraction holds them once answered: an export's (2), an interface's (3), a
+# monitor's (6) and a crafting terminal's grid refill (8).
 local _spill_pending(world: Level, x: number, y: number, z: number, entity: BlockEntity, store: Store, record: number) {
     mode: number = entity.get_saved_list_number("bus_pending", record, "mode")
     tag: number = entity.get_saved_list_number("bus_pending", record, "tag")
-    inserting: bool = mode == 1 or mode == 4 or mode == 5 or mode == 7
+    inserting: bool = mode == 1 or mode == 4 or mode == 5 or mode == 7 or mode == 9
     amount: number = 0
     if store.get_number(_tag_key("res_done", tag)) != 0 {
         if inserting {

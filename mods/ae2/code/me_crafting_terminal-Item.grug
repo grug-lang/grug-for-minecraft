@@ -1,1 +1,1 @@
-# ME Crafting Terminal: PartType.CraftingTerminal (damage 360), an inert part item; its placement, behaviour and GUI land in a later wave.
+# ME Crafting Terminal: PartType.CraftingTerminal (damage 360), the part item, which the cable bus places and runs. The reference gates it behind its CraftingTerminal feature flag, which is on by default, and the port takes that default.
