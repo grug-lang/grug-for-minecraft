@@ -85,7 +85,8 @@ export tick(ctx: TestTickContext) {
         return
     }
 
-    if not ctx.overlay_drawn() {
+    # The reference run has no grug overlay to wait for.
+    if not me.is_reference() and not ctx.overlay_drawn() {
         waited = waited + 1
         ctx.assert(waited < 200, "A frame with the overlay should be drawn on the open screen.")
         ctx.not_done()
@@ -102,7 +103,8 @@ export tick(ctx: TestTickContext) {
         # clear-on-right-click, which the port's field has), and the cursor is emptied so no delete
         # look is drawn over the cell either.
         ctx.clear_carried_item()
-        ctx.assert(ctx.click_screen(_field_x(ctx), _field_y(ctx), 1), "The overlay should take a right click that empties the search field.")
+        emptied: bool = ctx.click_screen(_field_x(ctx), _field_y(ctx), 1)
+        ctx.assert(me.is_reference() or emptied, "The overlay should take a right click that empties the search field.")
         columns: number = _columns(ctx)
         page_items: number = columns * _rows(ctx)
         count: number = item_count()
@@ -220,7 +222,11 @@ export tick(ctx: TestTickContext) {
         ctx.not_done()
         return
     }
-    ctx.screenshot().equals(r"screenshots/jei_hover_tooltip", _left(ctx), _top(ctx), _right(ctx), _bottom(ctx))
+    # The reference's frame is a measurement of real JEI, not a golden (#874), and the captures
+    # above already read it back.
+    if not me.is_reference() {
+        ctx.screenshot().equals(r"screenshots/jei_hover_tooltip", _left(ctx), _top(ctx), _right(ctx), _bottom(ctx))
+    }
     ctx.close_screen()
 }
 
