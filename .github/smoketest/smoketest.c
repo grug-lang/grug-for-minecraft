@@ -1721,6 +1721,12 @@ static union grug_value Math_remainder(ARGS) {
 REGISTER("Math", "remainder", Math_remainder);
 static union grug_value Math_floor(ARGS) { UNUSED; return num(floor(a[0]._number)); }
 REGISTER("Math", "floor", Math_floor);
+static uint32_t low_bits(double v) {
+    if (!isfinite(v)) return 0;
+    return (uint32_t)(int64_t)fmod(v, 4294967296.0);
+}
+static union grug_value Math_xor(ARGS) { UNUSED; return num((int32_t)(low_bits(a[0]._number) ^ low_bits(a[1]._number))); }
+REGISTER("Math", "xor", Math_xor);
 static union grug_value Math_sin(ARGS) { UNUSED; return num(sin(a[0]._number)); }
 REGISTER("Math", "sin", Math_sin);
 static union grug_value Math_cos(ARGS) { UNUSED; return num(cos(a[0]._number)); }
@@ -1935,6 +1941,21 @@ static union grug_value String_trim(ARGS) {
     return str(keep(out));
 }
 REGISTER("String", "trim", String_trim);
+// The sign of Java's compareTo. UTF-8 bytes order as their code points do.
+static union grug_value String_compare(ARGS) {
+    UNUSED;
+    int order = strcmp(a[0]._string, a[1]._string);
+    return num((double)((order > 0) - (order < 0)));
+}
+REGISTER("String", "compare", String_compare);
+// The host folds ASCII only, as equals_ignore_case does.
+static union grug_value String_lowercase(ARGS) {
+    UNUSED;
+    char* out = xstrdup(a[0]._string);
+    for (char* at = out; *at; at++) if (*at >= 'A' && *at <= 'Z') *at = (char)(*at - 'A' + 'a');
+    return str(keep(out));
+}
+REGISTER("String", "lowercase", String_lowercase);
 // Java's String.indexOf, answered in code points so it can be handed to String.substring.
 static union grug_value String_index_of(ARGS) {
     UNUSED;
@@ -7358,7 +7379,7 @@ REGISTER("TestTickContext", "reload_count", TTC_reload_count);
 // does, so a test that sets one reads the size that follows.
 static int gui_scale = 3;
 static int scaled_window_edge(int raw) { return (raw + gui_scale - 1) / gui_scale; }
-struct gui { size_t ngrids; int32_t grid_start[GUI_MAX_ENTRIES], grid_x[GUI_MAX_ENTRIES], grid_y[GUI_MAX_ENTRIES]; size_t nresults, nslots, nbars, ngauges, nimages, ntexts; int32_t slot_index[GUI_MAX_SLOTS], slot_x[GUI_MAX_SLOTS], slot_y[GUI_MAX_SLOTS]; int32_t width, height; size_t nviews; const char* view_list[GUI_MAX_VIEWS]; int32_t view_x[GUI_MAX_VIEWS], view_y[GUI_MAX_VIEWS], view_cols[GUI_MAX_VIEWS]; size_t nbuttons; const char* button_name[GUI_MAX_ENTRIES]; int32_t button_x[GUI_MAX_ENTRIES], button_y[GUI_MAX_ENTRIES], button_w[GUI_MAX_ENTRIES], button_h[GUI_MAX_ENTRIES]; bool fit; int32_t fit_base, fit_reserved, fit_max_rows, fit_rows; const char* view_button; const char* scroll_name; int32_t scroll_x, scroll_y, scroll_h, scroll_last, scroll_value; const char* field_name; const char* field_text; int32_t field_x, field_y, field_w, field_h; };
+struct gui { size_t ngrids; int32_t grid_start[GUI_MAX_ENTRIES], grid_x[GUI_MAX_ENTRIES], grid_y[GUI_MAX_ENTRIES]; size_t nresults, nslots, nbars, ngauges, nimages, ntexts; int32_t slot_index[GUI_MAX_SLOTS], slot_x[GUI_MAX_SLOTS], slot_y[GUI_MAX_SLOTS]; uint64_t slot_owner[GUI_MAX_SLOTS], slot_accepts[GUI_MAX_SLOTS]; int32_t width, height; size_t nviews; const char* view_list[GUI_MAX_VIEWS]; int32_t view_x[GUI_MAX_VIEWS], view_y[GUI_MAX_VIEWS], view_cols[GUI_MAX_VIEWS]; size_t nbuttons; const char* button_name[GUI_MAX_ENTRIES]; int32_t button_x[GUI_MAX_ENTRIES], button_y[GUI_MAX_ENTRIES], button_w[GUI_MAX_ENTRIES], button_h[GUI_MAX_ENTRIES]; bool fit; int32_t fit_base, fit_reserved, fit_max_rows, fit_rows; const char* view_button; const char* scroll_name; int32_t scroll_x, scroll_y, scroll_h, scroll_last, scroll_value, scroll_step; const char* field_name; const char* field_text; bool field_search; int32_t field_x, field_y, field_w, field_h; };
 static struct gui* guis;
 static size_t nguis, capguis;
 // Where the open screen's item views are scrolled, in whole rows from the list's first row. One
@@ -7382,6 +7403,7 @@ static uint64_t screen_be;
 static bool carried_has;
 static uint64_t carried_item;
 static double carried_count, carried_damage;
+static size_t carried_data;  // the carried stack's item data bag, as struct slot keeps it
 // The name of the GUI text field that holds the keyboard, or "" for none.
 static char field_focus[64];
 static void clear_guis(void) { field_focus[0] = 0; nguis = 0; screen_is_open = false; screen_kind = SCREEN_NONE; carried_has = false; }
@@ -7702,6 +7724,7 @@ static union grug_value GUI_add_scrollbar(ARGS) {
     gu->scroll_h = java_int(a[4]._number);
     gu->scroll_last = java_int(a[5]._number);
     gu->scroll_value = java_int(a[6]._number);
+    gu->scroll_step = java_int(a[7]._number);
     return none();
 }
 REGISTER("GUI", "add_scrollbar", GUI_add_scrollbar);
@@ -7718,6 +7741,19 @@ static union grug_value GUI_add_text_field(ARGS) {
     return none();
 }
 REGISTER("GUI", "add_text_field", GUI_add_text_field);
+static union grug_value GUI_add_search_field(ARGS) {
+    GUI_add_text_field(gst, a, g);
+    struct gui* gu = gui_of(a[0]._id, "GUI.add_search_field");
+    if (gu) gu->field_search = true;  // SMOKETEST_EXCL_BRANCH@2026-12-23T12:00Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
+    return none();
+}
+REGISTER("GUI", "add_search_field", GUI_add_search_field);
+static union grug_value GUI_add_trimmed_text(ARGS) {
+    UNUSED;
+    gui_of(a[0]._id, "GUI.add_trimmed_text");
+    return none();
+}
+REGISTER("GUI", "add_trimmed_text", GUI_add_trimmed_text);
 static union grug_value GUI_set_item_view_button(ARGS) {
     UNUSED;
     struct gui* gu = gui_of(a[0]._id, "GUI.set_item_view_button");
@@ -7815,6 +7851,23 @@ static union grug_value GUI_add_slot(ARGS) {
     return none();
 }
 REGISTER("GUI", "add_slot", GUI_add_slot);
+static union grug_value GUI_add_filtered_block_slot(ARGS) {
+    UNUSED;
+    struct gui* gu = gui_of(a[0]._id, "GUI.add_filtered_block_slot");
+    if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-23T12:00Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
+    if (gu->nslots >= GUI_MAX_SLOTS) return fail("GUI.add_filtered_block_slot: A GUI holds at most %d slots, so this one is not added.", GUI_MAX_SLOTS);  // SMOKETEST_EXCL_BRANCH@2026-12-23T12:00Z: the interface terminal binds at most 54, so no test reaches 128
+    struct be* other = be_of(a[1]._id);
+    if (!other) return fail("GUI.add_filtered_block_slot: the block entity has no slot %g.", a[2]._number);  // SMOKETEST_EXCL_BRANCH@2026-12-23T12:00Z: grug never hands out a released block entity, so no committed test can pass one
+    if (!slot_in_range(other, a[2]._number)) return fail("GUI.add_filtered_block_slot: the block entity has no slot %g.", a[2]._number);
+    gu->slot_owner[gu->nslots] = a[1]._id;
+    gu->slot_index[gu->nslots] = java_int(a[2]._number);
+    gu->slot_x[gu->nslots] = java_int(a[3]._number);
+    gu->slot_y[gu->nslots] = java_int(a[4]._number);
+    gu->slot_accepts[gu->nslots] = a[5]._id;
+    gu->nslots++;
+    return none();
+}
+REGISTER("GUI", "add_filtered_block_slot", GUI_add_filtered_block_slot);
 static union grug_value GUI_add_text(ARGS) {
     UNUSED;
     struct gui* gu = gui_of(a[0]._id, "GUI.add_text");
@@ -7852,8 +7905,11 @@ static union grug_value gui_present(struct gui* gu, uint64_t be_handle) {
     // panel whose rows the window decides, and crafting_terminal_grid-Test presses a resolved cell.
     for (size_t i = 0; i < gu->nslots; i++) if (gu->slot_y[i] < 0) gu->slot_y[i] += gu->height;
     for (size_t i = 0; i < gu->ngrids; i++) if (gu->grid_y[i] < 0) gu->grid_y[i] += gu->height;
-    // A field keeps the keyboard across a reopen that shows a field of the same name.
-    if (!screen_is_open || !gu->field_name || strcmp(gu->field_name, field_focus)) field_focus[0] = 0;
+    // A field has the keyboard when its screen opens, and a reopen that shows a field of the same
+    // name leaves the keyboard where it was.
+    const struct gui* old = screen_is_open && screen_kind == SCREEN_GUI ? &guis[screen_gui] : NULL;
+    if (!old || !old->field_name || !gu->field_name || strcmp(old->field_name, gu->field_name))
+        snprintf(field_focus, sizeof field_focus, "%s", gu->field_name ? gu->field_name : "");
     screen_is_open = true;
     screen_kind = SCREEN_GUI;
     screen_gui = (size_t)(gu - guis);
@@ -7875,7 +7931,7 @@ static union grug_value GUI_open(ARGS) {
                 return fail("GUI.open: The GUI uses slot %ld, but the block entity only has %zu inventory slots.", slot, b->nslots);
         }
     for (size_t i = 0; i < gu->nslots; i++)
-        if (gu->slot_index[i] < 0 || gu->slot_index[i] >= (int32_t)b->nslots)
+        if (!gu->slot_owner[i] && (gu->slot_index[i] < 0 || gu->slot_index[i] >= (int32_t)b->nslots))
             return fail("GUI.open: The GUI uses slot %d, but the block entity only has %zu inventory slots.", gu->slot_index[i], b->nslots);
     return gui_present(gu, a[2]._id);
 }
@@ -8036,7 +8092,7 @@ static union grug_value TTC_set_carried_item(ARGS) {
     UNUSED;
     if (!get_obj(a[1]._id, K_ITEM)) return fail("TestTickContext.set_carried_item: not an Item");  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: grug type-checks the item argument, so no committed test can pass another type
     if (!screen_is_open) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: a set_carried_item with no screen open would take this, and every committed caller has one
-    carried_has = true; carried_item = a[1]._id; carried_count = 1; carried_damage = 0;
+    carried_has = true; carried_item = a[1]._id; carried_count = 1; carried_damage = 0; carried_data = 0;
     return none();
 }
 REGISTER("TestTickContext", "set_carried_item", TTC_set_carried_item);
@@ -8101,8 +8157,10 @@ static bool in_rect(double mx, double my, double x, double y, double w, double h
 static bool gui_widget_press(const struct gui* gu, const struct be* b, double mx, double my, int button) {
     char value[64];
     if (button == 0) field_focus[0] = 0;
-    if (button == 0 && gu->field_name && in_rect(mx, my, gu->field_x, gu->field_y, gu->field_w, gu->field_h)) {
+    // A text field takes a press of any button, and a right press empties a search field.
+    if (gu->field_name && in_rect(mx, my, gu->field_x, gu->field_y, gu->field_w, gu->field_h)) {
         snprintf(field_focus, sizeof field_focus, "%s", gu->field_name);
+        if (button == 1 && gu->field_search) gui_send(b, gu->field_name, "");
         return true;
     }
     if (button == 0 && gu->scroll_name && in_rect(mx, my, gu->scroll_x, gu->scroll_y, 12, gu->scroll_h)) {
@@ -8133,6 +8191,7 @@ static union grug_value TTC_click_screen(ARGS) {
     if (!b) { stubbed = true; return boolean(false); }  // the player's inventory screen has no block entity, and the vanilla slot overlay-Test presses on it is not modelled, so that run is STUBBED
     double mx = a[1]._number - gui_geometry(0), my = a[2]._number - gui_geometry(1);
     struct slot* hit = NULL;
+    uint64_t accepts = 0;  // the only item a filtered slot takes, 0 for a slot that takes any
     if (screen_kind == SCREEN_CHEST) {
         // A chest's 27 slots start 8 pixels in and 18 down, one 18-pixel cell per slot, the layout
         // every version's container menu adds them in (ContainerChest / ChestMenu). The cell is
@@ -8172,20 +8231,29 @@ static union grug_value TTC_click_screen(ARGS) {
         }
         for (size_t s = 0; s < gu->nslots; s++) {
             if (hit) break;
-            if (slot_hovered(mx, my, gu->slot_x[s], gu->slot_y[s])) hit = slot_of(b, (double)gu->slot_index[s]);
+            if (!slot_hovered(mx, my, gu->slot_x[s], gu->slot_y[s])) continue;
+            if (gu->slot_owner[s]) {
+                // Another block entity's slot, gone with that block, takes and gives nothing.
+                struct be* other = be_of(gu->slot_owner[s]);
+                if (!other) return boolean(false);
+                b = other;
+                accepts = gu->slot_accepts[s];
+            }
+            hit = slot_of(b, (double)gu->slot_index[s]);
         }
     }
     if (a[3]._number != 0 || !hit) { stubbed = true; return boolean(false); }
     if (!carried_has && hit->has) {
-        carried_has = true; carried_item = hit->item; carried_count = hit->count; carried_damage = hit->damage;
+        carried_has = true; carried_item = hit->item; carried_count = hit->count; carried_damage = hit->damage; carried_data = hit->data;
         slot_clear(hit);
     } else if (carried_has) {
         // A carried stack pressed on an empty slot places it there, which chest_screen_place-Test
         // presses. Over a slot that already holds one the game swaps or merges, which the host does
         // not model, so that press marks the run STUBBED and leaves the slot alone
         // (chest_screen_carried_over_full-Test).
+        if (accepts && carried_item != accepts) return boolean(false);
         if (!hit->has) {
-            hit->has = true; hit->item = carried_item; hit->count = carried_count; hit->damage = carried_damage;
+            hit->has = true; hit->item = carried_item; hit->count = carried_count; hit->damage = carried_damage; hit->data = carried_data;
             carried_has = false;
         } else stubbed = true;
     }
@@ -9767,8 +9835,10 @@ static union grug_value TTC_scroll_screen(ARGS) {
         }
         // A screen's scrollbar takes the wheel anywhere on the panel.
         if (gu->scroll_name && in_rect(mx, my, 0, 0, gu->width, gu->height)) {
-            int moved = gu->scroll_value + (a[3]._number > 0 ? -1 : 1);
-            if (moved >= 0 && moved <= gu->scroll_last) {
+            int moved = gu->scroll_value + (a[3]._number > 0 ? -gu->scroll_step : gu->scroll_step);
+            if (moved < 0) moved = 0;
+            if (moved > gu->scroll_last) moved = gu->scroll_last;
+            if (moved != gu->scroll_value) {
                 char value[32];
                 snprintf(value, sizeof value, "%d", moved);
                 gui_send(be_of(screen_be), gu->scroll_name, value);

@@ -1,0 +1,12 @@
+# Covers String.compare and String.lowercase (#2617): the sign of an ordering, a prefix, an empty
+# string, and that lowercasing leaves everything but capital letters alone.
+export tick(ctx: TestTickContext) {
+    ctx.assert(String.compare("ME Chest", "ME Drive") == -1, "C should come before D.")
+    ctx.assert(String.compare("b", "a") == 1, "b should come after a.")
+    ctx.assert(String.compare("Chest", "Chest") == 0, "Equal strings should compare as 0.")
+    ctx.assert(String.compare("Chest", "Chests") == -1, "A prefix should come first.")
+    ctx.assert(String.compare("Z", "a") == -1, "A capital should come before a small letter.")
+    ctx.assert(String.compare("", "a") == -1, "The empty string should come first.")
+    ctx.assert(String.lowercase("ME Drive 1k!") == "me drive 1k!", "Only the capitals should change.")
+    ctx.assert(String.lowercase("") == "", "The empty string should stay empty.")
+}

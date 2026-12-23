@@ -6,6 +6,11 @@
 # buttons, which is how it reaches the arms of the hit test, and the last one uses GUI.add_slot's own
 # negative y, which is measured from the same bottom edge so a fitted panel can keep a slot there.
 export gui_button(world: Level, x: number, y: number, z: number, player: Player, button: string) {
+    if String.index_of(button, "slot_search:") == 0 {
+        world.get_block_entity(x, y, z).unwrap().set_saved_string("slot_search", button)
+        _block_slot(world.get_block_entity(x, y, z).unwrap(), world.get_block_entity(x + 1, y, z).unwrap(), player)
+        return
+    }
     if String.index_of(button, "widget_") == 0 {
         _widget_press(world.get_block_entity(x, y, z).unwrap(), player, button)
         return
@@ -26,6 +31,14 @@ export init(ctx: BlockInitContext) {
 
 export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
     held: Option[Item] = player.get_held_item()
+    if held.has() and equals(held.unwrap(), item(resource_location("minecraft:feather"))) {
+        _no_field(world.get_block_entity(x, y, z).unwrap(), player)
+        return
+    }
+    if held.has() and equals(held.unwrap(), item(resource_location("minecraft:bone"))) {
+        _block_slot(world.get_block_entity(x, y, z).unwrap(), world.get_block_entity(x + 1, y, z).unwrap(), player)
+        return
+    }
     if held.has() and equals(held.unwrap(), item(resource_location("minecraft:stick"))) {
         _widgets(world.get_block_entity(x, y, z).unwrap(), player)
         return
@@ -78,7 +91,7 @@ local _widgets(entity: BlockEntity, player: Player) {
     layout.set_terminal_size(176, 100, 0, 3)
     layout.add_item_view("widget_view", 8, 18, 9)
     layout.set_item_view_button("widget_view")
-    layout.add_scrollbar("widget_row", 174, 0, 30, 2, entity.get_saved_number("widget_row"))
+    layout.add_scrollbar("widget_row", 174, 0, 30, 2, entity.get_saved_number("widget_row"), 1)
     field: string = ""
     typed: Option[string] = entity.get_saved_string("widget_press")
     if typed.has() and String.index_of(typed.unwrap(), "widget_field:") == 0 {
@@ -98,5 +111,28 @@ local _bare_widgets(entity: BlockEntity, player: Player) {
     layout.add_item_view("widget_view", 8, 18, 9)
     layout.set_item_view_button("widget_view")
     layout.add_button("widget_shift", "Shift", 100, 80, 40, 20)
+    layout.open(player, entity)
+}
+
+# The screen gui_block_slot-Test drives (#2617): the first slot of the chest beside the block, which
+# only takes stone.
+local _block_slot(entity: BlockEntity, chest: BlockEntity, player: Player) {
+    layout: GUI = gui(r"assets/grug/textures/gui/crafting.png")
+    layout.set_size(176, 100)
+    layout.add_filtered_block_slot(chest, 0, 8, 18, item(resource_location("minecraft:stone")))
+    typed: string = "seed"
+    saved: Option[string] = entity.get_saved_string("slot_search")
+    if saved.has() {
+        typed = String.substring(saved.unwrap(), 12, String.length(saved.unwrap()))
+    }
+    layout.add_search_field("slot_search", typed, 8, 60, 80, 10)
+    layout.add_trimmed_text("A name too long for its line", 8, 80, Color.rgb(64, 64, 64), 40)
+    layout.open(player, entity)
+}
+
+# A screen with no text field, which gui_block_slot-Test opens between two that have one.
+local _no_field(entity: BlockEntity, player: Player) {
+    layout: GUI = gui(r"assets/grug/textures/gui/crafting.png")
+    layout.set_size(176, 100)
     layout.open(player, entity)
 }

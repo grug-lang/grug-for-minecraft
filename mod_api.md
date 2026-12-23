@@ -213,6 +213,7 @@ File.open(root: resource) File
 .add_button(name: string, text: string, x: number, y: number, width: number, height: number)
 .add_crafting_grid(start_slot: number, x: number, y: number)
 .add_crafting_result(x: number, y: number)
+.add_filtered_block_slot(block_entity: BlockEntity, slot: number, x: number, y: number, accepts: Item)
 .add_image(x: number, y: number, u: number, v: number, width: number, height: number)
 .add_item(item: Item, damage: number, x: number, y: number, tooltip: string)
 .add_item_view(list: string, x: number, y: number, columns: number)
@@ -220,10 +221,12 @@ File.open(root: resource) File
 .add_player_inventory(main_x: number, main_y: number, hotbar_x: number, hotbar_y: number)
 .add_progress_bar(saved_number: string, x: number, y: number, width: number, height: number, u: number, v: number)
 .add_rect(x: number, y: number, width: number, height: number, color: Color)
-.add_scrollbar(name: string, x: number, y: number, height: number, last: number, value: number)
+.add_scrollbar(name: string, x: number, y: number, height: number, last: number, value: number, step: number)
+.add_search_field(name: string, text: string, x: number, y: number, width: number, height: number)
 .add_slot(slot: number, x: number, y: number)
 .add_text(text: string, x: number, y: number, color: Color)
 .add_text_field(name: string, text: string, x: number, y: number, width: number, height: number)
+.add_trimmed_text(text: string, x: number, y: number, color: Color, width: number)
 .open(player: Player, block_entity: BlockEntity)
 .open_item(player: Player, stack: ItemStack)
 .set_item_view_button(name: string)
@@ -311,6 +314,7 @@ Math.sinh(value: number) number
 Math.sqrt(value: number) number
 Math.tau() number
 Math.to_degrees(radians: number) number
+Math.xor(a: number, b: number) number
 
 ## Option
 .has() bool
@@ -491,6 +495,7 @@ Screen.new() Screen
 .set_number(key: string, value: number)
 
 ## String
+String.compare(text: string, other: string) number
 String.concat(first: string, second: string) string
 String.equals_ignore_case(text: string, other: string) bool
 String.from_character(code: number) string
@@ -499,6 +504,7 @@ String.from_float(value: number) string
 String.from_number(value: number) string
 String.index_of(text: string, needle: string) number
 String.length(text: string) number
+String.lowercase(text: string) string
 String.substring(text: string, start: number, end: number) string
 String.to_float(text: string) Option[number]
 String.to_integer(text: string) Option[number]

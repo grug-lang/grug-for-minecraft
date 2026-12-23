@@ -38,6 +38,7 @@ export tick() {
     _send_waiting()
     _pushes(store, slot)
     _publish(store, slot, me.get_saved_number("iface_priority"))
+    _publish_name(store, slot)
     _plan(store, slot, grid)
     _mirror(store, slot)
 }
@@ -697,4 +698,35 @@ local _short(store: Store, node: number, item: Item, damage: number) number {
         slot = slot + 1
     }
     return want - _stored(store, node, item, damage)
+}
+
+# The name the interface terminal files this interface under, DualityInterface.getTermName: the item
+# name of the first neighbour it can push into that is a machine or an inventory, or "Nothing". An
+# interface of the same network and a cable bus are passed over.
+local _publish_name(store: Store, node: number) {
+    name: string = "Nothing"
+    d: number = 0
+    while d < 6 and name == "Nothing" {
+        if _faces(d) {
+            target: Option[BlockEntity] = _neighbour(d)
+            if target.has() and target.unwrap().get_inventory_size() > 0 {
+                block: string = _neighbour_block(d)
+                if block != "grug:me_cable_bus" and not (block == "grug:me_interface" and _same_grid(store, node, target.unwrap())) {
+                    name = item_name(item(resource_location(block)))
+                }
+            }
+        }
+        d = d + 1
+    }
+    row: number = 0
+    while row < store.list_size("ifterm_rows") and not (store.get_list_number("ifterm_rows", row, "node") == node and store.get_list_number("ifterm_rows", row, "side") == -1) {
+        row = row + 1
+    }
+    if row == store.list_size("ifterm_rows") {
+        row = store.list_append("ifterm_rows")
+        store.set_list_number("ifterm_rows", row, "node", node)
+        store.set_list_number("ifterm_rows", row, "side", -1)
+    }
+    store.set_list_text("ifterm_rows", row, "name", name)
+    store.set_list_number("ifterm_rows", row, "seen", store.get_number("tick_no"))
 }
