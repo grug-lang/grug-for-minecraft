@@ -5,6 +5,7 @@ import cpw.mods.fml.common.FMLLog;
 
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.forge1710.block.GrugBlocks1710;
+import net.grug.minecraft.forge1710.client.GrugClientSetup;
 import net.grug.minecraft.grug.FileInfo;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugEntities;
@@ -86,6 +87,7 @@ public class GrugModLoader {
         // nothing, like the server driver above: it has already reported what it exists to report
         // and may be carrying on only because the platform trapped its exit.
         if (client && !bootOnly()) {
+            GrugClientSetup.init();
             GrugClientHooks1710.install();
         }
     }

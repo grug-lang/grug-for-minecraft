@@ -1,9 +1,14 @@
 package net.grug.minecraft.forge1710.block;
 
+import cpw.mods.fml.relauncher.Side;
+import cpw.mods.fml.relauncher.SideOnly;
+
+import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.forge1710.block.entity.GrugBlockEntity;
 import net.grug.minecraft.grug.ExportFns;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugBlockData;
+import net.grug.minecraft.grug.GrugBlockFaces;
 import net.grug.minecraft.grug.GrugBlockUse;
 import net.grug.minecraft.grug.GrugBox;
 import net.grug.minecraft.grug.GrugDeclarations;
@@ -15,6 +20,7 @@ import net.grug.minecraft.grug.GrugShape;
 import net.grug.minecraft.grug.GrugShapes;
 import net.minecraft.block.BlockContainer;
 import net.minecraft.block.material.Material;
+import net.minecraft.client.renderer.texture.IIconRegister;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
@@ -22,8 +28,10 @@ import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.AxisAlignedBB;
+import net.minecraft.util.IIcon;
 import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.util.Vec3;
+import net.minecraft.world.IBlockAccess;
 import net.minecraft.world.World;
 
 import java.util.List;
@@ -34,11 +42,25 @@ import java.util.Random;
  *
  * <p>Extends {@code BlockContainer} so 1.7.10's chunk gives it a {@link GrugBlockEntity} the same
  * way a furnace or chest gets one. Behaviour is delegated to the block script's exports, and script
- * data lives in {@link GrugDeclarations#blockDataByFileId}. Nothing here draws: this loader has no
- * renderer yet (#3084), so the block is drawn as the standard cube whatever it declared.
+ * data lives in {@link GrugDeclarations#blockDataByFileId}. The geometry a block declares through
+ * {@code set_custom_render()} or {@code set_frame_render()} is drawn by the client's render stack
+ * (#3085); a block that declares neither is drawn as the standard cube.
  */
 public class GrugBlock extends BlockContainer {
     public final long blockFileId;
+
+    /**
+     * The render id the client registered for grug's custom geometry, or -1 before the client's
+     * setup ran. A dedicated server never sets it, and never draws, so a block there answers the
+     * standard cube.
+     */
+    private static int grugRenderId = -1;
+
+    /**
+     * The icon of each side the block's model names one for, indexed like {@code getIcon}'s side,
+     * or null when the block has no per-face model. Filled by {@link #registerIcons}: client only.
+     */
+    private IIcon[] faceIcons;
 
     /**
      * False while the superclass constructor runs, which reads {@link #isOpaqueCube()} before
@@ -118,6 +140,146 @@ public class GrugBlock extends BlockContainer {
     /** Whether the block draws its own geometry, declared by set_custom_render. */
     public boolean drawsCustomGeometry() {
         return blockData().customRender;
+    }
+
+    /**
+     * Whether any of that geometry is baked into the chunk's mesh, which a block that declared
+     * set_frame_render draws per frame instead.
+     */
+    public boolean drawsChunkGeometry() {
+        return blockData().drawsChunkGeometry();
+    }
+
+    /**
+     * Whether the block decides for itself when its frame pass runs, declared by
+     * set_frame_render_bounds. Its block entity then answers an unbounded render distance, so the
+     * game visits it however far the block itself is, and the frame renderer culls the declared
+     * volume against the frustum.
+     */
+    public boolean drawsFrameRenderBounds() {
+        return blockData().frameRenderBounds;
+    }
+
+    /** Whether the custom geometry is drawn flat, declared by set_flat_lighting. */
+    public boolean drawsFlatLighting() {
+        return blockData().flatLighting;
+    }
+
+    /**
+     * Sets the bounds the box renderer draws one of this block's geometry boxes through, because
+     * {@code setBlockBounds} is protected. The face culling in {@code shouldSideBeRendered} then
+     * asks against the box rather than the full cube. 1.7.10 keeps min/max on the shared {@code
+     * Block} instance, so the box renderer puts them back to a full cube before it returns.
+     */
+    public void setRenderBounds(double x1, double y1, double z1, double x2, double y2, double z2) {
+        setBlockBounds((float) x1, (float) y1, (float) z1, (float) x2, (float) y2, (float) z2);
+    }
+
+    /**
+     * Sets the render id the client registered for custom grug geometry, so a block that declares
+     * it reaches the client's render hook instead of the standard cube renderer.
+     */
+    public static void setGrugRenderId(int renderId) {
+        grugRenderId = renderId;
+    }
+
+    /**
+     * The render type the game's block renderer switches on.
+     *
+     * <p>A block that declares custom rendering returns the FML render id the client registered,
+     * which is outside the switch's own cases and so reaches FML's {@code renderWorldBlock} hook. A
+     * block that does not, and a block on a client whose setup has not run, returns 0, the standard
+     * cube.
+     */
+    @Override
+    public int getRenderType() {
+        if (drawsCustomGeometry() && grugRenderId >= 0) {
+            return grugRenderId;
+        }
+        return 0;
+    }
+
+    /**
+     * Registers the atlas icons the block's faces use.
+     *
+     * <p>1.7.10 stitches one atlas from names the blocks register, so this is where a grug block's
+     * textures enter it. The model comes first, as on every other loader: when the block's model
+     * names its faces' textures, each face gets the icon of the texture its model names. Otherwise
+     * the block gets the icon of {@code grug:<name>}, the by-name convention a block with no model
+     * of its own uses.
+     *
+     * <p>The model names a texture under {@code textures/block/} while the atlas asks for {@code
+     * textures/blocks/}; the resource pack installed by the client setup maps the second to the
+     * first, which is what lets a texture from the mods tree reach the atlas. A texture no mod
+     * ships falls back to the game's missing icon, which is what a frame-only block that draws
+     * nothing through the atlas is drawn with anyway.
+     *
+     * <p>Client only: the dedicated server's {@code Block} has no icon method at all.
+     */
+    @SideOnly(Side.CLIENT)
+    @Override
+    public void registerIcons(IIconRegister register) {
+        String cleanName = blockData().id.substring(blockData().id.indexOf(':') + 1);
+        String[] faces =
+                GrugBlockFaces.resolve(GrugCore.getAdapter().getGrugModsDirectory(), cleanName);
+        if (faces == null) {
+            blockIcon = register.registerIcon(iconName("grug:block/" + cleanName));
+            return;
+        }
+
+        faceIcons = new IIcon[faces.length];
+        for (int face = 0; face < faces.length; face++) {
+            faceIcons[face] = register.registerIcon(iconName(faces[face]));
+        }
+        // The north face stands for the block elsewhere, as it does on every other loader.
+        blockIcon = faceIcons[2];
+    }
+
+    /**
+     * The icon of one side: the side's own when the model named one, else the block's single icon.
+     *
+     * <p>Client only, like {@link #registerIcons}.
+     */
+    @SideOnly(Side.CLIENT)
+    @Override
+    public IIcon getIcon(int side, int metadata) {
+        if (faceIcons != null && side >= 0 && side < faceIcons.length) {
+            return faceIcons[side];
+        }
+        return blockIcon;
+    }
+
+    /**
+     * The icon of the side the world's own block state asks for, which is what the standard cube
+     * renderer asks a block for each face.
+     *
+     * <p>Client only, like {@link #registerIcons}.
+     */
+    @SideOnly(Side.CLIENT)
+    @Override
+    public IIcon getIcon(IBlockAccess world, int x, int y, int z, int side) {
+        return getIcon(side, world.getBlockMetadata(x, y, z));
+    }
+
+    /**
+     * The atlas name of a model texture reference: {@code grug:block/coverage_block} becomes {@code
+     * grug:coverage_block}, which the atlas resolves under its plural directory.
+     *
+     * <p>{@code registerIcon} refuses a name with a slash in it, so the model's directory is
+     * dropped. A grug model's textures all live one directory down, and a vanilla one is named the
+     * same way.
+     */
+    private static String iconName(String textureRef) {
+        int colon = textureRef.indexOf(':');
+        String domain = colon < 0 ? "minecraft" : textureRef.substring(0, colon);
+        String path = colon < 0 ? textureRef : textureRef.substring(colon + 1);
+        for (String prefix : new String[] {"blocks/", "block/", "items/", "item/"}) {
+            if (path.startsWith(prefix)) {
+                path = path.substring(prefix.length());
+                break;
+            }
+        }
+        return domain + ":" + path.replace('/', '_');
     }
 
     public long getEntityFileId() {
