@@ -362,8 +362,9 @@ build batch with `./gradlew --stop` in that loader's directory.
   fallback, so a miss there fetches it again, about 60 s on `1.20.6-forge`. The plan allows 120
   concurrent jobs (GitHub raised it from 60 on a support ticket), shared by all runs, so a proof, a
   measurement or a release an agent dispatches runs beside the day's merges instead of behind them;
-  two full dispatches at once take most of the pool. The four-hourly check above dispatches when due and lets its jobs queue. A key miss writes
-  a new entry beside the old one, which nothing deletes, so
+  two full dispatches at once take most of the pool. The four-hourly check above dispatches when
+  due and lets its jobs queue. A key miss writes a new entry beside the old one, which nothing
+  deletes, so
   editing the action stores every entry it rekeys again: #699 measured one generation at 1.97 GB,
   into a store capped at 10 GB where the least recently used entry goes first.
 - A loader job restores the project's `build/` and `.gradle/`, so Gradle's up-to-date check decides
