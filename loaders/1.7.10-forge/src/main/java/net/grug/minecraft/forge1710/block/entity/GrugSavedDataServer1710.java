@@ -6,7 +6,10 @@ import net.grug.minecraft.grug.GrugGenerated;
 import net.minecraft.block.Block;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.network.Packet;
+import net.minecraft.network.play.server.S35PacketUpdateTileEntity;
 import net.minecraft.world.WorldServer;
+
+import java.util.List;
 
 /**
  * Sends a grug block entity's saved data to the clients that hold its chunk, which is where {@link
@@ -41,14 +44,16 @@ public final class GrugSavedDataServer1710 implements GrugSavedDataSync.Transpor
         broadcast((GrugBlockEntity) blockEntity, true);
     }
 
-    private static void broadcast(GrugBlockEntity entity, boolean redraw) {
+    static void broadcast(GrugBlockEntity entity, boolean redraw) {
         WorldServer world = (WorldServer) entity.getWorld();
-        Packet packet = entity.savedDataPacket(redraw);
+        List<S35PacketUpdateTileEntity> packets = entity.savedDataPackets(redraw);
         for (Object one : world.playerEntities) {
             EntityPlayerMP player = (EntityPlayerMP) one;
             if (world.getPlayerManager()
                     .isPlayerWatchingChunk(player, entity.xCoord >> 4, entity.zCoord >> 4)) {
-                player.playerNetServerHandler.sendPacket(packet);
+                for (Packet packet : packets) {
+                    player.playerNetServerHandler.sendPacket(packet);
+                }
             }
         }
     }

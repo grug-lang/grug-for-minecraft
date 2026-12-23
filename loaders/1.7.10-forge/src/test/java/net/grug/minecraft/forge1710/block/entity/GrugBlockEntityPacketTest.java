@@ -3,18 +3,27 @@ package net.grug.minecraft.forge1710.block.entity;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import io.netty.buffer.Unpooled;
 
 import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.grug.GrugPower;
 import net.grug.minecraft.grug.GrugSavedNumbers;
 import net.grug.minecraft.grug.GrugSavedStrings;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.network.PacketBuffer;
 import net.minecraft.network.play.server.S35PacketUpdateTileEntity;
 
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
 
 /**
  * What a 1.7.10 server sends a joined client's copy of a grug block entity (#3117). No 1.7.10 leg
@@ -47,7 +56,45 @@ class GrugBlockEntityPacketTest {
 
     @Test
     void aChangeSendAsksForNoRedraw() {
-        S35PacketUpdateTileEntity packet = new GrugBlockEntity().savedDataPacket(false);
+        S35PacketUpdateTileEntity packet = new GrugBlockEntity().savedDataPackets(false).get(0);
         assertFalse(packet.getNbtCompound().getBoolean("GrugRedraw"));
+    }
+
+    /**
+     * The game writes a packet's compressed NBT length as a signed short (#3184), so this runs each
+     * packet through the game's own encode and decode.
+     */
+    @Test
+    void savedDataTooLargeForOnePacketStillReachesTheClientCopy() throws IOException {
+        Random random = new Random(3184);
+        Map<String, String> strings = new HashMap<String, String>();
+        for (int i = 0; i < 4; i++) {
+            char[] text = new char[20000];
+            for (int j = 0; j < text.length; j++) {
+                text[j] = (char) ('!' + random.nextInt(94));
+            }
+            strings.put("text" + i, new String(text));
+        }
+        GrugBlockEntity server = new GrugBlockEntity();
+        GrugSavedStrings.replace(server, strings);
+
+        GrugBlockEntity client = new GrugBlockEntity();
+        GrugSavedDataSync.clientCopyCreated(client, true);
+        List<S35PacketUpdateTileEntity> packets = server.savedDataPackets(false);
+        assertTrue(packets.size() > 1);
+        for (S35PacketUpdateTileEntity packet : packets) {
+            assertTrue(GrugSavedDataSync.awaitingFirstData(client));
+            PacketBuffer wire = new PacketBuffer(Unpooled.buffer());
+            packet.writePacketData(wire);
+            S35PacketUpdateTileEntity received = new S35PacketUpdateTileEntity();
+            received.readPacketData(wire);
+            assertEquals(0, wire.readableBytes());
+            client.onDataPacket(null, received);
+        }
+
+        assertFalse(GrugSavedDataSync.awaitingFirstData(client));
+        assertEquals(strings, GrugSavedStrings.snapshot(client));
+        // The game asks for one description packet, which cannot hold this.
+        assertNull(server.getDescriptionPacket());
     }
 }

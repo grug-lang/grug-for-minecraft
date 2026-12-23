@@ -5,6 +5,7 @@ import net.grug.minecraft.core.GrugPacketDirection;
 import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.forge125.control.GrugPacketRegister;
 import net.grug.minecraft.grug.GrugGenerated;
+import net.minecraft.src.CompressedStreamTools;
 import net.minecraft.src.NBTTagCompound;
 import net.minecraft.src.NetHandler;
 import net.minecraft.src.Packet;
@@ -50,7 +51,7 @@ public class GrugSavedDataPacket extends Packet {
     /** The block the data belongs to, so a packet cannot write it into a different block. */
     private int blockId;
 
-    private NBTTagCompound data = new NBTTagCompound();
+    NBTTagCompound data = new NBTTagCompound();
 
     /**
      * Whether the client is also told to build the block's mesh again, which a chunk-mesh block
@@ -133,7 +134,9 @@ public class GrugSavedDataPacket extends Packet {
         blockId = in.readInt();
         redraw = in.readBoolean();
         sequence = in.readLong();
-        data = readNBTTagCompound(in);
+        byte[] compressed = new byte[in.readInt()];
+        in.readFully(compressed);
+        data = CompressedStreamTools.decompress(compressed);
     }
 
     @Override
@@ -144,7 +147,11 @@ public class GrugSavedDataPacket extends Packet {
         out.writeInt(blockId);
         out.writeBoolean(redraw);
         out.writeLong(sequence);
-        writeNBTTagCompound(data, out);
+        // Not the game's writeNBTTagCompound, whose signed short length cannot hold more than
+        // 32767 compressed bytes (#3184).
+        byte[] compressed = CompressedStreamTools.compress(data);
+        out.writeInt(compressed.length);
+        out.write(compressed);
     }
 
     /**
