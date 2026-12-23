@@ -91,6 +91,16 @@ class GrugControlTraceTest {
     }
 
     @Test
+    void anUndecodableRequestIsPrintedAndNotAlsoAStall() {
+        byte[] cut = java.util.Arrays.copyOf(call(3), 9);
+        GrugControlTrace.read(cut, watchdogs::add);
+        new GrugControlClient(message -> {}, null, null, 0, 0).onMessage(cut);
+        watchdogs.get(0).run();
+        assertTrue(out.toString().contains("wire: request 3 could not be decoded: "));
+        assertTrue(!out.toString().contains("is not performed"));
+    }
+
+    @Test
     void aStallWithNoGameThreadSaysSo() {
         GrugControlTrace.read(call(6), watchdogs::add);
         watchdogs.get(0).run();

@@ -17,12 +17,15 @@ import java.util.function.Consumer;
  *   <li>the client prints an id that does not follow the one it read before (a lost or repeated
  *       request, or a new run);
  *   <li>the client, when a request it read is not performed within {@link #STALL_MILLIS}, prints
- *       the game thread's state and stack while the server is still waiting.
+ *       the game thread's state and stack while the server is still waiting;
+ *   <li>the client prints a message it cannot decode, with id 0 when it is no request.
  * </ul>
  *
- * <p>So for an unanswered request N: the server's line says whether N was written, the client's
- * {@code request N:} line says it was performed, its stall lines say it was read and not performed,
- * and neither of the two says it was never read.
+ * <p>So for an unanswered request N: the server's line says whether N was written. On the client, a
+ * performed call logs {@code request N:} and a performed capture logs {@code request N received,
+ * capturing} (or that fault injection never answers it). Otherwise its stall lines say N was read
+ * and not performed, its decode line says N was read and not decodable, and none of these says N
+ * was never read.
  */
 public final class GrugControlTrace {
     /** Well under the server's 20 s wait, so the stack is taken while the request is owed. */
@@ -99,6 +102,13 @@ public final class GrugControlTrace {
     static void performing(byte[] frame) {
         onGameThread();
         owed.compareAndSet(requestId(frame), 0);
+    }
+
+    /** The game thread could not decode {@code frame}, so it performs nothing. */
+    static void undecodable(byte[] frame, String problem) {
+        long id = requestId(frame);
+        owed.compareAndSet(id, 0);
+        print("request " + id + " could not be decoded: " + problem);
     }
 
     static void reset() {
