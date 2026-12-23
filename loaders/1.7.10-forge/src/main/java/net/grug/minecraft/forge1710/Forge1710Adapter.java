@@ -761,14 +761,20 @@ public class Forge1710Adapter implements ModLoaderAdapter {
         ((GrugBlockEntity) blockEntityObj).tick();
     }
 
+    /** Whether this process is a client of another process's server, which a server never is. */
+    @GrugGenerated("only the client adapter's override is asked: a server's world is not remote")
+    public boolean joinedRemoteServer() {
+        return false;
+    }
+
     @Override
     public void redraw(Object blockEntityObj) {
         // The world tells its renderers the block changed, which marks the chunk around it to be
         // compiled again, the same as a block being placed there.
         ((GrugBlockEntity) blockEntityObj).redraw();
-        // A dedicated server's client draws its own copy, so it is sent the update that rebuilds
-        // that copy's mesh; on a client this has no transport and the local mark above is all of
-        // it.
+        // A server's clients draw their own copies, so they are sent the data and told to build
+        // their meshes again; for a client's own copy this sends nothing and the local mark above
+        // is all of it.
         GrugSavedDataSync.redrawn((TileEntity) blockEntityObj);
     }
 

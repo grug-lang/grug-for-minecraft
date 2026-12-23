@@ -2,6 +2,7 @@ package net.grug.minecraft.forge1710.block.entity;
 
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugSavedDataSync;
+import net.grug.minecraft.forge1710.Forge1710Adapter;
 import net.grug.minecraft.forge1710.block.GrugBlock;
 import net.grug.minecraft.grug.ExportFns;
 import net.grug.minecraft.grug.Grug;
@@ -19,6 +20,9 @@ import net.minecraft.inventory.IInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
+import net.minecraft.network.NetworkManager;
+import net.minecraft.network.Packet;
+import net.minecraft.network.play.server.S35PacketUpdateTileEntity;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.AxisAlignedBB;
 
@@ -41,6 +45,9 @@ public class GrugBlockEntity extends TileEntity
                 GrugSavedLists.Holder,
                 GrugPower.Holder,
                 GrugEntityHolder {
+    /** Set in a saved-data packet that asks the client to build the block's mesh again. */
+    private static final String REDRAW_TAG = "GrugRedraw";
+
     private long entityHandle = 0;
     private long tickFnId = Grug.INVALID_GRUG_EXPORT_FN_ID;
     private long renderFnId = Grug.INVALID_GRUG_EXPORT_FN_ID;
@@ -120,14 +127,85 @@ public class GrugBlockEntity extends TileEntity
 
     /**
      * Called when the game puts this tile into a chunk that is in a world, on both sides, which is
-     * the moment a client world's fresh copy is made. It marks that copy as holding no saved data
-     * yet. This loader does not send block entity data to the client, so nothing on this side fills
-     * the copy or waits for it: a render pass reads what the client's copy itself holds.
+     * the moment a joined client's fresh copy is made. This version's chunk packet carries no tile
+     * entity data, so that copy holds nothing until the server sends {@link
+     * #getDescriptionPacket()}, and the chunk render pass waits for it. A client that runs its own
+     * server never waits: that server sends the packet in the tick it sends the chunk, and the room
+     * a test builds exists in the client's world alone, where no packet would ever end a wait.
      */
     @Override
     public void validate() {
         super.validate();
-        GrugSavedDataSync.clientCopyCreated(this, worldObj != null && worldObj.isRemote);
+        GrugSavedDataSync.clientCopyCreated(this, onRemoteServer());
+    }
+
+    @GrugGenerated("a client joined to another process's server: no 1.7.10 leg has one")
+    private boolean onRemoteServer() {
+        return worldObj != null
+                && worldObj.isRemote
+                && ((Forge1710Adapter) GrugCore.getAdapter()).joinedRemoteServer();
+    }
+
+    /**
+     * The packet the game sends a client that starts tracking this tile's chunk, and the one it
+     * sends on every block change. It asks for a redraw, because the client may already have built
+     * its mesh from the empty copy.
+     */
+    @Override
+    @GrugGenerated(
+            "only a server with a joined client asks for it, which no 1.7.10 leg has; its contents"
+                    + " are pinned by this loader's unit test")
+    public Packet getDescriptionPacket() {
+        return savedDataPacket(true);
+    }
+
+    /**
+     * The saved data as a packet for a client's copy. {@code redraw} also asks the client to build
+     * the block's mesh again from it.
+     */
+    @GrugGenerated(
+            "only a server with a joined client sends it, which no 1.7.10 leg has; its contents are"
+                    + " pinned by this loader's unit test")
+    public S35PacketUpdateTileEntity savedDataPacket(boolean redraw) {
+        NBTTagCompound nbt = new NBTTagCompound();
+        writeSavedData(nbt);
+        nbt.setBoolean(REDRAW_TAG, redraw);
+        return new S35PacketUpdateTileEntity(xCoord, yCoord, zCoord, 0, nbt);
+    }
+
+    /**
+     * Forge adds this hook to {@code TileEntity} and its client handler calls it with the packet
+     * above. The MCP snapshot this loader compiles against holds the unpatched class, so it carries
+     * no {@code @Override}.
+     */
+    @GrugGenerated("only a joined client receives the packet, which no 1.7.10 leg has")
+    public void onDataPacket(NetworkManager connection, S35PacketUpdateTileEntity packet) {
+        NBTTagCompound nbt = packet.getNbtCompound();
+        readSavedData(nbt);
+        if (nbt.getBoolean(REDRAW_TAG)) {
+            redraw();
+        }
+    }
+
+    /**
+     * Everything a render pass reads from this block entity. The inventory is not part of it: it
+     * has its own window packets.
+     */
+    private void writeSavedData(NBTTagCompound nbt) {
+        writeSavedNumbers(nbt);
+        writeSavedLists(nbt);
+        writeSavedStrings(nbt);
+        nbt.setDouble("GrugEnergy", GrugPower.stored(this));
+    }
+
+    /** Applies what {@link #writeSavedData} wrote to this block entity. */
+    public void readSavedData(NBTTagCompound nbt) {
+        readSavedNumbers(nbt);
+        readSavedLists(nbt);
+        readSavedStrings(nbt);
+        GrugPower.load(this, nbt.getDouble("GrugEnergy"));
+        // A copy that was given its data, by a packet or from NBT, is not waiting for it.
+        GrugSavedDataSync.clientCopyReceived(this);
     }
 
     @Override
@@ -446,8 +524,7 @@ public class GrugBlockEntity extends TileEntity
 
     /**
      * A saved number changed, so the chunk has to be saved with it, and the client's copy of the
-     * block entity is sent the data the frame pass reads from it. On this loader no transport is
-     * installed yet, so the send is a no-op and the mark is the whole effect.
+     * block entity is sent the data the frame pass reads from it.
      */
     @Override
     public void markSavedNumbersChanged() {
@@ -465,12 +542,7 @@ public class GrugBlockEntity extends TileEntity
     @Override
     public void readFromNBT(NBTTagCompound nbt) {
         super.readFromNBT(nbt);
-        readSavedNumbers(nbt);
-        readSavedLists(nbt);
-        readSavedStrings(nbt);
-        GrugPower.load(this, nbt.getDouble("GrugEnergy"));
-        // A copy loaded from NBT has its data, so it is not waiting for an update.
-        GrugSavedDataSync.clientCopyReceived(this);
+        readSavedData(nbt);
 
         // Recover the size from NBT before loading items, so a load does not depend on the world
         // being present (it is not, during a test's NBT round trip).
@@ -494,10 +566,7 @@ public class GrugBlockEntity extends TileEntity
     @Override
     public void writeToNBT(NBTTagCompound nbt) {
         super.writeToNBT(nbt);
-        writeSavedNumbers(nbt);
-        writeSavedLists(nbt);
-        writeSavedStrings(nbt);
-        nbt.setDouble("GrugEnergy", GrugPower.stored(this));
+        writeSavedData(nbt);
         ensureSized();
 
         // Save the size so readFromNBT does not need the world object.

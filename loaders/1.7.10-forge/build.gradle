@@ -127,6 +127,28 @@ dependencies {
     natives "net.java.jinput:jinput-platform:2.0.5:natives-${nativeClassifier}"
 }
 
+// The loader's unit tests run against the game's own classes and libraries, which pins what only
+// exists with the game loaded, such as the saved-data packet's contents (#3117).
+dependencies {
+    testImplementation files(minecraftDevJar, forgeDevJar)
+    testImplementation "org.junit.jupiter:junit-jupiter-api:5.10.2"
+    testRuntimeOnly "org.junit.jupiter:junit-jupiter-engine:5.10.2"
+    testRuntimeOnly "org.junit.platform:junit-platform-launcher:1.10.2"
+}
+
+configurations {
+    testImplementation.extendsFrom gameLibs
+}
+
+tasks.withType(Test).configureEach {
+    useJUnitPlatform()
+}
+
+tasks.named('compileTestJava') {
+    dependsOn 'prepareMinecraft'
+    options.encoding = 'UTF-8'
+}
+
 def prepareMinecraft = tasks.register('prepareMinecraft', Exec) {
     description = 'Downloads the pinned 1.7.10 client and Forge 10.13.4.1448 and remaps them to MCP names'
     group = 'build setup'
