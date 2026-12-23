@@ -1,0 +1,43 @@
+# Covers GUI.add_ticker and GUI.add_top_button (#2803): the ticker calls gui_button every third tick
+# while its screen is open and stops with it, and a top button with a negative y is pressed above the
+# panel. Only the smoketest maps these presses, so the test asserts nothing elsewhere.
+waited: number = 0
+
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y()
+    z: number = origin.z()
+    if waited == 0 {
+        level.place_block(x, y, z, "grug:coverage_button")
+        ctx.set_held_item(ctx.get_player(), item(resource_location("minecraft:string")))
+        ctx.use_block(level, x, y, z)
+        ctx.clear_held_item(ctx.get_player())
+    }
+    entity: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    waited = waited + 1
+    if waited < 10 {
+        ctx.not_done()
+        return
+    }
+    if waited == 10 {
+        beats: number = entity.get_saved_number("beats")
+        ctx.assert(beats >= 2 and beats <= 4, "The ticker should call every third tick.")
+        ctx.click_screen(ctx.gui_left() + 104, ctx.gui_top() - 3, 0)
+        pressed: Option[string] = entity.get_saved_string("beat")
+        ctx.assert(pressed.has() and pressed.unwrap() == "beat_tab", "The tab above the panel should take the press.")
+        ctx.close_screen()
+        entity.set_saved_number("beats", 0)
+        ctx.not_done()
+        return
+    }
+    if waited < 16 {
+        ctx.not_done()
+        return
+    }
+    ctx.assert(entity.get_saved_number("beats") == 0, "A closed screen should not tick.")
+}

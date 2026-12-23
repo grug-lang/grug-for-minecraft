@@ -3286,6 +3286,7 @@ struct slot { bool has; uint64_t item; double count, damage; size_t data; };  //
 // GrugInsertSlots.VanillaTile names them. A block entity of any other kind takes the size arms.
 enum { TILE_PLAIN = 0, TILE_FURNACE, TILE_BREWING_STAND };
 struct be {
+    char* custom_name;  // the name a renamed block item gave the block, or NULL
     bool live;
     bool doomed;  // replaced or removed while one of its calls was running; freed when the call returns
     long x, y, z;
@@ -3551,6 +3552,7 @@ static void release_be(struct be* b) {
     if (b->entity) grug_deinit_entity(g_state, b->entity);
     for (size_t i = 0; i < b->nnums; i++) free(b->nums[i].k);
     free(b->nums);
+    free(b->custom_name);
     for (size_t i = 0; i < b->nclient_nums; i++) free(b->client_nums[i].k);
     free(b->client_nums);
     for (size_t i = 0; i < b->nlists; i++) free_list(&b->lists[i]);
@@ -5473,7 +5475,7 @@ struct store_row {
 // `is_item_data` marks a bag that belongs to an item stack (ItemStack.get_data) rather than to a
 // mod. `store_for` never hands one out, because a mod's get_store names the mod's own rows, and
 // `store_of` still finds it by index, which is what the stack's handle carries.
-struct store { char* mod; struct store_row* rows; size_t nrows; bool is_item_data; };
+struct store { char* mod; struct store_row* rows; size_t nrows; bool is_item_data; const char* custom_name; };
 static struct store* stores;
 static size_t nstores, capstores;
 
@@ -5775,6 +5777,42 @@ static union grug_value ItemStack_get_data(ARGS) {
     return stack_data_handle(a[0]._id);
 }
 REGISTER("ItemStack", "get_data", ItemStack_get_data);
+// ItemStack.get_custom_name and set_custom_name: the name travels with the stack's data bag, so it
+// goes wherever the host moves the stack.
+static union grug_value ItemStack_set_custom_name(ARGS) {
+    UNUSED;
+    stack_data_handle(a[0]._id);
+    stores[get_obj(a[0]._id, K_ITEM_STACK)->seed - 1].custom_name = keep(xstrdup(a[1]._string));
+    return none();
+}
+REGISTER("ItemStack", "set_custom_name", ItemStack_set_custom_name);
+static union grug_value custom_name_option(const char* name) {
+    uint64_t o = new_obj(K_OPTION);
+    if (name) { objs[o - 1].has = true; objs[o - 1].val = str(keep(xstrdup(name))); }
+    return id(o);
+}
+static union grug_value ItemStack_get_custom_name(ARGS) {
+    UNUSED;
+    struct obj* st = get_obj(a[0]._id, K_ITEM_STACK);
+    return custom_name_option(st->seed ? stores[st->seed - 1].custom_name : NULL);
+}
+REGISTER("ItemStack", "get_custom_name", ItemStack_get_custom_name);
+static union grug_value BE_get_custom_name(ARGS) {
+    UNUSED;
+    struct be* b = be_of(a[0]._id);
+    if (!b) return fail("BlockEntity.get_custom_name: not a live block entity");  // SMOKETEST_EXCL_BRANCH@2026-12-23T12:00Z: grug never hands out a released block entity, so no committed test can pass one
+    return custom_name_option(b->custom_name);
+}
+REGISTER("BlockEntity", "get_custom_name", BE_get_custom_name);
+static union grug_value TTC_set_custom_name(ARGS) {
+    UNUSED;
+    struct be* b = be_of(a[1]._id);
+    if (!b) return fail("TestTickContext.set_custom_name: not a live block entity");  // SMOKETEST_EXCL_BRANCH@2026-12-23T12:00Z: grug never hands out a released block entity, so no committed test can pass one
+    free(b->custom_name);
+    b->custom_name = xstrdup(a[2]._string);
+    return none();
+}
+REGISTER("TestTickContext", "set_custom_name", TTC_set_custom_name);
 // ItemStack.damage and .item: the two numbers beside the item that the stack is looked up by, which
 // a tool reads to name the block a smelted result forms (Level.item_block).
 static union grug_value ItemStack_damage(ARGS) {
@@ -7379,7 +7417,7 @@ REGISTER("TestTickContext", "reload_count", TTC_reload_count);
 // does, so a test that sets one reads the size that follows.
 static int gui_scale = 3;
 static int scaled_window_edge(int raw) { return (raw + gui_scale - 1) / gui_scale; }
-struct gui { size_t ngrids; int32_t grid_start[GUI_MAX_ENTRIES], grid_x[GUI_MAX_ENTRIES], grid_y[GUI_MAX_ENTRIES]; size_t nresults, nslots, nbars, ngauges, nimages, ntexts; int32_t slot_index[GUI_MAX_SLOTS], slot_x[GUI_MAX_SLOTS], slot_y[GUI_MAX_SLOTS]; uint64_t slot_owner[GUI_MAX_SLOTS], slot_accepts[GUI_MAX_SLOTS]; int32_t width, height; size_t nviews; const char* view_list[GUI_MAX_VIEWS]; int32_t view_x[GUI_MAX_VIEWS], view_y[GUI_MAX_VIEWS], view_cols[GUI_MAX_VIEWS]; size_t nbuttons; const char* button_name[GUI_MAX_ENTRIES]; int32_t button_x[GUI_MAX_ENTRIES], button_y[GUI_MAX_ENTRIES], button_w[GUI_MAX_ENTRIES], button_h[GUI_MAX_ENTRIES]; bool fit; int32_t fit_base, fit_reserved, fit_max_rows, fit_rows; const char* view_button; const char* scroll_name; int32_t scroll_x, scroll_y, scroll_h, scroll_last, scroll_value, scroll_step; const char* field_name; const char* field_text; bool field_search; int32_t field_x, field_y, field_w, field_h; };
+struct gui { size_t ngrids; int32_t grid_start[GUI_MAX_ENTRIES], grid_x[GUI_MAX_ENTRIES], grid_y[GUI_MAX_ENTRIES]; size_t nresults, nslots, nbars, ngauges, nimages, ntexts; int32_t slot_index[GUI_MAX_SLOTS], slot_x[GUI_MAX_SLOTS], slot_y[GUI_MAX_SLOTS]; uint64_t slot_owner[GUI_MAX_SLOTS], slot_accepts[GUI_MAX_SLOTS]; int32_t width, height; size_t nviews; const char* view_list[GUI_MAX_VIEWS]; int32_t view_x[GUI_MAX_VIEWS], view_y[GUI_MAX_VIEWS], view_cols[GUI_MAX_VIEWS]; size_t nbuttons; const char* button_name[GUI_MAX_ENTRIES]; int32_t button_x[GUI_MAX_ENTRIES], button_y[GUI_MAX_ENTRIES], button_w[GUI_MAX_ENTRIES], button_h[GUI_MAX_ENTRIES]; bool fit; int32_t fit_base, fit_reserved, fit_max_rows, fit_rows; const char* view_button; const char* scroll_name; int32_t scroll_x, scroll_y, scroll_h, scroll_last, scroll_value, scroll_step; const char* field_name; const char* field_text; bool field_search; const char* ticker_name; long ticker_ticks, ticker_age; bool button_top[GUI_MAX_ENTRIES]; int32_t field_x, field_y, field_w, field_h; };
 static struct gui* guis;
 static size_t nguis, capguis;
 // Where the open screen's item views are scrolled, in whole rows from the list's first row. One
@@ -7695,6 +7733,23 @@ static union grug_value GUI_add_button(ARGS) {
     return none();
 }
 REGISTER("GUI", "add_button", GUI_add_button);
+static union grug_value GUI_add_top_button(ARGS) {
+    GUI_add_button(gst, a, g);
+    struct gui* gu = gui_of(a[0]._id, "GUI.add_top_button");
+    if (gu && gu->nbuttons > 0) gu->button_top[gu->nbuttons - 1] = true;  // SMOKETEST_EXCL_BRANCH@2026-12-23T12:00Z: grug type-checks a GUI and no test reaches the button cap, so the button was always added
+    return none();
+}
+REGISTER("GUI", "add_top_button", GUI_add_top_button);
+static union grug_value GUI_add_ticker(ARGS) {
+    UNUSED;
+    struct gui* gu = gui_of(a[0]._id, "GUI.add_ticker");
+    if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-23T12:00Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
+    if (!is_whole(a[2]._number) || a[2]._number < 1) return fail("GUI.add_ticker: the ticks have to be a whole number of at least 1, and were %g.", a[2]._number);
+    gu->ticker_name = keep(xstrdup(a[1]._string));
+    gu->ticker_ticks = (long)a[2]._number;
+    return none();
+}
+REGISTER("GUI", "add_ticker", GUI_add_ticker);
 // GUI.add_item, GUI.add_aligned_text and GUI.add_rect draw alone, which the host cannot observe.
 static union grug_value GUI_add_item(ARGS) {
     UNUSED;
@@ -8149,6 +8204,16 @@ static void gui_send(const struct be* b, const char* name, const char* value) {
     long x = b->x, y = b->y, z = b->z;
     run_gui_button(x, y, z, press);
 }
+// One game tick of the open screen's ticker, which calls the block's gui_button export every so many
+// ticks while the screen stays open.
+static void gui_tick(void) {
+    if (!screen_is_open || screen_kind != SCREEN_GUI) return;
+    struct gui* gu = &guis[screen_gui];
+    const struct be* b = be_of(screen_be);
+    if (!gu->ticker_name || !b || ++gu->ticker_age < gu->ticker_ticks) return;  // SMOKETEST_EXCL_BRANCH@2026-12-23T12:00Z: a screen with a ticker is closed with its block in every committed test, so b is never NULL here
+    gu->ticker_age = 0;
+    gui_send(b, gu->ticker_name, "");
+}
 static bool in_rect(double mx, double my, double x, double y, double w, double h) {
     return mx >= x && mx < x + w && my >= y && my < y + h;
 }
@@ -8212,7 +8277,7 @@ static union grug_value TTC_click_screen(ARGS) {
         const char* press = NULL;
         if (a[3]._number == 0) {
             for (size_t i = 0; i < gu->nbuttons; i++) {
-                double bx = gu->button_x[i], by = gu->button_y[i] < 0 ? gu->height + gu->button_y[i] : gu->button_y[i];
+                double bx = gu->button_x[i], by = gu->button_y[i] < 0 && !gu->button_top[i] ? gu->height + gu->button_y[i] : gu->button_y[i];
                 if (mx >= bx && mx < bx + gu->button_w[i] && my >= by && my < by + gu->button_h[i]) { press = gu->button_name[i]; break; }
             }
         }
@@ -12293,6 +12358,7 @@ static int run_test(
                 call_export(server_root, server_tick_fn, NULL, 0, root_err);
                 if (root_err[0] && !bg_missing[0]) snprintf(bg_missing, sizeof bg_missing, "the server instance's tick stopped: %.3900s", root_err);  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: no committed root's tick raises an error, so a passing test never takes this arm
             }
+            gui_tick();
             frame_pass();
             frame_recording = false;
             settle_after_tick();  // one tick is one frame, which is the work a settle count pictures

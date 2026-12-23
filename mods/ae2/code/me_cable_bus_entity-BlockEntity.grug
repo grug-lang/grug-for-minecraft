@@ -3252,6 +3252,10 @@ local _insert_into(target: BlockEntity, item: Item, damage: number, amount: numb
 # interface of the same network and a cable bus are passed over.
 local _publish_name(store: Store, node: number, side: number) {
     name: string = "Nothing"
+    custom: Option[string] = me.get_saved_string(_saved("part_name", side))
+    if custom.has() and custom.unwrap() != "" {
+        name = custom.unwrap()
+    }
     d: number = 0
     while d < 6 and name == "Nothing" {
         if _faces(side, d) {

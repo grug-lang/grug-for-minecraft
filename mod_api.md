@@ -45,6 +45,7 @@ export tick()
 .get_crafting_result_count() number
 .get_crafting_result_damage() number
 .get_crafting_result_item() Option[Item]
+.get_custom_name() Option[string]
 .get_energy_stored() number
 .get_inventory_size() number
 .get_item_count_in_slot(slot: number) number
@@ -226,6 +227,8 @@ File.open(root: resource) File
 .add_slot(slot: number, x: number, y: number)
 .add_text(text: string, x: number, y: number, color: Color)
 .add_text_field(name: string, text: string, x: number, y: number, width: number, height: number)
+.add_ticker(name: string, ticks: number)
+.add_top_button(name: string, text: string, x: number, y: number, width: number, height: number)
 .add_trimmed_text(text: string, x: number, y: number, color: Color, width: number)
 .open(player: Player, block_entity: BlockEntity)
 .open_item(player: Player, stack: ItemStack)
@@ -243,8 +246,10 @@ File.open(root: resource) File
 ## ItemStack
 .damage() number
 .get_burn_time() number
+.get_custom_name() Option[string]
 .get_data() Store
 .item() Item
+.set_custom_name(name: string)
 
 ## ItemUseContext
 .get_block_pos() Option[BlockPos]
@@ -594,6 +599,7 @@ String.trim(text: string) string
 .set_block_entity_unloaded(level: Level, x: number, y: number, z: number, unloaded: bool)
 .set_box_radius(radius: number)
 .set_carried_item(item: Item)
+.set_custom_name(block_entity: BlockEntity, name: string)
 .set_daylight_cycle(level: Level, on: bool) bool
 .set_dimension(dimension: string) bool
 .set_gui_scale(scale: number)

@@ -64,6 +64,15 @@ export tick(ctx: TestTickContext) {
         return
     }
 
+    if step == 4 {
+        if _header(store, lines, "Ovens") and _header(store, lines, "Presses") {
+            ctx.close_screen()
+            return
+        }
+        ctx.not_done()
+        return
+    }
+
     ctx.use_block_face(level, x + 1, y, z, 3)
     ctx.assert(store.list_size(lines) == 7, "Two names should head one and four interfaces.")
     # The names are sorted as the game's strings are, so where the chest's header falls depends on
@@ -121,7 +130,15 @@ export tick(ctx: TestTickContext) {
     ctx.assert(store.list_size(lines) == 7, "A right press on the search box should empty it.")
     ctx.press_screen_key(8, false, false, false)
     ctx.press_screen_key(8, false, false, false)
-    ctx.close_screen()
+
+    # An interface with a name of its own is filed under it, and the open screen follows.
+    ctx.set_custom_name(level.get_block_entity(x + 2, y, z).unwrap(), "Ovens")
+    ctx.set_held_item(player, item(resource_location("grug:me_interface_part")))
+    player.get_held_stack().unwrap().set_custom_name("Presses")
+    ctx.use_block_face(level, x + 1, y, z, 4)
+    ctx.clear_held_item(player)
+    step = 4
+    ctx.not_done()
 }
 
 local _part(ctx: TestTickContext, x: number, y: number, z: number, name: string, side: number) {
@@ -146,4 +163,15 @@ local _name(store: Store, lines: string, line: number, name: string) bool {
 
 local _press(ctx: TestTickContext, x: number, y: number) {
     ctx.click_screen(ctx.gui_left() + x, ctx.gui_top() + y, 0)
+}
+
+local _header(store: Store, lines: string, name: string) bool {
+    line: number = 0
+    while line < store.list_size(lines) {
+        if _name(store, lines, line, name) {
+            return true
+        }
+        line = line + 1
+    }
+    return false
 }

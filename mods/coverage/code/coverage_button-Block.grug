@@ -6,6 +6,13 @@
 # buttons, which is how it reaches the arms of the hit test, and the last one uses GUI.add_slot's own
 # negative y, which is measured from the same bottom edge so a fitted panel can keep a slot there.
 export gui_button(world: Level, x: number, y: number, z: number, player: Player, button: string) {
+    if String.index_of(button, "beat") == 0 {
+        ticked: BlockEntity = world.get_block_entity(x, y, z).unwrap()
+        ticked.set_saved_number("beats", ticked.get_saved_number("beats") + 1)
+        ticked.set_saved_string("beat", button)
+        _ticking(ticked, player)
+        return
+    }
     if String.index_of(button, "slot_search:") == 0 {
         world.get_block_entity(x, y, z).unwrap().set_saved_string("slot_search", button)
         _block_slot(world.get_block_entity(x, y, z).unwrap(), world.get_block_entity(x + 1, y, z).unwrap(), player)
@@ -31,6 +38,10 @@ export init(ctx: BlockInitContext) {
 
 export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
     held: Option[Item] = player.get_held_item()
+    if held.has() and equals(held.unwrap(), item(resource_location("minecraft:string"))) {
+        _ticking(world.get_block_entity(x, y, z).unwrap(), player)
+        return
+    }
     if held.has() and equals(held.unwrap(), item(resource_location("minecraft:feather"))) {
         _no_field(world.get_block_entity(x, y, z).unwrap(), player)
         return
@@ -134,5 +145,15 @@ local _block_slot(entity: BlockEntity, chest: BlockEntity, player: Player) {
 local _no_field(entity: BlockEntity, player: Player) {
     layout: GUI = gui(r"assets/grug/textures/gui/crafting.png")
     layout.set_size(176, 100)
+    layout.open(player, entity)
+}
+
+# A screen with a ticker and a tab sticking out above its panel (#2803), which gui_ticker-Test
+# drives.
+local _ticking(entity: BlockEntity, player: Player) {
+    layout: GUI = gui(r"assets/grug/textures/gui/crafting.png")
+    layout.set_size(176, 100)
+    layout.add_ticker("beat", 3)
+    layout.add_top_button("beat_tab", "Tab", 100, -6, 24, 17)
     layout.open(player, entity)
 }
