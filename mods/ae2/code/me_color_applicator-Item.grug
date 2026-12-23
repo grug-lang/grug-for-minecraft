@@ -7,8 +7,8 @@
 # The stack's own data holds "internalCurrentPower", the key AERootPoweredItem writes, the list
 # "rows" of records "item", "damage" and "count" (the storage cell format, which the ME Chest and IO
 # Port fill), and the "selected" record's index. A Charger fills the battery.
-# Deviations (#2439), each a host gap: carpet, glass, panes and clay are recoloured by block metadata,
-# which the host cannot write; a snowball cannot clean a paint splat because the paint block has no
+# A right-click on wool, carpet, glass, a glass pane or clay recolours it too (recolourBlock).
+# Deviations (#2439), each a host gap: a snowball cannot clean a paint splat because the paint block has no
 # source in the port; the chest, security terminal and monitor keep their colour because their block
 # use opens their screen before the item is used; dyes are not accepted because the host has no ore
 # dictionary; build permissions and the mouse wheel are not modelled, so a colour that runs out passes
@@ -60,7 +60,7 @@ local _paint(ctx: ItemUseContext, bag: Store) bool {
 # refuses the colour it already has. The bus registers its node again with the new colour.
 local _recolour(level: Level, x: number, y: number, z: number, colour: number) bool {
     if level.get_block(x, y, z) != "grug:me_cable_bus" {
-        return false
+        return _recolour_vanilla(level, x, y, z, colour)
     }
     entity_opt: Option[BlockEntity] = level.get_block_entity(x, y, z)
     if not entity_opt.has() {
@@ -81,6 +81,31 @@ local _recolour(level: Level, x: number, y: number, z: number, colour: number) b
         index = index + 1
     }
     return false
+}
+
+# ToolColorApplicator.recolourBlock: a vanilla block that keeps its colour as metadata is rewritten,
+# the plain form of glass, a pane or hardened clay turns into the stained one, and only a snowball
+# (16) has no colour for them.
+local _recolour_vanilla(level: Level, x: number, y: number, z: number, colour: number) bool {
+    if colour > 15 {
+        return false
+    }
+    block: string = level.get_block(x, y, z)
+    if block == "minecraft:glass" {
+        level.place_block(x, y, z, "minecraft:stained_glass")
+    } else if block == "minecraft:glass_pane" {
+        level.place_block(x, y, z, "minecraft:stained_glass_pane")
+    } else if block == "minecraft:hardened_clay" {
+        level.place_block(x, y, z, "minecraft:stained_hardened_clay")
+    } else if block == "minecraft:wool" or block == "minecraft:carpet" or block == "minecraft:stained_glass" or block == "minecraft:stained_glass_pane" or block == "minecraft:stained_hardened_clay" {
+        if level.get_block_metadata(x, y, z) == colour {
+            return false
+        }
+    } else {
+        return false
+    }
+    level.set_block_metadata(x, y, z, colour)
+    return true
 }
 
 # The selected record, starting over when the list has shrunk below it.
