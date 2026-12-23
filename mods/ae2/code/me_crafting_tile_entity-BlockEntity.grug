@@ -169,6 +169,7 @@ local _form(store: Store, minx: number, maxx: number, miny: number, maxy: number
     bytes: number = 0
     coprocessors: number = 0
     monitors: number = 0
+    name: string = ""
     px: number = minx
     while px <= maxx {
         py: number = miny
@@ -187,6 +188,14 @@ local _form(store: Store, minx: number, maxx: number, miny: number, maxy: number
                 if found.has() {
                     tile: BlockEntity = found.unwrap()
                     _mark(tile, minx, maxx, miny, maxy, minz, maxz)
+                    # CraftingCPUCluster.updateName: the named tiles' names, joined by spaces.
+                    custom: Option[string] = tile.get_custom_name()
+                    if custom.has() {
+                        if name != "" {
+                            name = String.concat(name, " ")
+                        }
+                        name = String.concat(name, custom.unwrap())
+                    }
                 }
                 pz = pz + 1
             }
@@ -208,6 +217,7 @@ local _form(store: Store, minx: number, maxx: number, miny: number, maxy: number
         # job. A re-form of the same box keeps the job, so a neighbour change alone does not lose it.
         _cancel_job(store, key)
     }
+    store.set_list_text(key, 0, "name", name)
     store.set_list_number(key, 0, "formed", 1)
     store.set_list_number(key, 0, "bytes", bytes)
     store.set_list_number(key, 0, "coprocessors", coprocessors)

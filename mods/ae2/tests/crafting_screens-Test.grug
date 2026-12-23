@@ -39,6 +39,7 @@ export tick(ctx: TestTickContext) {
             return
         }
         cpu = store.get_list_text("cpus", 0, "key")
+        ctx.assert(store.get_list_text(cpu, 0, "name") == "Kiln", "The CPU should take the name of its named block.")
         _amounts(ctx, store, level, x + 1, y, z)
         step = 2
         ctx.not_done()
@@ -62,19 +63,20 @@ export tick(ctx: TestTickContext) {
         _press(ctx, 60, 165)
         ctx.assert(level.get_block_entity(x + 1, y, z).unwrap().get_saved_number("status_cpu_3") == 0, "The CPU button should wrap to the only busy CPU.")
         _press(ctx, 170, 165)
-        ctx.close_screen()
         step = 3
         ctx.not_done()
         return
     }
 
     if step == 3 {
-        if store.get_list_number(cpu, 0, "busy") != 0 {
+        # The status screen stays open and follows the CPU: its rows empty without a press.
+        if store.get_list_number(cpu, 0, "busy") != 0 or store.list_size(_key("cpu_status", node, 3)) != 0 {
             ctx.not_done()
             return
         }
         ctx.assert(store.get_list_number(cpu, 0, "cancel") == 0, "The CPU should take the cancel.")
         ctx.assert(store.list_size("waiting") == 0, "A cancelled job should wait for nothing.")
+        ctx.close_screen()
         ctx.use_block_face(level, x + 1, y, z, 3)
         _press(ctx, 180, 8)
         ctx.assert(store.list_size(_key("cpu_status", node, 3)) == 0, "With no busy CPU the status should be empty.")
@@ -179,6 +181,7 @@ local _build(ctx: TestTickContext, level: Level, x: number, y: number, z: number
     _row(cell, "rows", "minecraft:cobblestone", 20)
     level.place_block(x, y + 1, z, "grug:me_creative_energy_cell")
     level.place_block(x + 2, y, z, "grug:me_crafting_unit")
+    ctx.set_custom_name(level.get_block_entity(x + 2, y, z).unwrap(), "Kiln")
     level.place_block(x + 3, y, z, "grug:me_crafting_storage_1k")
 
     level.place_block(x + 1, y, z - 1, "grug:me_interface")

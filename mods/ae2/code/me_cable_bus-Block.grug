@@ -169,6 +169,7 @@ export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, 
     if type >= 6 and type < 24 {
         _bus_defaults(entity, type, side)
     }
+    _keep_part_name(entity, side, player)
     entity.set_saved_number("recheck", 1)
     entity.redraw()
     ctx.take_held_item()
@@ -1094,7 +1095,12 @@ local _drop_parts(world: Level, x: number, y: number, z: number, entity: BlockEn
     index: number = 0
     while index < entity.get_saved_list_size("parts") {
         part: Item = _part_item(entity.get_saved_list_number("parts", index, "type"), entity.get_saved_list_number("parts", index, "colour"))
-        _drop(world, x, y, z, item_stack(part, 0, 1))
+        stack: ItemStack = item_stack(part, 0, 1)
+        name: string = _part_name(entity, entity.get_saved_list_number("parts", index, "side"))
+        if name != "" {
+            stack.set_custom_name(name)
+        }
+        _drop(world, x, y, z, stack)
         index = index + 1
     }
 }
@@ -1302,11 +1308,11 @@ local _tag_key(prefix: string, tag: number) string {
 # The crafting request and status screens of a terminal (#2803): GuiCraftAmount, GuiCraftConfirm and
 # GuiCraftingCPU. A press on an item the view shows as craftable opens the amount screen, as
 # AEBaseGui's AUTO_CRAFT does: the left button on an item the network has none of, or the middle
-# button on any craftable item. The status tab opens the status screen. The screens are drawn when
-# they open and after each press, not live.
+# button on any craftable item. The status tab opens the status screen. A screen is drawn again
+# each tick it stays open, so it follows the network.
 local _craft_tabs(layout: GUI, side: number) {
     layout.set_item_view_button(_part_button(side, "pick"))
-    layout.add_button(_part_button(side, "status"), "Jobs", 170, 0, 24, 17)
+    layout.add_top_button(_part_button(side, "status"), "Jobs", 170, -4, 24, 17)
 }
 
 local _craft_button(entity: BlockEntity, side: number, player: Player, verb: string, argument: string) bool {
@@ -1341,6 +1347,12 @@ local _craft_button(entity: BlockEntity, side: number, player: Player, verb: str
         } else {
             _confirm_screen(entity, side, player)
         }
+    } else if verb == "live_amount" {
+        _amount_screen(entity, side, player)
+    } else if verb == "live_confirm" {
+        _confirm_screen(entity, side, player)
+    } else if verb == "live_status" {
+        _status_screen(entity, store, node, side, player)
     } else if verb == "plan_row" {
         _set_row(entity, _side_number("craft_scroll_", side), argument)
         _confirm_screen(entity, side, player)
@@ -1508,7 +1520,12 @@ local _amount_screen(entity: BlockEntity, side: number, player: Player) {
     layout.add_button(_part_button(side, "amt_minus10"), "-10", 48, 75, 28, 20)
     layout.add_button(_part_button(side, "amt_minus100"), "-100", 82, 75, 32, 20)
     layout.add_button(_part_button(side, "amt_minus1000"), "-1000", 120, 75, 38, 20)
-    layout.add_button(_part_button(side, "next"), "Next", 128, 51, 38, 20)
+    label: string = "Next"
+    if player.is_shift_down() {
+        label = "Start"
+    }
+    layout.add_ticker(_part_button(side, "live_amount"), 1)
+    layout.add_button(_part_button(side, "next"), label, 128, 51, 38, 20)
     layout.add_button(_part_button(side, "terminal"), "", 154, 0, 22, 22)
     layout.open(player, entity)
 }
@@ -1731,8 +1748,8 @@ local _confirm_screen(entity: BlockEntity, side: number, player: Player) {
     if store.list_size(choices) == 0 {
         label = "No Crafting CPUs are Available"
     } else if chosen >= 0 and chosen < store.list_size(choices) {
-        label = String.concat("Crafting CPU: #", String.from_number(chosen))
         cpu: string = store.get_list_text(choices, chosen, "key")
+        label = _cpu_label("Crafting CPU", store, cpu, chosen)
         details = String.concat("Storage: ", String.from_number(store.get_list_number(cpu, 0, "bytes")))
         details = String.concat(details, " : Co Processors: ")
         details = String.concat(details, String.from_number(store.get_list_number(cpu, 0, "coprocessors")))
@@ -1741,6 +1758,7 @@ local _confirm_screen(entity: BlockEntity, side: number, player: Player) {
         details = "Simulation"
     }
     layout.add_aligned_text(details, 109, 165, ink, 0.5, 1)
+    layout.add_ticker(_part_button(side, "live_confirm"), 1)
     layout.add_button(_part_button(side, "cpu_next"), label, 19, 138, 180, 20)
     layout.add_button(_part_button(side, "terminal"), "Cancel", 6, 181, 50, 20)
     layout.add_button(_part_button(side, "start"), "Start", 162, 181, 50, 20)
@@ -1831,11 +1849,12 @@ local _status_screen(entity: BlockEntity, store: Store, node: number, side: numb
     label: string = "No Crafting Jobs"
     if cpu != "" {
         chosen: number = entity.get_saved_number(_side_number("status_cpu_", side))
-        label = String.concat("Crafting CPU: #", String.from_number(chosen))
+        label = _cpu_label("CPU", store, cpu, chosen)
     }
+    layout.add_ticker(_part_button(side, "live_status"), 1)
     layout.add_button(_part_button(side, "status_next"), label, 8, 159, 150, 20)
     layout.add_button(_part_button(side, "status_cancel"), "Cancel", 163, 159, 50, 20)
-    layout.add_button(_part_button(side, "terminal"), "", 213, 0, 22, 22)
+    layout.add_top_button(_part_button(side, "terminal"), "", 213, -4, 22, 22)
     layout.open(player, entity)
 }
 
@@ -2037,6 +2056,8 @@ local _ifterm_button(entity: BlockEntity, side: number, player: Player, verb: st
     if verb == "ifterm_row" {
         _set_row(entity, _side_number("iterm_scroll_", side), argument)
         _part_screen(entity, side, player)
+    } else if verb == "ifterm_live" {
+        _part_screen(entity, side, player)
     } else if verb == "ifterm_search" {
         # A space typed into an empty box is dropped, which redrawing the saved text does.
         if argument != " " {
@@ -2060,6 +2081,7 @@ local _interface_terminal(layout: GUI, entity: BlockEntity, side: number) {
     if saved.has() {
         term = saved.unwrap()
     }
+    layout.add_ticker(_part_button(side, "ifterm_live"), 1)
     layout.add_search_field(_part_button(side, "ifterm_search"), term, 104, 4, 65, 12)
     node: number = entity.get_saved_number("node_slot") - 1
     if node < 0 {
@@ -2220,4 +2242,40 @@ local _ifterm_line(layout: GUI, entity: BlockEntity, store: Store, found: string
         layout.add_filtered_block_slot(holder, first + slot, slot * 18 + 8, 1 + offset, encoded)
         slot = slot + 1
     }
+}
+
+# A part keeps the name its item was given, as AE2's parts do through their NBT.
+local _keep_part_name(entity: BlockEntity, side: number, player: Player) {
+    name: string = ""
+    stack: Option[ItemStack] = player.get_held_stack()
+    if stack.has() {
+        custom: Option[string] = stack.unwrap().get_custom_name()
+        if custom.has() {
+            name = custom.unwrap()
+        }
+    }
+    entity.set_saved_string(String.concat("part_name_", String.from_number(side)), name)
+}
+
+local _part_name(entity: BlockEntity, side: number) string {
+    name: Option[string] = entity.get_saved_string(String.concat("part_name_", String.from_number(side)))
+    if name.has() {
+        return name.unwrap()
+    }
+    return ""
+}
+
+# A CPU is shown by the names its blocks carry, cut to twenty characters, or by its number.
+local _cpu_label(prefix: string, store: Store, cpu: string, chosen: number) string {
+    name: string = ""
+    if store.list_size(cpu) > 0 {
+        name = store.get_list_text(cpu, 0, "name")
+    }
+    if name == "" {
+        return String.concat(String.concat(prefix, ": #"), String.from_number(chosen))
+    }
+    if String.length(name) > 20 {
+        name = String.substring(name, 0, 20)
+    }
+    return String.concat(String.concat(prefix, ": "), name)
 }

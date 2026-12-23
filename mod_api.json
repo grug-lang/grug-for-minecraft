@@ -787,6 +787,18 @@
 						]
 					}
 				},
+				"get_custom_name": {
+					"description": "The name the block was given, as by placing a block item renamed at an anvil, or none.",
+					"return_type": {
+						"name": "Option",
+						"generics": [
+							{
+								"name": "string"
+							}
+						]
+					},
+					"parameters": []
+				},
 				"get_energy_stored": {
 					"description": "The energy a receiver holds right now. Reported when the block entity is not a receiver.",
 					"return_type": {
@@ -3017,6 +3029,64 @@
 						}
 					]
 				},
+				"add_ticker": {
+					"description": "While the screen stays open, calls the block's gui_button export with name and a colon every ticks game ticks, so the block can open the screen again with fresh contents. A GUI has one ticker.",
+					"parameters": [
+						{
+							"name": "name",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "ticks",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
+				"add_top_button": {
+					"description": "As add_button, except that a negative y is that many pixels above the panel's top edge, as a tab sticking out above a screen is, rather than measured from the bottom.",
+					"parameters": [
+						{
+							"name": "name",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "text",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "width",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "height",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
 				"add_trimmed_text": {
 					"description": "Draws text at (x, y) in the GUI in the given color, dropping characters from its end until it is no wider than width pixels in the client's font.",
 					"parameters": [
@@ -3200,6 +3270,18 @@
 						"name": "number"
 					}
 				},
+				"get_custom_name": {
+					"description": "The name the stack was given, as at an anvil, or none for a stack that shows its item's own name.",
+					"return_type": {
+						"name": "Option",
+						"generics": [
+							{
+								"name": "string"
+							}
+						]
+					},
+					"parameters": []
+				},
 				"get_data": {
 					"description": "The data this stack carries, as a Store: the same numbered rows and lists of records get_store answers for a mod, so a cell's contents or an item's tag are written and read with the Store methods. The data belongs to the stack, not to the mod, and it moves only as far as the stack itself does, so a cell lifted out of a drive keeps what it held. An item with data is still keyed by its item and damage alone in the host's inventories, so two stacks that differ only in their data collide until the item key takes the data in, which #967 tracks.",
 					"return_type": {
@@ -3211,6 +3293,17 @@
 					"return_type": {
 						"name": "Item"
 					}
+				},
+				"set_custom_name": {
+					"description": "Gives the stack a name of its own, as an anvil does.",
+					"parameters": [
+						{
+							"name": "name",
+							"type": {
+								"name": "string"
+							}
+						}
+					]
 				}
 			}
 		},
@@ -7851,6 +7944,23 @@
 							"name": "item",
 							"type": {
 								"name": "Item"
+							}
+						}
+					]
+				},
+				"set_custom_name": {
+					"description": "Names a block entity's block, as placing a renamed block item does, for a test of what reads the name.",
+					"parameters": [
+						{
+							"name": "block_entity",
+							"type": {
+								"name": "BlockEntity"
+							}
+						},
+						{
+							"name": "name",
+							"type": {
+								"name": "string"
 							}
 						}
 					]

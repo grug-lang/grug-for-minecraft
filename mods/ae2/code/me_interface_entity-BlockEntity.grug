@@ -705,6 +705,10 @@ local _short(store: Store, node: number, item: Item, damage: number) number {
 # interface of the same network and a cable bus are passed over.
 local _publish_name(store: Store, node: number) {
     name: string = "Nothing"
+    custom: Option[string] = me.get_custom_name()
+    if custom.has() {
+        name = custom.unwrap()
+    }
     d: number = 0
     while d < 6 and name == "Nothing" {
         if _faces(d) {
