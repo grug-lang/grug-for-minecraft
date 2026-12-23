@@ -1,4 +1,4 @@
-# A press that belongs to the open recipe view is not the bookmark list's (#3049). The loader asks
+# A click that belongs to the open recipe view is not the bookmark list's (#3049). The loader asks
 # the overlay scripts in clean-name order and stops at the first that takes the press, and this mod's
 # "bookmarks" script sorts before "jei", so before the fix a bookmark or the list's button under the
 # pointer made the bookmark click give, delete or toggle behind the recipe view. The click now
@@ -8,9 +8,9 @@
 # The test bookmarks the item under the pointer, opens the recipe view on it, and then presses where
 # the view is not: on the bookmark list's first cell, which holds that bookmark, with another stack
 # on the cursor, which a left click would delete; with a right click on the same cell, which would
-# give the bookmark; and on the list's button, which would hide the list. Every press has to be taken
-# by the recipe view and change nothing, and the bookmark key over the cell afterwards proves the
-# list is still shown and still holds its bookmark.
+# give the bookmark; and on the list's button, which would hide the list. Every click has to be taken
+# by the recipe view and change nothing. The bookmark key over the cell then removes the bookmark with
+# the view still open, as the reference's does, which also proves the list is still shown.
 
 # The pointer belongs to a client, so a dedicated server skips the test. The smoketest moves its own
 # overlay pointer with a wheel pass of zero around a point instead of moving a window's cursor.
@@ -205,39 +205,36 @@ export tick(ctx: TestTickContext) {
         }
         ctx.assert(ctx.get_held_count(ctx.get_player()) == 0, "A right click the recipe view took should give no bookmark.")
         ctx.assert(_file_text() == file_before, "A right click the recipe view took should not change the bookmarks.")
-        # The bookmark key over the list with the view open deletes nothing either: the reference
-        # hides the list behind the view, so its key handler finds no ingredient under the pointer and
-        # takes no press. On the tree before the guard the list took the press and deleted the
-        # bookmark behind the view.
-        ctx.press_screen_key(bookmark_key, false, false, true)
-        ctx.assert(_file_text() == file_before, "A bookmark key pressed over the list with the view open should not change the bookmarks.")
         step = 9
         ctx.not_done()
         return
     }
 
     # The list's own show/hide button, with the list non-empty, would toggle the list off. The view
-    # takes the press instead, and the bookmark key over the cell below proves the list is still
-    # shown: a hidden list leaves that press to the screen and keeps its bookmark.
+    # takes the press instead.
     if step == 9 {
         ctx.assert(ctx.click_screen(_button_x(), _button_y(ctx), 0), "The open recipe view should take a press on the bookmark list's button.")
         ctx.assert(_screen_open(ctx), "The recipe view should still be open after the presses.")
-        ctx.assert(ctx.press_screen_key(256, false, false, true), "Escape should close the recipe view.")
-        ctx.assert(not _screen_open(ctx), "Escape should have closed the recipe view.")
-        ctx.assert(ctx.screen_open(), "Closing the recipe view should leave the inventory open.")
         _park(ctx, _cell_centre_x(0), _cell_centre_y())
         retry_at = ctx.current_tick()
         step = 10
         ctx.not_done()
         return
     }
+
+    # The bookmark key over the cell removes the bookmark with the view open. A list the button had
+    # hidden would leave the press to the view and keep its bookmark.
     if step == 10 {
         if ctx.current_tick() < retry_at + _frame_ticks() {
             ctx.not_done()
             return
         }
-        ctx.assert(ctx.press_screen_key(bookmark_key, false, false, true), "The list should still be shown and hold its bookmark.")
-        ctx.assert(String.length(_file_text()) == 0, "The bookmark key should remove the bookmark the list still held.")
+        ctx.assert(ctx.press_screen_key(bookmark_key, false, false, true), "The bookmark key over the list beside the recipe view should be taken.")
+        ctx.assert(String.length(_file_text()) == 0, "The bookmark key should remove the bookmark under the pointer with the recipe view open.")
+        ctx.assert(_screen_open(ctx), "The bookmark key should leave the recipe view open.")
+        ctx.assert(ctx.press_screen_key(256, false, false, true), "Escape should close the recipe view.")
+        ctx.assert(not _screen_open(ctx), "Escape should have closed the recipe view.")
+        ctx.assert(ctx.screen_open(), "Closing the recipe view should leave the inventory open.")
         ctx.clear_carried_item()
         ctx.clear_held_item(ctx.get_player())
         ctx.close_screen()

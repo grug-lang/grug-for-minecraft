@@ -86,9 +86,9 @@ focus_path: string = "runtime/search_focus.txt"
 focus_published: number = -1
 
 # Whether the recipe view is open, the other one-digit file the two scripts share. The loader asks
-# the bookmark list's script first, so a press over its own grid or its button would be handled
-# behind the open view unless that script can read this flag; it returns without acting while the
-# digit is 1, and this script's click then takes the press. It is not player data.
+# the bookmark list's script first, so a click over its own grid or its button would be handled
+# behind the open view unless that script can read this flag; its click returns without acting while
+# the digit is 1, and this script's click then takes the press. It is not player data.
 recipes_path: string = "runtime/recipes_open.txt"
 recipes_published: number = -1
 
@@ -317,8 +317,9 @@ export render(ctx: OverlayRenderContext) {
 
 export click(ctx: OverlayClickContext) {
     # The recipe screen takes every press, whichever key state the item list is in, because the
-    # reference's RecipesGui replaced the screen the list was drawn on and the inventory under it
-    # never sees a press.
+    # reference's RecipesGui replaced the inventory's screen, so the inventory under it never sees a
+    # press. The reference still draws both lists beside it and lets them take clicks, which
+    # about.json records.
     if recipes_open {
         _recipe_click(ctx)
         return
@@ -709,7 +710,7 @@ local _publish_focus() {
 }
 
 # Tells bookmarks-Overlay whether the recipe view is open, which the loader's clean-name order makes
-# it ask first: a press over its own grid or its button would otherwise be handled behind the open
+# it ask first: a click over its own grid or its button would otherwise be handled behind the open
 # view. One digit, written only when it changes, and the change is recorded only once the write
 # lands: a write the filesystem refuses leaves the digit where it was, so the next frame tries again.
 # A press can arrive in the same tick as the key that opens or closes the view, so this is published
