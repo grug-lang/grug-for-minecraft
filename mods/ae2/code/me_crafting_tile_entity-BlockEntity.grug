@@ -201,6 +201,7 @@ local _form(store: Store, minx: number, maxx: number, miny: number, maxy: number
         store.set_list_number(key, 0, "job_count", 0)
         store.set_list_number(key, 0, "job_crafts", 0)
         store.set_list_number(key, 0, "job_started", 0)
+        store.set_list_number(key, 0, "job_tick", store.get_number("tick_no"))
     } else if store.get_list_number(key, 0, "bytes") != bytes or store.get_list_number(key, 0, "coprocessors") != coprocessors {
         # The reference destroys and re-creates the cluster when the box changes, which cancels its
         # job. A re-form of the same box keeps the job, so a neighbour change alone does not lose it.
@@ -471,6 +472,10 @@ local _schedule(store: Store, slot: number) {
         credit = credit + fill
         store.set_number(_fill_key(slot), 0.0)
     }
+    _announce(store, key, slot)
+    if store.get_list_number(key, 0, "cancel") != 0 {
+        _cancel_requested(store, key)
+    }
     _finish_ops(store, key)
     _collect(store, key)
     if store.get_list_number(key, 0, "busy") == 0 {
@@ -481,6 +486,39 @@ local _schedule(store: Store, slot: number) {
     }
     me.set_saved_number("cpu_credit", credit)
     _publish_draw(store, key, slot, credit)
+}
+
+# The grid's CPU list, which the confirm and status screens read, as CraftingGridCache.getCpus
+# gives them: each running CPU writes its node and the tick.
+local _announce(store: Store, key: string, slot: number) {
+    index: number = 0
+    while index < store.list_size("cpus") {
+        if store.get_list_text("cpus", index, "key") == key {
+            break
+        }
+        index = index + 1
+    }
+    if index == store.list_size("cpus") {
+        store.list_append("cpus")
+        store.set_list_text("cpus", index, "key", key)
+    }
+    store.set_list_number("cpus", index, "node", slot)
+    store.set_list_number("cpus", index, "seen", store.get_number("tick_no"))
+}
+
+# CraftingCPUCluster.cancel: what the CPU holds goes back to the network and the job ends. A craft
+# already pushed is with its machine, and its output enters the network as any item does.
+local _cancel_requested(store: Store, key: string) {
+    ops: string = _ops_key(key)
+    index: number = 0
+    while index < store.list_size(ops) {
+        if store.get_list_number(ops, index, "stage") == 0 {
+            _put_back(store, store.get_list_text(key, 0, "job_grid"), _req_key(key, store.get_list_number(ops, index, "tag")))
+        }
+        index = index + 1
+    }
+    _cancel_job(store, key)
+    store.set_list_number(key, 0, "cancel", 0)
 }
 
 # Uses the answers to last tick's requests and pushes. A craft whose inputs were only partly
@@ -623,7 +661,8 @@ local _claim(store: Store, key: string, slot: number) {
     }
     index: number = 0
     while index < store.list_size("craft_request") {
-        if store.get_list_text("craft_request", index, "grid") == grid {
+        chosen: string = store.get_list_text("craft_request", index, "cpu")
+        if store.get_list_text("craft_request", index, "grid") == grid and (chosen == "" or chosen == key) {
             item_opt: Option[Item] = store.get_list_item("craft_request", index, "item")
             count: number = store.get_list_number("craft_request", index, "count")
             damage: number = store.get_list_number("craft_request", index, "damage")

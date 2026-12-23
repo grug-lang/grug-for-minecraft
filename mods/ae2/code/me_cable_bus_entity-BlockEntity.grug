@@ -2269,6 +2269,50 @@ local _view_publish(store: Store, node: number, side: number, grid: string) {
         }
         index = index + 1
     }
+    _view_craftables(store, key, grid, active)
+}
+
+# The items an offered pattern of the grid makes that the view does not already list, at count 0,
+# which the view labels Craft: ItemRepo lists a craftable item whether or not any is stored.
+local _view_craftables(store: Store, key: string, grid: string, active: bool) {
+    row: number = 0
+    while row < store.list_size("patterns") {
+        node: number = store.get_list_number("patterns", row, "node")
+        if store.get_list_number("nodes", node, "alive") != 0 and store.get_list_number("nodes", node, "active") != 0 and store.get_list_text("nodes", node, "grid") == grid and store.get_list_number("patterns", row, "seen") >= store.get_number("tick_no") - 1 {
+            outputs: string = String.concat("pat_out/", String.from_number(node))
+            outputs = String.concat(outputs, "/")
+            outputs = String.concat(outputs, String.from_number(store.get_list_number("patterns", row, "side")))
+            outputs = String.concat(outputs, "/")
+            outputs = String.concat(outputs, String.from_number(store.get_list_number("patterns", row, "slot")))
+            index: number = 0
+            while index < store.list_size(outputs) {
+                item_opt: Option[Item] = store.get_list_item(outputs, index, "item")
+                damage: number = store.get_list_number(outputs, index, "damage")
+                if item_opt.has() and not _view_has(store, key, item_opt.unwrap(), damage) {
+                    if not active or _view_listed(item_opt.unwrap(), damage) {
+                        at: number = store.list_append(key)
+                        store.set_list_item(key, at, "item", item_opt.unwrap())
+                        store.set_list_number(key, at, "damage", damage)
+                        store.set_list_number(key, at, "count", 0)
+                    }
+                }
+                index = index + 1
+            }
+        }
+        row = row + 1
+    }
+}
+
+local _view_has(store: Store, key: string, item: Item, damage: number) bool {
+    index: number = 0
+    while index < store.list_size(key) {
+        listed: Option[Item] = store.get_list_item(key, index, "item")
+        if listed.has() and equals(listed.unwrap(), item) and store.get_list_number(key, index, "damage") == damage {
+            return true
+        }
+        index = index + 1
+    }
+    return false
 }
 
 # Whether any of the five view-cell slots holds a view cell with a configured item, which is

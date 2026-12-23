@@ -2428,6 +2428,47 @@
 		"GUI": {
 			"description": "A dynamic GUI layout builder.",
 			"methods": {
+				"add_aligned_text": {
+					"description": "Adds text at a size of its own, lined up on `x`: `align` is the fraction of the text's drawn width that lies left of `x`, so 0 starts at `x`, 0.5 centres on it and 1 ends at it. `scale` multiplies the game's own text size, and `y` is the top of the text. The crafting screens centre the storage line and write half size amounts that end beside an item.",
+					"parameters": [
+						{
+							"name": "text",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "color",
+							"type": {
+								"name": "Color"
+							}
+						},
+						{
+							"name": "align",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "scale",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
 				"add_button": {
 					"description": "Declares a button on the panel, labelled `text`, at the position and size given in GUI pixels, so a press at that place on the open screen reaches the block the screen belongs to. A positive `y` counts from the panel's top and a negative one from its bottom edge, as `add_text` does. Pressing it calls the block's `gui_button` export with `name`, which is how a screen tells its buttons apart and how a part's screen carries the side it was opened on: a storage bus's priority tab on side 3 is named `priority:3`. `width` and `height` are whole numbers from 1 to 4096, a GUI holds at most 64 buttons, and a screen an item opens has no block to handle a press, so `open_item` refuses a GUI that adds one.",
 					"parameters": [
@@ -2546,6 +2587,41 @@
 							"name": "height",
 							"type": {
 								"name": "number"
+							}
+						}
+					]
+				},
+				"add_item": {
+					"description": "Draws one item's icon at the given GUI position, as a slot draws its stack but with no count and no slot behind it, and shows `tooltip` while the mouse is over its 16 by 16 square. A `|` in the tooltip starts a new line and an empty tooltip shows none. A crafting plan's rows are the case: the reference draws each row's item and lists its numbers on hover.",
+					"parameters": [
+						{
+							"name": "item",
+							"type": {
+								"name": "Item"
+							}
+						},
+						{
+							"name": "damage",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "tooltip",
+							"type": {
+								"name": "string"
 							}
 						}
 					]
@@ -2690,6 +2766,82 @@
 						}
 					]
 				},
+				"add_rect": {
+					"description": "Fills a rectangle of the panel with a color, whose alpha blends it over the background, such as the red wash a crafting plan lays behind a row with missing items.",
+					"parameters": [
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "width",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "height",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "color",
+							"type": {
+								"name": "Color"
+							}
+						}
+					]
+				},
+				"add_scrollbar": {
+					"description": "Adds the game's scrollbar, a 12 pixel wide track `height` pixels tall with its handle at `value` of `last`. A wheel notch over the panel moves it one step, and a left press on the track moves it to that place; either calls the block's `gui_button` export with `name`, a colon and the new whole value from 0 to `last`, and the block opens the screen again showing that row. A GUI holds one scrollbar, and `last` 0 draws a handle that does not move.",
+					"parameters": [
+						{
+							"name": "name",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "height",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "last",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "value",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
 				"add_slot": {
 					"description": "Adds one of the block entity's own inventory slots to the GUI at the position given, in GUI pixels, so the player can move items through it. The slot is the block entity's inventory slot number, the same one `BlockEntity.get_item_in_slot` reads, and a slot the block entity does not have is refused when the GUI opens, so a layout cannot point past its machine's inventory. A positive `y` counts from the panel's top and a negative one from its bottom edge, as `add_text` does, so a screen whose height the window decides can place a slot relative to the bottom: the security terminal's config slot sits at `y` -116. A GUI holds at most 128 slots, and `add_player_inventory` adds the player's own slots rather than this call. A slot another inventory holds, such as an upgrade slot or a configuration slot the machine keeps in its own data, is not declared here.",
 					"parameters": [
@@ -2742,6 +2894,47 @@
 						}
 					]
 				},
+				"add_text_field": {
+					"description": "Adds a one line text field holding `text`. A left press on it gives it the keyboard, and every edit then calls the block's `gui_button` export with `name`, a colon and the field's new text. The field keeps the keyboard when the block opens a screen that has a field of the same name, so a search can redraw the screen as the player types. A GUI holds one text field.",
+					"parameters": [
+						{
+							"name": "name",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "text",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "width",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "height",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
 				"open": {
 					"description": "Opens the dynamically built GUI for the player.",
 					"parameters": [
@@ -2772,6 +2965,17 @@
 							"name": "stack",
 							"type": {
 								"name": "ItemStack"
+							}
+						}
+					]
+				},
+				"set_item_view_button": {
+					"description": "Makes the GUI's item views pressable: a mouse press on a visible record calls the block's `gui_button` export with `name`, a colon, the mouse button (0 left, 1 right, 2 middle), a colon and the record's index in the view's list. A record whose `count` is 0 is drawn labelled `Craft`, which is how a terminal shows an item it can only craft.",
+					"parameters": [
+						{
+							"name": "name",
+							"type": {
+								"name": "string"
 							}
 						}
 					]
@@ -4811,6 +5015,12 @@
 					"description": "The player's name, which is the identity a server knows them by. The game's own profile also holds a UUID, which this API does not expose, so a mod compares names where the reference compares profiles; the biometric card's owner and the security terminal's owner are such names. A dedicated server answers the name the player joined with, and a single-player game the name the player chose.",
 					"return_type": {
 						"name": "string"
+					}
+				},
+				"is_shift_down": {
+					"description": "Whether the player held a shift key at the screen press being handled, which the reference's amount screen reads to start a job without the confirm screen. Only meaningful inside `gui_button`.",
+					"return_type": {
+						"name": "bool"
 					}
 				},
 				"pitch": {
@@ -7659,6 +7869,17 @@
 							"name": "pitch",
 							"type": {
 								"name": "number"
+							}
+						}
+					]
+				},
+				"set_shift_down": {
+					"description": "Test only: holds a shift key down or lets it up, which is what `Player.is_shift_down` reports for the presses `TestTickContext.click_screen` makes. The runner lets it up when the test ends.",
+					"parameters": [
+						{
+							"name": "shift",
+							"type": {
+								"name": "bool"
 							}
 						}
 					]

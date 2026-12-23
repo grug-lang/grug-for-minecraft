@@ -697,6 +697,8 @@ static double player_yaw = 0.0, player_pitch = 0.0;
 // ItemUseContext.is_sneaking reports. run_test clears it before every test, so a test that sneaks
 // leaves nothing for the next one.
 static bool player_sneaking = false;
+// Whether a test holds shift down (TestTickContext.set_shift_down), which Player.is_shift_down reports.
+static bool player_shift = false;
 // The dimension the test player is in. The toy world is a Beta 1.7.3 world: the overworld and the
 // nether exist, and the end and every named datapack dimension do not, so TestTickContext.set_dimension
 // moves between the first two and answers false for the rest. run_test puts it back before every
@@ -1018,6 +1020,17 @@ static union grug_value TTC_set_sneaking(ARGS) {
     return none();
 }
 REGISTER("TestTickContext", "set_sneaking", TTC_set_sneaking);
+static union grug_value TTC_set_shift_down(ARGS) {
+    UNUSED;
+    player_shift = a[1]._bool;
+    return none();
+}
+REGISTER("TestTickContext", "set_shift_down", TTC_set_shift_down);
+static union grug_value P_is_shift_down(ARGS) {
+    UNUSED;
+    return boolean(player_shift);
+}
+REGISTER("Player", "is_shift_down", P_is_shift_down);
 // Whether every character of the first length bytes of text is one a resource location's namespace
 // holds, or, with path, one its path holds: the charset 1.20.6's ResourceLocation.tryBuild enforces
 // and GrugLevelKey.parse refuses a key outside of (#2262). A path's + is the encoded / of the form
@@ -7345,7 +7358,7 @@ REGISTER("TestTickContext", "reload_count", TTC_reload_count);
 // does, so a test that sets one reads the size that follows.
 static int gui_scale = 3;
 static int scaled_window_edge(int raw) { return (raw + gui_scale - 1) / gui_scale; }
-struct gui { size_t ngrids; int32_t grid_start[GUI_MAX_ENTRIES], grid_x[GUI_MAX_ENTRIES], grid_y[GUI_MAX_ENTRIES]; size_t nresults, nslots, nbars, ngauges, nimages, ntexts; int32_t slot_index[GUI_MAX_SLOTS], slot_x[GUI_MAX_SLOTS], slot_y[GUI_MAX_SLOTS]; int32_t width, height; size_t nviews; const char* view_list[GUI_MAX_VIEWS]; int32_t view_x[GUI_MAX_VIEWS], view_y[GUI_MAX_VIEWS], view_cols[GUI_MAX_VIEWS]; size_t nbuttons; const char* button_name[GUI_MAX_ENTRIES]; int32_t button_x[GUI_MAX_ENTRIES], button_y[GUI_MAX_ENTRIES], button_w[GUI_MAX_ENTRIES], button_h[GUI_MAX_ENTRIES]; bool fit; int32_t fit_base, fit_reserved, fit_max_rows, fit_rows; };
+struct gui { size_t ngrids; int32_t grid_start[GUI_MAX_ENTRIES], grid_x[GUI_MAX_ENTRIES], grid_y[GUI_MAX_ENTRIES]; size_t nresults, nslots, nbars, ngauges, nimages, ntexts; int32_t slot_index[GUI_MAX_SLOTS], slot_x[GUI_MAX_SLOTS], slot_y[GUI_MAX_SLOTS]; int32_t width, height; size_t nviews; const char* view_list[GUI_MAX_VIEWS]; int32_t view_x[GUI_MAX_VIEWS], view_y[GUI_MAX_VIEWS], view_cols[GUI_MAX_VIEWS]; size_t nbuttons; const char* button_name[GUI_MAX_ENTRIES]; int32_t button_x[GUI_MAX_ENTRIES], button_y[GUI_MAX_ENTRIES], button_w[GUI_MAX_ENTRIES], button_h[GUI_MAX_ENTRIES]; bool fit; int32_t fit_base, fit_reserved, fit_max_rows, fit_rows; const char* view_button; const char* scroll_name; int32_t scroll_x, scroll_y, scroll_h, scroll_last, scroll_value; const char* field_name; const char* field_text; int32_t field_x, field_y, field_w, field_h; };
 static struct gui* guis;
 static size_t nguis, capguis;
 // Where the open screen's item views are scrolled, in whole rows from the list's first row. One
@@ -7369,7 +7382,9 @@ static uint64_t screen_be;
 static bool carried_has;
 static uint64_t carried_item;
 static double carried_count, carried_damage;
-static void clear_guis(void) { nguis = 0; screen_is_open = false; screen_kind = SCREEN_NONE; carried_has = false; }
+// The name of the GUI text field that holds the keyboard, or "" for none.
+static char field_focus[64];
+static void clear_guis(void) { field_focus[0] = 0; nguis = 0; screen_is_open = false; screen_kind = SCREEN_NONE; carried_has = false; }
 
 // Why Color.rgba refuses these values (the Java colorProblem message), or false when each is a whole number from 0 to 255.
 static bool color_problem(double r, double g, double b, double a, char* out, size_t cap) {
@@ -7658,6 +7673,59 @@ static union grug_value GUI_add_button(ARGS) {
     return none();
 }
 REGISTER("GUI", "add_button", GUI_add_button);
+// GUI.add_item, GUI.add_aligned_text and GUI.add_rect draw alone, which the host cannot observe.
+static union grug_value GUI_add_item(ARGS) {
+    UNUSED;
+    gui_of(a[0]._id, "GUI.add_item");
+    return none();
+}
+REGISTER("GUI", "add_item", GUI_add_item);
+static union grug_value GUI_add_aligned_text(ARGS) {
+    UNUSED;
+    gui_of(a[0]._id, "GUI.add_aligned_text");
+    return none();
+}
+REGISTER("GUI", "add_aligned_text", GUI_add_aligned_text);
+static union grug_value GUI_add_rect(ARGS) {
+    UNUSED;
+    gui_of(a[0]._id, "GUI.add_rect");
+    return none();
+}
+REGISTER("GUI", "add_rect", GUI_add_rect);
+static union grug_value GUI_add_scrollbar(ARGS) {
+    UNUSED;
+    struct gui* gu = gui_of(a[0]._id, "GUI.add_scrollbar");
+    if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-23T12:00Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
+    gu->scroll_name = keep(xstrdup(a[1]._string));
+    gu->scroll_x = java_int(a[2]._number);
+    gu->scroll_y = java_int(a[3]._number);
+    gu->scroll_h = java_int(a[4]._number);
+    gu->scroll_last = java_int(a[5]._number);
+    gu->scroll_value = java_int(a[6]._number);
+    return none();
+}
+REGISTER("GUI", "add_scrollbar", GUI_add_scrollbar);
+static union grug_value GUI_add_text_field(ARGS) {
+    UNUSED;
+    struct gui* gu = gui_of(a[0]._id, "GUI.add_text_field");
+    if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-23T12:00Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
+    gu->field_name = keep(xstrdup(a[1]._string));
+    gu->field_text = keep(xstrdup(a[2]._string));
+    gu->field_x = java_int(a[3]._number);
+    gu->field_y = java_int(a[4]._number);
+    gu->field_w = java_int(a[5]._number);
+    gu->field_h = java_int(a[6]._number);
+    return none();
+}
+REGISTER("GUI", "add_text_field", GUI_add_text_field);
+static union grug_value GUI_set_item_view_button(ARGS) {
+    UNUSED;
+    struct gui* gu = gui_of(a[0]._id, "GUI.set_item_view_button");
+    if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-23T12:00Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
+    gu->view_button = keep(xstrdup(a[1]._string));
+    return none();
+}
+REGISTER("GUI", "set_item_view_button", GUI_set_item_view_button);
 static union grug_value GUI_add_crafting_grid(ARGS) {
     UNUSED;
     struct gui* gu = gui_of(a[0]._id, "GUI.add_crafting_grid");
@@ -7784,6 +7852,8 @@ static union grug_value gui_present(struct gui* gu, uint64_t be_handle) {
     // panel whose rows the window decides, and crafting_terminal_grid-Test presses a resolved cell.
     for (size_t i = 0; i < gu->nslots; i++) if (gu->slot_y[i] < 0) gu->slot_y[i] += gu->height;
     for (size_t i = 0; i < gu->ngrids; i++) if (gu->grid_y[i] < 0) gu->grid_y[i] += gu->height;
+    // A field keeps the keyboard across a reopen that shows a field of the same name.
+    if (!screen_is_open || !gu->field_name || strcmp(gu->field_name, field_focus)) field_focus[0] = 0;
     screen_is_open = true;
     screen_kind = SCREEN_GUI;
     screen_gui = (size_t)(gu - guis);
@@ -8016,6 +8086,42 @@ static bool overlay_click_taken(double x, double y, double button);
 // already holds something while the cursor carries, the result slot, a press outside every slot) is
 // not modelled and marks the run stubbed. A slot answers a press from one pixel left of and above
 // its 16 by 16 square to one pixel past it (AbstractContainerScreen.isHovering).
+// The handle of the block that owns a screen gets its widgets' presses as a button's name.
+static void gui_send(const struct be* b, const char* name, const char* value) {
+    char press[600];
+    snprintf(press, sizeof press, "%s:%s", name, value);
+    long x = b->x, y = b->y, z = b->z;
+    run_gui_button(x, y, z, press);
+}
+static bool in_rect(double mx, double my, double x, double y, double w, double h) {
+    return mx >= x && mx < x + w && my >= y && my < y + h;
+}
+// A press on a scrollbar, a text field or a pressable item view, which a GUI's buttons and slots do
+// not overlap. Answers whether one took it.
+static bool gui_widget_press(const struct gui* gu, const struct be* b, double mx, double my, int button) {
+    char value[64];
+    if (button == 0) field_focus[0] = 0;
+    if (button == 0 && gu->field_name && in_rect(mx, my, gu->field_x, gu->field_y, gu->field_w, gu->field_h)) {
+        snprintf(field_focus, sizeof field_focus, "%s", gu->field_name);
+        return true;
+    }
+    if (button == 0 && gu->scroll_name && in_rect(mx, my, gu->scroll_x, gu->scroll_y, 12, gu->scroll_h)) {
+        snprintf(value, sizeof value, "%d", (int)((my - gu->scroll_y) * (gu->scroll_last + 1) / gu->scroll_h));
+        gui_send(b, gu->scroll_name, value);
+        return true;
+    }
+    for (size_t v = 0; gu->view_button && v < gu->nviews; v++) {
+        if (!in_rect(mx, my, gu->view_x[v], gu->view_y[v], gu->view_cols[v] * 18, gu->fit_rows * 18)) continue;
+        long cell = (long)((my - gu->view_y[v]) / 18) * gu->view_cols[v] + (long)((mx - gu->view_x[v]) / 18);
+        long index = (long)view_scroll[v] * gu->view_cols[v] + cell;
+        struct store_row* row = gui_view_row(gu, v);
+        if (!row || index >= (long)row->nrecords) return true;
+        snprintf(value, sizeof value, "%d:%ld", button, index);
+        gui_send(b, gu->view_button, value);
+        return true;
+    }
+    return false;
+}
 static union grug_value TTC_click_screen(ARGS) {
     UNUSED;
     char msg[600];
@@ -8038,6 +8144,7 @@ static union grug_value TTC_click_screen(ARGS) {
         }
     } else {
         struct gui* gu = &guis[screen_gui];
+        if (gui_widget_press(gu, b, mx, my, (int)a[3]._number)) return boolean(false);
         // A button is the screen's own: vanilla checks its buttons before the slots see the press,
         // a left press inside the button's rectangle is the button's, and the block the screen
         // belongs to handles it through its gui_button export. The name is read before the export,
@@ -9485,6 +9592,25 @@ static double typed_character(int key, bool shift) {
 // modifiers they hold: `call` names the entry an error is about, and `alt` is set only by the AltGr
 // one. A character is typed unless control is held without alt, which is a chord, and the character
 // an AltGr press types is the layout's own (#1906).
+// A key on a GUI's focused text field: backspace takes the last byte and a typed character is added.
+static void gui_field_type(int key, int character) {
+    if (screen_kind != SCREEN_GUI || !field_focus[0]) return;
+    struct gui* gu = &guis[screen_gui];
+    const struct be* b = be_of(screen_be);
+    if (!b) return;  // SMOKETEST_EXCL_BRANCH@2026-12-23T12:00Z: a field's screen is a block's, so its block entity is live while the screen is open
+    char text[256];
+    snprintf(text, sizeof text, "%s", gu->field_text);
+    size_t n = strlen(text);
+    if (key == 8) {
+        if (n) text[n - 1] = 0;
+    } else if (character) {
+        snprintf(text + n, sizeof text - n, "%c", character);
+    } else {
+        return;
+    }
+    gu->field_text = keep(xstrdup(text));  // the field keeps what was typed whether or not the block redraws
+    gui_send(b, gu->field_name, text);
+}
 static union grug_value press_screen_key_call(
         const char *call, int key, bool ctrl, bool shift, bool alt, bool release) {
     // The keys a loader routes to an overlay are backspace, space, a digit, a letter and the keys
@@ -9536,6 +9662,7 @@ static union grug_value press_screen_key_call(
     }
     // A press with release lets go of whatever was held, as the loader sets its held key to none.
     if (release) overlay_key_held = false;
+    if (!taken) gui_field_type(key, overlay_key_character);
     return boolean(taken);
 }
 
@@ -9636,6 +9763,16 @@ static union grug_value TTC_scroll_screen(ARGS) {
             if (moved < 0) moved = 0;
             if (moved > max_scroll) moved = (int)max_scroll;
             view_scroll[i] = moved;
+            return boolean(false);
+        }
+        // A screen's scrollbar takes the wheel anywhere on the panel.
+        if (gu->scroll_name && in_rect(mx, my, 0, 0, gu->width, gu->height)) {
+            int moved = gu->scroll_value + (a[3]._number > 0 ? -1 : 1);
+            if (moved >= 0 && moved <= gu->scroll_last) {
+                char value[32];
+                snprintf(value, sizeof value, "%d", moved);
+                gui_send(be_of(screen_be), gu->scroll_name, value);
+            }
             return boolean(false);
         }
     }
@@ -11992,6 +12129,7 @@ static int run_test(
     player_x = origin_x; player_y = origin_y - 3.0 - (double)1.62F; player_z = origin_z;
     player_yaw = 0.0; player_pitch = 0.0;
     player_sneaking = false;
+    player_shift = false;
     player_dimension = "overworld";
     int rc = 0;
     // The mod's server root is made after the store is cleared and before the test's own init, so a
