@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write recipes.inc, one row per mod crafting recipe under mods/*/data/*/recipes/, for smoketest.c.
+"""Write recipes.inc, one row per mod crafting recipe under mods/*/data/*/recipes/, for src/.
 
     gen_recipes.py <mods dir> <out.inc>
 

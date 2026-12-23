@@ -1785,7 +1785,7 @@ jobs:
 
       # SMOKETEST_ASSERT_CONTRACT (an entry of mod_api.json with no implementation and not in
       # contract_baseline.txt, and any entry there still marked temporary or stubbed rather than
-      # graphical), SMOKETEST_ASSERT_COVERAGE (below 100% line and branch coverage of smoketest.c
+      # graphical), SMOKETEST_ASSERT_COVERAGE (below 100% line and branch coverage of the host (src/)
       # from mods/coverage/'s tests) and SMOKETEST_ASSERT_TESTS (a failing test) are on by default
       # (run.sh): a repository variable set to exactly `false` turns one off for a diagnostic run,
       # and an empty or unset variable leaves it on. The contract baseline always fails a new gap or

@@ -7,7 +7,7 @@ The smoketest job builds the C host under .github/smoketest/ on grug-rs's C API 
 ``mods/coverage/`` logic tests on it. It runs on a pull request whose diff can make the host stale:
 
 - ``.github/smoketest/`` itself, whose build, selftest and contract check then fail the pull
-  request, and ``mod_api.json``, because a new entry needs its implementation in ``smoketest.c`` (or
+  request, and ``mod_api.json``, because a new entry needs its implementation in ``src/`` (or
   a line in ``contract_baseline.txt`` saying why the host cannot answer it) in the same change;
 - any path under ``mods/``, because the host models a mod's calls too, and a change to a mod's code
   or tests can leave that model behind. The job then also runs the changed mods' logic tests and
@@ -29,7 +29,7 @@ import sys
 from pathlib import Path
 
 READ = ".github/smoketest/"
-# A new entry here needs an implementation in smoketest.c, or contract_baseline.txt says why not.
+# A new entry here needs an implementation in .github/smoketest/src/, or contract_baseline.txt says why not.
 CONTRACT = "mod_api.json"
 # The host models a mod's calls, so a change to a mod runs the changed mod's logic tests too.
 MODS = "mods/"

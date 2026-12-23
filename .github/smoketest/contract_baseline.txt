@@ -1,13 +1,13 @@
 # Every mod_api.json entry the smoketest deliberately does not implement, with the kind of gap and
 # the reason it is one (#1548). contract.py fails when an entry is missing and not listed here, and
 # when a line here names an entry the smoketest implements, so this file is exactly the host's
-# current gap. A pull request that adds a mod_api.json entry must implement it in smoketest.c in the
+# current gap. A pull request that adds a mod_api.json entry must implement it in src/ in the
 # same change; only an entry the host cannot answer at all may be added here instead, and the reason
 # then says why.
 #
 # `graphics` is the only kind allowed to remain when #1548 closes: the host runs logic, so a call
 # that needs a real frame or a window is out of its scope. A comparison that answers from the
-# recorded drawn state, such as `Screenshot.same_as`, is not one and belongs in smoketest.c.
+# recorded drawn state, such as `Screenshot.same_as`, is not one and belongs in src/.
 # `temporary` is work this issue still owes, and `contract.py --assert-final` fails while any is
 # left, which SMOKETEST_ASSERT_CONTRACT asserts unless it is exactly `false`. `stubbed` is the
 # middle case: the host registers the entry, because a test that calls a missing one errors, but

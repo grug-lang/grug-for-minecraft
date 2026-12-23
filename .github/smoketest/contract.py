@@ -19,7 +19,7 @@ the run STUBBED, so the call answers without modelling what the loader does and 
 on it proves nothing about the game. It also fails ``--assert-final``, and it is the only kind
 allowed for an entry the host does implement.
 
-A pull request that adds a ``mod_api.json`` entry without implementing it in ``smoketest.c`` fails
+A pull request that adds a ``mod_api.json`` entry without implementing it in ``src/`` fails
 here. With ``--base-mod-api`` (the base commit's ``mod_api.json``) the check knows which entries the
 change introduced, and such an entry may be missing only when it is listed as ``graphics``: a new
 logic entry must be implemented in the same change, and a new graphics entry carries a reason a
@@ -157,7 +157,7 @@ def check(
         if name not in entries:
             problems.append(
                 f"{name} has no implementation in the smoketest and is not in contract_baseline.txt;"
-                " implement it in smoketest.c, or list it there with a kind and a reason"
+                " implement it in src/, or list it there with a kind and a reason"
             )
     for name, (kind, _) in entries.items():
         if name in missing_set:
@@ -179,7 +179,7 @@ def check(
             continue
         problems.append(
             f"{name} is a new mod_api.json entry and is listed as {kind or 'nothing'};"
-            " implement it in smoketest.c in this change, or, when the host cannot answer it at"
+            " implement it in src/ in this change, or, when the host cannot answer it at"
             f" all, mark it {GRAPHICS} with the reason why"
         )
     if base_entries is not None:
@@ -189,7 +189,7 @@ def check(
             problems.append(
                 f"{name} is listed in contract_baseline.txt, but the base commit's baseline did"
                 " not list it and this change does not add it to mod_api.json, so the entry was"
-                " implemented at base: implement it in smoketest.c again, rather than listing a"
+                " implemented at base: implement it in src/ again, rather than listing a"
                 " removed implementation as a deliberate gap"
             )
     if final:

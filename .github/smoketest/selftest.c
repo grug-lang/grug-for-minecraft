@@ -9,9 +9,7 @@
 //   OpenJDK Runtime Environment (build 21.0.13.1+2)
 // Each row is one `new Random(seed)` followed by its calls in the order of the columns, so a draw
 // depends on every draw before it. Doubles are printed with Double.toHexString, which is exact.
-#define main smoketest_main
-#include "smoketest.c"
-#undef main
+#include "src/host.h"
 
 static int checks, failures;
 #define CHECK(cond, ...) do { checks++; if (!(cond)) { failures++; printf("SELFTEST FAIL line %d: ", __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
