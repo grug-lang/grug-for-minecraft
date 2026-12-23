@@ -4,8 +4,8 @@
 # pixels above the panel's bottom and the result 137. GuiCraftingTerm reserves 73 pixels for them.
 # The reference keeps the nine grid slots in the terminal part; the port shares the bus block
 # entity's nine slots after its five view cells, slots 5 to 13, and the bus recomputes the cached
-# result whenever those slots change. A take pays from the grid because the host has no network
-# recipe extraction, so the reference's template grid empties where the port consumes it.
+# result whenever those slots change. This grid's network holds nothing, so a take empties the grid;
+# crafting_terminal_network-Test covers the refill.
 step: number = 0
 bus_x: number = 0
 bus_y: number = 0
