@@ -171,7 +171,7 @@ local _register() {
     store.set_number("dirty", 1)
 }
 
-# The channels the side parts need: one for every part that is a PartBasicState or an
+# The channels the side parts need (the cable anchor, type 27, has no grid node and needs none): one for every part that is a PartBasicState or an
 # AbstractPartDisplay, which is every side part except the quartz fiber (type 4), the two toggle
 # buses (types 22 and 23, whose proxies clear REQUIRE_CHANNEL) and the reporting parts that pass
 # requireChannel false (the three panels and the two monitors, types 13 to 17).
@@ -183,7 +183,7 @@ local _side_require() number {
     size: number = me.get_saved_list_size("parts")
     while index < size {
         type: number = me.get_saved_list_number("parts", index, "type")
-        if me.get_saved_list_number("parts", index, "side") < 6 and type >= 5 and not (type >= 13 and type <= 17) and type != 22 and type != 23 {
+        if me.get_saved_list_number("parts", index, "side") < 6 and type >= 5 and not (type >= 13 and type <= 17) and type != 22 and type != 23 and type != 27 {
             count = count + 1
         }
         index = index + 1
