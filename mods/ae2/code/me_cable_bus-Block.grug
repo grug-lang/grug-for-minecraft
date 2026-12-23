@@ -65,11 +65,12 @@ export init(ctx: BlockInitContext) {
     # The five slots a terminal's view cells occupy, at the reference's 206, 8 + 18i, the nine the
     # crafting terminal's grid occupies after them, and the pattern terminal's nine-slot grid (14 to
     # 22), three processing outputs (23 to 25), blank pattern slot (26) and encoded pattern slot (27),
-    # and then nine pattern slots for an interface on each of the six sides (28 to 81).
+    # and then nine pattern slots for an interface on each of the six sides (28 to 81), and one buffer
+    # slot per side for an item P2P tunnel's input (82 to 87).
     # A terminal is a part of this block, not a block entity of its own, so the block entity stands
     # in for the part's inventories; a bus with two terminals of one kind shares them, which is a
     # phase-two deviation.
-    ctx.set_inventory_size(82)
+    ctx.set_inventory_size(88)
 }
 
 # A broken bus leaves the network at once rather than at the next scan. The game breaks the block
@@ -90,6 +91,7 @@ export on_break(world: Level, x: number, y: number, z: number) {
     store: Store = entity.get_store()
     slot: number = slot_plus_one - 1
     _spill(world, x, y, z, entity, store, slot)
+    _drop_tunnels(entity, store)
     store.set_list_number("nodes", slot, "alive", 0)
     store.set_list_number("nodes", slot, "channels", 0)
     store.set_list_number("nodes", slot, "active", 0)
@@ -105,6 +107,9 @@ export on_break(world: Level, x: number, y: number, z: number) {
 # placement and the reference's item returns without placing anything.
 export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
     if _monitor_click(ctx, world, x, y, z, player) {
+        return
+    }
+    if _tunnel_click(ctx, world, x, y, z, player) {
         return
     }
     held: Option[Item] = player.get_held_item()
@@ -132,7 +137,7 @@ export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, 
     entity.set_saved_list_number("parts", index, "side", side)
     entity.set_saved_list_number("parts", index, "type", type)
     entity.set_saved_list_number("parts", index, "colour", colour)
-    if type >= 6 {
+    if type >= 6 and type < 24 {
         _bus_defaults(entity, type, side)
     }
     entity.set_saved_number("recheck", 1)
@@ -185,6 +190,127 @@ local _monitor_click(ctx: BlockUseContext, world: Level, x: number, y: number, z
         _monitor_extract(entity, store, node, side, index)
     }
     return true
+}
+
+# PartP2PTunnel.onPartActivate and onPartShiftActivate. With a memory card a sneaking click makes
+# this tunnel an input and writes its type and frequency to the card, taking a new frequency when it
+# was an output or had none; a plain click turns it into the card's type as an output of the card's
+# frequency. An item of another tunnel type converts it, keeping its end and frequency
+# (P2PTunnelRegistry). False leaves the click to the rest of use.
+local _tunnel_click(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) bool {
+    entity_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if not entity_opt.has() {
+        return false
+    }
+    entity: BlockEntity = entity_opt.unwrap()
+    side: number = ctx.get_face()
+    type: number = _part_type(entity, side)
+    held: Option[Item] = player.get_held_item()
+    if type < 24 or type > 26 or not held.has() {
+        return false
+    }
+    if equals(held.unwrap(), item(resource_location("grug:me_memory_card"))) {
+        bag: Store = player.get_held_stack().unwrap().get_data()
+        if ctx.is_sneaking() {
+            _save_tunnel(entity, side, type, bag)
+        } else {
+            _load_tunnel(entity, side, bag)
+        }
+        return true
+    }
+    attuned: number = _attuned(held.unwrap(), held)
+    if ctx.is_sneaking() or attuned < 0 or attuned == type {
+        return false
+    }
+    _set_part_type(entity, side, attuned)
+    return true
+}
+
+local _save_tunnel(entity: BlockEntity, side: number, type: number, bag: Store) {
+    suffix: string = String.from_number(side)
+    freq_key: string = String.concat("p2p_freq_", suffix)
+    out_key: string = String.concat("p2p_out_", suffix)
+    freq: number = entity.get_saved_number(freq_key)
+    if entity.get_saved_number(out_key) != 0 or freq == 0 {
+        store: Store = entity.get_store()
+        freq = store.get_number("next_freq") + 1
+        store.set_number("next_freq", freq)
+    }
+    entity.set_saved_number(freq_key, freq)
+    entity.set_saved_number(out_key, 0)
+    bag.remove("card")
+    bag.remove("config")
+    row: number = bag.list_append("card")
+    bag.set_list_text("card", row, "name", _tunnel_name(type))
+    bag.set_number("freq", freq)
+    Chat.send("Successfully saved settings.")
+}
+
+local _load_tunnel(entity: BlockEntity, side: number, bag: Store) {
+    type: number = 0
+    if bag.list_size("card") > 0 {
+        name: string = bag.get_list_text("card", 0, "name")
+        kind: number = 24
+        while kind <= 26 {
+            if name == _tunnel_name(kind) {
+                type = kind
+            }
+            kind = kind + 1
+        }
+    }
+    if type == 0 {
+        Chat.send("Invalid Machine.")
+        return
+    }
+    suffix: string = String.from_number(side)
+    entity.set_saved_number(String.concat("p2p_freq_", suffix), bag.get_number("freq"))
+    entity.set_saved_number(String.concat("p2p_out_", suffix), 1)
+    _set_part_type(entity, side, type)
+    Chat.send("Successfully loaded settings.")
+}
+
+local _tunnel_name(type: number) string {
+    if type == 24 {
+        return "grug:me_p2p_tunnel_item"
+    } else if type == 25 {
+        return "grug:me_p2p_tunnel_fluid"
+    }
+    return "grug:me_p2p_tunnel_me"
+}
+
+# The tunnel type an item attunes to, or -1: the interface and the storage, import and export buses
+# and chests for items, buckets for fluids and cables for ME.
+local _attuned(it: Item, held: Option[Item]) number {
+    code: number = _held_part(held)
+    if code >= 0 {
+        type: number = Math.floor(code / 32.0)
+        if type <= 3 {
+            return 26
+        }
+        if (type >= 6 and type <= 8) or type == 21 {
+            return 24
+        }
+        return -1
+    }
+    if equals(it, item(resource_location("grug:me_interface"))) or equals(it, item(resource_location("minecraft:chest"))) {
+        return 24
+    }
+    if equals(it, item(resource_location("minecraft:bucket"))) or equals(it, item(resource_location("minecraft:water_bucket"))) or equals(it, item(resource_location("minecraft:lava_bucket"))) {
+        return 25
+    }
+    return -1
+}
+
+local _set_part_type(entity: BlockEntity, side: number, type: number) {
+    index: number = 0
+    while index < entity.get_saved_list_size("parts") {
+        if entity.get_saved_list_number("parts", index, "side") == side {
+            entity.set_saved_list_number("parts", index, "type", type)
+        }
+        index = index + 1
+    }
+    entity.set_saved_number("recheck", 1)
+    entity.redraw()
 }
 
 local _is_wrench(held: Option[Item]) bool {
@@ -550,6 +676,13 @@ local _held_part(held: Option[Item]) number {
         return -1
     }
     it: Item = held.unwrap()
+    if equals(it, item(resource_location("grug:me_p2p_tunnel_item"))) {
+        return 784
+    } else if equals(it, item(resource_location("grug:me_p2p_tunnel_fluid"))) {
+        return 816
+    } else if equals(it, item(resource_location("grug:me_p2p_tunnel_me"))) {
+        return 848
+    }
     if equals(it, item(resource_location("grug:me_cable_glass_white"))) {
         return 0
     } else if equals(it, item(resource_location("grug:me_cable_glass_black"))) {
@@ -871,6 +1004,34 @@ local _spill(world: Level, x: number, y: number, z: number, entity: BlockEntity,
         _spill_pending(world, x, y, z, entity, store, record)
         record = record + 1
     }
+}
+
+local _drop_tunnels(entity: BlockEntity, store: Store) {
+    side: number = 0
+    while side < 6 {
+        suffix: string = String.from_number(side)
+        row: number = entity.get_saved_number(String.concat("p2p_row_", suffix)) - 1
+        if row >= 0 {
+            store.set_list_number("p2p", row, "alive", 0)
+        }
+        outer: number = entity.get_saved_number(String.concat("p2p_outer_", suffix)) - 1
+        if outer >= 0 {
+            _drop_outer(store, outer, side)
+        }
+        side = side + 1
+    }
+}
+
+local _drop_outer(store: Store, slot: number, side: number) {
+    key: string = String.concat("outer", _at_key(store.get_list_text("nodes", slot, "dim"), store.get_list_number("nodes", slot, "x"), store.get_list_number("nodes", slot, "y"), store.get_list_number("nodes", slot, "z")))
+    key = String.concat(key, "/")
+    store.remove(String.concat(key, String.from_number(side)))
+    store.set_list_number("nodes", slot, "alive", 0)
+    store.set_list_number("nodes", slot, "channels", 0)
+    store.set_list_number("nodes", slot, "active", 0)
+    store.set_list_number("nodes", slot, "outer", 0)
+    store.set_list_number("nodes", slot, "link", 0)
+    store.set_list_text("nodes", slot, "grid", "")
 }
 
 local _spill_rows(world: Level, x: number, y: number, z: number, store: Store, key: string) {
