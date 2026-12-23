@@ -13,6 +13,12 @@
 # crop changes where the head and the y bar over it are drawn; a declaration that stops at the box
 # leaves the crop the wall alone, so one capture compared with the other is the whole assertion and
 # no reference image is needed.
+# The x and z ends follow the same way (#3131). The head stays where it was and the box's saved
+# numbers move out of the camera's view instead: east of it, so only the head's x_min reaches the
+# view, west of it, for x_max, and behind it, for z_max. Before each of those the head is put behind
+# the camera and the crop has to return to the wall, so a frame left over from the case before
+# cannot pass for this one. z_min cannot be proven here: the camera looks along +z, where a volume
+# that starts farther away is still in view.
 # The reference run returns: its arm is its own client entities and has no saved numbers to reload.
 quarry: Option[BlockEntity] = Option.new()
 
@@ -31,8 +37,17 @@ high_y: number = 0
 low_y: number = 0
 
 # 0 while the room settles and the constructor arm reaches the client, 1 while the wall is proven
-# drawn, 2 while its frame is proven still, 3 while the low head is waited for and compared.
+# drawn, 2 while its frame is proven still, 3 while the low head is waited for and compared, 4 while
+# the head behind the camera is waited for before the next x or z case.
 phase: number = 0
+
+# Which box the low head is staged with: 0 around it, 1 east of the view, 2 west, 3 behind.
+case: number = 0
+
+# The staged box's corner and the head's z, which the client's copy has to show.
+low_box_x: number = 0
+low_box_z: number = 0
+low_z: number = 0
 
 # How many ticks the clock's packet needs, and how many settle answers in a row the world has
 # given. One settle answer is not enough for a capture that reads the frame before its ask on the
@@ -50,8 +65,9 @@ set_up: bool = false
 
 export init(ctx: TestInitContext) {
     # The clock's 40 ticks, the room's settle, twelve wall probes twenty ticks apart, the low head's
-    # settle and eight retries thirty ticks apart stay well inside this.
-    ctx.set_max_ticks(2400)
+    # settle and eight retries thirty ticks apart, then twice that wait for each of the three x and
+    # z cases, stay well inside this.
+    ctx.set_max_ticks(4800)
 }
 
 export tick(ctx: TestTickContext) {
@@ -147,7 +163,7 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        _stage_low(ctx)
+        _stage_case(ctx)
         saved_tick = ctx.current_tick()
         attempts = 0
         phase = 3
@@ -164,23 +180,65 @@ export tick(ctx: TestTickContext) {
     if not _arm_low(ctx) {
         attempts = attempts + 1
         if attempts >= 12 {
-            ctx.assert(false, "The lowered arm's numbers never reached the client's copy of the quarry.")
+            ctx.assert(false, "The staged arm's numbers never reached the client's copy of the quarry.")
         }
         saved_tick = ctx.current_tick()
         ctx.not_done()
         return
     }
     after: Screenshot = ctx.screenshot().capture(520, 100, 760, 560)
-    if after.change_from(wall.unwrap()) < 3 {
+    changed: bool = after.change_from(wall.unwrap()) >= 3
+    if changed == (phase == 4) {
         attempts = attempts + 1
         if attempts >= 8 {
-            ctx.assert(false, "A head below the box should draw from a camera at its level, so the declared bounds have to reach it: the crop past the wall barely changed when the head moved down.")
+            _fail_case(ctx)
         }
         saved_tick = ctx.current_tick()
         ctx.not_done()
         return
     }
+    attempts = 0
+    saved_tick = ctx.current_tick()
+    if phase == 4 {
+        phase = 3
+        _stage_case(ctx)
+        ctx.not_done()
+        return
+    }
     ctx.assert(quarry.unwrap().get_saved_number("arm_head_y") < by, "The staged head should still be below the box.")
+    if case < 3 {
+        case = case + 1
+        phase = 4
+        _stage_low(ctx, px - 2, pz - 20, pz - 18)
+        ctx.not_done()
+        return
+    }
+}
+
+local _stage_case(ctx: TestTickContext) {
+    if case == 0 {
+        _stage_low(ctx, px - 2, pz + 3, pz + 5)
+    } else if case == 1 {
+        _stage_low(ctx, px + 20, pz + 3, pz + 5)
+    } else if case == 2 {
+        _stage_low(ctx, px - 24, pz + 3, pz + 5)
+    } else {
+        _stage_low(ctx, px - 2, pz - 20, pz + 5)
+    }
+}
+
+local _fail_case(ctx: TestTickContext) {
+    if phase == 4 {
+        ctx.assert(false, "A head behind the camera should leave the crop the wall alone.")
+    } else if case == 0 {
+        ctx.assert(false, "A head below the box should draw from a camera at its level, so the declared bounds have to reach it: the crop past the wall barely changed when the head moved down.")
+    } else if case == 1 {
+        ctx.assert(false, "A head west of its box should draw, so the declared x_min has to reach it.")
+    } else if case == 2 {
+        ctx.assert(false, "A head east of its box should draw, so the declared x_max has to reach it.")
+    } else {
+        ctx.assert(false, "A head beyond its box's z should draw, so the declared z_max has to reach it.")
+    }
 }
 
 local _setup(ctx: TestTickContext) {
@@ -245,16 +303,21 @@ local _stage_box(ctx: TestTickContext) {
 # reloaded quarry reads them: TileQuarry.readFromNBT takes the head from the arm's compound, so
 # load_nbt sets both this tick's head and the previous one from the numbers, and the tick's own
 # save of the previous head then keeps them. No energy is given, so nothing moves them back, and
-# the arm's target is the head itself.
-local _stage_low(ctx: TestTickContext) {
+# the arm's target is the head itself. The box's corner is only numbers: no frame stands there.
+local _stage_low(ctx: TestTickContext, box_x: number, box_z: number, head_z: number) {
+    low_box_x = box_x
+    low_box_z = box_z
+    low_z = head_z
     entity: BlockEntity = quarry.unwrap()
+    entity.set_saved_number("box_x", box_x)
+    entity.set_saved_number("box_z", box_z)
     entity.set_saved_number("has_arm", 1)
     entity.set_saved_number("arm_head_x", px)
     entity.set_saved_number("arm_head_y", low_y)
-    entity.set_saved_number("arm_head_z", pz + 5)
+    entity.set_saved_number("arm_head_z", head_z)
     entity.set_saved_number("arm_target_x", px)
     entity.set_saved_number("arm_target_y", low_y)
-    entity.set_saved_number("arm_target_z", pz + 5)
+    entity.set_saved_number("arm_target_z", head_z)
     entity.set_saved_number("arm_xz", 0)
     entity.set_saved_number("arm_y", 0)
     ctx.set_nbt_number(entity, "GrugExtra.b", "byte", 1)
@@ -272,8 +335,9 @@ local _replace(ctx: TestTickContext) {
 }
 
 # The first tick after a load derives the builder from the box and keeps the staged arm, because no
-# energy is given: the interior is air and the frame is complete, so findTarget mines nothing the
-# tick's provider could use, and the tick saves the loaded head as the tick's starting point.
+# energy is given: a box whose frame stands has nothing the tick's provider could mine and one that
+# was moved away from its frame only has its builder report work, so either way nothing is placed or
+# mined, and the tick saves the loaded head as the tick's starting point.
 local _tick_quarry(ctx: TestTickContext) {
     ctx.tick_block_entity(quarry.unwrap(), 1)
 }
@@ -334,9 +398,9 @@ local _arm_high(ctx: TestTickContext) bool {
     return _near(_client(ctx, "arm_head_y_prev"), high_y)
 }
 
-# Whether the staged low arm has reached the client's copy, in the position the crop expects: the
-# head and both saved positions at px and pz + 5, and the previous head equal, because the
-# declaration and the draw both read the saved numbers.
+# Whether the staged low arm has reached the client's copy, in the position the case expects: the
+# box's corner, and the head at px and low_z with the previous head equal, because the declaration
+# and the draw both read the saved numbers.
 local _arm_low(ctx: TestTickContext) bool {
     if not quarry.has() {
         return false
@@ -344,10 +408,13 @@ local _arm_low(ctx: TestTickContext) bool {
     if ctx.client_saved_number(quarry.unwrap(), "has_arm") != 1 {
         return false
     }
+    if not _near(_client(ctx, "box_x"), low_box_x) or not _near(_client(ctx, "box_z"), low_box_z) {
+        return false
+    }
     if not _near(_client(ctx, "arm_head_x"), px) or not _near(_client(ctx, "arm_head_x_prev"), px) {
         return false
     }
-    if not _near(_client(ctx, "arm_head_z"), pz + 5) or not _near(_client(ctx, "arm_head_z_prev"), pz + 5) {
+    if not _near(_client(ctx, "arm_head_z"), low_z) or not _near(_client(ctx, "arm_head_z_prev"), low_z) {
         return false
     }
     if not _near(_client(ctx, "arm_head_y"), low_y) or not _near(_client(ctx, "arm_head_y_prev"), low_y) {
