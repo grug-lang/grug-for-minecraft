@@ -16,8 +16,8 @@
 # Deviations: a refusal is silent, because Chat.send is client only and this runs on the server,
 # where the reference says why. An open screen drains no power and does not close when the player
 # walks out of range, because a screen an item opens has no tick; the reference drains
-# wireless_getDrainRate(range), one AE per tick per block of distance, every 11 ticks. Nothing
-# charges the battery yet, because the charger takes only certus quartz.
+# wireless_getDrainRate(range), one AE per tick per block of distance, every 11 ticks. A Charger
+# fills the battery.
 export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
     bag: Store = stack.get_data()
     if bag.list_size("text") == 0 {
