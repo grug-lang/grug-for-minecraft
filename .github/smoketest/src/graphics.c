@@ -565,3 +565,4 @@ static union grug_value TTC_close_screen(ARGS) {
     return none();
 }
 REGISTER("TestTickContext", "close_screen", TTC_close_screen);
+REGISTER("Player", "close_screen", TTC_close_screen);  // one player, so its close is the test's

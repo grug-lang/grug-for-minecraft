@@ -6084,6 +6084,9 @@
 				"clear_cursor_stack": {
 					"description": "Empties the cursor of the player's open screen."
 				},
+				"close_screen": {
+					"description": "Closes the screen the player has open, as pressing escape would, so a tool can close its own screen when it stops working. Forge's EntityPlayer.closeScreen, Fabric's closeHandledScreen."
+				},
 				"get_cursor_stack": {
 					"description": "The stack on the cursor of the player's open screen, or an empty Option when it holds nothing. A stack written through this handle changes the carried stack.",
 					"return_type": {

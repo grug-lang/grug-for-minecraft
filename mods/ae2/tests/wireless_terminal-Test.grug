@@ -135,8 +135,49 @@ export tick(ctx: TestTickContext) {
         }
         _stand(ctx, x + 2, y, z + 1)
         ctx.assert(_opens(ctx, player), "A replaced access point should link the terminal again.")
-        ctx.break_block(level, x, y, z + 1)
+        _power(ctx, player, 1600000)
+        ctx.use_held_item(player)
         step = 5
+        ctx.not_done()
+        return
+    }
+
+    if step == 5 {
+        left: number = player.get_held_stack().unwrap().get_data().get_number("internalCurrentPower")
+        if left == 1600000 {
+            ctx.not_done()
+            return
+        }
+        # Zero boosters reach 16 blocks: 16 AE a tick, taken 11 ticks at a time.
+        ctx.assert(Math.remainder(1600000 - left, 176) == 0, "The open terminal should drain 176 AE at a time.")
+        ctx.assert(ctx.screen_open(), "The screen should stay open in range.")
+        _stand(ctx, x + 40, y, z)
+        step = 6
+        ctx.not_done()
+        return
+    }
+
+    if step == 6 {
+        if ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        _stand(ctx, x + 2, y, z + 1)
+        _power(ctx, player, 100)
+        ctx.use_held_item(player)
+        step = 7
+        ctx.not_done()
+        return
+    }
+
+    if step == 7 {
+        if ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(player.get_held_stack().unwrap().get_data().get_number("internalCurrentPower") == 0, "A screen should drain the last of the battery and close.")
+        ctx.break_block(level, x, y, z + 1)
+        step = 8
         ctx.not_done()
         return
     }

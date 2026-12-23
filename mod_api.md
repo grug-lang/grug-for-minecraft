@@ -474,6 +474,7 @@ Option.new() Option[$Value]
 
 ## Player
 .clear_cursor_stack()
+.close_screen()
 .get_cursor_stack() Option[ItemStack]
 .get_held_item() Option[Item]
 .get_held_stack() Option[ItemStack]

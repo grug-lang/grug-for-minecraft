@@ -14,10 +14,9 @@
 # terminal's grid has to be active and have the player strictly inside its range
 # (WirelessTerminalGuiObject.testWap, from the block's corner to the player's feet).
 # Deviations: a refusal is silent, because Chat.send is client only and this runs on the server,
-# where the reference says why. An open screen drains no power and does not close when the player
-# walks out of range, because a screen an item opens has no tick; the reference drains
-# wireless_getDrainRate(range), one AE per tick per block of distance, every 11 ticks. A Charger
-# fills the battery.
+# where the reference says why. While the screen is open it drains wireless_getDrainRate(range),
+# one AE per tick per block of the access point's range, taken every 11 ticks, and closes when the
+# player leaves every access point's range or the battery runs out. A Charger fills the battery.
 export properties(ctx: ItemInitContext) {
     ctx.set_max_stack_size(1)
 }
@@ -43,7 +42,7 @@ export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
     if bag.get_number("internalCurrentPower") < 0.5 {
         return
     }
-    if not _covered(store, ctx.get_level(), player.position(), grid) {
+    if _covered(store, ctx.get_level(), player.position(), grid) == 0 {
         return
     }
     items: string = String.concat("inventory/", grid)
@@ -54,7 +53,32 @@ export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
     layout.add_text("Inventory", 8, -93, ink)
     layout.add_player_inventory(8, -83, 8, -25)
     layout.add_item_view(items, 9, 18, 9)
+    layout.add_ticker("drain", 11)
     layout.open_item(player, stack)
+}
+
+# ContainerWirelessTerm.detectAndSendChanges: the range check and the drain of an open screen.
+export gui_button(ctx: ItemUseContext, player: Player, stack: ItemStack, button: string) {
+    if button != "drain:" {
+        return
+    }
+    bag: Store = stack.get_data()
+    store: Store = ctx.get_store()
+    key: Option[number] = String.to_number(bag.get_list_text("text", 0, "encryptionKey"))
+    if not key.has() {
+        player.close_screen()
+        return
+    }
+    range: number = _covered(store, ctx.get_level(), player.position(), _linked_grid(store, key.unwrap()))
+    if range == 0 {
+        player.close_screen()
+        return
+    }
+    power: number = Math.max(0, bag.get_number("internalCurrentPower") - range * 11)
+    bag.set_number("internalCurrentPower", power)
+    if power < 0.5 {
+        player.close_screen()
+    }
 }
 
 # The grid of the live security terminal whose key this is, or "" when no live node carries it, which
@@ -73,12 +97,13 @@ local _linked_grid(store: Store, key: number) string {
     return ""
 }
 
-# Whether an access point of this grid is active and in range, which is rangeCheck over the grid's
+# The range of the first access point of this grid that is active and reaches the player, or 0 when
+# none does, which is rangeCheck over the grid's
 # TileWireless machines. An access point is active when its grid has public power and its node has a
 # channel. The block is read back because a reused node slot keeps the range row of an older point.
-local _covered(store: Store, level: Level, at: Vec3, grid: string) bool {
-    if store.get_list_number(String.concat("grid/", grid), 0, "public_power") == 0 {
-        return false
+local _covered(store: Store, level: Level, at: Vec3, grid: string) number {
+    if grid == "" or store.get_list_number(String.concat("grid/", grid), 0, "public_power") == 0 {
+        return 0
     }
     dim: string = level.dimension()
     index: number = 0
@@ -86,26 +111,30 @@ local _covered(store: Store, level: Level, at: Vec3, grid: string) bool {
     while index < count {
         if store.get_list_number("nodes", index, "alive") != 0 and store.get_list_number("nodes", index, "active") != 0 {
             if store.get_list_text("nodes", index, "grid") == grid and store.get_list_text("nodes", index, "dim") == dim {
-                if _reaches(store, level, at, index) {
-                    return true
+                range: number = _range(store, level, at, index)
+                if range > 0 {
+                    return range
                 }
             }
         }
         index = index + 1
     }
-    return false
+    return 0
 }
 
-local _reaches(store: Store, level: Level, at: Vec3, node: number) bool {
+local _range(store: Store, level: Level, at: Vec3, node: number) number {
     x: number = store.get_list_number("nodes", node, "x")
     y: number = store.get_list_number("nodes", node, "y")
     z: number = store.get_list_number("nodes", node, "z")
     if level.get_block(x, y, z) != "grug:me_wireless_access_point" {
-        return false
+        return 0
     }
     range: number = store.get_number(String.concat("wireless_range/", String.from_number(node)))
     dx: number = x - at.x()
     dy: number = y - at.y()
     dz: number = z - at.z()
-    return dx * dx + dy * dy + dz * dz < range * range
+    if dx * dx + dy * dy + dz * dz < range * range {
+        return range
+    }
+    return 0
 }
