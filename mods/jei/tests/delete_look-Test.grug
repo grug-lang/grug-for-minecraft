@@ -67,7 +67,8 @@ export tick(ctx: TestTickContext) {
         return
     }
 
-    if not ctx.overlay_drawn() {
+    # The reference run has no grug overlay to wait for.
+    if not me.is_reference() and not ctx.overlay_drawn() {
         waited = waited + 1
         ctx.assert(waited < 200, "A frame with the overlay should be drawn on the open screen.")
         ctx.not_done()
@@ -189,7 +190,11 @@ export tick(ctx: TestTickContext) {
     # number and its shadow fill scaled rows 12 to 19, and 1.2.5's panel starts at scaled 21, so the
     # crop starts at scaled 20, between the two. The number is proved by paging-Test.grug's
     # comparison of the row between two pages instead.
-    ctx.screenshot().equals(r"screenshots/jei_delete_hover", _left(ctx), _top(), _right(ctx), _bottom())
+    # The reference's frame is a measurement of real JEI, not a golden (#874), and the captures
+    # above already read it back.
+    if not me.is_reference() {
+        ctx.screenshot().equals(r"screenshots/jei_delete_hover", _left(ctx), _top(), _right(ctx), _bottom())
+    }
     ctx.clear_carried_item()
     ctx.close_screen()
 }

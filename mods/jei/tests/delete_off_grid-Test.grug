@@ -71,7 +71,8 @@ export tick(ctx: TestTickContext) {
         return
     }
 
-    if not ctx.overlay_drawn() {
+    # The reference run has no grug overlay to wait for.
+    if not me.is_reference() and not ctx.overlay_drawn() {
         waited = waited + 1
         ctx.assert(waited < 200, "A frame with the overlay should be drawn on the open screen.")
         ctx.not_done()
@@ -114,7 +115,7 @@ export tick(ctx: TestTickContext) {
         # A wheel turned down over the grid shows the second page, which is where the count from the
         # page's start is a real cell instead of -1.
         taken: bool = ctx.scroll_screen(_cell_x(ctx, 0), _cell_y(0), -1)
-        ctx.assert(taken, "The overlay should take a wheel turned over its list.")
+        ctx.assert(me.is_reference() or taken, "The overlay should take a wheel turned over its list.")
         retry_at = ctx.current_tick()
         step = 2
         ctx.not_done()
@@ -176,11 +177,15 @@ export tick(ctx: TestTickContext) {
         ctx.not_done()
         return
     }
-    ctx.screenshot().equals(r"screenshots/jei_delete_off_grid", _left(ctx), _top(), _right(ctx), _bottom())
+    # The reference's frame is a measurement of real JEI, not a golden (#874), and the captures
+    # above already read it back.
+    if not me.is_reference() {
+        ctx.screenshot().equals(r"screenshots/jei_delete_off_grid", _left(ctx), _top(), _right(ctx), _bottom())
+    }
     # The list keeps the page it was left on, and the tests after this one read the first page, so
     # the wheel turns back to it before the screen closes.
     back: bool = ctx.scroll_screen(_cell_x(ctx, 0), _cell_y(0), 1)
-    ctx.assert(back, "The overlay should take a wheel turned back over its list.")
+    ctx.assert(me.is_reference() or back, "The overlay should take a wheel turned back over its list.")
     ctx.clear_carried_item()
     ctx.close_screen()
 }

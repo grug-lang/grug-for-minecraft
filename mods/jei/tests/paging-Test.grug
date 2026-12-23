@@ -70,7 +70,8 @@ export tick(ctx: TestTickContext) {
         return
     }
 
-    if not ctx.overlay_drawn() {
+    # The reference run has no grug overlay to wait for.
+    if not me.is_reference() and not ctx.overlay_drawn() {
         waited = waited + 1
         ctx.assert(waited < 200, "A frame with the overlay should be drawn on the open screen.")
         ctx.not_done()
@@ -114,6 +115,12 @@ export tick(ctx: TestTickContext) {
             ctx.assert(nav_settles < 8, "The first page's buttons' row never settled.")
             nav_at = ctx.current_tick()
             ctx.not_done()
+            return
+        }
+        if me.is_reference() {
+            # The page turns below are read through what the port's overlay gives, which the
+            # reference has none of, so its buttons' row is only read back.
+            ctx.close_screen()
             return
         }
         _turn_to_the_second_page(ctx, per_page)
