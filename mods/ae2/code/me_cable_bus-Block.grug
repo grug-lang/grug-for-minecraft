@@ -834,14 +834,29 @@ local _outputs_filled(entity: BlockEntity) bool {
 # What the parts still hold drops with the broken bus, as CableBusContainer.getDrops asks each part.
 # An ME Interface part drops what DualityInterface.addDrops names, and its stock lives only in the
 # store, so the rows leave with it and a node that reuses this slot inherits none of them. A request
-# the root has not answered is withdrawn, so nothing leaves the network for a part that is gone.
+# the root has not answered is withdrawn, so nothing leaves the network for a part that is gone. The
+# other parts move a stack within one call in the reference, where this port takes a tick, so what is
+# on the way drops too: an import's or a plane's insert, an export's answer, a plane's held remainder
+# and the inserts the root queued for a storage bus or a formation plane.
 local _spill(world: Level, x: number, y: number, z: number, entity: BlockEntity, store: Store, node: number) {
     side: number = 0
     while side < 6 {
         _spill_rows(world, x, y, z, store, _part_key("iface_slots", node, side))
         _spill_rows(world, x, y, z, store, _part_key("iface_inbox", node, side))
         store.set_number(_part_key("iface_present", node, side), 0)
+        _spill_rows(world, x, y, z, store, _part_key("plane_ops", node, side))
+        _spill_bus_ops(world, x, y, z, store, _part_key("bus_ops", node, side))
+        store.set_number(_part_key("plane_present", node, side), 0)
+        store.set_number(_part_key("bus_present", node, side), 0)
         side = side + 1
+    }
+    held: number = 0
+    while held < entity.get_saved_list_size("plane_hold") {
+        held_opt: Option[Item] = entity.get_saved_list_item("plane_hold", held)
+        if held_opt.has() {
+            _drop(world, x, y, z, item_stack(held_opt.unwrap(), entity.get_saved_list_number("plane_hold", held, "damage"), entity.get_saved_list_number("plane_hold", held, "count")))
+        }
+        held = held + 1
     }
     index: number = 0
     while index < entity.get_saved_list_size("iface_send") {
@@ -868,15 +883,26 @@ local _spill_rows(world: Level, x: number, y: number, z: number, store: Store, k
     }
 }
 
-# The items one unanswered or uncollected request holds: an interface's answered extraction (mode 3)
-# and its refused or queued return (mode 5), and a monitor's extraction (6) and insertion (7).
+# A storage bus's queued moves: an insert is already out of the network, so it drops, while an
+# extraction's stack still sits in the inventory beside the bus.
+local _spill_bus_ops(world: Level, x: number, y: number, z: number, store: Store, key: string) {
+    while store.list_size(key) > 0 {
+        item_opt: Option[Item] = store.get_list_item(key, 0, "item")
+        if item_opt.has() and store.get_list_number(key, 0, "insert") != 0 {
+            _drop(world, x, y, z, item_stack(item_opt.unwrap(), store.get_list_number(key, 0, "damage"), store.get_list_number(key, 0, "count")))
+        }
+        store.list_remove(key, 0)
+    }
+}
+
+# The items one unanswered or uncollected request holds. An insert holds them until the answer says
+# how many the network kept: an import's (mode 1), a plane's (4), an interface's return (5) and a
+# monitor's (7). An extraction holds them once answered: an export's (2), an interface's (3) and a
+# monitor's (6).
 local _spill_pending(world: Level, x: number, y: number, z: number, entity: BlockEntity, store: Store, record: number) {
     mode: number = entity.get_saved_list_number("bus_pending", record, "mode")
-    if mode != 3 and mode != 5 and mode != 6 and mode != 7 {
-        return
-    }
     tag: number = entity.get_saved_list_number("bus_pending", record, "tag")
-    inserting: bool = mode == 5 or mode == 7
+    inserting: bool = mode == 1 or mode == 4 or mode == 5 or mode == 7
     amount: number = 0
     if store.get_number(_tag_key("res_done", tag)) != 0 {
         if inserting {
