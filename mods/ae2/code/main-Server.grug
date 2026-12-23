@@ -90,6 +90,40 @@ export tick() {
     _inventory(store)
 }
 
+# Registration.java (#2606): mineshaft corridor chests may hold one to four certus quartz crystals
+# or dust, each with weight 2.
+export chest_loot(ctx: ChestLootContext, chest: string) {
+    if chest != "mineshaft_corridor" {
+        return
+    }
+    ctx.add(item_stack(item(resource_location("grug:me_certus_quartz_crystal")), 0, 1), 1, 4, 2)
+    ctx.add(item_stack(item(resource_location("grug:me_certus_quartz_dust")), 0, 1), 1, 4, 2)
+}
+
+# AETrading (#2606), which Registration gives the blacksmith, profession 3: silicon, certus quartz
+# and its dust are bought and sold for emeralds, and dust trades for a crystal.
+export villager_trades(ctx: VillagerTradeContext, profession: number) {
+    if profession != 3 {
+        return
+    }
+    _merchant(ctx, item(resource_location("grug:me_silicon")), 1, 2)
+    _merchant(ctx, item(resource_location("grug:me_certus_quartz_crystal")), 2, 4)
+    _merchant(ctx, item(resource_location("grug:me_certus_quartz_dust")), 1, 3)
+    dust: number = 1 + ctx.random_int(3)
+    ctx.add_trade(item_stack(item(resource_location("grug:me_certus_quartz_dust")), 0, dust), item_stack(item(resource_location("grug:me_certus_quartz_crystal")), 0, 1))
+}
+
+# World generation: QuartzWorldGen's certus veins (#2548) and MeteoriteWorldGen (#2563). Both
+# generate in the overworld only, which is Registration's disabled nether and end and the meteorite
+# whitelist's default.
+export generate_chunk(world: Level, chunk_x: number, chunk_z: number) {
+    if world.dimension() != "overworld" {
+        return
+    }
+    _quartz_veins(world, chunk_x, chunk_z)
+    _meteorites(world, chunk_x, chunk_z)
+}
+
 # The nodes whose chunk has unloaded since the last tick. In the game an unloaded block entity does
 # not tick, so its beat stops moving; the toy world keeps ticking it, so the node itself checks that
 # the world still answers at its position and stays silent when it does not. A node that comes back
@@ -1972,4 +2006,499 @@ local _apply_key(node: number, slot: number) string {
     key: string = String.concat("cell_apply/", String.from_number(node))
     key = String.concat(key, "/")
     return String.concat(key, String.from_number(slot))
+}
+
+# AETrading.addMerchant: a sale of the item for emeralds and the purchase of it back at a markup.
+# The mood is Java's nextInt() % 2, which is -1 or 1 a quarter of the time each.
+local _merchant(ctx: VillagerTradeContext, goods: Item, emeralds: number, greed: number) {
+    multiplier: number = ctx.random_int(6)
+    cost: number = emeralds + ctx.random_int(greed) - multiplier
+    roll: number = ctx.random_int(4)
+    mood: number = 0
+    if roll == 0 {
+        mood = -1
+    } else if roll == 1 {
+        mood = 1
+    }
+    count: number = multiplier + mood
+    price: number = multiplier * cost - mood
+    if price < 0 {
+        count = count - price
+        price = 0
+    }
+    if count < 1 {
+        count = 1
+    }
+    if price < 1 {
+        price = 1
+    }
+    count = Math.min(count, 64)
+    price = Math.min(price, 64)
+    emerald: Item = item(resource_location("minecraft:emerald"))
+    ctx.add_trade(item_stack(goods, 0, count), item_stack(emerald, 0, price))
+    markup: number = Math.min(Math.floor(price * (ctx.random_float() * 3 + 1)), 64)
+    ctx.add_trade(item_stack(emerald, 0, markup), item_stack(goods, 0, count))
+}
+
+# QuartzWorldGen.generate, with quartzOresClusterAmount 15, quartzOresPerCluster 4 and a charged
+# share of 8 percent. The reference's integer arithmetic is kept with floor.
+local _quartz_veins(world: Level, chunk_x: number, chunk_z: number) {
+    sea: number = world.get_ground_level() + 1
+    if sea < 20 {
+        sea = world.get_height(chunk_x * 16 + 8, chunk_z * 16 + 8)
+    }
+    depth: number = Math.floor(15 * sea / 64)
+    scale: number = Math.floor(world.random_gaussian() * Math.sqrt(depth) + depth + 0.5)
+    tried: number = 0
+    while tried < _vein_limit(world, scale) {
+        name: string = "grug:me_certus_quartz_ore"
+        if world.random_float() > 0.92 {
+            name = "grug:me_charged_certus_quartz_ore"
+        }
+        x: number = chunk_x * 16 + world.random_int(22)
+        y: number = world.random_int(Math.floor(40 * sea / 64)) + world.random_int(Math.floor(22 * sea / 64)) + Math.floor(12 * sea / 64)
+        z: number = chunk_z * 16 + world.random_int(22)
+        _vein(world, name, x, y, z)
+        tried = tried + 1
+    }
+}
+
+# The reference's loop rolls this bound afresh on every pass.
+local _vein_limit(world: Level, scale: number) number {
+    count: number = scale
+    if world.random_int(2) == 0 {
+        count = scale * 2
+    }
+    return Math.floor(count / 2)
+}
+
+# Minecraft 1.7.10's WorldGenMinable with a size of 4: a string of ellipsoids between two points,
+# replacing stone only.
+local _vein(world: Level, name: string, x: number, y: number, z: number) {
+    angle: number = world.random_float() * Math.pi()
+    x0: number = x + 8 + Math.sin(angle) / 2
+    x1: number = x + 8 - Math.sin(angle) / 2
+    z0: number = z + 8 + Math.cos(angle) / 2
+    z1: number = z + 8 - Math.cos(angle) / 2
+    y0: number = y + world.random_int(3) - 2
+    y1: number = y + world.random_int(3) - 2
+    step: number = 0
+    while step <= 4 {
+        size: number = (Math.sin(step * Math.pi() / 4) + 1) * (world.random_float() * 4 / 16) + 1
+        _blob(world, name, x0 + (x1 - x0) * step / 4, y0 + (y1 - y0) * step / 4, z0 + (z1 - z0) * step / 4, size / 2)
+        step = step + 1
+    }
+}
+
+local _blob(world: Level, name: string, cx: number, cy: number, cz: number, radius: number) {
+    i: number = Math.floor(cx - radius)
+    while i <= Math.floor(cx + radius) {
+        j: number = Math.floor(cy - radius)
+        while j <= Math.floor(cy + radius) {
+            k: number = Math.floor(cz - radius)
+            while k <= Math.floor(cz + radius) {
+                dx: number = (i + 0.5 - cx) / radius
+                dy: number = (j + 0.5 - cy) / radius
+                dz: number = (k + 0.5 - cz) / radius
+                if dx * dx + dy * dy + dz * dz < 1 and j >= 0 and world.get_block(i, j, k) == "minecraft:stone" {
+                    world.place_block(i, j, k, name)
+                }
+                k = k + 1
+            }
+            j = j + 1
+        }
+        i = i + 1
+    }
+}
+
+# MeteoriteWorldGen: a chunk first receives its part of the meteorites already placed nearby, then
+# may start one, at a random column (chance 0.3) or at its corner. A meteorite starts only when
+# every placed one is further than 707 blocks, or with chance 0.1 within 30 blocks.
+local _meteorites(world: Level, chunk_x: number, chunk_z: number) {
+    store: Store = me.get_store()
+    x: number = chunk_x * 16
+    y: number = 128
+    z: number = chunk_z * 16
+    if world.random_float() < 0.3 {
+        x = x + world.random_int(16)
+        y = 180 + world.random_int(20)
+        z = z + world.random_int(16)
+    }
+    closest: number = -1
+    at: number = 0
+    while at < store.list_size("meteorites") {
+        dx: number = store.get_list_number("meteorites", at, "x") - x
+        dz: number = store.get_list_number("meteorites", at, "z") - z
+        if _reaches(store, at, chunk_x, chunk_z) {
+            _place_meteorite(world, store, at, chunk_x, chunk_z)
+            if closest < 0 or dx * dx + dz * dz < closest {
+                closest = dx * dx + dz * dz
+            }
+        }
+        at = at + 1
+    }
+    cluster: bool = closest >= 0 and closest < 900 and world.random_float() < 0.1
+    if closest < 0 or closest > 707 * 707 or cluster {
+        _try_meteorite(world, store, x, y, z)
+    }
+    store.set_number(_chunk_key(chunk_x, chunk_z), 1)
+}
+
+local _chunk_key(chunk_x: number, chunk_z: number) string {
+    return String.concat(String.concat("generated/", String.from_number(chunk_x)), String.concat("/", String.from_number(chunk_z)))
+}
+
+# The meteorites near a chunk are those of the regions around it, about 200 blocks.
+local _reaches(store: Store, at: number, chunk_x: number, chunk_z: number) bool {
+    return Math.abs(store.get_list_number("meteorites", at, "x") - chunk_x * 16 - 8) < 200 and Math.abs(store.get_list_number("meteorites", at, "z") - chunk_z * 16 - 8) < 200
+}
+
+# Up to twenty heights, 15 blocks apart and not below 40. A meteorite that starts also writes its
+# part into the chunks within six that were generated before it.
+local _try_meteorite(world: Level, store: Store, x: number, depth: number, z: number) {
+    chunk_x: number = Math.floor(x / 16)
+    chunk_z: number = Math.floor(z / 16)
+    y: number = depth
+    tries: number = 0
+    while tries < 20 and y >= 40 {
+        if _may_land(world, x, y, z) {
+            _land(world, store, x, y, z)
+            cx: number = chunk_x - 6
+            while cx < chunk_x + 6 {
+                cz: number = chunk_z - 6
+                while cz < chunk_z + 6 {
+                    if (cx != chunk_x or cz != chunk_z) and store.has(_chunk_key(cx, cz)) {
+                        _place_meteorite(world, store, store.list_size("meteorites") - 1, cx, cz)
+                    }
+                    cz = cz + 1
+                }
+                cx = cx + 1
+            }
+            return
+        }
+        y = y - 15
+        tries = tries + 1
+    }
+}
+
+local _may_land(world: Level, x: number, y: number, z: number) bool {
+    if not _valid_ground(world.get_block(x, y, z)) {
+        return false
+    }
+    return _ground(world, x, y, z, 15) > 200 and _ground(world, x, y, z, 6) > 80
+}
+
+# How many blocks of valid ground the box around the point holds within its own chunk, or -1 when
+# it holds a forbidden one.
+local _ground(world: Level, x: number, y: number, z: number, reach: number) number {
+    low_x: number = Math.floor(x / 16) * 16
+    low_z: number = Math.floor(z / 16) * 16
+    found: number = 0
+    i: number = Math.max(x - reach, low_x)
+    while i < Math.min(x + reach, low_x + 16) {
+        k: number = Math.max(z - reach, low_z)
+        while k < Math.min(z + reach, low_z + 16) {
+            j: number = y - reach
+            while j < y + reach {
+                block: string = world.get_block(i, j, k)
+                if reach > 6 and _forbidden_ground(block) {
+                    return -1
+                }
+                if _valid_ground(block) {
+                    found = found + 1
+                }
+                j = j + 1
+            }
+            k = k + 1
+        }
+        i = i + 1
+    }
+    return found
+}
+
+local _valid_ground(block: string) bool {
+    return block == "minecraft:stone" or block == "minecraft:cobblestone" or block == "minecraft:grass" or block == "minecraft:sand" or block == "minecraft:dirt" or block == "minecraft:gravel" or block == "minecraft:netherrack" or block == "minecraft:iron_ore" or block == "minecraft:gold_ore" or block == "minecraft:diamond_ore" or block == "minecraft:redstone_ore" or block == "minecraft:hardened_clay" or block == "minecraft:ice" or block == "minecraft:snow" or block == "minecraft:stained_hardened_clay"
+}
+
+local _forbidden_ground(block: string) bool {
+    return block == "grug:me_sky_stone" or block == "minecraft:planks" or block == "minecraft:iron_door" or block == "minecraft:iron_bars" or block == "minecraft:wooden_door" or block == "minecraft:brick_block" or block == "minecraft:clay" or block == "minecraft:water" or block == "minecraft:log" or block == "minecraft:log2"
+}
+
+# Records a new meteorite and writes the part inside its own chunk. The sky is measured before
+# anything is dug.
+local _land(world: Level, store: Store, x: number, y: number, z: number) {
+    under: string = world.get_block(x, y, z)
+    lava: number = 0
+    if world.random_float() > 0.9 {
+        lava = 1
+    }
+    size: number = world.random_float() * 6 + 2
+    sky: number = _sky_mode(world, x, y, z)
+    at: number = store.list_append("meteorites")
+    store.set_list_number("meteorites", at, "x", x)
+    store.set_list_number("meteorites", at, "y", y)
+    store.set_list_number("meteorites", at, "z", z)
+    store.set_list_number("meteorites", at, "size", size)
+    store.set_list_number("meteorites", at, "lava", lava)
+    store.set_list_number("meteorites", at, "sky", sky)
+    store.set_list_text("meteorites", at, "under", under)
+    _place_meteorite(world, store, at, Math.floor(x / 16), Math.floor(z / 16))
+}
+
+# How much of the box around the point sees the sky, which decides whether the meteorite digs a
+# crater (above 10) and decays (above 3). A column with a gap under the point counts for nothing.
+local _sky_mode(world: Level, x: number, y: number, z: number) number {
+    low_x: number = Math.floor(x / 16) * 16
+    low_z: number = Math.floor(z / 16) * 16
+    j: number = y - 15
+    while j < y - 1 {
+        if world.is_air(x, j, z) {
+            return 0
+        }
+        j = j + 1
+    }
+    seen: number = 0
+    i: number = Math.max(x - 15, low_x)
+    while i < Math.min(x + 15, low_x + 16) {
+        k: number = Math.max(z - 15, low_z)
+        while k < Math.min(z + 15, low_z + 16) {
+            seen = seen + Math.max(0, y + 11 - Math.max(y - 15, world.get_height(i, k)))
+            k = k + 1
+        }
+        i = i + 1
+    }
+    return seen
+}
+
+local _place_meteorite(world: Level, store: Store, at: number, chunk_x: number, chunk_z: number) {
+    x: number = store.get_list_number("meteorites", at, "x")
+    y: number = store.get_list_number("meteorites", at, "y")
+    z: number = store.get_list_number("meteorites", at, "z")
+    size: number = store.get_list_number("meteorites", at, "size")
+    sky: number = store.get_list_number("meteorites", at, "sky")
+    under: string = store.get_list_text("meteorites", at, "under")
+    if sky > 10 {
+        _crater(world, x, y, z, size, store.get_list_number("meteorites", at, "lava") == 1, under, chunk_x, chunk_z)
+    }
+    _rock(world, x, y, z, size, chunk_x, chunk_z)
+    if x >= chunk_x * 16 and x < chunk_x * 16 + 16 and z >= chunk_z * 16 and z < chunk_z * 16 + 16 {
+        _chest(world, store, x, y, z)
+    }
+    if sky > 3 {
+        _decay(world, x, y, z, size, under, chunk_x, chunk_z)
+    }
+}
+
+local _crater(world: Level, x: number, y: number, z: number, size: number, lava: bool, under: string, chunk_x: number, chunk_z: number) {
+    floor_y: number = y - size + 1
+    if under == "minecraft:sand" or under == "minecraft:ice" or under == "minecraft:snow" {
+        floor_y = floor_y + 2
+    }
+    solid: bool = not world.is_air(x, y - 1, z)
+    i: number = Math.max(x - 200, chunk_x * 16)
+    while i < Math.min(x + 200, chunk_x * 16 + 16) {
+        k: number = Math.max(z - 200, chunk_z * 16)
+        while k < Math.min(z + 200, chunk_z * 16 + 16) {
+            bowl: number = floor_y + ((i - x) * (i - x) + (k - z) * (k - z)) * 0.02
+            top: number = Math.max(world.get_height(i, k), y)
+            j: number = Math.max(y - 5, Math.floor(bowl) + 1)
+            while j < Math.min(top, 255) {
+                if lava and j < y and solid {
+                    _put(world, i, j, k, "minecraft:lava")
+                } else {
+                    _put(world, i, j, k, "minecraft:air")
+                }
+                j = j + 1
+            }
+            k = k + 1
+        }
+        i = i + 1
+    }
+}
+
+# MeteoriteBlockPutter: bedrock stays.
+local _put(world: Level, x: number, y: number, z: number, name: string) {
+    old: string = world.get_block(x, y, z)
+    if old != "minecraft:bedrock" and old != name {
+        world.place_block(x, y, z, name)
+    }
+}
+
+local _rock(world: Level, x: number, y: number, z: number, size: number, chunk_x: number, chunk_z: number) {
+    i: number = Math.max(x - 8, chunk_x * 16)
+    while i < Math.min(x + 8, chunk_x * 16 + 16) {
+        j: number = y - 8
+        while j < y + 8 {
+            squash: number = 0.8
+            if j > y {
+                squash = 1.4
+            }
+            k: number = Math.max(z - 8, chunk_z * 16)
+            while k < Math.min(z + 8, chunk_z * 16 + 16) {
+                if (i - x) * (i - x) * 0.7 + (j - y) * (j - y) * squash + (k - z) * (k - z) * 0.7 < size * size {
+                    _put(world, i, j, k, "grug:me_sky_stone")
+                }
+                k = k + 1
+            }
+            j = j + 1
+        }
+        i = i + 1
+    }
+}
+
+# The sky stone chest in the middle: one to three presses without a repeat (SpawnPressesInMeteorites;
+# three in ten come in a fixed order shared by the whole world), then one or two lots of sky stone,
+# nuggets or nothing.
+local _chest(world: Level, store: Store, x: number, y: number, z: number) {
+    _put(world, x, y, z, "grug:me_sky_stone_chest")
+    chest: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if not chest.has() {
+        return
+    }
+    primary: number = Math.max(1, Math.floor(world.random_float() * 4))
+    taken: number = 0
+    placed: number = 0
+    while placed < primary {
+        roll: number = world.random_int(1000)
+        if world.random_float() > 0.7 {
+            roll = store.get_number("presses")
+            store.set_number("presses", roll + 1)
+        }
+        bit: number = Math.pow(2, Math.remainder(roll, 4))
+        if Math.remainder(Math.floor(taken / bit), 2) == 0 {
+            taken = taken + bit
+            placed = placed + 1
+            chest.unwrap().insert_item_into_inventory(_press(bit), 0, 1, 1, true)
+        }
+    }
+    secondary: number = Math.max(1, Math.floor(world.random_float() * 3))
+    lot: number = 0
+    while lot < secondary {
+        kind: number = Math.remainder(world.random_int(1000), 3)
+        if kind == 0 {
+            chest.unwrap().insert_item_into_inventory(item(resource_location("grug:me_sky_stone")), 0, world.random_int(12) + 1, 1, true)
+        } else if kind == 1 {
+            chest.unwrap().insert_item_into_inventory(_nugget(world.random_int(2)), 0, world.random_int(12) + 1, 1, true)
+        }
+        lot = lot + 1
+    }
+}
+
+local _press(bit: number) Item {
+    if bit == 1 {
+        return item(resource_location("grug:me_calculation_processor_press"))
+    } else if bit == 2 {
+        return item(resource_location("grug:me_engineering_processor_press"))
+    } else if bit == 4 {
+        return item(resource_location("grug:me_logic_processor_press"))
+    }
+    return item(resource_location("grug:me_silicon_press"))
+}
+
+local _nugget(kind: number) Item {
+    if kind == 0 {
+        return item(resource_location("minecraft:gold_nugget"))
+    }
+    return item(resource_location("grug:me_iron_nugget"))
+}
+
+# MeteoritePlacer.decay: loose blocks fall a step, debris is thrown around the rim and the walls
+# are pitted.
+local _decay(world: Level, x: number, y: number, z: number, size: number, under: string, chunk_x: number, chunk_z: number) {
+    crater: number = (size * 2 + 5) * (size * 2 + 5)
+    thrown: number = 0
+    i: number = Math.max(x - 30, chunk_x * 16)
+    while i < Math.min(x + 30, chunk_x * 16 + 16) {
+        k: number = Math.max(z - 30, chunk_z * 16)
+        while k < Math.min(z + 30, chunk_z * 16 + 16) {
+            j: number = y - 9
+            while j < y + 30 {
+                block: string = world.get_block(i, j, k)
+                dist: number = (i - x) * (i - x) + (j - y) * (j - y) + (k - z) * (k - z)
+                if block != "minecraft:lava" and _replaceable(block) {
+                    above: string = world.get_block(i, j + 1, k)
+                    if above != "minecraft:air" {
+                        meta: number = world.get_block_metadata(i, j + 1, k)
+                        world.place_block(i, j, k, above)
+                        world.set_block_metadata(i, j, k, meta)
+                        world.place_block(i, j + 1, k, "minecraft:air")
+                    } else if thrown < 100 * crater and not _replaceable(world.get_block(i, j - 1, k)) {
+                        height: number = crater * (world.random_float() * 0.6 + 0.2) - Math.abs(dist - crater * 1.7)
+                        if height > 0 and world.random_float() > 0.6 {
+                            thrown = thrown + 1
+                            _fall(world, i, j, k, under)
+                        }
+                    }
+                } else if block != "minecraft:lava" and world.is_air(i, j + 1, k) and world.random_float() > 0.4 and dist < crater * 1.6 {
+                    _inset(world, i, j, k, under)
+                }
+                j = j + 1
+            }
+            k = k + 1
+        }
+        i = i + 1
+    }
+}
+
+local _replaceable(block: string) bool {
+    return block == "minecraft:air" or block == "minecraft:water" or block == "minecraft:flowing_water" or block == "minecraft:tallgrass" or block == "minecraft:deadbush" or block == "minecraft:vine" or block == "minecraft:snow_layer"
+}
+
+local _fall(world: Level, x: number, y: number, z: number, under: string) {
+    roll: number = world.random_float()
+    if _copies_ground(under) {
+        if roll > 0.9 {
+            _put(world, x, y, z, under)
+        } else {
+            _ground_debris(world, x, y, z, under, roll)
+        }
+    } else if roll > 0.9 {
+        _put(world, x, y, z, "minecraft:stone")
+    } else if roll > 0.8 {
+        _put(world, x, y, z, "minecraft:cobblestone")
+    } else if roll > 0.7 {
+        _put(world, x, y, z, "minecraft:dirt")
+    } else {
+        _put(world, x, y, z, "minecraft:gravel")
+    }
+}
+
+# Fallout and its sand, clay and snow forms: the debris matches the ground the meteorite hit.
+local _copies_ground(under: string) bool {
+    return under == "minecraft:sand" or under == "minecraft:hardened_clay" or under == "minecraft:ice" or under == "minecraft:snow"
+}
+
+local _ground_debris(world: Level, x: number, y: number, z: number, under: string, roll: number) {
+    if under == "minecraft:sand" and roll > 0.66 {
+        _put(world, x, y, z, "minecraft:glass")
+    } else if (under == "minecraft:ice" or under == "minecraft:snow") and roll > 0.7 {
+        _put(world, x, y, z, "minecraft:snow")
+    } else if (under == "minecraft:ice" or under == "minecraft:snow") and roll > 0.5 {
+        _put(world, x, y, z, "minecraft:ice")
+    }
+}
+
+local _inset(world: Level, x: number, y: number, z: number, under: string) {
+    roll: number = world.random_float()
+    if _copies_ground(under) {
+        if roll > 0.9 {
+            _put(world, x, y, z, under)
+        } else if roll > 0.8 {
+            _put(world, x, y, z, "minecraft:air")
+        } else {
+            _ground_debris(world, x, y, z, under, roll - 0.1)
+        }
+    } else if roll > 0.9 {
+        _put(world, x, y, z, "minecraft:cobblestone")
+    } else if roll > 0.8 {
+        _put(world, x, y, z, "minecraft:stone")
+    } else if roll > 0.7 {
+        _put(world, x, y, z, "minecraft:grass")
+    } else if roll > 0.6 {
+        _put(world, x, y, z, "grug:me_sky_stone")
+    } else if roll > 0.5 {
+        _put(world, x, y, z, "minecraft:gravel")
+    } else {
+        _put(world, x, y, z, "minecraft:air")
+    }
 }

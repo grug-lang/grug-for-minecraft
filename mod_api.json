@@ -1860,6 +1860,69 @@
 					"description": "Called once per server tick, after the level's block entities have ticked in that same tick. The instance has no context and no level: everything it reads and writes is the mod's store, which is why this is the place for work whose owner is the server rather than a position in a level.",
 					"engine_called": true,
 					"parameters": []
+				},
+				{
+					"name": "chest_loot",
+					"description": "Called when the game builds the loot table of a generated chest, so the mod can add to it. `chest` names the table: \"mineshaft_corridor\", \"blacksmith\", \"dungeon\" and so on. Forge's ChestGenHooks, Fabric's LootTableEvents.",
+					"engine_called": true,
+					"parameters": [
+						{
+							"name": "ctx",
+							"type": {
+								"name": "ChestLootContext"
+							}
+						},
+						{
+							"name": "chest",
+							"type": {
+								"name": "string"
+							}
+						}
+					]
+				},
+				{
+					"name": "villager_trades",
+					"description": "Called when a villager rolls its trades, so the mod can add to them. `profession` is 0 farmer, 1 librarian, 2 priest, 3 blacksmith, 4 butcher. Forge's VillagerRegistry trade handlers, Fabric's TradeOfferHelper.",
+					"engine_called": true,
+					"parameters": [
+						{
+							"name": "ctx",
+							"type": {
+								"name": "VillagerTradeContext"
+							}
+						},
+						{
+							"name": "profession",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
+				{
+					"name": "generate_chunk",
+					"description": "Called after the game has generated the terrain of a chunk, once per chunk, so the mod can add its ores and structures to it. Chunk coordinates are block coordinates divided by 16. Forge's IWorldGenerator, Fabric's biome modification features.",
+					"engine_called": true,
+					"parameters": [
+						{
+							"name": "world",
+							"type": {
+								"name": "Level"
+							}
+						},
+						{
+							"name": "chunk_x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "chunk_z",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
 				}
 			],
 			"methods": {
@@ -2275,6 +2338,40 @@
 							"name": "text",
 							"type": {
 								"name": "string"
+							}
+						}
+					]
+				}
+			}
+		},
+		"ChestLootContext": {
+			"description": "What a mod adds to a chest's loot table through.",
+			"methods": {
+				"add": {
+					"description": "Adds an entry to the table: a stack of the item, from min to max of them, picked with this weight against the table's other entries.",
+					"parameters": [
+						{
+							"name": "stack",
+							"type": {
+								"name": "ItemStack"
+							}
+						},
+						{
+							"name": "min",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "max",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "weight",
+							"type": {
+								"name": "number"
 							}
 						}
 					]
@@ -4203,6 +4300,32 @@
 						},
 						{
 							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "z",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
+				"get_ground_level": {
+					"description": "The dimension's average ground height, 64 in a normal overworld and lower in a flat world, which ore generators scale their depth by. Forge's WorldProvider.getAverageGroundLevel, Fabric's getSeaLevel.",
+					"return_type": {
+						"name": "number"
+					}
+				},
+				"get_height": {
+					"description": "The height of the column at x, z: one above its highest block that is not air, so a block at that height or above sees the sky. Forge's World.getHeightValue, Fabric's getTopY.",
+					"return_type": {
+						"name": "number"
+					},
+					"parameters": [
+						{
+							"name": "x",
 							"type": {
 								"name": "number"
 							}
@@ -8007,6 +8130,66 @@
 						"name": "Vec3"
 					}
 				},
+				"chest_loot_max": {
+					"description": "Test only: the largest count of the entry the mod adds to the chest's loot table for the item, 0 when it adds none.",
+					"return_type": {
+						"name": "number"
+					},
+					"parameters": [
+						{
+							"name": "chest",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "item",
+							"type": {
+								"name": "Item"
+							}
+						}
+					]
+				},
+				"chest_loot_min": {
+					"description": "Test only: the smallest count of the entry the mod adds to the chest's loot table for the item, 0 when it adds none.",
+					"return_type": {
+						"name": "number"
+					},
+					"parameters": [
+						{
+							"name": "chest",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "item",
+							"type": {
+								"name": "Item"
+							}
+						}
+					]
+				},
+				"chest_loot_weight": {
+					"description": "Test only: the weight of the entry the mod adds to the chest's loot table for the item, 0 when it adds none.",
+					"return_type": {
+						"name": "number"
+					},
+					"parameters": [
+						{
+							"name": "chest",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "item",
+							"type": {
+								"name": "Item"
+							}
+						}
+					]
+				},
 				"clear_carried_item": {
 					"description": "Test only: clears the mouse cursor of the container screen that is open, on the client and on the integrated server, so a test starts a press with nothing carried. A test with no container screen open does nothing. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused."
 				},
@@ -8292,6 +8475,23 @@
 				},
 				"force_gc": {
 					"description": "Test only: asks the JVM for a full garbage collection, so a test can make a collected host entity deterministic instead of waiting for GC timing to line up. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused."
+				},
+				"generate_chunk": {
+					"description": "Test only: runs the mod's Server.generate_chunk on the chunk again, as when the game generates it.",
+					"parameters": [
+						{
+							"name": "chunk_x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "chunk_z",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
 				},
 				"get_carried_item": {
 					"description": "Test only: the Item on the mouse cursor of the container screen that is open, if it carries one, and an empty Option when the cursor is empty or no container screen is open. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
@@ -9416,6 +9616,60 @@
 						}
 					]
 				},
+				"villager_trade_buy": {
+					"description": "Test only: what the player pays in the mod's trade at the index, rolled afresh.",
+					"return_type": {
+						"name": "ItemStack"
+					},
+					"parameters": [
+						{
+							"name": "profession",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "index",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
+				"villager_trade_count": {
+					"description": "Test only: how many trades the mod offers a villager of the profession.",
+					"return_type": {
+						"name": "number"
+					},
+					"parameters": [
+						{
+							"name": "profession",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
+				"villager_trade_sell": {
+					"description": "Test only: what the player receives in the mod's trade at the index, rolled afresh.",
+					"return_type": {
+						"name": "ItemStack"
+					},
+					"parameters": [
+						{
+							"name": "profession",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "index",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
 				"world_overlay_drawn": {
 					"description": "Whether a frame has drawn something of the running test's own overlay through render_hud or render_world since the last press_world_key, which a test waits for before it captures. Asking also asks for a frame, the way `TestTickContext.overlay_drawn` does, because the runner skips the frames of a test that never captures. Test only. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
 					"return_type": {
@@ -9484,6 +9738,48 @@
 					"return_type": {
 						"name": "Vec3"
 					}
+				}
+			}
+		},
+		"VillagerTradeContext": {
+			"description": "What a mod adds a villager's trades through.",
+			"methods": {
+				"add_trade": {
+					"description": "Offers a trade: the player pays `buy` and receives `sell`.",
+					"parameters": [
+						{
+							"name": "buy",
+							"type": {
+								"name": "ItemStack"
+							}
+						},
+						{
+							"name": "sell",
+							"type": {
+								"name": "ItemStack"
+							}
+						}
+					]
+				},
+				"random_float": {
+					"description": "A random number from 0 up to but not including 1, from the villager's own random.",
+					"return_type": {
+						"name": "number"
+					}
+				},
+				"random_int": {
+					"description": "A random whole number from 0 up to but not including the bound, from the villager's own random.",
+					"return_type": {
+						"name": "number"
+					},
+					"parameters": [
+						{
+							"name": "bound",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
 				}
 			}
 		},

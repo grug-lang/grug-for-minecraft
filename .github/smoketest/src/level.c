@@ -22,6 +22,14 @@ static union grug_value Level_get_block(ARGS) {
     return str(keep(xstrdup(b ? b->name : "minecraft:air")));
 }
 REGISTER("Level", "get_block", Level_get_block);
+static union grug_value Level_get_height(ARGS) {
+    UNUSED;
+    return num((double)column_height((long)floor(a[1]._number), (long)floor(a[2]._number)));
+}
+REGISTER("Level", "get_height", Level_get_height);
+// The toy world is a normal overworld.
+static union grug_value Level_get_ground_level(ARGS) { UNUSED; return num(64); }
+REGISTER("Level", "get_ground_level", Level_get_ground_level);
 // The liquid that fills the space, as the still liquid's canonical name, or none. The toy world
 // stores a liquid under its canonical name, which is what the contract Level.get_liquid promises
 // (#1626), and a flowing liquid is answered under the still name as a loader's own block would be.

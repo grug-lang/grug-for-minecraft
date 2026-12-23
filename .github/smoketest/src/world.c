@@ -14,10 +14,31 @@ double origin_x = 8.5, origin_y = 65.0 + 1.62F + 3.0, origin_z = 8.5;
 long world_rev;
 const long world_height = 256;
 
+// An open-addressing index from a cell to its place in world plus one, so a test that writes tens of
+// thousands of blocks (world generation) reads them back without a walk. Cells are only ever
+// appended or cleared all at once.
+static size_t* cells;
+static size_t ncells;
+static size_t cell_slot(long x, long y, long z) {
+    size_t at = ((size_t)x * 73856093u ^ (size_t)y * 19349663u ^ (size_t)z * 83492791u) & (ncells - 1);
+    while (cells[at] && (world[cells[at] - 1].x != x || world[cells[at] - 1].y != y || world[cells[at] - 1].z != z))
+        at = (at + 1) & (ncells - 1);
+    return at;
+}
+static void index_cell(size_t i) {
+    if (2 * (i + 1) > ncells) {
+        free(cells);
+        ncells = ncells ? ncells * 2 : 1024;
+        cells = xmalloc(ncells * sizeof *cells);
+        memset(cells, 0, ncells * sizeof *cells);
+        for (size_t k = 0; k < i; k++) cells[cell_slot(world[k].x, world[k].y, world[k].z)] = k + 1;
+    }
+    cells[cell_slot(world[i].x, world[i].y, world[i].z)] = i + 1;
+}
 struct block* find_block(long x, long y, long z) {
-    for (size_t i = 0; i < nworld; i++)
-        if (world[i].x == x && world[i].y == y && world[i].z == z) return &world[i];
-    return NULL;
+    if (!ncells) return NULL;
+    size_t at = cells[cell_slot(x, y, z)];
+    return at ? &world[at - 1] : NULL;
 }
 // A write of what a cell already holds changes nothing the world reads, so it leaves world_rev alone
 // and only clears a pending fall: the level is part of the world the light field rebuilds from, so a
@@ -43,6 +64,7 @@ void set_block_level(long x, long y, long z, const char* name, int level) {
         // A cell a test has not written is loaded: the flag stays with the cell, so a block broken
         // and replaced at a marked position is hidden again, as the Java host keys it by position.
         b->unloaded = false;
+        index_cell(nworld - 1);
     }
     free(b->name);
     b->name = xstrdup(name);
@@ -58,6 +80,7 @@ void set_block(long x, long y, long z, const char* name) {
 void clear_world(void) {
     for (size_t i = 0; i < nworld; i++) free(world[i].name);
     nworld = 0;
+    if (ncells) memset(cells, 0, ncells * sizeof *cells);
     world_rev++;
 }
 
@@ -395,3 +418,9 @@ const char* world_pass_mod;
 void* world_pass_script;
 struct overlay* overlays;
 size_t noverlays, capoverlays;
+long column_height(long x, long z) {
+    long top = 0;
+    for (size_t i = 0; i < nworld; i++)
+        if (world[i].x == x && world[i].z == z && world[i].y + 1 > top && strcmp(world[i].name, "minecraft:air")) top = world[i].y + 1;
+    return top;
+}

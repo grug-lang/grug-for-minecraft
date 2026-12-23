@@ -1,0 +1,108 @@
+# World generation (#2548, #2563): a chunk of stone far from the test area gets certus quartz veins
+# and a meteorite with a press in its chest, and a chunk three along, well within 707 blocks of it, starts none of its own.
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    _fill(level, 3200)
+    ctx.generate_chunk(200, 200)
+
+    ores: number = 0
+    charged: number = 0
+    sky_stone: number = 0
+    chests: number = 0
+    presses: number = 0
+    x: number = 3200
+    while x < 3216 {
+        z: number = 3200
+        while z < 3216 {
+            y: number = 10
+            while y < 140 {
+                block: string = level.get_block(x, y, z)
+                if block == "grug:me_certus_quartz_ore" {
+                    ores = ores + 1
+                } else if block == "grug:me_charged_certus_quartz_ore" {
+                    charged = charged + 1
+                } else if block == "grug:me_sky_stone" {
+                    sky_stone = sky_stone + 1
+                } else if block == "grug:me_sky_stone_chest" {
+                    chests = chests + 1
+                    presses = _presses(level.get_block_entity(x, y, z).unwrap())
+                }
+                y = y + 1
+            }
+            z = z + 1
+        }
+        x = x + 1
+    }
+    ctx.assert(ores > 0, "The chunk should hold certus quartz ore.")
+    ctx.assert(charged < ores, "Few veins are charged.")
+    ctx.assert(chests == 1, "The meteorite should have one chest.")
+    ctx.assert(sky_stone > 8, "The meteorite should be sky stone.")
+    ctx.assert(presses >= 1 and presses <= 3, "The chest should hold one to three presses.")
+
+    _fill(level, 3248)
+    ctx.generate_chunk(203, 200)
+    ctx.assert(_count(level, 3248, "grug:me_sky_stone_chest") == 0, "No second meteorite should start so near.")
+}
+
+# Stone where the quartz veins and the meteorite can generate.
+local _fill(level: Level, west: number) {
+    x: number = west
+    while x < west + 16 {
+        z: number = 3200
+        while z < 3216 {
+            y: number = 20
+            while y < 50 {
+                level.place_block(x, y, z, "minecraft:stone")
+                y = y + 1
+            }
+            y = 100
+            while y < 140 {
+                level.place_block(x, y, z, "minecraft:stone")
+                y = y + 1
+            }
+            z = z + 1
+        }
+        x = x + 1
+    }
+}
+
+local _count(level: Level, west: number, name: string) number {
+    found: number = 0
+    x: number = west
+    while x < west + 16 {
+        z: number = 3200
+        while z < 3216 {
+            y: number = 20
+            while y < 140 {
+                if level.get_block(x, y, z) == name {
+                    found = found + 1
+                }
+                y = y + 1
+            }
+            z = z + 1
+        }
+        x = x + 1
+    }
+    return found
+}
+
+local _presses(chest: BlockEntity) number {
+    total: number = 0
+    slot: number = 0
+    while slot < chest.get_inventory_size() {
+        stack: Option[ItemStack] = chest.get_item_stack_in_slot(slot)
+        if stack.has() and _is_press(stack.unwrap().item()) {
+            total = total + stack.unwrap().count()
+        }
+        slot = slot + 1
+    }
+    return total
+}
+
+local _is_press(found: Item) bool {
+    return equals(found, item(resource_location("grug:me_calculation_processor_press"))) or equals(found, item(resource_location("grug:me_engineering_processor_press"))) or equals(found, item(resource_location("grug:me_logic_processor_press"))) or equals(found, item(resource_location("grug:me_silicon_press")))
+}

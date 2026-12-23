@@ -114,8 +114,90 @@ static int contract(void) {  // SMOKETEST_EXCL@2026-12-08T02:41Z: the --contract
 // it after the block entities on every tick the test keeps running, and destroys it with the test.
 // The file exports neither or both of init and tick; a missing export is not an error, because a
 // root with nothing to do is one the API allows.
-static uint64_t server_init_fn, server_tick_fn;
+static uint64_t server_init_fn, server_tick_fn, server_loot_fn, server_trades_fn, server_generate_fn;
 static void* server_root;
+
+// The loot entries and villager trades the server root adds (Server.chest_loot and
+// Server.villager_trades), collected afresh each time a test asks.
+struct offer { uint64_t item[2]; double count[2], damage[2], weight; };
+static struct offer offers[64];
+static size_t noffers;
+static struct offer stack_offer(uint64_t stack) {
+    struct obj* st = get_obj(stack, K_ITEM_STACK);
+    struct offer o = {{st->val._id, 0}, {st->y, 0}, {st->x, 0}, 0};
+    return o;
+}
+static union grug_value TTC_generate_chunk(ARGS) {
+    UNUSED;
+    if (!server_root) return none();
+    union grug_value args[3] = {id(new_obj(K_LEVEL)), a[1], a[2]};
+    call_contained(server_root, server_generate_fn, args, 3);
+    return none();
+}
+REGISTER("TestTickContext", "generate_chunk", TTC_generate_chunk);
+static union grug_value CLC_add(ARGS) {
+    UNUSED;
+    if (noffers == sizeof offers / sizeof offers[0]) return fail("ChestLootContext.add: too many entries");
+    struct offer o = stack_offer(a[1]._id);
+    o.count[0] = a[2]._number; o.count[1] = a[3]._number; o.weight = a[4]._number;
+    offers[noffers++] = o;
+    return none();
+}
+REGISTER("ChestLootContext", "add", CLC_add);
+static union grug_value VTC_add_trade(ARGS) {
+    UNUSED;
+    if (noffers == sizeof offers / sizeof offers[0]) return fail("VillagerTradeContext.add_trade: too many trades");
+    struct offer o = stack_offer(a[1]._id), sell = stack_offer(a[2]._id);
+    o.item[1] = sell.item[0]; o.count[1] = sell.count[0]; o.damage[1] = sell.damage[0];
+    offers[noffers++] = o;
+    return none();
+}
+REGISTER("VillagerTradeContext", "add_trade", VTC_add_trade);
+static union grug_value VTC_random_int(ARGS) { UNUSED; return num(floor(rnd_double() * a[1]._number)); }
+REGISTER("VillagerTradeContext", "random_int", VTC_random_int);
+static union grug_value VTC_random_float(ARGS) { UNUSED; return num(rnd_double()); }
+REGISTER("VillagerTradeContext", "random_float", VTC_random_float);
+static void ask_root(uint64_t fn, enum kind kind, union grug_value arg) {
+    noffers = 0;
+    if (!server_root) return;
+    union grug_value args[2] = {id(new_obj(kind)), arg};
+    call_contained(server_root, fn, args, 2);
+}
+static double loot_entry(const union grug_value a[], int field) {
+    uint64_t item = get_obj(a[2]._id, K_ITEM) ? a[2]._id : 0;
+    const char* name = keep(xstrdup(objs[item - 1].str));
+    ask_root(server_loot_fn, K_CHEST_LOOT, a[1]);
+    for (size_t i = 0; i < noffers; i++)
+        if (!strcmp(objs[offers[i].item[0] - 1].str, name)) return field == 2 ? offers[i].weight : offers[i].count[field];
+    return 0;
+}
+static union grug_value TTC_chest_loot_min(ARGS) { UNUSED; return num(loot_entry(a, 0)); }
+REGISTER("TestTickContext", "chest_loot_min", TTC_chest_loot_min);
+static union grug_value TTC_chest_loot_max(ARGS) { UNUSED; return num(loot_entry(a, 1)); }
+REGISTER("TestTickContext", "chest_loot_max", TTC_chest_loot_max);
+static union grug_value TTC_chest_loot_weight(ARGS) { UNUSED; return num(loot_entry(a, 2)); }
+REGISTER("TestTickContext", "chest_loot_weight", TTC_chest_loot_weight);
+static union grug_value TTC_villager_trade_count(ARGS) {
+    UNUSED;
+    ask_root(server_trades_fn, K_VILLAGER_TRADES, a[1]);
+    return num((double)noffers);
+}
+REGISTER("TestTickContext", "villager_trade_count", TTC_villager_trade_count);
+static union grug_value trade_side(const union grug_value a[], int side) {
+    ask_root(server_trades_fn, K_VILLAGER_TRADES, a[1]);
+    size_t i = (size_t)a[2]._number;
+    if (i >= noffers) return fail("TestTickContext: the mod offers no trade %g", a[2]._number);
+    uint64_t st = new_obj(K_ITEM_STACK);
+    objs[st - 1].val = id(offers[i].item[side]);
+    objs[st - 1].x = offers[i].damage[side];
+    objs[st - 1].y = offers[i].count[side];
+    return id(st);
+}
+static union grug_value TTC_villager_trade_buy(ARGS) { UNUSED; return trade_side(a, 0); }
+REGISTER("TestTickContext", "villager_trade_buy", TTC_villager_trade_buy);
+static union grug_value TTC_villager_trade_sell(ARGS) { UNUSED; return trade_side(a, 1); }
+REGISTER("TestTickContext", "villager_trade_sell", TTC_villager_trade_sell);
+
 static uint64_t server_file_of(const char* mod) {
     for (size_t i = 0; i < G.f.len; i++) {  // SMOKETEST_EXCL_BRANCH@2026-12-07T22:46Z: a test runs one mod, which has one root, so the loop always returns from that file and never exits
         struct grug_file_info* fi = &G.f.ptr[i];
@@ -544,6 +626,9 @@ int main(int argc, char** argv) {
     uint64_t tick_fn = grug_get_on_fn_id(g_state, "Test", "tick");
     uint64_t init_fn = grug_get_on_fn_id(g_state, "Test", "init");
     server_init_fn = grug_get_on_fn_id(g_state, "Server", "init");
+    server_loot_fn = grug_get_on_fn_id(g_state, "Server", "chest_loot");
+    server_generate_fn = grug_get_on_fn_id(g_state, "Server", "generate_chunk");
+    server_trades_fn = grug_get_on_fn_id(g_state, "Server", "villager_trades");
     server_tick_fn = grug_get_on_fn_id(g_state, "Server", "tick");
     if (!strcmp(argv[2], "--all")) { rc = run_all(files, tick_fn, init_fn); goto done; }  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: run.sh names every coverage test on the command line, so --all is never the third argument
     // Benchmark mode (#3104): smoketest <repo> --benchmark=<size> <file-Benchmark.grug> runs one

@@ -164,6 +164,8 @@ enum kind {
     K_ITEM_ENTITY,
     K_ENTITY,
     K_HARVEST,
+    K_CHEST_LOOT,
+    K_VILLAGER_TRADES,
     K_RAY_HIT,
     K_USE_CTX,
     K_ITEM_USE_CTX,
@@ -479,6 +481,7 @@ extern const long world_height;
 struct block* find_block(long x, long y, long z);
 void set_block_level(long x, long y, long z, const char* name, int level);
 void set_block(long x, long y, long z, const char* name);
+long column_height(long x, long z);
 // block_state.c
 struct blockdef* blockdef_named(const char* name);
 int placement_metadata(const char* name, int face);

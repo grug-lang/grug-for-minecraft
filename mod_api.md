@@ -116,8 +116,11 @@ export world_binding(ctx: OverlayWorldBindingContext)
 export world_key(ctx: OverlayWorldKeyContext)
 
 ## Server
+export chest_loot(ctx: ChestLootContext, chest: string)
+export generate_chunk(world: Level, chunk_x: number, chunk_z: number)
 export init()
 export tick()
+export villager_trades(ctx: VillagerTradeContext, profession: number)
 .get_store() Store
 
 ## Test
@@ -187,6 +190,9 @@ export tick(ctx: TestTickContext)
 
 ## Chat
 Chat.send(text: string)
+
+## ChestLootContext
+.add(stack: ItemStack, min: number, max: number, weight: number)
 
 ## Color
 Color.rgb(r: number, g: number, b: number) Color
@@ -314,6 +320,8 @@ File.open(root: resource) File
 .get_block_light(x: number, y: number, z: number) number
 .get_block_metadata(x: number, y: number, z: number) number
 .get_explosion_resistance(x: number, y: number, z: number) number
+.get_ground_level() number
+.get_height(x: number, z: number) number
 .get_hostile_block_light_limit() number
 .get_item_entity(x: number, y: number, z: number, radius: number, index: number) Option[ItemEntity]
 .get_liquid(x: number, y: number, z: number) Option[string]
@@ -593,6 +601,9 @@ String.trim(text: string) string
 .block_selection(level: Level, x: number, y: number, z: number, point_x: number, point_y: number, point_z: number) bool
 .break_block(level: Level, x: number, y: number, z: number)
 .camera() Vec3
+.chest_loot_max(chest: string, item: Item) number
+.chest_loot_min(chest: string, item: Item) number
+.chest_loot_weight(chest: string, item: Item) number
 .clear_carried_item()
 .clear_held_item(player: Player)
 .clear_inventory()
@@ -611,6 +622,7 @@ String.trim(text: string) string
 .expect_error(message: string)
 .find_mob(level: Level, x: number, y: number, z: number, radius: number) Option[Entity]
 .force_gc()
+.generate_chunk(chunk_x: number, chunk_z: number)
 .get_carried_item() Option[Item]
 .get_client_level() Level
 .get_config() Config
@@ -688,6 +700,9 @@ String.trim(text: string) string
 .use_block(level: Level, x: number, y: number, z: number)
 .use_block_face(level: Level, x: number, y: number, z: number, face: number)
 .use_held_item(player: Player)
+.villager_trade_buy(profession: number, index: number) ItemStack
+.villager_trade_count(profession: number) number
+.villager_trade_sell(profession: number, index: number) ItemStack
 .world_overlay_drawn() bool
 .world_settled() bool
 
@@ -697,6 +712,11 @@ String.trim(text: string) string
 .z() number
 Vec3.new(x: number, y: number, z: number) Vec3
 Vec3.zero() Vec3
+
+## VillagerTradeContext
+.add_trade(buy: ItemStack, sell: ItemStack)
+.random_float() number
+.random_int(bound: number) number
 
 ## Widget
 .checked() bool
