@@ -51,16 +51,15 @@ export placed(world: Level, x: number, y: number, z: number, placer: Player) {
 
 # BlockRefinery.b: a right click with the wrench turns the front one step around the four sides,
 # XNeg to ZPos, ZPos to XPos, XPos to ZNeg and ZNeg to XNeg, and the reference marks the block for
-# an update. Every other click is declined, as the reference returns false for an item that is no
-# wrench and no known bucket. The bucket branch is deferred with the buckets on #2429: it fills 1000
-# mB from a liquid bucket and gives the empty bucket back, and consumes the click even when the
-# refinery refuses the liquid.
+# an update. It then still returns false, so the wrench click is declined like every click with an
+# item that is no wrench and no known bucket. The bucket branch is deferred with the buckets on
+# #2429: it fills 1000 mB from a liquid bucket and gives the empty bucket back, and consumes the
+# click even when the refinery refuses the liquid.
 export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
     held: Option[Item] = player.get_held_item()
     if held.has() {
         if equals(held.unwrap(), item(resource_location("grug:wrench"))) {
             _rotate(world, x, y, z)
-            return
         }
     }
     ctx.decline_use()
