@@ -6,6 +6,7 @@ import net.grug.minecraft.core.GrugChat;
 import net.grug.minecraft.core.GrugCiWorldWait;
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugDevHotkey;
+import net.grug.minecraft.core.GrugEnderTeleports;
 import net.grug.minecraft.core.GrugLocalRun;
 import net.grug.minecraft.core.GrugRunWindow;
 import net.grug.minecraft.core.GrugSavedDataSync;
@@ -335,6 +336,16 @@ public class GrugModLoader {
             net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(
                     net.grug.minecraft.forge.gui.GrugTitleButton.class);
         }
+    }
+
+    /**
+     * A test run refuses enderman teleports, which would otherwise move one into the sealed test
+     * room and into a capture. See {@link GrugEnderTeleports} and #3091.
+     */
+    @net.minecraftforge.eventbus.api.SubscribeEvent
+    public void onEnderTeleport(
+            net.minecraftforge.event.entity.EntityTeleportEvent.EnderEntity event) {
+        event.setCanceled(GrugEnderTeleports.hold(event.isCanceled()));
     }
 
     public static File getActiveGrugModsDir() {

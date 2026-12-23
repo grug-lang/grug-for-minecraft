@@ -1,0 +1,46 @@
+# A test run refuses every enderman teleport (#3091): a teleport goes through walls, so one the
+# world around the sealed test room holds could land in it and be drawn into a capture, as it did in
+# the Build Guide's edge_depth_off. An enderman in water tries to teleport away again and again, so
+# this waits until the run has refused one. Without the hold the count never moves and the test runs
+# out of ticks. Beta 1.7.3 and Alpha have no enderman, and 1.7.10 cannot spawn one yet.
+baseline: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(1200)
+}
+
+export tick(ctx: TestTickContext) {
+    if ctx.current_tick() == 0 {
+        baseline = ctx.held_ender_teleports()
+    }
+    if me.loader_name() != "1.20.6-forge" and me.loader_name() != "1.2.5-forge" {
+        return
+    }
+    if ctx.current_tick() == 0 {
+        mob_id: string = "Enderman"
+        if me.loader_name() == "1.20.6-forge" {
+            mob_id = "minecraft:enderman"
+        }
+        ctx.set_box_radius(6)
+        level: Level = ctx.get_client_level()
+        origin: Vec3 = ctx.get_origin()
+        x: number = Math.floor(origin.x()) + 3
+        y: number = Math.floor(origin.y())
+        z: number = Math.floor(origin.z()) + 3
+        # A pool two blocks deep in its walls, so neither the water nor the enderman leaves it.
+        level.place_block(x, y - 1, z, "minecraft:stone")
+        height: number = 0
+        while height < 2 {
+            level.place_block(x - 1, y + height, z, "minecraft:stone")
+            level.place_block(x + 1, y + height, z, "minecraft:stone")
+            level.place_block(x, y + height, z - 1, "minecraft:stone")
+            level.place_block(x, y + height, z + 1, "minecraft:stone")
+            height = height + 1
+        }
+        level.place_block(x, y, z, "minecraft:water")
+        ctx.spawn_mob(level, mob_id, x + 0.5, y, z + 0.5)
+    }
+    if ctx.held_ender_teleports() == baseline {
+        ctx.not_done()
+    }
+}

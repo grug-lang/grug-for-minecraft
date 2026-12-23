@@ -2,8 +2,10 @@ package net.grug.minecraft.forge1710;
 
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.FMLLog;
+import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 
 import net.grug.minecraft.core.GrugCore;
+import net.grug.minecraft.core.GrugEnderTeleports;
 import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.forge1710.block.GrugBlocks1710;
 import net.grug.minecraft.forge1710.block.entity.GrugSavedDataServer1710;
@@ -12,10 +14,12 @@ import net.grug.minecraft.grug.FileInfo;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugEntities;
 import net.grug.minecraft.grug.GrugFileIndex;
+import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugModsDirectory;
 import net.grug.minecraft.grug.GrugModsWatcher;
 import net.minecraft.server.MinecraftServer;
 import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.entity.living.EnderTeleportEvent;
 
 import java.io.File;
 
@@ -88,6 +92,9 @@ public class GrugModLoader {
             GrugSavedDataSync.install(new GrugSavedDataServer1710());
         }
 
+        // Both sides run tests, and the listener refuses nothing outside a run.
+        MinecraftForge.EVENT_BUS.register(this);
+
         // A CI run on a dedicated server runs the suite from there (#2438). A boot-only run asks
         // only that the platform starts grug, so it registers nothing and ends as it did before
         // the run existed. A client never drives the server run: its own hook starts the world and
@@ -104,6 +111,13 @@ public class GrugModLoader {
             GrugClientSetup.init();
             GrugClientHooks1710.install();
         }
+    }
+
+    /** A test run refuses enderman teleports. See {@link GrugEnderTeleports} and #3091. */
+    @GrugGenerated("1.7.10 has no spawn_mob yet, so no test can put an enderman in its world")
+    @SubscribeEvent
+    public void onEnderTeleport(EnderTeleportEvent event) {
+        event.setCanceled(GrugEnderTeleports.hold(event.isCanceled()));
     }
 
     /** Whether this run asked to stop as soon as grug loaded. */
