@@ -6,17 +6,17 @@
 # travel_room_chunks places its marker from the player's position and never calls get_origin(), so
 # testOrigin is null there and the drain collapses to the player's window. This test closes that.
 # It sets testOrigin to the room with get_origin() before any travel, places a chunk-mesh marker with
-# a saved number in the room at the start, travels to the nether, then moves six nether blocks and
-# travels back in the same tick. The return scales the move by eight, so the landing is forty-eight
-# overworld blocks, three chunks, from the room: outside the player's window and inside the client's
-# four-chunk view, so only the room window can have resent the marker's chunk. Without it the joined
-# client holds no chunk there and the read in the landing tick finds no entity or a zero. The room
-# build clears the +/-16 area around the player before every test, so the portal an earlier warm-up
-# left at the room is gone and the return creates its portal at the landing instead of being captured
-# by one near the room. The move and the return share one tick, as travel_room_chunks does its two
-# travels, so no server tick runs the game's own pending-chunk drain between them and the player is
-# not left inside the netherrack. Only a dedicated leg has a joined client whose copy the travel
-# wipes, so this test skips everywhere else.
+# a saved number in the room and a lone portal block forty-eight blocks, three chunks, east of it,
+# travels to the nether, then moves to the eighth of that portal's position and travels back in the
+# same tick. The game's portal search looks 128 blocks around the scaled position and takes the
+# nearest portal, so portals earlier travel tests left at the room would capture the return: the
+# test's own portal at the exact scaled position is what lands the player three chunks away, outside
+# the player's window and inside the server's four-chunk view. So only the room window can have
+# resent the marker's chunk, and without it the joined client holds no chunk there and the read in
+# the landing tick finds no entity or a zero. The move and the return share one tick, as
+# travel_room_chunks does its two travels, so no server tick runs the game's own pending-chunk drain
+# between them and the player is not left inside the netherrack. Only a dedicated leg has a joined
+# client whose copy the travel wipes, so this test skips everywhere else.
 step: number = 0
 block_x: number = 0
 block_y: number = 0
@@ -28,6 +28,9 @@ saved: bool = false
 misses: number = 0
 origin_x: number = 0
 origin_z: number = 0
+portal_x: number = 0
+portal_y: number = 0
+portal_z: number = 0
 
 export init(ctx: TestInitContext) {
     if _runs() {
@@ -47,6 +50,7 @@ export tick(ctx: TestTickContext) {
         origin_x = origin.x()
         origin_z = origin.z()
         _place(ctx)
+        _place_portal(ctx)
         step = 1
         ctx.not_done()
         return
@@ -72,21 +76,21 @@ export tick(ctx: TestTickContext) {
         return
     }
     if step == 4 {
-        # Move six nether blocks in x and travel back in the same tick: the return scales the move by
-        # eight, so the landing is forty-eight overworld blocks from the room, three chunks. No server
-        # tick runs between the two, so the game's own drain cannot resend the room chunk and the read
+        # Move to the eighth of the test's portal and travel back in the same tick: the return scales
+        # the position by eight and lands on that portal, three chunks from the room. No server tick
+        # runs between the two, so the game's own drain cannot resend the room chunk and the read
         # below proves the travel's drain and not the game's.
         feet: Vec3 = ctx.get_player().position()
-        ctx.set_player_position(feet.x() + 6.0, feet.y(), feet.z())
+        ctx.set_player_position((portal_x + 0.5) / 8.0, feet.y(), (portal_z + 0.5) / 8.0)
         ctx.assert(ctx.set_dimension("overworld"), "The travel back answers true.")
         # The landing must be more than two chunks from the room, so the read below is the room
-        # window's proof and not the player window's. An earlier warm-up's portal at the room is
-        # cleared by the room build, so the return created its portal here rather than landing back at
-        # the room.
+        # window's proof and not the player window's.
         landing: Vec3 = ctx.get_player().position()
         dx: number = Math.floor(landing.x() / 16.0) - Math.floor(origin_x / 16.0)
         dz: number = Math.floor(landing.z() / 16.0) - Math.floor(origin_z / 16.0)
-        ctx.assert(dx > 2.0 or dx < -2.0 or dz > 2.0 or dz < -2.0, "The return must land more than two chunks from the room, so the read is the room window's proof.")
+        message: string = "The return must land more than two chunks from the room, so the read is the room window's proof; it landed this many chunks away in x: "
+        message = String.concat(message, String.from_number(dx))
+        ctx.assert(dx > 2.0 or dx < -2.0 or dz > 2.0 or dz < -2.0, message)
         # Read in the tick the return lands. The handle is looked up again: the room chunk was
         # unloaded and reloaded with the player's return.
         level: Level = ctx.get_client_level()
@@ -94,6 +98,9 @@ export tick(ctx: TestTickContext) {
         ctx.assert(marker.has(), "The marker block entity should be in the overworld room after the return.")
         copy: number = ctx.client_saved_number(marker.unwrap(), "travel_marker")
         ctx.assert(copy == 7, "The joined client must hold the room's saved number in the tick the travel back returns, three chunks from the landing, so only the drain's room window can have resent it.")
+        # The portal is outside the area the next room build clears, so it is removed here, or a later
+        # travel could land on it.
+        level.place_block(portal_x, portal_y, portal_z, "minecraft:air")
         return
     }
 }
@@ -119,6 +126,20 @@ local _place(ctx: TestTickContext) {
     marker: Option[BlockEntity] = level.get_block_entity(block_x, block_y, block_z)
     ctx.assert(marker.has(), "The chunk-mesh marker should have a block entity.")
     mesh_block.set(marker.unwrap())
+}
+
+# Puts a lone portal block forty-eight blocks east of the room on a stone block, the target of the
+# travel back. A portal block stays until a neighbour changes, so the stone and the air above go in
+# first. It sits in a chunk the server holds, three chunks from the room.
+local _place_portal(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    feet: Vec3 = ctx.get_player().position()
+    portal_x = Math.floor(origin_x) + 48.0
+    portal_y = Math.floor(feet.y())
+    portal_z = Math.floor(origin_z)
+    level.place_block(portal_x, portal_y - 1.0, portal_z, "minecraft:stone")
+    level.place_block(portal_x, portal_y + 1.0, portal_z, "minecraft:air")
+    level.place_block(portal_x, portal_y, portal_z, "minecraft:portal")
 }
 
 # Saves the number once the client has the block, then waits until its own copy of the number is the
