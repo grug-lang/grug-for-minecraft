@@ -3025,6 +3025,29 @@
 						}
 					]
 				},
+				"add_slot_filter": {
+					"description": "Restricts the slot that `add_slot` added for the block entity's `slot`: a slot with a filter takes only a filtered item, and only while the screen's filtered slots together hold fewer than `max` of it. Call it once for every item the slot takes; a `max` of 0 makes a slot that only gives. It applies to what the player puts in through the open screen, not to `set_item_in_slot` or to automation.",
+					"parameters": [
+						{
+							"name": "slot",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "item",
+							"type": {
+								"name": "Item"
+							}
+						},
+						{
+							"name": "max",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
 				"add_text": {
 					"description": "Adds text to the GUI. A negative `y` counts from the panel's bottom edge, which is how a terminal whose height the window decides puts its title or its inventory label above its item list.",
 					"parameters": [
@@ -3240,6 +3263,23 @@
 							"name": "name",
 							"type": {
 								"name": "string"
+							}
+						}
+					]
+				},
+				"set_slot_limit": {
+					"description": "The most items the player can put into the slot that `add_slot` added for the block entity's `slot`, through the open screen. The rest of a larger stack stays on the cursor.",
+					"parameters": [
+						{
+							"name": "slot",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "limit",
+							"type": {
+								"name": "number"
 							}
 						}
 					]

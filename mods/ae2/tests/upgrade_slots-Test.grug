@@ -1,0 +1,62 @@
+# A part's upgrade slots take one card each, only the cards its host takes and no more of a kind
+# than Registration.java allows: a storage bus takes one inverter card and no redstone card, by
+# press and by shift click.
+step: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x, y, z)
+        ctx.set_held_item(player, item(resource_location("grug:me_storage_bus")))
+        ctx.use_block_face(level, x, y, z, 3)
+        step = 1
+        ctx.not_done()
+        return
+    }
+    bus: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    ctx.clear_held_item(player)
+    ctx.use_block_face(level, x, y, z, 3)
+    ctx.assert(ctx.screen_open(), "The storage bus should open.")
+    # The storage bus is on side 3, whose upgrade slots start at 88 + 3 * 5.
+    _hold(ctx, "grug:me_redstone_card", 1)
+    _press_upgrade(ctx, 0)
+    ctx.assert(bus.get_item_count_in_slot(103) == 0, "A storage bus takes no redstone card.")
+    _hold(ctx, "grug:me_inverter_card", 2)
+    _press_upgrade(ctx, 0)
+    ctx.assert(bus.get_item_count_in_slot(103) == 1, "An upgrade slot holds one card.")
+    ctx.assert(ctx.get_carried_item().has(), "The second card should stay on the cursor.")
+    _press_upgrade(ctx, 1)
+    ctx.assert(bus.get_item_count_in_slot(104) == 0, "A storage bus takes one inverter card.")
+    _hold(ctx, "grug:me_capacity_card", 1)
+    _press_upgrade(ctx, 1)
+    ctx.assert(bus.get_item_count_in_slot(104) == 1, "A capacity card should go in.")
+    ctx.clear_inventory()
+    give_item(item(resource_location("minecraft:dirt")))
+    ctx.assert(player.give_stack(item_stack(item(resource_location("grug:me_inverter_card")), 0, 1)) == 0, "The card should fit.")
+    ctx.set_shift_down(true)
+    ctx.click_screen(ctx.gui_left() + 34, ctx.gui_top() + ctx.gui_height() - 16, 0)
+    ctx.set_shift_down(false)
+    ctx.assert(bus.get_item_count_in_slot(105) == 0, "A shift click should put no second inverter card in.")
+    ctx.close_screen()
+}
+
+# Picks a stack up from the second hotbar slot; the dirt fills the first, which the coverage overlay
+# covers.
+local _hold(ctx: TestTickContext, name: string, count: number) {
+    ctx.clear_inventory()
+    give_item(item(resource_location("minecraft:dirt")))
+    ctx.assert(ctx.get_player().give_stack(item_stack(item(resource_location(name)), 0, count)) == 0, "The inventory should hold the cards.")
+    ctx.click_screen(ctx.gui_left() + 34, ctx.gui_top() + ctx.gui_height() - 16, 0)
+}
+
+local _press_upgrade(ctx: TestTickContext, index: number) {
+    ctx.click_screen(ctx.gui_left() + 195, ctx.gui_top() + 16 + index * 18, 0)
+}

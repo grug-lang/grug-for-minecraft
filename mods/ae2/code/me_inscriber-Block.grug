@@ -55,6 +55,16 @@ export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, 
     layout.add_slot(4, 187, 8)
     layout.add_slot(5, 187, 26)
     layout.add_slot(6, 187, 44)
+    # TileInscriber holds one item a slot, and its three upgrade slots take speed cards only.
+    layout.set_slot_limit(0, 1)
+    layout.set_slot_limit(1, 1)
+    layout.set_slot_limit(2, 1)
+    upgrade: number = 4
+    while upgrade < 7 {
+        layout.set_slot_limit(upgrade, 1)
+        layout.add_slot_filter(upgrade, item(resource_location("grug:me_acceleration_card")), 3)
+        upgrade = upgrade + 1
+    }
     entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
     layout.open(player, entity)
 }

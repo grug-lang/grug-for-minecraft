@@ -58,6 +58,14 @@ local _panel(player: Player, entity: BlockEntity) {
     }
     layout.add_slot(64, 187, 8)
     layout.add_slot(65, 187, 26)
+    # A storage cell takes one fuzzy and one inverter card.
+    upgrade: number = 64
+    while upgrade < 66 {
+        layout.set_slot_limit(upgrade, 1)
+        layout.add_slot_filter(upgrade, item(resource_location("grug:me_fuzzy_card")), 1)
+        layout.add_slot_filter(upgrade, item(resource_location("grug:me_inverter_card")), 1)
+        upgrade = upgrade + 1
+    }
     copy: string = "C"
     if entity.get_saved_number("cw_copy") == 1 {
         copy = "K"

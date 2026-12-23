@@ -461,6 +461,55 @@ static union grug_value GUI_add_slot(ARGS) {
     return none();
 }
 REGISTER("GUI", "add_slot", GUI_add_slot);
+// The index among a GUI's own slots of the one add_slot added for a block entity slot, or -1.
+static int own_slot(const struct gui* gu, int32_t slot) {
+    for (size_t s = 0; s < gu->nslots; s++)
+        if (!gu->slot_owner[s] && gu->slot_index[s] == slot) return (int)s;
+    return -1;
+}
+static union grug_value GUI_add_slot_filter(ARGS) {
+    UNUSED;
+    struct gui* gu = gui_of(a[0]._id, "GUI.add_slot_filter");
+    if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-24T12:00Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
+    if (own_slot(gu, java_int(a[1]._number)) < 0) return fail("GUI.add_slot_filter: add_slot has added no slot %g.", a[1]._number);
+    if (gu->nfilters >= GUI_MAX_SLOTS) return fail("GUI.add_slot_filter: A GUI holds at most %d filters, so this one is not added.", GUI_MAX_SLOTS);  // SMOKETEST_EXCL_BRANCH@2026-12-24T12:00Z: no screen lists more than a few items per slot, so no test reaches 128
+    gu->filter_slot[gu->nfilters] = java_int(a[1]._number);
+    gu->filter_item[gu->nfilters] = a[2]._id;
+    gu->filter_max[gu->nfilters] = java_int(a[3]._number);
+    gu->nfilters++;
+    return none();
+}
+REGISTER("GUI", "add_slot_filter", GUI_add_slot_filter);
+static union grug_value GUI_set_slot_limit(ARGS) {
+    UNUSED;
+    struct gui* gu = gui_of(a[0]._id, "GUI.set_slot_limit");
+    if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-24T12:00Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
+    int s = own_slot(gu, java_int(a[1]._number));
+    if (s < 0) return fail("GUI.set_slot_limit: add_slot has added no slot %g.", a[1]._number);
+    if (!(a[2]._number >= 1)) return fail("GUI.set_slot_limit: The limit has to be at least 1, and was %g.", a[2]._number);
+    gu->slot_limit[s] = java_int(a[2]._number);
+    return none();
+}
+REGISTER("GUI", "set_slot_limit", GUI_set_slot_limit);
+// Whether a slot with filters takes the carried item: a filter names it, and the screen's filtered
+// slots hold fewer than that filter's max of it. A slot without a filter takes anything.
+static bool slot_filter_takes(const struct gui* gu, struct be* b, int32_t slot, uint64_t item) {
+    bool filtered = false;
+    for (size_t f = 0; f < gu->nfilters; f++) {
+        if (gu->filter_slot[f] != slot) continue;
+        filtered = true;
+        if (gu->filter_item[f] != item) continue;
+        double held = 0;
+        for (size_t s = 0; s < gu->nslots; s++) {
+            bool counted = false;
+            for (size_t g = 0; g < gu->nfilters && !counted; g++) counted = !gu->slot_owner[s] && gu->filter_slot[g] == gu->slot_index[s];
+            struct slot* other = counted ? slot_of(b, (double)gu->slot_index[s]) : NULL;
+            if (other && other->has && other->item == item) held += other->count;
+        }
+        return held < gu->filter_max[f];
+    }
+    return !filtered;
+}
 static union grug_value GUI_add_filtered_block_slot(ARGS) {
     UNUSED;
     struct gui* gu = gui_of(a[0]._id, "GUI.add_filtered_block_slot");
@@ -872,6 +921,7 @@ static union grug_value TTC_click_screen(ARGS) {
     double mx = a[1]._number - gui_geometry(0), my = a[2]._number - gui_geometry(1);
     struct slot* hit = NULL;
     uint64_t accepts = 0;  // the only item a filtered slot takes, 0 for a slot that takes any
+    int32_t limit = 0;  // the most set_slot_limit lets the pressed slot take, 0 for no limit
     if (screen_kind == SCREEN_CHEST) {
         // A chest's 27 slots start 8 pixels in and 18 down, one 18-pixel cell per slot, the layout
         // every version's container menu adds them in (ContainerChest / ChestMenu). The cell is
@@ -923,6 +973,10 @@ static union grug_value TTC_click_screen(ARGS) {
                 accepts = gu->slot_accepts[s];
             }
             hit = slot_of(b, (double)gu->slot_index[s]);
+            if (!gu->slot_owner[s] && carried_has && a[3]._number == 0) {
+                if (!slot_filter_takes(gu, b, gu->slot_index[s], carried_item)) return boolean(false);
+                limit = gu->slot_limit[s];
+            }
         }
     }
     if (a[3]._number != 0 || !hit) { stubbed = true; return boolean(false); }
@@ -936,8 +990,10 @@ static union grug_value TTC_click_screen(ARGS) {
         // (chest_screen_carried_over_full-Test).
         if (accepts && carried_item != accepts) return boolean(false);
         if (!hit->has) {
-            hit->has = true; hit->item = carried_item; hit->count = carried_count; hit->damage = carried_damage; hit->data = carried_data;
-            carried_has = false;
+            double moved = limit && carried_count > limit ? limit : carried_count;
+            hit->has = true; hit->item = carried_item; hit->count = moved; hit->damage = carried_damage; hit->data = carried_data;
+            carried_count -= moved;
+            carried_has = carried_count > 0;
         } else stubbed = true;
     }
     if (b && b->item_inserted) stubbed = true;

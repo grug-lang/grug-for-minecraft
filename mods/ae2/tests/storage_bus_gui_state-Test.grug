@@ -42,8 +42,8 @@ export tick(ctx: TestTickContext) {
             _shift_in(ctx, level, x + 1, y, z, 3, "grug:me_capacity_card", 251)
             _shift_in(ctx, level, x + 1, y, z, 3, "grug:me_capacity_card", 251)
             _ghost(ctx, level, x + 1, y, z, 3, "minecraft:cobblestone", 62, 83, 251)
-            _take_card(ctx, level, x + 1, y, z, 3, 251)
-            _take_card(ctx, level, x + 1, y, z, 3, 251)
+            _take_card(ctx, level, x + 1, y, z, 3, 0, 251)
+            _take_card(ctx, level, x + 1, y, z, 3, 1, 251)
             grid = store.get_list_text("nodes", node, "grid")
             _request(store, grid, "minecraft:dirt", 1, 0, 1)
             step = 2
@@ -139,10 +139,10 @@ local _ghost(ctx: TestTickContext, level: Level, x: number, y: number, z: number
     ctx.close_screen()
 }
 
-# Picks the card out of the first upgrade slot and puts it in the inventory.
-local _take_card(ctx: TestTickContext, level: Level, x: number, y: number, z: number, side: number, height: number) {
+# Picks the card out of an upgrade slot and puts it in the inventory.
+local _take_card(ctx: TestTickContext, level: Level, x: number, y: number, z: number, side: number, slot: number, height: number) {
     _open(ctx, level, x, y, z, side)
-    ctx.click_screen(ctx.gui_left() + 195, ctx.gui_top() + 16, 0)
+    ctx.click_screen(ctx.gui_left() + 195, ctx.gui_top() + 16 + slot * 18, 0)
     ctx.click_screen(ctx.gui_left() + 34, ctx.gui_top() + height - 16, 0)
     ctx.close_screen()
 }

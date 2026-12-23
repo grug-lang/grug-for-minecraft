@@ -227,6 +227,7 @@ File.open(root: resource) File
 .add_scrollbar(name: string, x: number, y: number, height: number, last: number, value: number, step: number)
 .add_search_field(name: string, text: string, x: number, y: number, width: number, height: number)
 .add_slot(slot: number, x: number, y: number)
+.add_slot_filter(slot: number, item: Item, max: number)
 .add_text(text: string, x: number, y: number, color: Color)
 .add_text_field(name: string, text: string, x: number, y: number, width: number, height: number)
 .add_ticker(name: string, ticks: number)
@@ -237,6 +238,7 @@ File.open(root: resource) File
 .set_item_view_button(name: string)
 .set_shift_click_button(name: string)
 .set_size(width: number, height: number)
+.set_slot_limit(slot: number, limit: number)
 .set_terminal_size(width: number, base_height: number, reserved_space: number, max_rows: number)
 
 ## ItemEntity

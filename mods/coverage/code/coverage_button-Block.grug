@@ -62,6 +62,10 @@ export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, 
         _cursor_screen(world.get_block_entity(x, y, z).unwrap(), player)
         return
     }
+    if held.has() and equals(held.unwrap(), item(resource_location("minecraft:coal"))) {
+        _filters(world.get_block_entity(x, y, z).unwrap(), world.get_block_entity(x + 1, y, z).unwrap(), player)
+        return
+    }
     gui_layout: GUI = gui(r"assets/grug/textures/gui/crafting.png")
     gui_layout.add_button("bottom", "", 8, -30, 40, 20)
     gui_layout.add_button("top", "", 8, 20, 40, 20)
@@ -199,4 +203,24 @@ local _cursor_press(entity: BlockEntity, player: Player, button: string) {
     }
     entity.set_saved_string("cursor_shift", button)
     entity.set_saved_number("cursor_empty_take", player.take_inventory_items(35, 1))
+}
+
+# The screen gui_slot_filter-Test drives (E7): slots 0 and 1 take one stone each and hold two
+# together, slot 2 takes stone under the same count and never dirt, slot 3 takes four of anything,
+# and the chest's filtered slot sits beside them.
+local _filters(entity: BlockEntity, chest: BlockEntity, player: Player) {
+    layout: GUI = gui(r"assets/grug/textures/gui/crafting.png")
+    layout.add_player_inventory(8, 84, 8, 142)
+    slot: number = 0
+    while slot < 3 {
+        layout.add_slot(slot, 8 + slot * 18, 20)
+        layout.add_slot_filter(slot, item(resource_location("minecraft:stone")), 2)
+        layout.set_slot_limit(slot, 1)
+        slot = slot + 1
+    }
+    layout.add_slot_filter(2, item(resource_location("minecraft:dirt")), 0)
+    layout.add_slot(3, 62, 20)
+    layout.set_slot_limit(3, 4)
+    layout.add_filtered_block_slot(chest, 0, 80, 20, item(resource_location("minecraft:stone")))
+    layout.open(player, entity)
 }

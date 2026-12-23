@@ -91,6 +91,14 @@ local _panel(player: Player, entity: BlockEntity) {
     layout.add_slot(12, 187, 8)
     layout.add_slot(13, 187, 26)
     layout.add_slot(14, 187, 44)
+    # The three upgrade slots take one card each: up to three speed cards and one redstone card.
+    upgrade: number = 12
+    while upgrade < 15 {
+        layout.set_slot_limit(upgrade, 1)
+        layout.add_slot_filter(upgrade, item(resource_location("grug:me_acceleration_card")), 3)
+        layout.add_slot_filter(upgrade, item(resource_location("grug:me_redstone_card")), 1)
+        upgrade = upgrade + 1
+    }
     operation: string = "F"
     if entity.get_saved_number("io_operation") == 1 {
         operation = "E"

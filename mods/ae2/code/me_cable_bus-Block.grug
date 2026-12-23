@@ -1058,11 +1058,12 @@ local _part_config(layout: GUI, entity: BlockEntity, side: number, type: number)
     upgrade: number = 0
     while upgrade < _upgrade_size(type) {
         layout.add_slot(88 + side * 5 + upgrade, 187, 8 + upgrade * 18)
+        _card_filters(layout, type, 88 + side * 5 + upgrade)
         upgrade = upgrade + 1
     }
     # A card put in by a press on its slot adds config slots, so the screen is drawn again then.
     if type == 6 or type == 7 or type == 8 or type == 12 {
-        layout.add_ticker(_part_button(side, String.concat("cards", String.from_number(_capacity_cards(entity, side)))), 1)
+        layout.add_ticker(_part_button(side, String.concat("cards", String.from_number(_installed(entity, side, item(resource_location("grug:me_capacity_card")))))), 1)
     }
     if type == 6 {
         layout.add_button(_part_button(side, "clear"), "C", -18, 8, 16, 16)
@@ -1122,6 +1123,75 @@ local _upgrade_size(type: number) number {
     return 0
 }
 
+# UpgradeInventory: one card a slot, and of each kind as many as the part's host takes
+# (Registration.java).
+local _card_filters(layout: GUI, type: number, slot: number) {
+    layout.set_slot_limit(slot, 1)
+    layout.add_slot_filter(slot, item(resource_location("grug:me_capacity_card")), _card_max(type, item(resource_location("grug:me_capacity_card"))))
+    layout.add_slot_filter(slot, item(resource_location("grug:me_fuzzy_card")), _card_max(type, item(resource_location("grug:me_fuzzy_card"))))
+    layout.add_slot_filter(slot, item(resource_location("grug:me_inverter_card")), _card_max(type, item(resource_location("grug:me_inverter_card"))))
+    layout.add_slot_filter(slot, item(resource_location("grug:me_redstone_card")), _card_max(type, item(resource_location("grug:me_redstone_card"))))
+    layout.add_slot_filter(slot, item(resource_location("grug:me_crafting_card")), _card_max(type, item(resource_location("grug:me_crafting_card"))))
+    layout.add_slot_filter(slot, item(resource_location("grug:me_acceleration_card")), _card_max(type, item(resource_location("grug:me_acceleration_card"))))
+}
+
+# The cards of one kind a part takes: a storage bus (6) and a formation plane (12) take five capacity
+# cards, a fuzzy and an inverter card, an import (7) or export (8) bus two capacity, four
+# acceleration, a fuzzy and a redstone card, an export bus also a crafting card, and a level emitter
+# (9) a fuzzy and a crafting card.
+local _card_max(type: number, card: Item) number {
+    storage: bool = type == 6 or type == 12
+    bus: bool = type == 7 or type == 8
+    if equals(card, item(resource_location("grug:me_capacity_card"))) {
+        if storage {
+            return 5
+        }
+        if bus {
+            return 2
+        }
+        return 0
+    }
+    if equals(card, item(resource_location("grug:me_fuzzy_card"))) {
+        return 1
+    }
+    if equals(card, item(resource_location("grug:me_inverter_card"))) {
+        if storage {
+            return 1
+        }
+        return 0
+    }
+    if equals(card, item(resource_location("grug:me_redstone_card"))) {
+        if bus {
+            return 1
+        }
+        return 0
+    }
+    if equals(card, item(resource_location("grug:me_acceleration_card"))) {
+        if bus {
+            return 4
+        }
+        return 0
+    }
+    if type == 8 or type == 9 {
+        return 1
+    }
+    return 0
+}
+
+# How many of a card sit in a side's upgrade slots.
+local _installed(entity: BlockEntity, side: number, card: Item) number {
+    total: number = 0
+    slot: number = 88 + side * 5
+    while slot < 93 + side * 5 {
+        item_opt: Option[Item] = entity.get_item_in_slot(slot)
+        if item_opt.has() and equals(item_opt.unwrap(), card) {
+            total = total + entity.get_item_count_in_slot(slot)
+        }
+        slot = slot + 1
+    }
+    return total
+}
+
 # The number of config slots in use. A storage bus and a formation plane show two rows and one more
 # per capacity card, and an import or export bus one slot and four more per capacity card.
 local _config_size(entity: BlockEntity, side: number, type: number) number {
@@ -1132,23 +1202,9 @@ local _config_size(entity: BlockEntity, side: number, type: number) number {
         return 9
     }
     if type == 7 or type == 8 {
-        return 1 + 4 * _capacity_cards(entity, side)
+        return 1 + 4 * _installed(entity, side, item(resource_location("grug:me_capacity_card")))
     }
-    return 18 + 9 * _capacity_cards(entity, side)
-}
-
-# The capacity cards in a side's upgrade slots, of which a part counts at most two.
-local _capacity_cards(entity: BlockEntity, side: number) number {
-    total: number = 0
-    slot: number = 88 + side * 5
-    while slot < 93 + side * 5 {
-        item_opt: Option[Item] = entity.get_item_in_slot(slot)
-        if item_opt.has() and equals(item_opt.unwrap(), item(resource_location("grug:me_capacity_card"))) {
-            total = total + entity.get_item_count_in_slot(slot)
-        }
-        slot = slot + 1
-    }
-    return Math.min(total, 2)
+    return 18 + 9 * _installed(entity, side, item(resource_location("grug:me_capacity_card")))
 }
 
 local _ghost_slot(layout: GUI, entity: BlockEntity, side: number, type: number, slot: number) {
@@ -1222,7 +1278,7 @@ local _config_record(entity: BlockEntity, list: string, side: number, slot: numb
 # keeps what the cursor holds.
 local _config_button(entity: BlockEntity, side: number, player: Player, type: number, verb: string, argument: string) bool {
     if String.index_of(verb, "cards") == 0 {
-        if verb == String.concat("cards", String.from_number(_capacity_cards(entity, side))) {
+        if verb == String.concat("cards", String.from_number(_installed(entity, side, item(resource_location("grug:me_capacity_card"))))) {
             return true
         }
     } else if verb == "cfg" {
@@ -1292,7 +1348,7 @@ local _config_shift(entity: BlockEntity, player: Player, type: number, side: num
     }
     item: Item = held.unwrap().item()
     damage: number = held.unwrap().damage()
-    if _is_card(item) {
+    if _is_card(item) and _installed(entity, side, item) < _card_max(type, item) {
         upgrade: number = 0
         while upgrade < _upgrade_size(type) {
             slot: number = 88 + side * 5 + upgrade

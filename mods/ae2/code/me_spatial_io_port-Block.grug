@@ -46,6 +46,12 @@ export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, 
     layout.add_player_inventory(8, 117, 8, 175)
     layout.add_slot(0, 52, 48)
     layout.add_slot(1, 113, 48)
+    # The input takes one spatial storage cell and the output only gives.
+    layout.set_slot_limit(0, 1)
+    layout.add_slot_filter(0, item(resource_location("grug:me_2_cubed_spatial_storage_cell")), 64)
+    layout.add_slot_filter(0, item(resource_location("grug:me_16_cubed_spatial_storage_cell")), 64)
+    layout.add_slot_filter(0, item(resource_location("grug:me_128_cubed_spatial_storage_cell")), 64)
+    layout.add_slot_filter(1, item(resource_location("grug:me_2_cubed_spatial_storage_cell")), 0)
     entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
     layout.open(player, entity)
 }
