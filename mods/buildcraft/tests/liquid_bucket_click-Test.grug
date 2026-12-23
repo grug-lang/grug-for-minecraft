@@ -1,0 +1,118 @@
+# Covers the oil and fuel buckets clicked on a tank and a refinery. BuildCraft 2.2.14's BlockTank.b
+# and BlockRefinery.b empty any bucket in API.liquids into the block and leave an empty bucket when it
+# took something, and TankBucketHandler fills an empty bucket from a tank holding 1000 mB. The
+# refinery takes only oil, and still consumes the click of every other liquid bucket. A click that
+# changes nothing is sent in one tick with a click whose effect is waited for, as
+# tank_bucket-Test.grug explains.
+
+step: number = 0
+waited: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(1600)
+}
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y()
+    z: number = origin.z()
+    player: Player = ctx.get_player()
+
+    bucket: Item = item(resource_location("minecraft:bucket"))
+    oil: Item = item(resource_location("grug:oil_bucket"))
+    fuel: Item = item(resource_location("grug:fuel_bucket"))
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:tank")
+        level.place_block(x + 2, y, z, "grug:refinery")
+        ctx.set_held_item(player, oil)
+        ctx.use_block(level, x, y, z)
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    tank: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    refinery: BlockEntity = level.get_block_entity(x + 2, y, z).unwrap()
+
+    if step == 1 {
+        if tank.get_liquid_amount() != 1000 or not _held(player, bucket) {
+            _wait(ctx, "the oil bucket click on the tank")
+            return
+        }
+        waited = 0
+        ctx.assert(tank.get_liquid().unwrap() == "buildcraft:oil", "An oil bucket should fill the tank with oil.")
+        ctx.use_block(level, x, y, z)
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        if tank.get_liquid_amount() != 0 or not _held(player, oil) {
+            _wait(ctx, "the empty bucket click on the oil tank")
+            return
+        }
+        waited = 0
+        ctx.use_block(level, x + 2, y, z)
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        if refinery.get_saved_number("slot1_amount") != 1000 or not _held(player, bucket) {
+            _wait(ctx, "the oil bucket click on the refinery")
+            return
+        }
+        waited = 0
+        # A fuel bucket is consumed by the refinery and stays in the hand, then fills the tank.
+        ctx.set_held_item(player, fuel)
+        ctx.use_block(level, x + 2, y, z)
+        ctx.use_block(level, x, y, z)
+        step = 4
+        ctx.not_done()
+        return
+    }
+
+    if step == 4 {
+        if not _held(player, bucket) {
+            _wait(ctx, "the fuel bucket clicks on the refinery and the tank")
+            return
+        }
+        waited = 0
+        ctx.assert(tank.get_liquid().unwrap() == "buildcraft:fuel", "A fuel bucket should fill the emptied tank with fuel.")
+        ctx.assert(tank.get_liquid_amount() == 1000, "The tank should hold the bucket of fuel.")
+        ctx.assert(refinery.get_saved_number("slot1_amount") == 1000, "The refinery should take no fuel.")
+        ctx.use_block(level, x, y, z)
+        step = 5
+        ctx.not_done()
+        return
+    }
+
+    if not _held(player, fuel) {
+        _wait(ctx, "the empty bucket click on the fuel tank")
+        return
+    }
+    ctx.assert(tank.get_liquid_amount() == 0, "The empty bucket should take the tank's fuel.")
+    ctx.clear_held_item(player)
+}
+
+local _held(player: Player, expected: Item) bool {
+    held: Option[Item] = player.get_held_item()
+    if not held.has() {
+        return false
+    }
+    return equals(held.unwrap(), expected)
+}
+
+local _wait(ctx: TestTickContext, what: string) {
+    waited = waited + 1
+    if waited >= 200 {
+        ctx.assert(false, String.concat("The clicks that never took effect: ", what))
+        return
+    }
+    ctx.not_done()
+}

@@ -1,0 +1,84 @@
+# Covers the bucket slot of BuildCraft 2.2.14's EngineIron.update: a water, lava, oil or fuel bucket
+# in slot 0 whose whole 1000 mB fits is emptied into its tank and becomes an empty bucket, and one
+# that does not fit whole stays. A stack of several stays too, which only the port's buckets can be.
+# The engine has no signal, so nothing burns, and it is ticked directly.
+
+engine: Option[BlockEntity] = Option.new()
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 15
+    z: number = origin.z()
+
+    bucket: Item = item(resource_location("minecraft:bucket"))
+    water: Item = item(resource_location("minecraft:water_bucket"))
+    lava: Item = item(resource_location("minecraft:lava_bucket"))
+    oil: Item = item(resource_location("grug:oil_bucket"))
+    fuel: Item = item(resource_location("grug:fuel_bucket"))
+
+    level.place_block(x, y, z, "grug:combustion_engine")
+    engine.set(level.get_block_entity(x, y, z).unwrap())
+
+    _insert(ctx, water, 1)
+    ctx.assert(_num("coolant_qty") == 1000, "A water bucket should fill the coolant tank.")
+    ctx.assert(_holds(bucket, 1), "An emptied water bucket should be an empty bucket.")
+
+    _insert(ctx, lava, 1)
+    ctx.assert(_num("liquid_qty") == 1000, "A lava bucket should fill the fuel tank.")
+    ctx.assert(_holds(bucket, 1), "An emptied lava bucket should be an empty bucket.")
+
+    # Another fuel is refused and its bucket stays.
+    _insert(ctx, oil, 1)
+    ctx.assert(_num("liquid_qty") == 1000, "Oil should not mix with lava.")
+    ctx.assert(_holds(oil, 1), "A refused oil bucket should stay.")
+
+    engine.unwrap().set_saved_number("liquid_qty", 0)
+    _insert(ctx, oil, 1)
+    ctx.assert(_num("liquid_qty") == 1000, "An oil bucket should fill the empty tank.")
+    ctx.assert(engine.unwrap().get_saved_string("liquid_id").unwrap() == "buildcraft:oil", "The tank should name oil.")
+    ctx.assert(_holds(bucket, 1), "An emptied oil bucket should be an empty bucket.")
+
+    engine.unwrap().set_saved_number("liquid_qty", 0)
+    _insert(ctx, fuel, 1)
+    ctx.assert(engine.unwrap().get_saved_string("liquid_id").unwrap() == "buildcraft:fuel", "The tank should name fuel.")
+    ctx.assert(_holds(bucket, 1), "An emptied fuel bucket should be an empty bucket.")
+
+    # 9001 mB leaves room for 999, so the bucket stays and nothing is added.
+    engine.unwrap().set_saved_number("liquid_qty", 9001)
+    _insert(ctx, fuel, 1)
+    ctx.assert(_num("liquid_qty") == 9001, "A bucket that does not fit whole should add nothing.")
+    ctx.assert(_holds(fuel, 1), "A bucket that does not fit whole should stay.")
+
+    engine.unwrap().set_saved_number("liquid_qty", 9000)
+    _insert(ctx, fuel, 1)
+    ctx.assert(_num("liquid_qty") == 10000, "A bucket that just fits should be emptied.")
+
+    engine.unwrap().set_saved_number("liquid_qty", 0)
+    _insert(ctx, fuel, 2)
+    ctx.assert(_num("liquid_qty") == 0, "A stack of buckets should add nothing.")
+    ctx.assert(_holds(fuel, 2), "A stack of buckets should stay whole.")
+
+    # An empty bucket and any other item are left alone.
+    _insert(ctx, bucket, 1)
+    ctx.assert(_num("liquid_qty") == 0, "An empty bucket should add nothing.")
+    ctx.assert(_holds(bucket, 1), "An empty bucket should stay.")
+}
+
+local _insert(ctx: TestTickContext, stack: Item, count: number) {
+    engine.unwrap().set_item_in_slot(0, stack, count)
+    ctx.tick_block_entity(engine.unwrap(), 1)
+}
+
+local _holds(expected: Item, count: number) bool {
+    held: Option[Item] = engine.unwrap().get_item_in_slot(0)
+    if not held.has() {
+        return false
+    }
+    return equals(held.unwrap(), expected) and engine.unwrap().get_item_count_in_slot(0) == count
+}
+
+local _num(name: string) number {
+    return engine.unwrap().get_saved_number(name)
+}

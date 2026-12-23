@@ -5,9 +5,10 @@
 # left with no signal decays by 10 a tick. EngineIron's maxEnergy is 100000, it extracts at most 500
 # a stroke, it receives at most 2000 a tick from a pipe and explodes at range 8, and its energy stage
 # is its heat's quarter, so a hotter engine draws a faster piston. See EngineIron and TileEngine.
-# The reference's fuel table is lava, oil and fuel. The port has no oil or fuel liquid because the
-# reference's oil blocks are not ported, so only lava can be offered and the other two are not fuels
-# here. See about.json's deviations, which also record the bucket path and the engine's pipe side.
+# The reference's fuel table is lava, oil and fuel. Oil and fuel are liquids without a block in the
+# port, so their gauge draws nothing until the oil blocks exist. A water, lava, oil or fuel bucket in
+# the slot is emptied into the engine. See about.json's deviations, which also record the engine's
+# pipe side.
 # The burn time, the two tanks and the heat are saved numbers and strings, because the reference saves
 # them in the tile's NBT. The GUI reads two saved numbers, "fuel" and "coolant", which are the number
 # of rows of each gauge to draw: the reference does not send those, but computes them from the two
@@ -147,9 +148,8 @@ export tick() {
 }
 
 # EngineIron.update: the reference first calls Engine.update, which loses one energy a tick while the
-# engine has no signal and holds more than one, then fills from a bucket in the slot, which the port
-# does not model because it has no liquid buckets (see the deviation), then cools its heat with its
-# coolant, then loses heat while it has no signal.
+# engine has no signal and holds more than one, then fills from a bucket in the slot, then cools its
+# heat with its coolant, then loses heat while it has no signal.
 local _update() {
     if not level.has_neighbor_signal(x, y, z) {
         energy: number = me.get_saved_number("energy")
@@ -157,6 +157,8 @@ local _update() {
             me.set_saved_number("energy", energy - 1)
         }
     }
+
+    _drain_bucket()
 
     heat: number = me.get_saved_number("heat")
     coolant: number = me.get_saved_number("coolant_qty")
@@ -183,6 +185,34 @@ local _update() {
         }
         me.set_saved_number("heat", heat)
     }
+}
+
+# EngineIron.update's bucket: a liquid bucket in the slot whose whole 1000 mB fits, asked with a dry
+# fill, is emptied and becomes an empty bucket. The reference's buckets do not stack, so a stack of
+# several, which the port's oil and fuel buckets can form, is left alone rather than lost.
+local _drain_bucket() {
+    if me.get_item_count_in_slot(0) != 1 {
+        return
+    }
+    held: Option[Item] = me.get_item_in_slot(0)
+    bucket: Item = held.unwrap()
+    liquid: string = ""
+    if equals(bucket, item(resource_location("minecraft:water_bucket"))) {
+        liquid = "minecraft:water"
+    } else if equals(bucket, item(resource_location("minecraft:lava_bucket"))) {
+        liquid = "minecraft:lava"
+    } else if equals(bucket, item(resource_location("grug:oil_bucket"))) {
+        liquid = "buildcraft:oil"
+    } else if equals(bucket, item(resource_location("grug:fuel_bucket"))) {
+        liquid = "buildcraft:fuel"
+    } else {
+        return
+    }
+    if _fill(liquid, 1000, false) != 1000 {
+        return
+    }
+    _fill(liquid, 1000, true)
+    me.set_item_in_slot(0, item(resource_location("minecraft:bucket")), 1)
 }
 
 # EngineIron.burn: with a fuel in the tank, a signal and either burn time or fuel left, a burn tick
@@ -290,20 +320,31 @@ local _fill_coolant(liquid: string, amount: number, fill: bool) number {
 }
 
 # The reference's fuel table, BuildCraftEnergy's API.ironEngineFuel: lava with power 1, oil with 2
-# and fuel with 5. Only lava can reach the port, so the other two answer 0 here and are recorded as
-# a deviation.
+# and fuel with 5.
 local _fuel_power(liquid: string) number {
     if liquid == "minecraft:lava" {
         return 1
+    }
+    if liquid == "buildcraft:oil" {
+        return 2
+    }
+    if liquid == "buildcraft:fuel" {
+        return 5
     }
     return 0
 }
 
 # The fuel's totalBurningTime in the reference's table: lava 20000, oil 10000 and fuel 50000. Burn
-# time counts 1000 to the second, and only lava is a fuel in the port.
+# time counts 1000 to the second.
 local _fuel_total(liquid: string) number {
     if liquid == "minecraft:lava" {
         return 20000
+    }
+    if liquid == "buildcraft:oil" {
+        return 10000
+    }
+    if liquid == "buildcraft:fuel" {
+        return 50000
     }
     return 0
 }

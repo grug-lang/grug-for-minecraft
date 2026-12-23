@@ -155,14 +155,14 @@
 					"tracking_issue": 2429
 				},
 				{
-					"what": "The combustion engine burns only lava. The reference's fuel table also burns oil (power 2, total burning time 20000) and fuel (power 5, total burning time 50000), and their still liquids are what the two gauges would draw, but the port has no oil or fuel liquid: the reference's oil blocks, oil and fuel buckets and fuel item are not ported.",
-					"why": "A liquid is named by its still block, and the port declares no `buildcraft:oil` or `buildcraft:fuel` block; declaring one only so an engine could hold a liquid nothing can fill it with would give the liquid system a block no feature creates. The oil chain is part of the same issue.",
+					"what": "The combustion engine's gauge draws nothing for oil and fuel, and neither does a tank's column, where the reference draws the oil block's and the fuel item's textures.",
+					"why": "Every loader draws a declared liquid with no block of its own as nothing, and the port has no oil block yet.",
 					"tracking_issue": 2429
 				},
 				{
-					"what": "A bucket in the combustion engine's slot does nothing, where the reference's `EngineIron.update` asks `API.getLiquidForBucket` for the item in slot 0 and, when it is a lava, oil or fuel bucket, fills 1000 of that liquid into the tank and leaves an empty bucket.",
-					"why": "The port has no liquid container: no host entry maps a bucket item to the liquid it holds and the container it leaves, so a lava bucket cannot be emptied. The reference's `getLiquidForBucket` reads the item's damage for the oil and fuel buckets and its class for the lava one, and the tanks and the refinery need the same mapping.",
-					"tracking_issue": 2429
+					"what": "The oil and fuel buckets stack, where the reference's stack to 1. A click with a stack of them takes one bucket and gives back no empty one, and a stack in the combustion engine's slot is left alone.",
+					"why": "The port has no host entry that sets an item's stack size (#2019).",
+					"tracking_issue": 2019
 				},
 				{
 					"what": "The refinery draws its three tank columns and its two magnets at rest from a static model built from the reference's own refinery.png and the reference's own ModelBox UVs, but it draws no liquid columns, no magnet speed animation and no active animation stage, and while the reference draws the refinery unlit, a block model is lit by the world, so a refinery holding oil or fuel looks empty, its magnets never move, and the tanks are shaded.",
@@ -170,8 +170,8 @@
 					"tracking_issue": 2429
 				},
 				{
-					"what": "The oil still and flowing blocks, the Oil Bucket and the Fuel Bucket, and the refinery's bucket branch are absent, so oil exists only as a liquid name the refinery accepts and a player cannot carry it.",
-					"why": "The oil blocks are a still and a flowing pair built on vanilla flowing physics, which the port does not have, and both buckets need Item.use, Item.use_in_air and BlockInitContext.set_liquid across every adapter, which is the follow-up slice on #2429.",
+					"what": "The oil still and flowing blocks are absent, so an Oil Bucket cannot place oil in the world and an empty bucket cannot pick any up.",
+					"why": "The oil blocks are a still and a flowing pair built on vanilla flowing physics, which the port does not have, and they and the placing bucket need Item.use, Item.use_in_air and BlockInitContext.set_liquid across every adapter.",
 					"tracking_issue": 2429
 				},
 				{

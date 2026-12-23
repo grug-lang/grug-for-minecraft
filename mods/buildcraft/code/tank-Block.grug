@@ -13,6 +13,9 @@ export init(ctx: BlockInitContext) {
     ctx.set_block_entity(e"tank_entity")
     ctx.set_custom_render()
     ctx.set_shape()
+    # An oil or fuel bucket fills the tank, and neither liquid has a block (see refinery-Block).
+    declare_liquid("buildcraft:oil")
+    declare_liquid("buildcraft:fuel")
 }
 
 # BlockTank's bounds: a 12 by 12 wall from the floor to the top of the block, as the texture draws it.
@@ -23,8 +26,8 @@ export shape(ctx: ShapeContext, world: Level, x: number, y: number, z: number) {
 # BlockTank.b fills the tank from a liquid bucket by 1000 mB and swaps the bucket for an empty one.
 # TankBucketHandler.fillCustomBucket is the other direction, through the game's bucket item: an
 # empty bucket asks the tank for 1000 mB and becomes the bucket of the liquid it took.
-# The reference maps a bucket to its liquid in BuildCraftCore's API.liquids, which registers water
-# and lava only, since the port has no oil. A fill the tank refuses (a full tank, or one holding
+# The reference maps a bucket to its liquid in API.liquids, which registers water, lava, oil and
+# fuel. A fill the tank refuses (a full tank, or one holding
 # another liquid) still consumes the click, as BlockTank.b returns true for every bucket in that
 # table, and keeps the bucket in the hand. Every other held item is declined, as BlockTank.b
 # returns false for it, so the item is used or placed against the tank as usual.
@@ -41,6 +44,14 @@ export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, 
     }
     if equals(held_item, item(resource_location("minecraft:lava_bucket"))) {
         _fill_from_bucket(ctx, world, x, y, z, "minecraft:lava")
+        return
+    }
+    if equals(held_item, item(resource_location("grug:oil_bucket"))) {
+        _fill_from_bucket(ctx, world, x, y, z, "buildcraft:oil")
+        return
+    }
+    if equals(held_item, item(resource_location("grug:fuel_bucket"))) {
+        _fill_from_bucket(ctx, world, x, y, z, "buildcraft:fuel")
         return
     }
     if equals(held_item, item(resource_location("minecraft:bucket"))) {
@@ -64,7 +75,7 @@ local _fill_from_bucket(ctx: BlockUseContext, world: Level, x: number, y: number
 }
 
 # TankBucketHandler.fillCustomBucket: only a tank holding the whole 1000 mB fills the bucket, and
-# the liquid has to be one the port has a bucket for, which its water and lava table both are.
+# the liquid has to be one with a bucket in that table.
 local _empty_into_bucket(ctx: BlockUseContext, world: Level, x: number, y: number, z: number) {
     tank_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
     if not tank_opt.has() {
@@ -87,5 +98,15 @@ local _empty_into_bucket(ctx: BlockUseContext, world: Level, x: number, y: numbe
     if liquid == "minecraft:lava" {
         tank.take_liquid(1000, true)
         ctx.replace_held_item(item(resource_location("minecraft:lava_bucket")))
+        return
+    }
+    if liquid == "buildcraft:oil" {
+        tank.take_liquid(1000, true)
+        ctx.replace_held_item(item(resource_location("grug:oil_bucket")))
+        return
+    }
+    if liquid == "buildcraft:fuel" {
+        tank.take_liquid(1000, true)
+        ctx.replace_held_item(item(resource_location("grug:fuel_bucket")))
     }
 }

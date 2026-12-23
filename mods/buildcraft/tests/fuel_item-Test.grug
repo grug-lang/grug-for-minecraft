@@ -2,9 +2,7 @@
 # its liquid id after the item, but never passes it to CoreProxy.addName and loads no recipe for it.
 # The refinery's output is the fuel, so the port names its result liquid buildcraft:fuel and ships
 # the item as grug:fuel. This proves the item exists as one identity, survives a container round
-# trip unchanged, and is not the diamond gear the refinery's recipe also uses. The fuel's bucket and
-# its role as the combustion engine's fuel are not in this slice; about.json records both under
-# #2429 and #3089.
+# trip unchanged, and is not the diamond gear the refinery's recipe also uses.
 export tick(ctx: TestTickContext) {
     level: Level = ctx.get_client_level()
     origin: Vec3 = ctx.get_origin()
