@@ -1,0 +1,89 @@
+# A broken cable bus drops what its ME Interface part still holds, as PartInterface.getDrops does
+# through DualityInterface.addDrops: the stock, the items waiting to be sent, the network's refused
+# returns and whatever an unanswered request holds. Its rows leave the store with it, so a later node
+# that reuses the slot starts empty.
+step: number = 0
+node: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 1
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x, y, z)
+        ctx.set_held_item(player, item(resource_location("grug:me_interface_part")))
+        ctx.use_block_face(level, x, y, z, 3)
+        step = 1
+        ctx.not_done()
+        return
+    }
+    if step == 1 {
+        bus: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        node = bus.get_saved_number("node_slot") - 1
+        if node < 0 {
+            ctx.not_done()
+            return
+        }
+        _row(store, _key("iface_slots", node), item(resource_location("minecraft:wheat")), 5)
+        _row(store, _key("iface_inbox", node), item(resource_location("minecraft:apple")), 2)
+        record: number = bus.append_saved_list_record("iface_send")
+        bus.set_saved_list_number("iface_send", record, "side", 3)
+        bus.set_saved_list_item("iface_send", record, item(resource_location("minecraft:bread")))
+        bus.set_saved_list_number("iface_send", record, "damage", 0)
+        bus.set_saved_list_number("iface_send", record, "count", 3)
+        # An extraction the network has answered but the part has not collected yet.
+        _pending(bus, 9001, 3, item(resource_location("minecraft:stick")))
+        store.set_number("res_done/9001", 1)
+        store.set_number("res_ext/9001", 4)
+        # A refused return still waiting in the request queue.
+        _pending(bus, 9002, 5, item(resource_location("minecraft:carrot")))
+        at: number = store.list_append("request")
+        store.set_list_text("request", at, "grid", "")
+        store.set_list_item("request", at, "item", item(resource_location("minecraft:carrot")))
+        store.set_list_number("request", at, "damage", 0)
+        store.set_list_number("request", at, "count", 6)
+        store.set_list_number("request", at, "extract", 0)
+        store.set_list_number("request", at, "tag", 9002)
+        ctx.break_block(level, x, y, z)
+        step = 2
+        ctx.not_done()
+        return
+    }
+    ctx.assert(level.count_item_entities_of(x, y, z, 2, item(resource_location("minecraft:wheat"))) == 1, "The stock should drop.")
+    ctx.assert(level.count_item_entities_of(x, y, z, 2, item(resource_location("minecraft:apple"))) == 1, "The refused returns should drop.")
+    ctx.assert(level.count_item_entities_of(x, y, z, 2, item(resource_location("minecraft:bread"))) == 1, "The items waiting to be sent should drop.")
+    ctx.assert(level.count_item_entities_of(x, y, z, 2, item(resource_location("minecraft:stick"))) == 1, "An answered extraction should drop.")
+    ctx.assert(level.count_item_entities_of(x, y, z, 2, item(resource_location("minecraft:carrot"))) == 1, "A queued return should drop.")
+    ctx.assert(store.list_size(_key("iface_slots", node)) == 0, "A broken part should leave no stock rows.")
+    ctx.assert(store.list_size(_key("iface_inbox", node)) == 0, "A broken part should leave no inbox rows.")
+    ctx.assert(store.get_number(_key("iface_present", node)) == 0, "A broken part should leave no interface behind.")
+}
+
+local _key(prefix: string, n: number) string {
+    key: string = String.concat(prefix, "/")
+    key = String.concat(key, String.from_number(n))
+    return String.concat(key, "/3")
+}
+
+local _row(store: Store, key: string, it: Item, count: number) {
+    row: number = store.list_append(key)
+    store.set_list_item(key, row, "item", it)
+    store.set_list_number(key, row, "damage", 0)
+    store.set_list_number(key, row, "count", count)
+}
+
+local _pending(bus: BlockEntity, tag: number, mode: number, it: Item) {
+    record: number = bus.append_saved_list_record("bus_pending")
+    bus.set_saved_list_number("bus_pending", record, "side", 3)
+    bus.set_saved_list_number("bus_pending", record, "tag", tag)
+    bus.set_saved_list_number("bus_pending", record, "mode", mode)
+    bus.set_saved_list_item("bus_pending", record, it)
+    bus.set_saved_list_number("bus_pending", record, "damage", 0)
+}
