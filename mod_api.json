@@ -3791,6 +3791,25 @@
 						}
 					]
 				},
+				"get_player": {
+					"description": "The online player in this level with the given name, as Player.get_name answers it, or an empty Option when no such player is there. A block entity uses it to hand a player what they asked for on an earlier tick.",
+					"return_type": {
+						"name": "Option",
+						"generics": [
+							{
+								"name": "Player"
+							}
+						]
+					},
+					"parameters": [
+						{
+							"name": "name",
+							"type": {
+								"name": "string"
+							}
+						}
+					]
+				},
 				"get_sky_light": {
 					"description": "The light level, from 0 to 15, that the sky gives the space at the specified coordinates as if it were full day: 15 under open sky and less under cover. This is the game's stored sky light, so it does not change with the time of day or the weather.",
 					"return_type": {

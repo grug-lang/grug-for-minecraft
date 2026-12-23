@@ -278,6 +278,7 @@ File.open(root: resource) File
 .get_hostile_block_light_limit() number
 .get_liquid(x: number, y: number, z: number) Option[string]
 .get_mob_cap(category: string) number
+.get_player(name: string) Option[Player]
 .get_sky_light(x: number, y: number, z: number) number
 .get_time() number
 .has_mob_category(category: string) bool

@@ -2120,10 +2120,10 @@ local _monitor(store: Store, node: number, side: number, grid: string, type: num
 }
 
 # What the network answered a monitor's click with: the extracted stack (mode 6), or the part of an
-# inserted stack it refused (mode 7). The port cannot fill the player's inventory or hand, so both
-# drop in front of the part where Platform.spawnDrops puts the reference's overflow, its z offset of
-# 0.2 where x and y take 0.5 included. A crafting terminal drops what the network refused of an unused
-# refill (mode 9) the same way.
+# inserted stack it refused (mode 7). The player who clicked gets it, and what does not fit, or
+# belongs to a player who left, drops in front of the part where Platform.spawnDrops puts the
+# reference's overflow, its z offset of 0.2 where x and y take 0.5 included. A crafting terminal
+# drops what the network refused of an unused refill (mode 9) the same way.
 local _monitor_finish(store: Store, side: number, mode: number) {
     while true {
         index: number = _done_record(store, side, mode)
@@ -2136,6 +2136,16 @@ local _monitor_finish(store: Store, side: number, mode: number) {
             amount = store.get_number(_res_key("res_rem", tag))
         }
         item_opt: Option[Item] = me.get_saved_list_item("bus_pending", index)
+        if amount > 0 and item_opt.has() and mode != 9 {
+            who: string = String.concat("monitor_who/", String.from_number(tag))
+            if store.list_size(who) > 0 {
+                player: Option[Player] = me.level().get_player(store.get_list_text(who, 0, "name"))
+                if player.has() {
+                    amount = player.unwrap().give_stack(item_stack(item_opt.unwrap(), me.get_saved_list_number("bus_pending", index, "damage"), amount))
+                }
+                store.remove(who)
+            }
+        }
         if amount > 0 and item_opt.has() {
             centre: Vec3 = me.block_pos().center()
             x: number = Math.floor(centre.x()) + _dx(side) + 0.5

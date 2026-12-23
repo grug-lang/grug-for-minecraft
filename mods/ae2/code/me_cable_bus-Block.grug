@@ -228,7 +228,7 @@ local _monitor_click(ctx: BlockUseContext, world: Level, x: number, y: number, z
     } else if locked == 0 {
         _monitor_configure(entity, side, index, player)
     } else if type == 14 {
-        _monitor_extract(entity, store, node, side, index)
+        _monitor_extract(entity, store, node, side, index, player)
     }
     return true
 }
@@ -432,23 +432,25 @@ local _monitor_configure(entity: BlockEntity, side: number, index: number, playe
     }
 }
 
-# extractItem asks the network for a full stack of the shown item. The part's tick drops what it gets.
-local _monitor_extract(entity: BlockEntity, store: Store, node: number, side: number, index: number) {
+# extractItem asks the network for a full stack of the shown item. The part's tick gives the player
+# what it gets and drops what does not fit.
+local _monitor_extract(entity: BlockEntity, store: Store, node: number, side: number, index: number, player: Player) {
     item_opt: Option[Item] = entity.get_saved_list_item("monitor_config", index)
     if not item_opt.has() {
         return
     }
     damage: number = entity.get_saved_list_number("monitor_config", index, "damage")
-    _monitor_request(entity, store, node, side, item_opt.unwrap(), damage, item_max_stack(item_opt.unwrap()), 1, 6)
+    _monitor_request(entity, store, node, side, item_opt.unwrap(), damage, item_max_stack(item_opt.unwrap()), 1, 6, player)
 }
 
 # The held stack goes into the network, one take at a time because a stack's size cannot be read. A
 # stack that holds a cell's rows or a pattern's ingredients stays in the hand, since the network keeps
-# no stack data and a filled cell is refused anyway. Without an inventory to search, a sneaking click
-# with an empty hand does nothing.
+# no stack data and a filled cell is refused anyway. An empty hand inserts every stack of the shown
+# item from the player's inventory.
 local _monitor_insert(ctx: BlockUseContext, player: Player, entity: BlockEntity, store: Store, node: number, side: number) {
     stack_opt: Option[ItemStack] = player.get_held_stack()
     if not stack_opt.has() {
+        _monitor_insert_all(entity, store, node, side, player)
         return
     }
     stack: ItemStack = stack_opt.unwrap()
@@ -466,7 +468,31 @@ local _monitor_insert(ctx: BlockUseContext, player: Player, entity: BlockEntity,
         ctx.take_held_item()
         count = count + 1
     }
-    _monitor_request(entity, store, node, side, it, damage, count, 0, 7)
+    _monitor_request(entity, store, node, side, it, damage, count, 0, 7, player)
+}
+
+local _monitor_insert_all(entity: BlockEntity, store: Store, node: number, side: number, player: Player) {
+    index: number = _monitor_record(entity, side)
+    item_opt: Option[Item] = entity.get_saved_list_item("monitor_config", index)
+    if not item_opt.has() {
+        return
+    }
+    damage: number = entity.get_saved_list_number("monitor_config", index, "damage")
+    count: number = 0
+    slot: number = 0
+    while slot < 36 {
+        stack_opt: Option[ItemStack] = player.get_inventory_stack(slot)
+        if stack_opt.has() {
+            stack: ItemStack = stack_opt.unwrap()
+            if equals(stack.item(), item_opt.unwrap()) and stack.damage() == damage and not _has_data(stack.get_data()) {
+                count = count + player.take_inventory_items(slot, stack.count())
+            }
+        }
+        slot = slot + 1
+    }
+    if count > 0 {
+        _monitor_request(entity, store, node, side, item_opt.unwrap(), damage, count, 0, 7, player)
+    }
 }
 
 local _has_data(bag: Store) bool {
@@ -481,9 +507,12 @@ local _has_data(bag: Store) bool {
 }
 
 # One request for the root, with the pending record the part's tick finishes.
-local _monitor_request(entity: BlockEntity, store: Store, node: number, side: number, it: Item, damage: number, count: number, extract: number, mode: number) {
+local _monitor_request(entity: BlockEntity, store: Store, node: number, side: number, it: Item, damage: number, count: number, extract: number, mode: number, player: Player) {
     tag: number = store.get_number("next_tag") + 1
     store.set_number("next_tag", tag)
+    who: string = String.concat("monitor_who/", String.from_number(tag))
+    store.list_append(who)
+    store.set_list_text(who, 0, "name", player.get_name())
     at: number = store.list_append("request")
     store.set_list_text("request", at, "grid", store.get_list_text("nodes", node, "grid"))
     store.set_list_item("request", at, "item", it)

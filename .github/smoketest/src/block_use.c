@@ -122,6 +122,16 @@ static union grug_value Player_get_name(ARGS) {
     return str(player_name);
 }
 REGISTER("Player", "get_name", Player_get_name);
+static union grug_value Level_get_player(ARGS) {
+    UNUSED;
+    uint64_t o = new_obj(K_OPTION);
+    if (strcmp(a[1]._string, player_name) == 0) {
+        objs[o - 1].has = true;
+        objs[o - 1].val = id(new_obj(K_PLAYER));
+    }
+    return id(o);
+}
+REGISTER("Level", "get_player", Level_get_player);
 // The context of an item's use(). It carries the mod store, which is how a portable cell publishes
 // the rows its screen shows into "portable/<player>" for GUI.add_item_view to read, the sneak
 // key an item's behaviour reads, and the block a block click hit: get_level answers the world to act

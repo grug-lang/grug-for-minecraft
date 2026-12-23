@@ -1,6 +1,6 @@
 # PartConversionMonitor (rv3-beta-6): a locked monitor's click extracts up to a full stack of the
-# shown item, and a sneaking click inserts the held stack. A player has no inventory the port can
-# fill, so what the reference puts there drops in front of the part, where it drops the remainder.
+# shown item into the player's inventory, and a sneaking click inserts the held stack, or with an
+# empty hand every stack of the shown item in the inventory.
 step: number = 0
 node: number = 0
 ticks: number = 0
@@ -54,18 +54,20 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
+        ctx.clear_inventory()
         ctx.use_block_face(level, x + 1, y, z, 2)
         step = 3
         ctx.not_done()
         return
     }
     if step == 3 {
-        if level.count_item_entities_of(x + 1, y, z - 1, 1, planks) == 0 or _count(store, node) != 36 {
+        if _count(store, node) != 36 or not player.get_inventory_stack(0).has() {
             ctx.not_done()
             return
         }
-        ctx.assert(level.find_item_entity(x + 1, y, z - 1, 1).unwrap().count() == 64, "A locked click should extract a full stack.")
-        ctx.remove_entities(level, "item")
+        ctx.assert(player.get_inventory_stack(0).unwrap().count() == 64, "A locked click should extract a full stack into the inventory.")
+        ctx.assert(level.count_item_entities_of(x + 1, y, z - 1, 1, planks) == 0, "An extraction that fits should drop nothing.")
+        ctx.clear_inventory()
         ctx.set_sneaking(player, true)
         ctx.set_held_item(player, planks)
         ctx.use_block_face(level, x + 1, y, z, 2)
@@ -81,8 +83,12 @@ export tick(ctx: TestTickContext) {
             return
         }
         ctx.assert(level.count_item_entities_of(x + 1, y, z - 1, 1, planks) == 0, "An accepted insertion should drop nothing.")
-        # A sneaking click with an empty hand would insert the player's matching stacks, which the
-        # port cannot read, so it changes nothing.
+        # An empty sneaking click inserts every stack of the shown item and nothing else.
+        # The dirt takes the held slot and is cleared again, which leaves the hand empty.
+        ctx.assert(player.give_stack(item_stack(item(resource_location("minecraft:dirt")), 0, 1)) == 0, "The dirt should fit.")
+        ctx.assert(player.give_stack(item_stack(item(resource_location("minecraft:cobblestone")), 0, 3)) == 0, "The cobblestone should fit.")
+        ctx.assert(player.give_stack(item_stack(planks, 0, 70)) == 0, "The planks should fit.")
+        ctx.clear_held_item(player)
         ctx.set_sneaking(player, true)
         ctx.use_block_face(level, x + 1, y, z, 2)
         ctx.set_sneaking(player, false)
@@ -91,12 +97,12 @@ export tick(ctx: TestTickContext) {
         return
     }
     if step == 5 {
-        ticks = ticks + 1
-        if ticks < 3 {
+        if _count(store, node) != 107 {
             ctx.not_done()
             return
         }
-        ctx.assert(_count(store, node) == 37, "An empty sneaking click should move nothing.")
+        ctx.assert(player.get_inventory_stack(1).has(), "Other items should stay in the inventory.")
+        ctx.clear_inventory()
         # A stack whose data the network would lose stays in the hand.
         pattern: Item = item(resource_location("grug:me_storage_cell_1k"))
         ctx.set_held_item(player, pattern)
@@ -125,7 +131,7 @@ export tick(ctx: TestTickContext) {
     }
     drive2: BlockEntity = level.get_block_entity(x + 1, y + 1, z).unwrap()
     bag2: Store = drive2.get_item_stack_in_slot(0).unwrap().get_data()
-    ctx.assert(bag2.get_list_number("rows", 0, "count") == 37, "Breaking the bus should withdraw a queued extraction.")
+    ctx.assert(bag2.get_list_number("rows", 0, "count") == 107, "Breaking the bus should withdraw a queued extraction.")
 }
 
 local _count(store: Store, n: number) number {

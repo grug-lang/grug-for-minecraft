@@ -1,5 +1,6 @@
-# A network with no room refuses a conversion monitor's sneaking insertion. The reference puts the
-# stack back in the hand, which the port cannot do, so it drops in front of the part.
+# A network with no room refuses a conversion monitor's sneaking insertion, and the stack goes back to
+# the player, as the reference puts it back in the hand. A player whose inventory has no room for it
+# gets it dropped in front of the part.
 step: number = 0
 
 export tick(ctx: TestTickContext) {
@@ -38,12 +39,12 @@ export tick(ctx: TestTickContext) {
         ctx.not_done()
         return
     }
-    if level.count_item_entities_of(x + 1, y, z - 1, 1, planks) == 0 {
+    if ctx.get_held_count(player) == 0 {
         ctx.not_done()
         return
     }
-    ctx.assert(level.find_item_entity(x + 1, y, z - 1, 1).unwrap().count() == 1, "The refused stack should drop.")
-    ctx.assert(ctx.get_held_count(player) == 0, "The insertion should have taken the held stack.")
+    ctx.assert(ctx.get_held_count(player) == 1, "The refused stack should return to the player.")
+    ctx.assert(level.count_item_entities_of(x + 1, y, z - 1, 1, planks) == 0, "A returned stack should not also drop.")
 }
 
 local _kind(node: number) string {
