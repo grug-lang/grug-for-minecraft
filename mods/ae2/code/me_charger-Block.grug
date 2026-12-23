@@ -34,6 +34,71 @@ export on_break(world: Level, x: number, y: number, z: number) {
     store.set_number("dirty", 1)
 }
 
+# BlockCharger.onActivated and TileCharger.activate: a click with an empty slot moves one certus
+# quartz crystal or chargeable tool from the hand into it, data and all, and a click with the slot
+# full drops what it holds. The reference drops in front of the charger; the port stores no
+# orientation, so it drops above. A sneaking click and the security check are not modelled, because
+# the host has neither on a block use. A wrench or memory card is left to its own use, as
+# AEBaseTileBlock.onBlockActivated acts on those first. The reference also charges the energy cells'
+# items, which the port's charger refuses because a placed energy cell would lose the stored power.
+export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
+    held: Option[Item] = player.get_held_item()
+    if held.has() and _is_tool(held.unwrap()) {
+        ctx.decline_use()
+        return
+    }
+    entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
+    if not entity.get_item_in_slot(0).has() {
+        if held.has() and _fits(held.unwrap()) {
+            entity.set_item_stack_in_slot(0, player.get_held_stack().unwrap())
+            entity.set_item_count_in_slot(0, 1)
+            ctx.take_held_item()
+        }
+        return
+    }
+    stack: ItemStack = entity.get_item_stack_in_slot(0).unwrap()
+    dropped: ItemEntity = item_entity(world, x + 0.5, y + 1.0, z + 0.5, stack)
+    dropped.set_pickup_delay(10)
+    dropped.entity().spawn(world)
+    entity.take_item_from_slot(0, 1)
+}
+
+local _is_tool(held: Item) bool {
+    if equals(held, item(resource_location("grug:me_memory_card"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_certus_quartz_wrench"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_nether_quartz_wrench"))) {
+        return true
+    }
+    return equals(held, item(resource_location("grug:me_network_tool")))
+}
+
+# TileCharger.isItemValidForSlot: a certus quartz crystal or an item that stores AE.
+local _fits(held: Item) bool {
+    if equals(held, item(resource_location("grug:me_certus_quartz_crystal"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_color_applicator"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_matter_cannon"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_portable_cell"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_entropy_manipulator"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_charged_staff"))) {
+        return true
+    }
+    return equals(held, item(resource_location("grug:me_wireless_terminal")))
+}
+
 local _at_key(dim: string, x: number, y: number, z: number) string {
     key: string = String.concat("node/", dim)
     key = String.concat(key, "/")

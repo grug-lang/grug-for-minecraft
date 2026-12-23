@@ -279,9 +279,9 @@ local _node_colour(store: Store, level: Level, x: number, y: number, z: number) 
 
 local _load(ctx: TestTickContext, player: Player, ball: Item, count: number) {
     bag: Store = _bag(ctx, player)
-    index: number = bag.list_append("paint")
-    bag.set_list_item("paint", index, "item", ball)
-    bag.set_list_number("paint", index, "count", count)
+    index: number = bag.list_append("rows")
+    bag.set_list_item("rows", index, "item", ball)
+    bag.set_list_number("rows", index, "count", count)
 }
 
 # The held applicator's data. A test that lost its applicator fails here.
@@ -293,8 +293,8 @@ local _bag(ctx: TestTickContext, player: Player) Store {
 
 local _clear(ctx: TestTickContext, player: Player) {
     bag: Store = _bag(ctx, player)
-    while bag.list_size("paint") > 0 {
-        bag.list_remove("paint", 0)
+    while bag.list_size("rows") > 0 {
+        bag.list_remove("rows", 0)
     }
     bag.set_number("selected", 0)
 }
@@ -311,12 +311,12 @@ local _power(ctx: TestTickContext, player: Player) number {
 
 local _count(ctx: TestTickContext, player: Player, index: number) number {
     bag: Store = _bag(ctx, player)
-    return bag.get_list_number("paint", index, "count")
+    return bag.get_list_number("rows", index, "count")
 }
 
 local _records(ctx: TestTickContext, player: Player) number {
     bag: Store = _bag(ctx, player)
-    return bag.list_size("paint")
+    return bag.list_size("rows")
 }
 
 local _selected(ctx: TestTickContext, player: Player) number {
