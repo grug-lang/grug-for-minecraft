@@ -20,15 +20,10 @@ final class ForgeMenuSlots implements GrugRecipeTransfer.Slots {
 
     /** A slot's item with the value equality the transfer's grouping and merging need. */
     private record Held(ItemStack stack) {
+        // Nothing hashes a held item, so there is no hashCode to go with this.
         @Override
         public boolean equals(Object other) {
-            return other instanceof Held held
-                    && ItemStack.isSameItemSameComponents(stack, held.stack);
-        }
-
-        @Override
-        public int hashCode() {
-            return stack.getItem().hashCode();
+            return ItemStack.isSameItemSameComponents(stack, ((Held) other).stack);
         }
     }
 
@@ -89,9 +84,6 @@ final class ForgeMenuSlots implements GrugRecipeTransfer.Slots {
         ItemStack item = stackOf(itemObj);
         Slot target = slot(index);
         int size = Math.min(count, Math.min(limit, target.getMaxStackSize(item)));
-        if (size <= 0) {
-            return 0;
-        }
         ItemStack toInsert = item.copyWithCount(size);
         ItemStack remainder = target.safeInsert(toInsert);
         target.setChanged();
@@ -101,11 +93,7 @@ final class ForgeMenuSlots implements GrugRecipeTransfer.Slots {
     @Override
     public int remove(int index, int count) {
         Slot target = slot(index);
-        ItemStack before = target.getItem();
-        if (before.isEmpty() || count <= 0) {
-            return 0;
-        }
-        int taken = Math.min(count, before.getCount());
+        int taken = Math.min(count, target.getItem().getCount());
         target.remove(taken);
         target.setChanged();
         return taken;
@@ -120,9 +108,6 @@ final class ForgeMenuSlots implements GrugRecipeTransfer.Slots {
 
     @Override
     public void drop(Object itemObj, int count) {
-        if (count <= 0) {
-            return;
-        }
         player.drop(stackOf(itemObj).copyWithCount(count), false);
     }
 

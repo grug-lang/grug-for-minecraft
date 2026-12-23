@@ -4943,7 +4943,9 @@ public class HostFunctions {
             Grug.hostFunctionErrorHappened(Grug.statePtr, "container_transfer: " + problem);
             return false;
         }
-        return GrugCore.getAdapter().containerTransfer((int) category, (int) recipe, max);
+        ModLoaderAdapter adapter = GrugCore.getAdapter();
+        return adapter.containerTransferPossible()
+                && adapter.containerTransfer((int) category, (int) recipe, max);
     }
 
     /**

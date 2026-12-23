@@ -242,6 +242,14 @@ export click(ctx: OverlayClickContext) {
 # Control and K is the key this overlay takes, so a test can tell a taken key from one the screen
 # handles itself. Any other key is left alone.
 export key(ctx: OverlayKeyContext) {
+    # Control+Shift+T presses the transfer for the log-to-planks recipe from the client, which on a
+    # joined client is the path that names the move to the server (#867).
+    if ctx.key() == 84 and ctx.ctrl() and ctx.shift() {
+        if _transfer_planks() {
+            ctx.take()
+        }
+        return
+    }
     if ctx.key() == 75 and ctx.ctrl() {
         ctx.take()
     }
@@ -644,4 +652,17 @@ local _stale_call(step: number) {
 local _stale_write(path: string, text: string) {
     files: File = File.open(r"files")
     files.write_text(path, text)
+}
+
+local _transfer_planks() bool {
+    count: number = recipe_category_count()
+    index: number = 0
+    while index < count {
+        if recipe_category_reference(index) == "crafting" {
+            recipe: number = recipe_index_for(index, item(resource_location("minecraft:oak_planks")), 0, false)
+            return container_transfer_state(index, recipe) == 0 and container_transfer(index, recipe, false)
+        }
+        index = index + 1
+    }
+    return false
 }

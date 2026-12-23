@@ -69,14 +69,7 @@ import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.AnvilMenu;
-import net.minecraft.world.inventory.BlastFurnaceMenu;
-import net.minecraft.world.inventory.BrewingStandMenu;
-import net.minecraft.world.inventory.CraftingMenu;
-import net.minecraft.world.inventory.FurnaceMenu;
 import net.minecraft.world.inventory.InventoryMenu;
-import net.minecraft.world.inventory.SmithingMenu;
-import net.minecraft.world.inventory.SmokerMenu;
 import net.minecraft.world.inventory.TransientCraftingContainer;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
@@ -2272,42 +2265,28 @@ public abstract class ForgeAdapter extends GrugRecipeBookAdapter implements ModL
      */
     @Override
     public String containerMenuKind(Object playerObj) {
-        Player player = playerObj == null ? (Player) testPlayer() : (Player) playerObj;
-        if (player == null) {
-            return null;
-        }
-        AbstractContainerMenu menu = player.containerMenu;
-        if (menu instanceof CraftingMenu) {
-            return "crafting";
-        }
-        if (menu instanceof InventoryMenu) {
-            return "inventory";
-        }
-        if (menu instanceof FurnaceMenu) {
-            return "furnace";
-        }
-        if (menu instanceof SmokerMenu) {
-            return "smoker";
-        }
-        if (menu instanceof BlastFurnaceMenu) {
-            return "blast_furnace";
-        }
-        if (menu instanceof BrewingStandMenu) {
-            return "brewing_stand";
-        }
-        if (menu instanceof AnvilMenu) {
-            return "anvil";
-        }
-        if (menu instanceof SmithingMenu) {
-            return "smithing";
-        }
-        return null;
+        return menuKind(menuPlayer(playerObj).containerMenu);
     }
 
     @Override
     public GrugRecipeTransfer.Slots containerSlots(Object playerObj) {
-        Player player = playerObj == null ? (Player) testPlayer() : (Player) playerObj;
-        return player == null || player.containerMenu == null ? null : new ForgeMenuSlots(player);
+        return new ForgeMenuSlots(menuPlayer(playerObj));
+    }
+
+    private Player menuPlayer(Object playerObj) {
+        return playerObj == null ? (Player) testPlayer() : (Player) playerObj;
+    }
+
+    /**
+     * The player's own menu has no menu type, so it is named here. Every other menu is named by its
+     * type's registry id without the vanilla namespace, which leaves a mod's menu its own name and
+     * so no transfer handler.
+     */
+    static String menuKind(AbstractContainerMenu menu) {
+        return menu instanceof InventoryMenu
+                ? "inventory"
+                : String.valueOf(BuiltInRegistries.MENU.getKey(menu.getType()))
+                        .replaceFirst("^minecraft:", "");
     }
 
     @Override
