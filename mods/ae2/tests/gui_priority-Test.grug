@@ -3,8 +3,8 @@
 # switches to GuiPriority: 176 by 166, the title at (8, 6), the saved value at (62, 57) and the
 # eight amount buttons AEConfig.priorityByStacks lists in two rows at y 32 and 69. A press on an
 # amount button moves the host's saved priority, which is the number the root orders that handler
-# by, and the tab at (154, 0) on the priority screen goes back to the screen it came from. The host
-# has no text field, so the value moves only by those buttons; the port notes record that gap.
+# by, and the tab at (154, 0) on the priority screen goes back to the screen it came from. The
+# number box takes typed digits, and a part interface has the same tab (#2908).
 export tick(ctx: TestTickContext) {
     level: Level = ctx.get_client_level()
     origin: Vec3 = ctx.get_origin()
@@ -26,6 +26,7 @@ export tick(ctx: TestTickContext) {
     ctx.assert(drive.get_saved_number("priority") == 10, "The +10 button should raise the drive's saved priority by 10.")
     ctx.assert(not ctx.click_screen(ctx.gui_left() + 22, ctx.gui_top() + 71, 0), "A press on the -1 button is the button's.")
     ctx.assert(drive.get_saved_number("priority") == 9, "The -1 button should lower the drive's saved priority by 1.")
+    _type_over(ctx, drive, "priority")
     ctx.assert(ctx.gui_width() == 176 and ctx.gui_height() == 166, "An amount press should keep the priority screen open.")
     ctx.assert(not ctx.click_screen(ctx.gui_left() + 156, ctx.gui_top() + 2, 0), "A press on the priority screen's tab is the tab's.")
     ctx.assert(ctx.gui_width() == 176 and ctx.gui_height() == 199, "The back tab should reopen the drive's screen.")
@@ -41,6 +42,7 @@ export tick(ctx: TestTickContext) {
     ctx.assert(not ctx.click_screen(ctx.gui_left() + 84, ctx.gui_top() + 34, 0), "A press on the +100 button is the button's.")
     chest: BlockEntity = level.get_block_entity(x + 2, y, z).unwrap()
     ctx.assert(chest.get_saved_number("priority") == 100, "The +100 button should raise the chest's saved priority by 100.")
+    _type_over(ctx, chest, "priority")
     ctx.close_screen()
 
     level.place_block(x + 4, y, z, "grug:me_interface")
@@ -50,6 +52,7 @@ export tick(ctx: TestTickContext) {
     ctx.assert(not ctx.click_screen(ctx.gui_left() + 22, ctx.gui_top() + 71, 0), "A press on the -1 button is the button's.")
     iface: BlockEntity = level.get_block_entity(x + 4, y, z).unwrap()
     ctx.assert(iface.get_saved_number("iface_priority") == -1, "The -1 button should lower the interface's saved priority to -1.")
+    _type_over(ctx, iface, "iface_priority")
     ctx.close_screen()
 
     # A storage bus is a part of a cable bus, so its priority tab's name carries the side it was
@@ -70,7 +73,59 @@ export tick(ctx: TestTickContext) {
     ctx.assert(bus.get_saved_number("bus_priority_1") == 1000, "The +1000 button should raise the storage bus's saved priority by 1000.")
     ctx.assert(not ctx.click_screen(ctx.gui_left() + 22, ctx.gui_top() + 71, 0), "A press on the -1 button is the button's.")
     ctx.assert(bus.get_saved_number("bus_priority_1") == 999, "The -1 button should lower the storage bus's saved priority by 1.")
+    _type_over(ctx, bus, "bus_priority_1")
     ctx.assert(not ctx.click_screen(ctx.gui_left() + 156, ctx.gui_top() + 2, 0), "A press on the priority screen's tab is the tab's.")
     ctx.assert(ctx.gui_width() == 211 and ctx.gui_height() == 251, "The back tab should reopen the storage bus's screen.")
     ctx.close_screen()
+
+    # A part interface's tab opens the same screen, and the priority it sets orders its patterns.
+    level.place_block(x + 8, y, z, "grug:me_cable_bus")
+    ctx.set_held_item(ctx.get_player(), item(resource_location("grug:me_cable_glass_fluix")))
+    ctx.use_block(level, x + 8, y, z)
+    ctx.set_held_item(ctx.get_player(), item(resource_location("grug:me_interface_part")))
+    ctx.use_block_face(level, x + 8, y, z, 1)
+    ctx.clear_held_item(ctx.get_player())
+    ctx.use_block_face(level, x + 8, y, z, 1)
+    ctx.assert(ctx.screen_open(), "A part interface's right click should open its screen.")
+    ctx.assert(not ctx.click_screen(ctx.gui_left() + 156, ctx.gui_top() + 2, 0), "A press on the part interface's priority tab is the tab's.")
+    ctx.assert(ctx.gui_width() == 176 and ctx.gui_height() == 166, "The part interface's priority tab should open GuiPriority.")
+    ctx.assert(not ctx.click_screen(ctx.gui_left() + 50, ctx.gui_top() + 34, 0), "A press on the +10 button is the button's.")
+    part: BlockEntity = level.get_block_entity(x + 8, y, z).unwrap()
+    ctx.assert(part.get_saved_number("iface_priority_1") == 10, "The +10 button should raise the part interface's priority by 10.")
+    _type_over(ctx, part, "iface_priority_1")
+    ctx.assert(not ctx.click_screen(ctx.gui_left() + 156, ctx.gui_top() + 2, 0), "A press on the priority screen's tab is the tab's.")
+    ctx.assert(ctx.gui_width() == 211 and ctx.gui_height() == 211, "The back tab should reopen the part interface's screen.")
+    ctx.close_screen()
+}
+
+# Presses the number box and types: erasing it gives 0, then digits, a minus sign typed first, a
+# letter that changes nothing, a leading zero that is dropped, and a sum past the int range.
+local _type_over(ctx: TestTickContext, entity: BlockEntity, key: string) {
+    ctx.click_screen(ctx.gui_left() + 90, ctx.gui_top() + 61, 0)
+    _erase(ctx)
+    ctx.assert(entity.get_saved_number(key) == 0, "An empty number box should be priority 0.")
+    ctx.press_screen_key(45, false, false, false)
+    ctx.press_screen_key(55, false, false, false)
+    ctx.assert(entity.get_saved_number(key) == -7, "A typed minus sign and digit should be -7.")
+    ctx.press_screen_key(65, false, false, false)
+    ctx.assert(entity.get_saved_number(key) == -7, "A letter should change nothing.")
+    _erase(ctx)
+    ctx.press_screen_key(48, false, false, false)
+    ctx.press_screen_key(53, false, false, false)
+    ctx.assert(entity.get_saved_number(key) == 5, "A leading zero should be dropped.")
+    _erase(ctx)
+    number: number = 0
+    while number < 10 {
+        ctx.press_screen_key(57, false, false, false)
+        number = number + 1
+    }
+    ctx.assert(entity.get_saved_number(key) == 999999999, "A number past the int range should change nothing.")
+}
+
+local _erase(ctx: TestTickContext) {
+    presses: number = 0
+    while presses < 16 {
+        ctx.press_screen_key(8, false, false, false)
+        presses = presses + 1
+    }
 }

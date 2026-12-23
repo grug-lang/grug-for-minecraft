@@ -2460,7 +2460,7 @@ local _interface(store: Store, node: number, side: number, grid: string) {
     _inbox(store, node, side, grid)
     _send_waiting(side)
     _pushes(store, node, side)
-    _publish(store, node, side, 0)
+    _publish(store, node, side, me.get_saved_number(_saved("iface_priority", side)))
     _iface_plan(store, node, side, grid)
 }
 

@@ -53,7 +53,7 @@ export gui_button(world: Level, x: number, y: number, z: number, player: Player,
         _pattern_button(entity, side, player, verb)
         return
     }
-    if type != 6 and type != 12 {
+    if type != 6 and type != 12 and type != 21 {
         return
     }
     if verb == "priority" {
@@ -62,6 +62,10 @@ export gui_button(world: Level, x: number, y: number, z: number, player: Player,
     }
     if verb == "back" {
         _part_screen(entity, side, player)
+        return
+    }
+    if verb == "type" {
+        _type_priority(entity, side, type, player, argument)
         return
     }
     value: number = _priority_next(entity.get_saved_number(_part_priority_key(type, side)), verb)
@@ -593,6 +597,7 @@ local _part_screen(entity: BlockEntity, side: number, player: Player) bool {
         layout21: GUI = gui(r"assets/grug/textures/gui/interface.png")
         ink: Color = Color.rgb(64, 64, 64)
         layout21.set_size(211, 211)
+        layout21.add_button(_part_button(side, "priority"), "", 154, 0, 22, 22)
         layout21.add_text("ME Interface", 8, 6, ink)
         layout21.add_text("Config", 18, 24, ink)
         layout21.add_text("Stored Items", 18, 73, ink)
@@ -674,27 +679,28 @@ local _part_button(side: number, verb: string) string {
 }
 
 # The saved number a part's priority lives in, which the root reads when it orders that part's
-# handler: a storage bus saves it as bus_priority_<side> and a formation plane as
-# plane_priority_<side>, both written to 0 by _bus_defaults when the part is placed.
+# handler or patterns: bus_priority_<side> for a storage bus, plane_priority_<side> for a formation
+# plane and iface_priority_<side> for an interface, all written to 0 by _bus_defaults when the part
+# is placed.
 local _part_priority_key(type: number, side: number) string {
     prefix: string = "bus_priority_"
     if type == 12 {
         prefix = "plane_priority_"
+    } else if type == 21 {
+        prefix = "iface_priority_"
     }
     return String.concat(prefix, String.from_number(side))
 }
 
 # The reference's priority screen, GuiPriority, for the part on a side: 176 by 166, the title at
-# (8, 6), the saved value where the number box sits at (62, 57), the eight amount buttons
-# AEConfig.priorityByStacks lists in two rows at y 32 and 69, and the parent screen's tab at
-# (154, 0). Typing a number into the box is a gap the port notes record, because the host has no
-# text field yet, so the value moves only by the amounts the buttons add.
+# (8, 6), the number box at (62, 57), the eight amount buttons AEConfig.priorityByStacks lists in
+# two rows at y 32 and 69, and the parent screen's tab at (154, 0).
 local _part_priority_panel(entity: BlockEntity, side: number, type: number, player: Player, value: number) {
     layout: GUI = gui(r"assets/grug/textures/gui/priority.png")
     ink: Color = Color.rgb(64, 64, 64)
     layout.set_size(176, 166)
     layout.add_text("Priority", 8, 6, ink)
-    layout.add_text(String.from_number(value), 62, 57, ink)
+    layout.add_text_field(_part_button(side, "type"), String.from_number(value), 62, 57, 59, 9)
     layout.add_button(_part_button(side, "plus1"), "+1", 20, 32, 22, 20)
     layout.add_button(_part_button(side, "plus10"), "+10", 48, 32, 28, 20)
     layout.add_button(_part_button(side, "plus100"), "+100", 82, 32, 32, 20)
@@ -728,11 +734,9 @@ local _priority_next(value: number, button: string) number {
     } else if button == "minus1000" {
         next = value - 1000
     }
-    if next > 2147483647 {
-        return 2147483647
-    }
-    if next < -2147483648 {
-        return -2147483648
+    # The server reads the number box as an int and ignores a sum outside its range.
+    if next > 2147483647 or next < -2147483648 {
+        return value
     }
     return next
 }
@@ -869,6 +873,7 @@ local _bus_defaults(entity: BlockEntity, type: number, side: number) {
         entity.set_saved_number(String.concat("plane_place_", suffix), 1)
     }
     if type == 21 {
+        entity.set_saved_number(String.concat("iface_priority_", suffix), 0)
         slot: number = 0
         while slot < 9 {
             record3: number = entity.append_saved_list_record("iface_config")
@@ -1993,5 +1998,28 @@ local _cancel_selected(entity: BlockEntity, store: Store, node: number, side: nu
     cpu: string = _status_cpu(entity, store, node, side)
     if cpu != "" {
         store.set_list_number(cpu, 0, "cancel", 1)
+    }
+}
+
+# GuiPriority.keyTyped for a part, as the blocks' screens take it: whole numbers, empty counts as 0,
+# and a number outside the int range changes nothing. A lone minus sign is kept, because the port's
+# box has no cursor to put one in front of the digits with.
+local _type_priority(entity: BlockEntity, side: number, type: number, player: Player, text: string) {
+    key: string = _part_priority_key(type, side)
+    if text == "" or text == "-" {
+        entity.set_saved_number(key, 0)
+        return
+    }
+    typed: Option[number] = String.to_integer(text)
+    if not typed.has() or String.index_of(text, "+") >= 0 or String.length(text) > 16 {
+        _part_priority_panel(entity, side, type, player, entity.get_saved_number(key))
+        return
+    }
+    value: number = typed.unwrap()
+    if value <= 2147483647 and value >= -2147483648 {
+        entity.set_saved_number(key, value)
+    }
+    if String.from_number(value) != text {
+        _part_priority_panel(entity, side, type, player, value)
     }
 }

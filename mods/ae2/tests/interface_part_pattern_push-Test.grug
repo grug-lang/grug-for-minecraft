@@ -32,7 +32,9 @@ export tick(ctx: TestTickContext) {
         ctx.use_block_face(level, x + 1, y, z, 2)
         ctx.clear_held_item(player)
         # A processing pattern in the north part's first slot.
-        _pattern(level.get_block_entity(x + 1, y, z).unwrap(), 28 + 2 * 9, 0)
+        holder: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+        _pattern(holder, 28 + 2 * 9, 0)
+        holder.set_saved_number("iface_priority_2", 5)
         step = 1
         ctx.not_done()
         return
@@ -46,6 +48,7 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
+        ctx.assert(store.get_list_number("patterns", 0, "priority") == 5, "The part's patterns should carry its priority.")
         grid = store.get_list_text("nodes", node, "grid")
         _request(store, grid, "minecraft:bread", 1)
         step = 2
