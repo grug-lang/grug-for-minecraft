@@ -1,1 +1,61 @@
 # Fluix Seed: ItemCrystalSeed.Fluix, one of the reference's three seed damage values; each is its own grug item because grug items carry no damage variants.
+
+# EntityGrowingCrystal: the dropped seed grows while it lies in a liquid. Its progress_1000 rises by
+# the speed each tick and each 1000 past it advances the seed by one of the 600 steps, after which
+# the stack turns into the purified crystal. The speed is half of what the powered accelerators
+# around the block give, and at least 1. The reference's ItemCrystalSeed keeps one item per damage and
+# shows the growth in its icon; the icon stages wait for the graphics phase.
+export entity_tick(level: Level, item_entity: ItemEntity) {
+    # ItemCrystalSeed.getEntityLifespan: a seed never despawns.
+    item_entity.set_unlimited_lifetime()
+    position: Vec3 = item_entity.position()
+    x: number = Math.floor(position.x())
+    y: number = Math.floor(position.y())
+    z: number = Math.floor(position.z())
+    data: Store = item_entity.get_data()
+    if not level.get_liquid(x, y, z).has() {
+        data.set_number("progress_1000", 0)
+        return
+    }
+    speed: number = Math.max(1, Math.floor(_accelerated(level, x, y, z) * 0.5))
+    progress: number = data.get_number("progress_1000") + speed
+    if progress <= 1000 {
+        data.set_number("progress_1000", progress)
+        return
+    }
+    data.set_number("progress_1000", progress - 1000)
+    _grow(item_entity)
+}
+
+# EntityGrowingCrystal.getSpeed: each powered accelerator beside the block adds 80 and 0.3 of what
+# the ones before it gave.
+local _accelerated(level: Level, x: number, y: number, z: number) number {
+    speed: number = _add(level, x + 1, y, z, 0)
+    speed = _add(level, x, y + 1, z, speed)
+    speed = _add(level, x, y, z + 1, speed)
+    speed = _add(level, x - 1, y, z, speed)
+    speed = _add(level, x, y - 1, z, speed)
+    return _add(level, x, y, z - 1, speed)
+}
+
+local _add(level: Level, x: number, y: number, z: number, speed: number) number {
+    if level.get_block(x, y, z) != "grug:me_crystal_growth_accelerator" {
+        return speed
+    }
+    accelerator: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    if not accelerator.has() or accelerator.unwrap().get_saved_number("powered") == 0 {
+        return speed
+    }
+    return Math.floor(speed + 80 + speed * 0.3)
+}
+
+local _grow(item_entity: ItemEntity) {
+    stack: ItemStack = item_entity.stack()
+    data: Store = stack.get_data()
+    step: number = data.get_number("progress") + 1
+    if step < 600 {
+        data.set_number("progress", step)
+        return
+    }
+    item_entity.set_stack(item_stack(item(resource_location("grug:me_pure_fluix_crystal")), 0, stack.count()))
+}

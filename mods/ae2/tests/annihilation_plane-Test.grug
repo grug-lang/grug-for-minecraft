@@ -56,7 +56,37 @@ export tick(ctx: TestTickContext) {
             index = index + 1
         }
         ctx.assert(found == 1, "Breaking stone should leave one cobblestone in the network.")
+        if step == 3 {
+            _drop(level, x + 1.5, y + 0.5, z + 1.1, "minecraft:dirt")
+            _drop(level, x + 1.5, y + 0.5, z + 2.5, "minecraft:gravel")
+            step = 4
+            ctx.not_done()
+        } else if step == 4 {
+            if _stored(store, key, "minecraft:dirt") != 1 {
+                ctx.not_done()
+                return
+            }
+            ctx.assert(level.count_item_entities_of(x + 1.5, y + 0.5, z + 1.1, 0.4, item(resource_location("minecraft:dirt"))) == 0, "The plane takes the item it touches.")
+            ctx.assert(level.count_item_entities_of(x + 1.5, y + 0.5, z + 2.5, 0.4, item(resource_location("minecraft:gravel"))) == 1, "An item away from the face stays.")
+            ctx.assert(_stored(store, key, "minecraft:gravel") == 0, "Only a touching item is taken.")
+        }
     }
+}
+
+local _drop(level: Level, x: number, y: number, z: number, name: string) {
+    item_entity(level, x, y, z, item_stack(item(resource_location(name)), 0, 1)).entity().spawn(level)
+}
+
+local _stored(store: Store, key: string, name: string) number {
+    index: number = 0
+    while index < store.list_size(key) {
+        item_opt: Option[Item] = store.get_list_item(key, index, "item")
+        if item_opt.has() and equals(item_opt.unwrap(), item(resource_location(name))) {
+            return store.get_list_number(key, index, "count")
+        }
+        index = index + 1
+    }
+    return 0
 }
 
 local _part(ctx: TestTickContext, player: Player, level: Level, x: number, y: number, z: number, side: number, name: string) {

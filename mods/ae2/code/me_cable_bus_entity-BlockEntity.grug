@@ -1834,6 +1834,9 @@ local _annihilation_plane(store: Store, node: number, side: number, grid: string
     if _plane_hold_try(store, grid, side) {
         return
     }
+    if _plane_pickup(store, grid, side) {
+        return
+    }
     timer: number = me.get_saved_number(_saved("bus_timer", side)) + 1
     rate: number = me.get_saved_number(_saved("bus_rate", side))
     if timer < rate {
@@ -1890,6 +1893,75 @@ local _annihilation_plane(store: Store, node: number, side: number, grid: string
         rate = 2
     }
     me.set_saved_number(_saved("bus_rate", side), rate)
+}
+
+# PartAnnihilationPlane.onEntityCollision: a dropped item touching the face of the plane goes into
+# the network. The face is the cell's side the plane is on, and touching is within 0.1 inside it or
+# 0.2 beyond it, which is where an item resting against it lies.
+local _plane_pickup(store: Store, grid: string, side: number) bool {
+    pos: BlockPos = me.block_pos()
+    x: number = pos.x()
+    y: number = pos.y()
+    z: number = pos.z()
+    face_x: number = x + 0.5
+    face_y: number = y + 0.5
+    face_z: number = z + 0.5
+    if side == 0 {
+        face_y = y
+    } else if side == 1 {
+        face_y = y + 1
+    } else if side == 2 {
+        face_z = z
+    } else if side == 3 {
+        face_z = z + 1
+    } else if side == 4 {
+        face_x = x
+    } else {
+        face_x = x + 1
+    }
+    level: Level = me.level()
+    count: number = level.count_item_entities(face_x, face_y, face_z, 0.75)
+    index: number = 0
+    while index < count {
+        entity: ItemEntity = level.get_item_entity(face_x, face_y, face_z, 0.75, index).unwrap()
+        if _plane_touches(entity.position(), x, y, z, side) and _grid_takes(store, grid) {
+            stack: ItemStack = entity.stack()
+            _post_request(store, grid, side, stack.item(), stack.damage(), stack.count(), 0, 4)
+            entity.discard()
+            return true
+        }
+        index = index + 1
+    }
+    return false
+}
+
+local _plane_touches(position: Vec3, x: number, y: number, z: number, side: number) bool {
+    px: number = position.x() - x
+    py: number = position.y() - y
+    pz: number = position.z() - z
+    out: number = px - 1
+    first: number = py
+    second: number = pz
+    if side == 0 {
+        out = 0 - py
+        first = px
+        second = pz
+    } else if side == 1 {
+        out = py - 1
+        first = px
+        second = pz
+    } else if side == 2 {
+        out = 0 - pz
+        first = px
+        second = py
+    } else if side == 3 {
+        out = pz - 1
+        first = px
+        second = py
+    } else if side == 4 {
+        out = 0 - px
+    }
+    return out > -0.1 and out < 0.2 and first > 0 and first < 1 and second > 0 and second < 1
 }
 
 # The blocks PartAnnihilationPlane.canHandleBlock refuses: air and any liquid, bedrock, both end

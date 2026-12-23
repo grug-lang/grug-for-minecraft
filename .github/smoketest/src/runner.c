@@ -347,6 +347,7 @@ static int run_test(
             overlay_render_hud(screen_is_open);
             flow_pending();
             tick_bes();
+            tick_item_entities();
             // The mod's server root ticks after the level's block entities, so a change a block
             // entity made this tick is visible to it, as the API promises.
             if (server_root && server_tick_fn != UINT64_MAX) {  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: the coverage and ae2 mods both have a root with a tick, so both halves are taken by the same test
@@ -495,6 +496,8 @@ int main(int argc, char** argv) {
     block_gui_button_fn = grug_get_on_fn_id(g_state, "Block", "gui_button");
     item_use_fn = grug_get_on_fn_id(g_state, "Item", "use");
     item_gui_button_fn = grug_get_on_fn_id(g_state, "Item", "gui_button");
+    item_entity_tick_fn = grug_get_on_fn_id(g_state, "Item", "entity_tick");
+    item_entity_exploded_fn = grug_get_on_fn_id(g_state, "Item", "entity_exploded");
     block_placed_fn = grug_get_on_fn_id(g_state, "Block", "placed");
     block_break_fn = grug_get_on_fn_id(g_state, "Block", "on_break");
     block_shape_fn = grug_get_on_fn_id(g_state, "Block", "shape");

@@ -110,6 +110,17 @@ static struct ent* ent_of(uint64_t id, enum kind kind) {
     struct obj* o = get_obj(id, kind);
     return o ? &ents[(size_t)o->x] : NULL;  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: ent_of is only called with an entity handle the host made, so get_obj never answers NULL
 }
+// The entity behind an ItemEntity receiver, or NULL after failing the call for a discarded one.
+static struct ent* item_ent(uint64_t h, const char* call) {
+    struct ent* e = ent_of(h, K_ITEM_ENTITY);
+    if (e && e->dead) { fail("ItemEntity.%s: the item entity has been discarded", call); return NULL; }
+    return e;
+}
+uint64_t item_entity_handle(size_t index) {
+    uint64_t o = new_obj(K_ITEM_ENTITY);
+    objs[o - 1].x = (double)index;
+    return o;
+}
 // A new zeroed record at the end of the table, which may move the table.
 struct ent* ent_new(void) {
     if (nents == capents) {
@@ -141,43 +152,108 @@ static union grug_value hf_item_entity(ARGS) {
     if (!st) return fail("item_entity: not an ItemStack");  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: grug type-checks the stack argument, so no test can pass another object and the refusal is untaken
     struct ent* e = ent_new();
     e->x = a[1]._number; e->y = a[2]._number; e->z = a[3]._number;
-    e->item = st->val._id; e->damage = st->x; e->count = st->y;
+    e->item = st->val._id; e->damage = st->x; e->count = st->y; e->data = (size_t)st->seed;
     // The EntityItem constructor's hop: a random -0.1 to 0.1 on x and z and 0.2 up, which the older
     // loaders store as float32. The range is what a test reads, and the draw is the level's seeded
     // random so a run is repeatable (#1586).
     e->vx = rnd_double() * 0.2 - 0.1;
     e->vy = 0.2;
     e->vz = rnd_double() * 0.2 - 0.1;
-    uint64_t o = new_obj(K_ITEM_ENTITY);
-    objs[o - 1].x = (double)(nents - 1);
-    return id(o);
+    return id(item_entity_handle(nents - 1));
 }
 REGISTER(NULL, "item_entity", hf_item_entity);
+static union grug_value IE_stack(ARGS) {
+    UNUSED;
+    struct ent* e = item_ent(a[0]._id, "stack");
+    if (!e) return none();
+    size_t index = (size_t)(e - ents);
+    uint64_t o = new_obj(K_ITEM_STACK);
+    e = &ents[index];
+    objs[o - 1].val = id(e->item);
+    objs[o - 1].x = e->damage;
+    objs[o - 1].y = e->count;
+    objs[o - 1].seed = (uint64_t)e->data;
+    // The entity's own bag, made now so that what the script writes to it stays with the entity.
+    e->data = stack_data_seed(o);
+    return id(o);
+}
+REGISTER("ItemEntity", "stack", IE_stack);
+static union grug_value IE_set_stack(ARGS) {
+    UNUSED;
+    struct ent* e = item_ent(a[0]._id, "set_stack");
+    if (!e) return none();
+    struct obj* st = get_obj(a[1]._id, K_ITEM_STACK);
+    e->item = st->val._id; e->damage = st->x; e->count = st->y; e->data = (size_t)st->seed;
+    world_written(2);
+    return none();
+}
+REGISTER("ItemEntity", "set_stack", IE_set_stack);
+static union grug_value IE_discard(ARGS) {
+    UNUSED;
+    struct ent* e = item_ent(a[0]._id, "discard");
+    if (!e) return none();
+    e->spawned = false;
+    e->dead = true;
+    world_written(2);
+    return none();
+}
+REGISTER("ItemEntity", "discard", IE_discard);
+static union grug_value IE_position(ARGS) {
+    UNUSED;
+    struct ent* e = item_ent(a[0]._id, "position");
+    if (!e) return none();
+    double x = e->x, y = e->y, z = e->z;  // before new_obj, which may move the table
+    uint64_t v = new_obj(K_VEC3);
+    objs[v - 1].x = x; objs[v - 1].y = y; objs[v - 1].z = z;
+    return id(v);
+}
+REGISTER("ItemEntity", "position", IE_position);
+static union grug_value IE_get_data(ARGS) {
+    UNUSED;
+    struct ent* e = item_ent(a[0]._id, "get_data");
+    if (!e) return none();
+    size_t index = (size_t)(e - ents);
+    // An entity's own bag is one of the stack bags, held beside the stack's.
+    uint64_t scratch = new_obj(K_ITEM_STACK);
+    objs[scratch - 1].seed = (uint64_t)ents[index].own;
+    ents[index].own = stack_data_seed(scratch);
+    uint64_t o = new_obj(K_STORE);
+    objs[o - 1].x = (double)(ents[index].own - 1);
+    return id(o);
+}
+REGISTER("ItemEntity", "get_data", IE_get_data);
+// The host never ages an item entity, so there is no despawn to hold off.
+static union grug_value IE_set_unlimited_lifetime(ARGS) {
+    UNUSED;
+    (void)item_ent(a[0]._id, "set_unlimited_lifetime");
+    return none();
+}
+REGISTER("ItemEntity", "set_unlimited_lifetime", IE_set_unlimited_lifetime);
 static union grug_value IE_count(ARGS) {
     UNUSED;
-    struct ent* e = ent_of(a[0]._id, K_ITEM_ENTITY);
-    if (!e) return fail("ItemEntity.count: not an ItemEntity");  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: grug type-checks the entity argument, so no test can pass another object and the refusal is untaken
+    struct ent* e = item_ent(a[0]._id, "count");
+    if (!e) return none();
     return num(e->count);
 }
 REGISTER("ItemEntity", "count", IE_count);
 static union grug_value IE_damage(ARGS) {
     UNUSED;
-    struct ent* e = ent_of(a[0]._id, K_ITEM_ENTITY);
-    if (!e) return fail("ItemEntity.damage: not an ItemEntity");  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: grug type-checks the entity argument, so no test can pass another object and the refusal is untaken
+    struct ent* e = item_ent(a[0]._id, "damage");
+    if (!e) return none();
     return num(e->damage);
 }
 REGISTER("ItemEntity", "damage", IE_damage);
 static union grug_value IE_pickup_delay(ARGS) {
     UNUSED;
-    struct ent* e = ent_of(a[0]._id, K_ITEM_ENTITY);
-    if (!e) return fail("ItemEntity.pickup_delay: not an ItemEntity");  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: grug type-checks the entity argument, so no test can pass another object and the refusal is untaken
+    struct ent* e = item_ent(a[0]._id, "pickup_delay");
+    if (!e) return none();
     return num(e->delay);
 }
 REGISTER("ItemEntity", "pickup_delay", IE_pickup_delay);
 static union grug_value IE_set_pickup_delay(ARGS) {
     UNUSED;
-    struct ent* e = ent_of(a[0]._id, K_ITEM_ENTITY);
-    if (!e) return fail("ItemEntity.set_pickup_delay: not an ItemEntity");  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: grug type-checks the entity argument, so no test can pass another object and the refusal is untaken
+    struct ent* e = item_ent(a[0]._id, "set_pickup_delay");
+    if (!e) return none();
     e->delay = a[1]._number;
     return none();
 }
@@ -344,6 +420,23 @@ static union grug_value Level_find_item_entity(ARGS) {
     return id(o);
 }
 REGISTER("Level", "find_item_entity", Level_find_item_entity);
+static union grug_value Level_get_item_entity(ARGS) {
+    UNUSED;
+    double want = a[5]._number;
+    uint64_t o = new_obj(K_OPTION);
+    double seen = 0;
+    for (size_t i = 0; i < nents; i++) {
+        double dx = ents[i].x - a[1]._number, dy = ents[i].y - a[2]._number, dz = ents[i].z - a[3]._number;
+        if (!ents[i].spawned || !(sqrt(dx * dx + dy * dy + dz * dz) <= a[4]._number)) continue;
+        if (seen++ != want) continue;
+        uint64_t ie = item_entity_handle(i);
+        objs[o - 1].has = true;
+        objs[o - 1].val = id(ie);
+        break;
+    }
+    return id(o);
+}
+REGISTER("Level", "get_item_entity", Level_get_item_entity);
 
 // TestTickContext.remove_entities (#1252): takes every entity of one kind out of the whole level, so
 // a test starts from a world with none of them, and Level.count_mobs (or Level.count_item_entities)
@@ -387,7 +480,7 @@ static union grug_value hf_drop_inventory(ARGS) {
         if (!b->slots[i].has) continue;
         struct ent* e = ent_new();
         e->x = a[1]._number; e->y = a[2]._number; e->z = a[3]._number;
-        e->item = b->slots[i].item; e->damage = b->slots[i].damage; e->count = b->slots[i].count;
+        e->item = b->slots[i].item; e->damage = b->slots[i].damage; e->count = b->slots[i].count; e->data = b->slots[i].data;
         e->spawned = true;
         b->slots[i].has = false; b->slots[i].count = 0; b->slots[i].damage = 0;
     }

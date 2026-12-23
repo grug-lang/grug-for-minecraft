@@ -1,1 +1,58 @@
 # Charged Certus Quartz Crystal: MaterialType.CertusQuartzCrystalCharged, one of the reference's damage values of ItemMultiMaterial; each is its own grug item because grug items carry no damage variants.
+
+# EntityChargedQuartz: after more than 60 ticks in a liquid the dropped crystal, a redstone dust and a
+# nether quartz within a block of it become two fluix crystals. A try that finds no partner starts the
+# count again. The lightning effect is drawn in the graphics phase.
+export entity_tick(level: Level, item_entity: ItemEntity) {
+    position: Vec3 = item_entity.position()
+    data: Store = item_entity.get_data()
+    if not level.get_liquid(Math.floor(position.x()), Math.floor(position.y()), Math.floor(position.z())).has() {
+        data.set_number("transform", 0)
+        return
+    }
+    time: number = data.get_number("transform") + 1
+    data.set_number("transform", time)
+    if time > 60 {
+        _transform(level, item_entity, data)
+    }
+}
+
+local _transform(level: Level, crystal: ItemEntity, data: Store) {
+    position: Vec3 = crystal.position()
+    x: number = position.x()
+    y: number = position.y()
+    z: number = position.z()
+    redstone: Option[ItemEntity] = Option.new()
+    quartz: Option[ItemEntity] = Option.new()
+    count: number = level.count_item_entities(x, y, z, 1.0)
+    index: number = 0
+    while index < count {
+        other: ItemEntity = level.get_item_entity(x, y, z, 1.0, index).unwrap()
+        held: Item = other.stack().item()
+        if equals(held, item(resource_location("minecraft:redstone"))) {
+            redstone.set(other)
+        }
+        if equals(held, item(resource_location("minecraft:quartz"))) {
+            quartz.set(other)
+        }
+        index = index + 1
+    }
+    if not redstone.has() or not quartz.has() {
+        data.set_number("transform", 0)
+        return
+    }
+    _take_one(redstone.unwrap())
+    _take_one(quartz.unwrap())
+    _take_one(crystal)
+    fluix: ItemStack = item_stack(item(resource_location("grug:me_fluix_crystal")), 0, 2)
+    item_entity(level, x, y, z, fluix).entity().spawn(level)
+}
+
+local _take_one(entity: ItemEntity) {
+    stack: ItemStack = entity.stack()
+    if stack.count() <= 1 {
+        entity.discard()
+        return
+    }
+    entity.set_stack(item_stack(stack.item(), stack.damage(), stack.count() - 1))
+}

@@ -1,1 +1,8 @@
 # Ender Dust: MaterialType.EnderDust, one of the reference's damage values of ItemMultiMaterial; each is its own grug item because grug items carry no damage variants.
+
+# EntitySingularity: an explosion does not destroy the dust, because the reference's entity ignores
+# explosion damage. Nothing else happens to it.
+export entity_exploded(level: Level, item_entity: ItemEntity) {
+    # The entity stays as it is.
+    return
+}

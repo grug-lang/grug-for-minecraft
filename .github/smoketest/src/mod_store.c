@@ -297,14 +297,16 @@ REGISTER("Store", "set_list_item", ST_set_list_item);
 // slot opens the same bag, and a cell lifted out of a drive takes its contents with it because the
 // bag travels with the stack the host moves. A stack made by item_stack carries no bag until
 // something asks for one.
-static union grug_value stack_data_handle(uint64_t stack) {
+size_t stack_data_seed(uint64_t stack) {
     struct obj* st = get_obj(stack, K_ITEM_STACK);
-    size_t index = (size_t)st->seed - 1;
     if (st->seed == 0) {
         struct store* s = new_item_data_store();
-        index = (size_t)(s - stores);
-        st->seed = (uint64_t)index + 1;
+        st->seed = (uint64_t)(s - stores) + 1;
     }
+    return (size_t)st->seed;
+}
+static union grug_value stack_data_handle(uint64_t stack) {
+    size_t index = stack_data_seed(stack) - 1;
     uint64_t o = new_obj(K_STORE);
     objs[o - 1].x = (double)index;
     return id(o);

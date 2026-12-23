@@ -399,7 +399,9 @@ enum idx_check { IDX_OK, IDX_NOT_WHOLE, IDX_NO_RECORD };
 // is picked up. A query takes the entities within the radius of the point (a sphere); a loader may
 // query a box instead, and no committed test tells the two apart, because count_item_entities-Test
 // asserts the corner case in a form both pass.
-struct ent { double x, y, z; uint64_t item; double damage, count, delay, vx, vy, vz; bool spawned; };
+// `data` is the stack's data bag index plus one, `own` the entity's own store's, both 0 until something
+// asks, and `dead` marks an entity a mod discarded, whose handles may not be used again.
+struct ent { double x, y, z; uint64_t item; double damage, count, delay, vx, vy, vz; bool spawned, dead; size_t data, own; };
 // The mob cap rules Level.get_mob_cap follows, by the version that owns each (#2221, #1252). The
 // smoketest models one version, named "smoketest", which is neither 1.20.6 nor Alpha, so the rule it
 // answers by is the one Beta 1.7.3 and 1.2.5 share, and the other two are their loaders' own rules.
@@ -714,6 +716,14 @@ extern struct ent* ents;
 extern size_t capents;
 extern size_t nents;
 void remove_item_entities(void);
+// The Item exports a dropped stack of a grug item runs: every game tick, and when an explosion
+// reaches it.
+extern uint64_t item_entity_tick_fn, item_entity_exploded_fn;
+void tick_item_entities(void);
+void explode_item_entities(double x, double y, double z, double power);
+uint64_t item_entity_handle(size_t index);
+// The data bag index plus one of a stack object, made on first use.
+size_t stack_data_seed(uint64_t stack);
 void clear_entities(void);
 
 // mobs.c

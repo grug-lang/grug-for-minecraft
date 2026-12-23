@@ -1034,6 +1034,7 @@ static union grug_value TTC_tick_level(ARGS) {
         clock_tick();
         flow_pending();
         tick_bes();
+        tick_item_entities();
     }
     return num((double)ticks);
 }

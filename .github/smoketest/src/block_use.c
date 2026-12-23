@@ -226,6 +226,32 @@ static bool run_held_item_use(uint64_t player, bool have_block, long x, long y, 
     return ran;
 }
 
+uint64_t item_entity_tick_fn, item_entity_exploded_fn;
+// One export of a dropped stack's own Item script, on a fresh entity as a click is run.
+static void run_item_entity_export(size_t index, uint64_t fn) {
+    struct grug_file_info* fi = item_file_of(objs[ents[index].item - 1].str);
+    if (!fi) return;  // a vanilla item has no script
+    void* ent = grug_create_entity(g_state, fi->file_id);
+    uint64_t level = id(new_obj(K_LEVEL))._id;
+    union grug_value args[2] = {id(level), id(item_entity_handle(index))};
+    call_contained(ent, fn, args, 2);
+    grug_deinit_entity(g_state, ent);
+}
+void tick_item_entities(void) {
+    size_t n = nents;  // an entity spawned by this tick starts on the next
+    for (size_t i = 0; i < n; i++)
+        if (ents[i].spawned) run_item_entity_export(i, item_entity_tick_fn);
+}
+// An explosion reaches the entities within twice its power, as Explosion.doExplosionA's entity pass
+// does. Only an item with the export is modelled: what the game does to the others is left alone.
+void explode_item_entities(double x, double y, double z, double power) {
+    size_t n = nents;
+    for (size_t i = 0; i < n; i++) {
+        double dx = ents[i].x - x, dy = ents[i].y - y, dz = ents[i].z - z;
+        if (ents[i].spawned && sqrt(dx * dx + dy * dy + dz * dz) <= 2 * power) run_item_entity_export(i, item_entity_exploded_fn);
+    }
+}
+
 // A press on the screen an item opened, which the item's gui_button export handles, with the held
 // stack the screen belongs to (portable_cell_clicks-Test, item_screen_clicks-Test).
 uint64_t item_gui_button_fn;

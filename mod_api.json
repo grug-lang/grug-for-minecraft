@@ -1434,6 +1434,44 @@
 			"description": "An item.",
 			"export_functions": [
 				{
+					"name": "entity_exploded",
+					"description": "Called when an explosion reaches a dropped item entity of this item, on the server. An item with this export keeps its entity: the explosion does not damage it, and what happens to it is what the export does, which is how a material that only an explosion transforms is written. An item without it is left to the game, which destroys most dropped items. Forge's equivalent is a custom item entity overriding attackEntityFrom for explosion damage, and Fabric has no per-item hook.",
+					"engine_called": true,
+					"parameters": [
+						{
+							"name": "level",
+							"type": {
+								"name": "Level"
+							}
+						},
+						{
+							"name": "item_entity",
+							"type": {
+								"name": "ItemEntity"
+							}
+						}
+					]
+				},
+				{
+					"name": "entity_tick",
+					"description": "Called once a game tick for every dropped item entity of this item in a loaded chunk, on the server, after the game's own update of the entity. A member variable does not live from one call to the next, so state the entity keeps goes in `item_entity.get_data`, and state that travels with the stack goes in `item_entity.stack().get_data`. The equivalents are Forge's Item.onEntityItemUpdate and a Fabric mixin into ItemEntity.tick.",
+					"engine_called": true,
+					"parameters": [
+						{
+							"name": "level",
+							"type": {
+								"name": "Level"
+							}
+						},
+						{
+							"name": "item_entity",
+							"type": {
+								"name": "ItemEntity"
+							}
+						}
+					]
+				},
+				{
 					"name": "init",
 					"description": "Called once at registration time to declare the item's assets.",
 					"engine_called": true
@@ -3347,16 +3385,31 @@
 						"name": "number"
 					}
 				},
+				"discard": {
+					"description": "Removes the item entity from the world, with its stack. Using the handle afterwards is an error. Forge's setDead and Fabric's discard."
+				},
 				"entity": {
 					"description": "Takes an ItemEntity, and returns it as an Entity.",
 					"return_type": {
 						"name": "Entity"
 					}
 				},
+				"get_data": {
+					"description": "The entity's own data, which lives as long as the entity and is not part of its stack, so it does not stop two stacks from merging and does not go into an inventory with the item. It is where a transient counter of `entity_tick` is kept. The equivalents are the fields of a custom EntityItem and Forge's Entity.getEntityData.",
+					"return_type": {
+						"name": "Store"
+					}
+				},
 				"pickup_delay": {
 					"description": "The number of ticks left before a player can pick the item entity up. It counts down by one every tick, so it reads 0 once the item entity can be picked up.",
 					"return_type": {
 						"name": "number"
+					}
+				},
+				"position": {
+					"description": "Where the entity's own origin is in the world.",
+					"return_type": {
+						"name": "Vec3"
 					}
 				},
 				"set_pickup_delay": {
@@ -3369,6 +3422,26 @@
 							}
 						}
 					]
+				},
+				"set_stack": {
+					"description": "Replaces the entity's stack with a copy of this one, data included, without moving the entity. The equivalents are setEntityItemStack and setStack.",
+					"parameters": [
+						{
+							"name": "stack",
+							"type": {
+								"name": "ItemStack"
+							}
+						}
+					]
+				},
+				"set_unlimited_lifetime": {
+					"description": "Keeps the entity from despawning of old age for as long as it exists. Forge's getEntityLifespan and lifespan and Fabric's setNeverDespawn."
+				},
+				"stack": {
+					"description": "The entity's stack. Its data, read and written through `get_data`, is the entity's stack's own. To change the item, the damage or the count, pass a new stack to `set_stack`. The equivalents are getEntityItem and getStack.",
+					"return_type": {
+						"name": "ItemStack"
+					}
 				}
 			}
 		},
@@ -3785,6 +3858,49 @@
 					"return_type": {
 						"name": "number"
 					}
+				},
+				"get_item_entity": {
+					"description": "One of the item entities within radius blocks of the specified coordinates, by its place from 0 among the ones `count_item_entities` counts, or none when the index is at or past that count. The order is the game's and holds only until an item entity is added or removed, so a loop that discards walks the indices from the last to the first. It is the list that Forge's getEntitiesWithinAABB and Fabric's getEntitiesByClass answer, one entry at a time.",
+					"return_type": {
+						"name": "Option",
+						"generics": [
+							{
+								"name": "ItemEntity"
+							}
+						]
+					},
+					"parameters": [
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "z",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "radius",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "index",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
 				},
 				"get_liquid": {
 					"description": "The liquid that fills the space at the specified coordinates, as the still liquid's canonical name: minecraft:water for water, flowing or still, and minecraft:lava for lava, flowing or still. The answer is one of those two or none, and it is none when the space holds no liquid. The four older versions read the liquid from the block's material, so another mod's block that shares water's or lava's material answers as that liquid there, and another mod's fluid answers none on 1.20.6, whose names cover only water and lava. On 1.20.6 only a liquid block answers: kelp, seagrass, a bubble column and a waterlogged block hold water without being a liquid block, and they answer none. A flowing liquid is named by what it is rather than by the block id it is stored as, so a mod that compares the answer to a literal gets the same string on every loader. Level.get_block has no canonical name for a flowing liquid on the versions before 1.20.6 (#1626).",

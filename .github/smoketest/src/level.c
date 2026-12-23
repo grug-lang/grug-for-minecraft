@@ -142,6 +142,7 @@ static union grug_value Level_explode(ARGS) {
     }
     if (n) world_written(2);  // the broken blocks are work the frames counted so far have not seen
     free(hit);
+    explode_item_entities(a[1]._number, a[2]._number, a[3]._number, power);
     return none();
 }
 REGISTER("Level", "explode", Level_explode);

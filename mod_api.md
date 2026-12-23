@@ -86,6 +86,8 @@ export tick()
 .update_recipe_output(start_slot: number)
 
 ## Item
+export entity_exploded(level: Level, item_entity: ItemEntity)
+export entity_tick(level: Level, item_entity: ItemEntity)
 export gui_button(ctx: ItemUseContext, player: Player, stack: ItemStack, button: string)
 export init()
 export use(ctx: ItemUseContext, player: Player, stack: ItemStack)
@@ -244,9 +246,15 @@ File.open(root: resource) File
 ## ItemEntity
 .count() number
 .damage() number
+.discard()
 .entity() Entity
+.get_data() Store
 .pickup_delay() number
+.position() Vec3
 .set_pickup_delay(ticks: number)
+.set_stack(stack: ItemStack)
+.set_unlimited_lifetime()
+.stack() ItemStack
 
 ## ItemStack
 .count() number
@@ -278,6 +286,7 @@ File.open(root: resource) File
 .get_block_light(x: number, y: number, z: number) number
 .get_explosion_resistance(x: number, y: number, z: number) number
 .get_hostile_block_light_limit() number
+.get_item_entity(x: number, y: number, z: number, radius: number, index: number) Option[ItemEntity]
 .get_liquid(x: number, y: number, z: number) Option[string]
 .get_mob_cap(category: string) number
 .get_player(name: string) Option[Player]
