@@ -93,8 +93,6 @@ local _amounts(ctx: TestTickContext, store: Store, level: Level, x: number, y: n
     view: string = _key("terminalview", node, 3)
     ctx.assert(store.list_size(view) == 2, "The view should list the cobblestone and the craftable stone.")
     ctx.assert(store.get_list_number(view, 1, "count") == 0, "A craftable item with none stored should be listed at 0.")
-    _press(ctx, 17, 26)
-    ctx.assert(ctx.gui_width() == 218, "A left press on a stored item should not ask to craft it.")
     _press(ctx, 35, 26)
     ctx.assert(ctx.gui_width() == 176 and ctx.gui_height() == 166, "A left press on the craftable stone should open the amount screen.")
     ctx.assert(bus.get_saved_number("craft_amount_3") == 1, "The amount should start at 1.")

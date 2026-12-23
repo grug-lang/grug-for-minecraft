@@ -45,6 +45,9 @@ export gui_button(world: Level, x: number, y: number, z: number, player: Player,
     side: number = side_opt.unwrap()
     type: number = _part_type(entity, side)
     if type == 5 or type == 18 or type == 19 {
+        if _term_button(entity, side, player, verb, argument) {
+            return
+        }
         if _craft_button(entity, side, player, verb, argument) {
             return
         }
@@ -572,6 +575,7 @@ local _part_screen(entity: BlockEntity, side: number, player: Player) bool {
             layout5.add_text("Inventory", 8, -93, ink)
             layout5.add_player_inventory(8, -83, 8, -25)
             layout5.add_item_view(items, 9, 18, 9)
+            _term_widgets(layout5, entity, side)
             _view_slots(layout5)
             _craft_tabs(layout5, side)
             layout5.open(player, entity)
@@ -584,7 +588,9 @@ local _part_screen(entity: BlockEntity, side: number, player: Player) bool {
             layout18.add_player_inventory(8, -83, 8, -25)
             layout18.add_item_view(items, 9, 18, 9)
             layout18.add_crafting_grid(5, 37, -155)
-            layout18.add_crafting_result(131, -137)
+            _craft_result(layout18, entity, side)
+            layout18.add_button(_part_button(side, "gridclear"), "", 92, -156, 8, 8)
+            _term_widgets(layout18, entity, side)
             _view_slots(layout18)
             _craft_tabs(layout18, side)
             layout18.open(player, entity)
@@ -600,6 +606,7 @@ local _part_screen(entity: BlockEntity, side: number, player: Player) bool {
             layout19.add_text("Inventory", 8, -93, ink)
             layout19.add_player_inventory(8, -83, 8, -25)
             layout19.add_item_view(items, 9, 18, 9)
+            _term_widgets(layout19, entity, side)
             _view_slots(layout19)
             _pattern_slots(layout19, side, processing)
             _craft_tabs(layout19, side)
@@ -632,6 +639,301 @@ local _part_screen(entity: BlockEntity, side: number, player: Player) bool {
         return false
     }
     return true
+}
+
+# A terminal's clicks on the player's own slots and, while the network still owes this side an
+# answer, the ticker that collects it.
+local _term_widgets(layout: GUI, entity: BlockEntity, side: number) {
+    layout.set_shift_click_button(_part_button(side, "deposit"))
+    index: number = 0
+    while index < entity.get_saved_list_size("term_pending") {
+        if entity.get_saved_list_number("term_pending", index, "side") == side {
+            layout.add_ticker(_part_button(side, "await"), 1)
+            return
+        }
+        index = index + 1
+    }
+}
+
+# The crafting terminal's output, SlotCraftingTerm: the cached result's icon under a press area, and a
+# ticker that draws the screen again once the grid makes something else.
+local _craft_result(layout: GUI, entity: BlockEntity, side: number) {
+    layout.add_press_area(_part_button(side, "result"), 131, -137, 16, 16)
+    entity.set_saved_number("shown_count", 0)
+    entity.set_saved_number("shown_damage", 0)
+    item_opt: Option[Item] = entity.get_crafting_result_item()
+    if item_opt.has() {
+        count: number = entity.get_crafting_result_count()
+        entity.set_saved_number("shown_count", count)
+        entity.set_saved_number("shown_damage", entity.get_crafting_result_damage())
+        layout.add_item(item_opt.unwrap(), entity.get_crafting_result_damage(), 131, -137, "")
+        if count > 1 {
+            layout.add_text(String.from_number(count), 139, -128, Color.rgb(255, 255, 255))
+        }
+    }
+    layout.add_ticker(_part_button(side, "watch"), 1)
+}
+
+# The terminal's clicks: on the item view, the player's slots, the output and the clear button.
+local _term_button(entity: BlockEntity, side: number, player: Player, verb: string, argument: string) bool {
+    node: number = entity.get_saved_number("node_slot") - 1
+    if node < 0 {
+        return false
+    }
+    store: Store = entity.get_store()
+    if verb == "pick" {
+        held: Option[ItemStack] = player.get_cursor_stack()
+        if held.has() {
+            _term_insert(entity, store, node, side, player, held.unwrap(), argument)
+        } else if _pick_item(entity, store, node, side, argument) {
+            return false
+        } else {
+            _term_take(entity, store, node, side, player, argument)
+        }
+    } else if verb == "deposit" {
+        _term_deposit(entity, store, node, side, player, argument)
+    } else if verb == "await" {
+        if not _term_collect(entity, store, side, player) {
+            return true
+        }
+    } else if verb == "watch" {
+        count: number = 0
+        damage: number = 0
+        if entity.get_crafting_result_item().has() {
+            count = entity.get_crafting_result_count()
+            damage = entity.get_crafting_result_damage()
+        }
+        if count == entity.get_saved_number("shown_count") and damage == entity.get_saved_number("shown_damage") {
+            return true
+        }
+    } else if verb == "result" {
+        _take_result(entity, side, player, argument)
+    } else if verb == "gridclear" {
+        _grid_clear(entity, store, node, side)
+    } else {
+        return false
+    }
+    _part_screen(entity, side, player)
+    return true
+}
+
+# A carried stack clicked on the view goes into the network: all of it on the left button and one on
+# the right. What the network refuses comes back when it has answered.
+local _term_insert(entity: BlockEntity, store: Store, node: number, side: number, player: Player, held: ItemStack, argument: string) {
+    button: string = String.substring(argument, 0, String.index_of(argument, ":"))
+    count: number = held.count()
+    if button == "1" {
+        count = 1
+    } else if button != "0" {
+        return
+    }
+    # A storage cell that holds items is not nested.
+    if held.get_data().list_size("rows") > 0 {
+        return
+    }
+    rest: number = held.count() - count
+    item: Item = held.item()
+    damage: number = held.damage()
+    player.clear_cursor_stack()
+    if rest > 0 {
+        player.set_cursor_stack(item_stack(item, damage, rest))
+    }
+    _term_request(entity, store, node, side, item, damage, count, 0, 2)
+}
+
+# An empty cursor on a stored item: a stack to the cursor on the left button, half of it on the right,
+# and with shift a stack to the inventory, or one to the cursor on the right button.
+local _term_take(entity: BlockEntity, store: Store, node: number, side: number, player: Player, argument: string) {
+    colon: number = String.index_of(argument, ":")
+    button: string = String.substring(argument, 0, colon)
+    index_opt: Option[number] = String.to_integer(String.substring(argument, colon + 1, String.length(argument)))
+    view: string = _screen_key("terminalview", node, side)
+    if not index_opt.has() or index_opt.unwrap() >= store.list_size(view) or button == "2" {
+        return
+    }
+    index: number = index_opt.unwrap()
+    item_opt: Option[Item] = store.get_list_item(view, index, "item")
+    if not item_opt.has() {
+        return
+    }
+    # The view is published on the terminal's tick, so the amount is read from the network's list.
+    stored: number = _network_count(store, store.get_list_text("nodes", node, "grid"), item_opt.unwrap(), store.get_list_number(view, index, "damage"))
+    if stored <= 0 {
+        return
+    }
+    count: number = Math.min(stored, item_max_stack(item_opt.unwrap()))
+    mode: number = 0
+    if player.is_shift_down() {
+        mode = 1
+        if button == "1" {
+            count = 1
+            mode = 0
+        }
+    } else if button == "1" {
+        count = Math.floor((count + 1) / 2)
+    }
+    _term_request(entity, store, node, side, item_opt.unwrap(), store.get_list_number(view, index, "damage"), count, 1, mode)
+}
+
+local _network_count(store: Store, grid: string, item: Item, damage: number) number {
+    key: string = String.concat("inventory/", grid)
+    total: number = 0
+    index: number = 0
+    while index < store.list_size(key) {
+        item_opt: Option[Item] = store.get_list_item(key, index, "item")
+        if item_opt.has() and equals(item_opt.unwrap(), item) and store.get_list_number(key, index, "damage") == damage {
+            total = total + store.get_list_number(key, index, "count")
+        }
+        index = index + 1
+    }
+    return total
+}
+
+local _term_deposit(entity: BlockEntity, store: Store, node: number, side: number, player: Player, argument: string) {
+    from_opt: Option[number] = String.to_integer(argument)
+    if not from_opt.has() {
+        return
+    }
+    held: Option[ItemStack] = player.get_inventory_stack(from_opt.unwrap())
+    if not held.has() or held.unwrap().get_data().list_size("rows") > 0 {
+        return
+    }
+    item: Item = held.unwrap().item()
+    damage: number = held.unwrap().damage()
+    count: number = player.take_inventory_items(from_opt.unwrap(), held.unwrap().count())
+    _term_request(entity, store, node, side, item, damage, count, 0, 2)
+}
+
+# Posts a request to the root and remembers what to do with the answer: an extraction for the cursor
+# (mode 0) or the inventory (mode 1), or an insertion whose remainder comes back (mode 2).
+local _term_request(entity: BlockEntity, store: Store, node: number, side: number, item: Item, damage: number, count: number, extract: number, mode: number) {
+    tag: number = store.get_number("next_tag") + 1
+    store.set_number("next_tag", tag)
+    at: number = store.list_append("request")
+    store.set_list_text("request", at, "grid", store.get_list_text("nodes", node, "grid"))
+    store.set_list_item("request", at, "item", item)
+    store.set_list_number("request", at, "damage", damage)
+    store.set_list_number("request", at, "count", count)
+    store.set_list_number("request", at, "extract", extract)
+    store.set_list_number("request", at, "tag", tag)
+    record: number = entity.append_saved_list_record("term_pending")
+    entity.set_saved_list_number("term_pending", record, "side", side)
+    entity.set_saved_list_number("term_pending", record, "tag", tag)
+    entity.set_saved_list_number("term_pending", record, "mode", mode)
+    entity.set_saved_list_item("term_pending", record, item)
+    entity.set_saved_list_number("term_pending", record, "damage", damage)
+}
+
+# Hands over every answer that has arrived for this side. False when none had.
+local _term_collect(entity: BlockEntity, store: Store, side: number, player: Player) bool {
+    any: bool = false
+    index: number = entity.get_saved_list_size("term_pending") - 1
+    while index >= 0 {
+        tag: number = entity.get_saved_list_number("term_pending", index, "tag")
+        if entity.get_saved_list_number("term_pending", index, "side") == side and store.get_number(_tag_key("res_done", tag)) != 0 {
+            mode: number = entity.get_saved_list_number("term_pending", index, "mode")
+            got: number = store.get_number(_tag_key("res_ext", tag))
+            if mode == 2 {
+                got = store.get_number(_tag_key("res_rem", tag))
+            }
+            item_opt: Option[Item] = entity.get_saved_list_item("term_pending", index)
+            damage: number = entity.get_saved_list_number("term_pending", index, "damage")
+            entity.remove_saved_list_record("term_pending", index)
+            if got > 0 and item_opt.has() {
+                _hand_over(entity, side, player, item_opt.unwrap(), damage, got, mode)
+            }
+            any = true
+        }
+        index = index - 1
+    }
+    return any
+}
+
+# Gives a stack to the cursor, or to the inventory when it is meant for that or the cursor holds
+# something else.
+local _hand_over(entity: BlockEntity, side: number, player: Player, item: Item, damage: number, count: number, mode: number) {
+    left: number = count
+    if mode != 1 {
+        held: Option[ItemStack] = player.get_cursor_stack()
+        have: number = 0
+        fits: bool = true
+        if held.has() {
+            have = held.unwrap().count()
+            fits = equals(held.unwrap().item(), item) and held.unwrap().damage() == damage
+        }
+        if fits {
+            moved: number = Math.min(left, item_max_stack(item) - have)
+            if moved > 0 {
+                player.set_cursor_stack(item_stack(item, damage, have + moved))
+                left = left - moved
+            }
+        }
+    }
+    if left > 0 {
+        left = player.give_stack(item_stack(item, damage, left))
+    }
+    if left > 0 {
+        # Neither takes it, so it goes back to the network, which holds it until there is room.
+        store: Store = entity.get_store()
+        _term_request(entity, store, entity.get_saved_number("node_slot") - 1, side, item, damage, left, 0, 2)
+    }
+}
+
+# SlotCraftingTerm: the left button crafts once to the cursor, the right one crafts a stack to it, and
+# shift crafts a stack's worth into the inventory. Each craft stops when the grid no longer makes the
+# same thing.
+local _take_result(entity: BlockEntity, side: number, player: Player, button: string) {
+    item_opt: Option[Item] = entity.get_crafting_result_item()
+    if not item_opt.has() or button == "2" {
+        return
+    }
+    item: Item = item_opt.unwrap()
+    damage: number = entity.get_crafting_result_damage()
+    per: number = entity.get_crafting_result_count()
+    shift: bool = player.is_shift_down()
+    crafts: number = 1
+    if shift or button == "1" {
+        crafts = Math.floor(item_max_stack(item) / per)
+    }
+    while crafts > 0 {
+        next: Option[Item] = entity.get_crafting_result_item()
+        if not next.has() or not equals(next.unwrap(), item) or entity.get_crafting_result_damage() != damage {
+            return
+        }
+        if not shift {
+            held: Option[ItemStack] = player.get_cursor_stack()
+            if held.has() {
+                if not equals(held.unwrap().item(), item) or held.unwrap().damage() != damage or held.unwrap().count() + per > item_max_stack(item) {
+                    return
+                }
+            }
+        }
+        if entity.take_crafting_result(per) != per {
+            return
+        }
+        mode: number = 0
+        if shift {
+            mode = 1
+        }
+        _hand_over(entity, side, player, item, damage, per, mode)
+        crafts = crafts - 1
+    }
+}
+
+# GuiCraftingTerm's clear button moves the grid back into the network.
+local _grid_clear(entity: BlockEntity, store: Store, node: number, side: number) {
+    slot: number = 5
+    while slot < 14 {
+        item_opt: Option[Item] = entity.get_item_in_slot(slot)
+        if item_opt.has() {
+            count: number = entity.get_item_count_in_slot(slot)
+            damage: number = entity.get_item_damage_in_slot(slot)
+            entity.set_item_in_slot(slot, item_opt.unwrap(), 0)
+            _term_request(entity, store, node, side, item_opt.unwrap(), damage, count, 0, 2)
+        }
+        slot = slot + 1
+    }
+    entity.update_recipe_output(5)
 }
 
 # The pattern terminal's grid, processing outputs (GuiPatternTerm shows them only in processing
@@ -1479,6 +1781,7 @@ local _spill(world: Level, x: number, y: number, z: number, entity: BlockEntity,
         }
         index = index + 1
     }
+    _spill_terminal(world, x, y, z, entity, store)
     record: number = 0
     while record < entity.get_saved_list_size("bus_pending") {
         _spill_pending(world, x, y, z, entity, store, record)
@@ -1628,6 +1931,40 @@ local _drop_outer(store: Store, slot: number, side: number) {
     store.set_list_number("nodes", slot, "outer", 0)
     store.set_list_number("nodes", slot, "link", 0)
     store.set_list_text("nodes", slot, "grid", "")
+}
+
+# What the terminals are still owed: an insertion's remainder or an extraction's answer drops, and a
+# request the root has not answered is withdrawn.
+local _spill_terminal(world: Level, x: number, y: number, z: number, entity: BlockEntity, store: Store) {
+    record: number = 0
+    while record < entity.get_saved_list_size("term_pending") {
+        tag: number = entity.get_saved_list_number("term_pending", record, "tag")
+        inserting: bool = entity.get_saved_list_number("term_pending", record, "mode") == 2
+        amount: number = 0
+        if store.get_number(_tag_key("res_done", tag)) != 0 {
+            if inserting {
+                amount = store.get_number(_tag_key("res_rem", tag))
+            } else {
+                amount = store.get_number(_tag_key("res_ext", tag))
+            }
+        } else {
+            at: number = store.list_size("request") - 1
+            while at >= 0 {
+                if store.get_list_number("request", at, "tag") == tag {
+                    if inserting {
+                        amount = store.get_list_number("request", at, "count")
+                    }
+                    store.list_remove("request", at)
+                }
+                at = at - 1
+            }
+        }
+        item_opt: Option[Item] = entity.get_saved_list_item("term_pending", record)
+        if amount > 0 and item_opt.has() {
+            _drop(world, x, y, z, item_stack(item_opt.unwrap(), entity.get_saved_list_number("term_pending", record, "damage"), amount))
+        }
+        record = record + 1
+    }
 }
 
 local _spill_rows(world: Level, x: number, y: number, z: number, store: Store, key: string) {

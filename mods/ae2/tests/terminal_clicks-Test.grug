@@ -1,0 +1,208 @@
+# The terminals' clicks (#2507, #2589), from Applied Energistics 2 rv3-beta-6's
+# AEBaseContainer.doAction and SlotCraftingTerm: a press on a stored item takes a stack or half of it,
+# a carried stack goes back in whole or one at a time, shift moves a stack between the network and the
+# inventory, the crafting terminal's output is taken and its clear button empties the grid. The
+# answer to a press arrives after the root's next pass, so each step waits for it.
+step: number = 0
+node: number = 0
+grid: string = ""
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    planks: Item = item(resource_location("minecraft:oak_planks"))
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_controller")
+        level.place_block(x + 1, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x + 1, y, z)
+        level.place_block(x + 1, y + 1, z, "grug:me_drive")
+        drive: BlockEntity = level.get_block_entity(x + 1, y + 1, z).unwrap()
+        drive.set_item_in_slot(0, item(resource_location("grug:me_storage_cell_1k")), 1)
+        bag: Store = drive.get_item_stack_in_slot(0).unwrap().get_data()
+        row: number = bag.list_append("rows")
+        bag.set_list_item("rows", row, "item", planks)
+        bag.set_list_number("rows", row, "damage", 0)
+        bag.set_list_number("rows", row, "count", 100)
+        ctx.set_held_item(player, item(resource_location("grug:me_crafting_terminal")))
+        ctx.use_block_face(level, x + 1, y, z, 3)
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        node = _slot(store, level, x + 1, y, z)
+        if store.get_list_number("nodes", node, "active") == 0 {
+            ctx.not_done()
+            return
+        }
+        grid = store.get_list_text("nodes", node, "grid")
+        ctx.clear_inventory()
+        # The first hotbar slot is one the coverage overlay takes presses on, so it is filled.
+        give_item(item(resource_location("minecraft:dirt")))
+        ctx.use_block_face(level, x + 1, y, z, 3)
+        ctx.assert(ctx.screen_open(), "The crafting terminal should open.")
+        step = 2
+        ctx.not_done()
+    } else if step == 2 {
+        # The view is published on the terminal's own tick.
+        ctx.click_screen(ctx.gui_left() + 17, ctx.gui_top() + 26, 0)
+        if _owed(level, x + 1, y, z) != 0 {
+            step = 3
+        }
+        ctx.not_done()
+    } else if step == 3 {
+        if not ctx.get_carried_item().has() {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(_stored(store, grid) == 36, "A left press should take a stack of 64.")
+        ctx.click_screen(ctx.gui_left() + 17, ctx.gui_top() + 26, 1)
+        step = 4
+        ctx.not_done()
+    } else if step == 4 {
+        if _stored(store, grid) != 37 or _owed(level, x + 1, y, z) != 0 {
+            ctx.not_done()
+            return
+        }
+        ctx.click_screen(ctx.gui_left() + 17, ctx.gui_top() + 26, 0)
+        ctx.assert(not ctx.get_carried_item().has(), "A left press with a stack should put all of it in.")
+        step = 5
+        ctx.not_done()
+    } else if step == 5 {
+        if _stored(store, grid) != 100 or _owed(level, x + 1, y, z) != 0 {
+            ctx.not_done()
+            return
+        }
+        ctx.click_screen(ctx.gui_left() + 17, ctx.gui_top() + 26, 1)
+        step = 6
+        ctx.not_done()
+    } else if step == 6 {
+        if not ctx.get_carried_item().has() {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(_stored(store, grid) == 68, "A right press should take half a stack.")
+        # Sixteen go into each of two grid cells, one above the other, which makes sticks.
+        put: number = ctx.gui_height() - 17
+        ctx.click_screen(ctx.gui_left() + 34, ctx.gui_top() + put, 0)
+        ctx.click_screen(ctx.gui_left() + 34, ctx.gui_top() + put, 1)
+        ctx.click_screen(ctx.gui_left() + 45, ctx.gui_top() + ctx.gui_height() - 147, 0)
+        ctx.click_screen(ctx.gui_left() + 34, ctx.gui_top() + put, 0)
+        ctx.click_screen(ctx.gui_left() + 45, ctx.gui_top() + ctx.gui_height() - 129, 0)
+        step = 7
+        ctx.not_done()
+    } else if step == 7 {
+        # The terminal works the grid's recipe out on its own tick.
+        if not level.get_block_entity(x + 1, y, z).unwrap().get_crafting_result_item().has() {
+            ctx.not_done()
+            return
+        }
+        ctx.click_screen(ctx.gui_left() + 139, ctx.gui_top() + ctx.gui_height() - 129, 0)
+        ctx.assert(equals(ctx.get_carried_item().unwrap(), item(resource_location("minecraft:stick"))), "A press on the output should craft to the cursor.")
+        ctx.assert(_grid(level, x + 1, y, z) == 30, "One craft should use one plank of each cell.")
+        # The right button fills the cursor to a stack of sticks, which empties both cells.
+        ctx.click_screen(ctx.gui_left() + 139, ctx.gui_top() + ctx.gui_height() - 129, 1)
+        ctx.assert(player.get_cursor_stack().unwrap().count() == 64, "A right press on the output should craft a stack.")
+        ctx.click_screen(ctx.gui_left() + 34, ctx.gui_top() + ctx.gui_height() - 17, 0)
+        step = 8
+        ctx.not_done()
+    } else if step == 8 {
+        # The two cells the last craft emptied are filled again from the network.
+        if _grid(level, x + 1, y, z) != 2 or _owed(level, x + 1, y, z) != 0 or not level.get_block_entity(x + 1, y, z).unwrap().get_crafting_result_item().has() {
+            ctx.not_done()
+            return
+        }
+        ctx.set_shift_down(true)
+        ctx.click_screen(ctx.gui_left() + 139, ctx.gui_top() + ctx.gui_height() - 129, 0)
+        ctx.set_shift_down(false)
+        ctx.assert(not ctx.get_carried_item().has(), "A shift press on the output should craft into the inventory.")
+        ctx.assert(player.get_inventory_stack(1).unwrap().count() == 64 and player.get_inventory_stack(2).unwrap().count() == 4, "The shift craft should add four sticks.")
+        step = 9
+        ctx.not_done()
+    } else if step == 9 {
+        if _grid(level, x + 1, y, z) != 2 or _owed(level, x + 1, y, z) != 0 or not level.get_block_entity(x + 1, y, z).unwrap().get_crafting_result_item().has() {
+            ctx.not_done()
+            return
+        }
+        ctx.click_screen(ctx.gui_left() + 96, ctx.gui_top() + ctx.gui_height() - 152, 0)
+        ctx.assert(_grid(level, x + 1, y, z) == 0, "The clear button should empty the grid.")
+        step = 10
+        ctx.not_done()
+    } else if step == 10 {
+        if _stored(store, grid) != 66 or _owed(level, x + 1, y, z) != 0 {
+            ctx.not_done()
+            return
+        }
+        ctx.set_shift_down(true)
+        ctx.click_screen(ctx.gui_left() + 17, ctx.gui_top() + 26, 0)
+        ctx.set_shift_down(false)
+        step = 11
+        ctx.not_done()
+    } else if step == 11 {
+        if _owed(level, x + 1, y, z) != 0 {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(not ctx.get_carried_item().has(), "A shift press should leave the cursor empty.")
+        ctx.assert(_stored(store, grid) == 2, "A shift press should move a stack to the inventory.")
+        ctx.set_shift_down(true)
+        ctx.click_screen(ctx.gui_left() + 70, ctx.gui_top() + ctx.gui_height() - 17, 0)
+        ctx.set_shift_down(false)
+        step = 12
+        ctx.not_done()
+    } else {
+        if _stored(store, grid) != 66 or _owed(level, x + 1, y, z) != 0 {
+            ctx.not_done()
+            return
+        }
+        ctx.close_screen()
+    }
+}
+
+# The planks in the two grid cells the test uses.
+local _grid(level: Level, x: number, y: number, z: number) number {
+    bus: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    return bus.get_item_count_in_slot(5) + bus.get_item_count_in_slot(8)
+}
+
+# The answers the terminal still waits for.
+local _owed(level: Level, x: number, y: number, z: number) number {
+    bus: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    return bus.get_saved_list_size("term_pending")
+}
+
+# The planks the network lists.
+local _stored(store: Store, id: string) number {
+    key: string = String.concat("inventory/", id)
+    total: number = 0
+    index: number = 0
+    while index < store.list_size(key) {
+        item_opt: Option[Item] = store.get_list_item(key, index, "item")
+        if item_opt.has() and equals(item_opt.unwrap(), item(resource_location("minecraft:oak_planks"))) {
+            total = total + store.get_list_number(key, index, "count")
+        }
+        index = index + 1
+    }
+    return total
+}
+
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    key: string = String.concat("node/", level.dimension())
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_number(key) - 1
+}
