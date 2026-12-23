@@ -1,6 +1,7 @@
 package net.grug.minecraft.forge1710.block.entity;
 
 import net.grug.minecraft.core.GrugCore;
+import net.grug.minecraft.core.GrugPacketParts;
 import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.forge1710.Forge1710Adapter;
 import net.grug.minecraft.forge1710.block.GrugBlock;
@@ -18,6 +19,8 @@ import net.minecraft.block.Block;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.inventory.IInventory;
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.CompressedStreamTools;
+import net.minecraft.nbt.NBTSizeTracker;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.network.NetworkManager;
@@ -48,6 +51,21 @@ public class GrugBlockEntity extends TileEntity
     /** Set in a saved-data packet that asks the client to build the block's mesh again. */
     private static final String REDRAW_TAG = "GrugRedraw";
 
+    /** Set, with the next two, in a packet that carries a part of saved data too large for one. */
+    private static final String PART_TAG = "GrugPart";
+
+    private static final String PART_INDEX_TAG = "GrugPartIndex";
+    private static final String PART_COUNT_TAG = "GrugPartCount";
+
+    /**
+     * {@code S35PacketUpdateTileEntity} writes the length of its compressed NBT as a signed short,
+     * so a longer compound reads back as null or garbage (#3184).
+     */
+    private static final int PACKET_LIMIT = Short.MAX_VALUE;
+
+    /** Leaves room under {@link #PACKET_LIMIT} for what wraps a part, which barely compresses. */
+    private static final int PART_SIZE = 30000;
+
     private long entityHandle = 0;
     private long tickFnId = Grug.INVALID_GRUG_EXPORT_FN_ID;
     private long renderFnId = Grug.INVALID_GRUG_EXPORT_FN_ID;
@@ -57,6 +75,12 @@ public class GrugBlockEntity extends TileEntity
     private long boundsFnId = Grug.INVALID_GRUG_EXPORT_FN_ID;
     private boolean boundsFnIdResolved = false;
     private boolean initStarted = false;
+
+    /** A client's copy: the parts of saved data it has been sent so far. */
+    private final GrugPacketParts parts = new GrugPacketParts();
+
+    /** A server's copy: its watchers are owed saved data that no one description packet holds. */
+    private boolean oversizedDescriptionDue = false;
 
     /**
      * The host entities this block entity's member scope created, rooted here so they live exactly
@@ -150,26 +174,54 @@ public class GrugBlockEntity extends TileEntity
      * The packet the game sends a client that starts tracking this tile's chunk, and the one it
      * sends on every block change. It asks for a redraw, because the client may already have built
      * its mesh from the empty copy.
+     *
+     * <p>The game takes one packet here. Data that needs several is answered with none, and this
+     * tile's next tick sends all of them to the watchers.
      */
     @Override
     @GrugGenerated(
             "only a server with a joined client asks for it, which no 1.7.10 leg has; its contents"
                     + " are pinned by this loader's unit test")
     public Packet getDescriptionPacket() {
-        return savedDataPacket(true);
+        List<S35PacketUpdateTileEntity> packets = savedDataPackets(true);
+        if (packets.size() > 1) {
+            oversizedDescriptionDue = true;
+            return null;
+        }
+        return packets.get(0);
     }
 
     /**
-     * The saved data as a packet for a client's copy. {@code redraw} also asks the client to build
-     * the block's mesh again from it.
+     * The saved data as the packets for a client's copy, to be sent in order: one, unless the data
+     * is too large for it. {@code redraw} also asks the client to build the block's mesh again from
+     * it.
      */
     @GrugGenerated(
             "only a server with a joined client sends it, which no 1.7.10 leg has; its contents are"
                     + " pinned by this loader's unit test")
-    public S35PacketUpdateTileEntity savedDataPacket(boolean redraw) {
+    public List<S35PacketUpdateTileEntity> savedDataPackets(boolean redraw) {
         NBTTagCompound nbt = new NBTTagCompound();
         writeSavedData(nbt);
         nbt.setBoolean(REDRAW_TAG, redraw);
+        byte[] compressed = CompressedStreamTools.compress(nbt);
+        List<S35PacketUpdateTileEntity> packets = new ArrayList<S35PacketUpdateTileEntity>();
+        if (compressed.length <= PACKET_LIMIT) {
+            packets.add(packet(nbt));
+            return packets;
+        }
+        List<byte[]> split = GrugPacketParts.split(compressed, PART_SIZE);
+        for (int i = 0; i < split.size(); i++) {
+            NBTTagCompound part = new NBTTagCompound();
+            part.setByteArray(PART_TAG, split.get(i));
+            part.setInteger(PART_INDEX_TAG, i);
+            part.setInteger(PART_COUNT_TAG, split.size());
+            packets.add(packet(part));
+        }
+        return packets;
+    }
+
+    @GrugGenerated("only a server with a joined client sends it, which no 1.7.10 leg has")
+    private S35PacketUpdateTileEntity packet(NBTTagCompound nbt) {
         return new S35PacketUpdateTileEntity(xCoord, yCoord, zCoord, 0, nbt);
     }
 
@@ -181,6 +233,18 @@ public class GrugBlockEntity extends TileEntity
     @GrugGenerated("only a joined client receives the packet, which no 1.7.10 leg has")
     public void onDataPacket(NetworkManager connection, S35PacketUpdateTileEntity packet) {
         NBTTagCompound nbt = packet.getNbtCompound();
+        if (nbt.hasKey(PART_TAG)) {
+            byte[] whole =
+                    parts.join(
+                            nbt.getInteger(PART_INDEX_TAG),
+                            nbt.getInteger(PART_COUNT_TAG),
+                            nbt.getByteArray(PART_TAG));
+            if (whole == null) {
+                return;
+            }
+            // No size limit: the server is the one that wrote it.
+            nbt = CompressedStreamTools.decompress(whole, new NBTSizeTracker(Long.MAX_VALUE));
+        }
         readSavedData(nbt);
         if (nbt.getBoolean(REDRAW_TAG)) {
             redraw();
@@ -225,7 +289,16 @@ public class GrugBlockEntity extends TileEntity
             return;
         }
 
+        sendOversizedDescription();
         tick();
+    }
+
+    @GrugGenerated("only a server with a joined client owes one, which no 1.7.10 leg has")
+    private void sendOversizedDescription() {
+        if (oversizedDescriptionDue) {
+            oversizedDescriptionDue = false;
+            GrugSavedDataServer1710.broadcast(this, true);
+        }
     }
 
     /**
