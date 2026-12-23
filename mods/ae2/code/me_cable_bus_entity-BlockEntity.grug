@@ -26,6 +26,10 @@
 # load, which is exactly that first tick.
 grid_synced: bool = false
 
+# Set while this entity asks its P2P outputs' neighbours, so a loop of tunnels answers nothing
+# instead of calling itself for ever, as PartP2PItems' and PartP2PLiquids' own guards do.
+tunnel_busy: bool = false
+
 export init(ctx: BlockEntityInitContext) {
     _register()
 }
@@ -39,6 +43,37 @@ export output_taken(amount: number) {
     me.consume_crafting_ingredients(5)
     me.update_recipe_output(5)
     _remember_grid()
+}
+
+# PartP2PItems makes the input's face the chest of every output's neighbour. A pipe reaches it here:
+# an input takes an item only while its outputs have room, into the buffer slot of its side, which
+# the next tick empties into them.
+export add_item(item: Item, damage: number, count: number, from_side: number, add: bool, response: AddResponse) {
+    freq: number = _input_freq(from_side, 24)
+    if freq == 0 {
+        response.refuse()
+        return
+    }
+    buffer: number = 82 + from_side
+    held: number = me.get_item_count_in_slot(buffer)
+    if held > 0 {
+        if not equals(me.get_item_in_slot(buffer).unwrap(), item) or me.get_item_damage_in_slot(buffer) != damage {
+            response.refuse()
+            return
+        }
+    }
+    if _outputs_room(freq, item, damage) <= held {
+        response.refuse()
+        return
+    }
+    response.accept_into_slot(buffer)
+}
+
+# PartP2PLiquids.fill: the input divides an offer over the outputs whose neighbour takes some of it,
+# in proportion to what each would take, and answers what it planned to hand out rather than what was
+# taken, as the reference does. A query answers the smaller of the offer and the total.
+export offer_liquid(liquid: string, amount: number, from_side: number, fill: bool, response: LiquidResponse) {
+    response.answer_amount(_tunnel_fill(liquid, amount, from_side, fill))
 }
 
 # PartCable.renderStatic for the centre cable and PartQuartzFiber and PartTerminal for the side parts.
@@ -67,6 +102,7 @@ export tick() {
     }
     store.set_number(_idle_key(slot), _idle())
     _refresh_sides(store, slot)
+    _tick_tunnels(store, slot)
     _tick_buses(store, slot)
 }
 
@@ -122,6 +158,15 @@ local _register() {
     store.set_list_number("nodes", slot, "sides", sides)
     store.set_list_number("nodes", slot, "channels", 0)
     store.set_list_number("nodes", slot, "active", 0)
+    compressed: number = 0
+    side: number = 0
+    while side < 6 {
+        if _part_type(side) == 26 {
+            compressed = 1
+        }
+        side = side + 1
+    }
+    store.set_list_number("nodes", slot, "compressed", compressed)
     store.set_number(_at_key(dim, x, y, z), slot + 1)
     store.set_number("dirty", 1)
 }
@@ -161,6 +206,8 @@ local _idle() number {
                 count = count + 0.5
             } else if type >= 13 and type <= 17 {
                 count = count + 0.0625
+            } else if type >= 24 and type <= 26 {
+                count = count + 1
             }
         }
         index = index + 1
@@ -1274,7 +1321,7 @@ local _export_work(store: Store, side: number, grid: string) bool {
             if slot >= 0 and slot < slots and item_opt.has() {
                 damage: number = me.get_saved_list_number("bus_config", index, "damage")
                 if craft_only == 0 {
-                    fits: number = target.insert_item_into_inventory(item_opt.unwrap(), damage, send, _opposite(side), false)
+                    fits: number = _insert_into(target, item_opt.unwrap(), damage, send, _opposite(side), false)
                     if fits > 0 {
                         _post_request(store, grid, side, item_opt.unwrap(), damage, fits, 1, 2)
                         return true
@@ -1365,7 +1412,7 @@ local _export_apply(store: Store, side: number) {
         if got > 0 and item_opt.has() {
             target_opt: Option[BlockEntity] = _target(side)
             if target_opt.has() {
-                target_opt.unwrap().insert_item_into_inventory(item_opt.unwrap(), me.get_saved_list_number("bus_pending", index, "damage"), got, _opposite(side), true)
+                _insert_into(target_opt.unwrap(), item_opt.unwrap(), me.get_saved_list_number("bus_pending", index, "damage"), got, _opposite(side), true)
             }
         }
         me.remove_saved_list_record("bus_pending", index)
@@ -2837,4 +2884,320 @@ local _short(store: Store, node: number, side: number, item: Item, damage: numbe
         slot = slot + 1
     }
     return want - _iface_stored(store, node, side, item, damage)
+}
+
+# The P2P tunnel parts: 24 items, 25 fluids, 26 ME. PartP2PTunnel keeps a frequency and an output
+# flag; the port keeps them as saved numbers per side and publishes one row of the store list "p2p"
+# per tunnel, which is P2PCache's table. A frequency pairs tunnels of one type on one grid.
+local _tick_tunnels(store: Store, slot: number) {
+    side: number = 0
+    while side < 6 {
+        type: number = _part_type(side)
+        if type >= 24 and type <= 26 {
+            _tunnel_row(store, slot, side, type)
+        }
+        if type == 26 {
+            _outer_node(store, slot, side)
+        } else {
+            _drop_outer(store, side)
+        }
+        if type == 24 {
+            _forward_items(store, slot, side)
+        }
+        side = side + 1
+    }
+}
+
+local _tunnel_row(store: Store, node: number, side: number, type: number) {
+    key: string = String.concat("p2p_row_", String.from_number(side))
+    row: number = me.get_saved_number(key) - 1
+    if row >= 0 {
+        if store.get_list_number("p2p", row, "alive") == 0 or store.get_list_number("p2p", row, "node") != node or store.get_list_number("p2p", row, "side") != side {
+            row = -1
+        }
+    }
+    if row < 0 {
+        row = 0
+        rows: number = store.list_size("p2p")
+        while row < rows and store.get_list_number("p2p", row, "alive") != 0 {
+            row = row + 1
+        }
+        if row == rows {
+            store.list_append("p2p")
+        }
+        me.set_saved_number(key, row + 1)
+    }
+    store.set_list_number("p2p", row, "alive", 1)
+    store.set_list_number("p2p", row, "node", node)
+    store.set_list_number("p2p", row, "side", side)
+    store.set_list_number("p2p", row, "type", type)
+    store.set_list_number("p2p", row, "freq", me.get_saved_number(String.concat("p2p_freq_", String.from_number(side))))
+    store.set_list_number("p2p", row, "output", me.get_saved_number(String.concat("p2p_out_", String.from_number(side))))
+}
+
+local _forward_items(store: Store, node: number, side: number) {
+    buffer: number = 82 + side
+    if me.get_item_count_in_slot(buffer) <= 0 {
+        return
+    }
+    freq: number = _input_freq(side, 24)
+    if freq == 0 {
+        return
+    }
+    item: Item = me.get_item_in_slot(buffer).unwrap()
+    damage: number = me.get_item_damage_in_slot(buffer)
+    grid: string = store.get_list_text("nodes", node, "grid")
+    tunnel_busy = true
+    row: number = 0
+    rows: number = store.list_size("p2p")
+    while row < rows and me.get_item_count_in_slot(buffer) > 0 {
+        if _peer(store, row, 24, freq, 1, grid) {
+            target: Option[BlockEntity] = _output_target(store, row)
+            if target.has() {
+                face: number = store.get_list_number("p2p", row, "side")
+                moved: number = _insert_into(target.unwrap(), item, damage, me.get_item_count_in_slot(buffer), _opposite(face), true)
+                if moved > 0 {
+                    me.take_item_from_slot(buffer, moved)
+                }
+            }
+        }
+        row = row + 1
+    }
+    tunnel_busy = false
+}
+
+local _tunnel_fill(liquid: string, amount: number, from_side: number, fill: bool) number {
+    freq: number = _input_freq(from_side, 25)
+    if freq == 0 or amount <= 0 or tunnel_busy {
+        return 0
+    }
+    tunnel_busy = true
+    total: number = _fluid_wanted(freq, liquid, amount)
+    used: number = 0
+    if total > 0 {
+        if fill {
+            used = _fluid_share(freq, liquid, amount, total)
+        } else {
+            used = Math.min(amount, total)
+        }
+    }
+    tunnel_busy = false
+    return used
+}
+
+# How many of an item the outputs of an input's frequency would take, asking no further once it
+# reaches a stack.
+local _outputs_room(freq: number, item: Item, damage: number) number {
+    if tunnel_busy {
+        return 0
+    }
+    store: Store = me.get_store()
+    grid: string = store.get_list_text("nodes", me.get_saved_number("node_slot") - 1, "grid")
+    tunnel_busy = true
+    room: number = 0
+    row: number = 0
+    rows: number = store.list_size("p2p")
+    while row < rows and room < 64 {
+        if _peer(store, row, 24, freq, 1, grid) {
+            target: Option[BlockEntity] = _output_target(store, row)
+            if target.has() {
+                face: number = store.get_list_number("p2p", row, "side")
+                room = room + _insert_into(target.unwrap(), item, damage, 64, _opposite(face), false)
+            }
+        }
+        row = row + 1
+    }
+    tunnel_busy = false
+    return room
+}
+
+local _fluid_wanted(freq: number, liquid: string, amount: number) number {
+    store: Store = me.get_store()
+    grid: string = store.get_list_text("nodes", me.get_saved_number("node_slot") - 1, "grid")
+    total: number = 0
+    row: number = 0
+    rows: number = store.list_size("p2p")
+    while row < rows {
+        if _peer(store, row, 25, freq, 1, grid) {
+            total = total + _fluid_offer(store, row, liquid, amount, false)
+        }
+        row = row + 1
+    }
+    return total
+}
+
+local _fluid_share(freq: number, liquid: string, amount: number, total: number) number {
+    store: Store = me.get_store()
+    grid: string = store.get_list_text("nodes", me.get_saved_number("node_slot") - 1, "grid")
+    left: number = amount
+    used: number = 0
+    row: number = 0
+    rows: number = store.list_size("p2p")
+    while row < rows {
+        if _peer(store, row, 25, freq, 1, grid) {
+            wanted: number = _fluid_offer(store, row, liquid, amount, false)
+            if wanted > 0 {
+                share: number = Math.min(left, Math.ceil(amount * (wanted / total)))
+                if share > 0 {
+                    _fluid_offer(store, row, liquid, share, true)
+                }
+                left = left - share
+                used = used + share
+            }
+        }
+        row = row + 1
+    }
+    return used
+}
+
+local _fluid_offer(store: Store, row: number, liquid: string, amount: number, fill: bool) number {
+    target: Option[BlockEntity] = _output_target(store, row)
+    if not target.has() {
+        return 0
+    }
+    face: number = store.get_list_number("p2p", row, "side")
+    return Math.max(0, target.unwrap().offer_liquid(liquid, amount, _opposite(face), fill))
+}
+
+# The ME tunnel's outer node (PartP2PTunnelME.outerProxy): a node of its own on the tunnel's side,
+# which carries 32 channels and no ME tunnel. An output's outer node records the outer node of the
+# input of its frequency as its "link" while both ends have a channel, which is the grid connection
+# the reference creates between them.
+local _outer_node(store: Store, node: number, side: number) {
+    key: string = String.concat("p2p_outer_", String.from_number(side))
+    x: number = store.get_list_number("nodes", node, "x")
+    y: number = store.get_list_number("nodes", node, "y")
+    z: number = store.get_list_number("nodes", node, "z")
+    dim: string = store.get_list_text("nodes", node, "dim")
+    slot: number = me.get_saved_number(key) - 1
+    if slot < 0 {
+        slot = _claim_slot(store)
+        me.set_saved_number(key, slot + 1)
+        store.set_list_number("nodes", slot, "alive", 1)
+        store.set_list_number("nodes", slot, "x", x)
+        store.set_list_number("nodes", slot, "y", y)
+        store.set_list_number("nodes", slot, "z", z)
+        store.set_list_text("nodes", slot, "dim", dim)
+        store.set_list_number("nodes", slot, "controller", 0)
+        store.set_list_number("nodes", slot, "require", 0)
+        store.set_list_number("nodes", slot, "colour", 16)
+        store.set_list_number("nodes", slot, "max_channels", 32)
+        store.set_list_number("nodes", slot, "sides", _bit(side))
+        store.set_list_number("nodes", slot, "channels", 0)
+        store.set_list_number("nodes", slot, "active", 0)
+        store.set_list_number("nodes", slot, "outer", 1)
+        store.set_list_number("nodes", slot, "compressed", 0)
+        store.set_list_number("nodes", slot, "link", 0)
+        store.set_list_number("nodes", slot, "loaded", 0)
+        store.set_number(_outer_key(dim, x, y, z, side), slot + 1)
+    }
+    if store.get_list_number("nodes", slot, "loaded") == 0 {
+        store.set_number("dirty", 1)
+    }
+    store.set_list_number("nodes", slot, "loaded", 1)
+    store.set_number(_beat_key(slot), store.get_number("tick_no") + 1)
+    store.set_number(_idle_key(slot), 1)
+    link: number = 0
+    freq: number = me.get_saved_number(String.concat("p2p_freq_", String.from_number(side)))
+    if freq != 0 and me.get_saved_number(String.concat("p2p_out_", String.from_number(side))) != 0 and store.get_list_number("nodes", node, "active") != 0 {
+        link = _input_outer(store, freq, store.get_list_text("nodes", node, "grid"))
+    }
+    if store.get_list_number("nodes", slot, "link") != link {
+        store.set_list_number("nodes", slot, "link", link)
+        store.set_number("dirty", 1)
+    }
+}
+
+# The outer node, plus one, of the input of a frequency on a grid, or 0. A later input wins, as
+# TunnelCollection's put replaces.
+local _input_outer(store: Store, freq: number, grid: string) number {
+    found: number = 0
+    row: number = 0
+    rows: number = store.list_size("p2p")
+    while row < rows {
+        if _peer(store, row, 26, freq, 0, grid) {
+            node: number = store.get_list_number("p2p", row, "node")
+            found = _outer_at(store, node, store.get_list_number("p2p", row, "side"))
+        }
+        row = row + 1
+    }
+    return found
+}
+
+local _outer_at(store: Store, node: number, side: number) number {
+    return store.get_number(_outer_key(store.get_list_text("nodes", node, "dim"), store.get_list_number("nodes", node, "x"), store.get_list_number("nodes", node, "y"), store.get_list_number("nodes", node, "z"), side))
+}
+
+local _drop_outer(store: Store, side: number) {
+    key: string = String.concat("p2p_outer_", String.from_number(side))
+    slot: number = me.get_saved_number(key) - 1
+    if slot < 0 {
+        return
+    }
+    me.set_saved_number(key, 0)
+    store.remove(_outer_key(store.get_list_text("nodes", slot, "dim"), store.get_list_number("nodes", slot, "x"), store.get_list_number("nodes", slot, "y"), store.get_list_number("nodes", slot, "z"), side))
+    store.set_list_number("nodes", slot, "alive", 0)
+    store.set_list_number("nodes", slot, "channels", 0)
+    store.set_list_number("nodes", slot, "active", 0)
+    store.set_list_number("nodes", slot, "outer", 0)
+    store.set_list_number("nodes", slot, "link", 0)
+    store.set_list_text("nodes", slot, "grid", "")
+    store.set_number("dirty", 1)
+}
+
+local _outer_key(dim: string, x: number, y: number, z: number, side: number) string {
+    key: string = String.concat("outer", _at_key(dim, x, y, z))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(side))
+}
+
+# The frequency a working input of this type on a side carries, or 0 when the side holds none, it is
+# an output, it is unpaired or its node has no channel.
+local _input_freq(side: number, type: number) number {
+    if side < 0 or side > 5 or _part_type(side) != type {
+        return 0
+    }
+    if me.get_saved_number(String.concat("p2p_out_", String.from_number(side))) != 0 {
+        return 0
+    }
+    node: number = me.get_saved_number("node_slot") - 1
+    if node < 0 or me.get_store().get_list_number("nodes", node, "active") == 0 {
+        return 0
+    }
+    return me.get_saved_number(String.concat("p2p_freq_", String.from_number(side)))
+}
+
+# Whether a row is a live tunnel of this type, end and frequency whose node shares the grid and has
+# its channel.
+local _peer(store: Store, row: number, type: number, freq: number, output: number, grid: string) bool {
+    if store.get_list_number("p2p", row, "alive") == 0 or store.get_list_number("p2p", row, "type") != type {
+        return false
+    }
+    if store.get_list_number("p2p", row, "freq") != freq or store.get_list_number("p2p", row, "output") != output {
+        return false
+    }
+    node: number = store.get_list_number("p2p", row, "node")
+    if store.get_list_number("nodes", node, "loaded") == 0 or store.get_list_number("nodes", node, "active") == 0 {
+        return false
+    }
+    return store.get_list_text("nodes", node, "grid") == grid
+}
+
+# The inventory beside an output's face. The face is the side of the output's own block.
+local _output_target(store: Store, row: number) Option[BlockEntity] {
+    node: number = store.get_list_number("p2p", row, "node")
+    face: number = store.get_list_number("p2p", row, "side")
+    x: number = store.get_list_number("nodes", node, "x") + _dx(face)
+    y: number = store.get_list_number("nodes", node, "y") + _dy(face)
+    z: number = store.get_list_number("nodes", node, "z") + _dz(face)
+    return me.level().get_block_entity(x, y, z)
+}
+
+# The pipe entry where the target has one, else its slots.
+local _insert_into(target: BlockEntity, item: Item, damage: number, amount: number, side: number, insert: bool) number {
+    added: number = target.add_item(item, damage, amount, side, insert)
+    if added >= 0 {
+        return added
+    }
+    return target.insert_item_into_inventory(item, damage, amount, side, insert)
 }

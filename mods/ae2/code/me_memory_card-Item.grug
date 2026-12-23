@@ -6,7 +6,8 @@
 # the Cell Workbench's copy mode. Those blocks leave a click with the card to this item.
 # The card's data is the reference's NBT: "card" holds one record with the machine's name, the
 # settings are numbers under the machine's own saved names, and "config" holds the Interface's slots.
-# Deviations: cable bus parts, the P2P tunnels' frequency and the settings of the Molecular Assembler
+# A P2P tunnel part is copied by the cable bus, which writes the same card.
+# Deviations: other cable bus parts and the settings of the Molecular Assembler
 # and Security Terminal (which the port does not keep) are not copied; the Cell Workbench's config
 # slots are real slots here, so pasting them would copy items; the card stacks and has no tooltip; and
 # a sneaking click on an AE2 machine with no settings does nothing where the reference opens it.

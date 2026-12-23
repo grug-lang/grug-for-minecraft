@@ -1,0 +1,80 @@
+# PartP2PLiquids (#2735): a bucket attunes an item tunnel to fluids, liquid offered to the input's
+# face is shared between the tanks beside the outputs, an unpaired input takes nothing and nothing
+# can be drawn back out of it.
+step: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(600)
+}
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 1
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        index: number = 0
+        while index < 3 {
+            level.place_block(x + index, y, z, "grug:me_cable_bus")
+            ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+            ctx.use_block(level, x + index, y, z)
+            ctx.set_held_item(player, item(resource_location("grug:me_p2p_tunnel_item")))
+            ctx.use_block_face(level, x + index, y, z, 2)
+            ctx.set_held_item(player, item(resource_location("minecraft:bucket")))
+            ctx.use_block_face(level, x + index, y, z, 2)
+            index = index + 1
+        }
+        level.place_block(x + 1, y, z - 1, "grug:tank")
+        level.place_block(x + 2, y, z - 1, "grug:tank")
+        step = 1
+        ctx.not_done()
+        return
+    }
+    input: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    if step == 1 {
+        if not _active(ctx.get_store(), input) {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(input.get_saved_list_number("parts", 1, "type") == 25, "A bucket should attune the tunnel to fluids.")
+        ctx.assert(input.offer_liquid("minecraft:water", 1000, 2, true) == 0, "An unpaired tunnel should take nothing.")
+        ctx.set_held_item(player, item(resource_location("grug:me_memory_card")))
+        ctx.set_sneaking(player, true)
+        ctx.use_block_face(level, x, y, z, 2)
+        ctx.set_sneaking(player, false)
+        ctx.use_block_face(level, x + 1, y, z, 2)
+        ctx.use_block_face(level, x + 2, y, z, 2)
+        step = 2
+        ctx.not_done()
+        return
+    }
+    if step == 2 {
+        if input.offer_liquid("minecraft:water", 1000, 2, false) != 1000 {
+            ctx.not_done()
+            return
+        }
+        first: BlockEntity = level.get_block_entity(x + 1, y, z - 1).unwrap()
+        second: BlockEntity = level.get_block_entity(x + 2, y, z - 1).unwrap()
+        ctx.assert(first.get_liquid_amount() == 0, "A query should move nothing.")
+        ctx.assert(input.offer_liquid("minecraft:water", 1000, 3, true) == 0, "A face with no tunnel should take nothing.")
+        ctx.assert(input.take_liquid(1000, true) == -1, "Nothing should be drawn out of a tunnel.")
+        ctx.assert(input.offer_liquid("minecraft:water", 1000, 2, true) == 1000, "The input should take the offer.")
+        ctx.assert(first.get_liquid_amount() == 500 and second.get_liquid_amount() == 500, "The two tanks should share it equally.")
+        ctx.break_block(level, x + 1, y, z)
+        ctx.break_block(level, x + 2, y, z)
+        step = 3
+        ctx.not_done()
+        return
+    }
+    if input.offer_liquid("minecraft:water", 1000, 2, false) != 0 {
+        ctx.not_done()
+    }
+}
+
+local _active(store: Store, bus: BlockEntity) bool {
+    node: number = bus.get_saved_number("node_slot") - 1
+    return node >= 0 and store.get_list_number("nodes", node, "active") != 0
+}

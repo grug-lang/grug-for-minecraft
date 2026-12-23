@@ -177,6 +177,17 @@ local _build_grid(store: Store, start: number, cid: number) {
             }
             direction = direction + 1
         }
+        if store.get_list_number("nodes", slot, "outer") != 0 {
+            other: number = 0
+            total: number = store.list_size("nodes")
+            while other < total {
+                if _linked(store, slot, other) and store.get_list_number("nodes", other, "mark") != cid {
+                    _mark(store, "mark", other, cid)
+                    _push(store, "work_nodes", other)
+                }
+                other = other + 1
+            }
+        }
     }
     id: string = _claim_grid(store, cid)
     state: number = 0
@@ -358,7 +369,7 @@ local _write_grid(store: Store, id: string, cid: number, nodes: number, required
     store.set_list_number(key, 0, "built", store.get_number("tick_no"))
     if state == 0 {
         used: number = required
-        if required > 8 {
+        if required > 8 or (_has_tunnel(store, cid, "compressed") and _has_tunnel(store, cid, "outer")) {
             used = 0
         }
         store.set_list_number(key, 0, "channels_in_use", used)
@@ -373,6 +384,31 @@ local _write_grid(store: Store, id: string, cid: number, nodes: number, required
         store.set_list_number(key, 0, "channel_power_usage", 0.0)
         _online_channels(store, cid, key)
     }
+}
+
+# Whether a node of the component carries an ME tunnel ("compressed") or is a tunnel's outer node
+# ("outer"): the reference refuses an ad hoc grid that holds both.
+local _has_tunnel(store: Store, cid: number, field: string) bool {
+    index: number = 0
+    count: number = store.list_size("nodes")
+    while index < count {
+        if store.get_list_number("nodes", index, "mark") == cid and store.get_list_number("nodes", index, field) != 0 {
+            return true
+        }
+        index = index + 1
+    }
+    return false
+}
+
+# Whether two outer nodes are the ends of one ME tunnel: the output records the input.
+local _linked(store: Store, first: number, second: number) bool {
+    if store.get_list_number("nodes", first, "alive") == 0 or store.get_list_number("nodes", second, "alive") == 0 {
+        return false
+    }
+    if store.get_list_number("nodes", first, "loaded") == 0 or store.get_list_number("nodes", second, "loaded") == 0 {
+        return false
+    }
+    return store.get_list_number("nodes", first, "link") == second + 1 or store.get_list_number("nodes", second, "link") == first + 1
 }
 
 # AdHocChannelUpdater: every node of the grid, requiring a channel or not, is given that many.
@@ -427,6 +463,17 @@ local _online_channels(store: Store, cid: number, key: string) {
             }
             direction = direction + 1
         }
+        if store.get_list_number("nodes", slot, "outer") != 0 {
+            other: number = 0
+            while other < count {
+                if _linked(store, slot, other) and store.get_list_number("nodes", other, "mark") == cid and store.get_list_number("nodes", other, "dist") < 0 {
+                    store.set_list_number("nodes", other, "dist", distance + 1)
+                    store.set_list_number("nodes", other, "parent", slot)
+                    _push_distance(store, "work_bfs", other, distance + 1)
+                }
+                other = other + 1
+            }
+        }
         head = head + 1
     }
     in_use: number = 0
@@ -462,8 +509,12 @@ local _online_channels(store: Store, cid: number, key: string) {
 # controller is not a hop, so the walk stops at distance 0.
 local _route_fits(store: Store, slot: number) bool {
     need: number = store.get_list_number("nodes", slot, "require")
+    compressed: bool = store.get_list_number("nodes", slot, "compressed") != 0
     hop: number = slot
     while hop >= 0 and store.get_list_number("nodes", hop, "dist") > 0 {
+        if compressed and store.get_list_number("nodes", hop, "outer") != 0 {
+            return false
+        }
         if store.get_list_number("nodes", hop, "chan_used") + need > store.get_list_number("nodes", hop, "max_channels") {
             return false
         }
@@ -569,7 +620,13 @@ local _neighbour(store: Store, slot: number, direction: number) number {
         x = x + 1
     }
     key: string = _at_key(store.get_list_text("nodes", slot, "dim"), x, y, z)
-    plus_one: number = store.get_number(key)
+    outer_key: string = String.concat("outer", key)
+    outer_key = String.concat(outer_key, "/")
+    outer_key = String.concat(outer_key, String.from_number(_opposite(direction)))
+    plus_one: number = store.get_number(outer_key)
+    if plus_one <= 0 {
+        plus_one = store.get_number(key)
+    }
     if plus_one <= 0 {
         return -1
     }
