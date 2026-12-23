@@ -1,0 +1,138 @@
+# A lattice of extraction pipes (#3104): `ctx.benchmark_size()` nodes, each a chest and the wooden
+# pipe that pulls from it, packed into the smallest cube that holds them. It is the stand-in on main
+# for the AE2 storage-bus lattice: every node scans its own chest, so the calls per node and per slot
+# scanned compare across sizes. Each chest holds 64 diamonds in its last slot, so every pull reads
+# all 27 slots. Wooden pipes never connect to each other, and nodes sit 3 apart in x and 2 apart in
+# z, so each pipe has exactly one inventory beside it and no two chests make a double chest.
+# Each measured tick gives every pipe the 1 energy an engine would, and the pipe's own tick pulls one
+# diamond. A diamond takes 100 ticks to cross a pipe, so none leaves during the 5 measured feeds,
+# and each pipe carries one more travelling item each tick, the same way at every size. The window
+# ends with one tick that checks every chest, so the row's counts hold these calls of the file's own
+# per node: three to feed it on each of the 5 ticks, and four to check it once.
+# For 64 nodes the run moves 64 * 5 items and scans 64 * 5 * 27 slots:
+#   SMOKETEST_BENCH_ITEMS=320 SMOKETEST_BENCH_SLOTS=8640 smoketest <repo> --benchmark=64 \
+#       buildcraft/benchmarks/wooden_pipe_lattice-Benchmark.grug
+# The sizes are 1, 4, 16, 64, 256 and 1000, the last a 10x10x10 cube.
+phase: number = 0
+feeds: number = 0
+
+export tick(ctx: TestTickContext) {
+    size: number = ctx.benchmark_size()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 20
+    z: number = origin.z()
+
+    if phase == 0 {
+        _build(ctx, x, y, z, size)
+        phase = 1
+        ctx.not_done()
+        return
+    }
+    if phase == 1 {
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        # One tick outside the window, in which every pipe finds its chest.
+        phase = 2
+        ctx.not_done()
+        return
+    }
+    if feeds == 0 {
+        ctx.reset_host_call_counts()
+    }
+    if feeds < 5 {
+        _feed(ctx, x, y, z, size)
+        feeds = feeds + 1
+        ctx.not_done()
+        return
+    }
+    _check(ctx, x, y, z, size)
+}
+
+local _build(ctx: TestTickContext, x: number, y: number, z: number, size: number) {
+    level: Level = ctx.get_client_level()
+    side: number = _side(size)
+    diamond: Item = item(resource_location("minecraft:diamond"))
+    ix: number = 0
+    iy: number = 0
+    iz: number = 0
+    i: number = 0
+    while i < size {
+        nx: number = x + 3 * ix
+        ny: number = y + iy
+        nz: number = z + 2 * iz
+        level.place_block(nx, ny, nz, "minecraft:chest")
+        level.place_block(nx + 1, ny, nz, "grug:wooden_pipe")
+        level.get_block_entity(nx, ny, nz).unwrap().set_item_in_slot(26, diamond, 64)
+
+        i = i + 1
+        ix = ix + 1
+        if ix == side {
+            ix = 0
+            iz = iz + 1
+            if iz == side {
+                iz = 0
+                iy = iy + 1
+            }
+        }
+    }
+}
+
+local _feed(ctx: TestTickContext, x: number, y: number, z: number, size: number) {
+    level: Level = ctx.get_client_level()
+    side: number = _side(size)
+    ix: number = 0
+    iy: number = 0
+    iz: number = 0
+    i: number = 0
+    while i < size {
+        pipe: Option[BlockEntity] = level.get_block_entity(x + 3 * ix + 1, y + iy, z + 2 * iz)
+        pipe.unwrap().receive_energy(1)
+
+        i = i + 1
+        ix = ix + 1
+        if ix == side {
+            ix = 0
+            iz = iz + 1
+            if iz == side {
+                iz = 0
+                iy = iy + 1
+            }
+        }
+    }
+}
+
+# A node that did not pull once per feed would make the row's counts describe something else.
+local _check(ctx: TestTickContext, x: number, y: number, z: number, size: number) {
+    level: Level = ctx.get_client_level()
+    side: number = _side(size)
+    ix: number = 0
+    iy: number = 0
+    iz: number = 0
+    i: number = 0
+    while i < size {
+        chest: Option[BlockEntity] = level.get_block_entity(x + 3 * ix, y + iy, z + 2 * iz)
+        ctx.assert(chest.unwrap().get_item_count_in_slot(26) == 59, "Every chest should have given one diamond per feed.")
+
+        i = i + 1
+        ix = ix + 1
+        if ix == side {
+            ix = 0
+            iz = iz + 1
+            if iz == side {
+                iz = 0
+                iy = iy + 1
+            }
+        }
+    }
+}
+
+local _side(size: number) number {
+    side: number = 1
+    while side * side * side < size {
+        side = side + 1
+    }
+    return side
+}
