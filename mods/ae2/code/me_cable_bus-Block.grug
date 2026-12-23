@@ -64,11 +64,12 @@ export init(ctx: BlockInitContext) {
     ctx.set_drops_nothing()
     # The five slots a terminal's view cells occupy, at the reference's 206, 8 + 18i, the nine the
     # crafting terminal's grid occupies after them, and the pattern terminal's nine-slot grid (14 to
-    # 22), three processing outputs (23 to 25), blank pattern slot (26) and encoded pattern slot (27).
+    # 22), three processing outputs (23 to 25), blank pattern slot (26) and encoded pattern slot (27),
+    # and then nine pattern slots for an interface on each of the six sides (28 to 81).
     # A terminal is a part of this block, not a block entity of its own, so the block entity stands
     # in for the part's inventories; a bus with two terminals of one kind shares them, which is a
     # phase-two deviation.
-    ctx.set_inventory_size(28)
+    ctx.set_inventory_size(82)
 }
 
 # A broken bus leaves the network at once rather than at the next scan. The game breaks the block
@@ -252,6 +253,11 @@ local _part_screen(entity: BlockEntity, side: number, player: Player) bool {
         layout21.add_text("Patterns", 8, 86, ink)
         layout21.add_text("Inventory", 8, 118, ink)
         layout21.add_player_inventory(8, 129, 8, 187)
+        slot: number = 0
+        while slot < 9 {
+            layout21.add_slot(28 + side * 9 + slot, 8 + slot * 18, 97)
+            slot = slot + 1
+        }
         layout21.open(player, entity)
     } else {
         return false

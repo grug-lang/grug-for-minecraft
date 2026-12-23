@@ -1,0 +1,122 @@
+# PartInterface pattern pushing (#2535): the part offers the pattern in its own slots and pushes the
+# ingredients only into the block it faces, so a chest on another side gets nothing.
+step: number = 0
+grid: string = ""
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_controller")
+        level.place_block(x + 1, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x + 1, y, z)
+        ctx.clear_held_item(player)
+        level.place_block(x + 1, y + 1, z, "grug:me_drive")
+        drive: BlockEntity = level.get_block_entity(x + 1, y + 1, z).unwrap()
+        drive.set_item_in_slot(0, item(resource_location("grug:me_storage_cell_1k")), 1)
+        bag: Store = drive.get_item_stack_in_slot(0).unwrap().get_data()
+        _row(bag, "rows", "minecraft:wheat", 3)
+        level.place_block(x + 1, y, z + 1, "grug:me_creative_energy_cell")
+        level.place_block(x + 2, y, z, "grug:me_crafting_unit")
+        level.place_block(x + 3, y, z, "grug:me_crafting_storage_1k")
+        level.place_block(x + 1, y, z - 1, "minecraft:chest")
+        level.place_block(x + 1, y - 1, z, "minecraft:chest")
+        ctx.set_held_item(player, item(resource_location("grug:me_interface_part")))
+        ctx.use_block_face(level, x + 1, y, z, 2)
+        ctx.clear_held_item(player)
+        # A processing pattern in the north part's first slot.
+        _pattern(level.get_block_entity(x + 1, y, z).unwrap(), 28 + 2 * 9, 0)
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    facing: BlockEntity = level.get_block_entity(x + 1, y, z - 1).unwrap()
+    wheat: Item = item(resource_location("minecraft:wheat"))
+    if step == 1 {
+        node: number = _slot(store, level, x + 2, y, z)
+        if node < 0 or store.get_list_number("nodes", node, "active") == 0 or store.list_size("patterns") == 0 {
+            ctx.not_done()
+            return
+        }
+        grid = store.get_list_text("nodes", node, "grid")
+        _request(store, grid, "minecraft:bread", 1)
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if facing.count_item_in_inventory(wheat, 0) < 3 {
+        ctx.not_done()
+        return
+    }
+    below: BlockEntity = level.get_block_entity(x + 1, y - 1, z).unwrap()
+    ctx.assert(below.count_item_in_inventory(wheat, 0) == 0, "A part should push only into the block it faces.")
+    ctx.assert(_inventory(store, grid, "minecraft:wheat") == 0, "The wheat should come out of the network.")
+    ctx.assert(store.list_size("waiting") == 1, "The CPU should wait for the bread.")
+}
+
+local _pattern(holder: BlockEntity, slot: number, crafting: number) {
+    holder.set_item_in_slot(slot, item(resource_location("grug:me_encoded_pattern")), 1)
+    bag: Store = holder.get_item_stack_in_slot(slot).unwrap().get_data()
+    bag.set_number("crafting", crafting)
+    cell: number = 0
+    while cell < 9 {
+        row: number = bag.list_append("in")
+        if cell < 3 {
+            bag.set_list_item("in", row, "item", item(resource_location("minecraft:wheat")))
+            bag.set_list_number("in", row, "count", 1)
+        }
+        cell = cell + 1
+    }
+    _row(bag, "out", "minecraft:bread", 1)
+}
+
+local _row(bag: Store, list: string, name: string, count: number) {
+    row: number = bag.list_append(list)
+    bag.set_list_item(list, row, "item", item(resource_location(name)))
+    bag.set_list_number(list, row, "damage", 0)
+    bag.set_list_number(list, row, "count", count)
+}
+
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    key: string = String.concat("node/", level.dimension())
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_number(key) - 1
+}
+
+local _request(store: Store, of_grid: string, name: string, count: number) {
+    at: number = store.list_append("craft_request")
+    store.set_list_text("craft_request", at, "grid", of_grid)
+    store.set_list_item("craft_request", at, "item", item(resource_location(name)))
+    store.set_list_number("craft_request", at, "damage", 0)
+    store.set_list_number("craft_request", at, "count", count)
+    store.set_list_number("craft_request", at, "bus_side", 0)
+}
+
+local _inventory(store: Store, of_grid: string, name: string) number {
+    key: string = String.concat("inventory/", of_grid)
+    target: Item = item(resource_location(name))
+    total: number = 0
+    index: number = 0
+    while index < store.list_size(key) {
+        item_opt: Option[Item] = store.get_list_item(key, index, "item")
+        if item_opt.has() and equals(item_opt.unwrap(), target) {
+            total = total + store.get_list_number(key, index, "count")
+        }
+        index = index + 1
+    }
+    return total
+}

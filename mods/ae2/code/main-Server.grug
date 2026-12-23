@@ -992,7 +992,10 @@ local _service(store: Store) {
                 store.set_list_number("request_result", 0, "extracted", extracted)
             } else {
                 if not _nested_cell_refused(store, tag, item_opt.unwrap()) {
-                    inserted = _insert(store, grid, item_opt.unwrap(), damage, count)
+                    inserted = _insert(store, grid, item_opt.unwrap(), damage, count, store.get_list_number("request", 0, "from_iface") != 0)
+                }
+                if inserted > 0 and store.get_list_number("request", 0, "internal") == 0 {
+                    _arrived(store, grid, item_opt.unwrap(), damage, inserted)
                 }
                 store.set_list_number("request_result", 0, "inserted", inserted)
                 store.set_list_number("request_result", 0, "remaining", count - inserted)
@@ -1004,6 +1007,24 @@ local _service(store: Store) {
         store.set_number(_res_key("res_done", tag), 1)
         store.remove(String.concat("request_items/", String.from_number(tag)))
         store.list_remove("request", 0)
+    }
+}
+
+# CraftingGridCache.injectItems: an item entering the network counts against the CPUs waiting for it,
+# first come first served.
+local _arrived(store: Store, grid: string, item: Item, damage: number, count: number) {
+    left: number = count
+    index: number = 0
+    while index < store.list_size("waiting") and left > 0 {
+        item_opt: Option[Item] = store.get_list_item("waiting", index, "item")
+        owed: number = store.get_list_number("waiting", index, "count")
+        if owed > 0 and store.get_list_text("waiting", index, "grid") == grid and item_opt.has() and equals(item_opt.unwrap(), item) and store.get_list_number("waiting", index, "damage") == damage {
+            taken: number = Math.min(owed, left)
+            store.set_list_number("waiting", index, "count", owed - taken)
+            store.set_list_number("waiting", index, "got", store.get_list_number("waiting", index, "got") + taken)
+            left = left - taken
+        }
+        index = index + 1
     }
 }
 
@@ -1053,7 +1074,7 @@ local _cell_kb(item: Item) number {
 # receives the part that fits and the next handler receives the rest, which is CellInventory.
 # injectItems over the network's handlers. A storage bus is a handler too: its share is the room its
 # published slots have, and it moves the items into the inventory beside it on its next tick.
-local _insert(store: Store, grid: string, item: Item, damage: number, count: number) number {
+local _insert(store: Store, grid: string, item: Item, damage: number, count: number, from_iface: bool) number {
     _collect_cells(store, grid)
     remaining: number = count
     while remaining > 0 {
@@ -1070,7 +1091,11 @@ local _insert(store: Store, grid: string, item: Item, damage: number, count: num
         } else if kind == 2 {
             remaining = remaining - _insert_plane(store, node, slot, item, damage, remaining)
         } else if kind == 3 {
-            remaining = remaining - _insert_interface(store, node, slot, item, damage, remaining)
+            # An interface refuses its own return, as InterfaceInventory refuses an
+            # InterfaceRequestSource.
+            if not from_iface {
+                remaining = remaining - _insert_interface(store, node, slot, item, damage, remaining)
+            }
         } else {
             remaining = remaining - _insert_cell(store, node, slot, item, damage, remaining)
         }

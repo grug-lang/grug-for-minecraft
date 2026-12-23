@@ -2,8 +2,8 @@
 # block entity is the grid node and the nine slots are a DualityInterface's storage inventory, which
 # the reference exposes to every side. A configured slot is stocked from the network, and the stock
 # stays in the interface for a neighbour to pull: the reference pushes only crafted pattern results,
-# so this block pushes nothing. The patterns and the crafting card need the crafting CPU and are a
-# later wave, as is the renderer that draws the coloured face.
+# so this block pushes nothing. The patterns in slots 9 to 17 are offered to the crafting CPU. The
+# crafting card is a later wave, as is the renderer that draws the coloured face.
 # A press on one of the interface's buttons: the priority tab opens GuiPriority, its amount buttons
 # move the interface's saved priority, and the back tab returns to the interface. DualityInterface
 # hands its priority to the network's storage handler, so the value decides where this interface
@@ -27,8 +27,9 @@ export init(ctx: BlockInitContext) {
     ctx.set_material("iron")
     ctx.set_hardness(2.2)
     ctx.set_block_entity(e"me_interface_entity")
-    # DualityInterface.NUMBER_OF_STORAGE_SLOTS, the inventory getInternalInventory returns.
-    ctx.set_inventory_size(9)
+    # DualityInterface.NUMBER_OF_STORAGE_SLOTS, the inventory getInternalInventory returns, and its
+    # nine pattern slots after it.
+    ctx.set_inventory_size(18)
 }
 
 # A broken node leaves the network at once rather than at the next scan. The game breaks the block
@@ -58,8 +59,8 @@ export on_break(world: Level, x: number, y: number, z: number) {
 # BlockInterface.onActivated opens GUI_INTERFACE: a 211 by 211 screen titled "ME Interface" with
 # the player's inventory at 8, 129, which also draws the Config, Stored Items and Patterns headings
 # at the reference's positions. The nine stored-item slots are inventory slots 0 to 8 at (8, 53) and
-# are bound; the nine config slots at y 35 and the nine pattern slots at y 97 are separate
-# inventories the port keeps in its own data, so they wait for a container that can hold them. The
+# are bound, and the nine pattern slots at y 97 are slots 9 to 17; the nine config slots at y 35 are
+# an inventory the port keeps in its own data, so they wait for a container that can hold them. The
 # priority tab GuiInterface adds sits at (154, 0).
 export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
     entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
@@ -79,6 +80,7 @@ local _iface_panel(player: Player, entity: BlockEntity) {
     layout.add_player_inventory(8, 129, 8, 187)
     while slot < 9 {
         layout.add_slot(slot, 8 + slot * 18, 53)
+        layout.add_slot(9 + slot, 8 + slot * 18, 97)
         slot = slot + 1
     }
     layout.add_button("priority", "", 154, 0, 22, 22)
