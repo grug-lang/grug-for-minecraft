@@ -6,6 +6,7 @@ import net.grug.minecraft.forge1710.block.GrugBlock;
 import net.grug.minecraft.grug.ExportFns;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugEntities;
+import net.grug.minecraft.grug.GrugEntityHolder;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugObject;
 import net.grug.minecraft.grug.GrugPower;
@@ -19,6 +20,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.tileentity.TileEntity;
+import net.minecraft.util.AxisAlignedBB;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -37,9 +39,16 @@ public class GrugBlockEntity extends TileEntity
                 GrugSavedNumbers.Holder,
                 GrugSavedStrings.Holder,
                 GrugSavedLists.Holder,
-                GrugPower.Holder {
+                GrugPower.Holder,
+                GrugEntityHolder {
     private long entityHandle = 0;
     private long tickFnId = Grug.INVALID_GRUG_EXPORT_FN_ID;
+    private long renderFnId = Grug.INVALID_GRUG_EXPORT_FN_ID;
+    private boolean renderFnIdResolved = false;
+    private long frameRenderFnId = Grug.INVALID_GRUG_EXPORT_FN_ID;
+    private boolean frameRenderFnIdResolved = false;
+    private long boundsFnId = Grug.INVALID_GRUG_EXPORT_FN_ID;
+    private boolean boundsFnIdResolved = false;
     private boolean initStarted = false;
 
     /**
@@ -168,6 +177,92 @@ public class GrugBlockEntity extends TileEntity
     public long getGrugEntityHandle() {
         initGrug();
         return entityHandle;
+    }
+
+    @Override
+    public long grugEntityHandle() {
+        return getGrugEntityHandle();
+    }
+
+    @Override
+    public long liveGrugEntityHandle() {
+        return entityHandle;
+    }
+
+    /**
+     * The id of the {@code render} export, looked up once and remembered, because a chunk compile
+     * asks for it per block and the lookup goes through the state lock.
+     */
+    public long getRenderFnId() {
+        if (!renderFnIdResolved) {
+            renderFnId = Grug.getExportFnId("BlockEntity", "render");
+            renderFnIdResolved = true;
+        }
+        return renderFnId;
+    }
+
+    /**
+     * The id of the {@code render_frame} export, looked up once and remembered, the same way as
+     * {@link #getRenderFnId()}: this is asked for every frame the block is in view.
+     *
+     * <p>This is never {@link Grug#INVALID_GRUG_EXPORT_FN_ID} either. A block entity whose script
+     * has no {@code render_frame} is asked anyway, and the engine declines the call without
+     * reporting, so a machine with nothing that moves between frames needs no branch of its own.
+     */
+    public long getFrameRenderFnId() {
+        if (!frameRenderFnIdResolved) {
+            frameRenderFnId = Grug.getExportFnId("BlockEntity", "render_frame");
+            frameRenderFnIdResolved = true;
+        }
+        return frameRenderFnId;
+    }
+
+    /**
+     * The id of the {@code render_bounds} export, looked up once and remembered, because this is
+     * asked for every frame the block declares render bounds.
+     *
+     * <p>A block entity whose script has no {@code render_bounds} is asked anyway, and the engine
+     * declines the call without reporting, so it declares no volume and its frame pass draws
+     * nothing.
+     */
+    public long getBoundsFnId() {
+        if (!boundsFnIdResolved) {
+            boundsFnId = Grug.getExportFnId("BlockEntity", "render_bounds");
+            boundsFnIdResolved = true;
+        }
+        return boundsFnId;
+    }
+
+    /**
+     * Unbounded for a block that declared {@code set_frame_render_bounds}, so this version's tile
+     * entity renderer visits it however far its own block is (#2453). That renderer's only cull is
+     * this distance test, while the volume the block's {@code render_bounds()} declares can be in
+     * view with the block far outside it: a camera inside a marked area draws the box from a mark
+     * behind it. The frame renderer then tests the declared union against the frustum.
+     */
+    @Override
+    public double getMaxRenderDistanceSquared() {
+        Block block = getBlockType();
+        if (block instanceof GrugBlock && ((GrugBlock) block).drawsFrameRenderBounds()) {
+            return Double.MAX_VALUE;
+        }
+        return super.getMaxRenderDistanceSquared();
+    }
+
+    /**
+     * Unbounded for the same blocks, for the frustum test Forge adds in front of a tile entity
+     * renderer. Forge's hook is not in the unpatched class this loader compiles against, so the
+     * override carries no {@code @Override}, and every other block gets its own cube and one block
+     * of margin on every side, so a frame that reaches just past its block is not culled.
+     */
+    public AxisAlignedBB getRenderBoundingBox() {
+        Block block = getBlockType();
+        if (block instanceof GrugBlock && ((GrugBlock) block).drawsFrameRenderBounds()) {
+            double far = 1.0E30;
+            return AxisAlignedBB.getBoundingBox(-far, -far, -far, far, far, far);
+        }
+        return AxisAlignedBB.getBoundingBox(
+                xCoord - 1, yCoord - 1, zCoord - 1, xCoord + 2, yCoord + 2, zCoord + 2);
     }
 
     /**
