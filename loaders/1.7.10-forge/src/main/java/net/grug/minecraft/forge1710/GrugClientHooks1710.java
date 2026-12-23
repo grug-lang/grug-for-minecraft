@@ -201,6 +201,7 @@ public final class GrugClientHooks1710 {
             Forge1710ClientAdapter.holdPlayerForTest(minecraft.thePlayer);
             return;
         }
+        Forge1710ClientAdapter.levelHeldPlayer(minecraft.thePlayer);
         gameTick(minecraft);
     }
 
