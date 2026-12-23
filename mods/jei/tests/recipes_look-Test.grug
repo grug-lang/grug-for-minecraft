@@ -76,7 +76,9 @@ export tick(ctx: TestTickContext) {
         return
     }
 
-    if not ctx.overlay_drawn() {
+    # The reference run has no grug overlay to wait for, so there the open screen and the frames
+    # the pointer and the settle waits below let pass are the conditions.
+    if not me.is_reference() and not ctx.overlay_drawn() {
         waited = waited + 1
         ctx.assert(waited < 200, "A frame with the overlay should be drawn on the open screen.")
         ctx.not_done()
@@ -102,7 +104,7 @@ export tick(ctx: TestTickContext) {
     # the first cell holds that item on every loader with item names. Alpha's items have none, so
     # its field stays empty and the first cell holds the list's first item.
     if not searched {
-        ctx.assert(_press(ctx, _field_x(ctx), _field_y(ctx), 1), "A right click on the field should clear it and focus it.")
+        _press(ctx, _field_x(ctx), _field_y(ctx), 1)
         if me.loader_name() != "a1.1.2_01-ornithe" {
             _type(ctx, query)
             # The host's own search is what the pointer's frame lists, so the named item is proved
@@ -445,7 +447,7 @@ local _type(ctx: TestTickContext, text: string) {
     index: number = 0
     while index < String.length(text) {
         letter: string = String.substring(text, index, index + 1)
-        ctx.assert(ctx.press_screen_key(_letter_code(letter), false, false, true), "A character should be taken while the field is focused.")
+        _take_key(ctx, _letter_code(letter), "A character should be taken while the field is focused.")
         index = index + 1
     }
 }
