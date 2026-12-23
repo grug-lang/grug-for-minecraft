@@ -23,7 +23,7 @@ class GrugRecipeTransferTest {
     private static final String C = "C";
 
     /** A menu whose slots are plain arrays, with an item's stack size set per slot. */
-    private static final class Fake implements GrugRecipeTransfer.Slots {
+    private static class Fake implements GrugRecipeTransfer.Slots {
         final Object[] items;
         final int[] counts;
         final int[] maxStacks;
@@ -183,6 +183,29 @@ class GrugRecipeTransferTest {
         assertEquals(4, GrugRecipeTransfer.info("brewing_stand", "brewing").recipeCount);
         assertEquals(2, GrugRecipeTransfer.info("anvil", "anvil").recipeCount);
         assertEquals(3, GrugRecipeTransfer.info("smithing", "smithing").recipeCount);
+    }
+
+    @Test
+    void theSlotsDecideWhetherAnIngredientIsTheirItem() {
+        // A loader's slot values are not the recipe book's items, so only the slots can say which
+        // ingredient a held one is.
+        Fake menu =
+                new Fake(46) {
+                    @Override
+                    public boolean accepts(Object ingredient, Object item) {
+                        return ("held " + ingredient).equals(item);
+                    }
+                };
+        menu.put(10, "held " + A, 1);
+
+        GrugRecipeTransfer.Plan plan =
+                GrugRecipeTransfer.plan(
+                        crafting(accepts(A)),
+                        menu,
+                        GrugRecipeTransfer.info("crafting", "crafting"),
+                        true);
+
+        assertEquals(GrugRecipeTransfer.AVAILABLE, plan.state);
     }
 
     @Test

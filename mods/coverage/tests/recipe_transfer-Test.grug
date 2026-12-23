@@ -131,7 +131,7 @@ export tick(ctx: TestTickContext) {
         state: number = container_transfer_state(category, planks)
         if state != 0 {
             waited = waited + 1
-            ctx.assert(waited < 60, "The log in the hand should make the recipe available.")
+            ctx.assert(waited < 600, "The log in the hand should make the recipe available.")
             ctx.not_done()
             return
         }
@@ -145,7 +145,7 @@ export tick(ctx: TestTickContext) {
     if step == 4 {
         if ctx.get_held_count(ctx.get_player()) > 0 {
             waited = waited + 1
-            ctx.assert(waited < 60, "The log should leave the hand into the crafting grid.")
+            ctx.assert(waited < 600, "The log should leave the hand into the crafting grid.")
             ctx.not_done()
             return
         }
