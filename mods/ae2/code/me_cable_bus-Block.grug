@@ -84,7 +84,11 @@ export on_break(world: Level, x: number, y: number, z: number) {
         return
     }
     entity: BlockEntity = entity_opt.unwrap()
+    _drop_parts(world, x, y, z, entity)
     _drop_facades(world, x, y, z, entity)
+    # What the parts' slots hold: view cells, the crafting and pattern grids, patterns and the
+    # tunnels' buffers. The reference's pattern grid holds copies, but the port's holds real items.
+    drop_inventory(world, x, y, z)
     slot_plus_one: number = entity.get_saved_number("node_slot")
     if slot_plus_one == 0 {
         return
@@ -1055,6 +1059,103 @@ local _spill(world: Level, x: number, y: number, z: number, entity: BlockEntity,
         _spill_pending(world, x, y, z, entity, store, record)
         record = record + 1
     }
+}
+
+# CableBusContainer.getDrops gives every part back. A tunnel breaks into an ME P2P Tunnel whatever it
+# was attuned to, as PartP2PTunnel.getItemStack answers for Break. The port has no item for a painted
+# cable's colour, so it drops the fluix cable of its kind.
+local _drop_parts(world: Level, x: number, y: number, z: number, entity: BlockEntity) {
+    index: number = 0
+    while index < entity.get_saved_list_size("parts") {
+        part: Item = _part_item(entity.get_saved_list_number("parts", index, "type"), entity.get_saved_list_number("parts", index, "colour"))
+        _drop(world, x, y, z, item_stack(part, 0, 1))
+        index = index + 1
+    }
+}
+
+local _part_item(type: number, colour: number) Item {
+    if type == 0 and colour == 0 {
+        return item(resource_location("grug:me_cable_glass_white"))
+    }
+    if type == 0 and colour == 15 {
+        return item(resource_location("grug:me_cable_glass_black"))
+    }
+    if type == 0 {
+        return item(resource_location("grug:me_cable_glass_fluix"))
+    }
+    if type == 1 {
+        return item(resource_location("grug:me_cable_covered_fluix"))
+    }
+    if type == 2 {
+        return item(resource_location("grug:me_cable_smart_fluix"))
+    }
+    if type == 3 {
+        return item(resource_location("grug:me_cable_dense_fluix"))
+    }
+    if type == 4 {
+        return item(resource_location("grug:me_quartz_fiber"))
+    }
+    if type == 5 {
+        return item(resource_location("grug:me_terminal"))
+    }
+    if type == 6 {
+        return item(resource_location("grug:me_storage_bus"))
+    }
+    if type == 7 {
+        return item(resource_location("grug:me_import_bus"))
+    }
+    if type == 8 {
+        return item(resource_location("grug:me_export_bus"))
+    }
+    if type == 9 {
+        return item(resource_location("grug:me_level_emitter"))
+    }
+    if type == 10 {
+        return item(resource_location("grug:me_annihilation_plane"))
+    }
+    if type == 11 {
+        return item(resource_location("grug:me_identity_annihilation_plane"))
+    }
+    if type == 12 {
+        return item(resource_location("grug:me_formation_plane"))
+    }
+    if type == 13 {
+        return item(resource_location("grug:me_storage_monitor"))
+    }
+    if type == 14 {
+        return item(resource_location("grug:me_conversion_monitor"))
+    }
+    if type == 15 {
+        return item(resource_location("grug:me_bright_illuminated_panel"))
+    }
+    if type == 16 {
+        return item(resource_location("grug:me_illuminated_panel"))
+    }
+    if type == 17 {
+        return item(resource_location("grug:me_dark_illuminated_panel"))
+    }
+    if type == 18 {
+        return item(resource_location("grug:me_crafting_terminal"))
+    }
+    if type == 19 {
+        return item(resource_location("grug:me_pattern_terminal"))
+    }
+    if type == 20 {
+        return item(resource_location("grug:me_interface_terminal"))
+    }
+    if type == 21 {
+        return item(resource_location("grug:me_interface_part"))
+    }
+    if type == 22 {
+        return item(resource_location("grug:me_toggle_bus"))
+    }
+    if type == 23 {
+        return item(resource_location("grug:me_inverted_toggle_bus"))
+    }
+    if type == 27 {
+        return item(resource_location("grug:me_cable_anchor"))
+    }
+    return item(resource_location("grug:me_p2p_tunnel_me"))
 }
 
 # CableBusContainer.getDrops gives every facade back, with the block it covers in its data.
