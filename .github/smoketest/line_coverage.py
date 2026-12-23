@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Line and branch coverage of smoketest.c from the mods/coverage/ tests, for the smoketest job (#1589).
+"""Line and branch coverage of the smoketest host (src/) from the mods/coverage/ tests, for the smoketest job (#1589).
 
-    line_coverage.py <gcov-json-file> <smoketest.c> [--assert]
+    line_coverage.py <gcov-json-file> <source>... [--assert]
 
-The first argument is the output of ``gcov --json-format --stdout`` (``-`` reads stdin). A line is
+The first argument is the output of ``gcov --json-format --stdout`` (``-`` reads stdin), one
+document per data file, and the rest are the sources to measure, told apart by file name. A line is
 covered when its count is above 0, and a branch (gcov's per-line ``branches``) when its count is
 above 0. A marker excludes its line and that line's branches alike. Every marker carries the UTC
 minute of its last review and, except for ``_STOP``, a written reason, so that a missing test is
@@ -170,30 +171,51 @@ def measure(gcov: dict, source: str, name: str = "smoketest.c") -> tuple:
     )
 
 
+def load(raw: str) -> dict:
+    """The files of every gcov document in the text, which holds one per data file."""
+    files: list = []
+    decoder = json.JSONDecoder()
+    rest = raw.strip()
+    while rest:
+        document, end = decoder.raw_decode(rest)
+        files += document.get("files", [])
+        rest = rest[end:].lstrip()
+    return {"files": files}
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
     parser.add_argument("gcov_json")
-    parser.add_argument("source")
+    parser.add_argument("sources", nargs="+")
     parser.add_argument("--assert", dest="check", action="store_true")
     args = parser.parse_args(argv)
     raw = sys.stdin.read() if args.gcov_json == "-" else Path(args.gcov_json).read_text()
-    total, covered, missed, btotal, bcovered, bmissed, problems = measure(
-        json.loads(raw), Path(args.source).read_text()
-    )
-    percent = 100.0 * covered / total if total else 0.0
-    bpercent = 100.0 * bcovered / btotal if btotal else 0.0
-    print(f"smoketest.c line coverage: {covered}/{total} lines, {percent:.1f}%")
-    if missed:
-        print("uncovered lines: " + ", ".join(map(str, missed)))
-    print(f"smoketest.c branch coverage: {bcovered}/{btotal} branches, {bpercent:.1f}%")
-    if bmissed:
+    gcov = load(raw)
+    total = covered = btotal = bcovered = 0
+    missed: list[str] = []
+    bmissed: list[str] = []
+    problems: list[str] = []
+    for source in args.sources:
+        name = Path(source).name
+        t, c, m, bt, bc, bm, p = measure(gcov, Path(source).read_text(), name)
+        total, covered, btotal, bcovered = total + t, covered + c, btotal + bt, bcovered + bc
+        missed += [f"{name}:{n}" for n in m]
         # One entry per line, with how many of its branches are uncovered.
         per_line: dict[int, int] = {}
-        for number, _ in bmissed:
+        for number, _ in bm:
             per_line[number] = per_line.get(number, 0) + 1
-        print("uncovered branches: " + ", ".join(f"{n} ({c})" for n, c in per_line.items()))
+        bmissed += [f"{name}:{n} ({count})" for n, count in per_line.items()]
+        problems += [f"{name} {problem}" for problem in p]
+    percent = 100.0 * covered / total if total else 0.0
+    bpercent = 100.0 * bcovered / btotal if btotal else 0.0
+    print(f"smoketest line coverage: {covered}/{total} lines, {percent:.1f}%")
+    if missed:
+        print("uncovered lines: " + ", ".join(missed))
+    print(f"smoketest branch coverage: {bcovered}/{btotal} branches, {bpercent:.1f}%")
+    if bmissed:
+        print("uncovered branches: " + ", ".join(bmissed))
     for problem in problems:
-        print(f"::warning::smoketest.c exclusion problem, {problem}")
+        print(f"::warning::smoketest exclusion problem, {problem}")
         print(f"EXCLUSION PROBLEM: {problem}")
     if args.check and (missed or bmissed or problems or total == 0):
         print("coverage assertion: FAILED")

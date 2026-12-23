@@ -170,13 +170,13 @@ evidence rules like any other CI saving.
   one-line documentation edit do not need it. A pull request that adds or replaces goldens gets the
   same review with every PNG opened, each loader's beside the others', because that look is the only
   check a defect on one loader can fail.
-- **A port's API additions are checked for overlap.** Ports land in parallel and ask the host for the
-  same things, so a review of one reads its `mod_api.json` and `smoketest.c` additions against every
-  entry already in the tree and against the other ports in flight: a new entry that duplicates an
-  existing one (a second file read, a second string split, a second path join) is rejected in favour
-  of using or extending the entry that is there, and a mod that hand-rolls in grug what an existing
-  entry already does is a defect in the mod. Two ports asking for the same thing is the signal to
-  extend the first entry, not to add a sibling beside it.
+- **A port's API additions are checked for overlap.** Ports land in parallel and ask the host for
+  the same things, so a review of one reads its `mod_api.json` and `.github/smoketest/src/`
+  additions against every entry already in the tree and against the other ports in flight: a new
+  entry that duplicates an existing one (a second file read, a second string split, a second path
+  join) is rejected in favour of using or extending the entry that is there, and a mod that
+  hand-rolls in grug what an existing entry already does is a defect in the mod. Two ports asking
+  for the same thing is the signal to extend the first entry, not to add a sibling beside it.
 - **Review threads.** A review comment that is answered or fixed is marked resolved on the pull
   request, so its thread list shows only what is still open; the reply says what was done, and a
   finding the orchestrator decided against is resolved with the reason. At a task boundary, about
@@ -601,14 +601,16 @@ failure really is. `LOGGER.info` and `LOGGER.debug` are diagnostics, never a def
   tests we wrote pass. Its one gate is the contract below. It covers logic and stubs every graphics
   call. A behaviour enters it only when a committed test asserts it and the real loader passes that
   test, and `mod_api.json` is its contract (`smoketest --contract` lists the entries it lacks). A new
-  `mod_api.json` entry lands with its implementation in `smoketest.c`, or, when the call draws or
+  `mod_api.json` entry lands with its implementation in `.github/smoketest/src/`, or, when the call
+  draws or
   measures a frame the host cannot observe, with a `graphics` line in `contract_baseline.txt` saying
   why: the smoketest job runs on any pull request that touches `mod_api.json`, and a missing entry
   with neither fails `pr gate`. A pull request that touches a mod runs that mod's logic tests in the
   same job too, as a report that never fails it, so a stale host shows up as counts in the log rather
   than staying green. Its hand-written
-  code stays in one file, `smoketest.c`, in
-  banner-commented sections, with generated code beside it. Its coverage (lines and branches, 100%
+  code is in `src/`: one `.c` file per topic, joined by `host.h`, with generated code beside
+  the Makefile; a new entry goes in the file and section of its topic.
+  Its coverage (lines and branches, 100%
   eventually) comes from `mods/coverage/` tests alone; C tests of pure helpers go in a separate
   `selftest` binary that never feeds it, with expected values from a real JDK where a number is
   checked. A marker that hides a line or an arm from that gate carries `@YYYY-MM-DDTHH:MMZ`, the UTC
@@ -619,10 +621,11 @@ failure really is. `LOGGER.info` and `LOGGER.debug` are diagnostics, never a def
   because a reason true at an older commit can be false the moment it lands. Once it can run a
   mod's logic tests
   (#1586), run them there before a port's first push instead of using CI to find out whether the
-  mod's shape works. Build the host at `-O0` while iterating (`make -C .github/smoketest OUT=/tmp/sm
-  CFLAGS="-O0 -g -Wall -Wextra -Wpedantic -Werror -std=gnu11"`): 0.86 s against 3.46 s at the
-  Makefile's `-O2`, and a test run costs the same either way because its time is inside the
-  prebuilt `libgruggers.a`, not the host's own code; `-O2` stays where a sanitizer build needs it.
+  mod's shape works. Build the host at `-O0` while iterating (`make -j8 -C .github/smoketest
+  OUT=/tmp/sm CFLAGS="-O0 -g -Wall -Wextra -Wpedantic -Werror -std=gnu11"`): after an edit to one
+  `.c` file it rebuilds in about half a second (`host.h` rebuilds all), and a test run costs the same
+  at any level because its time is inside the prebuilt `libgruggers.a`; `-O2` stays where a sanitizer
+  build needs it.
 
 - Add to `mod_api.json` whenever grug code would otherwise need a workaround. grug code stays
   plain and the API grows, so a hack in a `.grug` file is a defect and the missing
@@ -819,7 +822,7 @@ stated in the issue that changes it.
 - **The porting subagent**, spawned only once the map file exists, ports an entire mod from this
   brief, filled in: `(Port <mod> <version> completely: read AGENTS.md and the map at <path>, and
   work in <worktree> on branch <branch> from origin/main; port only the map's live rows. Work in
-  four phases. Phase one is the grug code, the mod_api.json entry and the smoketest.c
+  four phases. Phase one is the grug code, the mod_api.json entry and the smoketest
   implementation each new host function needs, and every logic test the mod can have, iterated at
   -O0 until the mod compiles and each test prints PASS or FAIL and none is STUBBED; a mod with
   nothing a logic test can observe (a client-only overlay with no world effect, say) has no logic
