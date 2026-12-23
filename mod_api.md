@@ -42,6 +42,7 @@ export tick()
 .extract_energy(max: number) number
 .extract_item_from_inventory(item: Item, damage: number, amount: number) number
 .extract_item_into(destination: BlockEntity, destination_slot: number, from_side: number) number
+.get_crafting_result_count() number
 .get_crafting_result_damage() number
 .get_crafting_result_item() Option[Item]
 .get_energy_stored() number
@@ -241,6 +242,7 @@ File.open(root: resource) File
 .get_level() Level
 .get_store() Store
 .is_sneaking() bool
+.replace_held_item(item: Item)
 
 ## Level
 .count_item_entities(x: number, y: number, z: number, radius: number) number

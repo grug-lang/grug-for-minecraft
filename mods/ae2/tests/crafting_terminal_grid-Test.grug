@@ -47,7 +47,7 @@ export tick(ctx: TestTickContext) {
             return
         }
         bus: BlockEntity = level.get_block_entity(bus_x, bus_y, bus_z).unwrap()
-        ctx.assert(bus.get_inventory_size() == 14, "A cable bus should hold five view-cell slots and the crafting grid's nine.")
+        ctx.assert(bus.get_inventory_size() == 28, "A cable bus should hold the view cells, the crafting grid and the pattern terminal's slots.")
         step = 2
         ctx.not_done()
         return

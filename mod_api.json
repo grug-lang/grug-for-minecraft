@@ -764,6 +764,12 @@
 						}
 					]
 				},
+				"get_crafting_result_count": {
+					"description": "How many items a block entity's crafting result holds, or 0 when it has no result. It reads the dedicated result container without taking from it, so a caller that only needs to know what a grid makes does not run output_taken as take_crafting_result would.",
+					"return_type": {
+						"name": "number"
+					}
+				},
 				"get_crafting_result_damage": {
 					"description": "The damage of a block entity's crafting result, or 0 when it has no result. The result is not an inventory slot: a grug block entity keeps it in a dedicated container, and a reference tile computes it on demand. A block entity with no result container at all answers 0 rather than reporting an error, so this can be asked of any inventory; take_crafting_result, which consumes the result, reports an error there instead because taking from nothing is a different mistake from there being nothing to take.",
 					"return_type": {
@@ -2918,6 +2924,17 @@
 					"return_type": {
 						"name": "bool"
 					}
+				},
+				"replace_held_item": {
+					"description": "Takes the item whose use is running off the player's held stack, replacing the last one with the named item, which carries none of the old stack's data. A stack of several loses one and keeps its item; a stack of one, or an empty hand, is replaced by one of the named item. The counterpart of BlockUseContext.replace_held_item for an item that turns into another, such as an encoded pattern cleared back into a blank one. Only legal on the context use() was passed, while that call is running.",
+					"parameters": [
+						{
+							"name": "item",
+							"type": {
+								"name": "Item"
+							}
+						}
+					]
 				}
 			}
 		},
