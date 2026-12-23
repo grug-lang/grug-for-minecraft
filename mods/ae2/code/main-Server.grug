@@ -923,6 +923,7 @@ local _cells(store: Store) {
 local _cell_state(store: Store, node: number, slot: number) {
     key: string = _cell_key(node, slot)
     state: string = _cellstate_key(node, slot)
+    max_types: number = store.get_number(_types_key(node, slot))
     kb: number = store.get_number(_kb_key(node, slot))
     if kb <= 0 {
         store.remove(state)
@@ -966,7 +967,7 @@ local _cell_state(store: Store, node: number, slot: number) {
     store.set_list_number(state, 0, "count", items)
     store.set_list_number(state, 0, "unused", unused)
     store.set_list_number(state, 0, "remaining", remaining)
-    store.set_list_number(state, 0, "status", _status(free, bpt, unused, types, remaining))
+    store.set_list_number(state, 0, "status", _status(free, bpt, unused, max_types - types, remaining))
 }
 
 # CreativeCellHandler answers status 2 for a creative cell and the cell has no byte or type limit, so
@@ -989,10 +990,10 @@ local _creative_state(store: Store, key: string, state: string) {
 
 # CellInventory.getStatusForCell: 1 when a new type still fits with at least one item, 2 when the
 # cell is full of types but still has room for items of one it holds, 3 when nothing more fits.
-local _status(free: number, bpt: number, unused: number, types: number, remaining: number) number {
+local _status(free: number, bpt: number, unused: number, types_left: number, remaining: number) number {
     room: number = Math.floor(free / bpt)
-    if 63 - types < room {
-        room = 63 - types
+    if types_left < room {
+        room = types_left
     }
     if room > 0 and (free > bpt or (free == bpt and unused > 0)) {
         return 1
@@ -1105,10 +1106,11 @@ local _nested_cell_refused(store: Store, tag: number, item: Item) bool {
     return false
 }
 
-# Whether this item is one of the four storage cells, by its identity rather than its name, which a
-# script cannot read.
+# Whether this item is a storage cell that must be empty to be stored: one of the four storage cells
+# or the portable cell, by identity rather than name, which a script cannot read. The Color
+# Applicator and Matter Cannon are storableInStorageCell and are not among them.
 local _is_cell(item: Item) bool {
-    return _cell_kb(item) > 0
+    return _cell_kb(item) > 0 or equals(item, item(resource_location("grug:me_portable_cell")))
 }
 
 local _cell_kb(item: Item) number {
@@ -1254,6 +1256,10 @@ local _insert_cell(store: Store, node: number, slot: number, item: Item, damage:
         }
         return 0
     }
+    if not _accepts(store.get_number(_filter_key(node, slot)), item) {
+        return 0
+    }
+    max_types: number = store.get_number(_types_key(node, slot))
     types: number = 0
     items: number = 0
     found: number = -1
@@ -1288,8 +1294,8 @@ local _insert_cell(store: Store, node: number, slot: number, item: Item, damage:
         take = Math.min(count, room)
     } else {
         type_room: number = Math.floor(free / bpt)
-        if 63 - types < type_room {
-            type_room = 63 - types
+        if max_types - types < type_room {
+            type_room = max_types - types
         }
         room = free * 8 + unused - bpt * 8
         if type_room > 0 and room > 0 {
@@ -1309,6 +1315,126 @@ local _insert_cell(store: Store, node: number, slot: number, item: Item, damage:
     }
     store.set_number(_apply_key(node, slot), 1)
     return take
+}
+
+# The tool cells' blacklists. The applicator takes paint balls that are not lumen and snowballs (the
+# reference also takes ore dictionary dyes, which the host has no dictionary for), the cannon takes
+# its ammunition, any paint ball and iron nuggets (gold nuggets are left out because the versions
+# before Beta 1.9 have no such item), and everything else takes anything.
+local _accepts(filter: number, held: Item) bool {
+    if filter == 1 {
+        return _paint_ball(held) or equals(held, item(resource_location("minecraft:snowball")))
+    }
+    if filter == 2 {
+        return _paint_ball(held) or _lumen_ball(held) or equals(held, item(resource_location("grug:me_iron_nugget")))
+    }
+    return true
+}
+
+# The sixteen paint balls.
+local _paint_ball(held: Item) bool {
+    if equals(held, item(resource_location("grug:me_paint_ball_white"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_paint_ball_orange"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_paint_ball_magenta"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_paint_ball_light_blue"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_paint_ball_yellow"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_paint_ball_lime"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_paint_ball_pink"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_paint_ball_gray"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_paint_ball_light_gray"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_paint_ball_cyan"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_paint_ball_purple"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_paint_ball_blue"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_paint_ball_brown"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_paint_ball_green"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_paint_ball_red"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_paint_ball_black"))) {
+        return true
+    }
+    return false
+}
+
+# The sixteen lumen paint balls.
+local _lumen_ball(held: Item) bool {
+    if equals(held, item(resource_location("grug:me_lumen_paint_ball_white"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_lumen_paint_ball_orange"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_lumen_paint_ball_magenta"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_lumen_paint_ball_light_blue"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_lumen_paint_ball_yellow"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_lumen_paint_ball_lime"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_lumen_paint_ball_pink"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_lumen_paint_ball_gray"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_lumen_paint_ball_light_gray"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_lumen_paint_ball_cyan"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_lumen_paint_ball_purple"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_lumen_paint_ball_blue"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_lumen_paint_ball_brown"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_lumen_paint_ball_green"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_lumen_paint_ball_red"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_lumen_paint_ball_black"))) {
+        return true
+    }
+    return false
 }
 
 # Extracts from the grid's handlers in the same priority order, answering how much was taken. A
@@ -1826,6 +1952,18 @@ local _kb_key(node: number, slot: number) string {
 
 local _creative_key(node: number, slot: number) string {
     key: string = String.concat("cell_creative/", String.from_number(node))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(slot))
+}
+
+local _types_key(node: number, slot: number) string {
+    key: string = String.concat("cell_types/", String.from_number(node))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(slot))
+}
+
+local _filter_key(node: number, slot: number) string {
+    key: string = String.concat("cell_filter/", String.from_number(node))
     key = String.concat(key, "/")
     return String.concat(key, String.from_number(slot))
 }
