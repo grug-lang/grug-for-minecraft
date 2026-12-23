@@ -121,8 +121,8 @@ public class GrugBlockEntity extends TileEntity
     /**
      * Called when the game puts this tile into a chunk that is in a world, on both sides, which is
      * the moment a client world's fresh copy is made. It marks that copy as holding no saved data
-     * yet. This loader does not send block entity data to the client, so nothing on this side
-     * fills the copy or waits for it: a render pass reads what the client's copy itself holds.
+     * yet. This loader does not send block entity data to the client, so nothing on this side fills
+     * the copy or waits for it: a render pass reads what the client's copy itself holds.
      */
     @Override
     public void validate() {
