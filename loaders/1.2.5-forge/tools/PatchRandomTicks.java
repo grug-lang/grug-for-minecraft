@@ -9,6 +9,7 @@ import org.objectweb.asm.tree.InsnList;
 import org.objectweb.asm.tree.InsnNode;
 import org.objectweb.asm.tree.JumpInsnNode;
 import org.objectweb.asm.tree.LabelNode;
+import org.objectweb.asm.tree.LdcInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 
@@ -44,6 +45,11 @@ import java.util.zip.ZipOutputStream;
  * jar, whose chunk tick has another name, so the method is found by the random-tick call it makes
  * rather than by its name.
  *
+ * <p>The same pass also patches {@code EntityEnderman.teleportTo}, which 1.2.5 has no Forge event
+ * for, so a test run can hold endermen where they are (#3091): a public static {@link
+ * java.util.function.BooleanSupplier} field, which the loader sets to {@code
+ * GrugEnderTeleports::hold}, makes the method answer false without moving.
+ *
  * <p>Usage: PatchRandomTicks &lt;in.jar&gt; &lt;out.jar&gt;
  */
 public final class PatchRandomTicks {
@@ -58,6 +64,13 @@ public final class PatchRandomTicks {
 
     /** The client's MCP name and the server's searge name for {@code getNeedsRandomTick}. */
     private static final String[] RANDOM_TICK_MARKERS = {"getNeedsRandomTick", "func_48607_b"};
+
+    private static final String ENDERMAN = "net/minecraft/src/EntityEnderman";
+
+    /** The field the patched teleport asks. */
+    private static final String HELD_FIELD = "grugTeleportHeld";
+
+    private static final String SUPPLIER = "Ljava/util/function/BooleanSupplier;";
 
     public static void main(String[] args) throws IOException {
         File inJar = new File(args[0]);
@@ -83,6 +96,13 @@ public final class PatchRandomTicks {
             throw new IllegalStateException("No " + WORLD + " in the runtime jar");
         }
         entries.put(entry, patchWorld(original));
+
+        String enderman = ENDERMAN + ".class";
+        byte[] originalEnderman = entries.get(enderman);
+        if (originalEnderman == null) {
+            throw new IllegalStateException("No " + ENDERMAN + " in the runtime jar");
+        }
+        entries.put(enderman, patchEnderman(originalEnderman));
 
         try (ZipOutputStream out = new ZipOutputStream(new FileOutputStream(outJar))) {
             for (Map.Entry<String, byte[]> patched : entries.entrySet()) {
@@ -150,6 +170,61 @@ public final class PatchRandomTicks {
                     "The random-tick pass in " + WORLD + " has no 3-sample loop");
         }
         return write(node);
+    }
+
+    private static byte[] patchEnderman(byte[] original) {
+        ClassNode node = new ClassNode();
+        new ClassReader(original).accept(node, ClassReader.SKIP_FRAMES);
+        node.fields.add(
+                new FieldNode(
+                        Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, HELD_FIELD, SUPPLIER, null, null));
+
+        MethodNode method = teleportMethod(node);
+        LabelNode move = new LabelNode();
+        InsnList guard = new InsnList();
+        guard.add(new FieldInsnNode(Opcodes.GETSTATIC, ENDERMAN, HELD_FIELD, SUPPLIER));
+        guard.add(new JumpInsnNode(Opcodes.IFNULL, move));
+        guard.add(new FieldInsnNode(Opcodes.GETSTATIC, ENDERMAN, HELD_FIELD, SUPPLIER));
+        guard.add(
+                new MethodInsnNode(
+                        Opcodes.INVOKEINTERFACE,
+                        "java/util/function/BooleanSupplier",
+                        "getAsBoolean",
+                        "()Z",
+                        true));
+        guard.add(new JumpInsnNode(Opcodes.IFEQ, move));
+        guard.add(new InsnNode(Opcodes.ICONST_0));
+        guard.add(new InsnNode(Opcodes.IRETURN));
+        guard.add(move);
+        method.instructions.insert(guard);
+        return write(node);
+    }
+
+    /**
+     * The one method every teleport ends in, found by the particle it spawns, since its name
+     * differs between the client's MCP names and the server's searge names.
+     */
+    private static MethodNode teleportMethod(ClassNode node) {
+        MethodNode found = null;
+        for (Object methodObject : node.methods) {
+            MethodNode method = (MethodNode) methodObject;
+            if (!method.desc.equals("(DDD)Z")) {
+                continue;
+            }
+            for (AbstractInsnNode instruction : method.instructions) {
+                if (instruction instanceof LdcInsnNode
+                        && "portal".equals(((LdcInsnNode) instruction).cst)) {
+                    if (found != null && found != method) {
+                        throw new IllegalStateException(ENDERMAN + " has two teleports");
+                    }
+                    found = method;
+                }
+            }
+        }
+        if (found == null) {
+            throw new IllegalStateException(ENDERMAN + " has no teleport");
+        }
+        return found;
     }
 
     /** The one method that runs the random tick pass, which names its call into the section. */

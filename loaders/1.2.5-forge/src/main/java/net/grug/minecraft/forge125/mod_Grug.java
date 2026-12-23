@@ -3,6 +3,7 @@ package net.grug.minecraft.forge125;
 import cpw.mods.fml.common.FMLCommonHandler;
 
 import net.grug.minecraft.core.GrugCore;
+import net.grug.minecraft.core.GrugEnderTeleports;
 import net.grug.minecraft.core.GrugRandomTicks;
 import net.grug.minecraft.forge125.block.GrugBlocks;
 import net.grug.minecraft.forge125.block.entity.GrugSavedDataPacket;
@@ -19,12 +20,14 @@ import net.grug.minecraft.grug.GrugIdShortage;
 import net.grug.minecraft.grug.GrugModsDirectory;
 import net.grug.minecraft.grug.GrugModsWatcher;
 import net.minecraft.src.BaseMod;
+import net.minecraft.src.EntityEnderman;
 import net.minecraft.src.World;
 
 import java.io.File;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.function.BooleanSupplier;
 import java.util.function.IntUnaryOperator;
 import java.util.logging.Logger;
 
@@ -91,6 +94,7 @@ public class mod_Grug extends BaseMod {
         GrugCore.initialize(
                 client ? new Grug125ClientAdapter() : serverAdapter(), modApiJson, activeGrugDir);
         installRandomTicksHook();
+        installEnderTeleportHook();
 
         // A dedicated server has no renderer, so only the client registers the render type.
         if (client) {
@@ -167,6 +171,22 @@ public class mod_Grug extends BaseMod {
         } catch (NoSuchFieldException | IllegalAccessException e) {
             throw new IllegalStateException(
                     "The 1.2.5 runtime is missing the grug random-tick hook.", e);
+        }
+    }
+
+    /**
+     * Hands the runtime's patched {@code EntityEnderman.teleportTo} the question of whether to stay
+     * put, which a test run answers yes to; see {@code tools/PatchRandomTicks.java} and #3091.
+     */
+    @GrugGenerated("the field exists only in the patched game class, which a unit test cannot load")
+    private static void installEnderTeleportHook() {
+        try {
+            EntityEnderman.class
+                    .getField("grugTeleportHeld")
+                    .set(null, (BooleanSupplier) GrugEnderTeleports::hold);
+        } catch (NoSuchFieldException | IllegalAccessException e) {
+            throw new IllegalStateException(
+                    "The 1.2.5 runtime is missing the grug enderman teleport hook.", e);
         }
     }
 

@@ -483,6 +483,7 @@ String.trim(text: string) string
 .gui_top() number
 .gui_width() number
 .healed_health() number
+.held_ender_teleports() number
 .high_block_round_trip() number
 .hot_reload_count(relative_path: string) number
 .item_entity_position(item_entity: ItemEntity) Vec3
