@@ -1,0 +1,62 @@
+# The quartz hoes (#2947, #2953): a right-click on a side or top face of grass or dirt with air above
+# makes farmland. Each step's refused clicks come before its accepted one, so once the farmland is
+# seen the refused clicks have run too.
+step: number = 0
+waited: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(400)
+}
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        ctx.set_held_item(player, item(resource_location("grug:me_certus_quartz_hoe")))
+        ctx.use_held_item(player)
+        level.place_block(x + 1, y, z, "minecraft:dirt")
+        level.place_block(x + 1, y, z + 2, "minecraft:dirt")
+        level.place_block(x + 1, y + 1, z + 2, "minecraft:stone")
+        level.place_block(x + 3, y, z, "minecraft:stone")
+        ctx.use_block_face(level, x + 1, y, z, 0)
+        ctx.use_block_face(level, x + 1, y, z + 2, 2)
+        ctx.use_block_face(level, x + 3, y, z, 1)
+        level.place_block(x + 3, y, z + 2, "minecraft:grass_block")
+        ctx.use_block_face(level, x + 3, y, z + 2, 1)
+        step = 1
+        ctx.not_done()
+        return
+    }
+    if step == 1 {
+        ok: bool = level.get_block(x + 3, y, z + 2) == "minecraft:farmland"
+        _settle(ctx, ok, "A certus hoe should till grass.")
+        if not ok {
+            return
+        }
+        ctx.assert(level.get_block(x + 1, y, z) == "minecraft:dirt", "The bottom face should not till.")
+        ctx.assert(level.get_block(x + 1, y, z + 2) == "minecraft:dirt", "A covered block should not till.")
+        ctx.assert(level.get_block(x + 3, y, z) == "minecraft:stone", "Stone should not till.")
+        ctx.set_held_item(player, item(resource_location("grug:me_nether_quartz_hoe")))
+        ctx.use_block_face(level, x + 1, y, z, 2)
+        step = 2
+        ctx.not_done()
+        return
+    }
+    ok: bool = level.get_block(x + 1, y, z) == "minecraft:farmland"
+    _settle(ctx, ok, "A nether hoe should till dirt from its side.")
+}
+
+local _settle(ctx: TestTickContext, ok: bool, message: string) {
+    if ok {
+        waited = 0
+        return
+    }
+    waited = waited + 1
+    ctx.assert(waited < 80, message)
+    ctx.not_done()
+}

@@ -1,0 +1,70 @@
+# The quartz wrenches (#2947, #2953): a sneaking right-click dismantles a tile block into its own item
+# and its contents. The refused clicks come before the accepted one, so once the block is gone they
+# have run too. The blocks here have no use export, which every loader then hands to the item.
+step: number = 0
+waited: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(400)
+}
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 1
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        ctx.set_held_item(player, item(resource_location("grug:me_certus_quartz_wrench")))
+        level.place_block(x + 1, y, z, "grug:me_charger")
+        charger: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+        charger.set_item_in_slot(0, item(resource_location("minecraft:iron_ingot")), 1)
+        level.place_block(x + 6, y, z + 5, "minecraft:stone")
+        ctx.use_block_face(level, x + 1, y, z, 1)
+        ctx.set_sneaking(player, true)
+        ctx.use_held_item(player)
+        ctx.use_block_face(level, x + 6, y, z + 5, 1)
+        level.place_block(x + 1, y, z + 5, "grug:me_controller")
+        ctx.use_block_face(level, x + 1, y, z + 5, 1)
+        step = 1
+        ctx.not_done()
+        return
+    }
+    if step == 1 {
+        ok: bool = level.is_air(x + 1, y, z + 5)
+        _settle(ctx, ok, "A certus wrench should dismantle a controller.")
+        if not ok {
+            return
+        }
+        controller: Item = item(resource_location("grug:me_controller"))
+        ctx.assert(level.count_item_entities_of(x + 1, y, z + 5, 2, controller) == 1, "The controller should drop itself.")
+        ctx.assert(level.get_block(x + 1, y, z) == "grug:me_charger", "A wrench that is not sneaking should dismantle nothing.")
+        ctx.assert(level.get_block(x + 6, y, z + 5) == "minecraft:stone", "Stone should not be dismantled.")
+        ctx.set_held_item(player, item(resource_location("grug:me_nether_quartz_wrench")))
+        ctx.use_block_face(level, x + 1, y, z, 1)
+        step = 2
+        ctx.not_done()
+        return
+    }
+    ok: bool = level.is_air(x + 1, y, z)
+    _settle(ctx, ok, "A nether wrench should dismantle a charger.")
+    if not ok {
+        return
+    }
+    charger_item: Item = item(resource_location("grug:me_charger"))
+    ingot: Item = item(resource_location("minecraft:iron_ingot"))
+    ctx.assert(level.count_item_entities_of(x + 1, y, z, 2, charger_item) == 1, "The charger should drop itself.")
+    ctx.assert(level.count_item_entities_of(x + 1, y, z, 2, ingot) == 1, "The charger should drop its contents.")
+}
+
+local _settle(ctx: TestTickContext, ok: bool, message: string) {
+    if ok {
+        waited = 0
+        return
+    }
+    waited = waited + 1
+    ctx.assert(waited < 80, message)
+    ctx.not_done()
+}
