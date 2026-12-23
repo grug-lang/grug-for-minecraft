@@ -1,1 +1,195 @@
-# Color Applicator: ToolColorApplicator, a powered tool. Its power, right-click use and GUI need item data and item use, which land in a later wave.
+# Color Applicator: ToolColorApplicator, a powered tool and a small storage cell of paint. Right-clicking
+# a cable bus paints its centre cable with the selected paint ball, or cleans it back to Fluix with a
+# snowball; either takes one ball and 100 AE, and the tool acts only while it holds more than that. A
+# cable already in that colour takes nothing. A sneaking right-click that paints nothing selects the
+# next colour, in damage order as the reference's findNextColor sorts (a snowball's damage is 0, as
+# white paint's is).
+# The stack's own data holds "internalCurrentPower", the key AERootPoweredItem writes, the list
+# "paint" of records "item" and "count", and the "selected" record's index.
+# Deviations (#2439), each a host gap: carpet, glass, panes and clay are recoloured by block metadata,
+# which the host cannot write; a snowball cannot clean a paint splat because the paint block has no
+# source in the port; the chest, security terminal and monitor keep their colour because their block
+# use opens their screen before the item is used; dyes are not accepted because the host has no ore
+# dictionary; build permissions and the mouse wheel are not modelled, so a colour that runs out passes
+# to the next one where the reference waits for the wheel; only white, black and Fluix cables have
+# textures, so another colour draws as Fluix; and the stack size, power bar, tooltip and name suffix
+# are not set.
+export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
+    bag: Store = stack.get_data()
+    if _paint(ctx, bag) {
+        return
+    }
+    if ctx.is_sneaking() {
+        _cycle(bag)
+    }
+}
+
+local _paint(ctx: ItemUseContext, bag: Store) bool {
+    pos_opt: Option[BlockPos] = ctx.get_block_pos()
+    if not pos_opt.has() {
+        return false
+    }
+    if bag.list_size("paint") == 0 {
+        return false
+    }
+    power: number = bag.get_number("internalCurrentPower")
+    if power <= 100.0 {
+        return false
+    }
+    index: number = _selected(bag)
+    colour: number = _colour_of(bag, index)
+    if colour < 0 {
+        return false
+    }
+    pos: BlockPos = pos_opt.unwrap()
+    if not _recolour(ctx.get_level(), pos.x(), pos.y(), pos.z(), colour) {
+        return false
+    }
+    bag.set_number("internalCurrentPower", power - 100.0)
+    count: number = bag.get_list_number("paint", index, "count")
+    if count <= 1 {
+        bag.list_remove("paint", index)
+    } else {
+        bag.set_list_number("paint", index, "count", count - 1)
+    }
+    return true
+}
+
+# CableBusContainer.recolourBlock: only the centre cable takes a colour, and PartCable.changeColor
+# refuses the colour it already has. The bus registers its node again with the new colour.
+local _recolour(level: Level, x: number, y: number, z: number, colour: number) bool {
+    if level.get_block(x, y, z) != "grug:me_cable_bus" {
+        return false
+    }
+    entity_opt: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    if not entity_opt.has() {
+        return false
+    }
+    entity: BlockEntity = entity_opt.unwrap()
+    index: number = 0
+    while index < entity.get_saved_list_size("parts") {
+        if entity.get_saved_list_number("parts", index, "side") == 6 {
+            if entity.get_saved_list_number("parts", index, "colour") == colour {
+                return false
+            }
+            entity.set_saved_list_number("parts", index, "colour", colour)
+            entity.set_saved_number("recheck", 1)
+            entity.redraw()
+            return true
+        }
+        index = index + 1
+    }
+    return false
+}
+
+# The selected record, starting over when the list has shrunk below it.
+local _selected(bag: Store) number {
+    index: number = bag.get_number("selected")
+    if index >= bag.list_size("paint") {
+        return 0
+    }
+    return index
+}
+
+local _cycle(bag: Store) {
+    size: number = bag.list_size("paint")
+    if size == 0 {
+        return
+    }
+    current: number = _selected(bag)
+    current_key: number = _damage(bag, current)
+    first: number = 0
+    first_key: number = _damage(bag, 0)
+    next: number = -1
+    next_key: number = 0
+    index: number = 0
+    while index < size {
+        key: number = _damage(bag, index)
+        if key < first_key {
+            first = index
+            first_key = key
+        }
+        if key > current_key or (key == current_key and index > current) {
+            if next < 0 or key < next_key {
+                next = index
+                next_key = key
+            }
+        }
+        index = index + 1
+    }
+    if next < 0 {
+        next = first
+    }
+    bag.set_number("selected", next)
+}
+
+# The reference's item damage, which orders the cycle.
+local _damage(bag: Store, index: number) number {
+    colour: number = _colour_of(bag, index)
+    if colour == 16 {
+        return 0
+    }
+    return colour
+}
+
+# The AEColor of a record's item: 0 to 15 for a paint ball, 16 (Transparent) for a snowball, and -1
+# for anything the reference's cell refuses, lumen paint balls included.
+local _colour_of(bag: Store, index: number) number {
+    held: Option[Item] = bag.get_list_item("paint", index, "item")
+    if not held.has() {
+        return -1
+    }
+    it: Item = held.unwrap()
+    if equals(it, item(resource_location("grug:me_paint_ball_white"))) {
+        return 0
+    }
+    if equals(it, item(resource_location("grug:me_paint_ball_orange"))) {
+        return 1
+    }
+    if equals(it, item(resource_location("grug:me_paint_ball_magenta"))) {
+        return 2
+    }
+    if equals(it, item(resource_location("grug:me_paint_ball_light_blue"))) {
+        return 3
+    }
+    if equals(it, item(resource_location("grug:me_paint_ball_yellow"))) {
+        return 4
+    }
+    if equals(it, item(resource_location("grug:me_paint_ball_lime"))) {
+        return 5
+    }
+    if equals(it, item(resource_location("grug:me_paint_ball_pink"))) {
+        return 6
+    }
+    if equals(it, item(resource_location("grug:me_paint_ball_gray"))) {
+        return 7
+    }
+    if equals(it, item(resource_location("grug:me_paint_ball_light_gray"))) {
+        return 8
+    }
+    if equals(it, item(resource_location("grug:me_paint_ball_cyan"))) {
+        return 9
+    }
+    if equals(it, item(resource_location("grug:me_paint_ball_purple"))) {
+        return 10
+    }
+    if equals(it, item(resource_location("grug:me_paint_ball_blue"))) {
+        return 11
+    }
+    if equals(it, item(resource_location("grug:me_paint_ball_brown"))) {
+        return 12
+    }
+    if equals(it, item(resource_location("grug:me_paint_ball_green"))) {
+        return 13
+    }
+    if equals(it, item(resource_location("grug:me_paint_ball_red"))) {
+        return 14
+    }
+    if equals(it, item(resource_location("grug:me_paint_ball_black"))) {
+        return 15
+    }
+    if equals(it, item(resource_location("minecraft:snowball"))) {
+        return 16
+    }
+    return -1
+}

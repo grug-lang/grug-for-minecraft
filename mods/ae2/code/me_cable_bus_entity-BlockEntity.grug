@@ -556,11 +556,9 @@ local _draw_parts(ctx: RenderContext) {
 }
 
 # AEColor.matches: Transparent (16) matches every colour, and two cables connect only when their
-# colours are equal. Every covered, smart and dense part this port registers is Fluix, and every
-# machine is Transparent, so the heavy codes (18 and up) always connect.
-# AEColor.matches: Transparent (16) matches every colour, and two cables connect only when their
-# colours are equal. Every covered, smart and dense part this port registers is Fluix, and every
-# machine is Transparent, so the heavy codes (18 and up) always connect.
+# colours are equal. A glass neighbour's colour is in its code; a covered, smart or dense one of
+# another colour answers no code at all, and every machine is Transparent, so the codes from 18 up
+# always connect.
 local _connects(kind: number) bool {
     if kind == 0 {
         return false
@@ -613,7 +611,12 @@ local _kind(side: number) number {
         colour: number = _other_colour(other, 6)
         if type == 0 {
             return colour + 1
-        } else if type == 1 {
+        }
+        own: number = _part_colour(6)
+        if colour != own and colour != 16 and own != 16 {
+            return 0
+        }
+        if type == 1 {
             return 18
         } else if type == 2 {
             return 19

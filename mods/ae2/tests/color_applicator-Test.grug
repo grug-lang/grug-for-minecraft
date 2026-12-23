@@ -1,0 +1,330 @@
+# Color Applicator: ToolColorApplicator from Applied Energistics 2 rv3-beta-6 (#2439). A right-click
+# on a cable bus paints or cleans its centre cable for one ball and 100 AE, a cable already in that
+# colour takes nothing, a tool at exactly 100 does nothing, and a sneaking right-click that paints
+# nothing selects the next colour in damage order. The bus is clicked on its empty bottom side, so
+# the bus's own use declines and the item's runs.
+step: number = 0
+waited: number = 0
+gate_waited: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(800)
+}
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x, y, z)
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        ready: bool = _colour(level, x, y, z) == 16
+        _settle(ctx, ready, "The bus should hold a Fluix cable.")
+        if not ready {
+            return
+        }
+        ctx.set_held_item(player, item(resource_location("grug:me_color_applicator")))
+        # Orange twice and then a snowball, so painting and cleaning both have a ball.
+        _load(ctx, player, item(resource_location("grug:me_paint_ball_orange")), 2)
+        _load(ctx, player, item(resource_location("minecraft:snowball")), 1)
+        _charge(ctx, player, 1000.0)
+        ctx.use_block_face(level, x, y, z, 0)
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        ok: bool = _colour(level, x, y, z) == 1
+        _settle(ctx, ok, "An orange paint ball should paint the cable orange.")
+        if not ok {
+            return
+        }
+        ctx.assert(_power(ctx, player) == 900.0, "Painting costs 100 AE.")
+        ctx.assert(_count(ctx, player, 0) == 1, "Painting takes one ball.")
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    # The node registers again on the bus's next tick.
+    if step == 3 {
+        ok: bool = _node_colour(store, level, x, y, z) == 1
+        _settle(ctx, ok, "The node should take the cable's new colour.")
+        if not ok {
+            return
+        }
+        ctx.use_block_face(level, x, y, z, 0)
+        gate_waited = 0
+        step = 4
+        ctx.not_done()
+        return
+    }
+
+    # The cable is orange already, so the second click takes nothing.
+    if step == 4 {
+        gate_waited = gate_waited + 1
+        if gate_waited < 40 {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(_power(ctx, player) == 900.0, "The same colour should spend no power.")
+        ctx.assert(_count(ctx, player, 0) == 1, "The same colour should take no ball.")
+
+        # A sneaking right-click at the air selects the next colour: the snowball, damage 0, sorts
+        # before orange, so from orange the cycle wraps to it.
+        ctx.set_sneaking(player, true)
+        ctx.use_held_item(player)
+        step = 5
+        ctx.not_done()
+        return
+    }
+
+    if step == 5 {
+        ok: bool = _selected(ctx, player) == 1
+        _settle(ctx, ok, "Sneaking should select the snowball.")
+        if not ok {
+            return
+        }
+        ctx.set_sneaking(player, false)
+        ctx.use_block_face(level, x, y, z, 0)
+        step = 6
+        ctx.not_done()
+        return
+    }
+
+    if step == 6 {
+        ok: bool = _colour(level, x, y, z) == 16
+        _settle(ctx, ok, "A snowball should clean the cable.")
+        if not ok {
+            return
+        }
+        ctx.assert(_power(ctx, player) == 800.0, "Cleaning costs 100 AE.")
+        ctx.assert(_records(ctx, player) == 1, "The last snowball should leave the list.")
+
+        # The gate is strict: at exactly 100 the orange ball stays.
+        _charge(ctx, player, 100.0)
+        ctx.use_block_face(level, x, y, z, 0)
+        gate_waited = 0
+        step = 7
+        ctx.not_done()
+        return
+    }
+
+    if step == 7 {
+        gate_waited = gate_waited + 1
+        if gate_waited < 40 {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(_colour(level, x, y, z) == 16, "A tool at exactly 100 should not paint.")
+        ctx.assert(_power(ctx, player) == 100.0, "A tool at exactly 100 should spend nothing.")
+        ctx.assert(_count(ctx, player, 0) == 1, "A tool at exactly 100 should take no ball.")
+
+        # Black, white and red: from white the cycle goes to red (14), then black (15), and wraps.
+        _clear(ctx, player)
+        _load(ctx, player, item(resource_location("grug:me_paint_ball_black")), 1)
+        _load(ctx, player, item(resource_location("grug:me_paint_ball_white")), 1)
+        _load(ctx, player, item(resource_location("grug:me_paint_ball_red")), 1)
+        _select(ctx, player, 1)
+        ctx.set_sneaking(player, true)
+        ctx.use_held_item(player)
+        step = 8
+        ctx.not_done()
+        return
+    }
+
+    if step == 8 {
+        ok: bool = _selected(ctx, player) == 2
+        _settle(ctx, ok, "After white comes red.")
+        if not ok {
+            return
+        }
+        ctx.use_held_item(player)
+        step = 9
+        ctx.not_done()
+        return
+    }
+
+    if step == 9 {
+        ok: bool = _selected(ctx, player) == 0
+        _settle(ctx, ok, "After red comes black.")
+        if not ok {
+            return
+        }
+        ctx.use_held_item(player)
+        step = 10
+        ctx.not_done()
+        return
+    }
+
+    if step == 10 {
+        ok: bool = _selected(ctx, player) == 1
+        _settle(ctx, ok, "After black the cycle wraps to white.")
+        if not ok {
+            return
+        }
+        # A lumen ball is not paint the cell accepts, so a click with it selected paints nothing.
+        _clear(ctx, player)
+        _load(ctx, player, item(resource_location("grug:me_lumen_paint_ball_red")), 1)
+        _charge(ctx, player, 1000.0)
+        ctx.set_sneaking(player, false)
+        ctx.use_block_face(level, x, y, z, 0)
+        gate_waited = 0
+        step = 11
+        ctx.not_done()
+        return
+    }
+
+    if step == 11 {
+        gate_waited = gate_waited + 1
+        if gate_waited < 40 {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(_colour(level, x, y, z) == 16, "A lumen ball should not paint.")
+        ctx.assert(_power(ctx, player) == 1000.0, "A lumen ball should spend nothing.")
+
+        # A block that is not a cable bus, and an empty applicator, change nothing.
+        level.place_block(x + 2, y, z, "minecraft:stone")
+        _clear(ctx, player)
+        _load(ctx, player, item(resource_location("grug:me_paint_ball_red")), 1)
+        ctx.use_block_face(level, x + 2, y, z, 0)
+        ctx.use_held_item(player)
+        gate_waited = 0
+        step = 12
+        ctx.not_done()
+        return
+    }
+
+    if step == 12 {
+        gate_waited = gate_waited + 1
+        if gate_waited < 40 {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(level.get_block(x + 2, y, z) == "minecraft:stone", "Stone should stay stone.")
+        ctx.assert(_power(ctx, player) == 1000.0, "Painting stone should spend nothing.")
+        _clear(ctx, player)
+        ctx.set_sneaking(player, true)
+        ctx.use_block_face(level, x, y, z, 0)
+        gate_waited = 0
+        step = 13
+        ctx.not_done()
+        return
+    }
+
+    gate_waited = gate_waited + 1
+    if gate_waited < 40 {
+        ctx.not_done()
+        return
+    }
+    ctx.assert(_colour(level, x, y, z) == 16, "An empty applicator should paint nothing.")
+    ctx.assert(_power(ctx, player) == 1000.0, "An empty applicator should spend nothing.")
+    ctx.set_sneaking(player, false)
+}
+
+local _settle(ctx: TestTickContext, done: bool, message: string) {
+    if done {
+        waited = 0
+        return
+    }
+    waited = waited + 1
+    if waited >= 80 {
+        ctx.assert(false, message)
+        return
+    }
+    ctx.not_done()
+}
+
+# The colour of the bus's centre cable, or -1 before the part is there.
+local _colour(level: Level, x: number, y: number, z: number) number {
+    entity_opt: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    if not entity_opt.has() {
+        return -1
+    }
+    bus: BlockEntity = entity_opt.unwrap()
+    if bus.get_saved_list_size("parts") == 0 {
+        return -1
+    }
+    return bus.get_saved_list_number("parts", 0, "colour")
+}
+
+local _node_colour(store: Store, level: Level, x: number, y: number, z: number) number {
+    key: string = String.concat("node/", level.dimension())
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    slot: number = store.get_number(key) - 1
+    if slot < 0 {
+        return -1
+    }
+    return store.get_list_number("nodes", slot, "colour")
+}
+
+local _load(ctx: TestTickContext, player: Player, ball: Item, count: number) {
+    bag: Store = _bag(ctx, player)
+    index: number = bag.list_append("paint")
+    bag.set_list_item("paint", index, "item", ball)
+    bag.set_list_number("paint", index, "count", count)
+}
+
+# The held applicator's data. A test that lost its applicator fails here.
+local _bag(ctx: TestTickContext, player: Player) Store {
+    stack_opt: Option[ItemStack] = player.get_held_stack()
+    ctx.assert(stack_opt.has(), "The test should hold the color applicator.")
+    return stack_opt.unwrap().get_data()
+}
+
+local _clear(ctx: TestTickContext, player: Player) {
+    bag: Store = _bag(ctx, player)
+    while bag.list_size("paint") > 0 {
+        bag.list_remove("paint", 0)
+    }
+    bag.set_number("selected", 0)
+}
+
+local _charge(ctx: TestTickContext, player: Player, power: number) {
+    bag: Store = _bag(ctx, player)
+    bag.set_number("internalCurrentPower", power)
+}
+
+local _power(ctx: TestTickContext, player: Player) number {
+    bag: Store = _bag(ctx, player)
+    return bag.get_number("internalCurrentPower")
+}
+
+local _count(ctx: TestTickContext, player: Player, index: number) number {
+    bag: Store = _bag(ctx, player)
+    return bag.get_list_number("paint", index, "count")
+}
+
+local _records(ctx: TestTickContext, player: Player) number {
+    bag: Store = _bag(ctx, player)
+    return bag.list_size("paint")
+}
+
+local _selected(ctx: TestTickContext, player: Player) number {
+    bag: Store = _bag(ctx, player)
+    return bag.get_number("selected")
+}
+
+local _select(ctx: TestTickContext, player: Player, index: number) {
+    bag: Store = _bag(ctx, player)
+    bag.set_number("selected", index)
+}
