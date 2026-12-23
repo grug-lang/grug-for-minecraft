@@ -8,13 +8,21 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
 /**
- * Log lines that say where a control request got to (#3138): the server prints it as written, the
- * client as read, and {@link GrugControlClient} prints it again when the game thread performs it. A
- * request the client read and did not perform within {@link #STALL_MILLIS} also prints the game
- * thread's state and stack, while the server is still waiting.
+ * Keeps where a control request got to (#3138), and prints it only when something is wrong, so a
+ * healthy run adds nothing to its log:
  *
- * <p>Only the two request types are logged. The prefix differs from the one the multiplayer script
- * greps for, so a read request never passes for a performed one.
+ * <ul>
+ *   <li>the server, when a request goes unanswered, prints the last id its connection wrote and the
+ *       thread that wrote it;
+ *   <li>the client prints an id that does not follow the one it read before (a lost or repeated
+ *       request, or a new run);
+ *   <li>the client, when a request it read is not performed within {@link #STALL_MILLIS}, prints
+ *       the game thread's state and stack while the server is still waiting.
+ * </ul>
+ *
+ * <p>So for an unanswered request N: the server's line says whether N was written, the client's
+ * {@code request N:} line says it was performed, its stall lines say it was read and not performed,
+ * and neither of the two says it was never read.
  */
 public final class GrugControlTrace {
     /** Well under the server's 20 s wait, so the stack is taken while the request is owed. */
@@ -29,14 +37,32 @@ public final class GrugControlTrace {
 
     private static volatile Thread gameThread;
 
+    private static volatile long lastWritten;
+
+    private static volatile String writer;
+
+    private static volatile long lastRead;
+
     private GrugControlTrace() {}
 
     /** A loader's packet wrote {@code frame} to its connection. */
     public static void written(byte[] frame) {
         long id = requestId(frame);
         if (id != 0) {
-            print("request " + id + " written on " + Thread.currentThread().getName());
+            writer = Thread.currentThread().getName();
+            lastWritten = id;
         }
+    }
+
+    /** The server gave up waiting for the answer to request {@code id}. */
+    static void unanswered(long id) {
+        print(
+                "request "
+                        + id
+                        + " went unanswered; the last request written was "
+                        + lastWritten
+                        + " on "
+                        + writer);
     }
 
     /** A loader's packet read {@code frame} from its connection. */
@@ -50,7 +76,17 @@ public final class GrugControlTrace {
             return;
         }
         owed.set(id);
-        print("request " + id + " read on " + Thread.currentThread().getName());
+        long before = lastRead;
+        lastRead = id;
+        if (before != 0 && id != before + 1) {
+            print(
+                    "request "
+                            + id
+                            + " read after request "
+                            + before
+                            + " on "
+                            + Thread.currentThread().getName());
+        }
         watchdog.accept(() -> reportStall(id));
     }
 
@@ -68,6 +104,9 @@ public final class GrugControlTrace {
     static void reset() {
         owed.set(0);
         gameThread = null;
+        lastWritten = 0;
+        writer = null;
+        lastRead = 0;
     }
 
     private static void reportStall(long id) {
