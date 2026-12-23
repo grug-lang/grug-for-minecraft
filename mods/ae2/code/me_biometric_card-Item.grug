@@ -12,7 +12,8 @@
 # ToolBiometricCard.onItemRightClick encodes only while the player sneaks: the profile cleared when it
 # already names this player, and this player's name saved otherwise. The reference's other encode path,
 # tapping a player with the card, needs an entity-interaction entry the API does not have yet, so it is
-# a deviation recorded in the port notes.
+# a deviation recorded in the port notes. The reference also puts the profile's name in the item's
+# display name and lists its permissions in its tooltip, which a grug item cannot change yet.
 export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
     if not ctx.is_sneaking() {
         return

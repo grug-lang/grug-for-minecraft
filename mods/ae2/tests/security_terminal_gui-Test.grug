@@ -1,4 +1,4 @@
-# The ME Security Terminal's screen and its link to the wireless terminal (#2439), from Applied
+# The ME Security Terminal's screen and its wireless encoder (#2439), from Applied
 # Energistics 2 rv3-beta-6. GuiSecurity is a GuiMEMonitorable that reserves 33 pixels below its item
 # view and widens the standard 185 to 241 for the encoder, so its panel is
 # 115 + rows * 18 + 33 tall and the item view shows the terminal's stored biometric cards. The config
@@ -6,8 +6,7 @@
 # negative y: the slot and the buttons stay that far above the panel's bottom whatever row count the
 # window gives. A press on a toggle flips the config card's own bit, as ContainerSecurity.toggleSetting
 # does. The encoder copies a wireless terminal from slot 10 to slot 11 with the terminal's security
-# key, and the wireless terminal's own use resolves that key to the live terminal's grid and opens
-# GuiWirelessTerm, the same 115 + rows * 18 panel with no reserved space.
+# key. wireless_terminal-Test covers the encoded terminal's own screen.
 step: number = 0
 node: number = 0
 key: number = 0
@@ -124,41 +123,6 @@ export tick(ctx: TestTickContext) {
             ctx.assert(bag.get_list_text("text", 0, "name") == "", "The encoded terminal's display name should be empty.")
             ctx.assert(bag.get_number("internalCurrentPower") == 1234, "The encoded terminal should keep the stack's own data.")
         }
-        step = 5
-        ctx.not_done()
-        return
-    }
-
-    if step == 5 {
-        # The wireless terminal with the key resolves the live terminal's grid and opens its screen,
-        # which shows the drive's inventory.
-        ctx.set_held_item(player, item(resource_location("grug:me_wireless_terminal")))
-        _write_key(ctx, player, key)
-        ctx.use_held_item(player)
-        ctx.assert(ctx.screen_open(), "A linked wireless terminal's right click should open its screen.")
-        rows: number = _rows(ctx, 0)
-        ctx.assert(ctx.gui_width() == 185, "GuiWirelessTerm is the standard 185 wide.")
-        ctx.assert(ctx.gui_terminal_rows() == rows, "The wireless terminal should fit the reference's row count to the window.")
-        ctx.assert(ctx.gui_height() == 115 + rows * 18, "The wireless panel should be the rows plus 115 with no reserved space.")
-        ctx.assert(ctx.gui_item_view_count(0, 0) == 1, "The wireless view should show the grid's first row.")
-        item_opt: Option[Item] = ctx.gui_item_view_item(0, 0)
-        ctx.assert(item_opt.has(), "The wireless view should show the grid's first item.")
-        if item_opt.has() {
-            ctx.assert(equals(item_opt.unwrap(), item(resource_location("minecraft:stone"))), "The wireless view's first row should be the drive cell's stone.")
-        }
-        ctx.close_screen()
-        step = 6
-        ctx.not_done()
-        return
-    }
-
-    if step == 6 {
-        # A key that names no live terminal opens nothing, which is the reference's
-        # StationCanNotBeLocated case without the chat message the API cannot send.
-        ctx.set_held_item(player, item(resource_location("grug:me_wireless_terminal")))
-        _write_key(ctx, player, 99999)
-        ctx.use_held_item(player)
-        ctx.assert(not ctx.screen_open(), "A wireless terminal with an unknown key should open nothing.")
         return
     }
     ctx.not_done()
@@ -184,16 +148,6 @@ local _toggle(ctx: TestTickContext, x: number) {
 
 local _bit(box: BlockEntity, name: string) number {
     return box.get_item_stack_in_slot(0).unwrap().get_data().get_number(name)
-}
-
-local _write_key(ctx: TestTickContext, player: Player, value: number) {
-    stack_opt: Option[ItemStack] = player.get_held_stack()
-    ctx.assert(stack_opt.has(), "The test should hold the wireless terminal.")
-    bag: Store = stack_opt.unwrap().get_data()
-    bag.remove("text")
-    row: number = bag.list_append("text")
-    bag.set_list_text("text", row, "encryptionKey", String.from_number(value))
-    bag.set_list_text("text", row, "name", "")
 }
 
 # Fills the cell with three records of stone, one per damage value and counted 1 to 3, so the
