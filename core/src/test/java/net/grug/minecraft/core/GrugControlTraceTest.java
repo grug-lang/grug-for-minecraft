@@ -34,7 +34,7 @@ class GrugControlTraceTest {
     }
 
     @Test
-    void onlyRequestsAreLogged() {
+    void onlyRequestsAreRemembered() {
         GrugControlTrace.written(GrugControlWire.runEnd());
         GrugControlTrace.written(GrugControlWire.answerNumber(3, 1));
         GrugControlTrace.read(GrugControlWire.runEnd(), watchdogs::add);
@@ -44,12 +44,32 @@ class GrugControlTraceTest {
     }
 
     @Test
-    void writtenAndReadNameTheRequest() {
+    void anUnansweredRequestNamesTheLastOneWritten() {
         GrugControlTrace.written(call(7));
+        assertEquals("", out.toString());
+        GrugControlTrace.unanswered(8);
+        assertTrue(
+                out.toString()
+                        .contains(
+                                "request 8 went unanswered; the last request written was 7 on "
+                                        + Thread.currentThread().getName()));
+    }
+
+    @Test
+    void consecutiveReadsAreQuiet() {
+        GrugControlTrace.read(call(7), watchdogs::add);
         GrugControlTrace.read(
                 GrugControlWire.captureRequest(8, 0, 0, 1, 1, 0, 0, 0), watchdogs::add);
-        assertTrue(out.toString().contains("wire: request 7 written on "));
-        assertTrue(out.toString().contains("wire: request 8 read on "));
+        assertEquals("", out.toString());
+    }
+
+    @Test
+    void aGapOrARepeatIsPrinted() {
+        GrugControlTrace.read(call(7), watchdogs::add);
+        GrugControlTrace.read(call(9), watchdogs::add);
+        GrugControlTrace.read(call(9), watchdogs::add);
+        assertTrue(out.toString().contains("wire: request 9 read after request 7 on "));
+        assertTrue(out.toString().contains("wire: request 9 read after request 9 on "));
     }
 
     @Test
@@ -80,6 +100,6 @@ class GrugControlTraceTest {
     @Test
     void theRealWatchdogDoesNotHoldTheReader() {
         GrugControlTrace.read(call(9));
-        assertTrue(out.toString().contains("wire: request 9 read on "));
+        assertEquals("", out.toString());
     }
 }
