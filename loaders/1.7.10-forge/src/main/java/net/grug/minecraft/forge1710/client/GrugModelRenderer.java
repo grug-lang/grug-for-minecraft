@@ -320,7 +320,7 @@ public final class GrugModelRenderer {
             Integer id = TEXTURES.get(path);
             BufferedImage image = read(path);
             if (id != null && image != null) {
-                TextureUtil.uploadTextureImageSub(id, image, 0, 0, false, false);
+                TextureUtil.uploadTextureImageAllocate(id, image, false, false);
             }
         }
     }
@@ -334,7 +334,8 @@ public final class GrugModelRenderer {
         for (Map.Entry<String, Integer> entry : TEXTURES.entrySet()) {
             BufferedImage image = read(entry.getKey());
             if (image != null) {
-                TextureUtil.uploadTextureImageSub(entry.getValue(), image, 0, 0, false, false);
+                TextureUtil.uploadTextureImageAllocate(
+                        entry.getValue(), image, false, false);
             }
         }
     }
