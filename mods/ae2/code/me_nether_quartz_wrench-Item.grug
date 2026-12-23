@@ -1,1 +1,168 @@
-# Nether Quartz Wrench: ToolNetherQuartzWrench, a durability tool. Grug cannot set a stack size or a durability yet, so the item is registered as data only.
+# Nether Quartz Wrench: ToolQuartzWrench (#2953). A sneaking right-click on one of the mod's
+# tile blocks dismantles it, as AEBaseTileBlock.onBlockActivated does: the block's own drop and its
+# contents land in the world and the block is removed, which runs its on_break. Sky chests are refused
+# as in the reference.
+# Deviations: a block with its own use export takes the click first on a loader that does not skip it
+# for a sneaking player, so it opens its screen instead; a cable bus keeps its parts, because
+# PartPlacement's part removal belongs to the cable bus; the dropped block carries none of the tile's
+# settings or stored power; rotating a machine with a plain right-click waits for a block metadata
+# write; there is no build permission to consult; and grug cannot set a durability or a stack size.
+export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
+    if not ctx.is_sneaking() {
+        return
+    }
+    pos_opt: Option[BlockPos] = ctx.get_block_pos()
+    if not pos_opt.has() {
+        return
+    }
+    pos: BlockPos = pos_opt.unwrap()
+    x: number = pos.x()
+    y: number = pos.y()
+    z: number = pos.z()
+    level: Level = ctx.get_level()
+    name: string = level.get_block(x, y, z)
+    if _is_tile_block(name) {
+        _dismantle(level, x, y, z, name)
+    }
+}
+
+local _dismantle(level: Level, x: number, y: number, z: number, name: string) {
+    drop_opt: Option[BlockDrop] = level.get_block_drop(x, y, z)
+    _empty(level, x, y, z, name)
+    level.place_block(x, y, z, "minecraft:air")
+    if drop_opt.has() {
+        drop: BlockDrop = drop_opt.unwrap()
+        _drop_stack(level, x, y, z, item_stack(drop.item(), drop.damage(), drop.count()))
+    }
+}
+
+# The contents leave with the block. A cell workbench's config and upgrade slots are copies of what
+# its cell holds (the reference's are fake slots), so only the cell in slot 0 drops from it.
+local _empty(level: Level, x: number, y: number, z: number, name: string) {
+    entity_opt: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    if not entity_opt.has() {
+        return
+    }
+    entity: BlockEntity = entity_opt.unwrap()
+    if name == "grug:me_cell_workbench" {
+        cell_opt: Option[ItemStack] = entity.get_item_stack_in_slot(0)
+        if cell_opt.has() {
+            _drop_stack(level, x, y, z, cell_opt.unwrap())
+        }
+    } else if entity.get_inventory_size() > 0 {
+        drop_inventory(level, x, y, z)
+    }
+}
+
+local _drop_stack(level: Level, x: number, y: number, z: number, stack: ItemStack) {
+    dropped: ItemEntity = item_entity(level, x + 0.5, y + 0.5, z + 0.5, stack)
+    dropped.set_pickup_delay(10)
+    dropped.entity().spawn(level)
+}
+
+# The blocks whose reference class extends AEBaseTileBlock, cable bus and sky chests aside.
+local _is_tile_block(name: string) bool {
+    if name == "grug:me_cell_workbench" {
+        return true
+    }
+    if name == "grug:me_charger" {
+        return true
+    }
+    if name == "grug:me_chest" {
+        return true
+    }
+    if name == "grug:me_controller" {
+        return true
+    }
+    if name == "grug:me_crafting_coprocessor" {
+        return true
+    }
+    if name == "grug:me_crafting_monitor" {
+        return true
+    }
+    if name == "grug:me_crafting_storage_16k" {
+        return true
+    }
+    if name == "grug:me_crafting_storage_1k" {
+        return true
+    }
+    if name == "grug:me_crafting_storage_4k" {
+        return true
+    }
+    if name == "grug:me_crafting_storage_64k" {
+        return true
+    }
+    if name == "grug:me_crafting_unit" {
+        return true
+    }
+    if name == "grug:me_creative_energy_cell" {
+        return true
+    }
+    if name == "grug:me_crystal_growth_accelerator" {
+        return true
+    }
+    if name == "grug:me_dense_energy_cell" {
+        return true
+    }
+    if name == "grug:me_drive" {
+        return true
+    }
+    if name == "grug:me_energy_acceptor" {
+        return true
+    }
+    if name == "grug:me_energy_cell" {
+        return true
+    }
+    if name == "grug:me_inscriber" {
+        return true
+    }
+    if name == "grug:me_interface" {
+        return true
+    }
+    if name == "grug:me_io_port" {
+        return true
+    }
+    if name == "grug:me_light_detecting_fixture" {
+        return true
+    }
+    if name == "grug:me_matter_condenser" {
+        return true
+    }
+    if name == "grug:me_meteorite_compass" {
+        return true
+    }
+    if name == "grug:me_molecular_assembler" {
+        return true
+    }
+    if name == "grug:me_paint" {
+        return true
+    }
+    if name == "grug:me_quantum_link_chamber" {
+        return true
+    }
+    if name == "grug:me_quantum_ring" {
+        return true
+    }
+    if name == "grug:me_quartz_grindstone" {
+        return true
+    }
+    if name == "grug:me_security_terminal" {
+        return true
+    }
+    if name == "grug:me_spatial_io_port" {
+        return true
+    }
+    if name == "grug:me_spatial_pylon" {
+        return true
+    }
+    if name == "grug:me_vibration_chamber" {
+        return true
+    }
+    if name == "grug:me_wireless_access_point" {
+        return true
+    }
+    if name == "grug:me_wooden_crank" {
+        return true
+    }
+    return false
+}
