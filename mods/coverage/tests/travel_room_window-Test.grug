@@ -31,6 +31,9 @@ origin_z: number = 0
 portal_x: number = 0
 portal_y: number = 0
 portal_z: number = 0
+replaced_below: string = ""
+replaced_portal: string = ""
+replaced_above: string = ""
 
 export init(ctx: TestInitContext) {
     if _runs() {
@@ -83,13 +86,15 @@ export tick(ctx: TestTickContext) {
         feet: Vec3 = ctx.get_player().position()
         ctx.set_player_position((portal_x + 0.5) / 8.0, feet.y(), (portal_z + 0.5) / 8.0)
         ctx.assert(ctx.set_dimension("overworld"), "The travel back answers true.")
-        # The landing must be more than two chunks from the room, so the read below is the room
-        # window's proof and not the player window's.
+        # The landing must be more than two chunks from the marker's chunk, so the marker is outside
+        # the player's window and the read below is the room window's proof.
         landing: Vec3 = ctx.get_player().position()
-        dx: number = Math.floor(landing.x() / 16.0) - Math.floor(origin_x / 16.0)
-        dz: number = Math.floor(landing.z() / 16.0) - Math.floor(origin_z / 16.0)
-        message: string = "The return must land more than two chunks from the room, so the read is the room window's proof; it landed this many chunks away in x: "
+        dx: number = Math.floor(landing.x() / 16.0) - Math.floor(block_x / 16.0)
+        dz: number = Math.floor(landing.z() / 16.0) - Math.floor(block_z / 16.0)
+        message: string = "The return must land more than two chunks from the marker, so the read is the room window's proof; it landed this many chunks away in x: "
         message = String.concat(message, String.from_number(dx))
+        message = String.concat(message, " and in z: ")
+        message = String.concat(message, String.from_number(dz))
         ctx.assert(dx > 2.0 or dx < -2.0 or dz > 2.0 or dz < -2.0, message)
         # Read in the tick the return lands. The handle is looked up again: the room chunk was
         # unloaded and reloaded with the player's return.
@@ -98,9 +103,11 @@ export tick(ctx: TestTickContext) {
         ctx.assert(marker.has(), "The marker block entity should be in the overworld room after the return.")
         copy: number = ctx.client_saved_number(marker.unwrap(), "travel_marker")
         ctx.assert(copy == 7, "The joined client must hold the room's saved number in the tick the travel back returns, three chunks from the landing, so only the drain's room window can have resent it.")
-        # The portal is outside the area the next room build clears, so it is removed here, or a later
-        # travel could land on it.
-        level.place_block(portal_x, portal_y, portal_z, "minecraft:air")
+        # The portal and its stone are outside the area the next room build clears, so what they
+        # replaced goes back here, or a later travel could land on the portal.
+        level.place_block(portal_x, portal_y, portal_z, replaced_portal)
+        level.place_block(portal_x, portal_y - 1.0, portal_z, replaced_below)
+        level.place_block(portal_x, portal_y + 1.0, portal_z, replaced_above)
         return
     }
 }
@@ -137,6 +144,9 @@ local _place_portal(ctx: TestTickContext) {
     portal_x = Math.floor(origin_x) + 48.0
     portal_y = Math.floor(feet.y())
     portal_z = Math.floor(origin_z)
+    replaced_below = level.get_block(portal_x, portal_y - 1.0, portal_z)
+    replaced_portal = level.get_block(portal_x, portal_y, portal_z)
+    replaced_above = level.get_block(portal_x, portal_y + 1.0, portal_z)
     level.place_block(portal_x, portal_y - 1.0, portal_z, "minecraft:stone")
     level.place_block(portal_x, portal_y + 1.0, portal_z, "minecraft:air")
     level.place_block(portal_x, portal_y, portal_z, "minecraft:portal")
