@@ -2017,6 +2017,7 @@ public class GrugTestRunner {
         // A number a mod reported for a test is that test's, so this one starts with none and a
         // read of one cannot answer with what an earlier test's world pass published (#1957).
         GrugReportedNumbers.clear();
+        GrugSettleReport.reset();
         // The point the last test parked the cursor at belongs to that test, so this one's frames
         // park in the window's corner until it asks for a point of its own.
         GrugRunWindow.forgetParkPoint();
