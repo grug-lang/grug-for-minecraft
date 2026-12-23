@@ -2028,6 +2028,12 @@
 						"name": "number"
 					}
 				},
+				"is_sneaking": {
+					"description": "Whether the clicking player is sneaking, which a block that does something else on a sneaking click reads, as ItemUseContext.is_sneaking does for an item. Only legal on the context use() was passed, while that call is running: a context saved for later is refused.",
+					"return_type": {
+						"name": "bool"
+					}
+				},
 				"replace_held_item": {
 					"description": "Takes the item the block used up off the player's held stack, replacing the last one with the named item. A stack of several loses one and keeps its item; a stack of one, or an empty hand, is replaced by one of the named item. An item name no item has changes nothing and reports the call. Only legal on the context use() was passed, while that call is running: a context saved for later is refused.",
 					"parameters": [

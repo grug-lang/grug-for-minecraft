@@ -2003,6 +2003,8 @@ local _plane_key(prefix: string, node: number, side: number) string {
 # while the storage monitor cannot, so each publishes its kind. The configured stack and the lock live
 # in the saved list record the GUI writes; with no stack configured the part shows nothing.
 local _monitor(store: Store, node: number, side: number, grid: string, type: number) {
+    _monitor_finish(store, side, 6)
+    _monitor_finish(store, side, 7)
     key: string = _bus_key("monitor", node, side)
     store.remove(key)
     store.set_number(_bus_key("monitor_present", node, side), 1)
@@ -2024,6 +2026,34 @@ local _monitor(store: Store, node: number, side: number, grid: string, type: num
     store.set_list_item(key, at, "item", item_opt.unwrap())
     store.set_list_number(key, at, "damage", damage)
     store.set_list_number(key, at, "count", count)
+}
+
+# What the network answered a monitor's click with: the extracted stack (mode 6), or the part of an
+# inserted stack it refused (mode 7). The port cannot fill the player's inventory or hand, so both
+# drop in front of the part where Platform.spawnDrops puts the reference's overflow, its z offset of
+# 0.2 where x and y take 0.5 included.
+local _monitor_finish(store: Store, side: number, mode: number) {
+    while true {
+        index: number = _done_record(store, side, mode)
+        if index < 0 {
+            break
+        }
+        tag: number = me.get_saved_list_number("bus_pending", index, "tag")
+        amount: number = store.get_number(_res_key("res_ext", tag))
+        if mode == 7 {
+            amount = store.get_number(_res_key("res_rem", tag))
+        }
+        item_opt: Option[Item] = me.get_saved_list_item("bus_pending", index)
+        if amount > 0 and item_opt.has() {
+            centre: Vec3 = me.block_pos().center()
+            x: number = Math.floor(centre.x()) + _dx(side) + 0.5
+            y: number = Math.floor(centre.y()) + _dy(side) + 0.5
+            z: number = Math.floor(centre.z()) + _dz(side) + 0.2
+            stack: ItemStack = item_stack(item_opt.unwrap(), me.get_saved_list_number("bus_pending", index, "damage"), amount)
+            item_entity(me.level(), x, y, z, stack).entity().spawn(me.level())
+        }
+        me.remove_saved_list_record("bus_pending", index)
+    }
 }
 
 # PartPanel, PartSemiDarkPanel and PartDarkPanel: coloured light sources. A panel is a report part

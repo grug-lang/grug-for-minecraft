@@ -104,6 +104,9 @@ export on_break(world: Level, x: number, y: number, z: number) {
 # put a part where one already sits is consumed and changes nothing, as canAddPart refuses the
 # placement and the reference's item returns without placing anything.
 export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
+    if _monitor_click(ctx, world, x, y, z, player) {
+        return
+    }
     held: Option[Item] = player.get_held_item()
     code: number = _held_part(held)
     if code < 0 {
@@ -135,6 +138,153 @@ export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, 
     entity.set_saved_number("recheck", 1)
     entity.redraw()
     ctx.take_held_item()
+}
+
+# AbstractPartMonitor.onPartActivate and PartConversionMonitor.onPartShiftActivate, which take a
+# click before the held part is placed, as PartPlacement activates the part first. False hands the
+# click on: the part is no monitor, its node is inactive, or it is a sneaking click that a storage
+# monitor or a wrench does not take. A wrench click toggles the lock, an unlocked monitor takes the
+# held stack (an empty hand clears it) and a locked conversion monitor extracts.
+local _monitor_click(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) bool {
+    entity_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if not entity_opt.has() {
+        return false
+    }
+    entity: BlockEntity = entity_opt.unwrap()
+    side: number = ctx.get_face()
+    type: number = _part_type(entity, side)
+    node: number = entity.get_saved_number("node_slot") - 1
+    if (type != 13 and type != 14) or node < 0 {
+        return false
+    }
+    store: Store = entity.get_store()
+    if store.get_list_number("nodes", node, "active") == 0 {
+        return false
+    }
+    held: Option[Item] = player.get_held_item()
+    wrench: bool = _is_wrench(held)
+    if ctx.is_sneaking() {
+        if type != 14 or wrench {
+            return false
+        }
+        _monitor_insert(ctx, player, entity, store, node, side)
+        return true
+    }
+    index: number = _monitor_record(entity, side)
+    locked: number = entity.get_saved_list_number("monitor_config", index, "locked")
+    if wrench {
+        entity.set_saved_list_number("monitor_config", index, "locked", 1 - locked)
+        if locked == 0 {
+            Chat.send("Monitor is now Locked.")
+        } else {
+            Chat.send("Monitor is now Unlocked.")
+        }
+    } else if locked == 0 {
+        _monitor_configure(entity, side, index, player)
+    } else if type == 14 {
+        _monitor_extract(entity, store, node, side, index)
+    }
+    return true
+}
+
+local _is_wrench(held: Option[Item]) bool {
+    if not held.has() {
+        return false
+    }
+    it: Item = held.unwrap()
+    return equals(it, item(resource_location("grug:me_certus_quartz_wrench"))) or equals(it, item(resource_location("grug:me_nether_quartz_wrench")))
+}
+
+local _monitor_record(entity: BlockEntity, side: number) number {
+    index: number = 0
+    while index < entity.get_saved_list_size("monitor_config") {
+        if entity.get_saved_list_number("monitor_config", index, "side") == side {
+            return index
+        }
+        index = index + 1
+    }
+    return -1
+}
+
+# A record keeps its item until it is replaced, so the old one goes and a new one takes the held
+# stack's item and damage, or none for an empty hand.
+local _monitor_configure(entity: BlockEntity, side: number, index: number, player: Player) {
+    entity.remove_saved_list_record("monitor_config", index)
+    record: number = entity.append_saved_list_record("monitor_config")
+    entity.set_saved_list_number("monitor_config", record, "side", side)
+    entity.set_saved_list_number("monitor_config", record, "locked", 0)
+    stack: Option[ItemStack] = player.get_held_stack()
+    if stack.has() {
+        entity.set_saved_list_item("monitor_config", record, stack.unwrap().item())
+        entity.set_saved_list_number("monitor_config", record, "damage", stack.unwrap().damage())
+    }
+}
+
+# extractItem asks the network for a full stack of the shown item. The part's tick drops what it gets.
+local _monitor_extract(entity: BlockEntity, store: Store, node: number, side: number, index: number) {
+    item_opt: Option[Item] = entity.get_saved_list_item("monitor_config", index)
+    if not item_opt.has() {
+        return
+    }
+    damage: number = entity.get_saved_list_number("monitor_config", index, "damage")
+    _monitor_request(entity, store, node, side, item_opt.unwrap(), damage, item_max_stack(item_opt.unwrap()), 1, 6)
+}
+
+# The held stack goes into the network, one take at a time because a stack's size cannot be read. A
+# stack that holds a cell's rows or a pattern's ingredients stays in the hand, since the network keeps
+# no stack data and a filled cell is refused anyway. Without an inventory to search, a sneaking click
+# with an empty hand does nothing.
+local _monitor_insert(ctx: BlockUseContext, player: Player, entity: BlockEntity, store: Store, node: number, side: number) {
+    stack_opt: Option[ItemStack] = player.get_held_stack()
+    if not stack_opt.has() {
+        return
+    }
+    stack: ItemStack = stack_opt.unwrap()
+    if _has_data(stack.get_data()) {
+        return
+    }
+    it: Item = stack.item()
+    damage: number = stack.damage()
+    count: number = 0
+    while count < 64 {
+        held: Option[Item] = player.get_held_item()
+        if not held.has() or not equals(held.unwrap(), it) {
+            break
+        }
+        ctx.take_held_item()
+        count = count + 1
+    }
+    _monitor_request(entity, store, node, side, it, damage, count, 0, 7)
+}
+
+local _has_data(bag: Store) bool {
+    index: number = 0
+    while index < bag.list_size("rows") {
+        if bag.get_list_number("rows", index, "count") > 0 {
+            return true
+        }
+        index = index + 1
+    }
+    return bag.list_size("in") > 0
+}
+
+# One request for the root, with the pending record the part's tick finishes.
+local _monitor_request(entity: BlockEntity, store: Store, node: number, side: number, it: Item, damage: number, count: number, extract: number, mode: number) {
+    tag: number = store.get_number("next_tag") + 1
+    store.set_number("next_tag", tag)
+    at: number = store.list_append("request")
+    store.set_list_text("request", at, "grid", store.get_list_text("nodes", node, "grid"))
+    store.set_list_item("request", at, "item", it)
+    store.set_list_number("request", at, "damage", damage)
+    store.set_list_number("request", at, "count", count)
+    store.set_list_number("request", at, "extract", extract)
+    store.set_list_number("request", at, "tag", tag)
+    record: number = entity.append_saved_list_record("bus_pending")
+    entity.set_saved_list_number("bus_pending", record, "side", side)
+    entity.set_saved_list_number("bus_pending", record, "tag", tag)
+    entity.set_saved_list_number("bus_pending", record, "mode", mode)
+    entity.set_saved_list_item("bus_pending", record, it)
+    entity.set_saved_list_number("bus_pending", record, "damage", damage)
 }
 
 # The screen of the part on the clicked side, if that part has one the host can build. A click on a

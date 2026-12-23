@@ -168,6 +168,7 @@ export tick(ctx: TestTickContext)
 ## BlockUseContext
 .decline_use()
 .get_face() number
+.is_sneaking() bool
 .replace_held_item(item: Item)
 .take_held_item()
 

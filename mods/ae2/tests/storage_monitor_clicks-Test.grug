@@ -1,0 +1,110 @@
+# AbstractPartMonitor.onPartActivate (rv3-beta-6): an unlocked monitor shows the held stack, or
+# nothing for an empty hand, a wrench toggles its lock, and a click on a locked storage monitor changes
+# nothing because only the conversion monitor extracts. The monitor takes the click before a held
+# part item is placed.
+step: number = 0
+node: number = 0
+ticks: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_controller")
+        level.place_block(x + 1, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x + 1, y, z)
+        ctx.set_held_item(player, item(resource_location("grug:me_storage_monitor")))
+        ctx.use_block_face(level, x + 1, y, z, 3)
+        step = 1
+        ctx.not_done()
+        return
+    }
+    if step == 1 {
+        node = _slot(store, level, x + 1, y, z)
+        if node < 0 or store.get_list_number("nodes", node, "active") == 0 or store.get_number(_key("monitor_kind", node)) != 13 {
+            ctx.not_done()
+            return
+        }
+        ctx.set_held_item(player, item(resource_location("minecraft:oak_planks")))
+        ctx.use_block_face(level, x + 1, y, z, 3)
+        step = 2
+        ctx.not_done()
+        return
+    }
+    ticks = ticks + 1
+    if ticks < 3 {
+        ctx.not_done()
+        return
+    }
+    ticks = 0
+    planks: Item = item(resource_location("minecraft:oak_planks"))
+    wrench: Item = item(resource_location("grug:me_certus_quartz_wrench"))
+    terminal: Item = item(resource_location("grug:me_terminal"))
+    if step == 2 {
+        ctx.assert(_shows(store, node, planks), "A click should make the monitor show the held stack.")
+        ctx.clear_held_item(player)
+        ctx.use_block_face(level, x + 1, y, z, 3)
+        step = 3
+    } else if step == 3 {
+        ctx.assert(store.list_size(_key("monitor", node)) == 0, "An empty hand should clear the monitor.")
+        ctx.set_held_item(player, planks)
+        ctx.use_block_face(level, x + 1, y, z, 3)
+        ctx.set_held_item(player, wrench)
+        ctx.use_block_face(level, x + 1, y, z, 3)
+        step = 4
+    } else if step == 4 {
+        ctx.assert(store.get_number(_key("monitor_locked", node)) == 1, "A wrench should lock the monitor.")
+        ctx.set_held_item(player, terminal)
+        ctx.use_block_face(level, x + 1, y, z, 3)
+        ctx.assert(ctx.get_held_count(player) == 1, "A click on a locked storage monitor should take nothing.")
+        step = 5
+    } else if step == 5 {
+        ctx.assert(_shows(store, node, planks), "A locked monitor should keep its stack.")
+        ctx.set_held_item(player, wrench)
+        ctx.use_block_face(level, x + 1, y, z, 3)
+        step = 6
+    } else if step == 6 {
+        ctx.assert(store.get_number(_key("monitor_locked", node)) == 0, "A second wrench click should unlock the monitor.")
+        ctx.set_held_item(player, terminal)
+        ctx.use_block_face(level, x + 1, y, z, 3)
+        ctx.assert(ctx.get_held_count(player) == 1, "The monitor should take the click before the part item is placed.")
+        step = 7
+    } else {
+        ctx.assert(_shows(store, node, terminal), "An unlocked monitor should take a new stack.")
+        return
+    }
+    ctx.not_done()
+}
+
+local _shows(store: Store, n: number, it: Item) bool {
+    key: string = _key("monitor", n)
+    if store.list_size(key) != 1 {
+        return false
+    }
+    shown: Option[Item] = store.get_list_item(key, 0, "item")
+    return shown.has() and equals(shown.unwrap(), it)
+}
+
+local _key(prefix: string, n: number) string {
+    key: string = String.concat(prefix, "/")
+    key = String.concat(key, String.from_number(n))
+    return String.concat(key, "/3")
+}
+
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    key: string = String.concat("node/", level.dimension())
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_number(key) - 1
+}
