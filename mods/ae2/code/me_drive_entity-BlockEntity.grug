@@ -73,7 +73,9 @@ local _node_ready(store: Store) number {
 }
 
 # One cell slot: the item in the inventory slot at the same index, published when it is one of the
-# four storage cells. Answers the idle draw the cell adds, half a unit per kilobyte.
+# four storage cells or one of the tool cells, which the root sees as a half kilobyte cell with its
+# own type limit and blacklist. Answers the idle draw the cell adds, half a unit per kilobyte, or
+# half a unit for a tool cell.
 local _cell(store: Store, node: number, index: number) number {
     key: string = _cell_key(node, index)
     item_opt: Option[Item] = me.get_item_in_slot(index)
@@ -84,8 +86,13 @@ local _cell(store: Store, node: number, index: number) number {
         store.remove(_apply_key(node, index))
         return 0.0
     }
-    creative: bool = _is_creative(item_opt.unwrap())
-    kb: number = _cell_kb(item_opt.unwrap())
+    cell: Item = item_opt.unwrap()
+    creative: bool = _is_creative(cell)
+    kb: number = _cell_kb(cell)
+    tool: number = _tool_types(cell)
+    if tool > 0 {
+        kb = 0.5
+    }
     if not creative and kb <= 0 {
         store.remove(key)
         store.remove(_kb_key(node, index))
@@ -120,6 +127,13 @@ local _cell(store: Store, node: number, index: number) number {
     }
     _publish(store, bag, key)
     store.set_number(_kb_key(node, index), kb)
+    if tool > 0 {
+        store.set_number(_types_key(node, index), tool)
+        store.set_number(_filter_key(node, index), _filter(cell))
+        return 0.5
+    }
+    store.set_number(_types_key(node, index), 63)
+    store.set_number(_filter_key(node, index), 0)
     return kb * 0.5
 }
 
@@ -191,6 +205,33 @@ local _status(store: Store, node: number, index: number) {
         me.set_saved_number(name, status)
         me.redraw()
     }
+}
+
+# The type limit of the portable cell, Color Applicator and Matter Cannon, which are storage cells in
+# the reference too (512 bytes, 8 bytes a type), or 0 for anything else.
+local _tool_types(cell: Item) number {
+    if equals(cell, item(resource_location("grug:me_portable_cell"))) {
+        return 27
+    }
+    if equals(cell, item(resource_location("grug:me_color_applicator"))) {
+        return 27
+    }
+    if equals(cell, item(resource_location("grug:me_matter_cannon"))) {
+        return 1
+    }
+    return 0
+}
+
+# The blacklist the root applies to the published cell: 1 for the Color Applicator, 2 for the Matter
+# Cannon, 0 for none.
+local _filter(cell: Item) number {
+    if equals(cell, item(resource_location("grug:me_color_applicator"))) {
+        return 1
+    }
+    if equals(cell, item(resource_location("grug:me_matter_cannon"))) {
+        return 2
+    }
+    return 0
 }
 
 # Whether this item is the creative storage cell, which CreativeCellHandler registers as a cell
@@ -325,4 +366,16 @@ local _at_key(dim: string, x: number, y: number, z: number) string {
     key = String.concat(key, "/")
     key = String.concat(key, String.from_number(z))
     return key
+}
+
+local _types_key(node: number, index: number) string {
+    key: string = String.concat("cell_types/", String.from_number(node))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(index))
+}
+
+local _filter_key(node: number, index: number) string {
+    key: string = String.concat("cell_filter/", String.from_number(node))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(index))
 }

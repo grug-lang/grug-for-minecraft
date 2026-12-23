@@ -65,10 +65,9 @@ local _node_ready(store: Store) number {
     return slot
 }
 
-# The cell in inventory slot 1, published when it is one of the four storage cells. Answers the idle
-# draw the cell adds, half a unit per kilobyte, or half a unit for a tool cell. A tool cell is loaded
-# from the input slot but not published, because the root's handlers know no tool blacklist or type
-# limit, so the network does not see its contents.
+# The cell in inventory slot 1, published when it is one of the four storage cells or one of the tool
+# cells, which the root sees as a half kilobyte cell with its own type limit and blacklist. Answers
+# the idle draw the cell adds, half a unit per kilobyte, or half a unit for a tool cell.
 local _cell(store: Store, node: number) number {
     key: string = _cell_key(node, 0)
     item_opt: Option[Item] = me.get_item_in_slot(1)
@@ -85,12 +84,7 @@ local _cell(store: Store, node: number) number {
     }
     stack: ItemStack = stack_opt.unwrap()
     bag: Store = stack.get_data()
-    kb: number = _cell_kb(cell)
-    if kb <= 0 {
-        _forget(store, node)
-        _load(store, node, cell, bag)
-        return 0.5
-    }
+    kb: number = _bytes(cell) / 1024
     if store.get_number(_apply_key(node, 0)) != 0 {
         _adopt(store, bag, key)
         store.set_number(_apply_key(node, 0), 0)
@@ -98,6 +92,11 @@ local _cell(store: Store, node: number) number {
     _load(store, node, cell, bag)
     _publish(store, bag, key)
     store.set_number(_kb_key(node, 0), kb)
+    store.set_number(_types_key(node, 0), _max_types(cell))
+    store.set_number(_filter_key(node, 0), _filter(cell))
+    if _cell_kb(cell) <= 0 {
+        return 0.5
+    }
     return kb * 0.5
 }
 
@@ -130,8 +129,10 @@ local _load(store: Store, node: number, cell: Item, bag: Store) {
     store.set_number(_draw_key(node), draw)
 }
 
+# The Color Applicator and Matter Cannon are storableInStorageCell, so only a storage cell or a
+# portable cell that holds something is refused.
 local _nested(held: Item) bool {
-    if _bytes(held) <= 0 {
+    if _cell_kb(held) <= 0 and not equals(held, item(resource_location("grug:me_portable_cell"))) {
         return false
     }
     return me.get_item_stack_in_slot(0).unwrap().get_data().list_size("rows") > 0
@@ -597,4 +598,28 @@ local _at_key(dim: string, x: number, y: number, z: number) string {
     key = String.concat(key, "/")
     key = String.concat(key, String.from_number(z))
     return key
+}
+
+# The blacklist the root applies to the published cell: 1 for the Color Applicator, 2 for the Matter
+# Cannon, 0 for none.
+local _filter(cell: Item) number {
+    if equals(cell, item(resource_location("grug:me_color_applicator"))) {
+        return 1
+    }
+    if equals(cell, item(resource_location("grug:me_matter_cannon"))) {
+        return 2
+    }
+    return 0
+}
+
+local _types_key(node: number, index: number) string {
+    key: string = String.concat("cell_types/", String.from_number(node))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(index))
+}
+
+local _filter_key(node: number, index: number) string {
+    key: string = String.concat("cell_filter/", String.from_number(node))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(index))
 }
