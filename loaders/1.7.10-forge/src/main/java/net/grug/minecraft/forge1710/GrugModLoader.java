@@ -14,6 +14,7 @@ import net.grug.minecraft.grug.GrugEntities;
 import net.grug.minecraft.grug.GrugFileIndex;
 import net.grug.minecraft.grug.GrugModsDirectory;
 import net.grug.minecraft.grug.GrugModsWatcher;
+import net.minecraftforge.common.MinecraftForge;
 
 import java.io.File;
 
@@ -40,6 +41,9 @@ public class GrugModLoader {
         boolean client = FMLCommonHandler.instance().getSide().isClient();
 
         FMLLog.info("[grug] Starting the 1.7.10 Forge layer in %s", gameDir);
+
+        // Both sides: an integrated server's join and a dedicated server's can lose a connection.
+        MinecraftForge.EVENT_BUS.register(new GrugLocalJoin1710());
 
         // The client's adapter names the game's own client classes, so it is reached through a
         // method whose signature is the shared interface: the game's dedicated server has none of
