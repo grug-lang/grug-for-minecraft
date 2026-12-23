@@ -20,6 +20,19 @@ export tick(ctx: TestTickContext) {
         level.place_block(x + 2, y, z, "grug:me_drive")
         level.place_block(x + 4, y, z, "grug:me_chest")
         level.place_block(x + 6, y, z, "minecraft:stone")
+        # The two interfaces get different configs on their screens: sixteen diamonds in the source's
+        # fifth slot and a stick in the target's first. The dirt keeps them off the first hotbar
+        # slot, which the coverage overlay covers.
+        level.place_block(x, y, z + 2, "grug:me_interface")
+        level.place_block(x + 2, y, z + 2, "grug:me_interface")
+        ctx.clear_inventory()
+        ctx.assert(player.give_stack(item_stack(item(resource_location("minecraft:dirt")), 0, 1)) == 0, "The dirt should fit.")
+        ctx.assert(player.give_stack(item_stack(item(resource_location("minecraft:diamond")), 0, 16)) == 0, "The diamonds should fit.")
+        ctx.assert(player.give_stack(item_stack(item(resource_location("minecraft:stick")), 0, 1)) == 0, "The stick should fit.")
+        ctx.clear_held_item(player)
+        _configure(ctx, level, x, y, z + 2, 34, 88)
+        _configure(ctx, level, x + 2, y, z + 2, 52, 16)
+        ctx.clear_inventory()
         step = 1
         ctx.not_done()
         return
@@ -68,16 +81,8 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        level.place_block(x, y, z + 2, "grug:me_interface")
-        level.place_block(x + 2, y, z + 2, "grug:me_interface")
         source: BlockEntity = level.get_block_entity(x, y, z + 2).unwrap()
         source.set_saved_number("iface_priority", 3)
-        at: number = source.append_saved_list_record("iface_config")
-        source.set_saved_list_item("iface_config", at, item(resource_location("minecraft:diamond")))
-        source.set_saved_list_number("iface_config", at, "side", 0)
-        source.set_saved_list_number("iface_config", at, "slot", 4)
-        source.set_saved_list_number("iface_config", at, "count", 16)
-        source.set_saved_list_number("iface_config", at, "damage", 0)
         ctx.use_block_face(level, x, y, z + 2, 1)
         step = 5
         ctx.not_done()
@@ -89,12 +94,6 @@ export tick(ctx: TestTickContext) {
             return
         }
         ctx.set_sneaking(player, false)
-        target: BlockEntity = level.get_block_entity(x + 2, y, z + 2).unwrap()
-        old: number = target.append_saved_list_record("iface_config")
-        target.set_saved_list_item("iface_config", old, item(resource_location("minecraft:stick")))
-        target.set_saved_list_number("iface_config", old, "side", 0)
-        target.set_saved_list_number("iface_config", old, "slot", 0)
-        target.set_saved_list_number("iface_config", old, "count", 1)
         ctx.use_block_face(level, x + 2, y, z + 2, 1)
         step = 6
         ctx.not_done()
@@ -145,6 +144,16 @@ export tick(ctx: TestTickContext) {
         ctx.use_held_item(player)
         ctx.assert(_card(player) == "", "Sneaking at the air should clear the card.")
     }
+}
+
+# Picks a stack up from the hotbar, presses the config slot with it and puts it back.
+local _configure(ctx: TestTickContext, level: Level, x: number, y: number, z: number, hotbar_x: number, config_x: number) {
+    ctx.use_block(level, x, y, z)
+    ctx.assert(ctx.screen_open(), "The interface should open.")
+    ctx.click_screen(ctx.gui_left() + hotbar_x, ctx.gui_top() + ctx.gui_height() - 16, 0)
+    ctx.click_screen(ctx.gui_left() + config_x, ctx.gui_top() + 43, 0)
+    ctx.click_screen(ctx.gui_left() + hotbar_x, ctx.gui_top() + ctx.gui_height() - 16, 0)
+    ctx.close_screen()
 }
 
 local _copy(ctx: TestTickContext, player: Player, level: Level, from_x: number, from_y: number, from_z: number, to_x: number, to_y: number, to_z: number) {

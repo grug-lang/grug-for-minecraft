@@ -32,13 +32,29 @@ export tick(ctx: TestTickContext) {
         bag.set_list_number("rows", row, "count", 8)
         level.place_block(x + 2, y, z, "grug:me_interface")
         level.place_block(x + 2, y + 1, z, "minecraft:chest")
+        # The config is set on the interface's screen: eight planks on the cursor, one left press on
+        # the first config slot. The dirt keeps the planks off the first hotbar slot, which the
+        # coverage overlay covers.
+        player: Player = ctx.get_player()
+        ctx.clear_inventory()
+        ctx.assert(player.give_stack(item_stack(item(resource_location("minecraft:dirt")), 0, 1)) == 0, "The dirt should fit.")
+        ctx.assert(player.give_stack(item_stack(item(resource_location("minecraft:oak_planks")), 0, 8)) == 0, "The planks should fit.")
+        ctx.clear_held_item(player)
+        ctx.use_block(level, x + 2, y, z)
+        ctx.assert(ctx.screen_open(), "The interface should open.")
+        ctx.click_screen(ctx.gui_left() + 34, ctx.gui_top() + ctx.gui_height() - 16, 0)
+        ctx.click_screen(ctx.gui_left() + 16, ctx.gui_top() + 43, 0)
+        # With an empty cursor the right button takes one from the wanted count, and with the same
+        # item on the cursor it adds one.
+        ctx.click_screen(ctx.gui_left() + 34, ctx.gui_top() + ctx.gui_height() - 16, 0)
+        ctx.click_screen(ctx.gui_left() + 16, ctx.gui_top() + 43, 1)
         iface: BlockEntity = level.get_block_entity(x + 2, y, z).unwrap()
-        record: number = iface.append_saved_list_record("iface_config")
-        iface.set_saved_list_item("iface_config", record, item(resource_location("minecraft:oak_planks")))
-        iface.set_saved_list_number("iface_config", record, "side", 0)
-        iface.set_saved_list_number("iface_config", record, "slot", 0)
-        iface.set_saved_list_number("iface_config", record, "damage", 0)
-        iface.set_saved_list_number("iface_config", record, "count", 8)
+        ctx.assert(iface.get_saved_list_number("iface_config", 0, "count") == 7, "A right press should take one from the count.")
+        ctx.click_screen(ctx.gui_left() + 34, ctx.gui_top() + ctx.gui_height() - 16, 0)
+        ctx.click_screen(ctx.gui_left() + 16, ctx.gui_top() + 43, 1)
+        ctx.assert(iface.get_saved_list_number("iface_config", 0, "count") == 8, "A right press should add one of the same item.")
+        ctx.close_screen()
+        ctx.clear_inventory()
         step = 1
         ctx.not_done()
     } else if step == 1 {

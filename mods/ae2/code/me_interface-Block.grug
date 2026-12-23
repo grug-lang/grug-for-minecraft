@@ -18,6 +18,11 @@ export gui_button(world: Level, x: number, y: number, z: number, player: Player,
         _iface_panel(player, entity)
         return
     }
+    if String.index_of(button, "cfg:") == 0 {
+        _ghost_click(entity, player, String.substring(button, 4, String.length(button)))
+        _iface_panel(player, entity)
+        return
+    }
     if String.index_of(button, "type:") == 0 {
         text: string = String.substring(button, 5, String.length(button))
         _type_priority(player, entity, text)
@@ -65,8 +70,8 @@ export on_break(world: Level, x: number, y: number, z: number) {
 # BlockInterface.onActivated opens GUI_INTERFACE: a 211 by 211 screen titled "ME Interface" with
 # the player's inventory at 8, 129, which also draws the Config, Stored Items and Patterns headings
 # at the reference's positions. The nine stored-item slots are inventory slots 0 to 8 at (8, 53) and
-# are bound, and the nine pattern slots at y 97 are slots 9 to 17; the nine config slots at y 35 are
-# an inventory the port keeps in its own data, so they wait for a container that can hold them. The
+# are bound, and the nine pattern slots at y 97 are slots 9 to 17. The nine config slots at y 35 are
+# ghost slots, whose rows the port keeps in the block entity's saved lists. The
 # priority tab GuiInterface adds sits at (154, 0).
 export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
     held: Option[Item] = player.get_held_item()
@@ -93,12 +98,103 @@ local _iface_panel(player: Player, entity: BlockEntity) {
     layout.add_text("Inventory", 8, 118, ink)
     layout.add_player_inventory(8, 129, 8, 187)
     while slot < 9 {
+        _ghost_slot(layout, entity, slot)
         layout.add_slot(slot, 8 + slot * 18, 53)
         layout.add_slot(9 + slot, 8 + slot * 18, 97)
         slot = slot + 1
     }
     layout.add_button("priority", "", 154, 0, 22, 22)
     layout.open(player, entity)
+}
+
+# AEBaseContainer's fake slot clicks on an interface's config: the left button sets the carried
+# stack with its count, or clears the slot with an empty cursor, and the right one adds or removes
+# one. The middle button does nothing.
+local _ghost_click(entity: BlockEntity, player: Player, argument: string) {
+    colon: number = String.index_of(argument, ":")
+    if colon < 0 {
+        return
+    }
+    slot_opt: Option[number] = String.to_integer(String.substring(argument, 0, colon))
+    button: string = String.substring(argument, colon + 1, String.length(argument))
+    if not slot_opt.has() or button == "2" {
+        return
+    }
+    slot: number = slot_opt.unwrap()
+    held: Option[ItemStack] = player.get_cursor_stack()
+    record: number = _config_record(entity, slot)
+    if button == "0" {
+        if held.has() {
+            _config_set(entity, slot, held.unwrap().item(), held.unwrap().damage(), held.unwrap().count())
+        } else {
+            _config_clear(entity, slot)
+        }
+        return
+    }
+    if record >= 0 {
+        want: number = entity.get_saved_list_number("iface_config", record, "count")
+        if not held.has() {
+            if want <= 1 {
+                _config_clear(entity, slot)
+            } else {
+                entity.set_saved_list_number("iface_config", record, "count", want - 1)
+            }
+            return
+        }
+        item_opt: Option[Item] = entity.get_saved_list_item("iface_config", record)
+        if item_opt.has() and equals(item_opt.unwrap(), held.unwrap().item()) and entity.get_saved_list_number("iface_config", record, "damage") == held.unwrap().damage() {
+            entity.set_saved_list_number("iface_config", record, "count", Math.min(want + 1, item_max_stack(item_opt.unwrap())))
+            return
+        }
+    }
+    if held.has() {
+        _config_set(entity, slot, held.unwrap().item(), held.unwrap().damage(), 1)
+    }
+}
+
+local _ghost_slot(layout: GUI, entity: BlockEntity, slot: number) {
+    x: number = 8 + slot * 18
+    layout.add_press_area(String.concat("cfg:", String.from_number(slot)), x, 35, 16, 16)
+    record: number = _config_record(entity, slot)
+    if record < 0 {
+        return
+    }
+    item_opt: Option[Item] = entity.get_saved_list_item("iface_config", record)
+    if not item_opt.has() {
+        return
+    }
+    layout.add_item(item_opt.unwrap(), entity.get_saved_list_number("iface_config", record, "damage"), x, 35, "")
+    layout.add_text(String.from_number(entity.get_saved_list_number("iface_config", record, "count")), x + 8, 44, Color.rgb(255, 255, 255))
+}
+
+# A block has one set of nine config rows, so its records carry side 0 beside the slot, as a part's
+# carry the side the part is on.
+local _config_record(entity: BlockEntity, slot: number) number {
+    index: number = 0
+    while index < entity.get_saved_list_size("iface_config") {
+        if entity.get_saved_list_number("iface_config", index, "side") == 0 and entity.get_saved_list_number("iface_config", index, "slot") == slot {
+            return index
+        }
+        index = index + 1
+    }
+    return -1
+}
+
+local _config_set(entity: BlockEntity, slot: number, item: Item, damage: number, count: number) {
+    _config_clear(entity, slot)
+    record: number = entity.append_saved_list_record("iface_config")
+    entity.set_saved_list_number("iface_config", record, "side", 0)
+    entity.set_saved_list_number("iface_config", record, "slot", slot)
+    entity.set_saved_list_item("iface_config", record, item)
+    entity.set_saved_list_number("iface_config", record, "damage", damage)
+    entity.set_saved_list_number("iface_config", record, "count", count)
+}
+
+local _config_clear(entity: BlockEntity, slot: number) {
+    record: number = _config_record(entity, slot)
+    if record >= 0 {
+        entity.remove_saved_list_record("iface_config", record)
+    }
 }
 
 # The reference's priority screen, GuiPriority: 176 by 166, the title at (8, 6), the number box at

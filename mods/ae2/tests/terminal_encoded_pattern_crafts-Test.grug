@@ -41,9 +41,18 @@ export tick(ctx: TestTickContext) {
         _stow(ctx)
         _press(ctx, 147, -142)
         ctx.assert(bus.get_item_count_in_slot(27) == 1, "The terminal should encode the wheat pattern.")
+        # The player takes the pattern out of the terminal and puts it in the interface's first
+        # pattern slot, through the third hotbar slot.
+        _press(ctx, 147, -119)
+        _press(ctx, 44, -25)
+        ctx.close_screen()
+        ctx.clear_held_item(player)
+        ctx.use_block(level, x + 1, y, z - 1)
+        ctx.assert(ctx.screen_open(), "The interface should open.")
+        ctx.click_screen(ctx.gui_left() + 52, ctx.gui_top() + ctx.gui_height() - 16, 0)
+        ctx.click_screen(ctx.gui_left() + 16, ctx.gui_top() + 105, 0)
         holder: BlockEntity = level.get_block_entity(x + 1, y, z - 1).unwrap()
-        holder.set_item_stack_in_slot(9, bus.get_item_stack_in_slot(27).unwrap())
-        bus.take_item_from_slot(27, 1)
+        ctx.assert(holder.get_item_count_in_slot(9) == 1, "The interface should hold the pattern.")
         ctx.close_screen()
         step = 2
         ctx.not_done()
