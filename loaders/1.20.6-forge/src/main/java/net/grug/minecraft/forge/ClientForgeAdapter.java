@@ -114,10 +114,18 @@ public class ClientForgeAdapter extends ForgeAdapter {
      * The kind of the container screen the recipe screen is drawn over (#867), which names the
      * click areas the reference registers for it and the transfer handler its menu has.
      */
+    /** The creative screen's menu is the client's own and has no type to name. */
+    @Override
+    public String containerMenuKind(Object playerObj) {
+        Player player = playerObj == null ? (Player) testPlayer() : (Player) playerObj;
+        return player.containerMenu instanceof CreativeModeInventoryScreen.ItemPickerMenu
+                ? null
+                : super.containerMenuKind(playerObj);
+    }
+
     @Override
     public String containerScreenKind() {
         Screen screen = Minecraft.getInstance().screen;
-        // The creative screen's menu is the client's own and has no type to name.
         if (screen instanceof CreativeModeInventoryScreen
                 || !(screen instanceof AbstractContainerScreen<?>)) {
             return null;
