@@ -1,0 +1,47 @@
+# cellIdleDrain from Applied Energistics 2 rv3-beta-6: ItemBasicStorageCell draws 0.5, 1, 1.5 and 2 AE
+# a tick for the 1k, 4k, 16k and 64k cells, not half a unit per kilobyte. TileDrive starts at 2 and
+# adds every cell's, TileChest starts at 1 and adds its one cell's.
+step: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_drive")
+        drive: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        drive.set_item_in_slot(0, item(resource_location("grug:me_storage_cell_4k")), 1)
+        drive.set_item_in_slot(1, item(resource_location("grug:me_storage_cell_16k")), 1)
+        drive.set_item_in_slot(2, item(resource_location("grug:me_storage_cell_64k")), 1)
+        level.place_block(x + 2, y, z, "grug:me_chest")
+        chest: BlockEntity = level.get_block_entity(x + 2, y, z).unwrap()
+        chest.set_item_in_slot(1, item(resource_location("grug:me_storage_cell_64k")), 1)
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        step = 2
+        ctx.not_done()
+    } else {
+        ctx.assert(store.get_number(_idle_key(_slot(store, level, x, y, z))) == 6.5, "A drive with 4k, 16k and 64k cells should draw 6.5.")
+        ctx.assert(store.get_number(_idle_key(_slot(store, level, x + 2, y, z))) == 3.0, "A chest with a 64k cell should draw 3.")
+    }
+}
+
+local _idle_key(slot: number) string {
+    return String.concat("idle/", String.from_number(slot))
+}
+
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    key: string = String.concat("node/", level.dimension())
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_number(key) - 1
+}

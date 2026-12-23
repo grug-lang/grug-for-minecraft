@@ -25,7 +25,7 @@ export render(ctx: RenderContext) {
 # has never been written takes the reference's defaults once, and the marker keeps a later chunk
 # load from overwriting what a player set.
 # A chest beats, publishes its one cell and knows its status. It is a REQUIRE_CHANNEL node with an
-# idle draw of 1 plus half a unit per kilobyte of the cell it holds (TileChest's power starts at 1.0
+# idle draw of 1 plus the cell's cellIdleDrain (TileChest's power starts at 1.0
 # and adds cellIdleDrain). TileChest's only cell slot is inventory slot 1; slot 0 is the chest's
 # input slot, whose items go into the cell. The cell's contents live in the stack's own data, published into the
 # root's cell row so the byte arithmetic stays in one file, and an insertion the root made is copied
@@ -67,7 +67,7 @@ local _node_ready(store: Store) number {
 
 # The cell in inventory slot 1, published when it is one of the four storage cells or one of the tool
 # cells, which the root sees as a half kilobyte cell with its own type limit and blacklist. Answers
-# the idle draw the cell adds, half a unit per kilobyte, or half a unit for a tool cell.
+# the idle draw the cell adds.
 local _cell(store: Store, node: number) number {
     key: string = _cell_key(node, 0)
     item_opt: Option[Item] = me.get_item_in_slot(1)
@@ -94,10 +94,7 @@ local _cell(store: Store, node: number) number {
     store.set_number(_kb_key(node, 0), kb)
     store.set_number(_types_key(node, 0), _max_types(cell))
     store.set_number(_filter_key(node, 0), _filter(cell))
-    if _cell_kb(cell) <= 0 {
-        return 0.5
-    }
-    return kb * 0.5
+    return _drain(kb)
 }
 
 local _forget(store: Store, node: number) {
@@ -622,4 +619,19 @@ local _filter_key(node: number, index: number) string {
     key: string = String.concat("cell_filter/", String.from_number(node))
     key = String.concat(key, "/")
     return String.concat(key, String.from_number(index))
+}
+
+# cellIdleDrain: ItemBasicStorageCell draws 0.5, 1, 1.5 or 2 for a 1k, 4k, 16k or 64k cell, and the
+# three tool cells, published here as half a kilobyte, draw 0.5 each.
+local _drain(kb: number) number {
+    if kb >= 64 {
+        return 2.0
+    }
+    if kb >= 16 {
+        return 1.5
+    }
+    if kb >= 4 {
+        return 1.0
+    }
+    return 0.5
 }

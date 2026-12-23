@@ -21,7 +21,7 @@ export render(ctx: RenderContext) {
 }
 
 # A drive beats, publishes the cell in each of its ten slots and knows each slot's status. It is a
-# REQUIRE_CHANNEL node with an idle draw of 2 plus half a unit per kilobyte of every cell it holds
+# REQUIRE_CHANNEL node with an idle draw of 2 plus the cellIdleDrain of every cell it holds
 # (TileDrive's power starts at 2.0 and adds cellIdleDrain). A cell's contents live in the stack's own
 # data (ItemStack.get_data); this block publishes them into the root's cell row so the root can do the
 # byte arithmetic in one file, and copies an insertion the root made back into the cell on the next
@@ -74,8 +74,7 @@ local _node_ready(store: Store) number {
 
 # One cell slot: the item in the inventory slot at the same index, published when it is one of the
 # four storage cells or one of the tool cells, which the root sees as a half kilobyte cell with its
-# own type limit and blacklist. Answers the idle draw the cell adds, half a unit per kilobyte, or
-# half a unit for a tool cell.
+# own type limit and blacklist. Answers the idle draw the cell adds.
 local _cell(store: Store, node: number, index: number) number {
     key: string = _cell_key(node, index)
     item_opt: Option[Item] = me.get_item_in_slot(index)
@@ -130,11 +129,11 @@ local _cell(store: Store, node: number, index: number) number {
     if tool > 0 {
         store.set_number(_types_key(node, index), tool)
         store.set_number(_filter_key(node, index), _filter(cell))
-        return 0.5
+    } else {
+        store.set_number(_types_key(node, index), 63)
+        store.set_number(_filter_key(node, index), 0)
     }
-    store.set_number(_types_key(node, index), 63)
-    store.set_number(_filter_key(node, index), 0)
-    return kb * 0.5
+    return _drain(kb)
 }
 
 # A creative cell's available items: one row per configured item, each at the largest stack the
@@ -378,4 +377,19 @@ local _filter_key(node: number, index: number) string {
     key: string = String.concat("cell_filter/", String.from_number(node))
     key = String.concat(key, "/")
     return String.concat(key, String.from_number(index))
+}
+
+# cellIdleDrain: ItemBasicStorageCell draws 0.5, 1, 1.5 or 2 for a 1k, 4k, 16k or 64k cell, and the
+# three tool cells, published here as half a kilobyte, draw 0.5 each.
+local _drain(kb: number) number {
+    if kb >= 64 {
+        return 2.0
+    }
+    if kb >= 16 {
+        return 1.5
+    }
+    if kb >= 4 {
+        return 1.0
+    }
+    return 0.5
 }
