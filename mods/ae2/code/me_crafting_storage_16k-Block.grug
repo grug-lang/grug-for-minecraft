@@ -25,6 +25,9 @@ export on_break(world: Level, x: number, y: number, z: number) {
     }
     store: Store = entity.get_store()
     slot: number = slot_plus_one - 1
+    if _is_whole_cpu(entity, x, y, z) {
+        _cancel_cpu(world, x, y, z, store, _is_leaf(world.dimension(), x, y, z, store))
+    }
     store.set_list_number("nodes", slot, "alive", 0)
     store.set_list_number("nodes", slot, "channels", 0)
     store.set_list_number("nodes", slot, "active", 0)
@@ -57,6 +60,129 @@ export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, 
     layout.set_size(238, 184)
     layout.add_text("Crafting Status", 8, 7, Color.rgb(64, 64, 64))
     layout.open(player, entity)
+}
+
+# TileCraftingTile.breakCluster (rv3-beta-6) cancels the job and hands back what the CPU holds. A CPU
+# of more tiles is cancelled by a surviving tile's next tick, but a CPU that is this one tile has none
+# left, so it is cancelled here. The extracted inputs go back to the network when this node is a leaf,
+# whose removal cannot retire the grid id, and otherwise drop at the block.
+local _is_whole_cpu(entity: BlockEntity, x: number, y: number, z: number) bool {
+    if entity.get_saved_number("has_box") == 0 {
+        return false
+    }
+    low: bool = entity.get_saved_number("box_min_x") == x and entity.get_saved_number("box_min_y") == y and entity.get_saved_number("box_min_z") == z
+    return low and entity.get_saved_number("box_max_x") == x and entity.get_saved_number("box_max_y") == y and entity.get_saved_number("box_max_z") == z
+}
+
+local _is_leaf(dim: string, x: number, y: number, z: number, store: Store) bool {
+    nodes: number = 0
+    if store.has(_at_key(dim, x - 1, y, z)) {
+        nodes = nodes + 1
+    }
+    if store.has(_at_key(dim, x + 1, y, z)) {
+        nodes = nodes + 1
+    }
+    if store.has(_at_key(dim, x, y - 1, z)) {
+        nodes = nodes + 1
+    }
+    if store.has(_at_key(dim, x, y + 1, z)) {
+        nodes = nodes + 1
+    }
+    if store.has(_at_key(dim, x, y, z - 1)) {
+        nodes = nodes + 1
+    }
+    if store.has(_at_key(dim, x, y, z + 1)) {
+        nodes = nodes + 1
+    }
+    return nodes < 2
+}
+
+local _cancel_cpu(world: Level, x: number, y: number, z: number, store: Store, leaf: bool) {
+    at: string = _at_key(world.dimension(), x, y, z)
+    key: string = String.concat("cpu", String.substring(at, 4, String.length(at)))
+    if store.list_size(key) == 0 {
+        return
+    }
+    ops: string = String.concat("cpu_ops/", key)
+    op: number = 0
+    while op < store.list_size(ops) {
+        _abort_op(world, x, y, z, store, key, op, leaf)
+        op = op + 1
+    }
+    store.remove(ops)
+    store.remove(String.concat("cpu_in/", key))
+    store.remove(String.concat("cpu_cells/", key))
+    store.remove(String.concat("cpu_out/", key))
+    row: number = store.list_size("waiting") - 1
+    while row >= 0 {
+        if store.get_list_text("waiting", row, "cpu") == key {
+            store.list_remove("waiting", row)
+        }
+        row = row - 1
+    }
+    store.remove(key)
+}
+
+local _abort_op(world: Level, x: number, y: number, z: number, store: Store, key: string, op: number, leaf: bool) {
+    ops: string = String.concat("cpu_ops/", key)
+    tag: number = store.get_list_number(ops, op, "tag")
+    reqs: string = String.concat("cpu_req/", key)
+    reqs = String.concat(reqs, "/")
+    reqs = String.concat(reqs, String.from_number(tag))
+    if store.get_list_number(ops, op, "stage") == 0 {
+        index: number = 0
+        while index < store.list_size(reqs) {
+            _withdraw("request", store, store.get_list_number(reqs, index, "tag"))
+            index = index + 1
+        }
+        _put_back(world, x, y, z, store, key, reqs, leaf)
+    } else if store.get_number(String.concat("push_done/", String.from_number(tag))) != 1 {
+        queue: string = store.get_list_text(ops, op, "queue")
+        _withdraw(queue, store, tag)
+        store.remove(String.concat("push_in/", String.from_number(tag)))
+        store.remove(String.concat("push_out/", String.from_number(tag)))
+        _put_back(world, x, y, z, store, key, reqs, leaf)
+    }
+    store.remove(reqs)
+}
+
+local _withdraw(queue: string, store: Store, tag: number) {
+    row: number = store.list_size(queue) - 1
+    while row >= 0 {
+        if store.get_list_number(queue, row, "tag") == tag {
+            store.list_remove(queue, row)
+        }
+        row = row - 1
+    }
+}
+
+local _put_back(world: Level, x: number, y: number, z: number, store: Store, key: string, reqs: string, leaf: bool) {
+    index: number = 0
+    while index < store.list_size(reqs) {
+        request: number = store.get_list_number(reqs, index, "tag")
+        got: number = store.get_number(String.concat("res_ext/", String.from_number(request)))
+        item_opt: Option[Item] = store.get_list_item(reqs, index, "item")
+        if got > 0 and item_opt.has() {
+            damage: number = store.get_list_number(reqs, index, "damage")
+            if leaf {
+                tag: number = store.get_number("next_tag") + 1
+                store.set_number("next_tag", tag)
+                at: number = store.list_append("request")
+                store.set_list_text("request", at, "grid", store.get_list_text(key, 0, "job_grid"))
+                store.set_list_item("request", at, "item", item_opt.unwrap())
+                store.set_list_number("request", at, "damage", damage)
+                store.set_list_number("request", at, "count", got)
+                store.set_list_number("request", at, "extract", 0)
+                store.set_list_number("request", at, "tag", tag)
+                store.set_list_number("request", at, "internal", 1)
+            } else {
+                dropped: ItemEntity = item_entity(world, x + 0.5, y + 0.5, z + 0.5, item_stack(item_opt.unwrap(), damage, got))
+                dropped.set_pickup_delay(10)
+                dropped.entity().spawn(world)
+            }
+        }
+        index = index + 1
+    }
 }
 
 local _at_key(dim: string, x: number, y: number, z: number) string {
