@@ -1,0 +1,5 @@
+# Player.take_inventory_items takes a whole number of items (#2439).
+export tick(ctx: TestTickContext) {
+    ctx.expect_error("Player.take_inventory_items: The count has to be a whole number of 0 or more, and was -1.")
+    ctx.get_player().take_inventory_items(0, -1)
+}

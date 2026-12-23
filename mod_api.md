@@ -220,6 +220,7 @@ File.open(root: resource) File
 .add_item_view(list: string, x: number, y: number, columns: number)
 .add_liquid_gauge(saved_number: string, saved_liquid: string, x: number, y: number, height: number)
 .add_player_inventory(main_x: number, main_y: number, hotbar_x: number, hotbar_y: number)
+.add_press_area(name: string, x: number, y: number, width: number, height: number)
 .add_progress_bar(saved_number: string, x: number, y: number, width: number, height: number, u: number, v: number)
 .add_rect(x: number, y: number, width: number, height: number, color: Color)
 .add_scrollbar(name: string, x: number, y: number, height: number, last: number, value: number, step: number)
@@ -233,6 +234,7 @@ File.open(root: resource) File
 .open(player: Player, block_entity: BlockEntity)
 .open_item(player: Player, stack: ItemStack)
 .set_item_view_button(name: string)
+.set_shift_click_button(name: string)
 .set_size(width: number, height: number)
 .set_terminal_size(width: number, base_height: number, reserved_space: number, max_rows: number)
 
@@ -416,12 +418,18 @@ Option.new() Option[$Value]
 .key() number
 
 ## Player
+.clear_cursor_stack()
+.get_cursor_stack() Option[ItemStack]
 .get_held_item() Option[Item]
 .get_held_stack() Option[ItemStack]
+.get_inventory_stack(slot: number) Option[ItemStack]
 .get_name() string
+.give_stack(stack: ItemStack) number
 .is_shift_down() bool
 .pitch() number
 .position() Vec3
+.set_cursor_stack(stack: ItemStack)
+.take_inventory_items(slot: number, count: number) number
 .yaw() number
 
 ## Random

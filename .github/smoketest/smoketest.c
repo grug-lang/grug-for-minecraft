@@ -699,6 +699,11 @@ static double player_yaw = 0.0, player_pitch = 0.0;
 static bool player_sneaking = false;
 // Whether a test holds shift down (TestTickContext.set_shift_down), which Player.is_shift_down reports.
 static bool player_shift = false;
+// The stack on the screen's cursor.
+static bool carried_has;
+static uint64_t carried_item;
+static double carried_count, carried_damage;
+static size_t carried_data;  // the carried stack's item data bag, as struct slot keeps it
 // The dimension the test player is in. The toy world is a Beta 1.7.3 world: the overworld and the
 // nether exist, and the end and every named datapack dimension do not, so TestTickContext.set_dimension
 // moves between the first two and answers false for the rest. run_test puts it back before every
@@ -2245,7 +2250,7 @@ REGISTER("BlockPos", "z", BlockPos_z);
 // A hand slot also carries its stack's data bag index plus one, as a block entity's slot does, so
 // the stack a test fills through Player.get_held_stack keeps what it wrote for the item's own use and
 // for the next read.
-static struct inv_slot { bool has; uint64_t item; double count; uint64_t data; } inv[INV_SLOTS];
+static struct inv_slot { bool has; uint64_t item; double count; uint64_t data; double damage; } inv[INV_SLOTS];
 static union grug_value TTC_get_player(ARGS) { UNUSED; return id(new_obj(K_PLAYER)); }
 REGISTER("TestTickContext", "get_player", TTC_get_player);
 static union grug_value TTC_set_held_item(ARGS) {
@@ -2257,7 +2262,7 @@ static union grug_value TTC_set_held_item(ARGS) {
     // The game moves the equip height by at most 0.4 a tick, so the rise is three ticks; this host
     // counts eight frames rather than modelling the easing, which only makes the wait longer.
     if (!inv[0].has) world_written(8);
-    inv[0].has = true; inv[0].item = a[2]._id; inv[0].count = 1; inv[0].data = 0;  // a new stack has no data until something writes it, as set_item_in_slot
+    inv[0].has = true; inv[0].item = a[2]._id; inv[0].count = 1; inv[0].data = 0; inv[0].damage = 0;  // a new stack has no data until something writes it, as set_item_in_slot
     return none();
 }
 REGISTER("TestTickContext", "set_held_item", TTC_set_held_item);
@@ -6033,7 +6038,7 @@ static uint64_t held_stack_handle(void) {
     if (inv[0].data == 0) inv[0].data = (uint64_t)(new_item_data_store() - stores) + 1;
     uint64_t st = new_obj(K_ITEM_STACK);
     objs[st - 1].val = id(inv[0].item);
-    objs[st - 1].x = 0;  // a set_held_item stack is undamaged
+    objs[st - 1].x = inv[0].damage;
     objs[st - 1].y = inv[0].count;
     objs[st - 1].seed = inv[0].data;
     return st;
@@ -6050,6 +6055,91 @@ static union grug_value Player_get_held_stack(ARGS) {
     return id(o);
 }
 REGISTER("Player", "get_held_stack", Player_get_held_stack);
+// The cursor stack and the inventory a screen's clicks move items through.
+static uint64_t stack_handle(uint64_t item, double damage, double count, size_t data) {
+    uint64_t st = new_obj(K_ITEM_STACK);
+    objs[st - 1].val = id(item);
+    objs[st - 1].x = damage;
+    objs[st - 1].y = count;
+    objs[st - 1].seed = data;
+    return st;
+}
+static union grug_value Player_get_cursor_stack(ARGS) {
+    UNUSED;
+    uint64_t o = new_obj(K_OPTION);
+    if (carried_has) {
+        if (carried_data == 0) carried_data = (size_t)(new_item_data_store() - stores) + 1;
+        uint64_t st = stack_handle(carried_item, carried_damage, carried_count, carried_data);
+        objs[o - 1].has = true;
+        objs[o - 1].val = id(st);
+    }
+    return id(o);
+}
+REGISTER("Player", "get_cursor_stack", Player_get_cursor_stack);
+static union grug_value Player_set_cursor_stack(ARGS) {
+    UNUSED;
+    struct obj* st = get_obj(a[1]._id, K_ITEM_STACK);
+    carried_has = true; carried_item = st->val._id; carried_damage = st->x; carried_count = st->y; carried_data = st->seed;
+    return none();
+}
+REGISTER("Player", "set_cursor_stack", Player_set_cursor_stack);
+static union grug_value Player_clear_cursor_stack(ARGS) { UNUSED; carried_has = false; return none(); }
+REGISTER("Player", "clear_cursor_stack", Player_clear_cursor_stack);
+// Vanilla's InventoryPlayer.addItemStackToInventory: it tops up stacks of the same item and damage,
+// then fills empty slots, hotbar first, and answers what did not fit.
+static union grug_value Player_give_stack(ARGS) {
+    UNUSED;
+    struct obj* st = get_obj(a[1]._id, K_ITEM_STACK);
+    uint64_t item = st->val._id;
+    double damage = st->x, left = st->y;
+    size_t data = st->seed;
+    double max = item_max_stack(objs[item - 1].str);
+    for (int empty = 0; empty < 2; empty++)
+        for (int i = 0; i < INV_SLOTS && left > 0; i++) {
+            struct inv_slot* sl = &inv[i];
+            if (empty ? sl->has : !sl->has || sl->item != item || sl->damage != damage) continue;
+            double moved = fmin(left, max - (empty ? 0 : sl->count));
+            if (moved <= 0) continue;
+            if (empty) { sl->has = true; sl->item = item; sl->count = 0; sl->damage = damage; sl->data = data; }
+            sl->count += moved;
+            left -= moved;
+        }
+    world_written(8);
+    return num(left);
+}
+REGISTER("Player", "give_stack", Player_give_stack);
+static struct inv_slot* inventory_slot(double slot, const char* who) {
+    if (slot >= 0 && slot < INV_SLOTS && slot == floor(slot)) return &inv[(int)slot];
+    fail("%s: The slot has to be a whole number from 0 to 35, and was %g.", who, slot);
+    return NULL;
+}
+static union grug_value Player_get_inventory_stack(ARGS) {
+    UNUSED;
+    struct inv_slot* sl = inventory_slot(a[1]._number, "Player.get_inventory_stack");
+    if (!sl) return none();
+    uint64_t o = new_obj(K_OPTION);
+    if (sl->has) {
+        if (sl->data == 0) sl->data = (uint64_t)(new_item_data_store() - stores) + 1;
+        uint64_t st = stack_handle(sl->item, sl->damage, sl->count, sl->data);
+        objs[o - 1].has = true;
+        objs[o - 1].val = id(st);
+    }
+    return id(o);
+}
+REGISTER("Player", "get_inventory_stack", Player_get_inventory_stack);
+static union grug_value Player_take_inventory_items(ARGS) {
+    UNUSED;
+    struct inv_slot* sl = inventory_slot(a[1]._number, "Player.take_inventory_items");
+    if (!sl) return num(0);
+    double count = a[2]._number;
+    if (!(count >= 0 && count == floor(count))) return fail("Player.take_inventory_items: The count has to be a whole number of 0 or more, and was %g.", count);
+    double taken = sl->has ? fmin(count, sl->count) : 0;
+    sl->count -= taken;
+    if (sl->count <= 0) sl->has = false;
+    world_written(8);
+    return num(taken);
+}
+REGISTER("Player", "take_inventory_items", Player_take_inventory_items);
 // The one name the toy world knows the player by. A loader answers the name the player joined with;
 // the smoketest has one player, so the biometric card writes this name and a test compares the card
 // against Player.get_name rather than a literal.
@@ -6115,7 +6205,7 @@ static union grug_value IUC_replace_held_item(ARGS) {
     if (inv[0].has && inv[0].count >= 2) {
         inv[0].count -= 1;
     } else {
-        inv[0].has = true; inv[0].item = a[1]._id; inv[0].count = 1; inv[0].data = 0;
+        inv[0].has = true; inv[0].item = a[1]._id; inv[0].count = 1; inv[0].data = 0; inv[0].damage = 0;
     }
     return none();
 }
@@ -6206,7 +6296,7 @@ static union grug_value BUC_replace_held_item(ARGS) {
     if (inv[0].has && inv[0].count >= 2) {
         inv[0].count -= 1;
     } else {
-        inv[0].has = true; inv[0].item = a[1]._id; inv[0].count = 1;
+        inv[0].has = true; inv[0].item = a[1]._id; inv[0].count = 1; inv[0].damage = 0;
     }
     return none();
 }
@@ -6880,7 +6970,7 @@ static struct ent* ent_new(void) {
 static void give_to_player(uint64_t item_id, double count) {
     for (size_t i = 0; i < INV_SLOTS; i++)
         if (!inv[i].has) {
-            inv[i].has = true; inv[i].item = item_id; inv[i].count = count;
+            inv[i].has = true; inv[i].item = item_id; inv[i].count = count; inv[i].damage = 0;
             return;
         }
     // Every slot is full, so the stack is dropped at the player's feet. A loader's own give merges a
@@ -7417,7 +7507,7 @@ REGISTER("TestTickContext", "reload_count", TTC_reload_count);
 // does, so a test that sets one reads the size that follows.
 static int gui_scale = 3;
 static int scaled_window_edge(int raw) { return (raw + gui_scale - 1) / gui_scale; }
-struct gui { size_t ngrids; int32_t grid_start[GUI_MAX_ENTRIES], grid_x[GUI_MAX_ENTRIES], grid_y[GUI_MAX_ENTRIES]; size_t nresults, nslots, nbars, ngauges, nimages, ntexts; int32_t slot_index[GUI_MAX_SLOTS], slot_x[GUI_MAX_SLOTS], slot_y[GUI_MAX_SLOTS]; uint64_t slot_owner[GUI_MAX_SLOTS], slot_accepts[GUI_MAX_SLOTS]; int32_t width, height; size_t nviews; const char* view_list[GUI_MAX_VIEWS]; int32_t view_x[GUI_MAX_VIEWS], view_y[GUI_MAX_VIEWS], view_cols[GUI_MAX_VIEWS]; size_t nbuttons; const char* button_name[GUI_MAX_ENTRIES]; int32_t button_x[GUI_MAX_ENTRIES], button_y[GUI_MAX_ENTRIES], button_w[GUI_MAX_ENTRIES], button_h[GUI_MAX_ENTRIES]; bool fit; int32_t fit_base, fit_reserved, fit_max_rows, fit_rows; const char* view_button; const char* scroll_name; int32_t scroll_x, scroll_y, scroll_h, scroll_last, scroll_value, scroll_step; const char* field_name; const char* field_text; bool field_search; const char* ticker_name; long ticker_ticks, ticker_age; bool button_top[GUI_MAX_ENTRIES]; int32_t field_x, field_y, field_w, field_h; };
+struct gui { size_t ngrids; int32_t grid_start[GUI_MAX_ENTRIES], grid_x[GUI_MAX_ENTRIES], grid_y[GUI_MAX_ENTRIES]; size_t nresults, nslots, nbars, ngauges, nimages, ntexts; int32_t slot_index[GUI_MAX_SLOTS], slot_x[GUI_MAX_SLOTS], slot_y[GUI_MAX_SLOTS]; uint64_t slot_owner[GUI_MAX_SLOTS], slot_accepts[GUI_MAX_SLOTS]; int32_t width, height; size_t nviews; const char* view_list[GUI_MAX_VIEWS]; int32_t view_x[GUI_MAX_VIEWS], view_y[GUI_MAX_VIEWS], view_cols[GUI_MAX_VIEWS]; size_t nbuttons; const char* button_name[GUI_MAX_ENTRIES]; int32_t button_x[GUI_MAX_ENTRIES], button_y[GUI_MAX_ENTRIES], button_w[GUI_MAX_ENTRIES], button_h[GUI_MAX_ENTRIES]; bool fit; int32_t fit_base, fit_reserved, fit_max_rows, fit_rows; const char* view_button; const char* scroll_name; int32_t scroll_x, scroll_y, scroll_h, scroll_last, scroll_value, scroll_step; const char* field_name; const char* field_text; bool field_search; const char* ticker_name; long ticker_ticks, ticker_age; bool button_top[GUI_MAX_ENTRIES]; int32_t field_x, field_y, field_w, field_h; bool button_area[GUI_MAX_ENTRIES]; bool has_inventory; int32_t main_x, main_y, hot_x, hot_y; const char* shift_button; };
 static struct gui* guis;
 static size_t nguis, capguis;
 // Where the open screen's item views are scrolled, in whole rows from the list's first row. One
@@ -7438,10 +7528,6 @@ static bool screen_is_open;
 static enum screen_kind screen_kind;
 static size_t screen_gui;
 static uint64_t screen_be;
-static bool carried_has;
-static uint64_t carried_item;
-static double carried_count, carried_damage;
-static size_t carried_data;  // the carried stack's item data bag, as struct slot keeps it
 // The name of the GUI text field that holds the keyboard, or "" for none.
 static char field_focus[64];
 static void clear_guis(void) { field_focus[0] = 0; nguis = 0; screen_is_open = false; screen_kind = SCREEN_NONE; carried_has = false; }
@@ -7740,6 +7826,25 @@ static union grug_value GUI_add_top_button(ARGS) {
     return none();
 }
 REGISTER("GUI", "add_top_button", GUI_add_top_button);
+// add_press_area: a button that draws nothing and takes a press of any mouse button, which its
+// name carries. A ghost slot is one over an add_item.
+static union grug_value GUI_add_press_area(ARGS) {
+    UNUSED;
+    struct gui* gu = gui_of(a[0]._id, "GUI.add_press_area");
+    size_t before = gu->nbuttons;
+    union grug_value args[7] = {a[0], a[1], str(""), a[2], a[3], a[4], a[5]};
+    GUI_add_button(gst, args, g);
+    if (gu->nbuttons > before) gu->button_area[before] = true;
+    return none();
+}
+REGISTER("GUI", "add_press_area", GUI_add_press_area);
+static union grug_value GUI_set_shift_click_button(ARGS) {
+    UNUSED;
+    struct gui* gu = gui_of(a[0]._id, "GUI.set_shift_click_button");
+    gu->shift_button = keep(xstrdup(a[1]._string));
+    return none();
+}
+REGISTER("GUI", "set_shift_click_button", GUI_set_shift_click_button);
 static union grug_value GUI_add_ticker(ARGS) {
     UNUSED;
     struct gui* gu = gui_of(a[0]._id, "GUI.add_ticker");
@@ -7855,7 +7960,12 @@ static union grug_value GUI_add_item_view(ARGS) {
 REGISTER("GUI", "add_item_view", GUI_add_item_view);
 static union grug_value GUI_add_player_inventory(ARGS) {
     UNUSED;
-    gui_of(a[0]._id, "GUI.add_player_inventory");
+    struct gui* gu = gui_of(a[0]._id, "GUI.add_player_inventory");
+    gu->has_inventory = true;
+    gu->main_x = java_int(a[1]._number);
+    gu->main_y = java_int(a[2]._number);
+    gu->hot_x = java_int(a[3]._number);
+    gu->hot_y = java_int(a[4]._number);
     return none();
 }
 REGISTER("GUI", "add_player_inventory", GUI_add_player_inventory);
@@ -7960,6 +8070,8 @@ static union grug_value gui_present(struct gui* gu, uint64_t be_handle) {
     // panel whose rows the window decides, and crafting_terminal_grid-Test presses a resolved cell.
     for (size_t i = 0; i < gu->nslots; i++) if (gu->slot_y[i] < 0) gu->slot_y[i] += gu->height;
     for (size_t i = 0; i < gu->ngrids; i++) if (gu->grid_y[i] < 0) gu->grid_y[i] += gu->height;
+    if (gu->main_y < 0) gu->main_y += gu->height;
+    if (gu->hot_y < 0) gu->hot_y += gu->height;
     // A field has the keyboard when its screen opens, and a reopen that shows a field of the same
     // name leaves the keyboard where it was.
     const struct gui* old = screen_is_open && screen_kind == SCREEN_GUI ? &guis[screen_gui] : NULL;
@@ -8237,10 +8349,52 @@ static bool gui_widget_press(const struct gui* gu, const struct be* b, double mx
         if (!in_rect(mx, my, gu->view_x[v], gu->view_y[v], gu->view_cols[v] * 18, gu->fit_rows * 18)) continue;
         long cell = (long)((my - gu->view_y[v]) / 18) * gu->view_cols[v] + (long)((mx - gu->view_x[v]) / 18);
         long index = (long)view_scroll[v] * gu->view_cols[v] + cell;
-        struct store_row* row = gui_view_row(gu, v);
-        if (!row || index >= (long)row->nrecords) return true;
+        // An empty cell is pressed too, with an index past the list's end: a terminal takes the
+        // carried stack there.
         snprintf(value, sizeof value, "%d:%ld", button, index);
         gui_send(b, gu->view_button, value);
+        return true;
+    }
+    return false;
+}
+// A press on one of the player's own slots under add_player_inventory, as vanilla's container takes
+// it. A shift press goes to the screen's shift click button, with the slot, when it set one.
+static bool player_slot_press(const struct gui* gu, const struct be* b, double mx, double my, int button) {
+    if (!gu->has_inventory) return false;
+    for (int i = 0; i < INV_SLOTS; i++) {
+        double sx = i < 9 ? gu->hot_x + i * 18 : gu->main_x + (i - 9) % 9 * 18;
+        double sy = i < 9 ? gu->hot_y : gu->main_y + (i - 9) / 9 * 18;
+        if (!slot_hovered(mx, my, sx, sy)) continue;
+        struct inv_slot* sl = &inv[i];
+        if (player_shift) {
+            if (!gu->shift_button) stubbed = true;
+            else if (sl->has) {
+                char value[300];
+                snprintf(value, sizeof value, "%s:%d", gu->shift_button, i);
+                run_gui_button(b->x, b->y, b->z, value);
+            }
+        } else if (button > 1) {
+            stubbed = true;
+        } else if (!carried_has) {
+            if (!sl->has) return true;
+            double taken = button == 0 ? sl->count : ceil(sl->count / 2);
+            carried_has = true; carried_item = sl->item; carried_count = taken; carried_damage = sl->damage; carried_data = sl->data;
+            sl->count -= taken;
+            sl->has = sl->count > 0;
+        } else if (!sl->has || (sl->item == carried_item && sl->damage == carried_damage)) {
+            double room = item_max_stack(objs[carried_item - 1].str) - (sl->has ? sl->count : 0);
+            double moved = fmin(button == 0 ? carried_count : 1, room);
+            if (moved <= 0) return true;
+            if (!sl->has) { sl->has = true; sl->item = carried_item; sl->count = 0; sl->damage = carried_damage; sl->data = carried_data; }
+            sl->count += moved;
+            carried_count -= moved;
+            carried_has = carried_count > 0;
+        } else {
+            struct inv_slot old = *sl;
+            sl->item = carried_item; sl->count = carried_count; sl->damage = carried_damage; sl->data = carried_data;
+            carried_item = old.item; carried_count = old.count; carried_damage = old.damage; carried_data = old.data;
+        }
+        world_written(8);
         return true;
     }
     return false;
@@ -8275,17 +8429,20 @@ static union grug_value TTC_click_screen(ARGS) {
         // because the export opens another screen and can move guis. A right press is not a button
         // press and falls through to the slot path, which marks it stubbed as before.
         const char* press = NULL;
-        if (a[3]._number == 0) {
-            for (size_t i = 0; i < gu->nbuttons; i++) {
-                double bx = gu->button_x[i], by = gu->button_y[i] < 0 && !gu->button_top[i] ? gu->height + gu->button_y[i] : gu->button_y[i];
-                if (mx >= bx && mx < bx + gu->button_w[i] && my >= by && my < by + gu->button_h[i]) { press = gu->button_name[i]; break; }
-            }
+        bool area = false;
+        for (size_t i = 0; i < gu->nbuttons; i++) {
+            if (a[3]._number != 0 && !gu->button_area[i]) continue;
+            double bx = gu->button_x[i], by = gu->button_y[i] < 0 && !gu->button_top[i] ? gu->height + gu->button_y[i] : gu->button_y[i];
+            if (mx >= bx && mx < bx + gu->button_w[i] && my >= by && my < by + gu->button_h[i]) { press = gu->button_name[i]; area = gu->button_area[i]; break; }
         }
         if (press) {
-            long bx = b->x, by = b->y, bz = b->z;
-            run_gui_button(bx, by, bz, press);
+            char value[300];
+            if (area) snprintf(value, sizeof value, "%s:%d", press, (int)a[3]._number);
+            else snprintf(value, sizeof value, "%s", press);
+            run_gui_button(b->x, b->y, b->z, value);
             return boolean(false);
         }
+        if (player_slot_press(gu, b, mx, my, (int)a[3]._number)) return boolean(false);
         for (size_t g = 0; g < gu->ngrids; g++) {
             if (hit) break;
             for (int k = 0; k < 9; k++) {

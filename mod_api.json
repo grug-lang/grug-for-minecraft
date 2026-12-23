@@ -2766,6 +2766,41 @@
 						}
 					]
 				},
+				"add_press_area": {
+					"description": "A rectangle of the panel that draws nothing and takes a mouse press: the block's `gui_button` export is called with `name`, a colon and the mouse button (0 left, 1 right, 2 middle). A ghost slot, such as a filter slot that holds no real stack, is one over a `GUI.add_item`: the press reads `Player.get_cursor_stack` and the mod saves what it wants shown. A negative `y` counts from the panel's bottom edge.",
+					"parameters": [
+						{
+							"name": "name",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "width",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "height",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
 				"add_progress_bar": {
 					"description": "Adds a bar whose filled part is read on every frame from a number the block entity saves. The number is the height in pixels of the filled part, counted from the bottom of the bar, and the mod scales it itself. The filled rows are drawn from the bottom of the source rectangle.",
 					"parameters": [
@@ -3157,7 +3192,18 @@
 					]
 				},
 				"set_item_view_button": {
-					"description": "Makes the GUI's item views pressable: a mouse press on a visible record calls the block's `gui_button` export with `name`, a colon, the mouse button (0 left, 1 right, 2 middle), a colon and the record's index in the view's list. A record whose `count` is 0 is drawn labelled `Craft`, which is how a terminal shows an item it can only craft.",
+					"description": "Makes the GUI's item views pressable: a mouse press on a cell, an empty one included, calls the block's `gui_button` export with `name`, a colon, the mouse button (0 left, 1 right, 2 middle), a colon and the cell's record index in the view's list, which is past the list's end for an empty cell. A record whose `count` is 0 is drawn labelled `Craft`, which is how a terminal shows an item it can only craft.",
+					"parameters": [
+						{
+							"name": "name",
+							"type": {
+								"name": "string"
+							}
+						}
+					]
+				},
+				"set_shift_click_button": {
+					"description": "Makes a shift-click on a stack in the screen's `GUI.add_player_inventory` slots call the block's `gui_button` export with `name`, a colon and the inventory slot (0 to 8 the hotbar, 9 to 35 the rest) instead of the game's own move, so a terminal can put the stack into its own storage with `Player.take_inventory_items`.",
 					"parameters": [
 						{
 							"name": "name",
@@ -5219,6 +5265,20 @@
 		"Player": {
 			"description": "A player.",
 			"methods": {
+				"clear_cursor_stack": {
+					"description": "Empties the cursor of the player's open screen."
+				},
+				"get_cursor_stack": {
+					"description": "The stack on the cursor of the player's open screen, or an empty Option when it holds nothing. A stack written through this handle changes the carried stack.",
+					"return_type": {
+						"name": "Option",
+						"generics": [
+							{
+								"name": "ItemStack"
+							}
+						]
+					}
+				},
 				"get_held_item": {
 					"description": "The item in the player's selected hotbar slot, or an empty Option for an empty hand. Only the item is reported, not the stack's count or damage.",
 					"return_type": {
@@ -5241,11 +5301,44 @@
 						]
 					}
 				},
+				"get_inventory_stack": {
+					"description": "The stack in one slot of the player's inventory, or an empty Option for an empty slot. Slots 0 to 8 are the hotbar and 9 to 35 the rest; any other slot is an error.",
+					"return_type": {
+						"name": "Option",
+						"generics": [
+							{
+								"name": "ItemStack"
+							}
+						]
+					},
+					"parameters": [
+						{
+							"name": "slot",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
 				"get_name": {
 					"description": "The player's name, which is the identity a server knows them by. The game's own profile also holds a UUID, which this API does not expose, so a mod compares names where the reference compares profiles; the biometric card's owner and the security terminal's owner are such names. A dedicated server answers the name the player joined with, and a single-player game the name the player chose.",
 					"return_type": {
 						"name": "string"
 					}
+				},
+				"give_stack": {
+					"description": "Adds a stack to the player's inventory as the game's own pickup does, topping up stacks of the same item and damage before filling empty slots, and returns how many items did not fit. Nothing is dropped and the passed stack is not changed.",
+					"return_type": {
+						"name": "number"
+					},
+					"parameters": [
+						{
+							"name": "stack",
+							"type": {
+								"name": "ItemStack"
+							}
+						}
+					]
 				},
 				"is_shift_down": {
 					"description": "Whether the player held a shift key at the screen press being handled, which the reference's amount screen reads to start a job without the confirm screen. Only meaningful inside `gui_button`.",
@@ -5264,6 +5357,37 @@
 					"return_type": {
 						"name": "Vec3"
 					}
+				},
+				"set_cursor_stack": {
+					"description": "Puts a stack on the cursor of the player's open screen, replacing what it held.",
+					"parameters": [
+						{
+							"name": "stack",
+							"type": {
+								"name": "ItemStack"
+							}
+						}
+					]
+				},
+				"take_inventory_items": {
+					"description": "Removes up to `count` items from one slot of the player's inventory and returns how many it removed. The slot is numbered as in `Player.get_inventory_stack`.",
+					"return_type": {
+						"name": "number"
+					},
+					"parameters": [
+						{
+							"name": "slot",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "count",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
 				},
 				"yaw": {
 					"description": "The direction the player faces around the vertical axis, in degrees: 0 looks along +z, 90 along -x, 180 along -z and 270 along +x, growing clockwise seen from above, and it may be any number rather than wrapped to one turn. It is one of the two angles that say where the player looks, `Player.pitch` being the other, and a block's `placed` export reads both to turn itself the way the reference does.",

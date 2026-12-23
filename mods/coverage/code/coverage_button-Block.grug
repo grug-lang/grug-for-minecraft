@@ -18,6 +18,10 @@ export gui_button(world: Level, x: number, y: number, z: number, player: Player,
         _block_slot(world.get_block_entity(x, y, z).unwrap(), world.get_block_entity(x + 1, y, z).unwrap(), player)
         return
     }
+    if String.index_of(button, "cursor_") == 0 {
+        _cursor_press(world.get_block_entity(x, y, z).unwrap(), player, button)
+        return
+    }
     if String.index_of(button, "widget_") == 0 {
         _widget_press(world.get_block_entity(x, y, z).unwrap(), player, button)
         return
@@ -52,6 +56,10 @@ export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, 
     }
     if held.has() and equals(held.unwrap(), item(resource_location("minecraft:stick"))) {
         _widgets(world.get_block_entity(x, y, z).unwrap(), player)
+        return
+    }
+    if held.has() and equals(held.unwrap(), item(resource_location("minecraft:flint"))) {
+        _cursor_screen(world.get_block_entity(x, y, z).unwrap(), player)
         return
     }
     gui_layout: GUI = gui(r"assets/grug/textures/gui/crafting.png")
@@ -156,4 +164,38 @@ local _ticking(entity: BlockEntity, player: Player) {
     layout.add_ticker("beat", 3)
     layout.add_top_button("beat_tab", "Tab", 100, -6, 24, 17)
     layout.open(player, entity)
+}
+
+# The screen gui_cursor-Test drives: the player's inventory, a press area and the shift-click button.
+local _cursor_screen(entity: BlockEntity, player: Player) {
+    layout: GUI = gui(r"assets/grug/textures/gui/crafting.png")
+    # Above the hotbar row, which coverage_overlay takes presses over.
+    layout.add_player_inventory(8, 20, 8, 80)
+    layout.add_press_area("cursor_area", 60, -60, 16, 16)
+    layout.set_shift_click_button("cursor_shift")
+    layout.open(player, entity)
+}
+
+# Each press does one move and saves what it saw.
+local _cursor_press(entity: BlockEntity, player: Player, button: string) {
+    if button == "cursor_area:0" {
+        held: Option[ItemStack] = player.get_cursor_stack()
+        entity.set_saved_number("cursor_count", 0)
+        if held.has() {
+            entity.set_saved_number("cursor_count", held.unwrap().damage() + 100)
+            entity.set_saved_number("cursor_left", player.give_stack(held.unwrap()))
+            player.clear_cursor_stack()
+        }
+        return
+    }
+    if button == "cursor_area:1" {
+        entity.set_saved_number("cursor_taken", player.take_inventory_items(0, 10))
+        kept: Option[ItemStack] = player.get_inventory_stack(0)
+        if kept.has() {
+            player.set_cursor_stack(kept.unwrap())
+        }
+        return
+    }
+    entity.set_saved_string("cursor_shift", button)
+    entity.set_saved_number("cursor_empty_take", player.take_inventory_items(35, 1))
 }
