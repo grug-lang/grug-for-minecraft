@@ -1536,6 +1536,7 @@ local _recipe_click(ctx: OverlayClickContext) {
             if container_transfer(_category_global(), recipe, ctx.shift()) {
                 recipes_open = false
                 recipe_hover_item = -1
+                _publish_recipes_open()
                 _rhistory_clear()
                 _play_click()
             }
@@ -1697,6 +1698,7 @@ local _open_category(category: number) {
     recipe_index = 0
     _recipe_sync_tabs()
     recipes_open = true
+    _publish_recipes_open()
 }
 
 # The category the reference recipe type at a comma separated list's first position names, or -1
