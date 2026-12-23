@@ -46,15 +46,26 @@ export tick(ctx: TestTickContext) {
 
     # A world frame has to be drawn before a screen that shows the player opens: the inventory
     # draws the player with the entity renderer, whose texture manager and camera the world's own
-    # entity pass fills in (#1287).
+    # entity pass fills in (#1287). The 1.20.6 test player is in creative, whose inventory is the
+    # creative screen, which the reference registers no click area or transfer handler for, so
+    # there a crafting table is opened instead. The other loaders answer neither on any screen, so
+    # they keep the player's inventory.
     if not opened {
         waited = waited + 1
-        ctx.assert(waited < 1000, "The world should settle before the inventory opens.")
+        ctx.assert(waited < 1000, "The world should settle before the screen opens.")
         if not ctx.world_settled() {
             ctx.not_done()
             return
         }
-        ctx.open_inventory(ctx.get_player())
+        if _has_click_areas() {
+            level: Level = ctx.get_client_level()
+            origin: Vec3 = ctx.get_origin()
+            ctx.clear_held_item(ctx.get_player())
+            level.place_block(origin.x(), origin.y(), origin.z(), "minecraft:crafting_table")
+            ctx.use_block(level, origin.x(), origin.y(), origin.z())
+        } else {
+            ctx.open_inventory(ctx.get_player())
+        }
         opened = true
         waited = 0
         ctx.not_done()
@@ -63,7 +74,7 @@ export tick(ctx: TestTickContext) {
 
     if not ctx.screen_open() {
         waited = waited + 1
-        ctx.assert(waited < 100, "The player's inventory screen should open.")
+        ctx.assert(waited < 200, "The screen should open.")
         ctx.not_done()
         return
     }
@@ -86,12 +97,12 @@ export tick(ctx: TestTickContext) {
         return
     }
 
-    # Row 30: the player's inventory registers an arrow at (137, 29) 10 by 13, the reference's
-    # inventory click area, and a left press on it opens the recipe screen of the categories that
-    # produce a crafted item. Only 1.20.6-forge names a container screen kind, so only it opens one;
-    # a loader with no kind, the toy host included, answers no area and the press opens nothing.
+    # Row 30: the crafting table registers an arrow at (88, 32) 28 by 23, the reference's crafting
+    # click area, and a left press on it opens the recipe screen of the crafting category. Only
+    # 1.20.6-forge names a container screen kind, so only it opens one; a loader with no kind, the
+    # toy host included, answers no area and the press opens nothing.
     if step == 0 {
-        ctx.click_screen(ctx.gui_left() + 142, ctx.gui_top() + 35, 0)
+        ctx.click_screen(ctx.gui_left() + 100, ctx.gui_top() + 40, 0)
         step = 1
         ctx.not_done()
         return
@@ -102,14 +113,14 @@ export tick(ctx: TestTickContext) {
                 ctx.assert(false, "A loader with no container screen kind should not open a recipe screen from a press.")
             }
             ctx.assert(ctx.press_screen_key(256, false, false, true), "Escape should close the recipe screen the arrow opened.")
-            ctx.assert(ctx.screen_open(), "Closing the recipe screen should leave the inventory open.")
+            ctx.assert(ctx.screen_open(), "Closing the recipe screen should leave the container open.")
             ctx.assert(not _screen_open(ctx), "Escape should have closed the recipe screen.")
             step = 2
             ctx.not_done()
             return
         }
         if _has_click_areas() {
-            ctx.assert(false, "A left press on the inventory's recipe arrow should open the recipe screen.")
+            ctx.assert(false, "A left press on the crafting table's recipe arrow should open the recipe screen.")
         }
         # A loader with no container screen kind answers no area, so no recipe screen opens.
         step = 2
@@ -137,24 +148,22 @@ export tick(ctx: TestTickContext) {
         return
     }
 
-    # Row 31: the transfer state of the recipe shown over the player's inventory. 1.20.6-forge
-    # carries the plan, so a 3 by 3 recipe is too large for the 2 by 2 grid, a 2 by 2 one is
-    # missing or available, and a recipe of a category whose container is not open has no handler.
-    # A loader without the transfer hooks answers that the server has no JEI, and so does the toy
-    # host, and neither moves anything.
+    # Row 31: the transfer state of a recipe shown over the open screen. 1.20.6-forge carries the
+    # plan, so a crafting recipe over a crafting table is missing its items or available, and a
+    # recipe of a category whose container is not open has no handler. The player's own 2 by 2
+    # grid refusing a 3 by 3 recipe is GrugRecipeTransferTest's to prove, since no test here can
+    # open that screen in creative. A loader without the transfer hooks answers that the server has
+    # no JEI, and so does the toy host, and neither moves anything.
     if step == 3 {
         crafting: number = _reference_category("crafting")
         ctx.assert(recipe_count(crafting) > 0, "The crafting category should hold a recipe.")
         if me.loader_name() == "1.20.6-forge" {
             pickaxe: number = recipe_index_for(crafting, _item("minecraft:diamond_pickaxe"), 0, false)
-            ctx.assert(container_transfer_state(crafting, pickaxe) == 3, "A 3 by 3 recipe should be too large for the 2 by 2 grid.")
-            ctx.assert(not container_transfer(crafting, pickaxe, false), "A recipe that is too large should move nothing.")
-            planks: number = recipe_index_for(crafting, _item("minecraft:oak_planks"), 0, false)
-            state: number = container_transfer_state(crafting, planks)
-            ctx.assert(state == 0 or state == 1, "A 2 by 2 recipe should be available or missing its items.")
+            state: number = container_transfer_state(crafting, pickaxe)
+            ctx.assert(state == 0 or state == 1, "A crafting recipe over a crafting table should be available or missing its items.")
             fuel: number = _reference_category("fuel")
             ctx.assert(fuel >= 0, "The index should carry a fuel category.")
-            ctx.assert(container_transfer_state(fuel, 0) == 4, "A fuel recipe under a player's inventory has no transfer handler.")
+            ctx.assert(container_transfer_state(fuel, 0) == 4, "A fuel recipe under a crafting table has no transfer handler.")
         } else {
             ctx.assert(container_transfer_state(crafting, 0) == 2, "A loader without the transfer hooks should answer that the server has no JEI.")
             ctx.assert(not container_transfer(crafting, 0, false), "A loader without the transfer hooks should move nothing.")
