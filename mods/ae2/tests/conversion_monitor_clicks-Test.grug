@@ -1,0 +1,154 @@
+# PartConversionMonitor (rv3-beta-6): a locked monitor's click extracts up to a full stack of the
+# shown item, and a sneaking click inserts the held stack. A player has no inventory the port can
+# fill, so what the reference puts there drops in front of the part, where it drops the remainder.
+step: number = 0
+node: number = 0
+ticks: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+    planks: Item = item(resource_location("minecraft:oak_planks"))
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_controller")
+        level.place_block(x + 1, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x + 1, y, z)
+        level.place_block(x + 1, y + 1, z, "grug:me_drive")
+        drive: BlockEntity = level.get_block_entity(x + 1, y + 1, z).unwrap()
+        drive.set_item_in_slot(0, item(resource_location("grug:me_storage_cell_1k")), 1)
+        bag: Store = drive.get_item_stack_in_slot(0).unwrap().get_data()
+        row: number = bag.list_append("rows")
+        bag.set_list_item("rows", row, "item", planks)
+        bag.set_list_number("rows", row, "damage", 0)
+        bag.set_list_number("rows", row, "count", 100)
+        ctx.set_held_item(player, item(resource_location("grug:me_conversion_monitor")))
+        ctx.use_block_face(level, x + 1, y, z, 2)
+        step = 1
+        ctx.not_done()
+        return
+    }
+    if step == 1 {
+        node = _slot(store, level, x + 1, y, z)
+        if node < 0 or store.get_list_number("nodes", node, "active") == 0 or store.get_number(_key("monitor_kind", node)) != 14 {
+            ctx.not_done()
+            return
+        }
+        ctx.set_held_item(player, planks)
+        ctx.use_block_face(level, x + 1, y, z, 2)
+        ctx.set_held_item(player, item(resource_location("grug:me_nether_quartz_wrench")))
+        ctx.use_block_face(level, x + 1, y, z, 2)
+        ctx.clear_held_item(player)
+        step = 2
+        ctx.not_done()
+        return
+    }
+    if step == 2 {
+        if _count(store, node) != 100 {
+            ctx.not_done()
+            return
+        }
+        ctx.use_block_face(level, x + 1, y, z, 2)
+        step = 3
+        ctx.not_done()
+        return
+    }
+    if step == 3 {
+        if level.count_item_entities_of(x + 1, y, z - 1, 1, planks) == 0 or _count(store, node) != 36 {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(level.find_item_entity(x + 1, y, z - 1, 1).unwrap().count() == 64, "A locked click should extract a full stack.")
+        ctx.remove_entities(level, "item")
+        ctx.set_sneaking(player, true)
+        ctx.set_held_item(player, planks)
+        ctx.use_block_face(level, x + 1, y, z, 2)
+        ctx.assert(ctx.get_held_count(player) == 0, "A sneaking click should take the held stack.")
+        ctx.set_sneaking(player, false)
+        step = 4
+        ctx.not_done()
+        return
+    }
+    if step == 4 {
+        if _count(store, node) != 37 {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(level.count_item_entities_of(x + 1, y, z - 1, 1, planks) == 0, "An accepted insertion should drop nothing.")
+        # A sneaking click with an empty hand would insert the player's matching stacks, which the
+        # port cannot read, so it changes nothing.
+        ctx.set_sneaking(player, true)
+        ctx.use_block_face(level, x + 1, y, z, 2)
+        ctx.set_sneaking(player, false)
+        step = 5
+        ctx.not_done()
+        return
+    }
+    if step == 5 {
+        ticks = ticks + 1
+        if ticks < 3 {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(_count(store, node) == 37, "An empty sneaking click should move nothing.")
+        # A stack whose data the network would lose stays in the hand.
+        pattern: Item = item(resource_location("grug:me_storage_cell_1k"))
+        ctx.set_held_item(player, pattern)
+        held: Store = player.get_held_stack().unwrap().get_data()
+        row2: number = held.list_append("rows")
+        held.set_list_item("rows", row2, "item", planks)
+        held.set_list_number("rows", row2, "damage", 0)
+        held.set_list_number("rows", row2, "count", 1)
+        ctx.set_sneaking(player, true)
+        ctx.use_block_face(level, x + 1, y, z, 2)
+        ctx.set_sneaking(player, false)
+        ctx.assert(ctx.get_held_count(player) == 1, "A filled storage cell should stay in the hand.")
+        # A pending extraction must leave with the broken bus rather than be served to nobody.
+        ctx.clear_held_item(player)
+        ctx.use_block_face(level, x + 1, y, z, 2)
+        ctx.break_block(level, x + 1, y, z)
+        step = 6
+        ticks = 0
+        ctx.not_done()
+        return
+    }
+    ticks = ticks + 1
+    if ticks < 3 {
+        ctx.not_done()
+        return
+    }
+    drive2: BlockEntity = level.get_block_entity(x + 1, y + 1, z).unwrap()
+    bag2: Store = drive2.get_item_stack_in_slot(0).unwrap().get_data()
+    ctx.assert(bag2.get_list_number("rows", 0, "count") == 37, "Breaking the bus should withdraw a queued extraction.")
+}
+
+local _count(store: Store, n: number) number {
+    key: string = _key("monitor", n)
+    if store.list_size(key) == 0 {
+        return -1
+    }
+    return store.get_list_number(key, 0, "count")
+}
+
+local _key(prefix: string, n: number) string {
+    key: string = String.concat(prefix, "/")
+    key = String.concat(key, String.from_number(n))
+    return String.concat(key, "/2")
+}
+
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    key: string = String.concat("node/", level.dimension())
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_number(key) - 1
+}

@@ -1,0 +1,52 @@
+# A network with no room refuses a conversion monitor's sneaking insertion. The reference puts the
+# stack back in the hand, which the port cannot do, so it drops in front of the part.
+step: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+    planks: Item = item(resource_location("minecraft:oak_planks"))
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_controller")
+        level.place_block(x + 1, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x + 1, y, z)
+        ctx.set_held_item(player, item(resource_location("grug:me_conversion_monitor")))
+        ctx.use_block_face(level, x + 1, y, z, 2)
+        step = 1
+        ctx.not_done()
+        return
+    }
+    if step == 1 {
+        bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+        node: number = bus.get_saved_number("node_slot") - 1
+        if node < 0 or store.get_list_number("nodes", node, "active") == 0 or store.get_number(_kind(node)) != 14 {
+            ctx.not_done()
+            return
+        }
+        ctx.set_held_item(player, planks)
+        ctx.set_sneaking(player, true)
+        ctx.use_block_face(level, x + 1, y, z, 2)
+        ctx.set_sneaking(player, false)
+        step = 2
+        ctx.not_done()
+        return
+    }
+    if level.count_item_entities_of(x + 1, y, z - 1, 1, planks) == 0 {
+        ctx.not_done()
+        return
+    }
+    ctx.assert(level.find_item_entity(x + 1, y, z - 1, 1).unwrap().count() == 1, "The refused stack should drop.")
+    ctx.assert(ctx.get_held_count(player) == 0, "The insertion should have taken the held stack.")
+}
+
+local _kind(node: number) string {
+    key: string = String.concat("monitor_kind/", String.from_number(node))
+    return String.concat(key, "/2")
+}

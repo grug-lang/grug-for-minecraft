@@ -6151,6 +6151,14 @@ static union grug_value BUC_take_held_item(ARGS) {
     return none();
 }
 REGISTER("BlockUseContext", "take_held_item", BUC_take_held_item);
+// is_sneaking (conversion_monitor_clicks-Test): the sneak the test holds with set_sneaking, which a
+// block's use reads as an item's use does.
+static union grug_value BUC_is_sneaking(ARGS) {
+    UNUSED;
+    if (!get_obj(a[0]._id, K_USE_CTX)) return fail("BlockUseContext.is_sneaking: not a BlockUseContext");  // SMOKETEST_EXCL_BRANCH@2026-12-23T17:00Z: grug type-checks the context argument as a BlockUseContext, so no test can pass another object and the refusal is untaken
+    return boolean(player_sneaking);
+}
+REGISTER("BlockUseContext", "is_sneaking", BUC_is_sneaking);
 // The face a ray from the eye to the block's centre enters, as GrugUseBlockFace.face numbers it: 0 down, 1 up,
 // 2 north (-z), 3 south (+z), 4 west (-x), 5 east (+x). The axis of the largest distance decides, and a tie
 // goes to y, then x, then z. selftest.c compares it with the six faces and the ties of the core's rule.
