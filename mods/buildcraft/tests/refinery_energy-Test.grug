@@ -1,0 +1,42 @@
+# Covers the energy half of TileRefinery.n_: a recipe that fits still marks the tick tracker when the
+# provider holds less than the recipe's 10 energy, and then useEnergy answers 0 and nothing is made.
+# Once 10 energy arrives, the next world tick refines. The provider never loses energy on its own,
+# because TileRefinery.n_ never calls the update that runs the loss tracker.
+# The test drives the refinery's tick and the world clock by hand, as refinery_refine-Test does,
+# because up to ten test ticks can run per world tick, so counting test ticks would let "nothing is
+# made" pass before the refinery had ticked at all.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 20
+    z: number = origin.z()
+
+    level.place_block(x, y, z, "grug:refinery")
+    refinery: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    ctx.assert(refinery.offer_liquid("buildcraft:oil", 1, 0, true) == 1, "The refinery should take one oil.")
+
+    level.set_time(1000)
+    ctx.tick_block_entity(refinery, 1)
+    _check_starved(ctx, refinery, 0)
+
+    # One short of the recipe's 10 is still too little.
+    ctx.assert(refinery.receive_energy(9) == 9, "The refinery should take the 9 energy it is sent.")
+    level.set_time(1002)
+    ctx.tick_block_entity(refinery, 1)
+    _check_starved(ctx, refinery, 9)
+
+    ctx.assert(refinery.receive_energy(1) == 1, "The refinery should take the last energy it is sent.")
+    level.set_time(1004)
+    ctx.tick_block_entity(refinery, 1)
+    ctx.assert(refinery.get_saved_number("result_amount") == 1, "The 10 energy should make one fuel.")
+    ctx.assert(refinery.get_saved_number("slot1_amount") == 0, "The oil should be gone.")
+    ctx.assert(refinery.get_energy_stored() == 0, "The recipe should have spent the 10 energy.")
+}
+
+# Asserts that a refinery holding too little energy made nothing and used nothing.
+local _check_starved(ctx: TestTickContext, refinery: BlockEntity, energy: number) {
+    ctx.assert(refinery.get_saved_number("result_amount") == 0, "Without 10 energy the refinery should make nothing.")
+    ctx.assert(refinery.get_saved_number("slot1_amount") == 1, "Without 10 energy the refinery should use no oil.")
+    ctx.assert(refinery.get_energy_stored() == energy, "Without 10 energy the refinery should keep what it holds.")
+}

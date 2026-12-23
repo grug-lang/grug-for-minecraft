@@ -15,6 +15,7 @@ import net.grug.minecraft.core.GrugItemStacks;
 import net.grug.minecraft.core.GrugOperatorCalls;
 import net.grug.minecraft.core.GrugRunWindow;
 import net.grug.minecraft.core.GrugScreenCalls;
+import net.grug.minecraft.core.GrugSettleReport;
 import net.grug.minecraft.core.GrugSoundArgs;
 import net.grug.minecraft.core.GrugTestRunner;
 import net.grug.minecraft.core.GrugWorldRevision;
@@ -81,7 +82,9 @@ public class HostFunctions {
         if (!condition) {
             // A runtime error, not Grug.fatal: a failed assertion should fail just the test, not
             // take the whole game down.
-            Grug.hostFunctionErrorHappened(Grug.statePtr, "Assertion failed: " + message);
+            // The suffix says why the world was not settled, for a wait that gave up (#3130).
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr, "Assertion failed: " + message + GrugSettleReport.suffix());
         }
     }
 
@@ -3946,6 +3949,24 @@ public class HostFunctions {
 
     // Host functions
 
+    /**
+     * Makes a liquid name a liquid, for a liquid the mod cannot register a block for: BuildCraft's
+     * fuel is an item, and its liquid has no block, so nothing else could name it. A name is a
+     * resource id, such as {@code buildcraft:fuel}, and declaring one twice is not an error.
+     */
+    public static void declare_liquid(String name) {
+        if (!GrugRecipeTree.isResourceId(name)) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "declare_liquid: "
+                            + name
+                            + " is not a resource id. A liquid name is a namespace, a colon and a"
+                            + " path, such as buildcraft:fuel.");
+            return;
+        }
+        GrugLiquids.declare(name);
+    }
+
     public static void drop_inventory(long levelId, double x, double y, double z) {
         worldChanged();
         withEntity(
@@ -7517,8 +7538,9 @@ public class HostFunctions {
                     hostFunction
                             + ": "
                             + name
-                            + " is not a liquid. A liquid is named by its still block, such as"
-                            + " minecraft:water or minecraft:lava.");
+                            + " is not a liquid. Water and lava are liquids by their still block"
+                            + " name, such as minecraft:water or minecraft:lava, and a mod's"
+                            + " liquid only by the name it declares with declare_liquid.");
         }
         return canonical;
     }

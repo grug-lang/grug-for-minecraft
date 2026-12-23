@@ -26,7 +26,7 @@
 # off without touching a repository setting:
 #   SMOKETEST_ASSERT_CONTRACT   fail unless the only entries still missing are the graphical ones
 #                               contract_baseline.txt allows, the #1548 closure check
-#   SMOKETEST_ASSERT_COVERAGE   fail below 100% line or branch coverage of smoketest.c (see line_coverage.py)
+#   SMOKETEST_ASSERT_COVERAGE   fail below 100% line or branch coverage of src/ (see line_coverage.py)
 #   SMOKETEST_ASSERT_TESTS      fail when a test fails, not only on a sanitizer error or a crash
 # Nothing here is cached: a run takes about a second.
 set -u
@@ -140,7 +140,7 @@ echo "== selftest.c: C tests of the pure helpers, with known answers from a real
 make -C "$here" CC="$cc" CFLAGS="$cflags" SELFTEST="$build/selftest" "$build/selftest" SAN="-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer" >/dev/null || exit 1
 "$build/selftest" || status=1
 
-echo "== line and branch coverage of smoketest.c, from the mods/coverage/ tests =="
+echo "== line and branch coverage of the host (src/), from the mods/coverage/ tests =="
 make -C "$here" CC=gcc OUT="$build/cov" CFLAGS="-O0 -g -Wall -Wextra -Wpedantic -Werror -std=gnu11" SAN="--coverage" >/dev/null || exit 1
 run "$build/cov" coverage
 # A second run with SMOKETEST_CALL_COUNTS set covers the host call count report's own arm (#2487)
@@ -151,10 +151,10 @@ run "$build/cov" call-counts
 echo "the call count block, as a harness parses it:"
 grep '^CALLS' "$build/call-counts.log" | head -5
 unset SMOKETEST_CALL_COUNTS
-(cd "$build" && gcov --branch-probabilities --json-format --stdout cov-smoketest.gcda >gcov.json 2>/dev/null)
+(cd "$build" && gcov --branch-probabilities --json-format --stdout cov.obj/*.gcda >gcov.json 2>/dev/null)
 cov_args=()
 [ "${SMOKETEST_ASSERT_COVERAGE:-true}" != false ] && cov_args=(--assert)
-python3 "$here/line_coverage.py" "$build/gcov.json" "$here/smoketest.c" "${cov_args[@]}" || status=1
+python3 "$here/line_coverage.py" "$build/gcov.json" "$here"/src/*.[ch] "${cov_args[@]}" || status=1
 
 # A pull request runs the mods it changed as a report, never a gate (#1589): the host stubs every
 # graphics call and cannot open a second process, so a FAIL there says nothing about the port. A
@@ -166,7 +166,7 @@ if [ -z "$mods" ] && [ -n "${SMOKETEST_BASE_SHA:-}" ]; then
     # for a change outside mods/, and a diff that changed no mod has nothing for this report to say.
     # A fetch that fails leaves the changed mods unknown, and a report that was never printed is a
     # silent drift, so it fails the job rather than only the contract check below (#2207).
-    if git -C "$root" fetch --quiet --no-tags --depth=1 origin "$SMOKETEST_BASE_SHA" 2>/dev/null; then
+    if "$here/fetch-commit.sh" "$root" "$SMOKETEST_BASE_SHA" 2>/dev/null; then
         # A rename names both paths, as affected-mods.py asks for, so the mod a file left still runs
         # its remaining tests rather than being dropped from the report.
         if ! changed=$(git -C "$root" diff --no-renames --name-only "$SMOKETEST_BASE_SHA" HEAD -- 'mods/*'); then
@@ -233,7 +233,7 @@ else
         # A base commit that cannot be read is the gate's own failure, not a warning: without it
         # neither a new entry nor a line for an entry that was implemented at base can be judged,
         # and the gate would pass exactly the change it exists to refuse.
-        if ! git -C "$root" fetch --quiet --no-tags --depth=1 origin "$SMOKETEST_BASE_SHA" 2>/dev/null ||
+        if ! "$here/fetch-commit.sh" "$root" "$SMOKETEST_BASE_SHA" 2>/dev/null ||
             ! git -C "$root" show "$SMOKETEST_BASE_SHA:mod_api.json" >"$build/base_mod_api.json"; then
             echo "::error::the base commit $SMOKETEST_BASE_SHA could not be read, so an entry this change added and a line for an entry that was implemented at base cannot be judged against it"
             status=1

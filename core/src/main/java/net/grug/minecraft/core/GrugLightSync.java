@@ -89,6 +89,9 @@ public final class GrugLightSync {
      */
     private boolean comparisonHoldsStill;
 
+    /** The first section the last {@link #settled} found different, for a failure message. */
+    private String difference = "none";
+
     /**
      * Records that the client has to hold the world's block light for every section the box covers
      * before the world is settled again.
@@ -120,6 +123,16 @@ public final class GrugLightSync {
      */
     public static void oweRoom(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
         ROOM.oweBox(minX, minY, minZ, maxX, maxY, maxZ);
+    }
+
+    /** The first section of the room the last comparison found different. See #3130. */
+    public static String roomDifference() {
+        return ROOM.difference();
+    }
+
+    /** The first section the last comparison found different, and how many levels differ. */
+    private synchronized String difference() {
+        return difference;
     }
 
     /** Whether the running client holds the world's light for the room build's sections. */
@@ -208,6 +221,18 @@ public final class GrugLightSync {
             byte[] world = simulated.layerAt(sectionX, sectionY, sectionZ);
             byte[] copy = client.layerAt(sectionX, sectionY, sectionZ);
             if (!lightsMatch(world, copy)) {
+                if (matched) {
+                    difference =
+                            "section "
+                                    + sectionX
+                                    + " "
+                                    + sectionY
+                                    + " "
+                                    + sectionZ
+                                    + ", "
+                                    + differingLevels(world, copy)
+                                    + " levels";
+                }
                 matched = false;
             }
             boolean owedBefore = clientBefore.containsKey(section);
@@ -413,6 +438,21 @@ public final class GrugLightSync {
             }
         }
         return lit ? hash & 0x1FFFFFFFFFFFFFL : 0;
+    }
+
+    /** How many of a section's 4096 levels differ, where a missing layer is all zero. */
+    private static int differingLevels(byte[] simulated, byte[] client) {
+        int levels = 0;
+        for (int i = 0; i < 2048; i++) {
+            int differing = byteAt(simulated, i) ^ byteAt(client, i);
+            levels += (differing & 0xF) == 0 ? 0 : 1;
+            levels += (differing & 0xF0) == 0 ? 0 : 1;
+        }
+        return levels;
+    }
+
+    private static int byteAt(byte[] layer, int index) {
+        return layer == null ? 0 : layer[index];
     }
 
     /** Whether a layer is missing or holds no light at all. */

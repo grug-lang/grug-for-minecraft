@@ -18,6 +18,15 @@
 # forced, while without it they differ widely (mean 68 against 223), so one PNG of theirs covers both.
 # 1.20.6's chunk pass has no 16-block band, so its capture is the same with the pass on or off: it
 # pins the room's look and not the fix. See #2078 and the force pass in each loader's frame hook.
+
+# The settle answer alone does not prove the wall is drawn: the same head captured the flat clear
+# colour on Alpha under a narrowed mods selection and the wall under a full one (#3135). Why its
+# section was not drawn is not pinned down. So after the room settles this test marks the sections
+# the crop looks at dirty again, the way coverage_render does, by swapping a wall block to dirt and
+# back in one tick, and waits for that rebuild to settle before capturing. Both blocks are opaque and
+# unlit, so the swap changes no light and no compared pixel.
+# The camera looks towards +z, so the right of the screen is towards -x: the crop spans about 3 to 12
+# blocks towards -x of the player, which two swaps at its ends cover even across a section border.
 started: bool = false
 # Whether the bigger room is already asked for. Asking again rebuilds it and schedules its light
 # again, so the settle answer below would never be true.
@@ -27,6 +36,16 @@ room: bool = false
 # flight can land a tick later. See coverage_render-Test.grug and #259.
 settled: number = 0
 step: number = 0
+# The wall blocks at the two ends of the crop, computed from the origin once the room is asked for.
+# The room is centred on the player, so its +z shell is one block past the radius, 28 blocks out, and
+# the origin's height minus 3 is the camera's.
+wx: number = 0
+far_wx: number = 0
+wy: number = 0
+wz: number = 0
+# Whether the remesh swap has run. Asking for the room again would rebuild it and never settle, so
+# the swap runs once.
+remeshed: bool = false
 
 export init(ctx: TestInitContext) {
     # The radius-27 room is 57 blocks of shell plus its cleared interior, and the older loaders need
@@ -48,6 +67,11 @@ export tick(ctx: TestTickContext) {
 
     if step == 0 {
         if not room {
+            origin: Vec3 = ctx.get_origin()
+            wx = Math.floor(origin.x()) - 3
+            far_wx = Math.floor(origin.x()) - 12
+            wy = Math.floor(origin.y()) - 3
+            wz = Math.floor(origin.z()) + 28
             ctx.set_box_radius(27)
             room = true
             ctx.not_done()
@@ -68,8 +92,41 @@ export tick(ctx: TestTickContext) {
         return
     }
 
+    if step == 1 {
+        if not remeshed {
+            _force_remesh(ctx)
+            remeshed = true
+            ctx.not_done()
+            return
+        }
+        if not ctx.world_settled() {
+            # Waiting for the wall's section to be meshed again from the settled light. See #259 and
+            # #804.
+            ctx.not_done()
+            return
+        }
+        step = 2
+        ctx.not_done()
+        return
+    }
+
     # The far wall's face, right of the crosshair and left of the first-person hand. Where the floor
     # meets that wall is well below the crop, so a wall that is drawn fills it and a wall that is not
     # shows the terrain or the sky behind the room.
     ctx.screenshot().equals(r"screenshots/coverage_far_wall", 700, 260, 860, 380)
+}
+
+# Marks the sections at both ends of the crop dirty by changing a wall block and putting it back in
+# the same tick, before any frame draws, so the run's force pass has to rebuild them. See #259 and
+# #3135.
+local _force_remesh(ctx: TestTickContext) {
+    _swap(ctx, wx)
+    _swap(ctx, far_wx)
+}
+
+local _swap(ctx: TestTickContext, x: number) {
+    level: Level = ctx.get_client_level()
+    level.place_block(x, wy, wz, "minecraft:dirt")
+    level.place_block(x, wy, wz, "minecraft:stone")
+    ctx.assert(level.get_block(x, wy, wz) == "minecraft:stone", "The remesh swap should have put the wall block back.")
 }

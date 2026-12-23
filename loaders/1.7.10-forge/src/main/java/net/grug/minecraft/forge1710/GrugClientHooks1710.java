@@ -9,6 +9,7 @@ import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugRunWindow;
 import net.grug.minecraft.core.GrugTestRunner;
 import net.grug.minecraft.core.ModLoaderAdapter;
+import net.grug.minecraft.forge1710.client.GrugModelRenderer;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugModTreeDefect;
 import net.grug.minecraft.grug.GrugModsWatcher;
@@ -210,6 +211,9 @@ public final class GrugClientHooks1710 {
     @SubscribeEvent
     public void onRenderTick(TickEvent.RenderTickEvent event) {
         if (event.phase == TickEvent.Phase.START) {
+            // Outside every display list, which is where a texture a chunk compile made gets
+            // its pixels.
+            GrugModelRenderer.flushPendingUploads();
             renderTick(Minecraft.getMinecraft());
             return;
         }
@@ -319,11 +323,19 @@ public final class GrugClientHooks1710 {
         updateCursorReadout(minecraft);
 
         // The hot reload poll. A compiled file it reports is already reloaded by the engine, so the
-        // loader's half of the answer is immediate: this game has no client resources a mod file
-        // could stand behind, which is what lets a test wait for its own change to be noticed.
+        // loader's half is the textures: the ones draw_model faces bind themselves are read again,
+        // and a changed PNG stitches the atlases again. Both finish before they return, so the
+        // tests' reload_count can rise at once.
         String[] updatedResources =
                 GrugModsWatcher.update(message -> System.out.println("[GRUG CI] " + message));
         if (updatedResources.length > 0) {
+            for (String path : updatedResources) {
+                if (path.endsWith(".png")) {
+                    GrugModelRenderer.reload();
+                    minecraft.refreshResources();
+                    break;
+                }
+            }
             GrugModsWatcher.noteLoaderReloadFinished(GrugModsWatcher.takePendingReloadPaths());
         }
     }

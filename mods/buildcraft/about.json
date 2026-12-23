@@ -163,6 +163,21 @@
 					"what": "A bucket in the combustion engine's slot does nothing, where the reference's `EngineIron.update` asks `API.getLiquidForBucket` for the item in slot 0 and, when it is a lava, oil or fuel bucket, fills 1000 of that liquid into the tank and leaves an empty bucket.",
 					"why": "The port has no liquid container: no host entry maps a bucket item to the liquid it holds and the container it leaves, so a lava bucket cannot be emptied. The reference's `getLiquidForBucket` reads the item's damage for the oil and fuel buckets and its class for the lava one, and the tanks and the refinery need the same mapping.",
 					"tracking_issue": 2429
+				},
+				{
+					"what": "The refinery draws its three tank columns and its two magnets at rest from a static model built from the reference's own refinery.png and the reference's own ModelBox UVs, but it draws no liquid columns, no magnet speed animation and no active animation stage, and while the reference draws the refinery unlit, a block model is lit by the world, so a refinery holding oil or fuel looks empty, its magnets never move, and the tanks are shaded.",
+					"why": "RenderRefinery builds a display list per liquid id for each column and picks one of four magnet sprites by animationSpeed, all with lighting disabled. A column is draw_liquid, and every loader draws a declared liquid with no block of its own as nothing, which is oil and fuel until the oil blocks land, so the columns wait for that slice. The magnet stage, the active state and the unlit pass are renderer-only and have no capture test in this slice.",
+					"tracking_issue": 2429
+				},
+				{
+					"what": "The oil still and flowing blocks, the Oil Bucket and the Fuel Bucket, and the refinery's bucket branch are absent, so oil exists only as a liquid name the refinery accepts and a player cannot carry it.",
+					"why": "The oil blocks are a still and a flowing pair built on vanilla flowing physics, which the port does not have, and both buckets need Item.use, Item.use_in_air and BlockInitContext.set_liquid across every adapter, which is the follow-up slice on #2429.",
+					"tracking_issue": 2429
+				},
+				{
+					"what": "Oil seeps and the world generation that places oil in the ground (OilPopulate and its generate export) are absent, so the refinery's oil cannot be found in a world.",
+					"why": "The generator needs a host entry that places a liquid into a loader's world generation pass, which no adapter has yet, and the seeps are the follow-up slice on #2429.",
+					"tracking_issue": 2429
 				}
 			]
 		}

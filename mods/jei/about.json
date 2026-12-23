@@ -103,8 +103,13 @@
 					"tracking_issue": 869
 				},
 				{
-					"what": "Recipes and uses open on R and U over an item of the list. The reference also opens them on a left or right click over the item (its showRecipe2 and showUses2 mouse bindings), and Ctrl+C over a recipe copies the recipe's registry name to the clipboard, which the port does not do. The port draws the recipe screen as a mode of the item-list overlay, over the screen the list is on, where the reference opens a RecipesGui screen of its own that replaces that screen, so the port keeps the inventory drawn, darkened, behind its recipe screen and the reference hides it. The keys and presses a recipe screen takes are the same in both.",
+					"what": "Recipes and uses open on R and U over an item of the list. The reference also opens them on a left or right click over the item (its showRecipe2 and showUses2 mouse bindings), and Ctrl+C over a recipe copies the recipe's registry name to the clipboard, which the port does not do. The port draws the recipe screen as a mode of the item-list overlay, over the screen the list is on, where the reference opens a RecipesGui screen of its own that replaces that screen, so the port keeps the inventory drawn, darkened, behind its recipe screen and the reference hides it. The keys and presses the recipe view itself takes are the same in both.",
 					"why": "The overlay host gives the list's press and its button, which the port uses to give an item, so a press cannot also open the item's recipes without a host call that tells the two uses apart; no host call writes the clipboard. An overlay draws on the screen it is on and cannot hide that screen, and a grug screen of its own would be a screen the list is no longer drawn on.",
+					"tracking_issue": 867
+				},
+				{
+					"what": "While the recipe view is open the bookmark list takes no click, and the bookmark key works only over that list. The reference draws the bookmark list and the item list beside its recipe screen: a left or right click on a bookmark there opens its recipes or uses, the list's page buttons and show/hide button work, a left click with a carried stack deletes it in cheat mode, and the bookmark key also toggles the item under the pointer in the item list or in a recipe slot.",
+					"why": "The port's recipe view is a mode of the item-list overlay that takes every click and key, draws no item list, and shares no state with the bookmark list's script beyond one digit. The list's click gives and deletes like the reference's cheat mode, which never gives on the recipe screen, and the port's list cannot open a bookmark's recipes from the other script.",
 					"tracking_issue": 867
 				},
 				{

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write mod_config.inc, one row per mod option and per mod key binding, for smoketest.c.
+"""Write mod_config.inc, one row per mod option and per mod key binding, for src/.
 
     gen_config.py <mods dir> <out.inc>
 

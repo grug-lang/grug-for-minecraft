@@ -11,6 +11,7 @@ import net.grug.minecraft.core.GrugItemList;
 import net.grug.minecraft.core.GrugLightSync;
 import net.grug.minecraft.core.GrugLinkArms;
 import net.grug.minecraft.core.GrugRenderSettle;
+import net.grug.minecraft.core.GrugSettleReport;
 import net.grug.minecraft.core.GrugSide;
 import net.grug.minecraft.core.GrugTestBox;
 import net.grug.minecraft.core.GrugTestCamera;
@@ -738,9 +739,10 @@ public class ClientForgeAdapter extends ForgeAdapter {
         if (!serverSettled(minecraft, level)) {
             return false;
         }
-        if (!GrugLightSync.roomSettled(
-                (x, y, z) -> blockLightLayer(simulated, x, y, z),
-                (x, y, z) -> blockLightLayer(level, x, y, z))) {
+        if (!GrugSettleReport.roomLight(
+                GrugLightSync.roomSettled(
+                        (x, y, z) -> blockLightLayer(simulated, x, y, z),
+                        (x, y, z) -> blockLightLayer(level, x, y, z)))) {
             return false;
         }
         // A hand that is moving now is work no frame sampled so far has seen: the sample runs at
@@ -753,6 +755,7 @@ public class ClientForgeAdapter extends ForgeAdapter {
         // noteClientTickHand for why the ask cannot read the renderer itself.
         if (handMovedInLastClientTick) {
             RENDER_SETTLE.noteBusy();
+            GrugSettleReport.hand();
             GrugLightSync.roomSettledAnswer(false);
             return false;
         }
@@ -809,14 +812,17 @@ public class ClientForgeAdapter extends ForgeAdapter {
         // test runner of its own, so its control run owns the view too (#1161). The two flags are
         // combined with a non-short-circuit | so a client run and a joined client both evaluate
         // the control-run answer.
-        RENDER_SETTLE.onFrame(
+        boolean rendererBusy = !rendererIdle(minecraft);
+        boolean handBusy = handMoved(minecraft);
+        boolean busy =
                 GrugTestCamera.frameBusy(
-                        !rendererIdle(minecraft) | handMoved(minecraft),
+                        rendererBusy | handBusy,
                         testPlayerSnapped | GrugModLoader.isControlRunActive(),
                         testPlayer(),
-                        CAMERA_VIEW),
-                blocksPending,
-                screenIdentityForTest());
+                        CAMERA_VIEW);
+        long screen = screenIdentityForTest();
+        GrugSettleReport.frame(rendererBusy, handBusy, busy, blocksPending, screen);
+        RENDER_SETTLE.onFrame(busy, blocksPending, screen);
     }
 
     /**
@@ -983,23 +989,24 @@ public class ClientForgeAdapter extends ForgeAdapter {
      * answer built from them describes a world that is not there yet. See #328.
      */
     private boolean clientSettled(Minecraft minecraft, Object simulated) {
-        // All four reads happen every time and the rule is GrugRenderSettle.clientSettled, a pure
+        // All four reads happen every time and the rule is GrugSettleReport.client, a
         // function that its unit test covers in every combination, so this method has no branch of
         // its own that only a poll landing while light packets are queued, a frame landing while a
         // test's block edit is owed, or a screen closing between two frames could meet. See #424,
         // #804 and #2071.
-        return !GrugModLoader.isReloading()
-                && GrugRenderSettle.clientSettled(
-                        minecraft.level.getChunkSource().getLightEngine().hasLightWork(),
-                        minecraft.level.isLightUpdateQueueEmpty(),
-                        RENDER_SETTLE.settledForScreen(screenIdentityForTest()),
-                        // The client can be lit and idle while a test's own block is still a packet
-                        // away: only its copy of the block says whether the frame a capture reads
-                        // shows the edit. The answer refreshes from the simulated world first, so a
-                        // capture whose wait has no settle call in front of it compares the client
-                        // against what the world holds now rather than against a block the world
-                        // replaced. See #804.
-                        BLOCK_SYNC.settled((x, y, z) -> blockNameAt((Level) simulated, x, y, z)));
+        long screen = screenIdentityForTest();
+        return GrugSettleReport.client(
+                GrugModLoader.isReloading(),
+                minecraft.level.getChunkSource().getLightEngine().hasLightWork(),
+                minecraft.level.isLightUpdateQueueEmpty(),
+                RENDER_SETTLE.settledForScreen(screen),
+                // The client can be lit and idle while a test's own block is still a packet away:
+                // only its copy of the block says whether the frame a capture reads shows the
+                // edit. The answer refreshes from the simulated world first, so a capture whose
+                // wait has no settle call in front of it compares the client against what the
+                // world holds now rather than against a block the world replaced. See #804.
+                BLOCK_SYNC.settled((x, y, z) -> blockNameAt((Level) simulated, x, y, z)),
+                screen);
     }
 
     /**
@@ -1112,7 +1119,7 @@ public class ClientForgeAdapter extends ForgeAdapter {
             updateScheduled = state.grug$isUpdateScheduled();
             checksInbound = state.grug$hasInboundLightChecks();
         }
-        return GrugRenderSettle.serverLightSettled(
+        return GrugSettleReport.server(
                 engine.hasLightWork(), tasksQueued, updateScheduled, checksInbound);
     }
 
@@ -1856,6 +1863,7 @@ public class ClientForgeAdapter extends ForgeAdapter {
         // server's change only from a packet: the two idle frames a placement waits for are what
         // the settle answer needs here too (#2370).
         RENDER_SETTLE.noteBusy();
+        GrugSettleReport.busy("a block use");
         ItemStack held = mc.player.getMainHandItem();
         InteractionResult result = mc.gameMode.useItemOn(mc.player, InteractionHand.MAIN_HAND, hit);
         // The game's right-click falls through to the held item's own use when the block leaves the

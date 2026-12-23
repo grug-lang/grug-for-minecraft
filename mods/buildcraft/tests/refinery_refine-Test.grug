@@ -1,0 +1,64 @@
+# Covers TileRefinery's recipe: one millibucket of oil becomes one of fuel at 10 energy, the result is
+# the fuel named by the recipe, and the source leaves slot 1 first. The refinery's tick never runs the
+# provider's update, so there is no latency gate and no energy loss; the recipe is checked every tick
+# and its SafeTimeTracker delay of one tick is the rate.
+# The test drives the refinery's own tick and the world clock by hand, as cobblestone_pipe_speed-Test
+# drives a pipe's, so the rate is exact without depending on where in the world tick a loader ticks a
+# block entity. The clock starts at 1000 rather than near 0, because the tracker's mark starts at 0
+# and the reference fires on its first tick in any world whose time is past 1: what the delay does is
+# stop a second millibucket in the same world tick, and that is what the calls below show.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 20
+    z: number = origin.z()
+
+    level.place_block(x, y, z, "grug:refinery")
+    refinery: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    ctx.assert(refinery.is_power_receiver(), "The refinery should be a power receiver.")
+    ctx.assert(refinery.offer_liquid("buildcraft:oil", 5, 0, true) == 5, "The refinery should take five oil.")
+    ctx.assert(refinery.receive_energy(100) == 100, "The refinery should store the 100 energy it is sent.")
+
+    level.set_time(1000)
+
+    # The first tick past the tracker's mark fires, because the mark starts at 0.
+    ctx.tick_block_entity(refinery, 1)
+    _check(ctx, refinery, 1, 4, 90)
+
+    # A second tick in the same world tick is the delay: it fires nothing.
+    ctx.tick_block_entity(refinery, 1)
+    _check(ctx, refinery, 1, 4, 90)
+
+    level.set_time(1001)
+    ctx.tick_block_entity(refinery, 1)
+    _check(ctx, refinery, 2, 3, 80)
+
+    # A tick that skipped a world tick fires once, not once per skipped tick.
+    level.set_time(1003)
+    ctx.tick_block_entity(refinery, 1)
+    _check(ctx, refinery, 3, 2, 70)
+
+    # A clock that went backwards only moves the mark, and the delay waits from the new time.
+    level.set_time(1002)
+    ctx.tick_block_entity(refinery, 1)
+    _check(ctx, refinery, 3, 2, 70)
+    level.set_time(1004)
+    ctx.tick_block_entity(refinery, 1)
+    _check(ctx, refinery, 4, 1, 60)
+
+    level.set_time(1008)
+    ctx.tick_block_entity(refinery, 1)
+    _check(ctx, refinery, 5, 0, 50)
+    ctx.assert(refinery.get_liquid().unwrap() == "buildcraft:fuel", "The result should name the recipe's fuel.")
+    ctx.assert(refinery.get_liquid_amount() == 5, "The result should hold the five fuel.")
+    ctx.assert(refinery.get_saved_number("slot2_amount") == 0, "Slot 2 should never have been drawn from.")
+}
+
+# Asserts the result, the oil left in slot 1 and the energy left after the given number of
+# millibuckets, so every step of the rate is checked.
+local _check(ctx: TestTickContext, refinery: BlockEntity, result: number, slot1: number, energy: number) {
+    ctx.assert(refinery.get_saved_number("result_amount") == result, "The result should hold the millibuckets made so far.")
+    ctx.assert(refinery.get_saved_number("slot1_amount") == slot1, "Slot 1 should hold the oil left.")
+    ctx.assert(refinery.get_energy_stored() == energy, "Each millibucket should cost 10 energy.")
+}

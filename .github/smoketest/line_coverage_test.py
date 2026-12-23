@@ -283,7 +283,7 @@ class LineCoverageTest(unittest.TestCase):
             j.write_text(json.dumps(gcov({1: 1, 2: 1}, branches={2: [1, 0]})))
             self.assertEqual(run().returncode, 0)
             self.assertIn("1/2 branches, 50.0%", run().stdout)
-            self.assertIn("uncovered branches: 2 (1)", run().stdout)
+            self.assertIn("uncovered branches: smoketest.c:2 (1)", run().stdout)
             self.assertEqual(run("--assert").returncode, 1)
             c.write_text(f"a\nb // SMOKETEST_EXCL@{STAMP}: alloc failure\n")
             self.assertEqual(run("--assert").returncode, 0)
@@ -315,6 +315,28 @@ class LineCoverageTest(unittest.TestCase):
             c.write_text("a\nb\n")
             j.write_text(json.dumps(gcov({1: 1, 2: 4})))
             self.assertEqual(run("--assert").returncode, 0)
+
+    def test_several_sources_and_documents_add_up(self):
+        import json
+        import subprocess
+        import sys
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as d:
+            j, a, b = Path(d, "g.json"), Path(d, "a.c"), Path(d, "b.c")
+            a.write_text("a\nb\n")
+            b.write_text("a\n")
+            documents = [gcov({1: 1, 2: 0}, name="src/a.c"), gcov({1: 1}, name="src/b.c")]
+            j.write_text("".join(json.dumps(doc) + "\n" for doc in documents))
+            script = str(Path(lc.__file__ or SPEC.origin))
+            out = subprocess.run(
+                [sys.executable, script, str(j), str(a), str(b), "--assert"],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(out.returncode, 1)
+            self.assertIn("2/3 lines", out.stdout)
+            self.assertIn("uncovered lines: a.c:2", out.stdout)
 
 
 if __name__ == "__main__":
