@@ -52,6 +52,12 @@ public class Forge1710ClientAdapter extends Forge1710Adapter {
         return minecraft().theWorld;
     }
 
+    @GrugGenerated("asked only for a remote world's block entity: no 1.7.10 leg joins a server")
+    @Override
+    public boolean joinedRemoteServer() {
+        return !minecraft().isIntegratedServerRunning();
+    }
+
     @Override
     public Object testPlayer() {
         return minecraft().thePlayer;

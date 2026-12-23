@@ -2,6 +2,7 @@ package net.grug.minecraft.forge1710.client;
 
 import cpw.mods.fml.client.registry.ISimpleBlockRenderingHandler;
 
+import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.forge1710.block.GrugBlock;
 import net.grug.minecraft.forge1710.block.entity.GrugBlockEntity;
 import net.grug.minecraft.grug.GrugBlockData;
@@ -77,6 +78,12 @@ public final class GrugBoxRenderer implements ISimpleBlockRenderingHandler {
         TileEntity tile = world.getTileEntity(x, y, z);
         if (!(tile instanceof GrugBlockEntity)) return false;
         GrugBlockEntity blockEntity = (GrugBlockEntity) tile;
+
+        // A joined client's copy has no saved data until its first packet, so it draws nothing and
+        // reports nothing until then; that packet asks for this section to be built again.
+        if (GrugSavedDataSync.awaitingFirstData(blockEntity)) {
+            return true;
+        }
 
         GrugGeometry geometry =
                 GrugBlockGeometry.draw(

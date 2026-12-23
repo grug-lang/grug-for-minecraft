@@ -4,7 +4,9 @@ import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.FMLLog;
 
 import net.grug.minecraft.core.GrugCore;
+import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.forge1710.block.GrugBlocks1710;
+import net.grug.minecraft.forge1710.block.entity.GrugSavedDataServer1710;
 import net.grug.minecraft.forge1710.client.GrugClientSetup;
 import net.grug.minecraft.grug.FileInfo;
 import net.grug.minecraft.grug.Grug;
@@ -72,6 +74,8 @@ public class GrugModLoader {
             // while the grug container is still the active one and its names get the grug prefix.
             // A boot-only run never reaches this and registers nothing.
             GrugBlocks1710.init();
+
+            GrugSavedDataSync.install(new GrugSavedDataServer1710());
         }
 
         // A CI run on a dedicated server runs the suite from there (#2438). A boot-only run asks
