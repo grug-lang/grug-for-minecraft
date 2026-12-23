@@ -117,8 +117,7 @@ public class ClientForgeAdapter extends ForgeAdapter {
     /** The creative screen's menu is the client's own and has no type to name. */
     @Override
     public String containerMenuKind(Object playerObj) {
-        Player player = playerObj == null ? (Player) testPlayer() : (Player) playerObj;
-        return player.containerMenu instanceof CreativeModeInventoryScreen.ItemPickerMenu
+        return menuPlayer(playerObj).containerMenu instanceof CreativeModeInventoryScreen.ItemPickerMenu
                 ? null
                 : super.containerMenuKind(playerObj);
     }
@@ -139,8 +138,7 @@ public class ClientForgeAdapter extends ForgeAdapter {
      */
     @Override
     public boolean containerTransferPossible() {
-        Minecraft mc = Minecraft.getInstance();
-        return mc.getSingleplayerServer() != null | GrugControlClient.runActiveHere();
+        return Minecraft.getInstance().hasSingleplayerServer() | GrugControlClient.runActiveHere();
     }
 
     /**
@@ -149,12 +147,18 @@ public class ClientForgeAdapter extends ForgeAdapter {
      * reference's condition for closing the recipe screen.
      */
     @Override
+    @GrugGenerated(
+            "its second arm is a joined client, which no test the coverage gate counts launches,"
+                    + " only the multiplayer job does")
     public boolean containerTransfer(int category, int recipe, boolean max) {
+        return Minecraft.getInstance().hasSingleplayerServer()
+                ? transferOnIntegratedServer(category, recipe, max)
+                : askServerToTransfer(category, recipe, max);
+    }
+
+    private boolean transferOnIntegratedServer(int category, int recipe, boolean max) {
         Minecraft mc = Minecraft.getInstance();
         MinecraftServer server = mc.getSingleplayerServer();
-        if (server == null) {
-            return askServerToTransfer(category, recipe, max);
-        }
         java.util.UUID who = mc.player.getUUID();
         server.execute(
                 () ->

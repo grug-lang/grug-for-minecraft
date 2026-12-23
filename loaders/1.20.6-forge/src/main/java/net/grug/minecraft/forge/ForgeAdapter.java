@@ -2273,7 +2273,7 @@ public abstract class ForgeAdapter extends GrugRecipeBookAdapter implements ModL
         return new ForgeMenuSlots(menuPlayer(playerObj));
     }
 
-    private Player menuPlayer(Object playerObj) {
+    protected Player menuPlayer(Object playerObj) {
         return playerObj == null ? (Player) testPlayer() : (Player) playerObj;
     }
 
