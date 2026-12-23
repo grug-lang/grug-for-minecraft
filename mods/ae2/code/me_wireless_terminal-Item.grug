@@ -1,19 +1,23 @@
 # Wireless Terminal: ToolWirelessTerminal, a powered tool. It holds a link and a battery in its item
-# data and opens the ME terminal GUI. Its right-click encodes and resolves the security terminal's
-# link key (wave-4 item 5): the key is the long the encoder wrote, the port finds the live security
-# node that carries it, and opens that node's grid in GuiWirelessTerm, a GuiMEPortableCell whose
-# maxRows is the terminal's own, so its panel is the usual 115 + rows * 18 with no reserved space.
-# The reference's range check and its 0.5 AE power gate wait with the battery, and a key that names
-# no live terminal is a silent no-op because the API has no chat entry; both are deviations the port
-# notes record. Its item data is the reference's NBT (ToolWirelessTerminal and AERootPoweredItem):
-#   "encryptionKey" one text row under "text": the long that locates the access point, empty unlinked
+# data and opens the ME terminal GUI. Its item data is the reference's NBT (ToolWirelessTerminal and
+# AERootPoweredItem):
+#   "encryptionKey" one text row under "text": the long that locates the security terminal, empty
+#                   unlinked
 #   "name"          one text row under "text": the display name of the linked access point
 #   "internalCurrentPower" number: the stored AE, which starts at 0 and fills to 1600000
 #   "internalMaxPower"     number: the 1600000 AE battery (AEConfig.wirelessTerminalBattery)
-# While its GUI is open the terminal drains AEConfig.wireless_getDrainRate(range), which is one AE
-# per tick for each block between the player and the access point the range check found
-# (ContainerWirelessTerm and WirelessTerminalGuiObject.testWap). The store has no scalar text, so the
-# two strings are one-row lists, the same shape a biometric card's profile uses.
+# The store has no scalar text, so the two strings are one-row lists, the same shape a biometric
+# card's profile uses.
+# A right-click opens the screen as WirelessRegistry.openWirelessTerminalGui and the first
+# ContainerWirelessTerm.detectAndSendChanges do together: the key has to name a live security
+# terminal, the battery has to hold at least 0.5 AE (hasPower), and an access point of that
+# terminal's grid has to be active and have the player strictly inside its range
+# (WirelessTerminalGuiObject.testWap, from the block's corner to the player's feet).
+# Deviations: a refusal is silent, because Chat.send is client only and this runs on the server,
+# where the reference says why. An open screen drains no power and does not close when the player
+# walks out of range, because a screen an item opens has no tick; the reference drains
+# wireless_getDrainRate(range), one AE per tick per block of distance, every 11 ticks. Nothing
+# charges the battery yet, because the charger takes only certus quartz.
 export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
     bag: Store = stack.get_data()
     if bag.list_size("text") == 0 {
@@ -30,6 +34,12 @@ export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
     store: Store = ctx.get_store()
     grid: string = _linked_grid(store, key_opt.unwrap())
     if grid == "" {
+        return
+    }
+    if bag.get_number("internalCurrentPower") < 0.5 {
+        return
+    }
+    if not _covered(store, ctx.get_level(), player.position(), grid) {
         return
     }
     items: string = String.concat("inventory/", grid)
@@ -57,4 +67,41 @@ local _linked_grid(store: Store, key: number) string {
         index = index + 1
     }
     return ""
+}
+
+# Whether an access point of this grid is active and in range, which is rangeCheck over the grid's
+# TileWireless machines. An access point is active when its grid has public power and its node has a
+# channel. The block is read back because a reused node slot keeps the range row of an older point.
+local _covered(store: Store, level: Level, at: Vec3, grid: string) bool {
+    if store.get_list_number(String.concat("grid/", grid), 0, "public_power") == 0 {
+        return false
+    }
+    dim: string = level.dimension()
+    index: number = 0
+    count: number = store.list_size("nodes")
+    while index < count {
+        if store.get_list_number("nodes", index, "alive") != 0 and store.get_list_number("nodes", index, "active") != 0 {
+            if store.get_list_text("nodes", index, "grid") == grid and store.get_list_text("nodes", index, "dim") == dim {
+                if _reaches(store, level, at, index) {
+                    return true
+                }
+            }
+        }
+        index = index + 1
+    }
+    return false
+}
+
+local _reaches(store: Store, level: Level, at: Vec3, node: number) bool {
+    x: number = store.get_list_number("nodes", node, "x")
+    y: number = store.get_list_number("nodes", node, "y")
+    z: number = store.get_list_number("nodes", node, "z")
+    if level.get_block(x, y, z) != "grug:me_wireless_access_point" {
+        return false
+    }
+    range: number = store.get_number(String.concat("wireless_range/", String.from_number(node)))
+    dx: number = x - at.x()
+    dy: number = y - at.y()
+    dz: number = z - at.z()
+    return dx * dx + dy * dy + dz * dz < range * range
 }
