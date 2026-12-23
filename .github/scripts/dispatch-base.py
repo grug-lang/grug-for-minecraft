@@ -15,8 +15,8 @@ route that shape can take:
   a commit by prefix, so it is resolved through the GitHub API, whose commits endpoint answers a
   prefix of four characters or more with the full SHA;
 - anything else is a branch, a tag or a remote-tracking name, which the checkout's own refs answer
-  when they hold it and origin answers when they do not, fetched one commit deep, since that is all
-  a diff needs.
+  when they hold it and origin answers when they do not, fetched one commit deep in a shallow
+  checkout, since that is all a diff needs.
 
 A base that names no commit fails, with the reason, rather than printing nothing: the caller then
 fails the dispatch, because a comparison whose base is silently empty runs every job the comparison
@@ -86,14 +86,18 @@ def api_commit_sha(prefix: str, slug: str) -> str:
 
 
 def branch_sha(repo: Path, name: str) -> str:
-    """The commit a branch name names: the checkout's own refs, else origin's, fetched one deep."""
+    """The commit a branch name names: the checkout's own refs, else origin's, fetched."""
     local = command(["rev-parse", "--verify", "--quiet", f"{name}^{{commit}}"], repo)
     if local.returncode == 0 and local.stdout.strip():
         return local.stdout.strip()
     # A fetch writes FETCH_HEAD and nothing else, so the commit a successful fetch brings in is read
     # from there: the name itself is a ref this checkout does not have.
     remote = name[len("origin/") :] if name.startswith("origin/") else name
-    fetched = command(["fetch", "--quiet", "--no-tags", "--depth=1", "origin", remote], repo)
+    # --depth=1 only where the checkout is shallow already, as in CI: in a developer's full clone it
+    # would write .git/shallow, which every worktree shares (#3163).
+    shallow = command(["rev-parse", "--is-shallow-repository"], repo).stdout.strip() == "true"
+    depth = ["--depth=1"] if shallow else []
+    fetched = command(["fetch", "--quiet", "--no-tags", *depth, "origin", remote], repo)
     if fetched.returncode != 0:
         raise Unresolved(
             f"the checkout holds no commit '{name}', and origin has no branch '{remote}' to fetch"

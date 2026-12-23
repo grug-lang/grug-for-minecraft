@@ -179,6 +179,8 @@ class DispatchBaseTest(unittest.TestCase):
             capture_output=True,
         )
         self.assertEqual(after.returncode, 0)
+        # A full clone stays full: a shallow boundary would cut every worktree's history (#3163).
+        self.assertEqual(git(self.repo.path, "rev-parse", "--is-shallow-repository"), "false")
 
     def test_a_branch_name_origin_does_not_hold_fails(self):
         self.add_origin()

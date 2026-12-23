@@ -166,7 +166,7 @@ if [ -z "$mods" ] && [ -n "${SMOKETEST_BASE_SHA:-}" ]; then
     # for a change outside mods/, and a diff that changed no mod has nothing for this report to say.
     # A fetch that fails leaves the changed mods unknown, and a report that was never printed is a
     # silent drift, so it fails the job rather than only the contract check below (#2207).
-    if git -C "$root" fetch --quiet --no-tags --depth=1 origin "$SMOKETEST_BASE_SHA" 2>/dev/null; then
+    if "$here/fetch-commit.sh" "$root" "$SMOKETEST_BASE_SHA" 2>/dev/null; then
         # A rename names both paths, as affected-mods.py asks for, so the mod a file left still runs
         # its remaining tests rather than being dropped from the report.
         if ! changed=$(git -C "$root" diff --no-renames --name-only "$SMOKETEST_BASE_SHA" HEAD -- 'mods/*'); then
@@ -233,7 +233,7 @@ else
         # A base commit that cannot be read is the gate's own failure, not a warning: without it
         # neither a new entry nor a line for an entry that was implemented at base can be judged,
         # and the gate would pass exactly the change it exists to refuse.
-        if ! git -C "$root" fetch --quiet --no-tags --depth=1 origin "$SMOKETEST_BASE_SHA" 2>/dev/null ||
+        if ! "$here/fetch-commit.sh" "$root" "$SMOKETEST_BASE_SHA" 2>/dev/null ||
             ! git -C "$root" show "$SMOKETEST_BASE_SHA:mod_api.json" >"$build/base_mod_api.json"; then
             echo "::error::the base commit $SMOKETEST_BASE_SHA could not be read, so an entry this change added and a line for an entry that was implemented at base cannot be judged against it"
             status=1
