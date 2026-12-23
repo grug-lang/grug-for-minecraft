@@ -3,9 +3,8 @@
 # forms share the box), BlockQuantumRing's and BlockQuantumLinkChamber's two-pixel inset, the two
 # quartz fixtures' floor-standing selection box with no collision, BlockPaint's full selection box
 # with no collision (the reference returns null from getCollisionBoundingBoxFromPool), and
-# BlockMatrixFrame, which declares nothing and so keeps the full cube. The boxes a block would have
-# to turn with its metadata, such as the stairs, slabs and torches, are not here: grug shapes cannot
-# depend on orientation yet.
+# BlockMatrixFrame, which declares nothing and so keeps the full cube. A fixture turns with its
+# metadata, and 1 is the floor; the stairs, slabs and placement are in their own tests.
 export tick(ctx: TestTickContext) {
     level: Level = ctx.get_client_level()
     origin: Vec3 = ctx.get_origin()
@@ -19,7 +18,9 @@ export tick(ctx: TestTickContext) {
     level.place_block(x + 6, y, z, "grug:me_quantum_ring")
     level.place_block(x + 8, y, z, "grug:me_quantum_link_chamber")
     level.place_block(x + 10, y, z, "grug:me_charged_quartz_fixture")
+    level.set_block_metadata(x + 10, y, z, 1)
     level.place_block(x + 12, y, z, "grug:me_light_detecting_fixture")
+    level.set_block_metadata(x + 12, y, z, 1)
     level.place_block(x, y, z + 2, "grug:me_paint")
     level.place_block(x + 2, y, z + 2, "grug:me_matrix_frame")
 

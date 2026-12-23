@@ -183,6 +183,7 @@ union grug_value Level_has_neighbor_signal(ARGS) {
     for (int i = 0; i < 6; i++) {
         long nx = p[0] + d[i][0], ny = p[1] + d[i][1], nz = p[2] + d[i][2];
         struct block* b = find_block(nx, ny, nz);
+        if (redstone_signal_from(nx, ny, nz, i)) powered = true;
         if (!b || strncmp(b->name, "minecraft:", 10)) continue;
         if (strcmp(b->name, "minecraft:redstone_torch") == 0) {
             // i 1 is the block above the queried one, the torch's own attachment, which it does not

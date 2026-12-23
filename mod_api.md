@@ -75,6 +75,8 @@ export tick()
 .set_item_damage_in_slot(slot: number, damage: number)
 .set_item_in_slot(slot: number, item: Item, count: number)
 .set_item_stack_in_slot(slot: number, stack: ItemStack)
+.set_light(value: number)
+.set_redstone_output(face: number, strength: number)
 .set_saved_list_item(name: string, index: number, item: Item)
 .set_saved_list_number(name: string, index: number, key: string, value: number)
 .set_saved_number(name: string, value: number)
@@ -152,6 +154,7 @@ export tick(ctx: TestTickContext)
 .set_display_tick()
 .set_drops_nothing()
 .set_explosion_resistance(value: number)
+.set_face_metadata()
 .set_flat_lighting()
 .set_frame_render()
 .set_frame_render_bounds()
@@ -161,6 +164,8 @@ export tick(ctx: TestTickContext)
 .set_material(material_name: string)
 .set_opaque_cube()
 .set_shape()
+.set_slab()
+.set_stairs()
 
 ## BlockPos
 .above_n(n: number) BlockPos
@@ -284,12 +289,14 @@ File.open(root: resource) File
 .get_block_drop(x: number, y: number, z: number) Option[BlockDrop]
 .get_block_entity(x: number, y: number, z: number) Option[BlockEntity]
 .get_block_light(x: number, y: number, z: number) number
+.get_block_metadata(x: number, y: number, z: number) number
 .get_explosion_resistance(x: number, y: number, z: number) number
 .get_hostile_block_light_limit() number
 .get_item_entity(x: number, y: number, z: number, radius: number, index: number) Option[ItemEntity]
 .get_liquid(x: number, y: number, z: number) Option[string]
 .get_mob_cap(category: string) number
 .get_player(name: string) Option[Player]
+.get_redstone_signal(x: number, y: number, z: number) number
 .get_sky_light(x: number, y: number, z: number) number
 .get_time() number
 .has_mob_category(category: string) bool
@@ -297,12 +304,14 @@ File.open(root: resource) File
 .is_air(x: number, y: number, z: number) bool
 .is_hostile_spawn_space(x: number, y: number, z: number) bool
 .is_liquid_source(x: number, y: number, z: number) bool
+.is_side_solid(x: number, y: number, z: number, face: number) bool
 .item_block(item: Item, damage: number) string
 .name() string
 .place_block(x: number, y: number, z: number, block_name: string)
 .random_float() number
 .random_gaussian() number
 .random_int(bound: number) number
+.set_block_metadata(x: number, y: number, z: number, value: number)
 .set_time(ticks: number)
 .swap_region(store: Store, size_x: number, size_y: number, size_z: number, x: number, y: number, z: number) bool
 

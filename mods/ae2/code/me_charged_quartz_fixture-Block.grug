@@ -1,13 +1,64 @@
-# Charged Quartz Fixture (BlockQuartzTorch): inert registration for wave one, so the recipes and the later
-# waves have a name to use. Its behaviour, GUI and renderer land in a later wave.
+# Charged Quartz Fixture (BlockQuartzTorch): a small light that hangs on a solid face, with no collision. It drops when
+# the block it hangs on goes (#2922). The model and the sparks are drawn in the graphics phase.
 export init(ctx: BlockInitContext) {
     ctx.set_material("decoration")
     ctx.set_hardness(2.2)
     ctx.set_light(0.9375)
     ctx.set_shape()
+    # The reference draws the fixture itself and lets light through it.
+    ctx.set_custom_render()
+    ctx.set_face_metadata()
+    ctx.set_block_entity(e"me_charged_quartz_fixture_entity")
 }
 
-# BlockQuartzTorch: the boxes the reference's own class declares, made block-local.
+# The reference refuses a placement with nothing solid to hang on. A placement cannot be refused
+# here, so the fixture drops again at once.
+export placed(world: Level, x: number, y: number, z: number, placer: Player) {
+    if not _supported(world, x, y, z) {
+        _drop(world, x, y, z)
+    }
+}
+
+# The box sits against the face the fixture was placed on, the way the reference's torch leans.
 export shape(ctx: ShapeContext, world: Level, x: number, y: number, z: number) {
-    ctx.add_selection_box(0.3, 0.0, 0.3, 0.7, 0.4, 0.7)
+    face: number = world.get_block_metadata(x, y, z)
+    dx: number = 0
+    dy: number = 0
+    dz: number = 0
+    if face == 0 {
+        dy = 0.3
+    } else if face == 1 {
+        dy = -0.3
+    } else if face == 2 {
+        dz = 0.3
+    } else if face == 3 {
+        dz = -0.3
+    } else if face == 4 {
+        dx = 0.3
+    } else {
+        dx = -0.3
+    }
+    ctx.add_selection_box(0.3 + dx, 0.3 + dy, 0.3 + dz, 0.7 + dx, 0.7 + dy, 0.7 + dz)
+}
+
+local _supported(world: Level, x: number, y: number, z: number) bool {
+    face: number = world.get_block_metadata(x, y, z)
+    if face == 0 {
+        return world.is_side_solid(x, y + 1, z, face)
+    } else if face == 1 {
+        return world.is_side_solid(x, y - 1, z, face)
+    } else if face == 2 {
+        return world.is_side_solid(x, y, z + 1, face)
+    } else if face == 3 {
+        return world.is_side_solid(x, y, z - 1, face)
+    } else if face == 4 {
+        return world.is_side_solid(x + 1, y, z, face)
+    }
+    return world.is_side_solid(x - 1, y, z, face)
+}
+
+local _drop(world: Level, x: number, y: number, z: number) {
+    world.place_block(x, y, z, "minecraft:air")
+    stack: ItemStack = item_stack(item(resource_location("grug:me_charged_quartz_fixture")), 0, 1)
+    item_entity(world, x + 0.5, y + 0.5, z + 0.5, stack).entity().spawn(world)
 }

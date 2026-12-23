@@ -1,0 +1,54 @@
+# TileLightDetector: every 31 ticks it reads the light at its own position and sends the light
+# less 6 out of every face. The light the sky gives is read as at full day, so the night does not
+# dim the signal (#2922).
+timer: number = 30
+
+export on_neighbor_change() {
+    level: Level = me.level()
+    pos: BlockPos = me.block_pos()
+    x: number = pos.x()
+    y: number = pos.y()
+    z: number = pos.z()
+    face: number = level.get_block_metadata(x, y, z)
+    sx: number = x
+    sy: number = y
+    sz: number = z
+    if face == 0 {
+        sy = y + 1
+    } else if face == 1 {
+        sy = y - 1
+    } else if face == 2 {
+        sz = z + 1
+    } else if face == 3 {
+        sz = z - 1
+    } else if face == 4 {
+        sx = x + 1
+    } else {
+        sx = x - 1
+    }
+    if not level.is_side_solid(sx, sy, sz, face) {
+        level.place_block(x, y, z, "minecraft:air")
+        stack: ItemStack = item_stack(item(resource_location("grug:me_light_detecting_fixture")), 0, 1)
+        item_entity(level, x + 0.5, y + 0.5, z + 0.5, stack).entity().spawn(level)
+    }
+}
+
+export tick() {
+    timer = timer + 1
+    if timer <= 30 {
+        return
+    }
+    timer = 0
+    level: Level = me.level()
+    pos: BlockPos = me.block_pos()
+    x: number = pos.x()
+    y: number = pos.y()
+    z: number = pos.z()
+    light: number = Math.max(level.get_block_light(x, y, z), level.get_sky_light(x, y, z))
+    strength: number = Math.max(0, light - 6)
+    face: number = 0
+    while face < 6 {
+        me.set_redstone_output(face, strength)
+        face = face + 1
+    }
+}

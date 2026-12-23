@@ -1,0 +1,17 @@
+# BlockQuartzPillar: the pillar remembers the face it was placed against, which turns its axis.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    level.place_block(x, y, z, "minecraft:stone")
+    ctx.set_held_item(player, item(resource_location("grug:me_certus_quartz_pillar")))
+    ctx.use_block_face(level, x, y, z, 1)
+    ctx.assert(level.get_block_metadata(x, y + 1, z) == 1, "On a floor the pillar stands upright.")
+    ctx.set_held_item(player, item(resource_location("grug:me_certus_quartz_pillar")))
+    ctx.use_block_face(level, x, y, z, 5)
+    ctx.assert(level.get_block_metadata(x + 1, y, z) == 5, "Against an east face the pillar lies east to west.")
+}

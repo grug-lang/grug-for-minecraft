@@ -1,0 +1,30 @@
+# The charged fixture only needs to hear its neighbours change.
+export on_neighbor_change() {
+    level: Level = me.level()
+    pos: BlockPos = me.block_pos()
+    x: number = pos.x()
+    y: number = pos.y()
+    z: number = pos.z()
+    face: number = level.get_block_metadata(x, y, z)
+    sx: number = x
+    sy: number = y
+    sz: number = z
+    if face == 0 {
+        sy = y + 1
+    } else if face == 1 {
+        sy = y - 1
+    } else if face == 2 {
+        sz = z + 1
+    } else if face == 3 {
+        sz = z - 1
+    } else if face == 4 {
+        sx = x + 1
+    } else {
+        sx = x - 1
+    }
+    if not level.is_side_solid(sx, sy, sz, face) {
+        level.place_block(x, y, z, "minecraft:air")
+        stack: ItemStack = item_stack(item(resource_location("grug:me_charged_quartz_fixture")), 0, 1)
+        item_entity(level, x + 0.5, y + 0.5, z + 0.5, stack).entity().spawn(level)
+    }
+}

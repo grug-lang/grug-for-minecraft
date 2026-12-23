@@ -1257,6 +1257,34 @@
 						}
 					]
 				},
+				"set_light": {
+					"description": "Sets the light, 0 to 15, that this block gives off while it stands, in addition to what its `init` declared: the game takes the larger of the two. It is kept until set again or until the block is removed, and it is not saved, so a block sets it again from its tick. Forge's getLightValue with a world position and Fabric's luminance of the block state.",
+					"parameters": [
+						{
+							"name": "value",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
+				"set_redstone_output": {
+					"description": "Sets the redstone signal, 0 to 15, that the block sends out of one face (0 down, 1 up, 2 north, 3 south, 4 west, 5 east) into the block beside it. It is weak power, it is kept until set again or until the block is removed, and it is not saved, so a block sets it again from its tick. Setting a different value updates the neighbours, which is when their `on_neighbor_change` runs. Forge's isProvidingWeakPower and Fabric's getWeakRedstonePower.",
+					"parameters": [
+						{
+							"name": "face",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "strength",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
 				"set_saved_list_item": {
 					"description": "Puts an Item in a record of a saved list, replacing the item the record held. The item's count and damage are ordinary saved numbers the caller names, because a record stores the item's identity and nothing else, which is what makes one list serve a pipe's travelling stacks and a tank's contents alike. Reported when the block entity has no such list, or the index is not a whole number from 0 to the list's size minus one.",
 					"parameters": [
@@ -1991,6 +2019,9 @@
 						}
 					]
 				},
+				"set_face_metadata": {
+					"description": "Makes a player's placement store the clicked face in the block's metadata, numbered as `BlockUseContext.get_face` numbers faces, so a block can turn to sit on what it was placed against. Forge reads the side in onBlockPlaced and Fabric in getPlacementState."
+				},
 				"set_flat_lighting": {
 					"description": "Declares that this block's own geometry is drawn flat: every face gets the same brightness, the light at the block's own position, instead of the light of the block each face looks towards scaled by a shade per side. That is how a machine that draws like an entity looks, such as an engine whose faces are all one brightness whichever way they point, and it is what its item form is drawn with too. The light at the block's own position is real light because a block that draws its own geometry is not opaque, which set_custom_render and set_frame_render declare, and it is refused on a block that declared set_opaque_cube(), since an opaque cube is shaded per side. Only legal on the context init() was passed, while that call is running: a context saved for later is refused. It is also only legal after one of those two calls: a block that draws a model is lit the way every other block is, so asking it to be flat is reported as a defect in the block."
 				},
@@ -1998,10 +2029,10 @@
 					"description": "Declares that this block draws all of its own geometry per frame, from its block entity's render_frame(), and nothing into the chunk's geometry. That is how the reference draws a machine from a block entity renderer: the chunk mesh bakes its vertices at the block's place in the world, where an edge that moves every tick can land on either side of a pixel's centre, while a frame draw keeps them beside the camera and lands where the reference's do. A frame-only block still has a model of its own, which is what its item form is drawn from, and it is still not a full cube, so it neither blocks light nor hides its neighbours' faces unless it declares set_opaque_cube(). It has to have a block entity whose script exports render_frame(), which is asked for every frame; a script without that export draws nothing at all, because the frame hook is the only place this block's geometry can come from. Its render() is never called, and drawing nothing in render_frame() is not an error, since a machine with no item in flight has nothing to draw. Nothing rebuilds a frame-only block's geometry, so on a version whose client keeps its own copy of the block entity, a change to the block entity's saved numbers or lists is sent to that copy by itself, once per change, and no redraw() is needed for render_frame() to read it. Calling set_custom_render() as well changes nothing, because this call already declares that the block draws its own geometry. Only legal on the context init() was passed, while that call is running: a context saved for later is refused.",
 					"parameters": []
 				},
-					"set_frame_render_bounds": {
-						"description": "Declares that this block decides for itself when its frame pass runs, from its block entity's render_bounds(), rather than being culled by its own block. That is for a frame pass that draws a volume larger than the block: BuildCraft's Land Mark draws the box around a marked area and rays 63 blocks long from one mark, and the reference culls each of those on its own extent, so a camera inside a marked area still sees the box even though the mark that draws it stands behind the camera. Every frame the game asks render_bounds() which volumes the frame pass covers, and the union of everything it declares is tested against the view; render_frame() runs only while any part of that union is in view, so a block that declares this and exports no render_bounds() draws nothing. A block that did not declare this keeps the rendered world's own answer, which is that its block entity is in view exactly when its block is. It has to be called after set_custom_render() or set_frame_render(), since a block that draws none of its own geometry has no frame pass to decide about. Only legal on the context init() was passed, while that call is running: a context saved for later is refused.",
-						"parameters": []
-					},
+				"set_frame_render_bounds": {
+					"description": "Declares that this block decides for itself when its frame pass runs, from its block entity's render_bounds(), rather than being culled by its own block. That is for a frame pass that draws a volume larger than the block: BuildCraft's Land Mark draws the box around a marked area and rays 63 blocks long from one mark, and the reference culls each of those on its own extent, so a camera inside a marked area still sees the box even though the mark that draws it stands behind the camera. Every frame the game asks render_bounds() which volumes the frame pass covers, and the union of everything it declares is tested against the view; render_frame() runs only while any part of that union is in view, so a block that declares this and exports no render_bounds() draws nothing. A block that did not declare this keeps the rendered world's own answer, which is that its block entity is in view exactly when its block is. It has to be called after set_custom_render() or set_frame_render(), since a block that draws none of its own geometry has no frame pass to decide about. Only legal on the context init() was passed, while that call is running: a context saved for later is refused.",
+					"parameters": []
+				},
 				"set_hardness": {
 					"description": "Sets the mining hardness of the block. Only legal on the context init() was passed, while that call is running: a context saved for later is refused.",
 					"parameters": [
@@ -2051,6 +2082,12 @@
 				},
 				"set_shape": {
 					"description": "Declares that this block's collision and selection boxes come from its shape export rather than being the full cube, which is what lets a machine be a shape no model JSON can express: a pipe that reaches towards what is beside it, a slab, a fence. The block's script then has to export shape, which the game asks for the boxes at a position every time it needs them, so the boxes are not fixed at registration and may follow the block's neighbours or its state. A block that declares set_shape without a shape export, or whose shape adds no box, reports an error and keeps the full cube. A block that exports shape without declaring it is reported as well, on its first query, because the game would never run that export; the declaration is what tells the game to ask at all. Only legal on the context init() was passed, while that call is running: a context saved for later is refused."
+				},
+				"set_slab": {
+					"description": "Makes the block a half block as the game's own slabs are: it is placed in the bottom or top half from where the player clicks (metadata 0 or 1), placing the same slab onto its free half joins the two into a full block (metadata 2), and breaking a full one leaves two. Forge's BlockSlab and Fabric's SlabBlock."
+				},
+				"set_stairs": {
+					"description": "Makes the block a stair as the game's own stairs are: it faces the way the placing player looks, hangs upside down when placed against the underside or the upper half of a side, and has the shape of stairs, corners included. Metadata is 0 east, 1 west, 2 south or 3 north, plus 4 when upside down. Forge's BlockStairs and Fabric's StairsBlock."
 				}
 			}
 		},
@@ -3827,6 +3864,32 @@
 						}
 					]
 				},
+				"get_block_metadata": {
+					"description": "The 0 to 15 variant number of the block at the position, which the game keeps beside the block itself: the colour of wool and stained glass, the facing of a block that declared `set_face_metadata`, the bottom, top or double of a `set_slab` block (0, 1, 2) and the facing of a `set_stairs` block (0 east, 1 west, 2 south, 3 north, plus 4 when upside down). A block without a variant is 0. The equivalents are Forge's getBlockMetadata and the block state properties on Fabric.",
+					"return_type": {
+						"name": "number"
+					},
+					"parameters": [
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "z",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
 				"get_explosion_resistance": {
 					"description": "The explosion resistance of the block at the specified coordinates, in the unit the game's getExplosionResistance reports it and BlockInitContext.set_explosion_resistance takes. Air answers 0. A block that runs its own blast, which destroys a block only when the blast's strength outlasts its resistance, reads it here.",
 					"return_type": {
@@ -3962,6 +4025,32 @@
 							"name": "name",
 							"type": {
 								"name": "string"
+							}
+						}
+					]
+				},
+				"get_redstone_signal": {
+					"description": "The strongest redstone signal, 0 to 15, that the blocks next to the position send into it, which is 0 when `has_neighbor_signal` is false. Forge's getStrongestIndirectPower and Fabric's getReceivedRedstonePower.",
+					"return_type": {
+						"name": "number"
+					},
+					"parameters": [
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "z",
+							"type": {
+								"name": "number"
 							}
 						}
 					]
@@ -4116,6 +4205,38 @@
 						}
 					]
 				},
+				"is_side_solid": {
+					"description": "Whether the face of the block at the position is a full solid square that something can hang on, with faces numbered 0 down, 1 up, 2 north, 3 south, 4 west and 5 east as `BlockUseContext.get_face` numbers them. Forge's isSideSolid and Fabric's isSideSolidFullSquare.",
+					"return_type": {
+						"name": "bool"
+					},
+					"parameters": [
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "z",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "face",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
 				"item_block": {
 					"description": "The block an item forms, as the block's resource location, or an empty string for an item with no block, such as a bucket or a sword. A block item's resource location is its block's for every grug block item and every vanilla block item, so the running game's registry decides. The damage is the metadata the block takes where the version has variants.",
 					"parameters": [
@@ -4191,6 +4312,35 @@
 					"parameters": [
 						{
 							"name": "bound",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
+				"set_block_metadata": {
+					"description": "Sets the variant number of the block at the position, as `get_block_metadata` reads it, without replacing the block or its block entity. The value is a whole number from 0 to 15, and writing the same value changes nothing. Forge's setBlockMetadataWithNotify and Fabric's setBlockState with another property value.",
+					"parameters": [
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "z",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "value",
 							"type": {
 								"name": "number"
 							}

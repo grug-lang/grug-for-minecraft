@@ -32,7 +32,7 @@ void set_block_level(long x, long y, long z, const char* name, int level) {
     // and keep the clicked state, which is why lever_settle-Test skips the re-placement on them.
     // place_block itself promises no state reset, so the reset is the host's modelling choice for
     // the two loaders above, not a fact about every version.
-    if (b && !strcmp(b->name, name) && b->level == level && !b->powered) { b->falls = 0; return; }
+    if (b && !strcmp(b->name, name) && b->level == level && !b->powered) { b->falls = 0; b->meta = 0; return; }
     if (!b) {
         if (nworld == capworld) {
             capworld = capworld ? capworld * 2 : 256;
@@ -49,6 +49,7 @@ void set_block_level(long x, long y, long z, const char* name, int level) {
     b->level = level;
     b->falls = 0;
     b->powered = false;
+    b->meta = 0;
     world_rev++;
 }
 void set_block(long x, long y, long z, const char* name) {
@@ -154,6 +155,8 @@ static void light_field_rebuild(void) {
     for (size_t i = 0; i < nworld; i++) {
         size_t c = light_index(world[i].x, world[i].y, world[i].z);
         int emission = toy_emission(world[i].name);
+        int set = block_entity_emission(world[i].x, world[i].y, world[i].z);
+        if (set > emission) emission = set;
         if (toy_light_blocking(world[i].name)) {
             // A cell that blocks light is dark, which is what a read of it answers; an emitter that
             // is itself such a block (glowstone) still lights its neighbours, so its bucket starts

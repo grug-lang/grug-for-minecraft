@@ -1,6 +1,8 @@
-# Certus Quartz Slabs (QuartzSlabBlock): inert registration for wave one, so the recipes and the later
-# waves have a name to use. Its behaviour, GUI and renderer land in a later wave.
+# Certus Quartz Slabs (QuartzSlabBlock): the game's own slab, placed in the lower or upper
+# half from where the player clicks, and doubled by a second slab. The texture is drawn in the
+# graphics phase.
 export init(ctx: BlockInitContext) {
     ctx.set_material("stone")
     ctx.set_hardness(2.2)
+    ctx.set_slab()
 }

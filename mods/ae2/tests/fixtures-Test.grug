@@ -1,0 +1,48 @@
+# BlockQuartzTorch and BlockLightDetector: a fixture turns to the face it is placed on, gives off
+# light (the charged one) or redstone (the detector), has no collision, and drops when the block it
+# hangs on goes.
+step: number = 0
+ticks: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        level.place_block(x, y, z, "minecraft:stone")
+        level.place_block(x + 3, y, z, "minecraft:stone")
+        ctx.set_held_item(player, item(resource_location("grug:me_charged_quartz_fixture")))
+        ctx.use_block_face(level, x, y, z, 1)
+        ctx.assert(level.get_block_metadata(x, y + 1, z) == 1, "The fixture turns to the face it is on.")
+        ctx.assert(level.get_block_light(x, y + 2, z) == 13, "The charged fixture gives light 14.")
+        ctx.assert(not ctx.block_collision(level, x, y + 1, z, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0), "A fixture has no collision.")
+        ctx.set_held_item(player, item(resource_location("grug:me_light_detecting_fixture")))
+        ctx.use_block_face(level, x + 3, y, z, 1)
+        ctx.assert(level.get_redstone_signal(x + 4, y + 1, z) == 0, "No signal before the detector ticks.")
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        ticks = ticks + 1
+        if ticks < 3 {
+            ctx.not_done()
+            return
+        }
+        strength: number = level.get_redstone_signal(x + 4, y + 1, z)
+        ctx.assert(strength == 9, String.concat("Open sky should give a signal of 9, got ", String.from_number(strength)))
+        ctx.assert(level.has_neighbor_signal(x + 4, y + 1, z), "The signal reaches the neighbour.")
+        level.place_block(x, y, z, "minecraft:air")
+        level.place_block(x + 3, y, z, "minecraft:air")
+        ctx.notify_neighbors(level, x, y, z)
+        ctx.notify_neighbors(level, x + 3, y, z)
+        step = 2
+        ctx.not_done()
+    } else {
+        ctx.assert(level.is_air(x, y + 1, z), "The fixture drops with its support.")
+        ctx.assert(level.is_air(x + 3, y + 1, z), "The detector drops with its support.")
+        ctx.assert(level.count_item_entities_of(x + 0.5, y + 1.5, z + 0.5, 1.0, item(resource_location("grug:me_charged_quartz_fixture"))) == 1, "The fixture's item is left.")
+    }
+}

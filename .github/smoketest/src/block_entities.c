@@ -261,7 +261,7 @@ struct blockdef* blockdefs;
 size_t nblockdefs;
 // Block.init's own results. Block.init can place another undefined block, whose init nests inside
 // this one, so find_blockdef saves and restores it and keeps no pointer into `blockdefs`.
-struct binit { long be_file; long slots; const char* mod; bool shape; bool drops_nothing; bool custom_render; bool opaque_cube; bool display_tick; bool frame_render_bounds; float hardness; bool has_resistance; float resistance; float light; };
+struct binit { long be_file; long slots; const char* mod; bool shape; bool drops_nothing; bool custom_render; bool opaque_cube; bool display_tick; bool frame_render_bounds; float hardness; bool has_resistance; float resistance; float light; bool slab; bool stairs; bool face_meta; };
 static struct binit cur_binit;
 // A block that draws its own geometry is solid but see-through unless it declared set_opaque_cube;
 // a block with a model blocks light as its full cube does. The declarations are recorded here, so
@@ -355,6 +355,13 @@ REGISTER("BlockInitContext", "set_material", BIC_declare);
 // set_shape declares that the game asks the block's shape() export for its boxes (block_collision reads it).
 static union grug_value BIC_set_shape(ARGS) { UNUSED; cur_binit.shape = true; return none(); }
 REGISTER("BlockInitContext", "set_shape", BIC_set_shape);
+// The three placement declarations: block_state.c gives them their behaviour.
+static union grug_value BIC_set_slab(ARGS) { UNUSED; cur_binit.slab = true; return none(); }
+REGISTER("BlockInitContext", "set_slab", BIC_set_slab);
+static union grug_value BIC_set_stairs(ARGS) { UNUSED; cur_binit.stairs = true; return none(); }
+REGISTER("BlockInitContext", "set_stairs", BIC_set_stairs);
+static union grug_value BIC_set_face_metadata(ARGS) { UNUSED; cur_binit.face_meta = true; return none(); }
+REGISTER("BlockInitContext", "set_face_metadata", BIC_set_face_metadata);
 // set_drops_nothing declares that breaking the block leaves no item (drops_nothing-Test).
 static union grug_value BIC_set_drops_nothing(ARGS) { UNUSED; cur_binit.drops_nothing = true; return none(); }
 REGISTER("BlockInitContext", "set_drops_nothing", BIC_set_drops_nothing);
@@ -431,6 +438,9 @@ long resolve_block(const char* name) {
         cur_binit.opaque_cube = false;
         cur_binit.display_tick = false;
         cur_binit.frame_render_bounds = false;
+        cur_binit.slab = false;
+        cur_binit.stairs = false;
+        cur_binit.face_meta = false;
         cur_binit.hardness = 0.0;
         cur_binit.has_resistance = false;
         cur_binit.resistance = 0.0;
@@ -449,7 +459,11 @@ long resolve_block(const char* name) {
         bool has_resistance = cur_binit.has_resistance;
         float resistance = cur_binit.resistance;
         float light = cur_binit.light;
+        bool slab = cur_binit.slab, stairs = cur_binit.stairs, face_meta = cur_binit.face_meta;
         cur_binit = outer;
+        blockdefs[idx].slab = slab;
+        blockdefs[idx].stairs = stairs;
+        blockdefs[idx].face_meta = face_meta;
         blockdefs[idx].be_file = result;
         blockdefs[idx].slots = slots;
         blockdefs[idx].shape = shape;

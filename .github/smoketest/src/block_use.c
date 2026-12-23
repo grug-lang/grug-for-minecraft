@@ -460,11 +460,18 @@ static union grug_value use_block_click(const union grug_value a[], const char* 
     snprintf(held, sizeof held, "%s", objs[inv[0].item - 1].str);
     bool block_item = !strncmp(held, "grug:", 5) ? resolve_block(held) != BLOCK_UNRESOLVED : vanilla_block_item(held);
     if (!block_item) { stubbed = true; return none(); }
+    if (merge_slab(p[0], p[1], p[2], face, at[0], at[1], at[2], held)) {
+        inv[0].count--;
+        if (inv[0].count <= 0) inv[0].has = false;
+        return none();
+    }
     struct block* t = find_block(at[0], at[1], at[2]);
     if (t  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: the position a committed test uses its item on holds no block object, so find_block answers NULL
         && strcmp(t->name, "minecraft:air")) { stubbed = true; return none(); }  // SMOKETEST_EXCL@2026-12-08T02:41Z: t is NULL in every committed use, so this name check and its stub never run
     on_block_break(at[0], at[1], at[2]);
     set_block(at[0], at[1], at[2], held);
+    int meta = placement_metadata(held, face);
+    find_block(at[0], at[1], at[2])->meta = meta;
     world_written(2);  // a placed block is work the frames counted so far have not seen
     on_block_placed(at[0], at[1], at[2], held);
     // The game calls the placed export once the block, its metadata and its block entity exist.
@@ -676,6 +683,11 @@ static union grug_value TTC_block_collision(ARGS) {
     if (!b) return boolean(false);
     struct grug_file_info* fi = block_file_of(b->name);
     if (!fi) { stubbed = true; return boolean(boxes_overlap(cube, area)); }
+    double built[2][6];
+    int nbuilt = built_in_boxes(b->name, b->meta, built);
+    for (int i = 0; i < nbuilt; i++)
+        if (boxes_overlap(built[i], area)) return boolean(true);
+    if (nbuilt) return boolean(false);
     if (!block_declares_shape(b->name)) return boolean(boxes_overlap(cube, area));
     char err[4096];
     if (!ask_shape_boxes(fi->file_id, a[1], p[0], p[1], p[2], err)) return fail("%s", err);

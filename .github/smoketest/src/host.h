@@ -223,6 +223,7 @@ struct block {
     int falls;
     bool unloaded;  // reads as a position whose chunk is not loaded (TestTickContext.set_block_entity_unloaded)
     bool powered;  // a lever's own on state, which TestTickContext.use_block toggles
+    int meta;  // Level.get_block_metadata, 0 for a block without a variant
 };
 // Block light as a real level holds it: the game spreads one level less per block through the six
 // neighbours and a block that blocks light stops it. The scatter model this replaces (one level less
@@ -314,6 +315,8 @@ struct slot { bool has; uint64_t item; double count, damage; size_t data; };  //
 enum { TILE_PLAIN = 0, TILE_FURNACE, TILE_BREWING_STAND };
 struct be {
     char* custom_name;  // the name a renamed block item gave the block, or NULL
+    unsigned char out[6];  // BlockEntity.set_redstone_output, by face
+    int light;  // BlockEntity.set_light
     bool live;
     bool doomed;  // replaced or removed while one of its calls was running; freed when the call returns
     long x, y, z;
@@ -369,7 +372,7 @@ struct files_ref {
 // The host stores hardness, resistance and light as a float (HostFunctions.BlockInitContext_set_*),
 // and every loader computes the light level from that float, so the model keeps the same width: a
 // double 0.33333333 times 15 truncates to 4 where the game's float times 15 gives 5 (#2130).
-struct blockdef { const char* name; long be_file; long slots; bool shape; bool drops_nothing; bool custom_render; bool opaque_cube; bool display_tick; bool frame_render_bounds; float resistance; float light; };
+struct blockdef { const char* name; long be_file; long slots; bool shape; bool drops_nothing; bool custom_render; bool opaque_cube; bool display_tick; bool frame_render_bounds; float resistance; float light; bool slab; bool stairs; bool face_meta; };
 enum { BLOCK_UNRESOLVED = -2, BLOCK_NO_ENTITY = -1 };  // anything else is the BlockEntity file's index
 // LiquidResponse's three answers (the liquidity rules in mods/coverage/tests). r->x holds an
 // amount and r->str a liquid name; r->z is the answer's kind.
@@ -474,6 +477,13 @@ extern const long world_height;
 struct block* find_block(long x, long y, long z);
 void set_block_level(long x, long y, long z, const char* name, int level);
 void set_block(long x, long y, long z, const char* name);
+// block_state.c
+struct blockdef* blockdef_named(const char* name);
+int placement_metadata(const char* name, int face);
+bool merge_slab(long x, long y, long z, int face, long ax, long ay, long az, const char* held);
+int redstone_signal_from(long x, long y, long z, int from);
+int block_entity_emission(long x, long y, long z);
+int built_in_boxes(const char* name, int meta, double boxes[2][6]);
 void clear_world(void);
 bool toy_solid(const char* name);
 bool liquid_is_source(const char* name, int level);

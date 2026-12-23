@@ -597,7 +597,10 @@ static union grug_value Level_get_block_drop(ARGS) {
     const char* name = b ? b->name : "minecraft:air";
     if (!strcmp(name, "minecraft:air")) return id(new_obj(K_OPTION));
     if (block_drops_nothing(name)) return id(new_obj(K_OPTION));
-    if (!strncmp(name, "grug:", 5)) return option_of_drop(make_block_drop(name, 1, 0));
+    if (!strncmp(name, "grug:", 5)) {
+        struct blockdef* def = blockdef_named(name);
+        return option_of_drop(make_block_drop(name, def && def->slab && b->meta == 2 ? 2 : 1, 0));
+    }
     for (size_t i = 0; i < sizeof vanilla_drops / sizeof vanilla_drops[0]; i++) {
         if (strcmp(vanilla_drops[i].block, name)) continue;
         if (!vanilla_drops[i].item) return id(new_obj(K_OPTION));
