@@ -17,6 +17,7 @@ import net.grug.minecraft.core.GrugRecipeBookAdapter;
 import net.grug.minecraft.core.GrugRecipeBookCache;
 import net.grug.minecraft.core.GrugRenderSettle;
 import net.grug.minecraft.core.GrugSavedDataSync;
+import net.grug.minecraft.core.GrugSettleReport;
 import net.grug.minecraft.core.GrugTestBox;
 import net.grug.minecraft.core.GrugTestRunner;
 import net.grug.minecraft.core.GrugTickLockstep;
@@ -825,6 +826,7 @@ public abstract class ForgeAdapter extends GrugRecipeBookAdapter implements ModL
         // it and the frames drawn before this call say nothing about it: the capture waits for two
         // after it. Up to 10 ticks run for a frame, so the test's own wait cannot stand in for it.
         RENDER_SETTLE.noteBusy();
+        GrugSettleReport.busy("a redraw");
         // The transport is the side that owns the block entity: it sends the saved data to the
         // clients holding it, and their GrugBlockEntity.onDataPacket marks their own section and
         // builds the mesh again. A client's own copy of a redrawn block entity has no transport
@@ -1540,6 +1542,7 @@ public abstract class ForgeAdapter extends GrugRecipeBookAdapter implements ModL
         // The client learns of the block from a packet it has not read yet, so the frames drawn
         // before this call say nothing about it. See redraw.
         RENDER_SETTLE.noteBusy();
+        GrugSettleReport.busy("a placed block");
 
         // A placement that reports false because the block was already there is not a failure,
         // so the block's presence is the check rather than the return value. A y outside the
@@ -2203,6 +2206,7 @@ public abstract class ForgeAdapter extends GrugRecipeBookAdapter implements ModL
     @Override
     public void forgetSettledFrames() {
         RENDER_SETTLE.reset();
+        GrugSettleReport.busy("the settled frames being forgotten");
     }
 
     @Override
