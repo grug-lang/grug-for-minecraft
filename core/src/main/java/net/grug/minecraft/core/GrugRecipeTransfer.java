@@ -51,8 +51,20 @@ public final class GrugRecipeTransfer {
     public interface Slots {
         int slotCount();
 
-        /** The item in the slot, or null when it holds none. */
+        /**
+         * The item in the slot, or null when it holds none. Two slots holding the same item answer
+         * values that are {@code equals}, which is how stacks are grouped and merged.
+         */
         Object item(int slot);
+
+        /**
+         * Whether a slot's item, as {@link #item} answers it, is one a recipe's input accepts. The
+         * ingredient is the item the recipe book keeps, which a loader whose slot values are not
+         * that item compares here.
+         */
+        default boolean accepts(Object ingredient, Object item) {
+            return same(ingredient, item);
+        }
 
         int count(int slot);
 
@@ -244,7 +256,7 @@ public final class GrugRecipeTransfer {
             if (input.items().isEmpty()) {
                 continue;
             }
-            Available found = match(input.items(), available);
+            Available found = match(input.items(), available, slots);
             if (found == null) {
                 missing.add(inputSlot(info, index));
                 continue;
@@ -318,18 +330,18 @@ public final class GrugRecipeTransfer {
     }
 
     /** The first item an input slot accepts that still has one left, in the reference's order. */
-    private static Available match(List<Object> accepted, List<Available> available) {
+    private static Available match(List<Object> accepted, List<Available> available, Slots slots) {
         for (Available candidate : available) {
-            if (candidate.count > 0 && contains(accepted, candidate.item)) {
+            if (candidate.count > 0 && contains(accepted, candidate.item, slots)) {
                 return candidate;
             }
         }
         return null;
     }
 
-    private static boolean contains(List<Object> items, Object item) {
+    private static boolean contains(List<Object> items, Object item, Slots slots) {
         for (Object candidate : items) {
-            if (same(candidate, item)) {
+            if (slots.accepts(candidate, item)) {
                 return true;
             }
         }

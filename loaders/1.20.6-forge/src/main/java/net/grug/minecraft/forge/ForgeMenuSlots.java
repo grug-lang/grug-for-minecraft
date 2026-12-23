@@ -11,12 +11,30 @@ import net.minecraft.world.item.ItemStack;
  * every rule a slot carries is the game's: a crafting slot's own stack size, a slot the player may
  * not take from, and the menu's own change broadcast.
  *
- * <p>An item is handed out as a one-count copy, because the transfer compares items with {@code
- * equals} and a game stack's equality includes its count: a copy of one makes the comparison the
- * item and its components alone, which is what the reference's {@code
- * ItemStack.isSameItemSameComponents} means. A count is read separately.
+ * <p>An item is handed out as a {@link Held} one-count copy, because the transfer compares items
+ * with {@code equals} and {@code ItemStack} has no {@code equals} of its own. A held item equals
+ * another by {@code ItemStack.isSameItemSameComponents}, and a recipe's input, which the recipe
+ * book keeps as an {@code Item}, accepts it by its item alone. A count is read separately.
  */
 final class ForgeMenuSlots implements GrugRecipeTransfer.Slots {
+
+    /** A slot's item with the value equality the transfer's grouping and merging need. */
+    private record Held(ItemStack stack) {
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof Held held
+                    && ItemStack.isSameItemSameComponents(stack, held.stack);
+        }
+
+        @Override
+        public int hashCode() {
+            return stack.getItem().hashCode();
+        }
+    }
+
+    private static ItemStack stackOf(Object item) {
+        return ((Held) item).stack();
+    }
 
     private final Player player;
     private final AbstractContainerMenu menu;
@@ -38,7 +56,12 @@ final class ForgeMenuSlots implements GrugRecipeTransfer.Slots {
     @Override
     public Object item(int index) {
         ItemStack stack = slot(index).getItem();
-        return stack.isEmpty() ? null : stack.copyWithCount(1);
+        return stack.isEmpty() ? null : new Held(stack.copyWithCount(1));
+    }
+
+    @Override
+    public boolean accepts(Object ingredient, Object item) {
+        return ingredient == stackOf(item).getItem();
     }
 
     @Override
@@ -48,7 +71,7 @@ final class ForgeMenuSlots implements GrugRecipeTransfer.Slots {
 
     @Override
     public int maxStack(int index, Object item) {
-        return slot(index).getMaxStackSize((ItemStack) item);
+        return slot(index).getMaxStackSize(stackOf(item));
     }
 
     @Override
@@ -58,12 +81,12 @@ final class ForgeMenuSlots implements GrugRecipeTransfer.Slots {
 
     @Override
     public boolean mayPlace(int index, Object item) {
-        return slot(index).mayPlace((ItemStack) item);
+        return slot(index).mayPlace(stackOf(item));
     }
 
     @Override
     public int insert(int index, Object itemObj, int count, int limit) {
-        ItemStack item = (ItemStack) itemObj;
+        ItemStack item = stackOf(itemObj);
         Slot target = slot(index);
         int size = Math.min(count, Math.min(limit, target.getMaxStackSize(item)));
         if (size <= 0) {
@@ -91,7 +114,7 @@ final class ForgeMenuSlots implements GrugRecipeTransfer.Slots {
     @Override
     public void set(int index, Object itemObj, int count) {
         Slot target = slot(index);
-        target.set(((ItemStack) itemObj).copyWithCount(count));
+        target.set(stackOf(itemObj).copyWithCount(count));
         target.setChanged();
     }
 
@@ -100,7 +123,7 @@ final class ForgeMenuSlots implements GrugRecipeTransfer.Slots {
         if (count <= 0) {
             return;
         }
-        player.drop(((ItemStack) itemObj).copyWithCount(count), false);
+        player.drop(stackOf(itemObj).copyWithCount(count), false);
     }
 
     @Override
