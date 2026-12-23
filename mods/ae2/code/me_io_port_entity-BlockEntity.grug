@@ -17,17 +17,15 @@
 # The port keeps the reference's cell byte arithmetic so a FILL pass asks the network only for what
 # the cell has room for, and an EMPTY pass subtracts only what the network took, which is the
 # reference putting the refused part back.
-# The three upgrade slots are the reference's speed and redstone cards; the port has no per-slot
-# upgrade inventory, so the two counts and the redstone mode are saved numbers the GUI writes in
-# phase two, the same shape the inscriber's speed takes.
+# Slots 12 to 14 are the reference's three upgrade slots, which the sides do not reach. Each slot
+# counts as at most one card, the reference's stack limit of 1, because the host has no per-slot
+# limit. The three modes are saved numbers the GUI's buttons write.
 export init(ctx: BlockEntityInitContext) {
     if me.get_saved_number("io_init") == 0 {
         me.set_saved_number("io_init", 1.0)
         # OperationMode.EMPTY is the reference's default, and FullnessMode.EMPTY with it.
         me.set_saved_number("io_operation", 1.0)
         me.set_saved_number("io_fullness", 0.0)
-        me.set_saved_number("io_speed", 0.0)
-        me.set_saved_number("io_redstone", 0.0)
         me.set_saved_number("io_rs_mode", 0.0)
     }
     ctx.set_insertable_slots(0, 5)
@@ -219,7 +217,7 @@ local _post_request(store: Store, grid: string, slot: number, mode: number, item
 # TileIOPort.isEnabled: with no redstone card the port always works; with one, HIGH_SIGNAL works
 # while powered and every other mode while unpowered, which is the reference's else arm.
 local _enabled() bool {
-    if me.get_saved_number("io_redstone") <= 0 {
+    if _cards("grug:me_redstone_card") <= 0 {
         return true
     }
     powered: bool = _powered()
@@ -238,9 +236,24 @@ local _powered() bool {
     return me.level().has_neighbor_signal(x, y, z)
 }
 
+# The upgrade slots holding this card.
+local _cards(id: string) number {
+    card: Item = item(resource_location(id))
+    count: number = 0
+    slot: number = 12
+    while slot < 15 {
+        item_opt: Option[Item] = me.get_item_in_slot(slot)
+        if item_opt.has() and equals(item_opt.unwrap(), card) {
+            count = count + 1
+        }
+        slot = slot + 1
+    }
+    return count
+}
+
 # 256 items times 2, 4 or 8 for the reference's one to three speed cards.
 local _speed_factor() number {
-    speed: number = me.get_saved_number("io_speed")
+    speed: number = _cards("grug:me_acceleration_card")
     if speed >= 3 {
         return 8.0
     }

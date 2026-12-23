@@ -1,9 +1,8 @@
 # The Matter Condenser (#2439), a TileCondenser. It is not a grid node: it holds no channel and no
 # power of its own, and an item put in its input slot 0 is turned into stored power at once, one unit
 # per item. Slot 2 is a storage component whose 8-bytes-per-byte capacity caps stored power, slot 1
-# is the output, and the output mode is TRASH (0), MATTER_BALLS (1) or SINGULARITY (2). The mode is
-# set through the reference's GUI, which is out of scope, so a port player cannot change it yet; the
-# saved number and a test can, which is recorded as a deviation.
+# is the output, and the output mode is TRASH (0), MATTER_BALLS (1) or SINGULARITY (2), which the
+# GUI's button steps through.
 export init(ctx: BlockEntityInitContext) {
     if me.get_saved_number("initialised") == 0 {
         me.set_saved_number("mode", 0.0)
@@ -21,7 +20,10 @@ export tick() {
     if count > 0 {
         me.take_item_from_slot(0, count)
         _add_power(count)
+    } else if me.get_saved_number("mode_changed") != 0 {
+        _add_power(0)
     }
+    me.set_saved_number("mode_changed", 0)
 }
 
 # TileCondenser.addPower. The output loop stops when the output slot cannot take another item, so

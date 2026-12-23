@@ -12,15 +12,58 @@
 # config lives under "config" in the stack's own data (ItemStack.get_data), one record per item with
 # its damage, and its upgrades under "upgrades", so a cell carries its partition when it is moved.
 # CopyMode.CLEAR_ON_REMOVE is the reference's default and keeps the config on a cell that stays; the
-# KEEP_ON_REMOVE mode keeps the workbench's list when the cell leaves. The reference's fuzzy mode
-# and its partition button belong to the container, which writes the cell's own FuzzyMode, so they
-# are phase-two GUI work and no config path here writes them.
+# KEEP_ON_REMOVE mode keeps the workbench's list when the cell leaves. The GUI's clear and partition
+# buttons (ContainerCellWorkbench.clear and partition) are done on the next tick: clear empties the
+# config, and partition fills it with the types the cell stores, both writing the cell. Because the
+# config slots are real slots, partition makes items a player can take, the same deviation as
+# loading a partitioned cell.
 export item_extracted(slot: number, amount: number) {
     _changed(slot, 0)
 }
 
 export item_inserted(slot: number, amount: number) {
     _changed(slot, 1)
+}
+
+export tick() {
+    action: number = me.get_saved_number("cw_action")
+    if action == 0 {
+        return
+    }
+    me.set_saved_number("cw_action", 0)
+    me.set_saved_number("cw_busy", 1)
+    _clear_config()
+    if action == 2 {
+        _partition()
+    }
+    if _has_cell() {
+        _write_cell()
+    }
+    me.set_saved_number("cw_busy", 0)
+}
+
+# One config slot for each type the cell stores, in the cell's own order, up to the 63 slots.
+local _partition() {
+    if not _has_cell() {
+        return
+    }
+    stack_opt: Option[ItemStack] = me.get_item_stack_in_slot(0)
+    if not stack_opt.has() {
+        return
+    }
+    bag: Store = stack_opt.unwrap().get_data()
+    index: number = 0
+    slot: number = 1
+    count: number = bag.list_size("rows")
+    while index < count and slot < 64 {
+        item_opt: Option[Item] = bag.get_list_item("rows", index, "item")
+        if item_opt.has() and bag.get_list_number("rows", index, "count") > 0 {
+            me.set_item_in_slot(slot, item_opt.unwrap(), 1)
+            me.set_item_damage_in_slot(slot, bag.get_list_number("rows", index, "damage"))
+            slot = slot + 1
+        }
+        index = index + 1
+    }
 }
 
 # TileCellWorkbench.onChangeInventory: the cell slot loads the cell's partition when it has one and

@@ -1,20 +1,23 @@
 # The node an Energy Acceptor (#2439) registers with the ME network. TileEnergyAcceptor is an
 # AENetworkPowerTile with getInternalMaxPower 0 and an idle draw of 0: it holds no power of its own,
-# and funnels power it is handed straight into the grid. The port has no external energy integration
-# yet (no other mod's cable calls into it), so the acceptor only joins the grid here and has nothing
-# to funnel, which is recorded as a deviation. The reference connects it on every side.
+# and funnels power it is handed straight into the grid. Power arrives through the host's energy
+# receiver, which the BuildCraft engines and power pipes feed in MJ. The reference converts RF at
+# 0.5 AE (PowerRatios), and BuildCraft's MJ is 10 RF, so one MJ is 5 AE. The host has no callback for
+# a receive, so the receiver buffers what arrives and the next tick moves it into the grid; an
+# acceptor with no grid keeps it, and the buffer's size bounds one tick's intake. The reference asks
+# the grid how much it wants, where the port's grid takes any amount, both of which are deviations.
+# The reference connects it on every side.
 # The node claims a slot in the store's node table on its first init, writes its facts to that record
 # and marks the graph dirty, so the root rebuilds the component the acceptor joined. The slot is a
 # saved number on the block entity, so a chunk load rewrites the same record instead of taking a
 # second one.
 export init(ctx: BlockEntityInitContext) {
-    ctx.set_power_receiver(0.0)
+    ctx.set_power_receiver(10000.0)
     _register()
 }
 
-# TileEnergyAcceptor stores nothing, so its tick publishes no idle draw and draws no power. The
-# funnelPowerIntoStorage the reference overrides becomes a host entry only when an energy integration
-# exists to hand the acceptor power.
+# TileEnergyAcceptor.funnelPowerIntoStorage: whatever arrived goes to the grid's own per-tick power,
+# where the vibration chamber's injection also goes. It publishes no idle draw and draws no power.
 export tick() {
     store: Store = me.get_store()
     slot: number = _node_ready(store)
@@ -23,6 +26,13 @@ export tick() {
     }
     store.set_number(_idle_key(slot), 0.0)
     store.set_number(_draw_key(slot), 0.0)
+    grid: string = store.get_list_text("nodes", slot, "grid")
+    if String.length(grid) == 0 or me.get_energy_stored() <= 0 {
+        return
+    }
+    power: number = me.extract_energy(me.get_energy_stored()) * 5.0
+    key: string = String.concat("grid/", grid)
+    store.set_list_number(key, 0, "extra", store.get_list_number(key, 0, "extra") + power)
 }
 
 # The node's slot when the world still answers at its position, or -1 when it does not, with the

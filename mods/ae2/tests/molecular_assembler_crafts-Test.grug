@@ -24,7 +24,12 @@ export tick(ctx: TestTickContext) {
         _grid(normal)
         normal.receive_energy(1500.0)
         _grid(fast)
-        fast.set_saved_number("speed_upgrades", 5.0)
+        card: Item = item(resource_location("grug:me_acceleration_card"))
+        slot: number = 11
+        while slot < 16 {
+            fast.set_item_in_slot(slot, card, 1)
+            slot = slot + 1
+        }
         fast.receive_energy(1500.0)
         _grid(unpowered)
         level.place_block(x + 9, y, z, "grug:me_molecular_assembler")

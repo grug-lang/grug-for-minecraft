@@ -1,6 +1,22 @@
 # Cell Workbench (#2439), BlockCellWorkbench: Material.iron with the reference's default hardness
 # 2.2. Its block entity synchronises the cell's partition with the workbench's config slots; the
 # block itself only carries the inventory and the placement.
+# GuiCellWorkbench's clear, partition and copy mode buttons, left of the panel. The first two are
+# left to the entity's next tick, which owns the config slots; the copy mode flips between
+# CLEAR_ON_REMOVE (0) and KEEP_ON_REMOVE (1). The reference's fuzzy button writes a mode nothing in
+# the port reads yet (#967), so it is not drawn.
+export gui_button(world: Level, x: number, y: number, z: number, player: Player, button: string) {
+    entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
+    if button == "clear" {
+        entity.set_saved_number("cw_action", 1)
+    } else if button == "partition" {
+        entity.set_saved_number("cw_action", 2)
+    } else if button == "copy" {
+        entity.set_saved_number("cw_copy", 1 - entity.get_saved_number("cw_copy"))
+    }
+    _panel(player, entity)
+}
+
 export init(ctx: BlockInitContext) {
     ctx.set_material("iron")
     ctx.set_hardness(2.2)
@@ -23,6 +39,11 @@ export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, 
             return
         }
     }
+    entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
+    _panel(player, entity)
+}
+
+local _panel(player: Player, entity: BlockEntity) {
     layout: GUI = gui(r"assets/grug/textures/gui/cellworkbench.png")
     ink: Color = Color.rgb(64, 64, 64)
     slot: number = 1
@@ -37,6 +58,12 @@ export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, 
     }
     layout.add_slot(64, 187, 8)
     layout.add_slot(65, 187, 26)
-    entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
+    copy: string = "C"
+    if entity.get_saved_number("cw_copy") == 1 {
+        copy = "K"
+    }
+    layout.add_button("clear", "X", -18, 8, 16, 16)
+    layout.add_button("partition", "P", -18, 28, 16, 16)
+    layout.add_button("copy", copy, -18, 48, 16, 16)
     layout.open(player, entity)
 }
