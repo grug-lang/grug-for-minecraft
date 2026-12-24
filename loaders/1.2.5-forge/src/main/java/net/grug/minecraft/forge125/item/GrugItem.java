@@ -1,11 +1,14 @@
 package net.grug.minecraft.forge125.item;
 
 import net.grug.minecraft.grug.GrugItemData;
+import net.grug.minecraft.grug.GrugItemUse;
 import net.minecraft.src.Block;
 import net.minecraft.src.Entity;
 import net.minecraft.src.EntityLiving;
+import net.minecraft.src.EntityPlayer;
 import net.minecraft.src.Item;
 import net.minecraft.src.ItemStack;
+import net.minecraft.src.World;
 
 /**
  * A dynamic item backed by a grug item script, with what its {@code properties()} declared. A tool
@@ -79,5 +82,20 @@ public class GrugItem extends Item {
     @Override
     public int getDamageVsEntity(Entity target) {
         return data.attackDamage != null ? data.attackDamage : super.getDamageVsEntity(target);
+    }
+
+    /** A click on a block runs the item's {@code use}, which keeps the game from placing it. */
+    @Override
+    public boolean onItemUse(
+            ItemStack stack, EntityPlayer player, World world, int x, int y, int z, int side) {
+        return GrugItemUse.useOnBlock(itemFileId, world, player, stack, x, y, z, side);
+    }
+
+    /** A click at the air, whose held stack the export may have replaced. */
+    @Override
+    public ItemStack onItemRightClick(ItemStack stack, World world, EntityPlayer player) {
+        GrugItemUse.useInAir(itemFileId, world, player, stack);
+        ItemStack held = player.inventory.getCurrentItem();
+        return held == null ? stack : held;
     }
 }

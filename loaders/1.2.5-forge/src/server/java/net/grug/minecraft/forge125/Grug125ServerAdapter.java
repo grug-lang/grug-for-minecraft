@@ -7,6 +7,7 @@ import net.grug.minecraft.core.GrugClientLight;
 import net.grug.minecraft.core.GrugClientSavedNumbers;
 import net.grug.minecraft.core.GrugClientTestCalls;
 import net.grug.minecraft.core.GrugControlServer;
+import net.grug.minecraft.core.GrugEntityAccess;
 import net.grug.minecraft.core.GrugForge125Arms;
 import net.grug.minecraft.core.GrugGameSpeed;
 import net.grug.minecraft.core.GrugLightResend;
@@ -84,6 +85,19 @@ public class Grug125ServerAdapter extends Grug125Adapter {
                     ((EntityPlayerMP) player).updateHeldItem();
                 }
             };
+
+    private final GrugEntityAccess entityAccess =
+            new Grug125EntityAccess() {
+                @Override
+                public void closeScreen(Object player) {
+                    ((EntityPlayerMP) player).closeScreen();
+                }
+            };
+
+    @Override
+    public GrugEntityAccess entityAccess() {
+        return entityAccess;
+    }
 
     @Override
     public GrugStacks stacks() {

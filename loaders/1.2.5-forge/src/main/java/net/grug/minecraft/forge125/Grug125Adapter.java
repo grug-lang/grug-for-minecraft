@@ -5,6 +5,7 @@ import cpw.mods.fml.common.FMLCommonHandler;
 import net.grug.minecraft.core.GrugBlockIdCache;
 import net.grug.minecraft.core.GrugBlockSync;
 import net.grug.minecraft.core.GrugColumnSky;
+import net.grug.minecraft.core.GrugEntityAccess;
 import net.grug.minecraft.core.GrugItemStacks;
 import net.grug.minecraft.core.GrugLightBatch;
 import net.grug.minecraft.core.GrugLightSweep;
@@ -109,6 +110,13 @@ public abstract class Grug125Adapter extends GrugRecipeBookAdapter implements Mo
     @Override
     public GrugStacks stacks() {
         return stacks;
+    }
+
+    private final GrugEntityAccess entityAccess = new Grug125EntityAccess();
+
+    @Override
+    public GrugEntityAccess entityAccess() {
+        return entityAccess;
     }
 
     @Override
