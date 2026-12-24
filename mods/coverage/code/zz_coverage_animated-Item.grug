@@ -1,0 +1,5 @@
+# An item whose texture declares an animation in the .png.mcmeta beside it (#3064). Its name sorts
+# after every other item's, so it moves no other item's id.
+export init(ctx: ItemInitContext) {
+    print("zz_coverage_animated")
+}

@@ -2,6 +2,7 @@ package net.grug.minecraft.ornithe.mixin;
 
 import net.grug.minecraft.grug.GrugReference;
 import net.grug.minecraft.ornithe.client.GrugFrozenAnimations;
+import net.grug.minecraft.ornithe.client.GrugSheets;
 import net.minecraft.client.render.texture.DynamicTexture;
 import net.minecraft.client.render.texture.TextureManager;
 
@@ -23,8 +24,8 @@ import java.util.List;
  * pixels over the pack's tile and a capture of water would come out transparent. {@link
  * GrugFrozenAnimations} names which entries are the game's; the skin textures the game downloads
  * are not named and stay in the list, and grug's own sheets are ordinary uploaded images rather
- * than dynamic textures, so no list entry holds them. See {@link GrugReference#isAnimationFrozen()}
- * and #1771.
+ * than dynamic textures, so no list entry holds them: {@link GrugSheets#tick} animates them. See
+ * {@link GrugReference#isAnimationFrozen()} and #1771.
  */
 @Mixin(TextureManager.class)
 public class TextureManagerMixin {
@@ -32,6 +33,8 @@ public class TextureManagerMixin {
 
     @Inject(method = "tick", at = @At("HEAD"))
     private void grug$dropGameAnimations(CallbackInfo ci) {
+        // Grug's own animated sprites, which the game's list does not hold (#3064).
+        GrugSheets.tick((TextureManager) (Object) this, GrugReference.isAnimationFrozen());
         if (!GrugReference.isAnimationFrozen()) {
             return;
         }
