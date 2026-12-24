@@ -53,4 +53,13 @@ public interface GrugStacks {
 
     /** A new stack of one smelting operation's output, or null for an item no recipe takes. */
     Object smeltResult(Object item, int damage);
+
+    /** A copy of the stack that shares nothing with it. */
+    Object copyStack(Object stack);
+
+    /**
+     * Gives the game's furnace a recipe from {@code item} at {@code damage} to {@code output},
+     * which is this recipe's own copy. A later recipe for the same input and damage replaces it.
+     */
+    void addSmeltingRecipe(Object item, int damage, Object output, float experience);
 }

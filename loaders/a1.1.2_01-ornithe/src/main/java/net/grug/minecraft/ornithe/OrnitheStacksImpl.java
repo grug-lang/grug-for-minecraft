@@ -6,8 +6,11 @@ import net.minecraft.entity.mob.player.PlayerEntity;
 import net.minecraft.inventory.Inventory;
 import net.minecraft.item.ItemStack;
 
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
 /** What this version alone decides about the stack operations (#2439). */
-final class OrnitheStacksImpl extends OrnitheStacks {
+public final class OrnitheStacksImpl extends OrnitheStacks {
     private final OrnitheAdapter adapter;
 
     OrnitheStacksImpl(OrnitheAdapter adapter) {
@@ -37,6 +40,26 @@ final class OrnitheStacksImpl extends OrnitheStacks {
     @Override
     public void setCursorStack(Object player, Object stack) {
         adapter.putCursorStack((PlayerEntity) player, stack == null ? null : copyOf(stack));
+    }
+
+    /**
+     * The added recipes' output ids by input id, which the furnace mixin answers from, since this
+     * version's table is a switch with nothing to register into.
+     */
+    public static final Map<Integer, Integer> ADDED_SMELTING = new ConcurrentHashMap<>();
+
+    @Override
+    public Object copyStack(Object stack) {
+        return copyOf(stack);
+    }
+
+    /**
+     * This furnace looks an input up by its id alone, makes one of the output at damage 0 and keeps
+     * no experience.
+     */
+    @Override
+    public void addSmeltingRecipe(Object item, int damage, Object output, float experience) {
+        ADDED_SMELTING.put(idOf(item), ((ItemStack) output).id);
     }
 
     @Override

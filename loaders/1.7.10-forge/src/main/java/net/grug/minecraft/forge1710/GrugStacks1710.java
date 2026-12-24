@@ -10,6 +10,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.item.crafting.FurnaceRecipes;
 import net.minecraft.nbt.NBTTagCompound;
 
+import java.util.Iterator;
 import java.util.Random;
 
 /** 1.7.10's whole-stack operations (#2439): an ItemStack keeps its data id in its NBT tag. */
@@ -109,6 +110,26 @@ final class GrugStacks1710 implements GrugStacks {
     public int takeInventoryItems(Object player, int slot, int count) {
         ItemStack taken = ((EntityPlayer) player).inventory.decrStackSize(slot, count);
         return taken == null ? 0 : taken.stackSize;
+    }
+
+    @Override
+    public Object copyStack(Object stack) {
+        return ((ItemStack) stack).copy();
+    }
+
+    /** The game keys its recipes by stack identity, so an earlier one is removed first. */
+    @Override
+    public void addSmeltingRecipe(Object item, int damage, Object output, float experience) {
+        Iterator<?> inputs = FurnaceRecipes.instance().getSmeltingList().keySet().iterator();
+        while (inputs.hasNext()) {
+            ItemStack input = (ItemStack) inputs.next();
+            if (input.getItem() == item && input.getMetadata() == damage) inputs.remove();
+        }
+        FurnaceRecipes.instance()
+                .addSmeltingRecipe(
+                        new ItemStack((Item) item, 1, damage),
+                        ((ItemStack) output).copy(),
+                        experience);
     }
 
     @Override

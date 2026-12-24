@@ -5519,8 +5519,42 @@ public class HostFunctions extends PendingHostFunctions {
                 "item_smelt_result",
                 "item",
                 itemId,
-                (stacks, item) -> stackOption(stacks.smeltResult(item, (int) damage)),
+                (stacks, item) -> {
+                    int input = (int) damage;
+                    if (!GrugSmelting.has(item)) {
+                        return stackOption(stacks.smeltResult(item, input));
+                    }
+                    Object added = GrugSmelting.result(item, input);
+                    return stackOption(added == null ? null : stacks.copyStack(added));
+                },
                 0L);
+    }
+
+    public static void add_smelting_recipe(
+            long inputId, double damage, long outputId, double experience) {
+        if (!(experience >= 0)) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "add_smelting_recipe: The experience " + experience + " is below 0.");
+            return;
+        }
+        withStacks(
+                "add_smelting_recipe",
+                "item",
+                inputId,
+                (stacks, item) ->
+                        withStack(
+                                "add_smelting_recipe",
+                                outputId,
+                                stack -> {
+                                    Object output = stacks.copyStack(stack);
+                                    GrugSmelting.add(item, (int) damage, output);
+                                    stacks.addSmeltingRecipe(
+                                            item, (int) damage, output, (float) experience);
+                                    return null;
+                                },
+                                null),
+                null);
     }
 
     public static long Player_get_held_stack(long playerId) {

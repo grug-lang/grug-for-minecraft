@@ -122,6 +122,18 @@ public class Grug125Stacks implements GrugStacks {
     }
 
     @Override
+    public Object copyStack(Object stack) {
+        return ((ItemStack) stack).copy();
+    }
+
+    /** This version's furnace keeps no experience. */
+    @Override
+    public void addSmeltingRecipe(Object item, int damage, Object output, float experience) {
+        FurnaceRecipes.smelting()
+                .addSmelting(((Item) item).shiftedIndex, damage, ((ItemStack) output).copy());
+    }
+
+    @Override
     public Object smeltResult(Object item, int damage) {
         ItemStack result =
                 FurnaceRecipes.smelting().getSmeltingResult(new ItemStack((Item) item, 1, damage));

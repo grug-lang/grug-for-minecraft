@@ -3,16 +3,26 @@ package net.grug.minecraft.forge;
 import net.grug.minecraft.core.GrugStacks;
 import net.grug.minecraft.forge.block.entity.GrugBlockEntity;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.Container;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.item.crafting.CookingBookCategory;
+import net.minecraft.world.item.crafting.Ingredient;
+import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.item.crafting.SmeltingRecipe;
 import net.minecraft.world.level.Level;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * The whole-stack operations (#2439). The data id is kept in the stack's custom data component and
@@ -127,6 +137,40 @@ final class ForgeStacks implements GrugStacks {
     @Override
     public int takeInventoryItems(Object player, int slot, int count) {
         return ((Player) player).getInventory().removeItem(slot, count).getCount();
+    }
+
+    @Override
+    public Object copyStack(Object stack) {
+        return copyOf(stack);
+    }
+
+    /**
+     * This version loads its recipes from data packs, so an added one is put into the level's
+     * recipe manager under an id of its own, in place of the one added before for the same input.
+     */
+    @Override
+    public void addSmeltingRecipe(Object item, int damage, Object output, float experience) {
+        RecipeManager recipes = ((Level) adapter.getLevel()).getRecipeManager();
+        ResourceLocation key = BuiltInRegistries.ITEM.getKey((Item) item);
+        ResourceLocation id =
+                new ResourceLocation(
+                        "grug",
+                        "smelting/" + key.getNamespace() + "/" + key.getPath() + "_" + damage);
+        List<RecipeHolder<?>> kept = new ArrayList<>();
+        for (RecipeHolder<?> holder : recipes.getRecipes()) {
+            if (!holder.id().equals(id)) kept.add(holder);
+        }
+        kept.add(
+                new RecipeHolder<>(
+                        id,
+                        new SmeltingRecipe(
+                                "",
+                                CookingBookCategory.MISC,
+                                Ingredient.of((Item) item),
+                                copyOf(output),
+                                experience,
+                                200)));
+        recipes.replaceRecipes(kept);
     }
 
     @Override

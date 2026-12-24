@@ -7,6 +7,7 @@ import net.minecraft.inventory.Inventory;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.recipe.SmeltingRecipeManager;
 import net.modificationstation.stationapi.api.item.StationItemStack;
 import net.modificationstation.stationapi.api.recipe.SmeltingRegistry;
 
@@ -160,6 +161,17 @@ public final class StationApiStacks implements GrugStacks {
             main[slot] = null;
         }
         return taken;
+    }
+
+    @Override
+    public Object copyStack(Object stack) {
+        return copyOf(stack);
+    }
+
+    /** This furnace looks an input up by its id alone and keeps no experience. */
+    @Override
+    public void addSmeltingRecipe(Object item, int damage, Object output, float experience) {
+        SmeltingRecipeManager.getInstance().addRecipe(((Item) item).id, copyOf(output));
     }
 
     @Override

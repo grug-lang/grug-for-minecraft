@@ -39,6 +39,17 @@ final class OrnitheStacksImpl extends OrnitheStacks {
     }
 
     @Override
+    public Object copyStack(Object stack) {
+        return copyOf(stack);
+    }
+
+    /** This furnace looks an input up by its id alone and keeps no experience. */
+    @Override
+    public void addSmeltingRecipe(Object item, int damage, Object output, float experience) {
+        SmeltingManager.getInstance().register(idOf(item), (ItemStack) copyOf(output));
+    }
+
+    @Override
     public Object smeltResult(Object item, int damage) {
         ItemStack result = SmeltingManager.getInstance().getResult(idOf(item));
         return result == null ? null : result.copy();

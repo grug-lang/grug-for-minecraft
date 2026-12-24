@@ -9,10 +9,6 @@ package net.grug.minecraft.grug;
  */
 @GrugGenerated("not implemented yet: each method moves to HostFunctions with its tests (#2439)")
 class PendingHostFunctions {
-    public static void add_smelting_recipe(long a0, double a1, long a2, double a3) {
-        unsupported("add_smelting_recipe");
-    }
-
     public static void ChestLootContext_add(long a0, long a1, double a2, double a3, double a4) {
         unsupported("ChestLootContext.add");
     }

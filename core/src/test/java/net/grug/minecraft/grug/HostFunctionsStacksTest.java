@@ -120,6 +120,17 @@ class HostFunctionsStacksTest {
         public Object smeltResult(Object item, int damage) {
             return "sand".equals(item) ? new Stack("glass", 0, 1) : null;
         }
+
+        @Override
+        public Object copyStack(Object stack) {
+            Stack source = (Stack) stack;
+            return new Stack(source.item, source.damage, source.count);
+        }
+
+        @Override
+        public void addSmeltingRecipe(Object item, int damage, Object output, float experience) {
+            calls.add("smelt " + item + " " + damage + " " + experience);
+        }
     }
 
     private final Stacks stacks = new Stacks();
@@ -219,6 +230,28 @@ class HostFunctionsStacksTest {
         assertEquals(8.0, HostFunctions.Store_get_number(again, "bytes"));
         long other = HostFunctions.ItemStack_get_data(stackId(new Stack("cell", 0, 1)));
         assertEquals(0.0, HostFunctions.Store_get_number(other, "bytes"));
+    }
+
+    @Test
+    void anAddedRecipeAnswersItsOwnDamageAndReplacesTheOneBefore() {
+        long input = id(GrugEntityType.Item, "stick");
+        HostFunctions.add_smelting_recipe(input, 0, stackId(new Stack("coal", 1, 2)), 0.5);
+        Stack first = (Stack) valueOf(HostFunctions.item_smelt_result(input, 0));
+        assertEquals("coal", first.item);
+        assertEquals(2.0, first.count);
+        assertNull(valueOf(HostFunctions.item_smelt_result(input, 1)));
+        HostFunctions.add_smelting_recipe(input, 0, stackId(new Stack("flint", 0, 1)), 0);
+        assertEquals("flint", ((Stack) valueOf(HostFunctions.item_smelt_result(input, 0))).item);
+        assertEquals("smelt stick 0 0.5", stacks.calls.get(0));
+        assertNull(report());
+    }
+
+    @Test
+    void negativeExperienceAddsNoRecipe() {
+        long input = id(GrugEntityType.Item, "bone");
+        HostFunctions.add_smelting_recipe(input, 0, stackId(new Stack("coal", 0, 1)), -1);
+        assertNotNull(report());
+        assertNull(valueOf(HostFunctions.item_smelt_result(input, 0)));
     }
 
     @Test
