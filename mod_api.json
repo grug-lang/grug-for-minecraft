@@ -7045,6 +7045,17 @@
 						}
 					]
 				},
+				"set_full_bright": {
+					"description": "Makes the models and boxes the same render pass draws after this call full bright, unshaded by the world's light, or puts the world's light back with false: what a machine's glowing lights are drawn with. Forge's equivalent is Tessellator.setBrightness with the full lightmap value, Fabric's an emissive material or the LightmapTextureManager.MAX_LIGHT_COORDINATE quad emitter value.",
+					"parameters": [
+						{
+							"name": "full",
+							"type": {
+								"name": "bool"
+							}
+						}
+					]
+				},
 				"set_model_texture": {
 					"description": "Gives the models the same render pass draws after this call another texture for one of their texture variables: every face whose `texture` is `#key`, `key` without the `#`, takes `texture` instead of the one the model names, so one set of models is drawn in any number of skins. A later call for the same key replaces it, a key no model uses changes nothing, and nothing carries over to another pass. Only legal on the context render() was passed, while that call is running. Forge's equivalent is the override icon of a RenderBlocks, Fabric's a retextured baked model.",
 					"parameters": [

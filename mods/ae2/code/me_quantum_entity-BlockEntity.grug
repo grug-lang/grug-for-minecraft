@@ -38,7 +38,7 @@ export on_neighbor_change() {
 
 # RenderQNB: the 2 to 14 cube, three full-length bars for an edge ring of a formed bridge, a covered
 # cable stub toward each adjacent bridge block of a formed chamber or corner, and the lights of a
-# powered ring. The reference draws the lights at full brightness, which no render call here can.
+# powered ring. The lights are full bright.
 export render(ctx: RenderContext) {
     pos: BlockPos = me.block_pos()
     x: number = pos.x()
@@ -76,6 +76,7 @@ export render(ctx: RenderContext) {
         }
     }
     if formed and lit and not chamber {
+        ctx.set_full_bright(true)
         if corner {
             ctx.draw_model(r"assets/grug/models/block/me_quantum_corner_light.json", 0, 0, 0, 0, 0, 0)
         } else {

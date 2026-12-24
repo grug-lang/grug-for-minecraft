@@ -50,7 +50,7 @@ export on_neighbor_change() {
 # port's cache read. The line itself is not rescanned here, because only a block change can move it.
 # RenderSpatialPylon: a frame cube with a core drawn over it, both picked by the line's display byte.
 # The models are built along +y and turned onto the line's axis; the max end is the min end upside
-# down. The reference draws a powered core at full brightness, which the host cannot.
+# down. A powered core is full bright.
 export render(ctx: RenderContext) {
     bits: number = me.get_saved_number("display")
     place: number = Math.remainder(bits, 4)
@@ -98,6 +98,7 @@ export render(ctx: RenderContext) {
         }
     }
     ctx.draw_model(r"assets/grug/models/block/me_pylon_outer.json", turn_x, 0, turn_z, 0, 0, 0)
+    ctx.set_full_bright(bits != 0 and good)
     ctx.draw_model(r"assets/grug/models/block/me_pylon_inner.json", turn_x, 0, turn_z, 0, 0, 0)
 }
 

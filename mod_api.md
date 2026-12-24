@@ -541,6 +541,7 @@ Random.new_seeded(seed: number) Random
 .draw_decal(texture: resource, face: number, u: number, v: number, half: number, inset: number, color: Color, glowing: bool)
 .draw_model(model: resource, x: number, y: number, z: number, dx: number, dy: number, dz: number)
 .draw_oriented_model(model: resource, forward: number, up: number)
+.set_full_bright(full: bool)
 .set_model_texture(key: string, texture: resource)
 
 ## RenderFrameContext

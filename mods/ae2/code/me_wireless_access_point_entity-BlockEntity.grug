@@ -33,6 +33,7 @@ export render(ctx: RenderContext) {
     }
     ctx.draw_oriented_model(r"assets/grug/models/block/me_wireless_body.json", me.get_forward(), me.get_up())
     ctx.draw_oriented_model(r"assets/grug/models/block/me_wireless_torch.json", me.get_forward(), me.get_up())
+    ctx.set_full_bright(me.get_saved_number("lit") != 0)
     ctx.draw_oriented_model(r"assets/grug/models/block/me_wireless_lights.json", me.get_forward(), me.get_up())
 }
 

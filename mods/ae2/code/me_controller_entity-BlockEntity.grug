@@ -23,8 +23,7 @@ export on_neighbor_change() {
 # it runs along that axis; no axis draws the plain texture. State 2 is the grid's conflict, which
 # every controller of a conflicted grid shows, and state 1 is powered, which waits for the energy
 # milestone and is never written yet. The lights are drawn as a full cube just outside the block:
-# the host cannot ask for full brightness, so they are dimmer than the reference's, which is a gap
-# recorded in #2439.
+# full bright, as the reference draws them.
 export render(ctx: RenderContext) {
     level: Level = me.level()
     pos: BlockPos = me.block_pos()
@@ -43,6 +42,8 @@ export render(ctx: RenderContext) {
         }
         return
     }
+    # The lights are full bright, as the reference draws them.
+    ctx.set_full_bright(true)
     if xx {
         _draw(ctx, 1, me.get_saved_number("state"))
     } else if yy {

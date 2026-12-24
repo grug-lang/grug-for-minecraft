@@ -17,10 +17,11 @@ export init(ctx: BlockEntityInitContext) {
 
 # AssemblerFX: what is being crafted hangs inside the frame while the craft runs.
 # RenderBlockAssembler: the frame, with the lights inside it while the node is active. The reference
-# animates the lights and draws them at a raised brightness, which no render call here does.
+# animates the lights, which this leaves still.
 export render(ctx: RenderContext) {
     ctx.draw_model(r"assets/grug/models/block/me_molecular_assembler.json", 0, 0, 0, 0, 0, 0)
     if me.get_saved_number("lit") != 0 {
+        ctx.set_full_bright(true)
         ctx.draw_model(r"assets/grug/models/block/me_molecular_assembler_lights.json", 0, 0, 0, 0, 0, 0)
     }
 }

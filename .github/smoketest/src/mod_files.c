@@ -393,6 +393,13 @@ static union grug_value RenderContext_set_model_texture(ARGS) {
     return none();
 }
 REGISTER("RenderContext", "set_model_texture", RenderContext_set_model_texture);
+// RenderContext.set_full_bright: only drawn, so a call outside render() is all there is to refuse.
+static union grug_value RenderContext_set_full_bright(ARGS) {
+    UNUSED;
+    pass_ctx(a, K_RENDER_CTX, "RenderContext.set_full_bright", "render");
+    return none();
+}
+REGISTER("RenderContext", "set_full_bright", RenderContext_set_full_bright);
 // add_glow_particle: only drawn, so what a test can observe is the report for a texture the mod does
 // not ship and for a number that is not one.
 static union grug_value Level_add_glow_particle(ARGS) {
