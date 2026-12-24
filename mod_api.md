@@ -629,6 +629,7 @@ String.trim(text: string) string
 .client_packet_without_world() bool
 .client_saved_number(block_entity: BlockEntity, name: string) number
 .close_screen()
+.count_inventory_item(player: Player, item: Item) number
 .craft_item(player: Player, stack: ItemStack)
 .current_tick() number
 .declared_binding_key(mod: string, id: string) number

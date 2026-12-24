@@ -24,6 +24,7 @@ repo_module = importlib.util.module_from_spec(REPO_SPEC)
 REPO_SPEC.loader.exec_module(repo_module)
 
 ALL = [
+    "1.12.2-forge",
     "1.2.5-forge",
     "1.20.6-forge",
     "1.7.10-forge",

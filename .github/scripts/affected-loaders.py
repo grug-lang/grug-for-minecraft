@@ -201,6 +201,11 @@ def game_of(loaders: list[str], games=None) -> dict:
     return found
 
 
+# A loader whose adapter is still a skeleton only boots (#3168), so it stands in for no mechanism
+# while another loader of its family runs tests. Remove its name when its adapter lands.
+SKELETONS = frozenset({"1.12.2-forge"})
+
+
 def representatives(loaders: list[str], games=None, shares: dict[str, set[str]] | None = None):
     """The loader representing each family: family -> loader.
 
@@ -215,7 +220,8 @@ def representatives(loaders: list[str], games=None, shares: dict[str, set[str]] 
     shares = {} if shares is None else shares
     # A loader that shares code with another ranks below one that does not, at the same Minecraft.
     newest: dict[str, tuple[str, bool, str]] = {}
-    for loader in sorted(loaders):
+    # Skeletons last, so one represents only a family that has nothing else.
+    for loader in sorted(loaders, key=lambda name: (name in SKELETONS, name)):
         game = found.get(loader)
         family = game.kind if game is not None else loader
         minecraft = game.minecraft if game is not None else "0"
@@ -223,6 +229,8 @@ def representatives(loaders: list[str], games=None, shares: dict[str, set[str]] 
         best = newest.get(family)
         if best is None:
             newest[family] = (minecraft, alone, loader)
+            continue
+        if loader in SKELETONS:
             continue
         order = universal_jar.compare_semver(minecraft, best[0])
         if order > 0 or (order == 0 and alone and not best[1]):

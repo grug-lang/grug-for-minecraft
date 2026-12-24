@@ -1542,4 +1542,17 @@ public class Grug125ServerAdapter extends Grug125Adapter {
     protected IntSupplier queuedBytes() {
         return GrugServerRun.QUEUED_BYTES;
     }
+
+    /**
+     * Sends the whole inventory after a give. The server's right-click handler holds back slot
+     * updates while it runs the click, and records them as sent, so an item a click gives to
+     * another slot than the hand would never reach the client (#3189).
+     */
+    @Override
+    public void giveItemCountToPlayer(Object playerObj, Object itemObj, int count) {
+        super.giveItemCountToPlayer(playerObj, itemObj, count);
+        EntityPlayerMP player = (EntityPlayerMP) playerObj;
+        // MCP leaves sendContainerToPlayer unnamed in the server jar.
+        player.func_28017_a(player.craftingInventory);
+    }
 }

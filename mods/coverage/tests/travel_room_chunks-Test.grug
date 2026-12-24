@@ -97,7 +97,9 @@ local _place(ctx: TestTickContext) {
     block_x = feet.x()
     block_y = feet.y() - 1.0
     block_z = feet.z() + 4.0
-    level.place_block(block_x, block_y, block_z, "grug:coverage_mesh_saved")
+    # The landing can be past the area the next room build clears, so this is a temporary block
+    # (#3209).
+    ctx.place_temporary_block(block_x, block_y, block_z, "grug:coverage_mesh_saved")
     placed_tick = ctx.current_tick()
     marker: Option[BlockEntity] = level.get_block_entity(block_x, block_y, block_z)
     ctx.assert(marker.has(), "The chunk-mesh marker should have a block entity.")

@@ -148,6 +148,16 @@ static union grug_value TTC_get_held_count(ARGS) {
     return num(inv[0].has ? inv[0].count : 0);
 }
 REGISTER("TestTickContext", "get_held_count", TTC_get_held_count);
+static union grug_value TTC_count_inventory_item(ARGS) {
+    UNUSED;
+    if (!get_obj(a[1]._id, K_PLAYER)) return fail("TestTickContext.count_inventory_item: not a Player");  // SMOKETEST_EXCL_BRANCH@2026-12-24T08:24Z: grug type-checks the player argument, so no test can pass another object and the refusal is untaken
+    if (!get_obj(a[2]._id, K_ITEM)) return fail("TestTickContext.count_inventory_item: not an Item");  // SMOKETEST_EXCL_BRANCH@2026-12-24T08:24Z: grug type-checks the item argument, so no test can pass another object and the refusal is untaken
+    double count = 0;
+    for (size_t i = 0; i < INV_SLOTS; i++)
+        if (inv[i].has && inv[i].item == a[2]._id) count += inv[i].count;
+    return num(count);
+}
+REGISTER("TestTickContext", "count_inventory_item", TTC_count_inventory_item);
 static union grug_value Player_get_held_item(ARGS) {
     UNUSED;
     if (!get_obj(a[0]._id, K_PLAYER)) return fail("Player.get_held_item: not a Player");  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: grug type-checks the player argument, so no test can pass another object and the refusal is untaken

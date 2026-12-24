@@ -29,7 +29,7 @@ export tick(ctx: TestTickContext) {
         # Well outside the two-chunk render distance the run sets, so the client's chunk storage
         # never holds it.
         far_x: number = origin.x() + 200
-        level.place_block(far_x, origin.y(), origin.z(), "minecraft:air")
+        ctx.place_temporary_block(far_x, origin.y(), origin.z(), "minecraft:air")
         ctx.assert(level.get_block(far_x, origin.y(), origin.z()) == "minecraft:air", "The world the test reads should hold the air the placement put there.")
         ctx.not_done()
     } else if not ctx.world_settled() {

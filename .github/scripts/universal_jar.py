@@ -119,6 +119,8 @@ class Layer:
 # One entry per loaders/* directory. A new loader has to be added here, or the check fails.
 LAYERS = {
     "1.20.6-forge": Layer("forge", "net/grug/minecraft/forge/"),
+    # 1.12.2 has no Mixin either: core's GrugForgeMod is the class FML finds (#3168).
+    "1.12.2-forge": Layer("forge", "net/grug/minecraft/forge1122/"),
     # 1.7.10 has no Mixin, so its table entry names no mixin config: FML discovers the layer through
     # core's GrugForgeMod, the one class in the jar that carries FML 1.7.10's @Mod (#2438).
     "1.7.10-forge": Layer("forge", "net/grug/minecraft/forge1710/"),
@@ -138,6 +140,11 @@ LAYERS = {
     ),
     "b1.7.3-stationapi": Layer("fabric", "net/grug/minecraft/stationapi/"),
 }
+
+
+# Layers that only boot: they report grug's unsupported-game error to a player, so the jar's list
+# of the games grug runs on leaves them out (#3168).
+SKELETONS = frozenset({"1.12.2-forge"})
 
 
 class AssemblyError(Exception):
@@ -260,7 +267,9 @@ def root_mods_toml(version):
 
 
 def supported_games():
-    return "".join(f"{game.name}\n" for game in GAMES if game.expect).encode()
+    return "".join(
+        f"{game.name}\n" for game in GAMES if game.expect and game.expect not in SKELETONS
+    ).encode()
 
 
 def files_of(archive):
@@ -1037,10 +1046,18 @@ GAMES = [
         "Forge 1.12.2",
         "fml-asm5",
         "1.12.2",
-        {"forge": "14.23.5.2859"},
+        {"forge": "14.23.5.2860"},
+        "1.12.2-forge",
+        asm=52,
+    ),
+    Game(
+        "Forge 1.11.2",
+        "fml-asm5",
+        "1.11.2",
+        {"forge": "13.20.1.2588"},
         None,
         asm=52,
-        smoke="forge-1.12.2",
+        smoke="forge-1.11.2",
     ),
     Game(
         "Forge 1.7.10",
@@ -1126,10 +1143,8 @@ def activate(jar, game):
             if class_version(root.files[name]) > game.asm:
                 break
             if (FML_1_7_MOD if game.minecraft == "1.7.10" else FORGE_MOD) in root.files[name]:
-                # GrugForgeMod starts the table's layer for 1.7.10, and on every other game of the
-                # mechanism it starts none and reports grug's error (#2438).
-                if game.minecraft != "1.7.10":
-                    return REPORTS
+                # GrugForgeMod starts the table's layer for the game, and on a game of the
+                # mechanism without one it starts none and reports grug's error (#2438).
                 table = json.loads(root.files[FORGE_LAYERS_TABLE])
                 layers = [
                     loader

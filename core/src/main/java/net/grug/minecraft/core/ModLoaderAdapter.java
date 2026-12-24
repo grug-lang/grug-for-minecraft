@@ -544,6 +544,19 @@ public interface ModLoaderAdapter {
     }
 
     /**
+     * How many of the item the player's inventory holds across every slot, the hand's included,
+     * which {@code TestTickContext.count_inventory_item} asks. A loader that runs no test keeps the
+     * default, which reports the call.
+     */
+    @GrugGenerated("the default arm: every loader that runs tests implements the count")
+    default double countInventoryItem(Object playerObj, Object itemObj) {
+        Grug.hostFunctionErrorHappened(
+                Grug.statePtr,
+                "TestTickContext.count_inventory_item: This loader cannot count an inventory yet.");
+        return 0.0;
+    }
+
+    /**
      * Leaves the player's main hand holding {@code count} of the item it already holds. The stack
      * is there: a block's {@code use()} reaches this only for a hand {@link #getHeldCount} said
      * holds several, and a loader whose {@link #setHeldItem} syncs the inventory has to sync this

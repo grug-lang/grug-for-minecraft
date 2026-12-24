@@ -868,15 +868,28 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
     @Override
     public void setHeldItem(Object playerObj, Object itemObj) {
         PlayerEntity player = (PlayerEntity) playerObj;
-        // item() resolves a name with no matching Item to the block of that name, so a block can
-        // arrive here as well as an item.
-        ItemStack stack = null;
-        if (itemObj instanceof Item) {
-            stack = new ItemStack((Item) itemObj);
-        } else if (itemObj != null) {
-            stack = new ItemStack((Block) itemObj);
-        }
+        ItemStack stack = itemObj == null ? null : stackOf(itemObj, 1);
         player.inventory.setItem(player.inventory.selectedSlot, stack);
+    }
+
+    // item() resolves a name with no matching Item to the block of that name, so a block can arrive
+    // wherever an item does.
+    private static ItemStack stackOf(Object itemObj, int count) {
+        return itemObj instanceof Item
+                ? new ItemStack((Item) itemObj, count)
+                : new ItemStack((Block) itemObj, count);
+    }
+
+    @Override
+    public double countInventoryItem(Object playerObj, Object itemObj) {
+        Inventory inventory = ((PlayerEntity) playerObj).inventory;
+        Item item = stackOf(itemObj, 1).getItem();
+        int count = 0;
+        for (int slot = 0; slot < inventory.getSize(); slot++) {
+            ItemStack stack = inventory.getItem(slot);
+            if (stack != null && stack.getItem() == item) count += stack.size;
+        }
+        return count;
     }
 
     @Override
@@ -1073,7 +1086,7 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
 
     @Override
     public void giveItemCountToPlayer(Object playerObj, Object itemObj, int count) {
-        giveItemToPlayer((PlayerEntity) playerObj, (Item) itemObj, count);
+        giveItemToPlayer((PlayerEntity) playerObj, itemObj, count);
     }
 
     /**
@@ -1083,9 +1096,9 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
      */
     @GrugGenerated(
             "the null-player and full-inventory arms: a run gives to the player it just cleared")
-    private void giveItemToPlayer(PlayerEntity player, Item item, int count) {
+    private void giveItemToPlayer(PlayerEntity player, Object item, int count) {
         if (player == null) return;
-        ItemStack stack = new ItemStack(item, count);
+        ItemStack stack = stackOf(item, count);
         if (!player.inventory.addItem(stack) && stack.size > 0) {
             player.dropItem(stack, false);
         }

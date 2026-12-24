@@ -1,0 +1,119 @@
+// Build for the 1.12.2 Forge (14.23.5.2860) grug loader (#3168): ForgeGradle 6 under the root's
+// Gradle, as 1.20.6 builds. ForgeGradle resolves Minecraft while it configures, so the root's
+// settings include this loader only when -Dgrug.activeLoader names it.
+//
+// The loader boots in CI today. The adapter is a skeleton, so the suite and the goldens land with
+// the runtime port. FML 1.12.2 finds core's @Mod by scanning the classpath, so a development run
+// needs none of its own.
+
+plugins {
+    id 'net.minecraftforge.gradle' version '6.0.54'
+}
+
+apply from: '../../gradle/jacoco-loader.gradle'
+
+version = mod_version
+group = mod_group_id
+
+base {
+    archivesName = mod_id
+}
+
+tasks.withType(JavaExec) {
+    enableAssertions = true
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(8)
+
+minecraft {
+    mappings channel: mapping_channel, version: mapping_version
+
+    runs {
+        configureEach {
+            workingDirectory project.file('run')
+        }
+
+        client {}
+
+        server {
+            // Its own game directory, so a server and a client running at once (the multiplayer CI
+            // job) do not share a log, a config or a world. run-server sits where run does, so the
+            // development mods directory ../../../mods resolves the same way.
+            workingDirectory project.file('run-server')
+            args '--nogui'
+        }
+    }
+}
+
+repositories {
+    // Central's filtered mirror (#1453): the coverage agent and the test framework are resolved
+    // here first, so a 429 from Central cannot fail their download.
+    maven {
+        url 'https://maven-central.storage-download.googleapis.com/maven2/'
+        content {
+            includeGroup 'org.jacoco'
+            includeGroup 'org.ow2.asm'
+            includeGroup 'org.junit'
+            includeGroup 'org.junit.jupiter'
+            includeGroup 'org.junit.platform'
+            includeGroup 'org.opentest4j'
+            includeGroup 'org.apiguardian'
+        }
+    }
+    mavenCentral()
+}
+
+dependencies {
+    implementation project(':core')
+
+    minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
+}
+
+tasks.named('processResources', ProcessResources).configure {
+    var replaceProperties = [
+            minecraft_version: minecraft_version,
+            mod_id: mod_id, mod_name: mod_name, mod_version: mod_version,
+            mod_authors: mod_authors, mod_description: mod_description,
+    ]
+    inputs.properties replaceProperties
+
+    filesMatching('mcmod.info') {
+        expand replaceProperties
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    // CI compiles from a fresh checkout, where incremental compilation has nothing to be
+    // incremental against but still snapshots the whole classpath (#702).
+    if (System.getenv('GRUG_CI') == 'true') {
+        options.incremental = false
+    }
+}
+
+// ForgeGradle swaps these directories on the runs' classpath for the jar below Minecraft 1.13. That
+// jar is missing until something builds it, and layerJar's reobfJar renames it to SRG in place, which
+// a development run cannot load.
+legacy {
+    fixClasspath = false
+}
+
+// FML 1.12.2 reads a development mod's classes and resources from one directory.
+sourceSets.each {
+    def dir = layout.buildDirectory.dir("sourcesSets/$it.name")
+    it.output.resourcesDir = dir
+    it.java.destinationDirectory = dir
+}
+
+// This loader's layer of the universal jar, at the path universal_jar.py and run-loader.sh expect
+// from every loader. It is taken from the jar after reobfJar has renamed its members to SRG, which
+// is what an installed 1.12.2 runs.
+tasks.register('layerJar', Jar) {
+    dependsOn 'reobfJar'
+    from(zipTree(tasks.named('jar').flatMap { it.archiveFile })) {
+        exclude 'META-INF/MANIFEST.MF'
+        exclude 'mcmod.info'
+    }
+    archiveFileName = "grug-${project.projectDir.name}.jar"
+    destinationDirectory = layout.buildDirectory.dir('layer')
+}

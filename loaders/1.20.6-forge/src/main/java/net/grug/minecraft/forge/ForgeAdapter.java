@@ -52,6 +52,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
+import net.minecraft.network.protocol.game.ClientboundSetCarriedItemPacket;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -1806,10 +1807,23 @@ public abstract class ForgeAdapter extends GrugRecipeBookAdapter implements ModL
         net.minecraft.world.entity.player.Inventory inventory = server.getInventory();
         inventory.clearContent();
         inventory.selected = 0;
+        selectFirstSlotOnClient(server);
         // The whole menu, as the game itself sends after an item use. The client applies it to its
         // own inventory menu, so the copy the HUD draws is emptied too, a dedicated server's joined
         // client included. A copy with no server behind it has no synchronizer and sends nothing.
         server.inventoryMenu.sendAllDataToRemote();
+    }
+
+    /**
+     * The menu sync below carries slot contents and not which slot is selected, so without this a
+     * run started on another hotbar slot leaves the client drawing that slot while a test puts its
+     * item in the server's first one, and a settle wait never ends (#3208).
+     */
+    @GrugGenerated("the no-server arm: a test's reset always has the server's player")
+    private static void selectFirstSlotOnClient(Player server) {
+        if (server instanceof ServerPlayer serverPlayer) {
+            serverPlayer.connection.send(new ClientboundSetCarriedItemPacket(0));
+        }
     }
 
     @Override
@@ -1818,6 +1832,11 @@ public abstract class ForgeAdapter extends GrugRecipeBookAdapter implements ModL
         // goes there and the health packet carries it.
         Player player = serverSideOf((Player) playerObj);
         player.setHealth(player.getMaxHealth());
+    }
+
+    @Override
+    public double countInventoryItem(Object playerObj, Object itemObj) {
+        return serverSideOf((Player) playerObj).getInventory().countItem((Item) itemObj);
     }
 
     @Override

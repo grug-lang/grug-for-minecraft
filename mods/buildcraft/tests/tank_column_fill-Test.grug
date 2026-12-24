@@ -63,9 +63,11 @@ export tick(ctx: TestTickContext) {
     # TileTank.fill's walk stops above y=1 (`j > 1`), so a column standing on the world's second row
     # fills from y=2 up and leaves the tank at y=1 empty, however much the top tank is offered. The
     # amounts are zeroed first, so a repeated suite starts the column empty.
-    level.place_block(x, 1, z, "grug:tank")
-    level.place_block(x, 2, z, "grug:tank")
-    level.place_block(x, 3, z, "grug:tank")
+    # These rows are far below the area the next room build clears, so the tanks are temporary
+    # blocks (#3209).
+    ctx.place_temporary_block(x, 1, z, "grug:tank")
+    ctx.place_temporary_block(x, 2, z, "grug:tank")
+    ctx.place_temporary_block(x, 3, z, "grug:tank")
     lowest: BlockEntity = level.get_block_entity(x, 1, z).unwrap()
     second: BlockEntity = level.get_block_entity(x, 2, z).unwrap()
     third: BlockEntity = level.get_block_entity(x, 3, z).unwrap()

@@ -2383,7 +2383,7 @@
 					}
 				},
 				"replace_held_item": {
-					"description": "Takes the item the block used up off the player's held stack, replacing the last one with the named item. A stack of several loses one and keeps its item; a stack of one, or an empty hand, is replaced by one of the named item. An item name no item has changes nothing and reports the call. Only legal on the context use() was passed, while that call is running: a context saved for later is refused.",
+					"description": "Takes the item the block used up off the player's held stack and gives the named item for it. A stack of one, or an empty hand, is replaced by one of the named item. A stack of several loses one and keeps its item, and the player is given one of the named item: into their inventory, or dropped at their feet if it is full. An item name no item has changes nothing and reports the call. Only legal on the context use() was passed, while that call is running: a context saved for later is refused.",
 					"parameters": [
 						{
 							"name": "item",
@@ -8498,6 +8498,26 @@
 				},
 				"close_screen": {
 					"description": "Closes whatever screen is open. On a client that is its own screen. On a dedicated server it is forwarded to the joined client of the player who started the run (#1094), which closes its own screen, and 1.20.6's server also closes the container menu the player the test runs as has open. One client serves a whole test run, so a screen a test opened outlives that test; a screenshot test that follows one which opened a GUI calls this, or it captures that panel instead of the world. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused."
+				},
+				"count_inventory_item": {
+					"description": "Test only: how many of the item the player's whole inventory holds across every slot, the hand's included, whatever the items' damage. It is how a test sees an item that reached a slot other than the hand. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
+					"parameters": [
+						{
+							"name": "player",
+							"type": {
+								"name": "Player"
+							}
+						},
+						{
+							"name": "item",
+							"type": {
+								"name": "Item"
+							}
+						}
+					],
+					"return_type": {
+						"name": "number"
+					}
 				},
 				"craft_item": {
 					"description": "Has the player craft `stack`, as taking it out of a crafting result does, which the mod's server root hears as `item_crafted`.",

@@ -241,10 +241,10 @@ end a batch, after the lock is released, with `flock -n ~/agent-workspaces/local
   server exec data predated a core change rather than because of the golden. The 35 jobs are a large
   share of the 120 shared slots, and none can be dropped: a capture is drawn per loader, and
   `universal_jar.py check` needs a layer for every `loaders/` directory, so an installed job cannot
-  start without all six layers and the release jar.
+  start without all seven layers and the release jar.
 - A pull request also runs the dedicated-server leg of each loader whose own code its diff touches
   (`dedicated-needed.py --loaders`, #1601, #1656): none for a diff that reaches no loader, one for a
-  single loader, two for shared or Ornithe code and all six for `core/`, the API, `mods/coverage`,
+  single loader, two for shared or Ornithe code and all seven for `core/`, the API, `mods/coverage`,
   a mod test that calls a host function the joined client answers (#1706) or a doubt, since such a
   test can fail on a dedicated leg a client leg passes. A pull request also builds
   `layer-<loader>` for each Ornithe loader whose dedicated leg runs (`layer-selection.py`), since
@@ -508,7 +508,7 @@ with `NoClassDefFoundError` (#1246).
 - A full run of all five takes about 42 minutes of game time on a CI runner, four minutes on Alpha
   and 19 on 1.20.6, because the suite is 808 tests and only a minute or two per loader is boot and
   build. On a 15GB machine run at most two at a time, and end a local batch with the locked stop
-  under "Where Minecraft runs". The six client runs, the dedicated legs and the installs are what a
+  under "Where Minecraft runs". The seven client runs, the dedicated legs and the installs are what a
   full CI dispatch does in about 35 to 45 minutes of wall time over 58 jobs. `GrugTestRunner` prints
   what every test took, slowest first, at the end of a run.
 - Accepted goldens come from GitHub's runners, never a local run: a world capture differs slightly.
@@ -737,10 +737,10 @@ CI exercises the client and server split on every loader whose suite runs. The `
 suite from its tick, and a client joins it through quick play, so a regression in the split fails
 the build. A client-only call is forwarded to the joined client of the player who started the
 run, `GUI.open` included. Every loader has such a leg (`.github/scripts/dedicated-needed.py`
-lists all six, though 1.7.10-forge's is boot-only until its adapter lands), which is what #36
-closed on. The per-loader table that stood here, with 1.20.6
-and the GUI calls marked unsupported, had gone stale, so it is gone: which loader does what is
-stated in the issue that changes it.
+lists all seven, though 1.7.10-forge's and 1.12.2-forge's are boot-only until their adapters land),
+which is what #36 closed on. The per-loader table that stood here, with 1.20.6 and the GUI calls
+marked unsupported, had gone stale, so it is gone: which loader does what is stated in the issue
+that changes it.
 
 ## Writing tests
 

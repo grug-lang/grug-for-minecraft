@@ -176,13 +176,14 @@ runs:
     # setup-java's own gradle-wrapper entry held the same files and went with `cache: gradle`
     # (#782), which is why the step below has to stay ahead of the job's first Gradle invocation.
     #
-    # 1.20.6-forge restores this entry but never writes it. It is not a standalone loader, so its job
-    # runs only the root build and unpacks only 8.14; a key is written once, so a first write from
+    # 1.20.6-forge and 1.12.2-forge restore this entry but never write it. Neither is a standalone
+    # loader, so their jobs
+    # run only the root build and unpacks only 8.14; a key is written once, so a first write from
     # that job would leave an entry without 9.8, which the other four loaders' own wrappers need and
     # no later job could add. The four standalone jobs always hold both, because they publish core
     # with the root wrapper before building with their own.
     - name: Cache the Gradle distributions
-      if: inputs.save == 'true' && inputs.loader != '1.20.6-forge'
+      if: inputs.save == 'true' && inputs.loader != '1.20.6-forge' && inputs.loader != '1.12.2-forge'
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.gradle/wrapper
@@ -190,7 +191,7 @@ runs:
         restore-keys: ${{ steps.keys.outputs.dists-prefix }}
 
     - name: Restore the Gradle distributions
-      if: inputs.save != 'true' || inputs.loader == '1.20.6-forge'
+      if: inputs.save != 'true' || inputs.loader == '1.20.6-forge' || inputs.loader == '1.12.2-forge'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.gradle/wrapper
@@ -320,9 +321,9 @@ runs:
 
     # A standalone loader is its own Gradle build, with a .gradle of its own that holds the history
     # of its tasks: Loom's remapping, the jar, the layer, and on 1.2.5 the MCP toolchain's. 1.20.6-forge
-    # is built by the root build and has no such directory.
+    # and 1.12.2-forge are built by the root build and have no such directory.
     - name: Cache the loader's own build state
-      if: inputs.loader != '1.20.6-forge' && inputs.save == 'true'
+      if: inputs.loader != '1.20.6-forge' && inputs.loader != '1.12.2-forge' && inputs.save == 'true'
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: loaders/${{ inputs.loader }}/.gradle
@@ -330,7 +331,7 @@ runs:
         restore-keys: ${{ steps.keys.outputs.own-state-prefix }}
 
     - name: Restore the loader's own build state
-      if: inputs.loader != '1.20.6-forge' && inputs.save != 'true'
+      if: inputs.loader != '1.20.6-forge' && inputs.loader != '1.12.2-forge' && inputs.save != 'true'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: loaders/${{ inputs.loader }}/.gradle

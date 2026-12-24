@@ -35,6 +35,7 @@ import net.grug.minecraft.grug.GrugBlockEntityNbt;
 import net.grug.minecraft.grug.GrugDeclarations;
 import net.grug.minecraft.grug.GrugDisplayTicks;
 import net.grug.minecraft.grug.GrugGenerated;
+import net.grug.minecraft.grug.GrugIdPool;
 import net.grug.minecraft.grug.GrugInsertSlots;
 import net.grug.minecraft.grug.GrugLevelKey;
 import net.grug.minecraft.grug.GrugMobCap;
@@ -46,6 +47,7 @@ import net.grug.minecraft.grug.Vec3;
 import net.grug.minecraft.gui.GrugGuiBuilder;
 import net.grug.minecraft.ornithe.block.GrugBlock;
 import net.grug.minecraft.ornithe.block.GrugBlockEntityNbtAccess;
+import net.grug.minecraft.ornithe.block.GrugBlocks;
 import net.grug.minecraft.ornithe.block.GrugBoxRenderer;
 import net.grug.minecraft.ornithe.block.entity.GrugBlockEntity;
 import net.grug.minecraft.ornithe.block.entity.GrugSavedDataPacket;
@@ -75,10 +77,12 @@ import net.minecraft.entity.ItemEntity;
 import net.minecraft.entity.mob.MobCategory;
 import net.minecraft.entity.mob.MobEntity;
 import net.minecraft.entity.mob.player.PlayerEntity;
+import net.minecraft.entity.projectile.ArrowEntity;
 import net.minecraft.inventory.Inventory;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtIo;
 import net.minecraft.stat.achievement.AchievementStat;
 import net.minecraft.stat.achievement.Achievements;
 import net.minecraft.util.math.Box;
@@ -88,6 +92,7 @@ import net.minecraft.world.HitResult;
 import net.minecraft.world.LightType;
 import net.minecraft.world.World;
 import net.minecraft.world.chunk.WorldChunk;
+import net.minecraft.world.chunk.storage.AlphaChunkStorage;
 import net.ornithemc.osl.core.api.util.NamespacedIdentifier;
 import net.ornithemc.osl.core.api.util.NamespacedIdentifiers;
 import net.ornithemc.osl.lifecycle.api.client.MinecraftInstance;
@@ -97,7 +102,10 @@ import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
 
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.IOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -841,15 +849,28 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
     @Override
     public void setHeldItem(Object playerObj, Object itemObj) {
         PlayerEntity player = (PlayerEntity) playerObj;
-        // item() resolves a name with no matching Item to the block of that name, so a block can
-        // arrive here as well as an item.
-        ItemStack stack = null;
-        if (itemObj instanceof Item) {
-            stack = new ItemStack((Item) itemObj);
-        } else if (itemObj != null) {
-            stack = new ItemStack((Block) itemObj);
-        }
+        ItemStack stack = itemObj == null ? null : stackOf(itemObj, 1);
         player.inventory.setItem(player.inventory.selectedSlot, stack);
+    }
+
+    // item() resolves a name with no matching Item to the block of that name, so a block can arrive
+    // wherever an item does.
+    private static ItemStack stackOf(Object itemObj, int count) {
+        return itemObj instanceof Item
+                ? new ItemStack((Item) itemObj, count)
+                : new ItemStack((Block) itemObj, count);
+    }
+
+    @Override
+    public double countInventoryItem(Object playerObj, Object itemObj) {
+        Inventory inventory = ((PlayerEntity) playerObj).inventory;
+        Item item = stackOf(itemObj, 1).getItem();
+        int count = 0;
+        for (int slot = 0; slot < inventory.getSize(); slot++) {
+            ItemStack stack = inventory.getItem(slot);
+            if (stack != null && stack.getItem() == item) count += stack.size;
+        }
+        return count;
     }
 
     @Override
@@ -1062,7 +1083,7 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
 
     @Override
     public void giveItemCountToPlayer(Object playerObj, Object itemObj, int count) {
-        giveItemToPlayer((PlayerEntity) playerObj, (Item) itemObj, count);
+        giveItemToPlayer((PlayerEntity) playerObj, itemObj, count);
     }
 
     /**
@@ -1071,9 +1092,9 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
      * the give.
      */
     @GrugGenerated("the null-player arm: a run gives to the player it just cleared")
-    private void giveItemToPlayer(PlayerEntity player, Item item, int count) {
+    private void giveItemToPlayer(PlayerEntity player, Object item, int count) {
         if (player == null) return;
-        ItemStack stack = new ItemStack(item, count);
+        ItemStack stack = stackOf(item, count);
         // Beta's addItem returns true as soon as any part of the stack fits, and leaves the rest in
         // stack.size. The return value does not say whether all of it fit, so the remainder is
         // dropped whatever the add answered, as the reference does.
@@ -1637,6 +1658,123 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
     @Override
     public Object getBlockEntityLevel(Object blockEntityObj) {
         return ((BlockEntity) blockEntityObj).world;
+    }
+
+    @Override
+    @GrugGenerated(
+            "the round trip's error answers need a missing level or player, an exhausted id pool or"
+                + " a corrupted read-back, none of which a run can force; the grug test asserts the"
+                + " id it answers")
+    public long highBlockRoundTrip() {
+        net.minecraft.world.World world = (net.minecraft.world.World) getLevel();
+        Vec3 origin = getTestOrigin();
+        if (world == null || origin == null) {
+            return roundTripError("There is no level and test player to test with yet.");
+        }
+        int x = (int) Math.floor(origin.x());
+        int y = (int) Math.floor(origin.y());
+        int z = (int) Math.floor(origin.z());
+
+        // Every low id is taken for the length of the call, so only a search that continues above
+        // 255 has an id to hand out. Any item marks an id as taken.
+        List<Integer> standIns = new ArrayList<>();
+        for (int id = GrugBlocks.START_BLOCK_ID; id <= GrugBlocks.LAST_BLOCK_ID; id++) {
+            if (Block.BY_ID[id] == null && Item.BY_ID[id] == null) {
+                Item.BY_ID[id] = Item.STICK;
+                standIns.add(id);
+            }
+        }
+        try {
+            GrugIdPool pool = GrugBlocks.blockIdPool();
+            if (pool.remaining() < 1) {
+                return roundTripError("the block id search found no free id above 255.");
+            }
+            int highId = pool.take();
+            int before = world.getBlock(x, y, z);
+            int beforeMetadata = world.getBlockMetadata(x, y, z);
+            // The constructor puts the block into the game's tables, which is all a chunk needs.
+            new Block(highId, Material.STONE) {};
+            try {
+                world.setBlock(x, y, z, highId);
+                int placed = world.getBlock(x, y, z);
+                int readBack = saveAndLoadBlock(world, x, y, z);
+                if (placed != highId || readBack != highId) {
+                    return roundTripError(
+                            "block id "
+                                    + highId
+                                    + " was placed as "
+                                    + placed
+                                    + " and came back "
+                                    + readBack
+                                    + " after the chunk's save and load.");
+                }
+                if (!arrowStaysStuck(world, x + 3, y, z, highId)) {
+                    return roundTripError(
+                            "an arrow stuck in block id "
+                                    + highId
+                                    + " came loose after its save and load.");
+                }
+                return highId;
+            } catch (IOException e) {
+                return roundTripError(e.toString());
+            } finally {
+                world.setBlockWithMetadata(x, y, z, before, beforeMetadata);
+                Block.BY_ID[highId] = null;
+            }
+        } finally {
+            for (int id : standIns) {
+                Item.BY_ID[id] = null;
+            }
+        }
+    }
+
+    @GrugGenerated("only reached when the round trip fails, which a passing run cannot force")
+    private static long roundTripError(String why) {
+        Grug.hostFunctionErrorHappened(
+                Grug.statePtr, "TestTickContext.high_block_round_trip: " + why);
+        return -1L;
+    }
+
+    /**
+     * Shoots an arrow down into the block at this cell, saves and loads it, and says whether the
+     * loaded arrow is still stuck after a tick. The arrow is never spawned into the level.
+     */
+    @GrugGenerated(
+            "its false answers need a broken arrow save or load, which a passing run cannot force")
+    private static boolean arrowStaysStuck(
+            net.minecraft.world.World world, int x, int y, int z, int id) {
+        int before = world.getBlock(x, y, z);
+        int beforeMetadata = world.getBlockMetadata(x, y, z);
+        world.setBlock(x, y, z, id);
+        try {
+            ArrowEntity arrow = new ArrowEntity(world, x + 0.5, y + 1.5, z + 0.5);
+            arrow.velocityY = -1.0;
+            arrow.tick();
+            NbtCompound saved = new NbtCompound();
+            arrow.writeNbtWithoutId(saved);
+            ArrowEntity loaded = new ArrowEntity(world);
+            loaded.readNbt(saved);
+            loaded.tick();
+            NbtCompound after = new NbtCompound();
+            loaded.writeNbtWithoutId(after);
+            return saved.getByte("inGround") == 1 && after.getByte("inGround") == 1;
+        } finally {
+            world.setBlockWithMetadata(x, y, z, before, beforeMetadata);
+        }
+    }
+
+    /** The block id the game's own chunk save and load give back for this cell. */
+    private static int saveAndLoadBlock(net.minecraft.world.World world, int x, int y, int z)
+            throws IOException {
+        NbtCompound saved = new NbtCompound();
+        AlphaChunkStorage.saveChunkToNbt(world.getChunkAt(x >> 4, z >> 4), world, saved);
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        NbtIo.writeCompressed(saved, bytes);
+        WorldChunk loaded =
+                AlphaChunkStorage.loadChunkFromNbt(
+                        world, NbtIo.readCompressed(new ByteArrayInputStream(bytes.toByteArray())));
+        loaded.fill();
+        return loaded.getBlockAt(x & 15, y, z & 15);
     }
 
     @Override

@@ -1546,4 +1546,16 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
     protected void closeScreenOf(Object player) {
         ((ServerPlayerEntity) player).closeMenu();
     }
+
+    /**
+     * Sends the whole inventory after a give. The server's right-click handler holds back slot
+     * updates while it runs the click, and records them as sent, so an item a click gives to
+     * another slot than the hand would never reach the client (#3189).
+     */
+    @Override
+    public void giveItemCountToPlayer(Object playerObj, Object itemObj, int count) {
+        super.giveItemCountToPlayer(playerObj, itemObj, count);
+        ServerPlayerEntity player = (ServerPlayerEntity) playerObj;
+        player.setMenu(player.menu);
+    }
 }

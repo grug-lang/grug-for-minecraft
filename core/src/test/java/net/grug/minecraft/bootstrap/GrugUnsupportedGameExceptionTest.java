@@ -30,6 +30,16 @@ class GrugUnsupportedGameExceptionTest {
     }
 
     @Test
+    void anUnplayableLayerIsReportedUnlessCiOnlyBootsIt() {
+        for (String unset : new String[] {null, ""}) {
+            assertThrows(
+                    GrugUnsupportedGameException.class,
+                    () -> GrugUnsupportedGameException.unlessBootOnly("X", name -> unset));
+        }
+        GrugUnsupportedGameException.unlessBootOnly("X", name -> "1");
+    }
+
+    @Test
     void aMissingListIsAnInvariant() {
         IllegalStateException error =
                 assertThrows(

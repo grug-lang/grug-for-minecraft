@@ -8,6 +8,7 @@ import jsonschema
 # The loaders/ directory names mapped to the Minecraft version each is for, so a recreation entry
 # cannot pin a loader and a Minecraft version that disagree. Every loader directory belongs here.
 LOADER_MINECRAFT = {
+    "1.12.2-forge": "1.12.2",
     "1.2.5-forge": "1.2.5",
     "1.7.10-forge": "1.7.10",
     "1.20.6-forge": "1.20.6",

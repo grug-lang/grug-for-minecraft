@@ -159,7 +159,9 @@ local _place_destination(ctx: TestTickContext) {
     cz: number = Math.floor(position.z())
     cy: number = Math.floor(position.y()) - 2
 
-    level.place_block(cx, cy, cz, "grug:coverage_mesh_saved")
+    # The landing can be past the area the next room build clears, so this is a temporary block
+    # (#3209).
+    ctx.place_temporary_block(cx, cy, cz, "grug:coverage_mesh_saved")
     be_opt: Option[BlockEntity] = level.get_block_entity(cx, cy, cz)
     ctx.assert(be_opt.has(), "The destination chunk-mesh block should have a block entity.")
     block.set(be_opt.unwrap())
