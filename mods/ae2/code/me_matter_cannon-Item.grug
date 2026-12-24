@@ -6,8 +6,8 @@
 # drops while the shot flies on with what is left. A gold nugget, on the versions that have one,
 # does the same with gold's 196.96655. A paint ball dyes a sheep, or leaves paint against
 # the face it hits.
-# Deviations: the port's cannon takes no upgrade cards, so it fires one shot a click (the reference
-# fires one more for each speed card); a shot pushes no entity back and colours no player.
+# Each Acceleration Card, put in through the Cell Workbench, fires one more shot of metal a click.
+# Deviations: a shot pushes no entity back and colours no player.
 
 export init(ctx: ItemInitContext) {
     ctx.set_max_stack(1)
@@ -16,7 +16,11 @@ export init(ctx: ItemInitContext) {
 
 export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
     bag: Store = stack.get_data()
-    if bag.get_number("internalCurrentPower") <= 1600.0 or bag.list_size("rows") == 0 {
+    if bag.get_number("internalCurrentPower") <= 1600.0 {
+        return
+    }
+    if bag.list_size("rows") == 0 {
+        player.send_message("Ammo Depleted.")
         return
     }
     held: Option[Item] = bag.get_list_item("rows", 0, "item")
@@ -24,20 +28,28 @@ export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
         return
     }
     ammunition: Item = held.unwrap()
-    bag.set_number("internalCurrentPower", bag.get_number("internalCurrentPower") - 1600.0)
     count: number = bag.get_list_number("rows", 0, "count")
-    if count <= 1 {
-        bag.list_remove("rows", 0)
-    } else {
-        bag.set_list_number("rows", 0, "count", count - 1)
-    }
-    _trail(ctx.get_level(), player)
-    if equals(ammunition, item(resource_location("grug:me_iron_nugget"))) {
-        _shoot(ctx.get_level(), player, 55.845)
-    } else if _gold_nugget(ammunition) {
-        _shoot(ctx.get_level(), player, 196.96655)
-    } else {
-        _paint(ctx.get_level(), player, _colour_of(ammunition), _is_lumen(ammunition))
+    # One shot, and one more for each Acceleration Card, as far as the ammunition lasts.
+    shots: number = Math.min(1 + _speed_cards(bag), count)
+    fired: number = 0
+    while fired < shots {
+        bag.set_number("internalCurrentPower", Math.max(0, bag.get_number("internalCurrentPower") - 1600.0))
+        fired = fired + 1
+        if count == fired {
+            bag.list_remove("rows", 0)
+        } else {
+            bag.set_list_number("rows", 0, "count", count - fired)
+        }
+        _trail(ctx.get_level(), player)
+        if equals(ammunition, item(resource_location("grug:me_iron_nugget"))) {
+            _shoot(ctx.get_level(), player, 55.845)
+        } else if _gold_nugget(ammunition) {
+            _shoot(ctx.get_level(), player, 196.96655)
+        } else {
+            _paint(ctx.get_level(), player, _colour_of(ammunition), _is_lumen(ammunition))
+            # onItemRightClick returns after a paint ball, whatever cards the cannon holds.
+            return
+        }
     }
 }
 
@@ -375,4 +387,18 @@ local _partition_line(ctx: ItemTooltipContext, bag: Store) {
     line: string = String.concat("Partitioned - ", listed)
     line = String.concat(line, " ")
     ctx.add_line(String.concat(line, match))
+}
+
+local _speed_cards(bag: Store) number {
+    cards: number = 0
+    index: number = 0
+    count: number = bag.list_size("upgrades")
+    while index < count {
+        upgrade: Option[Item] = bag.get_list_item("upgrades", index, "item")
+        if upgrade.has() and equals(upgrade.unwrap(), item(resource_location("grug:me_acceleration_card"))) {
+            cards = cards + 1
+        }
+        index = index + 1
+    }
+    return cards
 }

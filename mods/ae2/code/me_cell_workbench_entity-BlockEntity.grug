@@ -7,7 +7,7 @@
 # from the player. The host has no fake slot, so the port keeps the config in its own slots 1 to 63
 # and records that a player can take the item back as a deviation; the cell itself reads the list
 # the workbench copies into the cell's item data, which is the behaviour a partition has.
-# Slot 0 is the cell, slots 1 to 63 the config, and slots 64 and 65 the cell's own two upgrade
+# Slot 0 is the cell, slots 1 to 63 the config, and slots 64 to 67 the cell's own upgrade
 # slots, which the GUI edits on the cell and this entity copies into the cell's item data. A cell's
 # config lives under "config" in the stack's own data (ItemStack.get_data), one record per item with
 # its damage, and its upgrades under "upgrades", so a cell carries its partition when it is moved.
@@ -112,7 +112,16 @@ local _is_cell(item: Item) bool {
     if equals(item, item(resource_location("grug:me_creative_storage_cell"))) {
         return true
     }
-    return equals(item, item(resource_location("grug:me_view_cell")))
+    if equals(item, item(resource_location("grug:me_view_cell"))) {
+        return true
+    }
+    if equals(item, item(resource_location("grug:me_portable_cell"))) {
+        return true
+    }
+    if equals(item, item(resource_location("grug:me_matter_cannon"))) {
+        return true
+    }
+    return equals(item, item(resource_location("grug:me_color_applicator")))
 }
 
 local _has_cell() bool {
@@ -157,12 +166,12 @@ local _read_config(bag: Store) {
     }
 }
 
-# Copies the cell's two upgrades into the workbench's own slots, so the GUI shows them.
+# Copies the cell's upgrades into the workbench's own slots, so the GUI shows them.
 local _read_upgrades(bag: Store) {
     _clear_upgrades()
     index: number = 0
     count: number = bag.list_size("upgrades")
-    while index < count and index < 2 {
+    while index < count and index < _upgrade_slots() {
         item_opt: Option[Item] = bag.get_list_item("upgrades", index, "item")
         if item_opt.has() {
             me.set_item_in_slot(index + 64, item_opt.unwrap(), 1)
@@ -184,7 +193,7 @@ local _clear_config() {
 }
 
 local _clear_upgrades() {
-    _empty_slots(64, 66)
+    _empty_slots(64, 68)
 }
 
 local _empty_slots(from: number, to: number) {
@@ -222,12 +231,12 @@ local _write_config(bag: Store) {
     }
 }
 
-# Copies the two upgrade slots into the cell's own upgrade list, which the cell handler reads for an
+# Copies the upgrade slots into the cell's own upgrade list, which the cell handler reads for an
 # inverter or a fuzzy card.
 local _write_upgrades(bag: Store) {
     bag.remove("upgrades")
     slot: number = 64
-    while slot < 66 {
+    while slot < 64 + _upgrade_slots() {
         item_opt: Option[Item] = me.get_item_in_slot(slot)
         if item_opt.has() {
             at: number = bag.list_append("upgrades")
@@ -236,4 +245,20 @@ local _write_upgrades(bag: Store) {
         }
         slot = slot + 1
     }
+}
+
+# getUpgradesInventory's size for the cell in slot 0: the cannon's four, none for the applicator,
+# which registers no card, and two for the others.
+local _upgrade_slots() number {
+    cell_opt: Option[Item] = me.get_item_in_slot(0)
+    if not cell_opt.has() {
+        return 4
+    }
+    if equals(cell_opt.unwrap(), item(resource_location("grug:me_matter_cannon"))) {
+        return 4
+    }
+    if equals(cell_opt.unwrap(), item(resource_location("grug:me_color_applicator"))) {
+        return 0
+    }
+    return 2
 }

@@ -56,6 +56,20 @@ export tick(ctx: TestTickContext) {
     ctx.attack_entity(player, sheep)
     ctx.assert(sheep.health() == 0, "A charged staff should add six damage to the hit.")
     ctx.assert(_power(ctx, player) == 200.0, "The staff's hit costs 300 AE.")
+
+    ctx.set_held_item(player, item(resource_location("grug:me_matter_cannon")))
+    _charge(ctx, player, 10000.0)
+    ctx.use_held_item(player)
+    ctx.assert(ctx.heard_chat("Ammo Depleted.") == 1, "An empty cannon should say its ammunition is gone.")
+    _load(ctx, player, item(resource_location("grug:me_iron_nugget")), 5)
+    cards: Store = _bag(ctx, player)
+    at: number = cards.list_append("upgrades")
+    cards.set_list_item("upgrades", at, "item", item(resource_location("grug:me_acceleration_card")))
+    at = cards.list_append("upgrades")
+    cards.set_list_item("upgrades", at, "item", item(resource_location("grug:me_acceleration_card")))
+    ctx.use_held_item(player)
+    ctx.assert(_power(ctx, player) == 5200.0, "Two Acceleration Cards should fire three shots.")
+    ctx.assert(cards.get_list_number("rows", 0, "count") == 2, "Three shots take three nuggets.")
 }
 
 local _load(ctx: TestTickContext, player: Player, ball: Item, count: number) {

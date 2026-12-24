@@ -22,7 +22,7 @@ export init(ctx: BlockInitContext) {
     ctx.set_hardness(2.2)
     ctx.set_block_entity(e"me_cell_workbench_entity")
     # Slot 0 is the cell, 1 to 63 the config and 64 to 65 the cell's upgrade slots.
-    ctx.set_inventory_size(66)
+    ctx.set_inventory_size(68)
     ctx.set_custom_render()
     ctx.set_opaque_cube()
 }
@@ -67,14 +67,16 @@ local _panel(player: Player, entity: BlockEntity) {
         layout.add_slot(slot, 8 + Math.remainder(slot - 1, 9) * 18, 29 + Math.floor((slot - 1) / 9) * 18)
         slot = slot + 1
     }
-    layout.add_slot(64, 187, 8)
-    layout.add_slot(65, 187, 26)
-    # A storage cell takes one fuzzy and one inverter card.
+    # A storage cell takes one fuzzy and one inverter card in its two slots, and the Matter Cannon
+    # four cards, Acceleration Cards among them. The screen cannot change its slots when the cell
+    # does, so it always draws four, and a cell with fewer leaves the rest out.
     upgrade: number = 64
-    while upgrade < 66 {
+    while upgrade < 68 {
+        layout.add_slot(upgrade, 187, 8 + (upgrade - 64) * 18)
         layout.set_slot_limit(upgrade, 1)
         layout.add_slot_filter(upgrade, item(resource_location("grug:me_fuzzy_card")), 1)
         layout.add_slot_filter(upgrade, item(resource_location("grug:me_inverter_card")), 1)
+        layout.add_slot_filter(upgrade, item(resource_location("grug:me_acceleration_card")), 1)
         upgrade = upgrade + 1
     }
     copy: string = "C"

@@ -1,5 +1,5 @@
 # TileCellWorkbench, from Applied Energistics 2 rv3-beta-6 (#2439). The workbench holds one cell in
-# slot 0, its partition in slots 1 to 63 and the cell's two upgrade slots in 64 and 65. A cell put in
+# slot 0, its partition in slots 1 to 63 and the cell's upgrade slots from 64. A cell put in
 # with a partition loads it into the workbench, a cell put in without one takes the workbench's, and
 # every later change of a config or upgrade slot writes the workbench's lists into the cell's item
 # data, which is where the reference's CellConfig and CellUpgrades keep them. CopyMode.CLEAR_ON_REMOVE
@@ -84,6 +84,14 @@ export tick(ctx: TestTickContext) {
     ctx.tick_block_entity(bench, 1)
     ctx.assert(not bench.get_item_in_slot(1).has(), "Clear should empty the config.")
     ctx.assert(bag.list_size("config") == 0, "Clear should empty the cell's partition.")
+
+    # The Matter Cannon has four upgrade slots, and a storage cell two.
+    bench.take_item_from_slot(0, 1)
+    speed: Item = item(resource_location("grug:me_acceleration_card"))
+    bench.set_item_in_slot(0, item(resource_location("grug:me_matter_cannon")), 1)
+    bench.set_item_in_slot(66, speed, 1)
+    bag = bench.get_item_stack_in_slot(0).unwrap().get_data()
+    ctx.assert(bag.list_size("upgrades") == 1, "A cannon should take a card in its third slot.")
 }
 
 # Presses one of the buttons left of the workbench's panel.
