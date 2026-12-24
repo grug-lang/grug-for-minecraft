@@ -53,6 +53,11 @@ export tick(ctx: TestTickContext) {
             return
         }
         ctx.assert(store.get_list_number(cpu, 0, "busy") == 1, "Start should give the CPU the job.")
+        ctx.use_block(level, x + 2, y, z)
+        ctx.assert(ctx.gui_width() == 238, "A formed CPU should open its status.")
+        shown: string = String.concat("cpu_view/", cpu)
+        ctx.assert(store.list_size(shown) == 1, "The CPU's own screen should list the job's stone.")
+        ctx.close_screen()
         ctx.use_block_face(level, x + 1, y, z, 3)
         _press(ctx, 180, 8)
         ctx.assert(ctx.gui_width() == 238 and ctx.gui_height() == 184, "The status screen should be 238 by 184.")
