@@ -3,7 +3,7 @@
 # the reference exposes to every side. A configured slot is stocked from the network, and the stock
 # stays in the interface for a neighbour to pull: the reference pushes only crafted pattern results,
 # so this block pushes nothing. The patterns in slots 9 to 17 are offered to the crafting CPU. The
-# crafting card is a later wave, as is the renderer that draws the coloured face.
+# crafting card sits in slot 18; the port does not draw the renderer that draws the coloured face.
 # A press on one of the interface's buttons: the priority tab opens GuiPriority, its amount buttons
 # move the interface's saved priority, and the back tab returns to the interface. DualityInterface
 # hands its priority to the network's storage handler, so the value decides where this interface
@@ -41,7 +41,7 @@ export init(ctx: BlockInitContext) {
     ctx.set_opaque_cube()
     # DualityInterface.NUMBER_OF_STORAGE_SLOTS, the inventory getInternalInventory returns, and its
     # nine pattern slots after it.
-    ctx.set_inventory_size(18)
+    ctx.set_inventory_size(19)
 }
 
 # A broken node leaves the network at once rather than at the next scan. The game breaks the block
@@ -163,6 +163,9 @@ local _iface_panel(player: Player, entity: BlockEntity) {
         layout.add_slot(9 + slot, 8 + slot * 18, 97)
         slot = slot + 1
     }
+    layout.add_slot(18, 187, 8)
+    layout.set_slot_limit(18, 1)
+    layout.add_slot_filter(18, item(resource_location("grug:me_crafting_card")), 1)
     layout.add_button("priority", "", 154, 0, 22, 22)
     layout.open(player, entity)
 }

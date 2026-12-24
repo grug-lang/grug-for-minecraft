@@ -9,7 +9,7 @@
 # Every tick the interface stocks each configured slot to the count its GUI sets by pulling from the
 # network, one request at a time as the buses work their queue. DualityInterface pushes only crafted
 # pattern results (waitingToSend), never its stock, so the block leaves its neighbours alone; the
-# stock is an inventory a neighbour pulls from, and the reference's crafting card is a later wave.
+# stock is an inventory a neighbour pulls from. A crafting card orders what the network lacks.
 # Slots 9 to 17 hold the nine encoded patterns, which the interface offers to the crafting CPU and
 # pushes into a neighbouring assembler or inventory when the CPU asks.
 export init(ctx: BlockEntityInitContext) {
@@ -77,9 +77,48 @@ local _finish(store: Store, node: number) {
         item_opt: Option[Item] = me.get_saved_list_item("bus_pending", index)
         if got > 0 and item_opt.has() {
             _add(store, node, item_opt.unwrap(), me.get_saved_list_number("bus_pending", index, "damage"), got)
+        } else if item_opt.has() and me.get_item_count_in_slot(18) > 0 {
+            _craft(store, node, item_opt.unwrap(), me.get_saved_list_number("bus_pending", index, "damage"))
         }
         me.remove_saved_list_record("bus_pending", index)
     }
+}
+
+# DualityInterface.handleCrafting: with a crafting card in slot 18, a configured stock the network
+# could not supply is asked of the crafting CPUs, one open request an item.
+local _craft(store: Store, node: number, item: Item, damage: number) {
+    slot: number = 0
+    while slot < 9 {
+        index: number = _config_index(slot)
+        if index >= 0 {
+            item_opt: Option[Item] = me.get_saved_list_item("iface_config", index)
+            if item_opt.has() and equals(item_opt.unwrap(), item) and me.get_saved_list_number("iface_config", index, "damage") == damage {
+                short: number = me.get_saved_list_number("iface_config", index, "count") - _stored(store, node, item, damage)
+                if short > 0 {
+                    _craft_request(store, store.get_list_text("nodes", node, "grid"), item, damage, short)
+                }
+                return
+            }
+        }
+        slot = slot + 1
+    }
+}
+
+local _craft_request(store: Store, grid: string, item: Item, damage: number, count: number) {
+    index: number = 0
+    rows: number = store.list_size("craft_request")
+    while index < rows {
+        item_opt: Option[Item] = store.get_list_item("craft_request", index, "item")
+        if store.get_list_text("craft_request", index, "grid") == grid and item_opt.has() and equals(item_opt.unwrap(), item) and store.get_list_number("craft_request", index, "damage") == damage {
+            return
+        }
+        index = index + 1
+    }
+    at: number = store.list_append("craft_request")
+    store.set_list_text("craft_request", at, "grid", grid)
+    store.set_list_item("craft_request", at, "item", item)
+    store.set_list_number("craft_request", at, "damage", damage)
+    store.set_list_number("craft_request", at, "count", count)
 }
 
 # Offers the first configured slot that holds less than its count one extraction request, one a tick
@@ -210,6 +249,7 @@ local _post_request(store: Store, grid: string, item: Item, damage: number, coun
     store.set_list_number("request", at, "count", count)
     store.set_list_number("request", at, "extract", 1)
     store.set_list_number("request", at, "tag", tag)
+    store.set_list_number("request", at, "from_iface", 1)
     record: number = me.append_saved_list_record("bus_pending")
     me.set_saved_list_number("bus_pending", record, "tag", tag)
     me.set_saved_list_number("bus_pending", record, "mode", 3)

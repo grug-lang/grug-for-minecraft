@@ -1408,7 +1408,7 @@ local _service(store: Store) {
         inserted: number = 0
         if item_opt.has() and count > 0 {
             if extract != 0 {
-                extracted = _extract(store, grid, item_opt.unwrap(), damage, count)
+                extracted = _extract(store, grid, item_opt.unwrap(), damage, count, store.get_list_number("request", 0, "from_iface") != 0)
                 store.set_list_number("request_result", 0, "extracted", extracted)
             } else {
                 if not _nested_cell_refused(store, tag, item_opt.unwrap()) {
@@ -1802,8 +1802,9 @@ local _lumen_ball(held: Item) bool {
 # Extracts from the grid's handlers in the same priority order, answering how much was taken. A
 # handler gives what it holds of the item and the next one gives the rest, as NetworkInventoryHandler
 # does. A storage bus gives what its published extractable slots hold and lets the bus remove them
-# from the inventory beside it on its next tick.
-local _extract(store: Store, grid: string, item: Item, damage: number, count: number) number {
+# from the inventory beside it on its next tick. An interface stocking itself takes nothing from an
+# interface's slots, its own included, as InterfaceInventory refuses an InterfaceRequestSource.
+local _extract(store: Store, grid: string, item: Item, damage: number, count: number, from_iface: bool) number {
     _collect_cells(store, grid)
     taken: number = 0
     while taken < count {
@@ -1818,7 +1819,9 @@ local _extract(store: Store, grid: string, item: Item, damage: number, count: nu
         if kind == 1 {
             taken = taken + _extract_bus(store, node, slot, item, damage, count - taken)
         } else if kind == 3 {
-            taken = taken + _extract_interface(store, node, slot, item, damage, count - taken)
+            if not from_iface {
+                taken = taken + _extract_interface(store, node, slot, item, damage, count - taken)
+            }
         } else {
             taken = taken + _extract_cell(store, node, slot, item, damage, count - taken)
         }

@@ -88,6 +88,14 @@ export tick(ctx: TestTickContext) {
             step = 4
             ctx.not_done()
         }
+    } else if step == 5 {
+        # A crafting card orders the stock the network cannot supply.
+        if store.list_size("craft_request") == 0 {
+            ctx.not_done()
+        } else {
+            ctx.assert(equals(store.get_list_item("craft_request", 0, "item").unwrap(), item(resource_location("minecraft:oak_planks"))), "The order should name the planks.")
+            ctx.assert(store.get_list_number("craft_request", 0, "count") == 3, "The order should be for what is missing.")
+        }
     } else {
         if store.get_list_number("request_result", 0, "extracted") != 3 {
             ctx.not_done()
@@ -95,6 +103,10 @@ export tick(ctx: TestTickContext) {
             ctx.assert(_stored(store, node, "minecraft:oak_planks") == 5, "Extracting three planks should leave five.")
             ctx.assert(_stored(store, node, "minecraft:cobblestone") == 5, "The cobblestone should stay in the interface.")
             ctx.assert(_chest(store, level, x + 2, y + 1, z, "minecraft:oak_planks") == 0, "An extraction should not push the stock out.")
+            card_holder: BlockEntity = level.get_block_entity(x + 2, y, z).unwrap()
+            card_holder.set_item_in_slot(18, item(resource_location("grug:me_crafting_card")), 1)
+            step = 5
+            ctx.not_done()
         }
     }
 }
