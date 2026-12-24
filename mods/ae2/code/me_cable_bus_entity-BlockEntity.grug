@@ -2023,8 +2023,7 @@ local _reports_off() {
 # energy and that the network can take the drops before it breaks anything; this port has no
 # per-part energy draw yet, so it only checks that some handler takes items. A remainder the network
 # cannot take spawns as an overflow item the plane
-# picks up on a later pass. The identity plane's silk harvest needs the host's block data
-# and is not modelled, so it breaks like the plain plane and records the same drops.
+# picks up on a later pass. The identity plane takes the block itself where a silk touch would.
 local _annihilation_plane(store: Store, node: number, side: number, grid: string, type: number) {
     _plane_finish(store, side)
     if _plane_pending(store, side) {
@@ -2080,14 +2079,19 @@ local _annihilation_plane(store: Store, node: number, side: number, grid: string
         return
     }
     drop: BlockDrop = drop_opt.unwrap()
+    # canSilkHarvest refuses a block with a tile entity, which keeps its normal drops.
+    silk: bool = type == 11 and not level.get_block_entity(x, y, z).has()
     level.place_block(x, y, z, "minecraft:air")
     _plane_transition(x, y, z, side, 32, true)
-    if type == 11 {
-        # PartIdentityAnnihilationPlane silk-harvests the block itself. The host has no NBT for a
-        # block's data, so a block with contents (a chest, a machine) drops without them, but the
-        # block item is the one a silk tool leaves, which is what the plain plane's loot table
-        # would replace with another item.
-        _post_request(store, grid, side, item(resource_location(name)), 0, 1, 0, 4)
+    if silk {
+        # PartIdentityAnnihilationPlane takes the block itself, with the damage a subtyped block
+        # drops itself with (wool's colour), and no damage for a block that drops something else.
+        own: Item = item(resource_location(name))
+        damage: number = 0
+        if equals(drop.item(), own) {
+            damage = drop.damage()
+        }
+        _post_request(store, grid, side, own, damage, 1, 0, 4)
     } else {
         _post_request(store, grid, side, drop.item(), drop.damage(), drop.count(), 0, 4)
     }
