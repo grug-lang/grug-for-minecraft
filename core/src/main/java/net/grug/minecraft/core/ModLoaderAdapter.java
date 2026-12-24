@@ -416,6 +416,12 @@ public interface ModLoaderAdapter {
 
     Object createItemEntity(Object levelObj, double x, double y, double z, Object itemStackObj);
 
+    /** The loader's AE2 world operations, or null while it has none (#2439). */
+    @GrugGenerated("the default arm: a loader without world operations reports each call")
+    default GrugWorldAccess worldAccess() {
+        return null;
+    }
+
     /** The loader's whole-stack operations, or null while it has none (#2439). */
     @GrugGenerated("the default arm: a loader without stack operations reports each call")
     default GrugStacks stacks() {

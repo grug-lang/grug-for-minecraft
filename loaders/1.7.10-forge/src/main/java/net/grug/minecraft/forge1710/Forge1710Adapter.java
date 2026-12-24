@@ -7,6 +7,7 @@ import net.grug.minecraft.core.GrugSide;
 import net.grug.minecraft.core.GrugStacks;
 import net.grug.minecraft.core.GrugTestBox;
 import net.grug.minecraft.core.GrugTestOrigin;
+import net.grug.minecraft.core.GrugWorldAccess;
 import net.grug.minecraft.core.GrugWorldReady;
 import net.grug.minecraft.core.ModLoaderAdapter;
 import net.grug.minecraft.forge1710.block.GrugBlocks1710;
@@ -51,6 +52,7 @@ import java.io.File;
  */
 public class Forge1710Adapter implements ModLoaderAdapter {
     private final GrugStacks stacks = new GrugStacks1710();
+    private final GrugWorldAccess worldAccess = new GrugWorldAccess1710(this);
 
     @Override
     public boolean appliesBlockDeclaration(String method) {
@@ -117,7 +119,11 @@ public class Forge1710Adapter implements ModLoaderAdapter {
 
     /** The name the block at a position is known by, as a mod reads it back. */
     static String blockNameAt(World world, int x, int y, int z) {
-        Block block = world.getBlock(x, y, z);
+        return blockName(world.getBlock(x, y, z));
+    }
+
+    /** The name a block is known by, as a mod reads it back. */
+    static String blockName(Block block) {
         String registryName = Block.blockRegistry.getNameForObject(block);
         if (registryName == null) {
             return "minecraft:air";
@@ -336,6 +342,16 @@ public class Forge1710Adapter implements ModLoaderAdapter {
         throw new UnsupportedOperationException(
                 "the 1.7.10 adapter is a skeleton: createItemEntity lands with the code that needs"
                         + " it");
+    }
+
+    @Override
+    public GrugWorldAccess worldAccess() {
+        return worldAccess;
+    }
+
+    /** Records the block the client now owes, so a settle waits for it (#804). */
+    void oweBlock(World world, int x, int y, int z) {
+        blockSync.owe(x, y, z, blockNameAt(world, x, y, z));
     }
 
     @Override
@@ -630,10 +646,8 @@ public class Forge1710Adapter implements ModLoaderAdapter {
     }
 
     @Override
-    public double countItemEntities(Object a0, double a1, double a2, double a3, double a4) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: countItemEntities lands with the code that needs"
-                        + " it");
+    public double countItemEntities(Object levelObj, double x, double y, double z, double radius) {
+        return GrugWorldAccess1710.itemEntities((World) levelObj, x, y, z, radius).size();
     }
 
     @Override

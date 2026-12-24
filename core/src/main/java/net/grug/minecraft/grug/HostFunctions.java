@@ -21,6 +21,7 @@ import net.grug.minecraft.core.GrugSoundArgs;
 import net.grug.minecraft.core.GrugStacks;
 import net.grug.minecraft.core.GrugTemporaryBlocks;
 import net.grug.minecraft.core.GrugTestRunner;
+import net.grug.minecraft.core.GrugWorldAccess;
 import net.grug.minecraft.core.GrugWorldRevision;
 import net.grug.minecraft.core.ModLoaderAdapter;
 import net.grug.minecraft.gui.GrugGuiBuilder;
@@ -5532,6 +5533,334 @@ public class HostFunctions extends PendingHostFunctions {
         if (stacks == null) return 0L;
         return stringOption(
                 stacks.blockCustomName(HostFunctionHelpers.resolveBlockEntity(blockEntityId)));
+    }
+
+    /** The object as an {@code Option} of the given entity type, empty for null. */
+    private static long entityOption(GrugEntityType type, Object object) {
+        Object handle = object != null ? GrugEntities.addEntity(type, object) : null;
+        return GrugEntities.addEntity(GrugEntityType.Option, new GrugOption(handle));
+    }
+
+    // World reads and writes (#2439), through the loader's GrugWorldAccess, whose absence is
+    // reported by name.
+
+    private static GrugWorldAccess worldAccess(String method) {
+        GrugWorldAccess access = GrugCore.getAdapter().worldAccess();
+        if (access == null) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr, method + " is not implemented on this loader yet (#2439).");
+        }
+        return access;
+    }
+
+    private static <T> T withWorld(
+            String method,
+            String kind,
+            long id,
+            BiFunction<GrugWorldAccess, Object, T> use,
+            T missing) {
+        return withEntity(
+                method,
+                kind,
+                id,
+                object -> {
+                    GrugWorldAccess access = worldAccess(method);
+                    return access == null ? missing : use.apply(access, object);
+                },
+                missing);
+    }
+
+    private static void changeWorld(
+            String method, String kind, long id, BiConsumer<GrugWorldAccess, Object> change) {
+        worldChanged();
+        withWorld(
+                method,
+                kind,
+                id,
+                (access, object) -> {
+                    change.accept(access, object);
+                    return null;
+                },
+                null);
+    }
+
+    /** Whether {@code value} is a whole number from 0 to {@code max}, reporting it when not. */
+    private static boolean wholeUpTo(String method, String what, double value, int max) {
+        if (value >= 0 && value <= max && value == Math.floor(value)) return true;
+        Grug.hostFunctionErrorHappened(
+                Grug.statePtr,
+                method
+                        + ": The "
+                        + what
+                        + " has to be a whole number from 0 to "
+                        + max
+                        + ", and was "
+                        + value
+                        + ".");
+        return false;
+    }
+
+    public static boolean is_plain_opaque_block(long itemId) {
+        return withWorld(
+                "is_plain_opaque_block",
+                "item",
+                itemId,
+                GrugWorldAccess::isPlainOpaqueBlock,
+                false);
+    }
+
+    public static String Level_item_block(long levelId, long itemId, double damage) {
+        return withWorld(
+                "Level.item_block",
+                "item",
+                itemId,
+                (access, item) -> access.itemBlock(item, (int) damage),
+                "");
+    }
+
+    public static void Level_break_block(long levelId, double x, double y, double z) {
+        changeWorld(
+                "Level.break_block",
+                "level",
+                levelId,
+                (access, level) -> access.breakBlock(level, x, y, z));
+    }
+
+    public static double Level_get_block_hardness(long levelId, double x, double y, double z) {
+        return withWorld(
+                "Level.get_block_hardness",
+                "level",
+                levelId,
+                (access, level) -> access.blockHardness(level, x, y, z),
+                0.0);
+    }
+
+    public static double Level_get_explosion_resistance(
+            long levelId, double x, double y, double z) {
+        return withWorld(
+                "Level.get_explosion_resistance",
+                "level",
+                levelId,
+                (access, level) -> access.explosionResistance(level, x, y, z),
+                0.0);
+    }
+
+    public static double Level_get_block_metadata(long levelId, double x, double y, double z) {
+        return withWorld(
+                "Level.get_block_metadata",
+                "level",
+                levelId,
+                (access, level) -> (double) access.blockMetadata(level, x, y, z),
+                0.0);
+    }
+
+    public static void Level_set_block_metadata(
+            long levelId, double x, double y, double z, double value) {
+        if (!wholeUpTo("Level.set_block_metadata", "value", value, 15)) return;
+        changeWorld(
+                "Level.set_block_metadata",
+                "level",
+                levelId,
+                (access, level) -> access.setBlockMetadata(level, x, y, z, (int) value));
+    }
+
+    public static double Level_get_ground_level(long levelId) {
+        return withWorld(
+                "Level.get_ground_level",
+                "level",
+                levelId,
+                (access, level) -> (double) access.groundLevel(level),
+                0.0);
+    }
+
+    public static double Level_get_height(long levelId, double x, double z) {
+        return withWorld(
+                "Level.get_height",
+                "level",
+                levelId,
+                (access, level) -> (double) access.height(level, x, z),
+                0.0);
+    }
+
+    public static long Level_get_item_entity(
+            long levelId, double x, double y, double z, double radius, double index) {
+        return withWorld(
+                "Level.get_item_entity",
+                "level",
+                levelId,
+                (access, level) -> {
+                    Object entity =
+                            index >= 0 && index == Math.floor(index)
+                                    ? access.itemEntityAt(level, x, y, z, radius, (int) index)
+                                    : null;
+                    return entityOption(GrugEntityType.ItemEntity, entity);
+                },
+                0L);
+    }
+
+    public static long Level_get_player(long levelId, String name) {
+        return withWorld(
+                "Level.get_player",
+                "level",
+                levelId,
+                (access, level) -> entityOption(GrugEntityType.Player, access.player(level, name)),
+                0L);
+    }
+
+    public static double Level_get_redstone_output(
+            long levelId, double x, double y, double z, double face) {
+        if (!wholeUpTo("Level.get_redstone_output", "face", face, 5)) return 0;
+        return withWorld(
+                "Level.get_redstone_output",
+                "level",
+                levelId,
+                (access, level) -> (double) access.redstoneOutput(level, x, y, z, (int) face),
+                0.0);
+    }
+
+    public static double Level_get_redstone_signal(long levelId, double x, double y, double z) {
+        return withWorld(
+                "Level.get_redstone_signal",
+                "level",
+                levelId,
+                (access, level) -> (double) access.redstoneSignal(level, x, y, z),
+                0.0);
+    }
+
+    public static boolean Level_is_side_solid(
+            long levelId, double x, double y, double z, double face) {
+        if (!wholeUpTo("Level.is_side_solid", "face", face, 5)) return false;
+        return withWorld(
+                "Level.is_side_solid",
+                "level",
+                levelId,
+                (access, level) -> access.isSideSolid(level, x, y, z, (int) face),
+                false);
+    }
+
+    public static void BlockEntity_set_light(long blockEntityId, double value) {
+        String method = "BlockEntity.set_light";
+        if (!wholeUpTo(method, "value", value, 15)) return;
+        worldChanged();
+        GrugWorldAccess access = worldAccess(method);
+        if (access == null) return;
+        access.setLight(HostFunctionHelpers.resolveBlockEntity(blockEntityId), (int) value);
+    }
+
+    public static void BlockEntity_set_redstone_output(
+            long blockEntityId, double face, double strength) {
+        String method = "BlockEntity.set_redstone_output";
+        if (!wholeUpTo(method, "face", face, 5) || !wholeUpTo(method, "strength", strength, 15)) {
+            return;
+        }
+        worldChanged();
+        GrugWorldAccess access = worldAccess(method);
+        if (access == null) return;
+        access.setRedstoneOutput(
+                HostFunctionHelpers.resolveBlockEntity(blockEntityId), (int) face, (int) strength);
+    }
+
+    public static boolean Level_swap_region(
+            long levelId,
+            long storeId,
+            double sizeX,
+            double sizeY,
+            double sizeZ,
+            double x,
+            double y,
+            double z) {
+        String method = "Level.swap_region";
+        for (double size : new double[] {sizeX, sizeY, sizeZ}) {
+            if (!(size >= 1 && size == Math.floor(size))) {
+                Grug.hostFunctionErrorHappened(
+                        Grug.statePtr,
+                        method
+                                + ": Each size has to be a whole number of at least 1, and one was "
+                                + size
+                                + ".");
+                return false;
+            }
+        }
+        worldChanged();
+        return withWorld(
+                method,
+                "level",
+                levelId,
+                (access, level) ->
+                        withStore(
+                                method,
+                                storeId,
+                                store ->
+                                        swapRegion(
+                                                access,
+                                                level,
+                                                store,
+                                                new int[] {(int) sizeX, (int) sizeY, (int) sizeZ},
+                                                new double[] {x, y, z}),
+                                false),
+                false);
+    }
+
+    /**
+     * Trades the level's cuboid for the region the store holds, or for air when it holds none. The
+     * blocks are the records of "blocks" in x, then y, then z order.
+     */
+    private static boolean swapRegion(
+            GrugWorldAccess access, Object level, GrugStore store, int[] size, double[] from) {
+        double[] stored = {
+            store.getNumber("size_x"), store.getNumber("size_y"), store.getNumber("size_z")
+        };
+        boolean empty = stored[0] == 0 && stored[1] == 0 && stored[2] == 0;
+        if (!empty && (stored[0] != size[0] || stored[1] != size[1] || stored[2] != size[2])) {
+            return false;
+        }
+        int volume = size[0] * size[1] * size[2];
+        if (!empty && store.listSize("blocks") != volume) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "Level.swap_region: The store holds "
+                            + (int) store.listSize("blocks")
+                            + " blocks and its size needs "
+                            + volume
+                            + ".");
+            return false;
+        }
+        String[] incoming = new String[volume];
+        for (int i = 0; i < volume; i++) {
+            incoming[i] = empty ? "minecraft:air" : store.getListText("blocks", i, "block");
+        }
+        String[] outgoing = new String[volume];
+        for (int i = 0; i < volume; i++) {
+            double[] at = cell(size, from, i);
+            outgoing[i] = GrugCore.getAdapter().getBlock(level, at[0], at[1], at[2]);
+        }
+        for (int i = 0; i < volume; i++) {
+            double[] at = cell(size, from, i);
+            if (!access.swapInBlock(level, at[0], at[1], at[2], incoming[i])) {
+                Grug.hostFunctionErrorHappened(
+                        Grug.statePtr, "Level.swap_region: Could not resolve block " + incoming[i]);
+            }
+        }
+        store.remove("blocks");
+        for (int i = 0; i < volume; i++) {
+            store.listAppend("blocks");
+            store.setListNumber("blocks", i, "ox", i / (size[1] * size[2]));
+            store.setListNumber("blocks", i, "oy", i / size[2] % size[1]);
+            store.setListNumber("blocks", i, "oz", i % size[2]);
+            store.setListText("blocks", i, "block", outgoing[i]);
+        }
+        store.setNumber("size_x", size[0]);
+        store.setNumber("size_y", size[1]);
+        store.setNumber("size_z", size[2]);
+        return true;
+    }
+
+    private static double[] cell(int[] size, double[] from, int index) {
+        return new double[] {
+            from[0] + index / (size[1] * size[2]),
+            from[1] + index / size[2] % size[1],
+            from[2] + index % size[2]
+        };
     }
 
     public static <T> void print(T a) {

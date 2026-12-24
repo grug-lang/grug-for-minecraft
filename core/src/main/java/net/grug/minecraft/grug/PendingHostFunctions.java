@@ -13,11 +13,6 @@ class PendingHostFunctions {
         unsupported("add_smelting_recipe");
     }
 
-    public static boolean is_plain_opaque_block(long a0) {
-        unsupported("is_plain_opaque_block");
-        return false;
-    }
-
     public static void register_achievement(String a0, long a1, double a2, double a3, String a4) {
         unsupported("register_achievement");
     }
@@ -238,81 +233,9 @@ class PendingHostFunctions {
         unsupported("ItemUseContext.replace_held_item");
     }
 
-    public static void Level_break_block(long a0, double a1, double a2, double a3) {
-        unsupported("Level.break_block");
-    }
-
-    public static double Level_get_block_hardness(long a0, double a1, double a2, double a3) {
-        unsupported("Level.get_block_hardness");
-        return 0;
-    }
-
-    public static double Level_get_block_metadata(long a0, double a1, double a2, double a3) {
-        unsupported("Level.get_block_metadata");
-        return 0;
-    }
-
-    public static double Level_get_explosion_resistance(long a0, double a1, double a2, double a3) {
-        unsupported("Level.get_explosion_resistance");
-        return 0;
-    }
-
-    public static double Level_get_ground_level(long a0) {
-        unsupported("Level.get_ground_level");
-        return 0;
-    }
-
-    public static double Level_get_height(long a0, double a1, double a2) {
-        unsupported("Level.get_height");
-        return 0;
-    }
-
-    public static long Level_get_item_entity(
-            long a0, double a1, double a2, double a3, double a4, double a5) {
-        unsupported("Level.get_item_entity");
-        return 0L;
-    }
-
-    public static long Level_get_player(long a0, String a1) {
-        unsupported("Level.get_player");
-        return 0L;
-    }
-
-    public static double Level_get_redstone_output(
-            long a0, double a1, double a2, double a3, double a4) {
-        unsupported("Level.get_redstone_output");
-        return 0;
-    }
-
-    public static double Level_get_redstone_signal(long a0, double a1, double a2, double a3) {
-        unsupported("Level.get_redstone_signal");
-        return 0;
-    }
-
     public static long Level_get_store(long a0) {
         unsupported("Level.get_store");
         return 0L;
-    }
-
-    public static boolean Level_is_side_solid(long a0, double a1, double a2, double a3, double a4) {
-        unsupported("Level.is_side_solid");
-        return false;
-    }
-
-    public static String Level_item_block(long a0, long a1, double a2) {
-        unsupported("Level.item_block");
-        return "";
-    }
-
-    public static void Level_set_block_metadata(
-            long a0, double a1, double a2, double a3, double a4) {
-        unsupported("Level.set_block_metadata");
-    }
-
-    public static boolean Level_swap_region(
-            long a0, long a1, double a2, double a3, double a4, double a5, double a6, double a7) {
-        unsupported("Level.swap_region");
-        return false;
     }
 
     public static void Player_award_achievement(long a0, String a1) {
@@ -493,14 +416,6 @@ class PendingHostFunctions {
     public static long BlockEntity_get_store(long a0) {
         unsupported("BlockEntity.get_store");
         return 0L;
-    }
-
-    public static void BlockEntity_set_light(long a0, double a1) {
-        unsupported("BlockEntity.set_light");
-    }
-
-    public static void BlockEntity_set_redstone_output(long a0, double a1, double a2) {
-        unsupported("BlockEntity.set_redstone_output");
     }
 
     public static long Server_get_store(long a0) {

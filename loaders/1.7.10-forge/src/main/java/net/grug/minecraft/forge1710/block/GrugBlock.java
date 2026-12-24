@@ -110,6 +110,38 @@ public class GrugBlock extends BlockContainer {
         }
     }
 
+    // Forge's two hooks below are not in the unpatched class this loader compiles against, so they
+    // carry no @Override.
+
+    /** The declared light, or the larger one BlockEntity.set_light gave the block. */
+    public int getLightValue(IBlockAccess world, int x, int y, int z) {
+        TileEntity tile = world.getTileEntity(x, y, z);
+        int set = tile instanceof GrugBlockEntity ? ((GrugBlockEntity) tile).getLight() : 0;
+        return Math.max(getLightValue(), set);
+    }
+
+    /** A block with a signal of its own is read directly, even when it is a full cube. */
+    public boolean shouldCheckWeakPower(IBlockAccess world, int x, int y, int z, int side) {
+        TileEntity tile = world.getTileEntity(x, y, z);
+        if (tile instanceof GrugBlockEntity) {
+            for (int face = 0; face < 6; face++) {
+                if (((GrugBlockEntity) tile).getRedstoneOutput(face) > 0) {
+                    return false;
+                }
+            }
+        }
+        return isNormalCube();
+    }
+
+    @Override
+    public int isProvidingWeakPower(IBlockAccess world, int x, int y, int z, int side) {
+        TileEntity tile = world.getTileEntity(x, y, z);
+        // The side runs from the asker to this block, so the face asked is the opposite one.
+        return tile instanceof GrugBlockEntity
+                ? ((GrugBlockEntity) tile).getRedstoneOutput(side ^ 1)
+                : 0;
+    }
+
     /** Whether the block is shaped by set_slab or set_stairs. */
     public boolean isSlabOrStairs() {
         GrugBlockData data = blockData();
