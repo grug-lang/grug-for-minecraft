@@ -48,6 +48,13 @@ pz: number = 0
 feet: number = 0
 wy: number = 0
 
+# Where the player stood just before the first click and just after the last, which a failing facing
+# assert reports with the four saved numbers (#3217).
+before_x: number = 0
+before_z: number = 0
+after_x: number = 0
+after_z: number = 0
+
 export init(ctx: TestInitContext) {
     ctx.set_max_ticks(400)
 }
@@ -151,10 +158,16 @@ local _setup(ctx: TestTickContext) {
     # The declines, one per well. The click lands the well on the face the eye sees, so these are
     # two cells past the well on the side the placer stands on: the well at (1, 1) faces the player
     # north-west of it, at (-2, -2) south-east, at (3, 0) west and at (-1, 2) north-east.
+    before: Vec3 = ctx.get_player().position()
+    before_x = before.x()
+    before_z = before.z()
     _click_decline(ctx, level, 2, 1)
     _click_decline(ctx, level, -3, -2)
     _click_decline(ctx, level, 4, 0)
     _click_decline(ctx, level, -1, 3)
+    after: Vec3 = ctx.get_player().position()
+    after_x = after.x()
+    after_z = after.z()
 }
 
 # Places one decline and right-clicks it with the well held, which is the only way the reference's
@@ -223,10 +236,35 @@ local _assert_facings(ctx: TestTickContext) {
         return
     }
     level: Level = ctx.get_client_level()
-    ctx.assert(_saved_facing(level, 1, 1) == 2, "A mining well placed with the player at the 45 degree cut, north-west of its corner, should front north, as BlockMiningWell.a stores it.")
-    ctx.assert(_saved_facing(level, -2, -2) == 3, "A mining well placed with the player at the 225 degree cut, south-east of its corner, should front south, as BlockMiningWell.a stores it.")
-    ctx.assert(_saved_facing(level, 3, 0) == 4, "A mining well placed with the player west of its corner should front west, as BlockMiningWell.a stores it.")
-    ctx.assert(_saved_facing(level, -1, 2) == 5, "A mining well placed with the player at the 135 degree cut, north-east of its corner, should front east, as BlockMiningWell.a stores it.")
+    report: string = _facing_report(level)
+    ctx.assert(_saved_facing(level, 1, 1) == 2, String.concat("A mining well placed with the player at the 45 degree cut, north-west of its corner, should front north, as BlockMiningWell.a stores it.", report))
+    ctx.assert(_saved_facing(level, -2, -2) == 3, String.concat("A mining well placed with the player at the 225 degree cut, south-east of its corner, should front south, as BlockMiningWell.a stores it.", report))
+    ctx.assert(_saved_facing(level, 3, 0) == 4, String.concat("A mining well placed with the player west of its corner should front west, as BlockMiningWell.a stores it.", report))
+    ctx.assert(_saved_facing(level, -1, 2) == 5, String.concat("A mining well placed with the player at the 135 degree cut, north-east of its corner, should front east, as BlockMiningWell.a stores it.", report))
+}
+
+# The four saved facings in the order they are asserted, and the player's x and z around the clicks
+# beside the cell the fixture is built from.
+local _facing_report(level: Level) string {
+    text: string = String.concat(" Saved ", String.from_number(_saved_facing(level, 1, 1)))
+    text = String.concat(text, ", ")
+    text = String.concat(text, String.from_number(_saved_facing(level, -2, -2)))
+    text = String.concat(text, ", ")
+    text = String.concat(text, String.from_number(_saved_facing(level, 3, 0)))
+    text = String.concat(text, ", ")
+    text = String.concat(text, String.from_number(_saved_facing(level, -1, 2)))
+    text = String.concat(text, "; player before the clicks x ")
+    text = String.concat(text, String.from_number(before_x))
+    text = String.concat(text, " z ")
+    text = String.concat(text, String.from_number(before_z))
+    text = String.concat(text, ", after x ")
+    text = String.concat(text, String.from_number(after_x))
+    text = String.concat(text, " z ")
+    text = String.concat(text, String.from_number(after_z))
+    text = String.concat(text, ", cell ")
+    text = String.concat(text, String.from_number(px))
+    text = String.concat(text, " ")
+    return String.concat(text, String.from_number(pz))
 }
 
 local _saved_facing(level: Level, dx: number, dz: number) number {
