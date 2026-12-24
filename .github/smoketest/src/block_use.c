@@ -617,6 +617,18 @@ static union grug_value DTC_add_dust(ARGS) {
     return none();
 }
 REGISTER("DisplayTickContext", "add_dust", DTC_add_dust);
+// add_bolt: recorded at its first end with the other particles, which is what a test can ask for.
+static union grug_value Level_add_bolt(ARGS) {
+    UNUSED;
+    for (int i = 1; i <= 6; i++)
+        if (!isfinite(a[i]._number)) return fail("Level.add_bolt: every coordinate has to be finite.");
+    if (nparticles < PARTICLE_MAX) {
+        particles[nparticles].x = a[1]._number; particles[nparticles].y = a[2]._number; particles[nparticles].z = a[3]._number;
+        nparticles++;
+    }
+    return none();
+}
+REGISTER("Level", "add_bolt", Level_add_bolt);
 // Whether a placed grug block declared set_display_tick, which is what makes the game ask its
 // display_tick export. A block that only exports display_tick is never asked (display_tick_undeclared-Test).
 static bool block_declares_display_tick(const char* name) {

@@ -4149,6 +4149,125 @@
 		"Level": {
 			"description": "A dimension or world: always the one the game simulates, the same on every loader. On 1.20.6 that is the integrated server's level, never the client's mirror, which nothing ticks.",
 			"methods": {
+				"add_bolt": {
+					"description": "Draws one jagged bolt of light of the given color between two absolute world positions, which lasts 6 ticks and takes a new shape half way. With both ends the same it is a small burst of short bolts around that point, the spark of a charged crystal. Called on the server every player within 64 blocks sees it; called from display_tick() only that client does. Forge's equivalent is a custom EntityFX with a packet to send it, Fabric's a ParticleType with its ParticleFactory.",
+					"parameters": [
+						{
+							"name": "x1",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y1",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "z1",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "x2",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y2",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "z2",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "color",
+							"type": {
+								"name": "Color"
+							}
+						}
+					]
+				},
+				"add_glow_particle": {
+					"description": "Spawns one particle that shows the whole of a texture, tinted by a color and at full brightness, facing the camera. Its edge starts at `size` blocks and changes evenly to `end_size` over the `ticks` it lives, in which it also fades out, and it moves by the velocity, in blocks, each tick. It reaches the same players as add_bolt. Forge's equivalent is a custom EntityFX with a packet to send it, Fabric's a ParticleType with its ParticleFactory.",
+					"parameters": [
+						{
+							"name": "texture",
+							"type": {
+								"name": "resource",
+								"resource_extension": ".png"
+							}
+						},
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "z",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "velocity_x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "velocity_y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "velocity_z",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "color",
+							"type": {
+								"name": "Color"
+							}
+						},
+						{
+							"name": "size",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "end_size",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "ticks",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
 				"break_block": {
 					"description": "Breaks the block at a position as the game destroys a block with drops: what it drops for a tool that can harvest it lands in the world and its on_break runs. Forge's World.func_147480_a(x, y, z, true), Fabric's World.breakBlock(pos, true).",
 					"parameters": [

@@ -1,6 +1,6 @@
 # Charged Quartz Fixture (BlockQuartzTorch): a small light that hangs on a solid face, with no collision. It drops when
 # the block it hangs on goes (#2922). Its block entity draws it.
-# BlockQuartzTorch.randomDisplayTick: now and then three sparks, drawn here as dust.
+# BlockQuartzTorch.randomDisplayTick: now and then three bolts.
 export display_tick(ctx: DisplayTickContext, world: Level, x: number, y: number, z: number) {
     if ctx.random() < 0.98 {
         return
@@ -25,7 +25,7 @@ export display_tick(ctx: DisplayTickContext, world: Level, x: number, y: number,
     }
     bolt: number = 0
     while bolt < 3 {
-        ctx.add_dust(cx, cy, cz, Color.rgb(230, 242, 255))
+        world.add_bolt(cx, cy, cz, cx, cy, cz, Color.rgb(230, 166, 217))
         bolt = bolt + 1
     }
 }

@@ -1969,6 +1969,7 @@ local _annihilation_plane(store: Store, node: number, side: number, grid: string
     }
     drop: BlockDrop = drop_opt.unwrap()
     level.place_block(x, y, z, "minecraft:air")
+    _plane_transition(x, y, z, side, 32, true)
     if type == 11 {
         # PartIdentityAnnihilationPlane silk-harvests the block itself. The host has no NBT for a
         # block's data, so a block with contents (a chest, a machine) drops without them, but the
@@ -2017,6 +2018,8 @@ local _plane_pickup(store: Store, grid: string, side: number) bool {
         if _plane_touches(entity.position(), x, y, z, side) and _grid_takes(store, grid) {
             stack: ItemStack = entity.stack()
             _post_request(store, grid, side, stack.item(), stack.damage(), stack.count(), 0, 4)
+            at: Vec3 = entity.position()
+            _plane_transition(at.x(), at.y(), at.z(), side, 8, false)
             entity.discard()
             return true
         }
@@ -3706,4 +3709,40 @@ local _publish_name(store: Store, node: number, side: number) {
     }
     store.set_list_text("ifterm_rows", row, "name", name)
     store.set_list_number("ifterm_rows", row, "seen", store.get_number("tick_no"))
+}
+
+# PacketTransitionEffect: dots of energy that drift into the plane, scattered through the broken
+# block's cell when `whole`, else close around the item taken.
+local _plane_transition(x: number, y: number, z: number, side: number, count: number, whole: bool) {
+    vx: number = 0
+    vy: number = 0
+    vz: number = 0
+    if side == 0 {
+        vy = 0.1
+    } else if side == 1 {
+        vy = -0.1
+    } else if side == 2 {
+        vz = 0.1
+    } else if side == 3 {
+        vz = -0.1
+    } else if side == 4 {
+        vx = 0.1
+    } else {
+        vx = -0.1
+    }
+    level: Level = me.level()
+    spread: number = 0.5
+    base: number = -0.25
+    if whole {
+        spread = 1
+        base = 0
+    }
+    index: number = 0
+    while index < count {
+        px: number = x + base + level.random_float() * spread
+        py: number = y + base + level.random_float() * spread
+        pz: number = z + base + level.random_float() * spread
+        level.add_glow_particle(r"assets/grug/textures/block/me_particle_energy.png", px, py, pz, vx, vy, vz, Color.rgb(255, 255, 255), 0.7, 0.2, 10)
+        index = index + 1
+    }
 }

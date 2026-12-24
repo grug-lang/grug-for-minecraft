@@ -30,10 +30,43 @@ export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
     } else {
         bag.set_list_number("rows", 0, "count", count - 1)
     }
+    _trail(ctx.get_level(), player)
     if equals(ammunition, item(resource_location("grug:me_iron_nugget"))) {
         _shoot(ctx.get_level(), player, 55.845)
     } else {
         _paint(ctx.get_level(), player, _colour_of(ammunition), _is_lumen(ammunition))
+    }
+}
+
+# PacketMatterCannon: a dot every block along the view, one more than the squared distance to what
+# was hit (32 when nothing was) and none when that number does not fit a Java byte.
+local _trail(level: Level, player: Player) {
+    feet: Vec3 = player.position()
+    eye_x: number = feet.x()
+    eye_y: number = feet.y() + 1.62
+    eye_z: number = feet.z()
+    yaw: number = player.yaw() * Math.pi() / 180
+    pitch: number = player.pitch() * Math.pi() / 180
+    dx: number = -Math.sin(yaw) * Math.cos(pitch)
+    dy: number = -Math.sin(pitch)
+    dz: number = Math.cos(yaw) * Math.cos(pitch)
+    count: number = 32
+    hit_opt: Option[RayHit] = player.ray_trace(32)
+    if hit_opt.has() {
+        hit: RayHit = hit_opt.unwrap()
+        at: Vec3 = hit.position()
+        away_x: number = at.x() - eye_x
+        away_y: number = at.y() - eye_y
+        away_z: number = at.z() - eye_z
+        count = Math.remainder(Math.floor(away_x * away_x + away_y * away_y + away_z * away_z + 1), 256)
+        if count > 127 {
+            count = 0
+        }
+    }
+    step: number = 1
+    while step < count {
+        level.add_glow_particle(r"assets/grug/textures/block/me_particle_cannon.png", eye_x + dx * step, eye_y + dy * step, eye_z + dz * step, 0, 0, 0, Color.rgb(255, 255, 255), 0.11, 0.44, 8)
+        step = step + 1
     }
 }
 

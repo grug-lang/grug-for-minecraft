@@ -1,13 +1,31 @@
 # ME Quantum Link Chamber (BlockQuantumLinkChamber): AEGlassMaterial with AEBaseBlock's default
 # hardness 2.2, one slot for the quantum entangled singularity, and the shared quantum block entity.
-# It is the centre of the 3x3 bridge and its one grid node. The reference draws its energy particles
-# and opens its GUI from this block; both are a later wave, so the block keeps the plain box.
+# It is the centre of the 3x3 bridge and its one grid node. The reference opens its GUI from this
+# block too; the block keeps the plain box.
+# BlockQuantumLinkChamber.randomDisplayTick: with a singularity in the slot, a dot of energy flies in
+# towards the middle (EnergyFx).
+export display_tick(ctx: DisplayTickContext, world: Level, x: number, y: number, z: number) {
+    machine: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if not machine.has() {
+        return
+    }
+    chamber: BlockEntity = machine.unwrap()
+    if not chamber.get_item_in_slot(0).has() {
+        return
+    }
+    dx: number = (ctx.random() - 0.5) * 0.7
+    dy: number = (ctx.random() - 0.5) * 0.7
+    dz: number = (ctx.random() - 0.5) * 0.7
+    world.add_glow_particle(r"assets/grug/textures/block/me_particle_energy.png", x + 0.5 + dx, y + 0.5 + dy, z + 0.5 + dz, -0.1 * dx, -0.1 * dy, -0.1 * dz, Color.rgb(255, 255, 255), 0.7, 0.2, 10)
+}
+
 export init(ctx: BlockInitContext) {
     ctx.set_material("glass")
     ctx.set_hardness(2.2)
     ctx.set_block_entity(e"me_quantum_entity")
     ctx.set_inventory_size(1)
     ctx.set_shape()
+    ctx.set_display_tick()
 }
 
 export on_break(world: Level, x: number, y: number, z: number) {

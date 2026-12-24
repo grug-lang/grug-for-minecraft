@@ -386,6 +386,20 @@ static union grug_value RenderContext_set_model_texture(ARGS) {
     return none();
 }
 REGISTER("RenderContext", "set_model_texture", RenderContext_set_model_texture);
+// add_glow_particle: only drawn, so what a test can observe is the report for a texture the mod does
+// not ship and for a number that is not one.
+static union grug_value Level_add_glow_particle(ARGS) {
+    UNUSED;
+    const char* path = NULL;
+    const char* mod = asset_mod_path(a[1]._string, "textures/", &path);
+    const char* bytes = NULL;
+    if (!mod || read_asset(mod, path, "Level.add_glow_particle", &bytes) != TREE_FILE || !png_header_ok(bytes))
+        return fail("Level.add_glow_particle: the texture %s is not a PNG the mod ships under textures.", a[1]._string);
+    for (int i = 2; i <= 7; i++)
+        if (!isfinite(a[i]._number)) return fail("Level.add_glow_particle: every coordinate and velocity has to be finite.");
+    return none();
+}
+REGISTER("Level", "add_glow_particle", Level_add_glow_particle);
 static union grug_value some_text(const char* text) {
     uint64_t v = new_obj(K_OPTION);
     objs[v - 1].has = true;

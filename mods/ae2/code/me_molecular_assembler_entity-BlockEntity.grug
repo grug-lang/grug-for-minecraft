@@ -78,6 +78,7 @@ local _work() {
     progress: number = me.get_saved_number("progress")
     if got > 0 {
         progress = progress + Math.floor(got / tax)
+        _sparkle()
     }
     if progress >= 100.0 {
         progress = 0.0
@@ -444,4 +445,14 @@ local _at_key(dim: string, x: number, y: number, z: number) string {
     key = String.concat(key, "/")
     key = String.concat(key, String.from_number(z))
     return key
+}
+
+# AssemblerFX gives off CraftingFx dots around the item while it works, each flying in.
+local _sparkle() {
+    level: Level = me.level()
+    pos: BlockPos = me.block_pos()
+    dx: number = (level.random_float() - 0.5) * 0.7
+    dy: number = (level.random_float() - 0.5) * 0.7
+    dz: number = (level.random_float() - 0.5) * 0.7
+    level.add_glow_particle(r"assets/grug/textures/block/me_particle_energy.png", pos.x() + 0.5 + dx, pos.y() + 0.5 + dy, pos.z() + 0.5 + dz, -0.2 * dx, -0.2 * dy, -0.2 * dz, Color.rgb(255, 230, 255), 0.3, 0.1, 10)
 }
