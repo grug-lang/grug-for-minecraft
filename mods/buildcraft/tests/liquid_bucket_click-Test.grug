@@ -25,6 +25,8 @@ export tick(ctx: TestTickContext) {
     fuel: Item = item(resource_location("grug:fuel_bucket"))
 
     if step == 0 {
+        ctx.assert(item_max_stack(oil) == 1, "An oil bucket should not stack.")
+        ctx.assert(item_max_stack(fuel) == 1, "A fuel bucket should not stack.")
         level.place_block(x, y, z, "grug:tank")
         level.place_block(x + 2, y, z, "grug:refinery")
         ctx.set_held_item(player, oil)

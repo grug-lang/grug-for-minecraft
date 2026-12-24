@@ -80,7 +80,7 @@ export tick()
 .update_recipe_output(start_slot: number)
 
 ## Item
-export init()
+export init(ctx: ItemInitContext)
 
 ## Overlay
 export click(ctx: OverlayClickContext)
@@ -209,6 +209,9 @@ File.open(root: resource) File
 .entity() Entity
 .pickup_delay() number
 .set_pickup_delay(ticks: number)
+
+## ItemInitContext
+.set_max_stack(size: number)
 
 ## Level
 .count_item_entities(x: number, y: number, z: number, radius: number) number
