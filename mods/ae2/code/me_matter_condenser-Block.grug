@@ -6,7 +6,12 @@
 # button, which is a deviation.
 export gui_button(world: Level, x: number, y: number, z: number, player: Player, button: string) {
     entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
-    entity.set_saved_number("mode", Math.remainder(entity.get_saved_number("mode") + 1, 3))
+    # GuiImgButton steps the mode backwards on a right press.
+    step: number = 1
+    if button == "mode:1" {
+        step = 2
+    }
+    entity.set_saved_number("mode", Math.remainder(entity.get_saved_number("mode") + step, 3))
     entity.set_saved_number("mode_changed", 1)
     _panel(player, entity)
 }
@@ -56,7 +61,7 @@ local _panel(player: Player, entity: BlockEntity) {
     } else if entity.get_saved_number("mode") == 2 {
         label = "S"
     }
-    layout.add_button("mode", label, 128, 52, 16, 16)
+    layout.add_cycle_button("mode", label, 128, 52, 16, 16)
     layout.add_progress_bar("bar", 120, 25, 6, 18, 178, 25)
     layout.open(player, entity)
 }

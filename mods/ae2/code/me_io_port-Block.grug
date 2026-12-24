@@ -9,12 +9,21 @@
 # the reference; the host's button press carries no mouse button, which is a deviation.
 export gui_button(world: Level, x: number, y: number, z: number, player: Player, button: string) {
     entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
+    # GuiImgButton steps a setting backwards on a right press.
     if button == "operation" {
         entity.set_saved_number("io_operation", 1 - entity.get_saved_number("io_operation"))
-    } else if button == "fullness" {
-        entity.set_saved_number("io_fullness", Math.remainder(entity.get_saved_number("io_fullness") + 1, 3))
-    } else if button == "redstone" {
-        entity.set_saved_number("io_rs_mode", Math.remainder(entity.get_saved_number("io_rs_mode") + 1, 4))
+    } else if button == "fullness:0" or button == "fullness:1" {
+        step: number = 1
+        if button == "fullness:1" {
+            step = 2
+        }
+        entity.set_saved_number("io_fullness", Math.remainder(entity.get_saved_number("io_fullness") + step, 3))
+    } else if button == "redstone:0" or button == "redstone:1" {
+        turn: number = 1
+        if button == "redstone:1" {
+            turn = 3
+        }
+        entity.set_saved_number("io_rs_mode", Math.remainder(entity.get_saved_number("io_rs_mode") + turn, 4))
     }
     _panel(player, entity)
 }
@@ -118,9 +127,9 @@ local _panel(player: Player, entity: BlockEntity) {
         operation = "E"
     }
     layout.add_button("operation", operation, 80, 17, 16, 16)
-    layout.add_button("fullness", _fullness_label(entity.get_saved_number("io_fullness")), -18, 8, 16, 16)
+    layout.add_cycle_button("fullness", _fullness_label(entity.get_saved_number("io_fullness")), -18, 8, 16, 16)
     if _has_redstone_card(entity) {
-        layout.add_button("redstone", _redstone_label(entity.get_saved_number("io_rs_mode")), -18, 28, 16, 16)
+        layout.add_cycle_button("redstone", _redstone_label(entity.get_saved_number("io_rs_mode")), -18, 28, 16, 16)
     }
     layout.open(player, entity)
 }

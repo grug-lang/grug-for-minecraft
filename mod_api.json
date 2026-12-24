@@ -3324,6 +3324,47 @@
 						}
 					]
 				},
+				"add_cycle_button": {
+					"description": "A button that draws like add_button's and takes a press of either mouse button: the block's `gui_button` export, or an item screen's, is called with `name`, a colon and the mouse button (0 left, 1 right, 2 middle), so a setting can be stepped forwards with one and backwards with the other. Forge's GuiScreen.mouseClicked and Fabric's Screen.mouseClicked pass that button.",
+					"parameters": [
+						{
+							"name": "name",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "text",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "width",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "height",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
 				"add_filtered_block_slot": {
 					"description": "Adds one inventory slot of another block entity to the GUI, so the player can move items through a machine that is not the one whose screen this is. The slot only takes stacks of `accepts`; taking from it is always allowed. The interface terminal shows the pattern slots of every interface on its network this way. `x` and `y` are in GUI pixels as for `add_slot`, and the block entity must have the slot.",
 					"parameters": [

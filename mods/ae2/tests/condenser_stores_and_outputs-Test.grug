@@ -34,6 +34,11 @@ export tick(ctx: TestTickContext) {
         ctx.assert(singularity.get_saved_number("stored_power") == 255999.0, "255999 items should store 255999 power.")
         trash: BlockEntity = level.get_block_entity(x + 4, y, z).unwrap()
         _press_mode(ctx, level, x + 4, y, z, 1)
+        ctx.use_block(level, x + 4, y, z)
+        ctx.click_screen(ctx.gui_left() + 136, ctx.gui_top() + 60, 1)
+        ctx.assert(trash.get_saved_number("mode") == 0, "A right press should step the output mode backwards.")
+        ctx.click_screen(ctx.gui_left() + 136, ctx.gui_top() + 60, 0)
+        ctx.close_screen()
         step = 1
         ctx.not_done()
     } else if step == 1 {

@@ -283,6 +283,16 @@ static union grug_value GUI_add_press_area(ARGS) {
     return none();
 }
 REGISTER("GUI", "add_press_area", GUI_add_press_area);
+// add_cycle_button: add_button's button, taking any mouse button as a press area does.
+static union grug_value GUI_add_cycle_button(ARGS) {
+    UNUSED;
+    struct gui* gu = gui_of(a[0]._id, "GUI.add_cycle_button");
+    size_t before = gu->nbuttons;
+    GUI_add_button(gst, a, g);
+    if (gu->nbuttons > before) gu->button_area[before] = true;
+    return none();
+}
+REGISTER("GUI", "add_cycle_button", GUI_add_cycle_button);
 static union grug_value GUI_set_shift_click_button(ARGS) {
     UNUSED;
     struct gui* gu = gui_of(a[0]._id, "GUI.set_shift_click_button");

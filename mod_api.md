@@ -267,6 +267,7 @@ File.open(root: resource) File
 .add_button(name: string, text: string, x: number, y: number, width: number, height: number)
 .add_crafting_grid(start_slot: number, x: number, y: number)
 .add_crafting_result(x: number, y: number)
+.add_cycle_button(name: string, text: string, x: number, y: number, width: number, height: number)
 .add_filtered_block_slot(block_entity: BlockEntity, slot: number, x: number, y: number, accepts: Item)
 .add_image(x: number, y: number, u: number, v: number, width: number, height: number)
 .add_item(item: Item, damage: number, x: number, y: number, tooltip: string)
