@@ -1,6 +1,7 @@
 package net.grug.minecraft.grug;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -83,6 +84,24 @@ class GrugSheetAnimatorTest {
         put(stack(32), "{\"animation\":{\"frames\":[1,0],\"interpolate\":false}}");
         for (int tick = 0; tick < 5; tick++) assertTrue(animator.tick(true).isEmpty());
         assertEquals(COLORS[1], shown());
+    }
+
+    @Test
+    void aRunThatBeginsMidCycleReturnsToTheFirstFrame() {
+        put(stack(48), "{\"animation\":{}}");
+        animator.tick(false);
+        assertEquals(Collections.singleton(2), animator.tick(true));
+        assertEquals(COLORS[0], shown());
+        animator.tick(false);
+        assertEquals(COLORS[1], shown());
+    }
+
+    @Test
+    void anyKindOfRunHoldsTheSprites() {
+        assertFalse(GrugSheetAnimator.held(false, false, false));
+        assertTrue(GrugSheetAnimator.held(true, false, false));
+        assertTrue(GrugSheetAnimator.held(false, true, false));
+        assertTrue(GrugSheetAnimator.held(false, false, true));
     }
 
     @Test

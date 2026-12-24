@@ -1,7 +1,7 @@
 # An animated item texture on the grug sheets of Alpha and Beta (#3064). The texture's .png.mcmeta
-# lists its frames as [1, 0], and a capture run holds the first listed frame, so the icon is the
+# lists its frames as [1, 0], and a test run holds the first listed frame, so the icon is the
 # image's lower half: green beside blue. The red upper half means the file was not read. The
-# playing order and the timing are pinned by GrugSheetAnimatorTest, because a capture run freezes.
+# playing order and the timing are pinned by GrugSheetAnimatorTest, because a test run holds the sprite.
 
 export tick(ctx: TestTickContext) {
     if ctx.current_tick() == 0 {

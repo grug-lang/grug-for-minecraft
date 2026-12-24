@@ -1,9 +1,11 @@
 package net.grug.minecraft.ornithe.client;
 
+import net.grug.minecraft.core.GrugControlClient;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugSheetAnimator;
 import net.grug.minecraft.grug.GrugSpriteSlots;
+import net.grug.minecraft.grug.GrugTestState;
 import net.grug.minecraft.ornithe.block.GrugBlock;
 import net.grug.minecraft.ornithe.item.GrugItem;
 import net.minecraft.block.Block;
@@ -108,12 +110,15 @@ public final class GrugSheets {
     }
 
     /**
-     * Advances the animated sprites one game tick and uploads the sheets that changed, unless
-     * {@code frozen} holds them on their first frame.
+     * Advances the animated sprites one game tick and uploads the sheets that changed. A {@code
+     * captureRun} or a test run holds them on their first frame.
      */
-    public static void tick(TextureManager manager, boolean frozen) {
-        BLOCKS.upload(manager, BLOCKS.animator.tick(frozen));
-        ITEMS.upload(manager, ITEMS.animator.tick(frozen));
+    public static void tick(TextureManager manager, boolean captureRun) {
+        boolean held =
+                GrugSheetAnimator.held(
+                        captureRun, GrugTestState.testRunActive, GrugControlClient.runActiveHere());
+        BLOCKS.upload(manager, BLOCKS.animator.tick(held));
+        ITEMS.upload(manager, ITEMS.animator.tick(held));
     }
 
     /** The block sheets, which the loader fills from the mods' block textures. */
