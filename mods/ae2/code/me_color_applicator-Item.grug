@@ -9,8 +9,7 @@
 # Port fill), and the "selected" record's index. A Charger fills the battery.
 # A right-click on wool, carpet, glass, a glass pane or clay recolours it too (recolourBlock).
 # Deviations (#2439), each a host gap: the chest, security terminal and monitor keep their colour
-# because their block use opens their screen before the item is used; only vanilla dyes are taken,
-# because the host has no ore dictionary; build permissions and the mouse wheel are not modelled, so a
+# because their block use opens their screen before the item is used; build permissions and the mouse wheel are not modelled, so a
 # colour that runs out passes to the next one where the reference waits for the wheel.
 export init(ctx: ItemInitContext) {
     ctx.set_max_stack(1)
@@ -284,8 +283,8 @@ local _colour_of(bag: Store, index: number) number {
     return _dye_colour(it, bag.get_list_number("rows", index, "damage"))
 }
 
-# AEColor's number of a vanilla dye, or -1: one item whose damage counts the other way up to 1.12,
-# and one item a colour afterwards.
+# AEColor's number of a dye, or -1: the vanilla one item whose damage counts the other way up to
+# 1.12, and one item a colour afterwards, along with whatever the ore dictionary lists beside it.
 local _dye_colour(held: Item, damage: number) number {
     legacy: Option[Item] = find_item(resource_location("minecraft:dye"))
     if legacy.has() and equals(held, legacy.unwrap()) {
@@ -294,7 +293,7 @@ local _dye_colour(held: Item, damage: number) number {
     colour: number = 0
     while colour < 16 {
         dye: Option[Item] = find_item(resource_location(_dye_name(colour)))
-        if dye.has() and equals(held, dye.unwrap()) {
+        if dye.has() and ore_matches(held, damage, dye.unwrap(), 0) {
             return colour
         }
         colour = colour + 1
