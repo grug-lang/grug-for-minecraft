@@ -5,6 +5,7 @@ import net.grug.minecraft.core.GrugTestOrigin;
 import net.grug.minecraft.core.GrugTestPlayerSnap;
 import net.grug.minecraft.core.GrugWorldReady;
 import net.grug.minecraft.grug.Grug;
+import net.grug.minecraft.grug.GrugLevelKey;
 import net.grug.minecraft.grug.Vec3;
 import net.minecraft.client.Minecraft;
 import net.minecraft.entity.player.EntityPlayer;
@@ -26,6 +27,12 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
     @Override
     public Object getLevel() {
         return minecraft().world;
+    }
+
+    /** The runner records it before each test, so the restore can travel the player back. */
+    @Override
+    public String levelDimension(Object levelObj) {
+        return GrugLevelKey.ofNumber(((World) levelObj).provider.getDimension());
     }
 
     @Override
