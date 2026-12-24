@@ -106,7 +106,7 @@ launch() {
   case "$recipe" in
     forge-1.21.1) no_early_window && start --jvm-policy mojang "forge::1.21.1-52.1.0" ;;
     forge-1.16.5) start --jvm-policy mojang "forge::1.16.5-36.2.34" ;;
-    forge-1.12.2) start --jvm-policy mojang "forge::1.12.2-14.23.5.2859" ;;
+    forge-1.11.2) start --jvm-policy mojang "forge::1.11.2-13.20.1.2588" ;;
     forge-1.6.4) start --jvm-policy mojang "forge::1.6.4-9.11.1.1345" ;;
     neoforge-20.4) no_early_window && start --jvm-policy mojang "neoforge::20.4.253" ;;
     neoforge-21.1) no_early_window && start --jvm-policy mojang "neoforge::21.1.264" ;;
@@ -154,7 +154,7 @@ LOG="${WORK}/launch.log"
 LOADER_LOG="$LOG"
 COMPLAINTS=''
 case "$RECIPE" in
-  forge-1.21.1 | forge-1.16.5 | forge-1.12.2 | neoforge-20.4 | neoforge-21.1 | babric-b1.7.3)
+  forge-1.21.1 | forge-1.16.5 | forge-1.11.2 | neoforge-20.4 | neoforge-21.1 | babric-b1.7.3)
     EXPECT=error
     ;;
   forge-1.6.4)

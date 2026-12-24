@@ -47,6 +47,7 @@ public final class GrugVanillaBlocks {
     private static final List<String> COLUMN_LOADERS =
             Collections.unmodifiableList(
                     Arrays.asList(
+                            "1.12.2-forge",
                             "1.2.5-forge",
                             "1.20.6-forge",
                             "1.7.10-forge",

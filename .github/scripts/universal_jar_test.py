@@ -142,6 +142,10 @@ def layers():
             "net/grug/minecraft/forge/GrugModLoader.class": klass(JAVA_21),
             "net/grug/minecraft/forge/mixin/GuiMixin.class": klass(JAVA_21),
         },
+        "1.12.2-forge": {
+            "META-INF/MANIFEST.MF": b"Manifest-Version: 1.0\r\n\r\n",
+            "net/grug/minecraft/forge1122/GrugModLoader.class": klass(),
+        },
         "1.2.5-forge": {
             "META-INF/MANIFEST.MF": b"Manifest-Version: 1.0\r\n\r\n",
             "net/grug/minecraft/forge125/mod_Grug.class": string_field_class("VERSION", VERSION),
@@ -188,6 +192,10 @@ FORGE_LAYERS = {
         "minecraft": "1.20.6",
         "entrypoint": "net.grug.minecraft.forge.GrugModLoader",
         "mixins": "grug-1.20.6-forge.mixins.json",
+    },
+    "1.12.2-forge": {
+        "minecraft": "1.12.2",
+        "entrypoint": "net.grug.minecraft.forge1122.GrugModLoader",
     },
     "1.7.10-forge": {
         "minecraft": "1.7.10",
@@ -247,6 +255,9 @@ class Fixture:
         (self.repo / "gradle.properties").write_text(f"mod_version={VERSION}\n")
         (self.repo / "loaders" / "1.20.6-forge" / "gradle.properties").write_text(
             "minecraft_version=1.20.6\n"
+        )
+        (self.repo / "loaders" / "1.12.2-forge" / "gradle.properties").write_text(
+            "minecraft_version=1.12.2\n"
         )
         (self.repo / "loaders" / "1.7.10-forge" / "gradle.properties").write_text(
             "minecraft_version=1.7.10\n"
@@ -805,7 +816,7 @@ class ForgeFamilyTest(unittest.TestCase):
         fixture.layers["1.2.5-forge"]["Aaa.class"] = klass(JAVA_21)
         problems = fixture.problems()
         self.assertProblem(problems, "Aaa.class comes before net/grug/minecraft/bootstrap/Grug")
-        self.assertProblem(problems, "Forge 1.12.2 activates no layer, but should stop")
+        self.assertProblem(problems, "Forge 1.11.2 activates no layer, but should stop")
 
     def test_a_bootstrap_without_the_fml_1_7_mod(self):
         fixture = Fixture(self)
@@ -973,7 +984,8 @@ class UnsupportedGameTest(unittest.TestCase):
         jar = Universal.read(Fixture(self).assemble())
         games = {g.name: g for g in universal_jar.GAMES}
         self.assertEqual(universal_jar.activate(jar, games["Forge 1.21.1"]), universal_jar.REPORTS)
-        self.assertEqual(universal_jar.activate(jar, games["Forge 1.12.2"]), universal_jar.REPORTS)
+        self.assertEqual(universal_jar.activate(jar, games["Forge 1.11.2"]), universal_jar.REPORTS)
+        self.assertEqual(universal_jar.activate(jar, games["Forge 1.12.2"]), ["1.12.2-forge"])
         self.assertEqual(universal_jar.activate(jar, games["Forge 1.6.4"]), [])
         self.assertEqual(universal_jar.activate(jar, games["Forge 1.7.10"]), ["1.7.10-forge"])
 

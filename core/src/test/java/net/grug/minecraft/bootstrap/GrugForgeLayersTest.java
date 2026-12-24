@@ -52,10 +52,13 @@ class GrugForgeLayersTest {
         List<GrugForgeLayers.Layer> shipped =
                 GrugForgeLayers.read(GrugForgeLayers.JAR, GrugForgeLayers.TABLE);
         assertEquals("1.20.6-forge", shipped.get(0).loader);
-        assertEquals("1.7.10-forge", shipped.get(1).loader);
-        assertEquals("1.7.10", shipped.get(1).minecraft);
-        // Forge 1.7.10 ships no Mixin, so its layer has no config to start.
+        assertEquals("1.12.2-forge", shipped.get(1).loader);
+        assertEquals("1.12.2", shipped.get(1).minecraft);
+        assertEquals("1.7.10-forge", shipped.get(2).loader);
+        assertEquals("1.7.10", shipped.get(2).minecraft);
+        // Forge 1.12.2 and 1.7.10 ship no Mixin, so their layers have no config to start.
         assertNull(shipped.get(1).mixins);
+        assertNull(shipped.get(2).mixins);
     }
 
     @Test
@@ -145,6 +148,8 @@ class GrugForgeLayersTest {
 
     @Test
     void aGameWithoutLegacyFmlIsNone() {
+        // A unit test has neither FML's 1.7.10 classes nor its 1.8 ones.
+        assertNull(GrugForgeLayers.legacyGame());
         assertNull(
                 GrugForgeLayers.legacyGame(
                         "net.grug.minecraft.bootstrap.Absent",
@@ -155,6 +160,19 @@ class GrugForgeLayersTest {
         assertNull(
                 GrugForgeLayers.legacyGame(
                         FakeLegacyLoader.class.getName(), FakeFmlLoader.class.getName()));
+    }
+
+    @Test
+    void aLaterLegacyNameAnswersWhenTheFirstIsAbsent() {
+        FakeLegacyLaunchHandler.side = FakeLegacyLaunchHandler.Side.SERVER;
+        String handler = FakeLegacyLaunchHandler.class.getName();
+        GrugForgeLayers.Game game =
+                GrugForgeLayers.legacyGame(
+                        new String[][] {
+                            {"net.grug.minecraft.bootstrap.Absent", handler},
+                            {FakeLegacyLoader.class.getName(), handler}
+                        });
+        assertEquals("1.7.10", game.minecraft);
     }
 
     @Test

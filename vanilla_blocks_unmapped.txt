@@ -10,6 +10,20 @@
 # cannot derive it from the dump alone; this file is where that decision is recorded.
 #
 # Format: loader id, then the loader's own name.
+1.12.2-forge air
+1.12.2-forge daylight_detector_inverted
+1.12.2-forge double_plant
+1.12.2-forge double_stone_slab2
+1.12.2-forge double_wooden_slab
+1.12.2-forge flowing_lava
+1.12.2-forge flowing_water
+1.12.2-forge leaves2
+1.12.2-forge lit_furnace
+1.12.2-forge log2
+1.12.2-forge powered_comparator
+1.12.2-forge powered_repeater
+1.12.2-forge purpur_double_slab
+1.12.2-forge skull
 1.2.5-forge movingwater
 1.2.5-forge lavamoving
 1.2.5-forge activeovenstone
