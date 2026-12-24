@@ -4613,25 +4613,100 @@ public class HostFunctions extends PendingHostFunctions {
                 -1.0);
     }
 
+    public static double add_recipe_category(String kind, String name) {
+        int category = GrugModRecipes.addCategory(kind, name);
+        if (category < 0) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "add_recipe_category: A mod's category is crafting, stonecutting, anvil or"
+                            + " information, and not "
+                            + kind
+                            + ".");
+            return 0.0;
+        }
+        return category;
+    }
+
+    public static double add_category_recipe(double category) {
+        String problem = GrugModRecipes.writeProblem(category);
+        if (problem != null) {
+            Grug.hostFunctionErrorHappened(Grug.statePtr, "add_category_recipe: " + problem);
+            return 0.0;
+        }
+        return GrugModRecipes.addRecipe((int) category);
+    }
+
+    public static void set_category_recipe_slot(
+            double category, double recipe, double slot, long stackId) {
+        String method = "set_category_recipe_slot";
+        String problem = modRecipeProblem(category, recipe);
+        if (problem == null) {
+            int slots = GrugModRecipes.slotCount((int) category, (int) recipe);
+            problem = indexIntoProblem(slot, slots, "slot");
+        }
+        if (problem != null) {
+            Grug.hostFunctionErrorHappened(Grug.statePtr, method + ": " + problem);
+            return;
+        }
+        withEntity(
+                method,
+                "item stack",
+                stackId,
+                stack -> {
+                    ModLoaderAdapter adapter = GrugCore.getAdapter();
+                    GrugModRecipes.setSlot(
+                            (int) category,
+                            (int) recipe,
+                            (int) slot,
+                            adapter.getStackItem(stack),
+                            (int) adapter.getStackCount(stack));
+                });
+    }
+
+    public static void set_category_recipe_text(double category, double recipe, String text) {
+        String problem = modRecipeProblem(category, recipe);
+        if (problem != null) {
+            Grug.hostFunctionErrorHappened(Grug.statePtr, "set_category_recipe_text: " + problem);
+            return;
+        }
+        GrugModRecipes.setText((int) category, (int) recipe, text);
+    }
+
+    public static String recipe_text(double category, double recipe) {
+        int categories = GrugModRecipes.categoryCount();
+        String problem =
+                recipeProblem(category, recipe, categories, recipeCountOf(category, categories));
+        if (problem != null) {
+            Grug.hostFunctionErrorHappened(Grug.statePtr, "recipe_text: " + problem);
+            return "";
+        }
+        return GrugModRecipes.text((int) category, (int) recipe);
+    }
+
+    /** Why a mod cannot write to this recipe, or null when it names one of a mod's category. */
+    private static String modRecipeProblem(double category, double recipe) {
+        String problem = GrugModRecipes.writeProblem(category);
+        if (problem != null) return problem;
+        return indexIntoProblem(recipe, GrugModRecipes.count((int) category), "recipe");
+    }
+
     /**
      * How many recipe categories the host names, for the recipe screen's tabs, or 0 when this
      * loader has no recipe list.
      */
-    @GrugGenerated("reads the adapter's recipe index: a unit test has no game")
     public static double recipe_category_count() {
-        return GrugCore.getAdapter().recipeCategoryCount();
+        return GrugModRecipes.categoryCount();
     }
 
     /**
      * The layout kind of a category, as the port names it, which decides how its recipes are drawn.
      */
-    @GrugGenerated("reads the adapter's recipe index: a unit test has no game")
     public static String recipe_category_kind(double category) {
-        int categories = GrugCore.getAdapter().recipeCategoryCount();
+        int categories = GrugModRecipes.categoryCount();
         String problem = indexIntoProblem(category, categories, "category");
         String answer = null;
         if (problem == null) {
-            answer = GrugCore.getAdapter().recipeCategoryKind((int) category);
+            answer = GrugModRecipes.kind((int) category);
             problem = recipeCategoryAnswerProblem(answer, category, categories, "layout");
         }
         if (problem != null) {
@@ -4642,13 +4717,12 @@ public class HostFunctions extends PendingHostFunctions {
     }
 
     /** The title of a category in the language the game runs in. */
-    @GrugGenerated("reads the adapter's recipe index: a unit test has no game")
     public static String recipe_category_name(double category) {
-        int categories = GrugCore.getAdapter().recipeCategoryCount();
+        int categories = GrugModRecipes.categoryCount();
         String problem = indexIntoProblem(category, categories, "category");
         String answer = null;
         if (problem == null) {
-            answer = GrugCore.getAdapter().recipeCategoryName((int) category);
+            answer = GrugModRecipes.name((int) category);
             problem = recipeCategoryAnswerProblem(answer, category, categories, "name");
         }
         if (problem != null) {
@@ -4659,15 +4733,14 @@ public class HostFunctions extends PendingHostFunctions {
     }
 
     /** How many recipes a category holds. */
-    @GrugGenerated("reads the adapter's recipe index: a unit test has no game")
     public static double recipe_count(double category) {
-        int categories = GrugCore.getAdapter().recipeCategoryCount();
+        int categories = GrugModRecipes.categoryCount();
         String problem = indexIntoProblem(category, categories, "category");
         if (problem != null) {
             Grug.hostFunctionErrorHappened(Grug.statePtr, "recipe_count: " + problem);
             return 0.0;
         }
-        return GrugCore.getAdapter().recipeCount((int) category);
+        return GrugModRecipes.count((int) category);
     }
 
     /** How many of a category's recipes produce the item, or take it when {@code uses}. */
@@ -4690,10 +4763,9 @@ public class HostFunctions extends PendingHostFunctions {
      *
      * @param index the position to name, or null for the count
      */
-    @GrugGenerated("reads the adapter's recipe index: a unit test has no game")
     private static double recipeCounting(
             double category, long itemId, boolean uses, String method, Double index) {
-        int categories = GrugCore.getAdapter().recipeCategoryCount();
+        int categories = GrugModRecipes.categoryCount();
         String problem = indexIntoProblem(category, categories, "category");
         if (problem != null) {
             Grug.hostFunctionErrorHappened(Grug.statePtr, method + ": " + problem);
@@ -4704,7 +4776,7 @@ public class HostFunctions extends PendingHostFunctions {
                 "item",
                 itemId,
                 item -> {
-                    int count = GrugCore.getAdapter().recipeCountFor((int) category, item, uses);
+                    int count = GrugModRecipes.countFor((int) category, item, uses);
                     if (index == null) {
                         return (double) count;
                     }
@@ -4715,63 +4787,55 @@ public class HostFunctions extends PendingHostFunctions {
                         return -1.0;
                     }
                     return (double)
-                            GrugCore.getAdapter()
-                                    .recipeIndexFor((int) category, item, index.intValue(), uses);
+                            GrugModRecipes.indexFor((int) category, item, index.intValue(), uses);
                 },
                 index == null ? 0.0 : -1.0);
     }
 
     /** How many ingredient slots a recipe has. */
-    @GrugGenerated("reads the adapter's recipe index: a unit test has no game")
     public static double recipe_slot_count(double category, double recipe) {
-        int categories = GrugCore.getAdapter().recipeCategoryCount();
+        int categories = GrugModRecipes.categoryCount();
         String problem = indexIntoProblem(category, categories, "category");
         if (problem == null) {
-            problem =
-                    indexIntoProblem(
-                            recipe, GrugCore.getAdapter().recipeCount((int) category), "recipe");
+            problem = indexIntoProblem(recipe, GrugModRecipes.count((int) category), "recipe");
         }
         if (problem != null) {
             Grug.hostFunctionErrorHappened(Grug.statePtr, "recipe_slot_count: " + problem);
             return 0.0;
         }
-        return GrugCore.getAdapter().recipeSlotCount((int) category, (int) recipe);
+        return GrugModRecipes.slotCount((int) category, (int) recipe);
     }
 
     /** How many items fit one slot of a recipe. */
-    @GrugGenerated("reads the adapter's recipe index: a unit test has no game")
     public static double recipe_slot_item_count(double category, double recipe, double slot) {
-        int categories = GrugCore.getAdapter().recipeCategoryCount();
+        int categories = GrugModRecipes.categoryCount();
         int recipes = recipeCountOf(category, categories);
         String problem = recipeProblem(category, recipe, categories, recipes);
         int slots = 0;
         if (problem == null) {
-            slots = GrugCore.getAdapter().recipeSlotCount((int) category, (int) recipe);
+            slots = GrugModRecipes.slotCount((int) category, (int) recipe);
             problem = indexIntoProblem(slot, slots, "slot");
         }
         if (problem != null) {
             Grug.hostFunctionErrorHappened(Grug.statePtr, "recipe_slot_item_count: " + problem);
             return 0.0;
         }
-        return GrugCore.getAdapter().recipeSlotItemCount((int) category, (int) recipe, (int) slot);
+        return GrugModRecipes.slotItemCount((int) category, (int) recipe, (int) slot);
     }
 
     /** The item at one alternative among the items a recipe's slot accepts. */
-    @GrugGenerated("reads the adapter's recipe index: a unit test has no game")
     public static long recipe_slot_item(
             double category, double recipe, double slot, double alternative) {
-        int categories = GrugCore.getAdapter().recipeCategoryCount();
+        int categories = GrugModRecipes.categoryCount();
         int recipes = recipeCountOf(category, categories);
         int slots = 0;
         if (recipeProblem(category, recipe, categories, recipes) == null) {
-            slots = GrugCore.getAdapter().recipeSlotCount((int) category, (int) recipe);
+            slots = GrugModRecipes.slotCount((int) category, (int) recipe);
         }
         String problem = recipeSlotProblem(category, recipe, slot, categories, recipes, slots);
         int items = 0;
         if (problem == null) {
-            items =
-                    GrugCore.getAdapter()
-                            .recipeSlotItemCount((int) category, (int) recipe, (int) slot);
+            items = GrugModRecipes.slotItemCount((int) category, (int) recipe, (int) slot);
             problem = indexIntoProblem(alternative, items, "alternative");
         }
         if (problem != null) {
@@ -4779,9 +4843,8 @@ public class HostFunctions extends PendingHostFunctions {
             return 0;
         }
         Object item =
-                GrugCore.getAdapter()
-                        .recipeSlotItem(
-                                (int) category, (int) recipe, (int) slot, (int) alternative);
+                GrugModRecipes.slotItem(
+                        (int) category, (int) recipe, (int) slot, (int) alternative);
         if (item == null) {
             Grug.hostFunctionErrorHappened(
                     Grug.statePtr,
@@ -4796,26 +4859,24 @@ public class HostFunctions extends PendingHostFunctions {
     }
 
     /** How many of a slot's item one icon shows. */
-    @GrugGenerated("reads the adapter's recipe index: a unit test has no game")
     public static double recipe_slot_amount(double category, double recipe, double slot) {
-        int categories = GrugCore.getAdapter().recipeCategoryCount();
+        int categories = GrugModRecipes.categoryCount();
         int recipes = recipeCountOf(category, categories);
         int slots = 0;
         if (recipeProblem(category, recipe, categories, recipes) == null) {
-            slots = GrugCore.getAdapter().recipeSlotCount((int) category, (int) recipe);
+            slots = GrugModRecipes.slotCount((int) category, (int) recipe);
         }
         String problem = recipeSlotProblem(category, recipe, slot, categories, recipes, slots);
         if (problem != null) {
             Grug.hostFunctionErrorHappened(Grug.statePtr, "recipe_slot_amount: " + problem);
             return 0.0;
         }
-        return GrugCore.getAdapter().recipeSlotAmount((int) category, (int) recipe, (int) slot);
+        return GrugModRecipes.slotAmount((int) category, (int) recipe, (int) slot);
     }
 
     /** A number that describes a recipe, named by what it is, such as its experience. */
-    @GrugGenerated("reads the adapter's recipe index: a unit test has no game")
     public static double recipe_value(double category, double recipe, String name) {
-        int categories = GrugCore.getAdapter().recipeCategoryCount();
+        int categories = GrugModRecipes.categoryCount();
         int recipes = recipeCountOf(category, categories);
         String problem = recipeProblem(category, recipe, categories, recipes);
         if (problem == null) {
@@ -4825,19 +4886,18 @@ public class HostFunctions extends PendingHostFunctions {
             Grug.hostFunctionErrorHappened(Grug.statePtr, "recipe_value: " + problem);
             return 0.0;
         }
-        return GrugCore.getAdapter().recipeValue((int) category, (int) recipe, name);
+        return GrugModRecipes.value((int) category, (int) recipe, name);
     }
 
     /**
      * How many recipes the category at {@code category} holds, or 0 when the category index names
      * none, so a loader is never asked about a category it did not count.
      */
-    @GrugGenerated("reads the adapter's recipe index: a unit test has no game")
     private static int recipeCountOf(double category, int categories) {
         if (indexIntoProblem(category, categories, "category") != null) {
             return 0;
         }
-        return GrugCore.getAdapter().recipeCount((int) category);
+        return GrugModRecipes.count((int) category);
     }
 
     /** The recipe values the screen draws, which a name has to be one of. */

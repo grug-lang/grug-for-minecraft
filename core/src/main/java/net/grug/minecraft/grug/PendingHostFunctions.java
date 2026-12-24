@@ -9,16 +9,6 @@ package net.grug.minecraft.grug;
  */
 @GrugGenerated("not implemented yet: each method moves to HostFunctions with its tests (#2439)")
 class PendingHostFunctions {
-    public static double add_category_recipe(double a0) {
-        unsupported("add_category_recipe");
-        return 0;
-    }
-
-    public static double add_recipe_category(String a0, String a1) {
-        unsupported("add_recipe_category");
-        return 0;
-    }
-
     public static void add_smelting_recipe(long a0, double a1, long a2, double a3) {
         unsupported("add_smelting_recipe");
     }
@@ -33,21 +23,8 @@ class PendingHostFunctions {
         return 0L;
     }
 
-    public static String recipe_text(double a0, double a1) {
-        unsupported("recipe_text");
-        return "";
-    }
-
     public static void register_achievement(String a0, long a1, double a2, double a3, String a4) {
         unsupported("register_achievement");
-    }
-
-    public static void set_category_recipe_slot(double a0, double a1, double a2, long a3) {
-        unsupported("set_category_recipe_slot");
-    }
-
-    public static void set_category_recipe_text(double a0, double a1, String a2) {
-        unsupported("set_category_recipe_text");
     }
 
     public static double BlockUseContext_get_face(long a0) {
