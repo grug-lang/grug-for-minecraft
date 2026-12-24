@@ -21,6 +21,7 @@ import net.minecraft.src.Block;
 import net.minecraft.src.Item;
 import net.minecraft.src.Material;
 import net.minecraft.src.ModLoader;
+import net.minecraft.src.forge.MinecraftForge;
 
 import java.io.File;
 import java.util.HashMap;
@@ -145,7 +146,24 @@ public final class GrugBlocks {
             assignBlockSprite(block, cleanName);
 
             ModLoader.registerBlock(block);
+            applyHarvestTool(block, blockData, mat);
         }
+    }
+
+    /**
+     * Forge 1.2.5 asks for the tool class only of a block whose material needs a tool, such as
+     * stone, so a declaration on any other material could not be honoured.
+     */
+    private static void applyHarvestTool(GrugBlock block, GrugBlockData data, Material material) {
+        if (data.harvestTool == null) return;
+        if (material.isHarvestable()) {
+            GrugModTreeDefect.report(
+                    data.id
+                            + ": set_harvest_tool() needs a \"stone\" or \"iron\" material on"
+                            + " 1.2.5.");
+            return;
+        }
+        MinecraftForge.setBlockHarvestLevel(block, data.harvestTool, data.harvestLevel);
     }
 
     private static void registerItems() {

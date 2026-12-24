@@ -101,6 +101,12 @@ public abstract class Grug125Adapter extends GrugRecipeBookAdapter implements Mo
      */
     private static final String LOADER_NAME = "1.2.5-forge";
 
+    @Override
+    public boolean appliesBlockDeclaration(String method) {
+        return method.equals("BlockInitContext.set_harvest_tool")
+                || method.equals("BlockInitContext.set_face_metadata");
+    }
+
     /**
      * The pace a {@code tick_level} batch runs its world ticks at, given the joined client's
      * connection (#2317).

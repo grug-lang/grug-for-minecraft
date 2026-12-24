@@ -224,6 +224,15 @@ public class GrugBlock extends BlockContainer {
         super.onBlockRemoval(world, x, y, z);
     }
 
+    /** Stores the clicked face in the placed block, for a block that declared set_face_metadata. */
+    @Override
+    public void onBlockPlaced(World world, int x, int y, int z, int side) {
+        super.onBlockPlaced(world, x, y, z, side);
+        if (blockData().faceMetadata) {
+            world.setBlockMetadataWithNotify(x, y, z, side);
+        }
+    }
+
     /**
      * Calls the block's {@code placed} export after a player placed it. The item's placement calls
      * this once the block, its metadata and its tile are in the world, so the export reads a
