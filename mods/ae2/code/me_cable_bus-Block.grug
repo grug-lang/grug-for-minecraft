@@ -892,6 +892,10 @@ local _term_button(entity: BlockEntity, side: number, player: Player, verb: stri
     if node < 0 {
         return false
     }
+    # Any other press ends a stack craft still waiting for the network.
+    if verb != "watch" and verb != "await" {
+        _drop_craft(entity)
+    }
     store: Store = entity.get_store()
     if verb == "pick" {
         held: Option[ItemStack] = player.get_cursor_stack()
@@ -1151,7 +1155,14 @@ local _craft_times(entity: BlockEntity, side: number, player: Player, item: Item
     while crafts > 0 {
         next: Option[Item] = entity.get_crafting_result_item()
         if not next.has() or not equals(next.unwrap(), item) or entity.get_crafting_result_damage() != damage {
-            if _refill_waiting(entity) {
+            if mode == 0 {
+                # Only what the cursor still has room for is owed.
+                carried: Option[ItemStack] = player.get_cursor_stack()
+                if carried.has() {
+                    crafts = Math.min(crafts, Math.floor((item_max_stack(item) - carried.unwrap().count()) / per))
+                }
+            }
+            if crafts > 0 and _refill_waiting(entity) {
                 _keep_craft(entity, side, player, item, damage, mode, crafts)
             }
             return

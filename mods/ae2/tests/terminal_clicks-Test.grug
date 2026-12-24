@@ -126,11 +126,16 @@ export tick(ctx: TestTickContext) {
         ctx.click_screen(ctx.gui_left() + 139, ctx.gui_top() + ctx.gui_height() - 129, 0)
         ctx.set_shift_down(false)
         ctx.assert(not ctx.get_carried_item().has(), "A shift press on the output should craft into the inventory.")
-        ctx.assert(player.get_inventory_stack(1).unwrap().count() == 64 and player.get_inventory_stack(2).unwrap().count() == 4, "The shift craft should add four sticks.")
         step = 9
         ctx.not_done()
     } else if step == 9 {
-        if _grid(level, x + 1, y, z) != 2 or _owed(level, x + 1, y, z) != 0 or not level.get_block_entity(x + 1, y, z).unwrap().get_crafting_result_item().has() {
+        # The shift craft takes a stack's worth, past what the grid held.
+        more: Option[ItemStack] = player.get_inventory_stack(2)
+        if not more.has() {
+            ctx.not_done()
+            return
+        }
+        if more.unwrap().count() < 64 or _grid(level, x + 1, y, z) != 2 or _owed(level, x + 1, y, z) != 0 or not level.get_block_entity(x + 1, y, z).unwrap().get_crafting_result_item().has() {
             ctx.not_done()
             return
         }
@@ -139,7 +144,7 @@ export tick(ctx: TestTickContext) {
         step = 10
         ctx.not_done()
     } else if step == 10 {
-        if _stored(store, grid) != 66 or _owed(level, x + 1, y, z) != 0 {
+        if _stored(store, grid) != 36 or _owed(level, x + 1, y, z) != 0 {
             ctx.not_done()
             return
         }
@@ -154,14 +159,14 @@ export tick(ctx: TestTickContext) {
             return
         }
         ctx.assert(not ctx.get_carried_item().has(), "A shift press should leave the cursor empty.")
-        ctx.assert(_stored(store, grid) == 2, "A shift press should move a stack to the inventory.")
+        ctx.assert(_stored(store, grid) == 0, "A shift press should move a stack to the inventory.")
         ctx.set_shift_down(true)
         ctx.click_screen(ctx.gui_left() + 70, ctx.gui_top() + ctx.gui_height() - 17, 0)
         ctx.set_shift_down(false)
         step = 12
         ctx.not_done()
     } else {
-        if _stored(store, grid) != 66 or _owed(level, x + 1, y, z) != 0 {
+        if _stored(store, grid) != 36 or _owed(level, x + 1, y, z) != 0 {
             ctx.not_done()
             return
         }
