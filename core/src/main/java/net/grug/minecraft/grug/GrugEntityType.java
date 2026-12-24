@@ -17,6 +17,7 @@ public enum GrugEntityType {
     GUI,
     Item,
     ItemEntity,
+    ItemInitContext,
     ItemStack,
     Level,
     LiquidResponse,
@@ -48,7 +49,6 @@ public enum GrugEntityType {
     BlockDrop,
     RenderBoundsContext,
     Store,
-    ItemInitContext,
     ItemUseContext,
     RayHit;
 

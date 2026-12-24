@@ -1,5 +1,5 @@
 # Nether Quartz Cutting Knife: ToolNetherQuartzCuttingKnife, 50 uses.
 
-export properties(ctx: ItemInitContext) {
+export init(ctx: ItemInitContext) {
     ctx.set_durability(50)
 }

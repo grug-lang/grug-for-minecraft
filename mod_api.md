@@ -94,8 +94,7 @@ export entity_exploded(level: Level, item_entity: ItemEntity)
 export entity_tick(level: Level, item_entity: ItemEntity)
 export gui_button(ctx: ItemUseContext, player: Player, stack: ItemStack, button: string)
 export hit_entity(level: Level, target: Entity, player: Player, stack: ItemStack)
-export init()
-export properties(ctx: ItemInitContext)
+export init(ctx: ItemInitContext)
 export use(ctx: ItemUseContext, player: Player, stack: ItemStack)
 
 ## Overlay
@@ -295,7 +294,7 @@ File.open(root: resource) File
 ## ItemInitContext
 .set_attack_damage(damage: number)
 .set_durability(uses: number)
-.set_max_stack_size(size: number)
+.set_max_stack(size: number)
 .set_tool(tool_class: string, harvest_level: number, speed: number)
 
 ## ItemStack

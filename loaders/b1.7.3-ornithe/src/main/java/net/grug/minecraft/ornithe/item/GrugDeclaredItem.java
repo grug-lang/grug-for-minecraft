@@ -8,8 +8,8 @@ import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 
 /**
- * A grug item with what its {@code properties()} declared. A tool answers with the game's own tool
- * of its class and tier, so it mines, harvests and wears as this version's tools do (#2439).
+ * A grug item with what its {@code init()} declared. A tool answers with the game's own tool of its
+ * class and tier, so it mines, harvests and wears as this version's tools do (#2439).
  */
 public class GrugDeclaredItem extends GrugItem {
     private final GrugItemData data;

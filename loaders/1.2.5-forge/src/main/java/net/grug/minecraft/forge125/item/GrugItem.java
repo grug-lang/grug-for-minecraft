@@ -11,7 +11,7 @@ import net.minecraft.src.ItemStack;
 import net.minecraft.src.World;
 
 /**
- * A dynamic item backed by a grug item script, with what its {@code properties()} declared. A tool
+ * A dynamic item backed by a grug item script, with what its {@code init()} declared. A tool
  * answers with the game's own tool of its class and tier, so it mines, harvests and wears as this
  * version's tools do (#2439).
  *

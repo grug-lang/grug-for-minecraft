@@ -601,7 +601,7 @@ extern struct inv_slot inv[INV_SLOTS];
 extern struct grug_files_slice* toy_files;
 void build_toy_items(void);
 double item_max_stack(const char* name);
-// What an item's properties() declared, and the defaults of a plain item.
+// What an item's init() declared, and the defaults of a plain item.
 struct itemdef { const char* name; double max_stack, durability, level, speed, attack; char tool[10]; };
 struct itemdef item_def(const char* name);
 void clear_item_defs(void);
@@ -613,7 +613,7 @@ void clear_orbs(void);
 uint64_t ray_hit_mob(const double from[3], const double dir[3], double reach, double* distance);
 uint64_t held_stack_handle(void);
 struct grug_file_info* item_file_of(const char* name);
-extern uint64_t item_hit_entity_fn, block_harvest_fn, item_properties_fn;
+extern uint64_t item_hit_entity_fn, block_harvest_fn, item_init_fn;
 
 // recipes.c
 extern struct draw_list chunk_draws;

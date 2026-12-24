@@ -1,4 +1,6 @@
 # Exercises the Item registration and asset path.
-export init() {
+export init(ctx: ItemInitContext) {
+    # 16 is neither the default 64 nor 1, so item_max_stack-Test tells the declaration was read.
+    ctx.set_max_stack(16)
     print("coverage_item")
 }

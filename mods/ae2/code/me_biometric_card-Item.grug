@@ -9,8 +9,8 @@
 # TileSecurity.readPermissions turns those five bits into the network's permission map, and the
 # terminal's test pins that map.
 
-export properties(ctx: ItemInitContext) {
-    ctx.set_max_stack_size(1)
+export init(ctx: ItemInitContext) {
+    ctx.set_max_stack(1)
 }
 
 # ToolBiometricCard.onItemRightClick encodes only while the player sneaks: the profile cleared when it

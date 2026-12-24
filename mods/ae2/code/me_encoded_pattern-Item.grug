@@ -1,8 +1,8 @@
 # Encoded Pattern: ItemEncodedPattern. The pattern terminal writes its contents into the stack's data
 # (the cable bus's gui_button). Sneaking and right-clicking clears it back into a blank pattern
 # (ItemEncodedPattern.clearPattern); the reference's tooltip and face are graphics work.
-export properties(ctx: ItemInitContext) {
-    ctx.set_max_stack_size(1)
+export init(ctx: ItemInitContext) {
+    ctx.set_max_stack(1)
 }
 
 export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {

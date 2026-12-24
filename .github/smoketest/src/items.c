@@ -311,7 +311,7 @@ void build_toy_items(void) {
 // diamond sword and the two filled buckets, and inventory_insert-Test asks a water bucket through
 // insert_item_into_inventory). A name outside the table stacks to 64, and adding a 16-stack item
 // later is a row here rather than another branch at each caller (#865, #2039).
-uint64_t item_properties_fn;
+uint64_t item_init_fn;
 static struct itemdef* itemdefs;
 static size_t nitemdefs;
 static struct itemdef cur_idef;
@@ -337,7 +337,7 @@ struct itemdef item_def(const char* name) {
         cur_idef = def;
         void* ent = grug_create_entity(g_state, fi->file_id);
         union grug_value arg = id(new_obj(K_CTX));
-        call_contained(ent, item_properties_fn, &arg, 1);
+        call_contained(ent, item_init_fn, &arg, 1);
         grug_deinit_entity(g_state, ent);
         def = cur_idef;
         cur_idef = outer;
@@ -346,13 +346,14 @@ struct itemdef item_def(const char* name) {
     itemdefs[nitemdefs++] = def;
     return def;
 }
-static union grug_value IIC_set_max_stack_size(ARGS) {
+static union grug_value IIC_set_max_stack(ARGS) {
     UNUSED;
-    if (!(a[1]._number >= 1 && a[1]._number <= 64)) return fail("ItemInitContext.set_max_stack_size: the size has to be from 1 to 64, and was %g.", a[1]._number);
-    cur_idef.max_stack = a[1]._number;
+    double size = a[1]._number;
+    if (!(size >= 1 && size <= 64 && size == floor(size))) return fail("ItemInitContext.set_max_stack: the size has to be a whole number from 1 to 64");  // SMOKETEST_EXCL@2026-12-24T12:00Z: a bad size fails the run at the declaration, and every committed item declares a legal one
+    cur_idef.max_stack = size;
     return none();
 }
-REGISTER("ItemInitContext", "set_max_stack_size", IIC_set_max_stack_size);
+REGISTER("ItemInitContext", "set_max_stack", IIC_set_max_stack);
 static union grug_value IIC_set_durability(ARGS) {
     UNUSED;
     if (!(a[1]._number >= 1)) return fail("ItemInitContext.set_durability: the uses have to be at least 1, and were %g.", a[1]._number);
@@ -399,7 +400,7 @@ static union grug_value ItemStack_wear(ARGS) {
     for (size_t i = 0; i < INV_SLOTS; i++) {
         if (!st->seed || !inv[i].has || inv[i].data != st->seed) continue;
         bool broke = wear_slot(&inv[i], amount);
-        st = get_obj(a[0]._id, K_ITEM_STACK);  // the item's properties may have made objects
+        st = get_obj(a[0]._id, K_ITEM_STACK);  // the item's init may have made objects
         st->x = inv[i].damage;
         st->y = inv[i].count;
         return boolean(broke);

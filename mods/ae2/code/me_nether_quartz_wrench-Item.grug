@@ -7,8 +7,8 @@
 # PartPlacement's part removal belongs to the cable bus; the dropped block carries none of the tile's
 # settings or stored power; rotating a machine with a plain right-click waits for a block metadata
 # write; there is no build permission to consult.
-export properties(ctx: ItemInitContext) {
-    ctx.set_max_stack_size(1)
+export init(ctx: ItemInitContext) {
+    ctx.set_max_stack(1)
 }
 
 export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {

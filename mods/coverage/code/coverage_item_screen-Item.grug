@@ -1,6 +1,6 @@
 # A screen an item opens for itself takes presses, which reach the item's gui_button export with the
 # stack in the hand. Each press is written into the stack's data for the test to read.
-export init() {
+export init(ctx: ItemInitContext) {
     print("coverage_item_screen")
 }
 

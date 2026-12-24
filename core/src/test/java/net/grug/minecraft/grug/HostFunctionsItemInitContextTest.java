@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 import java.util.ArrayList;
 import java.util.List;
 
-/** The methods an item's {@code properties()} reaches through its context, and what follows. */
+/** The methods an item's {@code init()} reaches through its context, and what follows. */
 class HostFunctionsItemInitContextTest {
 
     private static final String ITEM = "grug:declared";
@@ -19,7 +19,7 @@ class HostFunctionsItemInitContextTest {
     @BeforeEach
     @AfterEach
     void clearState() {
-        GrugDeclarations.closeItemContext();
+        GrugDeclarations.closeItemInitContext();
         GrugEntities.entityData.clear();
         drain();
     }
@@ -34,7 +34,7 @@ class HostFunctionsItemInitContextTest {
 
     private static long contextId(GrugItemData item) {
         return GrugEntities.addEntity(
-                GrugEntityType.ItemInitContext, GrugDeclarations.openItemContext(item));
+                GrugEntityType.ItemInitContext, GrugDeclarations.openItemInitContext(item));
     }
 
     @Test
@@ -51,7 +51,7 @@ class HostFunctionsItemInitContextTest {
         GrugItemData item = new GrugItemData(ITEM);
         long context = contextId(item);
 
-        HostFunctions.ItemInitContext_set_max_stack_size(context, 16);
+        HostFunctions.ItemInitContext_set_max_stack(context, 16);
         assertEquals(16, item.maxStackSize());
         HostFunctions.ItemInitContext_set_durability(context, 250);
         HostFunctions.ItemInitContext_set_tool(context, "pickaxe", 2, 6);
@@ -83,12 +83,14 @@ class HostFunctionsItemInitContextTest {
         GrugItemData item = new GrugItemData(ITEM);
         long context = contextId(item);
 
-        HostFunctions.ItemInitContext_set_max_stack_size(context, 0);
-        HostFunctions.ItemInitContext_set_max_stack_size(context, 65);
+        HostFunctions.ItemInitContext_set_max_stack(context, 0);
+        HostFunctions.ItemInitContext_set_max_stack(context, 65);
+        HostFunctions.ItemInitContext_set_max_stack(context, 1.5);
+        HostFunctions.ItemInitContext_set_max_stack(context, Double.NaN);
         HostFunctions.ItemInitContext_set_durability(context, 0);
         HostFunctions.ItemInitContext_set_tool(context, "spoon", 0, 2);
 
-        assertEquals(4, drain().size());
+        assertEquals(6, drain().size());
         assertEquals(64, item.maxStackSize());
         assertNull(item.toolClass);
     }
@@ -97,9 +99,9 @@ class HostFunctionsItemInitContextTest {
     void aContextKeptPastItsCallIsRefused() {
         GrugItemData item = new GrugItemData(ITEM);
         long context = contextId(item);
-        GrugDeclarations.closeItemContext();
+        GrugDeclarations.closeItemInitContext();
 
-        HostFunctions.ItemInitContext_set_max_stack_size(context, 1);
+        HostFunctions.ItemInitContext_set_max_stack(context, 1);
         HostFunctions.ItemInitContext_set_durability(context, 1);
         HostFunctions.ItemInitContext_set_tool(context, "axe", 0, 2);
         HostFunctions.ItemInitContext_set_attack_damage(context, 1);

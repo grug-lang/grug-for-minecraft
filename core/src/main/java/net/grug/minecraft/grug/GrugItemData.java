@@ -7,8 +7,8 @@ package net.grug.minecraft.grug;
 public class GrugItemData {
     public final String id;
 
-    /** Declared by set_max_stack_size: how many one stack holds, before a durability counts. */
-    public int declaredStackSize = 64;
+    /** Declared by set_max_stack: how many one stack holds, before a durability counts. */
+    public int maxStack = 64;
 
     /** Declared by set_durability: the uses before the stack is gone, or 0 for no wear. */
     public int durability = 0;
@@ -31,7 +31,7 @@ public class GrugItemData {
 
     /** How many of the item one stack holds: an item with a durability stacks to 1. */
     public int maxStackSize() {
-        return durability > 0 ? 1 : declaredStackSize;
+        return durability > 0 ? 1 : maxStack;
     }
 
     /**

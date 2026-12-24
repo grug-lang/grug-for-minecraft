@@ -8,6 +8,6 @@
 # item itself has no use in phase one, and the reference's tooltip that shows the stored size needs a
 # client tooltip hook this milestone does not have.
 
-export properties(ctx: ItemInitContext) {
-    ctx.set_max_stack_size(1)
+export init(ctx: ItemInitContext) {
+    ctx.set_max_stack(1)
 }

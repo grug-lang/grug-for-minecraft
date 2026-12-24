@@ -57,65 +57,6 @@ public final class GrugDeclarations {
         return initContext;
     }
 
-    /** The context of one item {@code properties()} call, as {@link InitContext} is a block's. */
-    public static final class ItemContext {
-        final GrugItemData item;
-
-        ItemContext(GrugItemData item) {
-            this.item = item;
-        }
-    }
-
-    private static ItemContext itemContext = null;
-
-    /** Opens the context of one item {@code properties()} call. */
-    static ItemContext openItemContext(GrugItemData item) {
-        itemContext = new ItemContext(item);
-        return itemContext;
-    }
-
-    /** Closes it again, so a saved context no longer matches. */
-    static void closeItemContext() {
-        itemContext = null;
-    }
-
-    /** The context of the item {@code properties()} call that is open right now, or null. */
-    public static ItemContext itemContext() {
-        return itemContext;
-    }
-
-    /**
-     * Creates a temporary entity of the item's script, calls its {@code init()} and then its {@code
-     * properties()} with a fresh context that declares into {@code item}, and destroys the entity
-     * again.
-     */
-    @GrugGenerated(
-            "the calls into the VM and their context entity: exercising them needs a live grug"
-                    + " entity")
-    public static void initializeItem(GrugItemData item, long itemFileId) {
-        long tempEntityHandle = Grug.createEntity(itemFileId);
-        if (tempEntityHandle == 0) return;
-
-        long initFnId = Grug.getExportFnId("Item", "init");
-        if (initFnId != Grug.INVALID_GRUG_EXPORT_FN_ID) {
-            Grug.callExportFn(tempEntityHandle, initFnId);
-        }
-
-        long propertiesFnId = Grug.getExportFnId("Item", "properties");
-        if (propertiesFnId != Grug.INVALID_GRUG_EXPORT_FN_ID) {
-            long contextHandle =
-                    GrugEntities.addEntity(GrugEntityType.ItemInitContext, openItemContext(item));
-            try {
-                Grug.callExportFn(tempEntityHandle, propertiesFnId, contextHandle);
-            } finally {
-                GrugEntities.removeEntity(contextHandle);
-                closeItemContext();
-            }
-        }
-
-        Grug.destroyEntity(tempEntityHandle);
-    }
-
     /**
      * Creates a temporary entity of the block's script, calls its {@code init()} with a fresh
      * context that declares into {@code block}, and destroys the entity again.
@@ -139,6 +80,61 @@ public final class GrugDeclarations {
             } finally {
                 GrugEntities.removeEntity(contextHandle);
                 closeInitContext();
+            }
+        }
+
+        if (tempEntityHandle != 0) {
+            Grug.destroyEntity(tempEntityHandle);
+        }
+    }
+
+    /** The context the open item {@code init()} call was passed, as {@link InitContext} is. */
+    public static final class ItemInitContext {
+        final GrugItemData item;
+
+        ItemInitContext(GrugItemData item) {
+            this.item = item;
+        }
+    }
+
+    private static ItemInitContext itemInitContext = null;
+
+    /** Opens the context of one item {@code init()} call. */
+    static ItemInitContext openItemInitContext(GrugItemData item) {
+        itemInitContext = new ItemInitContext(item);
+        return itemInitContext;
+    }
+
+    /** Closes it again, so a saved context no longer matches. */
+    static void closeItemInitContext() {
+        itemInitContext = null;
+    }
+
+    /** The context of the item {@code init()} call that is open right now, or null otherwise. */
+    public static ItemInitContext itemInitContext() {
+        return itemInitContext;
+    }
+
+    /**
+     * Creates a temporary entity of the item's script, calls its {@code init()} with a fresh
+     * context that declares into {@code item}, and destroys the entity again, as {@link
+     * #initializeBlock} does for a block. Every loader calls it before it registers the item.
+     */
+    @GrugGenerated(
+            "the call into the VM and its context entity: exercising it needs a live grug entity")
+    public static void initializeItem(GrugItemData item, long itemFileId) {
+        long tempEntityHandle = Grug.createEntity(itemFileId);
+        long initFnId = Grug.getExportFnId("Item", "init");
+
+        if (tempEntityHandle != 0 && initFnId != Grug.INVALID_GRUG_EXPORT_FN_ID) {
+            long contextHandle =
+                    GrugEntities.addEntity(
+                            GrugEntityType.ItemInitContext, openItemInitContext(item));
+            try {
+                Grug.callExportFn(tempEntityHandle, initFnId, contextHandle);
+            } finally {
+                GrugEntities.removeEntity(contextHandle);
+                closeItemInitContext();
             }
         }
 

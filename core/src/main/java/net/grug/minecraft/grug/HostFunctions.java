@@ -9351,15 +9351,30 @@ public class HostFunctions extends PendingHostFunctions {
         block.stairs = true;
     }
 
-    public static void ItemInitContext_set_max_stack_size(long contextId, double size) {
-        GrugItemData item = requireItemInitContext("ItemInitContext.set_max_stack_size", contextId);
-        if (item == null) return;
-
-        if (!(size >= 1 && size <= 64)) {
-            reportItemDefect(item, "set_max_stack_size", "the size has to be from 1 to 64", size);
+    /** Declares how many items one stack of this item holds. */
+    public static void ItemInitContext_set_max_stack(long contextId, double size) {
+        if (!requireContext(
+                "ItemInitContext.set_max_stack",
+                "init",
+                contextId,
+                GrugDeclarations.itemInitContext())) {
             return;
         }
-        item.declaredStackSize = (int) size;
+        GrugItemData item = GrugDeclarations.itemInitContext().item;
+
+        // NaN fails the comparisons too. A bounded defect: the item still loads with the size it
+        // had, and the report names it.
+        if (!(size >= 1 && size <= 64 && size == Math.floor(size))) {
+            GrugModTreeDefect.report(
+                    item.id
+                            + ": set_max_stack() has to be a whole number from 1 to 64, and the"
+                            + " value was "
+                            + size
+                            + ".");
+            return;
+        }
+
+        item.maxStack = (int) size;
     }
 
     public static void ItemInitContext_set_durability(long contextId, double uses) {
@@ -9404,12 +9419,12 @@ public class HostFunctions extends PendingHostFunctions {
                 item.id + ": " + method + "(): " + rule + ", and was " + value + ".");
     }
 
-    /** {@link #requireBlockInitContext} for an item's {@code properties()}. */
+    /** {@link #requireBlockInitContext} for an item's {@code init()}. */
     private static GrugItemData requireItemInitContext(String method, long contextId) {
-        if (!requireContext(method, "properties", contextId, GrugDeclarations.itemContext())) {
+        if (!requireContext(method, "init", contextId, GrugDeclarations.itemInitContext())) {
             return null;
         }
-        return GrugDeclarations.itemContext().item;
+        return GrugDeclarations.itemInitContext().item;
     }
 
     /**

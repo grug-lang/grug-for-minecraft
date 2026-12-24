@@ -1549,12 +1549,7 @@
 				},
 				{
 					"name": "init",
-					"description": "Called once at registration time to declare the item's assets.",
-					"engine_called": true
-				},
-				{
-					"name": "properties",
-					"description": "Called once for each item at registration time, after `init`, to declare what kind of item the game makes it: how many stack, how long it lasts, what it mines and how hard it hits. An item without it is a plain item that stacks to 64. Forge declares these on the Item (setMaxStackSize, setMaxDamage, ItemTool and ToolMaterial) and Fabric on Item.Settings and ToolMaterial.",
+					"description": "Called once at registration time to declare the item, through the context it is passed: how many stack, how long it lasts, what it mines and how hard it hits. An item that declares nothing is a plain item that stacks to 64. Forge declares these on the Item (setMaxStackSize, setMaxDamage, ItemTool and ToolMaterial) and Fabric on Item.Settings and ToolMaterial.",
 					"engine_called": true,
 					"parameters": [
 						{
@@ -3903,10 +3898,10 @@
 			}
 		},
 		"ItemInitContext": {
-			"description": "What an item's properties() declares about the item.",
+			"description": "The context of an item's init(), passed to it. What an item declares about itself goes through it. A context is only valid while its init() call is running: saving it in a member variable and using it later is refused, because the declarations were read when init() returned.",
 			"methods": {
 				"set_attack_damage": {
-					"description": "Sets the damage one melee hit with the item does, in half hearts. Only legal on the context properties() was passed, while that call is running: a context saved for later is refused.",
+					"description": "Sets the damage one melee hit with the item does, in half hearts. Only legal on the context init() was passed, while that call is running: a context saved for later is refused.",
 					"parameters": [
 						{
 							"name": "damage",
@@ -3917,7 +3912,7 @@
 					]
 				},
 				"set_durability": {
-					"description": "Makes the item wear out after this many uses: the stack's damage counts the wear and the stack is gone once it passes the durability. A tool declared with set_tool wears by itself, one point for each block with a hardness it breaks and two for each hit, and a sword the other way round, which is what the game's own tools do; anything else that uses the item up calls ItemStack.wear. An item with a durability stacks to 1. Only legal on the context properties() was passed, while that call is running: a context saved for later is refused.",
+					"description": "Makes the item wear out after this many uses: the stack's damage counts the wear and the stack is gone once it passes the durability. A tool declared with set_tool wears by itself, one point for each block with a hardness it breaks and two for each hit, and a sword the other way round, which is what the game's own tools do; anything else that uses the item up calls ItemStack.wear. An item with a durability stacks to 1. Only legal on the context init() was passed, while that call is running: a context saved for later is refused.",
 					"parameters": [
 						{
 							"name": "uses",
@@ -3927,8 +3922,8 @@
 						}
 					]
 				},
-				"set_max_stack_size": {
-					"description": "Sets how many of the item one stack holds, from 1 to 64. Only legal on the context properties() was passed, while that call is running: a context saved for later is refused.",
+				"set_max_stack": {
+					"description": "Declares the most items one stack of this item holds, which is what item_max_stack then answers; an item that never calls this stacks to 64. The value is a whole number from 1 to 64, and any other value is reported as a defect in the item, which keeps the size it had. Only legal on the context init() was passed, while that call is running: a context saved for later is refused.",
 					"parameters": [
 						{
 							"name": "size",
@@ -3939,7 +3934,7 @@
 					]
 				},
 				"set_tool": {
-					"description": "Makes the item a mining tool of a class, \"pickaxe\", \"axe\", \"shovel\", \"hoe\" or \"sword\", with a harvest level (0 wood and gold, 1 stone, 2 iron, 3 diamond) and the speed it breaks the blocks of its class at (2 wood, 4 stone, 6 iron, 8 diamond). Forge's setHarvestLevel and ToolMaterial, Fabric's ToolMaterial. Only legal on the context properties() was passed, while that call is running: a context saved for later is refused.",
+					"description": "Makes the item a mining tool of a class, \"pickaxe\", \"axe\", \"shovel\", \"hoe\" or \"sword\", with a harvest level (0 wood and gold, 1 stone, 2 iron, 3 diamond) and the speed it breaks the blocks of its class at (2 wood, 4 stone, 6 iron, 8 diamond). Forge's setHarvestLevel and ToolMaterial, Fabric's ToolMaterial. Only legal on the context init() was passed, while that call is running: a context saved for later is refused.",
 					"parameters": [
 						{
 							"name": "tool_class",

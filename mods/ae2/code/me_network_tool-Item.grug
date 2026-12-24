@@ -21,8 +21,8 @@
 # - Machines are listed in node order, not by name, in the host item view's 18 pixel columns, with no
 #   scroll bar position, Installed or Passive Drain tooltip and no power unit button. A cable painted
 #   a colour the port has no item for is listed as the fluix cable.
-export properties(ctx: ItemInitContext) {
-    ctx.set_max_stack_size(1)
+export init(ctx: ItemInitContext) {
+    ctx.set_max_stack(1)
 }
 
 export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {

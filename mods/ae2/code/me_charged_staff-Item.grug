@@ -2,8 +2,8 @@
 # entity with more than 300 AE left takes 300 AE and does six half hearts of magic damage.
 # Deviation: the reference's lightning particles are not drawn.
 
-export properties(ctx: ItemInitContext) {
-    ctx.set_max_stack_size(1)
+export init(ctx: ItemInitContext) {
+    ctx.set_max_stack(1)
 }
 
 export hit_entity(level: Level, target: Entity, player: Player, stack: ItemStack) {

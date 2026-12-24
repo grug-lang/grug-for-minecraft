@@ -2,7 +2,7 @@
 # click on a block appends the block's own coordinates, the name the level holds there, the face, and
 # the stack's own item and damage; a click at the air appends that it named no block and the face the
 # context answers for that case. Each click appends one record, and the test reads the last one.
-export init() {
+export init(ctx: ItemInitContext) {
     print("coverage_item_use_context")
 }
 

@@ -13,8 +13,8 @@ import net.modificationstation.stationapi.api.template.item.TemplateItem;
 import net.modificationstation.stationapi.api.util.Identifier;
 
 /**
- * A grug item with what its {@code properties()} declared. A tool answers with the game's own tool
- * of its class and tier, so it mines, harvests and wears as this version's tools do (#2439).
+ * A grug item with what its {@code init()} declared. A tool answers with the game's own tool of its
+ * class and tier, so it mines, harvests and wears as this version's tools do (#2439).
  */
 public class GrugItem extends TemplateItem {
     public final Identifier identifier;

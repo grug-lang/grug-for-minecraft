@@ -18,8 +18,8 @@
 # where the reference says why. While the screen is open it drains wireless_getDrainRate(range),
 # one AE per tick per block of the access point's range, taken every 11 ticks, and closes when the
 # player leaves every access point's range or the battery runs out. A Charger fills the battery.
-export properties(ctx: ItemInitContext) {
-    ctx.set_max_stack_size(1)
+export init(ctx: ItemInitContext) {
+    ctx.set_max_stack(1)
 }
 
 export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {

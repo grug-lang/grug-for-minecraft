@@ -15,8 +15,8 @@
 # to the next one where the reference waits for the wheel; only white, black and Fluix cables have
 # textures, so another colour draws as Fluix; and the power bar, tooltip and name suffix are not
 # set.
-export properties(ctx: ItemInitContext) {
-    ctx.set_max_stack_size(1)
+export init(ctx: ItemInitContext) {
+    ctx.set_max_stack(1)
 }
 
 export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {

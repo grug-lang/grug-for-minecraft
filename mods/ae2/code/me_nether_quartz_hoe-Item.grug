@@ -2,7 +2,7 @@
 # face but the bottom turns grass or dirt with air above it into farmland, as ItemHoe.onItemUse does.
 # Deviations: the host has no positional sound, so tilling is silent; and there is no build
 # permission or Forge UseHoeEvent to consult.
-export properties(ctx: ItemInitContext) {
+export init(ctx: ItemInitContext) {
     ctx.set_durability(250)
     ctx.set_tool("hoe", 2, 6)
     ctx.set_attack_damage(1)

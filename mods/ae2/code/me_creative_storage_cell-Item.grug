@@ -3,6 +3,6 @@
 # configured item at Integer.MAX_VALUE, refusing every other item and reporting status 2 with no
 # idle drain. The cell has no behaviour of its own beyond what the drive and workbench read.
 
-export properties(ctx: ItemInitContext) {
-    ctx.set_max_stack_size(1)
+export init(ctx: ItemInitContext) {
+    ctx.set_max_stack(1)
 }

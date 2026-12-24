@@ -9,8 +9,8 @@
 # fires one more for each speed card); gold nuggets are not ammunition, as the versions before Beta
 # 1.9 have none; a shot pushes no entity back and colours no player.
 
-export properties(ctx: ItemInitContext) {
-    ctx.set_max_stack_size(1)
+export init(ctx: ItemInitContext) {
+    ctx.set_max_stack(1)
 }
 
 export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {

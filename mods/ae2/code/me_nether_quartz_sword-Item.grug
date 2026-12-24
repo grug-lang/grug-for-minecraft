@@ -1,6 +1,6 @@
 # Nether Quartz Sword (#2953): ToolNetherQuartzSword, a vanilla tool of the iron tool material: harvest
 # level 2, speed 6, 250 uses.
-export properties(ctx: ItemInitContext) {
+export init(ctx: ItemInitContext) {
     ctx.set_durability(250)
     ctx.set_tool("sword", 2, 6)
     ctx.set_attack_damage(6)

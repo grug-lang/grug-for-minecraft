@@ -4,6 +4,6 @@
 # item stacks to 1, as the reference does. Its
 # contents live in the stack's data (ItemStack.get_data), which the drive and chest read.
 
-export properties(ctx: ItemInitContext) {
-    ctx.set_max_stack_size(1)
+export init(ctx: ItemInitContext) {
+    ctx.set_max_stack(1)
 }

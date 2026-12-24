@@ -13,8 +13,8 @@
 # a tick while the screen is open, taken every eleventh tick.
 # The search box, the sort order, direction and view mode are kept in the stack's data.
 # Deviations (#2717): an unpowered screen is not dimmed.
-export properties(ctx: ItemInitContext) {
-    ctx.set_max_stack_size(1)
+export init(ctx: ItemInitContext) {
+    ctx.set_max_stack(1)
 }
 
 export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
