@@ -8,8 +8,7 @@
 # "rows" of records "item", "damage" and "count" (the storage cell format, which the ME Chest and IO
 # Port fill), and the "selected" record's index. A Charger fills the battery.
 # A right-click on wool, carpet, glass, a glass pane or clay recolours it too (recolourBlock).
-# Deviations (#2439), each a host gap: a snowball cannot clean a paint splat because the paint block has no
-# source in the port; the chest, security terminal and monitor keep their colour because their block
+# Deviations (#2439), each a host gap: the chest, security terminal and monitor keep their colour because their block
 # use opens their screen before the item is used; dyes are not accepted because the host has no ore
 # dictionary; build permissions and the mouse wheel are not modelled, so a colour that runs out passes
 # to the next one where the reference waits for the wheel; only white, black and Fluix cables have
@@ -47,8 +46,11 @@ local _paint(ctx: ItemUseContext, bag: Store) bool {
         return false
     }
     pos: BlockPos = pos_opt.unwrap()
-    if not _recolour(ctx.get_level(), pos.x(), pos.y(), pos.z(), colour) {
-        return false
+    cleaned: bool = colour == 16 and _clean_paint(ctx.get_level(), pos.x(), pos.y(), pos.z(), ctx.get_face())
+    if not cleaned {
+        if not _recolour(ctx.get_level(), pos.x(), pos.y(), pos.z(), colour) {
+            return false
+        }
     }
     bag.set_number("internalCurrentPower", power - 100.0)
     count: number = bag.get_list_number("rows", index, "count")
@@ -57,6 +59,35 @@ local _paint(ctx: ItemUseContext, bag: Store) bool {
     } else {
         bag.set_list_number("rows", index, "count", count - 1)
     }
+    return true
+}
+
+# A snowball washes the splotches off the block clicked: they lie in the paint cell against the face,
+# on its side facing back at the block. Paint the click lands on directly loses the side behind it.
+local _clean_paint(level: Level, x: number, y: number, z: number, face: number) bool {
+    side: number = face + 1
+    if Math.remainder(face, 2) != 0 {
+        side = face - 1
+    }
+    if level.get_block(x, y, z) != "grug:me_paint" {
+        if face == 0 {
+            y = y - 1
+        } else if face == 1 {
+            y = y + 1
+        } else if face == 2 {
+            z = z - 1
+        } else if face == 3 {
+            z = z + 1
+        } else if face == 4 {
+            x = x - 1
+        } else {
+            x = x + 1
+        }
+        if level.get_block(x, y, z) != "grug:me_paint" {
+            return false
+        }
+    }
+    level.get_block_entity(x, y, z).unwrap().set_saved_number("clean", side + 1)
     return true
 }
 

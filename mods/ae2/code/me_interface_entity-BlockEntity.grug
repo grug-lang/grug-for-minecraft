@@ -130,7 +130,7 @@ local _mirror(store: Store, node: number) {
                 continue
             }
         }
-        me.set_item_in_slot(index, item(resource_location("minecraft:air")), 0)
+        me.take_item_from_slot(index, me.get_item_count_in_slot(index))
         index = index + 1
     }
 }

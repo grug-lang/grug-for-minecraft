@@ -12,6 +12,8 @@ export harvest(ctx: HarvestContext, world: Level, x: number, y: number, z: numbe
 export init(ctx: BlockInitContext)
 export on_break(world: Level, x: number, y: number, z: number)
 export placed(world: Level, x: number, y: number, z: number, placer: Player)
+export primed_expired(world: Level, primed: PrimedBlock)
+export primed_tick(world: Level, primed: PrimedBlock)
 export shape(ctx: ShapeContext, world: Level, x: number, y: number, z: number)
 export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player)
 
@@ -213,6 +215,7 @@ Color.rgba(r: number, g: number, b: number, a: number) Color
 .set_result(stack: ItemStack)
 
 ## DisplayTickContext
+.add_dust(x: number, y: number, z: number, color: Color)
 .add_particle(name: string, x: number, y: number, z: number, vx: number, vy: number, vz: number)
 .random() number
 
@@ -320,6 +323,7 @@ File.open(root: resource) File
 .count_item_entities(x: number, y: number, z: number, radius: number) number
 .count_item_entities_of(x: number, y: number, z: number, radius: number, item: Item) number
 .count_mobs(category: string) number
+.damage_entities(x: number, y: number, z: number, radius: number, amount: number)
 .dimension() string
 .explode(x: number, y: number, z: number, power: number)
 .find_item_entity(x: number, y: number, z: number, radius: number) Option[ItemEntity]
@@ -502,6 +506,11 @@ Option.new() Option[$Value]
 .take_inventory_items(slot: number, count: number) number
 .yaw() number
 
+## PrimedBlock
+.discard()
+.position() Vec3
+.spawn()
+
 ## Random
 .next_double() number
 .next_float() number
@@ -513,12 +522,14 @@ Random.new_seeded(seed: number) Random
 .block_pos() Option[BlockPos]
 .entity() Option[Entity]
 .face() number
+.position() Vec3
 
 ## RenderBoundsContext
 .declare(x1: number, y1: number, z1: number, x2: number, y2: number, z2: number)
 
 ## RenderContext
 .draw_box(x1: number, y1: number, z1: number, x2: number, y2: number, z2: number)
+.draw_decal(texture: resource, face: number, u: number, v: number, half: number, inset: number, color: Color, glowing: bool)
 .draw_model(model: resource, x: number, y: number, z: number, dx: number, dy: number, dz: number)
 
 ## RenderFrameContext
@@ -682,6 +693,7 @@ String.trim(text: string) string
 .press_screen_key_altgr(key: number) bool
 .press_world_key(key: number, ctrl: bool)
 .press_world_key_id(id: string)
+.primed_block_count(level: Level, block_name: string, x: number, y: number, z: number, radius: number) number
 .rebuild_screen()
 .release_screen(x: number, y: number, button: number)
 .reload_count(relative_path: string) number
@@ -784,6 +796,7 @@ item_smelt_result(item: Item, damage: number) Option[ItemStack]
 item_stack(item: Item, damage: number, count: number) ItemStack
 item_tooltip(item: Item) string
 play_ui_sound(sound: string, volume: number, pitch: number)
+primed_block(level: Level, block_name: string, x: number, y: number, z: number, fuse: number) PrimedBlock
 print(value: $Value)
 print2(a: $Value1, b: $Value2)
 print3(a: $Value1, b: $Value2, c: $Value3)

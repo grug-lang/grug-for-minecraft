@@ -1,9 +1,11 @@
-# Paint (BlockPaint): inert registration for wave one, so the recipes and the later
-# waves have a name to use. Its behaviour, GUI and renderer land in a later wave.
+# Paint (BlockPaint): the splotches the Matter Cannon leaves, kept and drawn by its block entity. It
+# drops nothing and has no collision. Deviations: it can be targeted and broken by hand where the
+# reference's cannot, it is not replaced by a block placed into it, and rain does not wash it off.
 export init(ctx: BlockInitContext) {
     ctx.set_material("water")
     ctx.set_hardness(2.2)
     ctx.set_drops_nothing()
+    ctx.set_block_entity(e"me_paint_entity")
     ctx.set_shape()
 }
 

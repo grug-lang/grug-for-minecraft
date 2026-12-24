@@ -767,6 +767,17 @@ static union grug_value Entity_damage(ARGS) {
     return none();
 }
 REGISTER("Entity", "damage", Entity_damage);
+// damage_entities (tiny_tnt_blast-Test): the toy mobs are points, so a mob is hit when its point is in
+// the cube.
+static union grug_value Level_damage_entities(ARGS) {
+    UNUSED;
+    double r = a[4]._number;
+    for (size_t i = 0; i < nmobs; i++)
+        if (fabs(mobs[i].x - a[1]._number) <= r && fabs(mobs[i].y - a[2]._number) <= r && fabs(mobs[i].z - a[3]._number) <= r)
+            hurt(&mobs[i], a[5]._number);
+    return none();
+}
+REGISTER("Level", "damage_entities", Level_damage_entities);
 static union grug_value Entity_health(ARGS) {
     UNUSED;
     struct mob* m = mob_of(a[0]._id);
@@ -852,6 +863,7 @@ static union grug_value Player_ray_trace(ARGS) {
             uint64_t h = new_obj(K_RAY_HIT);
             objs[h - 1].x = (double)p[0]; objs[h - 1].y = (double)p[1]; objs[h - 1].z = (double)p[2];
             objs[h - 1].seed = (uint64_t)face;
+            for (int i = 0; i < 3; i++) objs[h - 1].hit[i] = from[i] + dir[i] * t;
             return option_of(h);
         }
         memcpy(last, p, sizeof p);
@@ -884,6 +896,16 @@ static union grug_value RayHit_face(ARGS) {
     return num(h->has ? -1 : (double)h->seed);
 }
 REGISTER("RayHit", "face", RayHit_face);
+// position (matter_cannon-Test): a block hit's point. A mob hit answers its feet.
+static union grug_value RayHit_position(ARGS) {
+    UNUSED;
+    struct obj h = *get_obj(a[0]._id, K_RAY_HIT);
+    uint64_t v = new_obj(K_VEC3);
+    if (h.has) { struct mob* m = &mobs[(size_t)h.x]; objs[v - 1].x = m->x; objs[v - 1].y = m->y; objs[v - 1].z = m->z; }
+    else { objs[v - 1].x = h.hit[0]; objs[v - 1].y = h.hit[1]; objs[v - 1].z = h.hit[2]; }
+    return id(v);
+}
+REGISTER("RayHit", "position", RayHit_position);
 
 uint64_t item_hit_entity_fn;
 static union grug_value TTC_attack_entity(ARGS) {

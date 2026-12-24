@@ -4,12 +4,40 @@
 # in the block entity's render and records the beams as a phase-two deviation, because they are an
 # effect with a colour the host's one particle does not carry. The block is a full opaque cube, so
 # the custom render keeps the faces of its neighbours hidden.
+# BlockQuartzGrowthAccelerator.randomDisplayTick: a spark off one of the four sides while powered.
+export display_tick(ctx: DisplayTickContext, world: Level, x: number, y: number, z: number) {
+    machine: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if not machine.has() {
+        return
+    }
+    accelerator: BlockEntity = machine.unwrap()
+    if accelerator.get_saved_number("powered") == 0 {
+        return
+    }
+    along: number = ctx.random() - 0.5
+    across: number = ctx.random() - 0.5
+    side: number = Math.floor(ctx.random() * 4)
+    dx: number = across
+    dz: number = 0.6
+    if side == 0 {
+        dx = 0.6
+        dz = across
+    } else if side == 1 {
+        dx = -0.6
+        dz = across
+    } else if side == 2 {
+        dz = -0.6
+    }
+    ctx.add_dust(x + 0.5 + dx, y + 0.5 + along, z + 0.5 + dz, Color.rgb(230, 242, 255))
+}
+
 export init(ctx: BlockInitContext) {
     ctx.set_material("stone")
     ctx.set_hardness(2.2)
     ctx.set_block_entity(e"me_crystal_growth_accelerator_entity")
     ctx.set_custom_render()
     ctx.set_opaque_cube()
+    ctx.set_display_tick()
 }
 
 # A broken node leaves the network at once rather than at the next scan. The game breaks the block

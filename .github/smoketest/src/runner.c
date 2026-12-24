@@ -312,6 +312,7 @@ static int run_test(
     last_frame_draws = draws_hash(&frame_draws);
     clear_world();
     clear_entities();
+    clear_primed();
     clear_mobs();
     clear_mod_files();
     clear_nbt();
@@ -450,6 +451,7 @@ static int run_test(
             flow_pending();
             tick_bes();
             tick_item_entities();
+            tick_primed();
             // The mod's server root ticks after the level's block entities, so a change a block
             // entity made this tick is visible to it, as the API promises.
             if (server_root && server_tick_fn != UINT64_MAX) {  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: the coverage and ae2 mods both have a root with a tick, so both halves are taken by the same test
@@ -599,6 +601,8 @@ int main(int argc, char** argv) {
     item_use_fn = grug_get_on_fn_id(g_state, "Item", "use");
     item_gui_button_fn = grug_get_on_fn_id(g_state, "Item", "gui_button");
     item_entity_tick_fn = grug_get_on_fn_id(g_state, "Item", "entity_tick");
+    block_primed_tick_fn = grug_get_on_fn_id(g_state, "Block", "primed_tick");
+    block_primed_expired_fn = grug_get_on_fn_id(g_state, "Block", "primed_expired");
     item_entity_exploded_fn = grug_get_on_fn_id(g_state, "Item", "entity_exploded");
     block_placed_fn = grug_get_on_fn_id(g_state, "Block", "placed");
     block_break_fn = grug_get_on_fn_id(g_state, "Block", "on_break");
@@ -707,6 +711,7 @@ done:
     free_test_state();
     clear_world();
     clear_entities();
+    clear_primed();
     clear_mobs();
     clear_mod_files();
     clear_nbt();

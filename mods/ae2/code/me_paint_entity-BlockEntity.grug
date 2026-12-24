@@ -1,0 +1,208 @@
+# TilePaint: the splotches of a paint block, up to 21, each saved as a record of the list "dots" whose "v" packs its position on
+# the face (16 by 16), the side it lies on, its AEColor and whether it is lumen paint. A splotch goes
+# when the block it lies on is no longer solid there, the block goes with its last one, and each lumen
+# splotch gives 12 light up to 14. The Matter Cannon adds them and the Color Applicator's snowball
+# cleans a side, by setting "clean" to the side plus one.
+
+export on_neighbor_change() {
+    _keep(-1)
+}
+
+export render(ctx: RenderContext) {
+    count: number = me.get_saved_list_size("dots")
+    i: number = 0
+    dot: number = 0
+    side: number = 0
+    colour: number = 0
+    lumen: bool = false
+    u: number = 0
+    v: number = 0
+    while i < count {
+        dot = me.get_saved_list_number("dots", i, "v")
+        lumen = dot >= 32768
+        if lumen {
+            dot = dot - 32768
+        }
+        colour = Math.floor(dot / 2048)
+        dot = dot - colour * 2048
+        side = Math.floor(dot / 256)
+        dot = dot - side * 256
+        v = Math.floor(dot / 16)
+        u = dot - v * 16
+        _draw(ctx, side, colour, lumen, Math.max(0.1, Math.min(0.9, u / 15)), Math.max(0.1, Math.min(0.9, v / 15)), 0.001 * (i + 1))
+        i = i + 1
+    }
+}
+
+export tick() {
+    clean: number = me.get_saved_number("clean")
+    if clean > 0 {
+        me.set_saved_number("clean", 0)
+        _keep(clean - 1)
+    }
+    _light()
+}
+
+# RenderBlockPaint takes one of three blot textures by the splotch's seed.
+local _draw(ctx: RenderContext, side: number, colour: number, lumen: bool, u: number, v: number, inset: number) {
+    shape: number = Math.remainder(Math.floor(u * 15) + Math.floor(v * 15) * 16 + side + colour * 8, 3)
+    if shape == 0 {
+        ctx.draw_decal(r"assets/grug/textures/block/block_paint.png", side, u, v, 0.1, inset, _tint(colour, lumen), lumen)
+    } else if shape == 1 or shape == -2 {
+        ctx.draw_decal(r"assets/grug/textures/block/block_paint2.png", side, u, v, 0.1, inset, _tint(colour, lumen), lumen)
+    } else {
+        ctx.draw_decal(r"assets/grug/textures/block/block_paint3.png", side, u, v, 0.1, inset, _tint(colour, lumen), lumen)
+    }
+}
+
+# AEColor's mediumVariant, or its whiteVariant for lumen paint.
+local _tint(colour: number, lumen: bool) Color {
+    if colour == 0 {
+        if lumen {
+            return Color.rgb(250, 250, 250)
+        }
+        return Color.rgb(219, 219, 219)
+    }
+    if colour == 1 {
+        if lumen {
+            return Color.rgb(244, 222, 195)
+        }
+        return Color.rgb(250, 174, 68)
+    }
+    if colour == 2 {
+        if lumen {
+            return Color.rgb(197, 152, 200)
+        }
+        return Color.rgb(184, 42, 184)
+    }
+    if colour == 3 {
+        if lumen {
+            return Color.rgb(216, 246, 255)
+        }
+        return Color.rgb(130, 172, 231)
+    }
+    if colour == 4 {
+        if lumen {
+            return Color.rgb(255, 255, 232)
+        }
+        return Color.rgb(248, 255, 74)
+    }
+    if colour == 5 {
+        if lumen {
+            return Color.rgb(231, 247, 215)
+        }
+        return Color.rgb(187, 255, 81)
+    }
+    if colour == 6 {
+        if lumen {
+            return Color.rgb(247, 222, 235)
+        }
+        return Color.rgb(248, 181, 215)
+    }
+    if colour == 7 {
+        if lumen {
+            return Color.rgb(201, 201, 201)
+        }
+        return Color.rgb(160, 160, 160)
+    }
+    if colour == 8 {
+        if lumen {
+            return Color.rgb(239, 239, 239)
+        }
+        return Color.rgb(205, 205, 205)
+    }
+    if colour == 9 {
+        if lumen {
+            return Color.rgb(174, 221, 244)
+        }
+        return Color.rgb(81, 170, 198)
+    }
+    if colour == 10 {
+        if lumen {
+            return Color.rgb(199, 163, 204)
+        }
+        return Color.rgb(164, 83, 206)
+    }
+    if colour == 11 {
+        if lumen {
+            return Color.rgb(221, 230, 255)
+        }
+        return Color.rgb(81, 74, 255)
+    }
+    if colour == 12 {
+        if lumen {
+            return Color.rgb(224, 210, 200)
+        }
+        return Color.rgb(183, 150, 127)
+    }
+    if colour == 13 {
+        if lumen {
+            return Color.rgb(227, 242, 227)
+        }
+        return Color.rgb(96, 227, 46)
+    }
+    if colour == 14 {
+        if lumen {
+            return Color.rgb(255, 230, 237)
+        }
+        return Color.rgb(255, 0, 60)
+    }
+    if lumen {
+        return Color.rgb(132, 132, 132)
+    }
+    return Color.rgb(86, 86, 86)
+}
+
+# Drops the splotches on `cleaned` and on sides with nothing solid to lie on.
+local _keep(cleaned: number) {
+    pos: BlockPos = me.block_pos()
+    x: number = pos.x()
+    y: number = pos.y()
+    z: number = pos.z()
+    level: Level = me.level()
+    i: number = me.get_saved_list_size("dots") - 1
+    side: number = 0
+    while i >= 0 {
+        side = Math.floor(me.get_saved_list_number("dots", i, "v") / 256)
+        side = side - 8 * Math.floor(side / 8)
+        if side == cleaned or not _solid_behind(level, x, y, z, side) {
+            me.remove_saved_list_record("dots", i)
+        }
+        i = i - 1
+    }
+    if me.get_saved_list_size("dots") == 0 {
+        level.place_block(x, y, z, "minecraft:air")
+    }
+}
+
+local _solid_behind(level: Level, x: number, y: number, z: number, side: number) bool {
+    if side == 0 {
+        return level.is_side_solid(x, y - 1, z, 1)
+    }
+    if side == 1 {
+        return level.is_side_solid(x, y + 1, z, 0)
+    }
+    if side == 2 {
+        return level.is_side_solid(x, y, z - 1, 3)
+    }
+    if side == 3 {
+        return level.is_side_solid(x, y, z + 1, 2)
+    }
+    if side == 4 {
+        return level.is_side_solid(x - 1, y, z, 5)
+    }
+    return level.is_side_solid(x + 1, y, z, 4)
+}
+
+local _light() {
+    count: number = me.get_saved_list_size("dots")
+    light: number = 0
+    i: number = 0
+    while i < count {
+        if me.get_saved_list_number("dots", i, "v") >= 32768 {
+            light = light + 12
+        }
+        i = i + 1
+    }
+    me.set_light(Math.min(14, light))
+}

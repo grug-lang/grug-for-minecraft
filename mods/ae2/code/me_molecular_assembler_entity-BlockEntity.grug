@@ -15,6 +15,20 @@ export init(ctx: BlockEntityInitContext) {
     _register()
 }
 
+# AssemblerFX: what is being crafted hangs inside the frame while the craft runs.
+export render_frame(ctx: RenderFrameContext) {
+    if me.get_saved_number("progress") <= 0 {
+        return
+    }
+    if me.get_saved_list_size("plan") < 10 {
+        return
+    }
+    made: Option[Item] = me.get_saved_list_item("plan", 9)
+    if made.has() {
+        ctx.draw_item(made.unwrap(), 0, 1, 0.5, 0.35, 0.5)
+    }
+}
+
 # TileMolecularAssembler.tickingRequest. An output waiting in slot 9 is pushed out before anything
 # else, and a grid that does not match the plan waits. For each tick the reference extracts
 # ticks * speed * tax and adds the extracted power divided by the tax, so the default speed adds
@@ -176,7 +190,7 @@ local _eject() {
             if me.get_saved_list_size("plan") == 0 or not _cell_fits(slot) {
                 me.set_item_in_slot(9, me.get_item_in_slot(slot).unwrap(), me.get_item_count_in_slot(slot))
                 me.set_item_damage_in_slot(9, me.get_item_damage_in_slot(slot))
-                me.set_item_in_slot(slot, item(resource_location("minecraft:air")), 0)
+                me.take_item_from_slot(slot, me.get_item_count_in_slot(slot))
                 return
             }
         }
@@ -213,7 +227,6 @@ local _push_to(d: number) {
     count: number = me.get_item_count_in_slot(9)
     damage: number = me.get_item_damage_in_slot(9)
     made: Item = me.get_item_in_slot(9).unwrap()
-    air: Item = item(resource_location("minecraft:air"))
     if block == "grug:me_interface" or block == "grug:me_cable_bus" {
         side: number = 0
         if block == "grug:me_cable_bus" {
@@ -234,12 +247,12 @@ local _push_to(d: number) {
         store.set_list_item(key, row, "item", made)
         store.set_list_number(key, row, "damage", damage)
         store.set_list_number(key, row, "count", count)
-        me.set_item_in_slot(9, air, 0)
+        me.take_item_from_slot(9, me.get_item_count_in_slot(9))
         return
     }
     added: number = target.unwrap().insert_item_into_inventory(made, damage, count, _opposite(d), true)
     if added >= count {
-        me.set_item_in_slot(9, air, 0)
+        me.take_item_from_slot(9, me.get_item_count_in_slot(9))
     } else if added > 0 {
         me.set_item_in_slot(9, made, count - added)
         me.set_item_damage_in_slot(9, damage)

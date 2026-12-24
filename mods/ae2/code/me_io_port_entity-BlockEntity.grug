@@ -309,7 +309,7 @@ local _move_slot(slot: number) bool {
     while out < 12 {
         if not me.get_item_in_slot(out).has() {
             me.set_item_stack_in_slot(out, stack_opt.unwrap())
-            me.set_item_in_slot(slot, item(resource_location("minecraft:air")), 0)
+            me.take_item_from_slot(slot, me.get_item_count_in_slot(slot))
             return true
         }
         out = out + 1

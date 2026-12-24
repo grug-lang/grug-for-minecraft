@@ -1,5 +1,35 @@
 # Charged Quartz Fixture (BlockQuartzTorch): a small light that hangs on a solid face, with no collision. It drops when
 # the block it hangs on goes (#2922). The model and the sparks are drawn in the graphics phase.
+# BlockQuartzTorch.randomDisplayTick: now and then three sparks, drawn here as dust.
+export display_tick(ctx: DisplayTickContext, world: Level, x: number, y: number, z: number) {
+    if ctx.random() < 0.98 {
+        return
+    }
+    # The bolts sit towards the far end of the fixture from the face it hangs on.
+    face: number = world.get_block_metadata(x, y, z)
+    cx: number = x + 0.5
+    cy: number = y + 0.5
+    cz: number = z + 0.5
+    if face == 0 {
+        cy = cy + 0.3
+    } else if face == 1 {
+        cy = cy - 0.3
+    } else if face == 2 {
+        cz = cz + 0.3
+    } else if face == 3 {
+        cz = cz - 0.3
+    } else if face == 4 {
+        cx = cx + 0.3
+    } else {
+        cx = cx - 0.3
+    }
+    bolt: number = 0
+    while bolt < 3 {
+        ctx.add_dust(cx, cy, cz, Color.rgb(230, 242, 255))
+        bolt = bolt + 1
+    }
+}
+
 export init(ctx: BlockInitContext) {
     ctx.set_material("decoration")
     ctx.set_hardness(2.2)
@@ -9,6 +39,7 @@ export init(ctx: BlockInitContext) {
     ctx.set_custom_render()
     ctx.set_face_metadata()
     ctx.set_block_entity(e"me_charged_quartz_fixture_entity")
+    ctx.set_display_tick()
 }
 
 # The reference refuses a placement with nothing solid to hang on. A placement cannot be refused

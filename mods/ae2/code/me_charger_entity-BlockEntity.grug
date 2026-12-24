@@ -11,6 +11,14 @@ export init(ctx: BlockEntityInitContext) {
     _register()
 }
 
+# RenderBlockCharger: the item being charged stands in the middle.
+export render_frame(ctx: RenderFrameContext) {
+    held: Option[Item] = me.get_item_in_slot(0)
+    if held.has() {
+        ctx.draw_item(held.unwrap(), me.get_item_damage_in_slot(0), 1, 0.5, 0.25, 0.5)
+    }
+}
+
 # TileCharger.Tick_TileCharger. The grid fills the buffer through the root's draw/fill rows, so the
 # charger adds the fill it was handed last tick and then publishes the room it has left. Every 20
 # ticks it looks at its one slot: a tool that stores AE takes up to 150 AE of the buffer while the

@@ -1,14 +1,57 @@
-# Tiny TNT (BlockTinyTNT, #2942): a half-size block that primes from flint and steel or a redstone
-# signal and after the fuse makes a small blast (me_tiny_tnt_entity). The reference removes the block
-# at once and spawns an EntityTinyTNTPrimed that falls, flashes and can be drowned; the host spawns no
-# primed entity, so the port keeps the block in place for the fuse and records that deviation. The
-# reference also primes it from a burning arrow and a dispenser and damages the flint and steel by
-# one, none of which the host can express.
+# Tiny TNT (BlockTinyTNT and EntityTinyTNTPrimed, #2942): a half-size block that flint and steel, a
+# redstone signal or a blast primes. The block goes at once and a primed block stands in its place
+# for an 80 tick fuse, then makes the reference's small blast. Deviations: a burning arrow, a
+# dispenser and a vanilla explosion do not prime it, and the blast plays no sound.
 export init(ctx: BlockInitContext) {
     ctx.set_material("tnt")
     ctx.set_hardness(0.0)
     ctx.set_shape()
     ctx.set_block_entity(e"me_tiny_tnt_entity")
+}
+
+# EntityTinyTNTPrimed.onUpdate puts the fuse out in water and drops the block as an item.
+export primed_tick(world: Level, primed: PrimedBlock) {
+    at: Vec3 = primed.position()
+    liquid: Option[string] = world.get_liquid(Math.floor(at.x()), Math.floor(at.y()), Math.floor(at.z()))
+    if not liquid.has() {
+        return
+    }
+    if liquid.unwrap() != "minecraft:water" {
+        return
+    }
+    primed.discard()
+    stack: ItemStack = item_stack(item(resource_location("grug:me_tiny_tnt")), 0, 1)
+    dropped: ItemEntity = item_entity(world, at.x(), at.y(), at.z(), stack)
+    dropped.entity().spawn(world)
+}
+
+# EntityTinyTNTPrimed.explode with TinyTNTBlockDamage on, its default. Entities within 1.5 blocks
+# take 6 damage, then the centre is lowered by 0.25 and every cell whose strength, 2.3 less the
+# squared distance to its centre and 0.11 times its resistance plus 0.3, stays above 0.01 is
+# destroyed and drops itself. No cell two away from the centre's own passes that test.
+export primed_expired(world: Level, primed: PrimedBlock) {
+    at: Vec3 = primed.position()
+    cx: number = Math.floor(at.x())
+    cy: number = Math.floor(at.y())
+    cz: number = Math.floor(at.z())
+    world.damage_entities(at.x(), at.y(), at.z(), 1.5, 6)
+    low: number = at.y() - 0.25
+    dx: number = -1
+    while dx <= 1 {
+        dy: number = -1
+        while dy <= 1 {
+            dz: number = -1
+            while dz <= 1 {
+                away_x: number = cx + dx + 0.5 - at.x()
+                away_y: number = cy + dy + 0.5 - low
+                away_z: number = cz + dz + 0.5 - at.z()
+                _blast(world, cx + dx, cy + dy, cz + dz, away_x * away_x + away_y * away_y + away_z * away_z)
+                dz = dz + 1
+            }
+            dy = dy + 1
+        }
+        dx = dx + 1
+    }
 }
 
 # BlockTinyTNT: the boxes the reference's own class declares, made block-local.
@@ -28,9 +71,39 @@ export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, 
         ctx.decline_use()
         return
     }
-    entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
-    if entity.get_saved_number("primed") == 0 {
-        entity.set_saved_number("primed", 1)
-        entity.set_saved_number("fuse", 80)
+    worn_out: bool = player.get_held_stack().unwrap().wear(1)
+    _prime(world, x, y, z, 80)
+}
+
+local _prime(world: Level, x: number, y: number, z: number, fuse: number) {
+    world.place_block(x, y, z, "minecraft:air")
+    lit: PrimedBlock = primed_block(world, "grug:me_tiny_tnt", x + 0.5, y + 0.5, z + 0.5, fuse)
+    lit.spawn()
+}
+
+local _blast(world: Level, x: number, y: number, z: number, distance_squared: number) {
+    if world.is_air(x, y, z) {
+        return
     }
+    strength: number = 2.3 - distance_squared - (world.get_explosion_resistance(x, y, z) + 0.3) * 0.11
+    if strength <= 0.01 {
+        return
+    }
+    name: string = world.get_block(x, y, z)
+    if name == "grug:me_tiny_tnt" {
+        # BlockTinyTNT.onBlockDestroyedByExplosion: a fuse of 10 to 29 ticks.
+        _prime(world, x, y, z, world.random_int(20) + 10)
+        return
+    }
+    # canDropFromExplosion is false for TNT, whose own priming the host cannot do.
+    drop: Option[BlockDrop] = world.get_block_drop(x, y, z)
+    world.place_block(x, y, z, "minecraft:air")
+    if name == "minecraft:tnt" or not drop.has() {
+        return
+    }
+    broken: BlockDrop = drop.unwrap()
+    stack: ItemStack = item_stack(broken.item(), broken.damage(), broken.count())
+    dropped: ItemEntity = item_entity(world, x + 0.5, y + 0.5, z + 0.5, stack)
+    dropped.set_pickup_delay(10)
+    dropped.entity().spawn(world)
 }

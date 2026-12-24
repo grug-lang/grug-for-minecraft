@@ -162,6 +162,7 @@ enum kind {
     K_SHOT,
     K_ITEM_STACK,
     K_ITEM_ENTITY,
+    K_PRIMED,
     K_ENTITY,
     K_HARVEST,
     K_CHEST_LOOT,
@@ -213,6 +214,7 @@ struct obj {
     void* priv;  // the state behind a screen, a widget, a context or a row response
     uint64_t seed;  // a Random's 48-bit state, as java.util.Random keeps it
     struct shot shot;
+    double hit[3];  // where a ray met its block, for RayHit.position
 };
 // The toy world: a sparse list of the blocks that are not air. A real level is a chunk store; no
 // test reads more than a few hundred positions. A liquid also carries its level, the metadata the
@@ -760,6 +762,11 @@ size_t stack_data_seed(uint64_t stack);
 void achievements_reset(void);
 void root_craft_result(union grug_value ctx);
 void clear_entities(void);
+
+// primed.c
+extern uint64_t block_primed_tick_fn, block_primed_expired_fn;
+void clear_primed(void);
+void tick_primed(void);
 
 // mobs.c
 // Takes the mobs inside a box out of the world, the other half of the room build's sweep; defined

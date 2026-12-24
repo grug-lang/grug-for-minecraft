@@ -1,107 +1,29 @@
-# The primed state of Tiny TNT (#2942), which the reference keeps in EntityTinyTNTPrimed: an 80 tick
-# fuse, then EntityTinyTNTPrimed.explode. The reference's blast also hurts entities within 1.5 blocks
-# by 6, plays the explosion sound and particles, and drowns in water; the host has no entity damage
-# or positional sound, so those are deviations.
+# Watches a Tiny TNT for the redstone signal that primes it (BlockTinyTNT.onNeighborBlockChange and
+# onBlockAdded). The block's own script runs the primed block that takes its place.
 
-# BlockTinyTNT.onNeighborBlockChange primes it when it is powered.
 export on_neighbor_change() {
     _prime_if_powered()
 }
 
+# A block placed beside a source is primed without any neighbor change reaching it, so the first tick
+# looks once.
 export tick() {
-    if me.get_saved_number("primed") == 0 {
-        # BlockTinyTNT.onBlockAdded: a block placed beside a source is primed without any neighbor
-        # change reaching it, so the first tick looks once.
-        if me.get_saved_number("checked") == 0 {
-            me.set_saved_number("checked", 1)
-            _prime_if_powered()
-        }
-        return
+    if me.get_saved_number("checked") == 0 {
+        me.set_saved_number("checked", 1)
+        _prime_if_powered()
     }
-    fuse: number = me.get_saved_number("fuse")
-    if fuse > 0 {
-        me.set_saved_number("fuse", fuse - 1)
-        return
-    }
-    _explode()
 }
 
 local _prime_if_powered() {
-    if me.get_saved_number("primed") != 0 {
-        return
-    }
-    pos: BlockPos = me.block_pos()
-    if me.level().has_neighbor_signal(pos.x(), pos.y(), pos.z()) {
-        me.set_saved_number("primed", 1)
-        me.set_saved_number("fuse", 80)
-    }
-}
-
-# EntityTinyTNTPrimed.explode with TinyTNTBlockDamage on, its default. The blast centre is the
-# resting entity's position, 0.275 above the cell's floor, lowered by the reference's 0.25. Every
-# cell whose strength, 2.3 less the squared distance to its centre and 0.11 times its resistance
-# plus 0.3, stays above 0.01 is destroyed and drops itself. No cell two away passes that test.
-local _explode() {
-    level: Level = me.level()
     pos: BlockPos = me.block_pos()
     x: number = pos.x()
     y: number = pos.y()
     z: number = pos.z()
+    level: Level = me.level()
+    if not level.has_neighbor_signal(x, y, z) {
+        return
+    }
     level.place_block(x, y, z, "minecraft:air")
-    dx: number = -1
-    while dx <= 1 {
-        dy: number = -1
-        while dy <= 1 {
-            dz: number = -1
-            while dz <= 1 {
-                rise: number = dy + 0.475
-                _blast(level, x + dx, y + dy, z + dz, dx * dx + rise * rise + dz * dz)
-                dz = dz + 1
-            }
-            dy = dy + 1
-        }
-        dx = dx + 1
-    }
-}
-
-local _blast(level: Level, x: number, y: number, z: number, distance_squared: number) {
-    if level.is_air(x, y, z) {
-        return
-    }
-    strength: number = 2.3 - distance_squared - (level.get_explosion_resistance(x, y, z) + 0.3) * 0.11
-    if strength <= 0.01 {
-        return
-    }
-    name: string = level.get_block(x, y, z)
-    if name == "grug:me_tiny_tnt" {
-        _chain(level, x, y, z)
-        return
-    }
-    # canDropFromExplosion is false for TNT, whose own priming the host cannot do.
-    drop: Option[BlockDrop] = level.get_block_drop(x, y, z)
-    level.place_block(x, y, z, "minecraft:air")
-    if name == "minecraft:tnt" or not drop.has() {
-        return
-    }
-    broken: BlockDrop = drop.unwrap()
-    stack: ItemStack = item_stack(broken.item(), broken.damage(), broken.count())
-    dropped: ItemEntity = item_entity(level, x + 0.5, y + 0.5, z + 0.5, stack)
-    dropped.set_pickup_delay(10)
-    dropped.entity().spawn(level)
-}
-
-# BlockTinyTNT.onBlockDestroyedByExplosion: a Tiny TNT the blast reaches is primed with a fuse of 10
-# to 29 ticks (rand(80 / 4) + 80 / 8). One already primed is no block in the reference, so it keeps
-# its own fuse.
-local _chain(level: Level, x: number, y: number, z: number) {
-    entity_opt: Option[BlockEntity] = level.get_block_entity(x, y, z)
-    if not entity_opt.has() {
-        return
-    }
-    entity: BlockEntity = entity_opt.unwrap()
-    if entity.get_saved_number("primed") != 0 {
-        return
-    }
-    entity.set_saved_number("primed", 1)
-    entity.set_saved_number("fuse", level.random_int(20) + 10)
+    lit: PrimedBlock = primed_block(level, "grug:me_tiny_tnt", x + 0.5, y + 0.5, z + 0.5, 80)
+    lit.spawn()
 }

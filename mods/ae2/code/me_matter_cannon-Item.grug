@@ -33,7 +33,7 @@ export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
     if equals(ammunition, item(resource_location("grug:me_iron_nugget"))) {
         _shoot(ctx.get_level(), player, 55.845)
     } else {
-        _paint(ctx.get_level(), player, _colour_of(ammunition))
+        _paint(ctx.get_level(), player, _colour_of(ammunition), _is_lumen(ammunition))
     }
 }
 
@@ -66,7 +66,7 @@ local _shoot(level: Level, player: Player, power: number) {
     }
 }
 
-local _paint(level: Level, player: Player, colour: number) {
+local _paint(level: Level, player: Player, colour: number, lumen: bool) {
     hit_opt: Option[RayHit] = player.ray_trace(32)
     if colour < 0 or not hit_opt.has() {
         return
@@ -83,23 +83,82 @@ local _paint(level: Level, player: Player, colour: number) {
     x: number = pos.x()
     y: number = pos.y()
     z: number = pos.z()
-    if face == 0 {
-        y = y - 1
-    } else if face == 1 {
-        y = y + 1
-    } else if face == 2 {
-        z = z - 1
-    } else if face == 3 {
-        z = z + 1
-    } else if face == 4 {
-        x = x - 1
-    } else {
-        x = x + 1
+    # A shot at paint already there goes through it to the block behind (BlockPaint is not collided
+    # with), so it adds to that cell. Otherwise the paint lands in the cell against the face hit.
+    if level.get_block(x, y, z) != "grug:me_paint" {
+        if face == 0 {
+            y = y - 1
+        } else if face == 1 {
+            y = y + 1
+        } else if face == 2 {
+            z = z - 1
+        } else if face == 3 {
+            z = z + 1
+        } else if face == 4 {
+            x = x - 1
+        } else {
+            x = x + 1
+        }
+    }
+    # The splotch lies on the side of its cell that faces the block hit, which is the face's opposite.
+    side: number = face + 1
+    if Math.remainder(face, 2) != 0 {
+        side = face - 1
+    }
+    _splotch(level, x, y, z, side, hit.position(), colour, lumen)
+}
+
+# TilePaint.addBlot: only on a solid side, dropping the oldest of 21.
+local _splotch(level: Level, x: number, y: number, z: number, side: number, at: Vec3, colour: number, lumen: bool) {
+    dx: number = at.x() - Math.floor(at.x())
+    dy: number = at.y() - Math.floor(at.y())
+    dz: number = at.z() - Math.floor(at.z())
+    u: number = dx
+    v: number = dy
+    if side == 0 or side == 1 {
+        v = dz
+    } else if side == 4 or side == 5 {
+        u = dy
+        v = dz
     }
     if level.is_air(x, y, z) {
+        if not _solid_behind(level, x, y, z, side) {
+            return
+        }
         level.place_block(x, y, z, "grug:me_paint")
         level.set_block_metadata(x, y, z, colour)
+    } else if level.get_block(x, y, z) != "grug:me_paint" or not _solid_behind(level, x, y, z, side) {
+        return
     }
+    paint: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    if paint.get_saved_list_size("dots") == 21 {
+        paint.remove_saved_list_record("dots", 0)
+    }
+    packed: number = Math.floor(u * 15) + Math.floor(v * 15) * 16 + side * 256 + colour * 2048
+    if lumen {
+        packed = packed + 32768
+    }
+    record: number = paint.append_saved_list_record("dots")
+    paint.set_saved_list_number("dots", record, "v", packed)
+}
+
+local _solid_behind(level: Level, x: number, y: number, z: number, side: number) bool {
+    if side == 0 {
+        return level.is_side_solid(x, y - 1, z, 1)
+    }
+    if side == 1 {
+        return level.is_side_solid(x, y + 1, z, 0)
+    }
+    if side == 2 {
+        return level.is_side_solid(x, y, z - 1, 3)
+    }
+    if side == 3 {
+        return level.is_side_solid(x, y, z + 1, 2)
+    }
+    if side == 4 {
+        return level.is_side_solid(x - 1, y, z, 5)
+    }
+    return level.is_side_solid(x + 1, y, z, 4)
 }
 
 # The wool colour of a paint ball record, 0 to 15, and -1 for any other ammunition.
@@ -153,4 +212,56 @@ local _colour_of(it: Item) number {
         return 15
     }
     return -1
+}
+
+local _is_lumen(it: Item) bool {
+    if equals(it, item(resource_location("grug:me_lumen_paint_ball_white"))) {
+        return true
+    }
+    if equals(it, item(resource_location("grug:me_lumen_paint_ball_orange"))) {
+        return true
+    }
+    if equals(it, item(resource_location("grug:me_lumen_paint_ball_magenta"))) {
+        return true
+    }
+    if equals(it, item(resource_location("grug:me_lumen_paint_ball_light_blue"))) {
+        return true
+    }
+    if equals(it, item(resource_location("grug:me_lumen_paint_ball_yellow"))) {
+        return true
+    }
+    if equals(it, item(resource_location("grug:me_lumen_paint_ball_lime"))) {
+        return true
+    }
+    if equals(it, item(resource_location("grug:me_lumen_paint_ball_pink"))) {
+        return true
+    }
+    if equals(it, item(resource_location("grug:me_lumen_paint_ball_gray"))) {
+        return true
+    }
+    if equals(it, item(resource_location("grug:me_lumen_paint_ball_light_gray"))) {
+        return true
+    }
+    if equals(it, item(resource_location("grug:me_lumen_paint_ball_cyan"))) {
+        return true
+    }
+    if equals(it, item(resource_location("grug:me_lumen_paint_ball_purple"))) {
+        return true
+    }
+    if equals(it, item(resource_location("grug:me_lumen_paint_ball_blue"))) {
+        return true
+    }
+    if equals(it, item(resource_location("grug:me_lumen_paint_ball_brown"))) {
+        return true
+    }
+    if equals(it, item(resource_location("grug:me_lumen_paint_ball_green"))) {
+        return true
+    }
+    if equals(it, item(resource_location("grug:me_lumen_paint_ball_red"))) {
+        return true
+    }
+    if equals(it, item(resource_location("grug:me_lumen_paint_ball_black"))) {
+        return true
+    }
+    return false
 }

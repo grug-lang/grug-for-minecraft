@@ -187,7 +187,7 @@ local _empty_slots(from: number, to: number) {
     slot: number = from
     while slot < to {
         if me.get_item_in_slot(slot).has() {
-            me.set_item_in_slot(slot, item(resource_location("minecraft:air")), 0)
+            me.take_item_from_slot(slot, me.get_item_count_in_slot(slot))
         }
         slot = slot + 1
     }

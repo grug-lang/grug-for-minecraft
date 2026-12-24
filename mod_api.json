@@ -216,6 +216,42 @@
 					]
 				},
 				{
+					"name": "primed_tick",
+					"description": "Called on the server once a tick for a spawned primed block of this block, after it has moved and before its fuse is looked at. Discarding it here ends it without `primed_expired`.",
+					"parameters": [
+						{
+							"name": "world",
+							"type": {
+								"name": "Level"
+							}
+						},
+						{
+							"name": "primed",
+							"type": {
+								"name": "PrimedBlock"
+							}
+						}
+					]
+				},
+				{
+					"name": "primed_expired",
+					"description": "Called on the server when the fuse of a primed block of this block runs out. The primed block is already out of the level, and its position is still readable.",
+					"parameters": [
+						{
+							"name": "world",
+							"type": {
+								"name": "Level"
+							}
+						},
+						{
+							"name": "primed",
+							"type": {
+								"name": "PrimedBlock"
+							}
+						}
+					]
+				},
+				{
 					"name": "shape",
 					"description": "Called by the game whenever it needs this block's boxes at a position, for a block whose init() called `set_shape`. Declare them through `ctx`: the boxes entities collide with, and the boxes the game targets and outlines. It is asked again on every query rather than once at registration, because a shape can follow what is around it: a pipe's arms follow the inventories and pipes beside it, so read the world in this call rather than saving what it said last time. A block that declares `set_shape` and exports no shape function, or that adds no box at all, reports an error and keeps the full cube. A block that exports shape without calling `set_shape` is reported too, since the game would never run its export, and keeps the full cube until it declares one.",
 					"parameters": [
@@ -2605,6 +2641,35 @@
 		"DisplayTickContext": {
 			"description": "The context of a block's display_tick(), passed to it. It is how a display tick draws from the game's random number generator for this tick and spawns particles. A context is only valid while its display_tick() call is running: saving it in a member variable and using it later is refused.",
 			"methods": {
+				"add_dust": {
+					"description": "Spawns one dust particle of any color at an absolute world position, without velocity, the particle a powered redstone wire gives off tinted. Forge's World.spawnParticle(\"reddust\"), whose velocity numbers are the color, and Fabric's DustParticleEffect.",
+					"parameters": [
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "z",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "color",
+							"type": {
+								"name": "Color"
+							}
+						}
+					]
+				},
 				"add_particle": {
 					"description": "Spawns one particle in the world, at an absolute world position, moving with the given velocity. `name` is \"reddust\" (a red dust particle, the one a powered redstone wire gives off) and any other name reports an error; more names are added when a port needs them. Reddust ignores the velocity, since the game only uses those three numbers to colour it on some versions and its red is the one a port wants. The particle is dropped when the player has set particles to minimal, and on Alpha and Beta, which have no such setting, it is dropped in the CI runs (`GRUG_CI`), where a capture must not hold random particles. Only legal on the context display_tick() was passed, while that call is running: a context saved for later is refused.",
 					"parameters": [
@@ -4187,6 +4252,41 @@
 							"name": "category",
 							"type": {
 								"name": "string"
+							}
+						}
+					]
+				},
+				"damage_entities": {
+					"description": "Hurts every living entity whose box meets the cube that reaches `radius` blocks from the point on each axis, as an explosion's damage does. Forge's Entity.attackEntityFrom with an explosion DamageSource over getEntitiesWithinAABB, Fabric's Entity.damage over World.getOtherEntities.",
+					"parameters": [
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "z",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "radius",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "amount",
+							"type": {
+								"name": "number"
 							}
 						}
 					]
@@ -6409,6 +6509,23 @@
 				}
 			}
 		},
+		"PrimedBlock": {
+			"description": "A lit block entity made by primed_block, or passed to a block's primed_tick and primed_expired exports.",
+			"methods": {
+				"discard": {
+					"description": "Removes the primed block without expiring its fuse. Using it afterwards is an error."
+				},
+				"position": {
+					"description": "The position of the middle of the primed block's box, which is 0.55 blocks on every side.",
+					"return_type": {
+						"name": "Vec3"
+					}
+				},
+				"spawn": {
+					"description": "Puts the primed block into the level. Spawning the same one twice is an error."
+				}
+			}
+		},
 		"Random": {
 			"description": "A random stream a mod owns, which is Java's `java.util.Random` itself: an unseeded one draws from the clock and the JVM's own counter, so two of them answer different sequences, and a seeded one repeats the sequence Java specifies for its seed, so two of them answer the same values on every loader and in every run. A mod that wants a colour, a position or a pick of its own keeps one of these instead of drawing from the level's random, because `Level.random_int`, `Level.random_float` and `Level.random_gaussian` advance the sequence a world's own behaviour depends on: a draw from them changes what the game does on that seed. The reference's own `new Random()` is this class, so a value it would print is the value this class draws.",
 			"methods": {
@@ -6491,6 +6608,12 @@
 					"description": "The face of the block that was hit (0 down, 1 up, 2 north, 3 south, 4 west, 5 east), and -1 for an entity.",
 					"return_type": {
 						"name": "number"
+					}
+				},
+				"position": {
+					"description": "Where the ray met what it hit, in world coordinates. Forge's MovingObjectPosition.hitVec, Fabric's HitResult.getPos.",
+					"return_type": {
+						"name": "Vec3"
 					}
 				}
 			}
@@ -6581,6 +6704,60 @@
 							"name": "z2",
 							"type": {
 								"name": "number"
+							}
+						}
+					]
+				},
+				"draw_decal": {
+					"description": "Draws the whole of a texture on a square lying flat just inside one face of the block, tinted by a color, as part of a block entity's render pass. `face` is the side as RayHit.face numbers them: 0 down, 1 up, 2 north, 3 south, 4 west, 5 east. `u` and `v` are the block-local middle of the square: x and y on the north and south faces, x and z on the top and bottom, y and z on the west and east faces. `half` is half its side and `inset` how far inside the face it lies. A glowing one is drawn at full brightness whatever the light. Only legal on the context render() was passed, while that call is running. Forge's equivalent is a tinted quad in a TileEntitySpecialRenderer, Fabric's a quad in a BlockEntityRenderer.",
+					"parameters": [
+						{
+							"name": "texture",
+							"type": {
+								"name": "resource",
+								"resource_extension": ".png"
+							}
+						},
+						{
+							"name": "face",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "u",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "v",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "half",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "inset",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "color",
+							"type": {
+								"name": "Color"
+							}
+						},
+						{
+							"name": "glowing",
+							"type": {
+								"name": "bool"
 							}
 						}
 					]
@@ -9265,6 +9442,50 @@
 						}
 					]
 				},
+				"primed_block_count": {
+					"description": "Test only: the number of spawned primed blocks of the block `block_name` whose middle is within `radius` blocks of the point.",
+					"return_type": {
+						"name": "number"
+					},
+					"parameters": [
+						{
+							"name": "level",
+							"type": {
+								"name": "Level"
+							}
+						},
+						{
+							"name": "block_name",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "z",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "radius",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
 				"rebuild_screen": {
 					"description": "Test only: rebuilds the open mod screen the way the game does when the window is resized, so the screen_init export is asked again and the game's own widget for every widget the mod declared is made again from the model. The focused text field keeps its caret and selection across the rebuild when its text did not change, which is what a player resizing the window sees (#1914). A test reaches a rebuild this way rather than by resizing the window. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused."
 				},
@@ -10721,6 +10942,50 @@
 				},
 				{
 					"name": "pitch",
+					"type": {
+						"name": "number"
+					}
+				}
+			]
+		},
+		"primed_block": {
+			"description": "Creates a lit block that stands on its own as an entity, the way the game's primed TNT does, without spawning it: PrimedBlock.spawn puts it into the level. It is drawn as the block `block_name` names, flashing and smoking as primed TNT does, starts with the small upward hop of primed TNT, falls under gravity and rests on solid blocks. Every tick it runs that block's `primed_tick` export, and after `fuse` more ticks than that it is removed and the block's `primed_expired` export runs, so a fuse of 80 expires on the 81st tick. It drops nothing and places nothing by itself, and it runs on the server. Forge's equivalent is a subclass of EntityTNTPrimed, and Fabric's is a subclass of TntEntity.",
+			"return_type": {
+				"name": "PrimedBlock"
+			},
+			"parameters": [
+				{
+					"name": "level",
+					"type": {
+						"name": "Level"
+					}
+				},
+				{
+					"name": "block_name",
+					"type": {
+						"name": "string"
+					}
+				},
+				{
+					"name": "x",
+					"type": {
+						"name": "number"
+					}
+				},
+				{
+					"name": "y",
+					"type": {
+						"name": "number"
+					}
+				},
+				{
+					"name": "z",
+					"type": {
+						"name": "number"
+					}
+				},
+				{
+					"name": "fuse",
 					"type": {
 						"name": "number"
 					}

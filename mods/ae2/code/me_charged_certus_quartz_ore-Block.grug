@@ -2,11 +2,32 @@
 # two charged certus quartz crystals (quantityDropped is 1 + rand.nextInt(2)), multiplied by the Fortune roll of
 # OreQuartz.quantityDroppedWithBonus, and two to five experience; Silk Touch takes the ore itself.
 # The vein generation is the separate gap in section 14 of the map.
+# OreQuartzCharged.randomDisplayTick: one spark just off a face.
+export display_tick(ctx: DisplayTickContext, world: Level, x: number, y: number, z: number) {
+    px: number = ctx.random()
+    py: number = ctx.random()
+    pz: number = ctx.random()
+    side: number = Math.floor(ctx.random() * 6)
+    if side == 0 or side == 2 {
+        px = -0.01
+    } else if side == 1 {
+        py = -0.01
+    } else if side == 3 {
+        pz = -0.01
+    } else if side == 4 {
+        px = 1.01
+    } else {
+        py = 1.01
+    }
+    ctx.add_dust(x + px, y + py, z + pz, Color.rgb(180, 220, 255))
+}
+
 export init(ctx: BlockInitContext) {
     ctx.set_material("stone")
     ctx.set_hardness(3.0)
     ctx.set_drops_nothing()
     ctx.set_harvest_tool("pickaxe", 0)
+    ctx.set_display_tick()
 }
 
 export harvest(ctx: HarvestContext, world: Level, x: number, y: number, z: number) {

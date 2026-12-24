@@ -607,6 +607,16 @@ static union grug_value DTC_add_particle(ARGS) {
     return none();
 }
 REGISTER("DisplayTickContext", "add_particle", DTC_add_particle);
+// add_dust (ae2_sparks-Test): counted with the other particles, at its position.
+static union grug_value DTC_add_dust(ARGS) {
+    UNUSED;
+    if (nparticles < PARTICLE_MAX) {
+        particles[nparticles].x = a[1]._number; particles[nparticles].y = a[2]._number; particles[nparticles].z = a[3]._number;
+        nparticles++;
+    }
+    return none();
+}
+REGISTER("DisplayTickContext", "add_dust", DTC_add_dust);
 // Whether a placed grug block declared set_display_tick, which is what makes the game ask its
 // display_tick export. A block that only exports display_tick is never asked (display_tick_undeclared-Test).
 static bool block_declares_display_tick(const char* name) {

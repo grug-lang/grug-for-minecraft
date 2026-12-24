@@ -1,10 +1,19 @@
 # Vibrant Quartz Glass (BlockQuartzLamp): a BlockQuartzGlass with lightValue 1.0, so it lets light
 # through as the plain glass does and also emits the full 15. Its randomDisplayTick particles are
 # phase four's work.
+# BlockQuartzLamp.randomDisplayTick: one mote inside the block.
+export display_tick(ctx: DisplayTickContext, world: Level, x: number, y: number, z: number) {
+    px: number = x + 0.5 + (ctx.random() - 0.5) * 0.96
+    py: number = y + 0.5 + (ctx.random() - 0.5) * 0.96
+    pz: number = z + 0.5 + (ctx.random() - 0.5) * 0.96
+    ctx.add_dust(px, py, pz, Color.rgb(179, 227, 230))
+}
+
 export init(ctx: BlockInitContext) {
     ctx.set_material("glass")
     ctx.set_hardness(2.2)
     ctx.set_light(1.0)
     ctx.set_block_entity(e"me_quartz_glass_entity")
     ctx.set_custom_render()
+    ctx.set_display_tick()
 }
