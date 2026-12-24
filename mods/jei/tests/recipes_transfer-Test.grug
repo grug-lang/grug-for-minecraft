@@ -230,9 +230,8 @@ local _header(ctx: TestTickContext) Screenshot {
     return ctx.screenshot().capture((left + 19) * frame_scale, 49 * frame_scale, (left + 179) * frame_scale, 77 * frame_scale)
 }
 
-# A left press, a right press, R and U on the first catalyst, in turn: the recipes of the crafting
-# table, its uses as a fuel, the recipes of the furnace listed there, and the uses of the crafting
-# table listed under those.
+# A left press, a right press, R and U on the first catalyst, the crafting table, in turn: its one
+# recipe, its uses, which list every crafting recipe, its recipe again and its uses again.
 local _use_catalyst(ctx: TestTickContext) {
     if catalyst_step < 2 {
         ctx.click_screen(_catalyst_x(ctx), _catalyst_y(), catalyst_step)

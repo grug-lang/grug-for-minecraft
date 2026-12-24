@@ -2081,7 +2081,7 @@ local _category_count() number {
 # unfocused state's is the category's whole list.
 local _recipe_count_current() number {
     category: number = _category_global()
-    if recipe_item >= 0 {
+    if recipe_item >= 0 and not _uses_catalyst(category) {
         return recipe_count_for(category, item_at(recipe_item), recipe_uses)
     }
     return recipe_count(category)
@@ -2090,10 +2090,28 @@ local _recipe_count_current() number {
 # The recipe's index among the category's own recipes, which the slot and value calls read. A
 # focused state's position counts only the recipes the item is part of.
 local _recipe_full_index(position: number) number {
-    if recipe_item >= 0 {
+    if recipe_item >= 0 and not _uses_catalyst(_category_global()) {
         return recipe_index_for(_category_global(), item_at(recipe_item), position, recipe_uses)
     }
     return position
+}
+
+# Whether the focus is the uses of one of this category's catalysts, which lists the category's
+# whole recipe list, as the reference's uses focus takes the catalyst role beside the input role.
+local _uses_catalyst(category: number) bool {
+    if recipe_item < 0 or not recipe_uses {
+        return false
+    }
+    item: Item = item_at(recipe_item)
+    size: number = recipe_catalyst_count(category)
+    index: number = 0
+    while index < size {
+        if equals(item, recipe_catalyst_item(category, index)) {
+            return true
+        }
+        index = index + 1
+    }
+    return false
 }
 
 # RecipesGui.updateLayout's page size and the spacing between two recipes. The reference reassigns
@@ -2869,7 +2887,7 @@ local _slot_has_background(kind: string, index: number) bool {
 }
 
 # IngredientLookupState.createWithFocus's category list: the categories that hold a recipe with the
-# focused item, in the host's category order. The position the state keeps indexes this list.
+# focused item, or list it as the catalyst whose uses are asked, in the host's category order. The position the state keeps indexes this list.
 local _rebuild_focus() {
     item: Item = item_at(recipe_item)
     built: string = ""
@@ -2877,7 +2895,7 @@ local _rebuild_focus() {
     category: number = 0
     total: number = recipe_category_count()
     while category < total {
-        if recipe_count_for(category, item, recipe_uses) > 0 {
+        if recipe_count_for(category, item, recipe_uses) > 0 or _uses_catalyst(category) {
             if built_count == 0 {
                 built = String.from_number(category)
             } else {
