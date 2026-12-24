@@ -107,6 +107,31 @@ static union grug_value Level_is_side_solid(ARGS) {
 }
 REGISTER("Level", "is_side_solid", Level_is_side_solid);
 
+// The sounds Level.play_sound asked for, by name, since the test started; nothing is heard here.
+#define SOUNDS_MAX 64
+static struct { char name[64]; long count; } sounds[SOUNDS_MAX];
+size_t nsounds;
+static long* sound_count(const char* name) {
+    for (size_t i = 0; i < nsounds; i++) if (!strcmp(sounds[i].name, name)) return &sounds[i].count;
+    if (nsounds >= SOUNDS_MAX) { stubbed = true; return NULL; }  // SMOKETEST_EXCL_BRANCH@2026-12-25T00:00Z: no committed test plays more than 64 different sounds
+    snprintf(sounds[nsounds].name, sizeof sounds[nsounds].name, "%s", name);
+    sounds[nsounds].count = 0;
+    return &sounds[nsounds++].count;
+}
+static union grug_value Level_play_sound(ARGS) {
+    UNUSED;
+    long* count = sound_count(a[4]._string);
+    if (count) (*count)++;  // SMOKETEST_EXCL_BRANCH@2026-12-25T00:00Z: the overflow above is untaken
+    return none();
+}
+REGISTER("Level", "play_sound", Level_play_sound);
+static union grug_value TTC_heard_sounds(ARGS) {
+    UNUSED;
+    long* count = sound_count(a[1]._string);
+    return num(count ? (double)*count : 0);  // SMOKETEST_EXCL_BRANCH@2026-12-25T00:00Z: the overflow above is untaken
+}
+REGISTER("TestTickContext", "heard_sounds", TTC_heard_sounds);
+
 // The toy world's weather: rain reaches a block with nothing above it, in every biome.
 bool raining;
 static union grug_value Level_is_raining_at(ARGS) {

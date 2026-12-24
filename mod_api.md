@@ -387,6 +387,7 @@ File.open(root: resource) File
 .item_block(item: Item, damage: number) string
 .name() string
 .place_block(x: number, y: number, z: number, block_name: string)
+.play_sound(x: number, y: number, z: number, sound: string, volume: number, pitch: number)
 .random_float() number
 .random_gaussian() number
 .random_int(bound: number) number
@@ -711,6 +712,7 @@ String.trim(text: string) string
 .gui_top() number
 .gui_width() number
 .healed_health() number
+.heard_sounds(sound: string) number
 .held_ender_teleports() number
 .high_block_round_trip() number
 .hot_reload_count(relative_path: string) number

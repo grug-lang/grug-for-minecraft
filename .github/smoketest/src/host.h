@@ -729,6 +729,7 @@ const struct recipe* match_recipe(const struct recipe* rs, size_t n, const char*
 const char* canonical_liquid(const char* name);
 const char* block_liquid(const char* name);
 extern bool raining;
+extern size_t nsounds;
 bool block_replaceable(const char* name);
 bool block_untargetable(const char* name);
 const char* declare_liquid_name(const char* caller, const char* name);

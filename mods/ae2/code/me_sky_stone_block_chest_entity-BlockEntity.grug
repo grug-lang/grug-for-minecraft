@@ -37,7 +37,9 @@ export render_frame(ctx: RenderFrameContext) {
 export tick() {
     before: number = me.get_saved_number("lid")
     lid: number = before - 0.05
-    if me.get_viewer_count() > 0 {
+    viewed: bool = me.get_viewer_count() > 0
+    _sound(viewed)
+    if viewed {
         lid = before + 0.05
     }
     if lid > 0.5 {
@@ -50,4 +52,23 @@ export tick() {
         me.set_saved_number("lid_before", before)
         me.set_saved_number("lid", lid)
     }
+}
+
+# TileSkyChest.openInventory and closeInventory: the first viewer opens it aloud and the last one
+# closes it.
+local _sound(viewed: bool) {
+    was: bool = me.get_saved_number("viewed") != 0
+    if viewed == was {
+        return
+    }
+    pos: BlockPos = me.block_pos()
+    level: Level = me.level()
+    sound: string = "minecraft:block.chest.close"
+    flag: number = 0
+    if viewed {
+        sound = "minecraft:block.chest.open"
+        flag = 1
+    }
+    me.set_saved_number("viewed", flag)
+    level.play_sound(pos.x() + 0.5, pos.y() + 0.5, pos.z() + 0.5, sound, 0.5, level.random_float() * 0.1 + 0.9)
 }

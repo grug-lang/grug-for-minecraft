@@ -67,5 +67,7 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
+        ctx.assert(ctx.heard_sounds("minecraft:entity.tnt.primed") == 2, "Each primed Tiny TNT should be heard.")
+        ctx.assert(ctx.heard_sounds("minecraft:entity.generic.explode") == 2, "Each blast should be heard.")
     }
 }

@@ -362,6 +362,7 @@ static int run_test(
     player_yaw = 0.0; player_pitch = 0.0;
     player_sneaking = false;
     raining = false;
+    nsounds = 0;
     player_shift = false;
     player_dimension = "overworld";
     int rc = 0;

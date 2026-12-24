@@ -1,7 +1,7 @@
 # Tiny TNT (BlockTinyTNT and EntityTinyTNTPrimed, #2942): a half-size block that flint and steel, a
 # redstone signal or a blast primes. The block goes at once and a primed block stands in its place
 # for an 80 tick fuse, then makes the reference's small blast. Deviations: a burning arrow, a
-# dispenser and a vanilla explosion do not prime it, and the blast plays no sound.
+# dispenser and a vanilla explosion do not prime it.
 export init(ctx: BlockInitContext) {
     ctx.set_material("tnt")
     ctx.set_hardness(0.0)
@@ -35,6 +35,9 @@ export primed_expired(world: Level, primed: PrimedBlock) {
     cy: number = Math.floor(at.y())
     cz: number = Math.floor(at.z())
     world.damage_entities(at.x(), at.y(), at.z(), 1.5, 6)
+    # EntityTinyTNTPrimed's own pitch, far past what the game plays.
+    pitch: number = (1.0 + (world.random_float() - world.random_float()) * 0.2) * 32.9
+    world.play_sound(at.x(), at.y(), at.z(), "minecraft:entity.generic.explode", 4.0, pitch)
     low: number = at.y() - 0.25
     dx: number = -1
     while dx <= 1 {
@@ -79,6 +82,7 @@ local _prime(world: Level, x: number, y: number, z: number, fuse: number) {
     world.place_block(x, y, z, "minecraft:air")
     lit: PrimedBlock = primed_block(world, "grug:me_tiny_tnt", x + 0.5, y + 0.5, z + 0.5, fuse)
     lit.spawn()
+    world.play_sound(x + 0.5, y + 0.5, z + 0.5, "minecraft:entity.tnt.primed", 1.0, 1.0)
 }
 
 local _blast(world: Level, x: number, y: number, z: number, distance_squared: number) {

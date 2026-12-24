@@ -186,6 +186,8 @@ export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, 
     }
     entity.set_saved_number("recheck", 1)
     entity.redraw()
+    # PartPlacement plays the bus block's placing sound.
+    world.play_sound(x + 0.5, y + 0.5, z + 0.5, "minecraft:block.stone.place", 1.0, 0.8)
     ctx.take_held_item()
 }
 

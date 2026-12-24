@@ -36,4 +36,6 @@ export tick(ctx: TestTickContext) {
         return
     }
     ctx.assert(chest.get_viewer_count() == 0, "A closed screen is no viewer.")
+    ctx.assert(ctx.heard_sounds("minecraft:block.chest.open") == 1, "Opening the chest should sound once.")
+    ctx.assert(ctx.heard_sounds("minecraft:block.chest.close") == 1, "Closing the chest should sound once.")
 }

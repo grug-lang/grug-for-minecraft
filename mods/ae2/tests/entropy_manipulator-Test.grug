@@ -257,6 +257,7 @@ export tick(ctx: TestTickContext) {
         }
         ctx.assert(level.get_block(x - 1, y, z - 1) == "minecraft:stone", "The clicked stone should stay stone.")
         ctx.assert(_power(ctx, player) == 198400.0, "Placing the fire costs 1600 AE.")
+        ctx.assert(ctx.heard_sounds("minecraft:item.flintandsteel.use") > 0, "The fire should be heard.")
         step = 21
         ctx.not_done()
         return

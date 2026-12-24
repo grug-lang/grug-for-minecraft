@@ -5480,6 +5480,47 @@
 						}
 					]
 				},
+				"play_sound": {
+					"description": "Plays a sound at a position for every player near enough to hear it. The name is the game's current sound event id, such as minecraft:block.chest.open, which each loader maps to the name its version uses. A volume above 1 carries further, and the game limits the pitch to between 0.5 and 2. Forge's equivalent is World.playSoundEffect, Fabric's Level.playSound.",
+					"parameters": [
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "z",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "sound",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "volume",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "pitch",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
 				"random_float": {
 					"description": "Draws a number from the level's own random from 0 up to but not including 1, which is what Java's Random.nextFloat answers. It is the same random the game uses for everything else, so it advances the sequence random_int and random_gaussian draw from.",
 					"return_type": {
@@ -9872,6 +9913,20 @@
 					"return_type": {
 						"name": "number"
 					}
+				},
+				"heard_sounds": {
+					"description": "Test only: how many times the sound with this name was played with Level.play_sound since the test started.",
+					"return_type": {
+						"name": "number"
+					},
+					"parameters": [
+						{
+							"name": "sound",
+							"type": {
+								"name": "string"
+							}
+						}
+					]
 				},
 				"held_ender_teleports": {
 					"description": "Test only: how many enderman teleports the test run has refused since the game started. A run refuses every one, because a teleport goes through walls and could put an enderman into the sealed test room and into a capture (#3091), so a test waits for the count to move rather than asserting a number. 0 on a loader with no enderman, Alpha and Beta 1.7.3, and on one whose teleports no test can cause. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",

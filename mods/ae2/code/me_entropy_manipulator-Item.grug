@@ -14,8 +14,7 @@
 # The reference primes TNT and Tiny TNT before it heats or smelts anything, spending no power. Tiny
 # TNT is primed here; vanilla TNT is left alone rather than falling through to fire, as priming it
 # needs the game's own entity (a deviation recorded in #2958).
-# It also plays fire.ignite at the smelt and at the fire, which needs a positional sound entry the
-# host does not have, so the port plays nothing there. Hitting a mob with the tool sets it on fire
+# Hitting a mob with the tool sets it on fire
 # for eight ticks for the same 1600 AE, and a dispenser holding the tool runs the same use; grug has
 # no item attack or dispenser export, so both are absent here and wait for the host. The reference's
 # powered tool also offers a fully charged stack in the creative tab, which the port does not (#2958).
@@ -61,6 +60,7 @@ export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
         return
     }
     if _smelt(level, x, y, z, name) {
+        _ignite(level, x, y, z)
         _spend(stack)
         return
     }
@@ -70,6 +70,7 @@ export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
     fire_z: number = z + _side_z(face)
     if level.is_air(fire_x, fire_y, fire_z) {
         _spend(stack)
+        _ignite(level, fire_x, fire_y, fire_z)
         level.place_block(fire_x, fire_y, fire_z, "minecraft:fire")
     }
 }
@@ -188,6 +189,11 @@ local _flowing_water(level: Level, x: number, y: number, z: number) {
     level.place_block(x, y, z, "minecraft:air")
     stack: ItemStack = item_stack(item(resource_location("minecraft:snowball")), 0.0, 1.0)
     _drop_stack(level, x, y, z, stack)
+}
+
+# ToolEntropyManipulator's two fire.ignite calls.
+local _ignite(level: Level, x: number, y: number, z: number) {
+    level.play_sound(x + 0.5, y + 0.5, z + 0.5, "minecraft:item.flintandsteel.use", 1.0, level.random_float() * 0.4 + 0.8)
 }
 
 local _side_x(side: number) number {

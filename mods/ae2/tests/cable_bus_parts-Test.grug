@@ -45,6 +45,7 @@ export tick(ctx: TestTickContext) {
     } else if step == 1 {
         bus: BlockEntity = level.get_block_entity(x, y, z).unwrap()
         ctx.assert(bus.get_saved_list_size("parts") == 4, "A cable and three side parts should be four records.")
+        ctx.assert(ctx.heard_sounds("minecraft:block.stone.place") == 8, "Each placed part should be heard.")
         _record(ctx, bus, 0, 6, 0, 16)
         _record(ctx, bus, 1, 0, 4, 16)
         _record(ctx, bus, 2, 1, 5, 16)
