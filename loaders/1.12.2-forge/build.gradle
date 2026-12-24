@@ -2,8 +2,8 @@
 // Gradle, as 1.20.6 builds. ForgeGradle resolves Minecraft while it configures, so the root's
 // settings include this loader only when -Dgrug.activeLoader names it.
 //
-// The loader boots in CI, and its dedicated server runs one test there. The suite and the goldens
-// land with the rest of the runtime port. FML 1.12.2 finds core's @Mod by scanning the classpath, so a development run
+// The loader boots in CI, and its client and dedicated server each run one test there. The suite and
+// the goldens land with the rest of the runtime port. FML 1.12.2 finds core's @Mod by scanning the classpath, so a development run
 // needs none of its own.
 
 plugins {

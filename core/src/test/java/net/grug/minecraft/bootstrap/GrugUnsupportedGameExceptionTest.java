@@ -40,19 +40,14 @@ class GrugUnsupportedGameExceptionTest {
     }
 
     @Test
-    void onlyACiRunOfADedicatedServerCarriesOnWithoutBootOnly() {
+    void aCiRunCarriesOnWithoutBootOnly() {
         GrugUnsupportedGameException.unlessCiRun(
-                "X", name -> "GRUG_CI".equals(name) ? "true" : null, true);
+                "X", name -> "GRUG_CI".equals(name) ? "true" : null);
         GrugUnsupportedGameException.unlessCiRun(
-                "X", name -> "GRUG_CI_BOOT_ONLY".equals(name) ? "1" : null, false);
+                "X", name -> "GRUG_CI_BOOT_ONLY".equals(name) ? "1" : null);
         assertThrows(
                 GrugUnsupportedGameException.class,
-                () -> GrugUnsupportedGameException.unlessCiRun("X", name -> null, true));
-        assertThrows(
-                GrugUnsupportedGameException.class,
-                () ->
-                        GrugUnsupportedGameException.unlessCiRun(
-                                "X", name -> "GRUG_CI".equals(name) ? "true" : null, false));
+                () -> GrugUnsupportedGameException.unlessCiRun("X", name -> null));
     }
 
     @Test

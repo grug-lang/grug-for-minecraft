@@ -3,9 +3,8 @@
 
 The rule: a dispatch's mods selection and a leg's own GRUG_CI_TESTS meet in the runner with a
 logical AND, so a test path that belongs to another mod intersects to no test and the leg rejects
-``ALL 0 TESTS PASSED``. The leg keeps its own test when the selection names that test's mod, drops
-its own filter when the selection names a mod that declares the loader, and runs no test at all
-(the boot-only skip) when no selected mod declares the loader.
+``ALL 0 TESTS PASSED``. The leg keeps its own test when the selection names that test's mod, and
+otherwise runs no test at all (the boot-only skip), because its adapter answers no other test.
 
 The cases the issue names: no selection, the gate's own coverage mod, a mod that declares the
 loader, one that leaves it out, and a list that mixes both.
@@ -48,10 +47,10 @@ class ChooseTest(unittest.TestCase):
         self.assertEqual(decision.outcome, leg_selection.OWN_TEST)
         self.assertIn(COVERAGE, decision.reason)
 
-    def test_a_mod_that_declares_the_loader_runs_the_mods_filter(self):
+    def test_a_mod_that_declares_the_loader_skips_the_leg(self):
         decision = self.choose([EVERYWHERE], {EVERYWHERE: None})
-        self.assertEqual(decision.outcome, leg_selection.MODS_FILTER)
-        self.assertIn(EVERYWHERE, decision.reason)
+        self.assertEqual(decision.outcome, leg_selection.SKIP)
+        self.assertIn("runs no other test", decision.reason)
 
     def test_a_mod_that_leaves_the_loader_out_skips_the_leg(self):
         decision = self.choose([LEAVES_IT_OUT], {LEAVES_IT_OUT: {"1.20.6-forge"}})
@@ -59,13 +58,13 @@ class ChooseTest(unittest.TestCase):
         self.assertIn(LEAVES_IT_OUT, decision.reason)
         self.assertIn("1.20.6-forge", decision.reason)
 
-    def test_a_mixed_list_runs_the_mods_filter_of_the_ones_that_declare_it(self):
+    def test_a_mixed_list_without_the_legs_own_mod_skips_the_leg(self):
         decision = self.choose(
             [EVERYWHERE, LEAVES_IT_OUT],
             {EVERYWHERE: None, LEAVES_IT_OUT: {"1.20.6-forge"}},
         )
-        self.assertEqual(decision.outcome, leg_selection.MODS_FILTER)
-        self.assertIn(EVERYWHERE, decision.reason)
+        self.assertEqual(decision.outcome, leg_selection.SKIP)
+        self.assertIn(COVERAGE, decision.reason)
         self.assertNotIn(LEAVES_IT_OUT, decision.reason)
 
     def test_a_mixed_list_that_names_the_legs_own_mod_keeps_its_own_test(self):
@@ -75,21 +74,21 @@ class ChooseTest(unittest.TestCase):
         )
         self.assertEqual(decision.outcome, leg_selection.OWN_TEST)
 
-    def test_a_leg_test_of_a_mod_outside_the_selection_runs_the_mods_filter(self):
+    def test_a_leg_test_of_a_mod_outside_the_selection_skips_the_leg(self):
         decision = self.choose(
             [EVERYWHERE], {EVERYWHERE: None}, tests=[COVERAGE + "/tests/camera-Test.grug"]
         )
-        self.assertEqual(decision.outcome, leg_selection.MODS_FILTER)
+        self.assertEqual(decision.outcome, leg_selection.SKIP)
 
-    def test_a_leg_with_no_test_filter_runs_the_selection(self):
+    def test_a_leg_with_no_test_filter_keeps_it(self):
         decision = self.choose([EVERYWHERE], {EVERYWHERE: None}, tests=())
-        self.assertEqual(decision.outcome, leg_selection.MODS_FILTER)
+        self.assertEqual(decision.outcome, leg_selection.OWN_TEST)
 
-    def test_a_declaration_that_cannot_be_read_runs_everywhere(self):
+    def test_a_declaration_that_cannot_be_read_counts_as_every_loader(self):
         # The CLI passes None for an unreadable or stale declaration, which is the every-loader
-        # answer, so the leg runs the mods filter rather than skipping.
+        # answer, so the skip names the leg's own test rather than the loader.
         decision = self.choose([LEAVES_IT_OUT], {LEAVES_IT_OUT: None})
-        self.assertEqual(decision.outcome, leg_selection.MODS_FILTER)
+        self.assertEqual(decision.outcome, leg_selection.SKIP)
 
     def test_the_leg_test_need_not_be_the_selections_mod(self):
         decision = self.choose(
@@ -97,7 +96,7 @@ class ChooseTest(unittest.TestCase):
             {EVERYWHERE: {LOADER}},
             tests=[LEAVES_IT_OUT + "/tests/x-Test.grug"],
         )
-        self.assertEqual(decision.outcome, leg_selection.MODS_FILTER)
+        self.assertEqual(decision.outcome, leg_selection.SKIP)
 
 
 class CliTest(unittest.TestCase):
@@ -153,11 +152,11 @@ class CliTest(unittest.TestCase):
         result = self.run_script(mods=COVERAGE, tests=LEG_TEST)
         self.assertEqual(result.stdout, "own-test\n")
 
-    def test_a_mod_declaring_the_loader_prints_mods_filter(self):
+    def test_a_mod_declaring_the_loader_prints_skip(self):
         self.add(EVERYWHERE, {"loaders": [self.LOADER, self.OTHER]})
         result = self.run_script(mods=EVERYWHERE, tests=LEG_TEST)
-        self.assertEqual(result.stdout, "mods-filter\n")
-        self.assertIn(EVERYWHERE, result.stderr)
+        self.assertEqual(result.stdout, "skip\n")
+        self.assertIn(COVERAGE, result.stderr)
 
     def test_a_mod_leaving_the_loader_out_prints_skip(self):
         self.add(LEAVES_IT_OUT, {"loaders": [self.OTHER]})
@@ -166,21 +165,21 @@ class CliTest(unittest.TestCase):
         self.assertEqual(result.stdout, "skip\n")
         self.assertIn(f"declares {self.OTHER}, not {self.LOADER}", result.stderr)
 
-    def test_a_mixed_list_prints_mods_filter(self):
+    def test_a_mixed_list_without_the_legs_own_mod_prints_skip(self):
         self.add(EVERYWHERE, {"loaders": [self.LOADER]})
         self.add(LEAVES_IT_OUT, {"loaders": [self.OTHER]})
         result = self.run_script(mods=f"{EVERYWHERE},{LEAVES_IT_OUT}", tests=LEG_TEST)
-        self.assertEqual(result.stdout, "mods-filter\n")
+        self.assertEqual(result.stdout, "skip\n")
 
-    def test_an_unparsable_declaration_runs_everywhere(self):
+    def test_an_unparsable_declaration_counts_as_every_loader(self):
         self.add(LEAVES_IT_OUT, raw="{not json")
         result = self.run_script(mods=LEAVES_IT_OUT, tests=LEG_TEST)
-        self.assertEqual(result.stdout, "mods-filter\n")
+        self.assertEqual(result.stdout, "skip\n")
         self.assertIn("does not parse", result.stderr)
 
     def test_a_missing_mod_answers_every_loader(self):
         result = self.run_script(mods=LEAVES_IT_OUT, tests=LEG_TEST)
-        self.assertEqual(result.stdout, "mods-filter\n")
+        self.assertEqual(result.stdout, "skip\n")
 
     def test_a_repeated_and_padded_selection_is_one_mod(self):
         self.add(COVERAGE, {})
