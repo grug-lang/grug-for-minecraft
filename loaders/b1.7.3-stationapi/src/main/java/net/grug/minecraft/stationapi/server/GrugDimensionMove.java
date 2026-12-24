@@ -68,6 +68,17 @@ public final class GrugDimensionMove {
         return dx * dx + dy * dy + dz * dz > LIMIT_DISTANCE_SQUARED;
     }
 
+    /**
+     * The move to play back after the landing, given the one already queued and a move that reached
+     * the server before it. Only an over-limit position report replaces the queued one. A nearer one
+     * can be the client's late echo of an older teleport, which a replay would apply after the newer
+     * one (#3192).
+     */
+    public static <T> T queuedAfter(
+            T queued, T move, boolean hasPosition, double dx, double dy, double dz) {
+        return hasPosition && isOverLimit(dx, dy, dz) ? move : queued;
+    }
+
     /** Arms the guard for one server teleport of the joined test player and starts its bounds. */
     public void arm(long nowMillis) {
         armed = true;
