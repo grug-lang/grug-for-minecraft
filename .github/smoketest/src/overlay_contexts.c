@@ -310,6 +310,9 @@ REGISTER("GUI", "add_item", GUI_add_item);
 static union grug_value GUI_add_aligned_text(ARGS) {
     UNUSED;
     gui_of(a[0]._id, "GUI.add_aligned_text");
+    double align = a[5]._number, scale = a[6]._number;
+    if (!isfinite(align)) return fail("GUI.add_aligned_text: The alignment has to be finite.");
+    if (!(scale > 0) || !isfinite(scale)) return fail("GUI.add_aligned_text: The scale has to be a finite number above 0, and was %g.", scale);  // SMOKETEST_EXCL_BRANCH@2026-12-24T18:42Z: the refusal test passes a scale of 0, and no test passes an infinite one
     return none();
 }
 REGISTER("GUI", "add_aligned_text", GUI_add_aligned_text);
@@ -653,8 +656,8 @@ static union grug_value GUI_set_size(ARGS) {
     struct gui* gu = gui_of(a[0]._id, "GUI.set_size");
     if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-08T20:18Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
     double w = a[1]._number, h = a[2]._number;
-    if (!is_whole(w) || w < 1 || w > 4096) return fail("GUI.set_size: The width has to be a whole number from 1 to 4096, and was %g.", w);  // SMOKETEST_EXCL_BRANCH@2026-12-08T20:18Z: every committed caller passes the reference's own panel width, so no test takes this refusal
-    if (!is_whole(h) || h < 1 || h > 4096) return fail("GUI.set_size: The height has to be a whole number from 1 to 4096, and was %g.", h);  // SMOKETEST_EXCL_BRANCH@2026-12-08T20:18Z: every committed caller passes the reference's own panel height, so no test takes this refusal
+    if (!is_whole(w) || w < 1 || w > 4096) return fail("GUI.set_size: The width has to be a whole number from 1 to 4096, and was %g.", w);  // SMOKETEST_EXCL_BRANCH@2026-12-24T18:42Z: the width refusal test passes one bad value, so the other two arms of the condition are untaken
+    if (!is_whole(h) || h < 1 || h > 4096) return fail("GUI.set_size: The height has to be a whole number from 1 to 4096, and was %g.", h);  // SMOKETEST_EXCL_BRANCH@2026-12-24T18:42Z: the height refusal test passes one bad value, so the other two arms of the condition are untaken
     gu->width = (int32_t)w;
     gu->height = (int32_t)h;
     gu->fit = false;

@@ -18,7 +18,8 @@ public class StationGuiHelper {
                         [2
                                 + builder.progressBars.size()
                                 + builder.liquidGauges.size() * 2
-                                + builder.texts.size()];
+                                + builder.texts.size()
+                                + builder.labels.size()];
         strings[0] = guiIdStr;
         strings[1] = builder.texturePath;
         int stringIndex = 2;
@@ -32,19 +33,24 @@ public class StationGuiHelper {
         for (int i = 0; i < builder.texts.size(); i++) {
             strings[stringIndex++] = builder.texts.get(i).text();
         }
+        for (int i = 0; i < builder.labels.size(); i++) {
+            strings[stringIndex++] = builder.labels.get(i).text();
+        }
         messagePacket.strings = strings;
 
         // 9 base ints, then one count for each of grids, results, slots, progress bars, liquid
-        // gauges, images and texts, then the entries themselves
+        // gauges, images, texts, rectangles and labels, the panel size, then the entries themselves
         int numInts =
-                16
+                20
                         + (builder.craftingGrids.size() * 3)
                         + (builder.craftingResults.size() * 2)
                         + (builder.slots.size() * 3)
                         + (builder.progressBars.size() * 6)
                         + (builder.liquidGauges.size() * 3)
                         + (builder.images.size() * 6)
-                        + (builder.texts.size() * 3);
+                        + (builder.texts.size() * 3)
+                        + (builder.rects.size() * 5)
+                        + (builder.labels.size() * 6);
         int[] ints = new int[numInts];
 
         ints[0] = syncId;
@@ -111,6 +117,26 @@ public class StationGuiHelper {
             ints[idx++] = text.x();
             ints[idx++] = text.y();
             ints[idx++] = text.color();
+        }
+
+        ints[idx++] = builder.width;
+        ints[idx++] = builder.height;
+        ints[idx++] = builder.rects.size();
+        for (GrugGuiBuilder.RectDef rect : builder.rects) {
+            ints[idx++] = rect.x();
+            ints[idx++] = rect.y();
+            ints[idx++] = rect.width();
+            ints[idx++] = rect.height();
+            ints[idx++] = rect.color();
+        }
+        ints[idx++] = builder.labels.size();
+        for (GrugGuiBuilder.LabelDef label : builder.labels) {
+            ints[idx++] = label.x();
+            ints[idx++] = label.y();
+            ints[idx++] = label.color();
+            ints[idx++] = Float.floatToIntBits(label.align());
+            ints[idx++] = Float.floatToIntBits(label.scale());
+            ints[idx++] = label.maxWidth();
         }
 
         messagePacket.ints = ints;
@@ -190,6 +216,32 @@ public class StationGuiHelper {
                             message.strings[2 + barCount + gaugeCount * 2 + i],
                             message.ints[idx++],
                             message.ints[idx++],
+                            message.ints[idx++]));
+        }
+
+        builder.width = message.ints[idx++];
+        builder.height = message.ints[idx++];
+        int rectCount = message.ints[idx++];
+        for (int i = 0; i < rectCount; i++) {
+            builder.rects.add(
+                    new GrugGuiBuilder.RectDef(
+                            message.ints[idx++],
+                            message.ints[idx++],
+                            message.ints[idx++],
+                            message.ints[idx++],
+                            message.ints[idx++]));
+        }
+
+        int labelCount = message.ints[idx++];
+        for (int i = 0; i < labelCount; i++) {
+            builder.labels.add(
+                    new GrugGuiBuilder.LabelDef(
+                            message.strings[2 + barCount + gaugeCount * 2 + textCount + i],
+                            message.ints[idx++],
+                            message.ints[idx++],
+                            message.ints[idx++],
+                            Float.intBitsToFloat(message.ints[idx++]),
+                            Float.intBitsToFloat(message.ints[idx++]),
                             message.ints[idx++]));
         }
 

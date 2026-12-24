@@ -5,6 +5,7 @@ import net.grug.minecraft.grug.GrugGenerated;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.OptionalInt;
+import java.util.function.ToIntFunction;
 
 public class GrugGuiBuilder {
     public final String texturePath;
@@ -15,6 +16,14 @@ public class GrugGuiBuilder {
     public final List<LiquidGaugeDef> liquidGauges = new ArrayList<>();
     public final List<ImageDef> images = new ArrayList<>();
     public final List<TextDef> texts = new ArrayList<>();
+
+    public final List<RectDef> rects = new ArrayList<>();
+    public final List<LabelDef> labels = new ArrayList<>();
+
+    /** The panel's size, which is a vanilla container screen's until {@code GUI.set_size}. */
+    public int width = 176;
+
+    public int height = 166;
 
     public int playerInvX, playerInvY, hotbarX, hotbarY;
     public boolean hasPlayerInventory = false;
@@ -43,6 +52,45 @@ public class GrugGuiBuilder {
             }
         }
         return OptionalInt.empty();
+    }
+
+    /**
+     * Turns every negative y of a slot, grid, player inventory, rectangle or label into one
+     * measured from the panel's bottom edge, which is final only when the screen opens.
+     */
+    public void resolveBottomEdge() {
+        for (int i = 0; i < craftingGrids.size(); i++) {
+            CraftingGridDef grid = craftingGrids.get(i);
+            craftingGrids.set(
+                    i, new CraftingGridDef(grid.startSlot(), grid.x(), fromBottom(grid.y())));
+        }
+        for (int i = 0; i < slots.size(); i++) {
+            SlotDef slot = slots.get(i);
+            slots.set(i, new SlotDef(slot.slot(), slot.x(), fromBottom(slot.y())));
+        }
+        for (int i = 0; i < rects.size(); i++) {
+            RectDef r = rects.get(i);
+            rects.set(i, new RectDef(r.x(), fromBottom(r.y()), r.width(), r.height(), r.color()));
+        }
+        for (int i = 0; i < labels.size(); i++) {
+            LabelDef l = labels.get(i);
+            labels.set(
+                    i,
+                    new LabelDef(
+                            l.text(),
+                            l.x(),
+                            fromBottom(l.y()),
+                            l.color(),
+                            l.align(),
+                            l.scale(),
+                            l.maxWidth()));
+        }
+        playerInvY = fromBottom(playerInvY);
+        hotbarY = fromBottom(hotbarY);
+    }
+
+    private int fromBottom(int y) {
+        return y < 0 ? y + height : y;
     }
 
     private static boolean isOutside(int slot, int inventorySize) {
@@ -499,6 +547,112 @@ public class GrugGuiBuilder {
         @Override
         public String toString() {
             return "TextDef[text=" + text + ", x=" + x + ", y=" + y + ", color=" + color + "]";
+        }
+    }
+
+    /** A rectangle of the panel filled with an ARGB color. */
+    @GrugGenerated("value class: the loaders read its fields")
+    public static final class RectDef {
+        private final int x;
+        private final int y;
+        private final int width;
+        private final int height;
+        private final int color;
+
+        public RectDef(int x, int y, int width, int height, int color) {
+            this.x = x;
+            this.y = y;
+            this.width = width;
+            this.height = height;
+            this.color = color;
+        }
+
+        public int x() {
+            return x;
+        }
+
+        public int y() {
+            return y;
+        }
+
+        public int width() {
+            return width;
+        }
+
+        public int height() {
+            return height;
+        }
+
+        public int color() {
+            return color;
+        }
+    }
+
+    /**
+     * A label that the client lines up or trims with its own font: {@code align} is the fraction of
+     * the drawn width left of {@code x}, {@code scale} multiplies the font's size and a positive
+     * {@code maxWidth} drops characters from the end until the text fits.
+     */
+    public static final class LabelDef {
+        private final String text;
+        private final int x;
+        private final int y;
+        private final int color;
+        private final float align;
+        private final float scale;
+        private final int maxWidth;
+
+        public LabelDef(
+                String text, int x, int y, int color, float align, float scale, int maxWidth) {
+            this.text = text;
+            this.x = x;
+            this.y = y;
+            this.color = color;
+            this.align = align;
+            this.scale = scale;
+            this.maxWidth = maxWidth;
+        }
+
+        public String text() {
+            return text;
+        }
+
+        public int x() {
+            return x;
+        }
+
+        public int y() {
+            return y;
+        }
+
+        public int color() {
+            return color;
+        }
+
+        public float align() {
+            return align;
+        }
+
+        public float scale() {
+            return scale;
+        }
+
+        public int maxWidth() {
+            return maxWidth;
+        }
+
+        /** The text to draw, given how wide the client's font draws a string. */
+        public String shown(ToIntFunction<String> widthOf) {
+            String shown = text;
+            while (maxWidth > 0 && !shown.isEmpty() && widthOf.applyAsInt(shown) > maxWidth) {
+                shown = shown.substring(0, shown.length() - 1);
+            }
+            return shown;
+        }
+
+        /** The left edge of {@code shown}, which the font draws {@code width} wide unscaled. */
+        public float left(int width) {
+            return x - align * width * scale;
         }
     }
 }

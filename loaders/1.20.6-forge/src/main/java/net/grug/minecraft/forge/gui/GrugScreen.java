@@ -23,6 +23,8 @@ public class GrugScreen extends AbstractContainerScreen<GrugMenu> {
             GrugMenu menu, Inventory playerInventory, Component title, GrugGuiBuilder layout) {
         super(menu, playerInventory, title);
         this.layout = layout;
+        this.imageWidth = layout.width;
+        this.imageHeight = layout.height;
 
         String path = layout.texturePath;
         if (path != null) {
@@ -75,6 +77,14 @@ public class GrugScreen extends AbstractContainerScreen<GrugMenu> {
         int x = (this.width - this.imageWidth) / 2;
         int y = (this.height - this.imageHeight) / 2;
         guiGraphics.blit(this.backgroundTexture, x, y, 0, 0, this.imageWidth, this.imageHeight);
+        for (GrugGuiBuilder.RectDef rect : layout.rects) {
+            guiGraphics.fill(
+                    x + rect.x(),
+                    y + rect.y(),
+                    x + rect.x() + rect.width(),
+                    y + rect.y() + rect.height(),
+                    rect.color());
+        }
         for (GrugGuiBuilder.ProgressBarDef bar : layout.progressBars) {
             int rows =
                     Math.min(
@@ -202,6 +212,14 @@ public class GrugScreen extends AbstractContainerScreen<GrugMenu> {
                         textDef.y(),
                         textDef.color(),
                         false);
+            }
+            for (GrugGuiBuilder.LabelDef label : layout.labels) {
+                String shown = label.shown(this.font::width);
+                guiGraphics.pose().pushPose();
+                guiGraphics.pose().translate(label.left(this.font.width(shown)), label.y(), 0);
+                guiGraphics.pose().scale(label.scale(), label.scale(), 1);
+                guiGraphics.drawString(this.font, shown, 0, 0, label.color(), false);
+                guiGraphics.pose().popPose();
             }
         }
     }

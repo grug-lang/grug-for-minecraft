@@ -10,7 +10,7 @@ import java.nio.charset.StandardCharsets;
 /**
  * The layout of a grug GUI in the bytes of a packet: the texture, the player inventory's placement,
  * the crafting grids, the crafting results, the plain slots, the progress bars, the liquid gauges,
- * the images and the labels.
+ * the images, the labels, the panel's size, the rectangles and the aligned labels.
  *
  * <p>A server builds a GUI's container from the layout a mod filled in, and the joining client
  * cannot rebuild that layout from its own copy of a {@code GrugGuiBuilder}, so the layout crosses
@@ -110,6 +110,27 @@ public final class GrugGuiLayoutCodec {
             out.writeInt(text.x());
             out.writeInt(text.y());
             out.writeInt(text.color());
+        }
+
+        out.writeInt(layout.width);
+        out.writeInt(layout.height);
+        writeCount(out, layout.rects.size(), "rectangles");
+        for (GrugGuiBuilder.RectDef rect : layout.rects) {
+            out.writeInt(rect.x());
+            out.writeInt(rect.y());
+            out.writeInt(rect.width());
+            out.writeInt(rect.height());
+            out.writeInt(rect.color());
+        }
+        writeCount(out, layout.labels.size(), "aligned texts");
+        for (GrugGuiBuilder.LabelDef label : layout.labels) {
+            writeText(out, label.text());
+            out.writeInt(label.x());
+            out.writeInt(label.y());
+            out.writeInt(label.color());
+            out.writeFloat(label.align());
+            out.writeFloat(label.scale());
+            out.writeInt(label.maxWidth());
         }
     }
 
@@ -222,6 +243,34 @@ public final class GrugGuiLayoutCodec {
             int color = in.readInt();
             if (keep) {
                 layout.texts.add(new GrugGuiBuilder.TextDef(text, x, y, color));
+            }
+        }
+
+        layout.width = in.readInt();
+        layout.height = in.readInt();
+        int rects = readCount(in, "rectangles");
+        for (int i = 0; i < rects; i++) {
+            int x = in.readInt();
+            int y = in.readInt();
+            int width = in.readInt();
+            int height = in.readInt();
+            int color = in.readInt();
+            if (keep) {
+                layout.rects.add(new GrugGuiBuilder.RectDef(x, y, width, height, color));
+            }
+        }
+        int labels = readCount(in, "aligned texts");
+        for (int i = 0; i < labels; i++) {
+            String text = readText(in, keep);
+            int x = in.readInt();
+            int y = in.readInt();
+            int color = in.readInt();
+            float align = in.readFloat();
+            float scale = in.readFloat();
+            int maxWidth = in.readInt();
+            if (keep) {
+                layout.labels.add(
+                        new GrugGuiBuilder.LabelDef(text, x, y, color, align, scale, maxWidth));
             }
         }
         return layout;

@@ -37,8 +37,8 @@ public class GrugScreen extends GuiContainer {
     public GrugScreen(GrugContainer container, GrugGuiBuilder layout) {
         super(container);
         this.layout = layout;
-        this.xSize = 176;
-        this.ySize = 166;
+        this.xSize = layout.width;
+        this.ySize = layout.height;
     }
 
     /** Opens the screen for the local singleplayer client. */
@@ -140,6 +140,17 @@ public class GrugScreen extends GuiContainer {
         GlBridge.color4f(1.0F, 1.0F, 1.0F, 1.0F);
         this.mc.renderEngine.bindTexture(this.textureId);
         this.drawTexturedModalRect(this.guiLeft, this.guiTop, 0, 0, this.xSize, this.ySize);
+        for (GrugGuiBuilder.RectDef rect : layout.rects) {
+            drawRect(
+                    this.guiLeft + rect.x(),
+                    this.guiTop + rect.y(),
+                    this.guiLeft + rect.x() + rect.width(),
+                    this.guiTop + rect.y() + rect.height(),
+                    rect.color());
+        }
+        // A rectangle leaves its color set, so the panel texture draws tinted without this.
+        GlBridge.color4f(1.0F, 1.0F, 1.0F, 1.0F);
+        this.mc.renderEngine.bindTexture(this.textureId);
         for (GrugGuiBuilder.ProgressBarDef bar : layout.progressBars) {
             int rows =
                     Math.min(
@@ -227,6 +238,15 @@ public class GrugScreen extends GuiContainer {
         // does the same rather than restoring the declared colour.
         for (GrugGuiBuilder.TextDef text : layout.texts) {
             this.fontRenderer.drawString(text.text(), text.x(), text.y(), text.color());
+        }
+        for (GrugGuiBuilder.LabelDef label : layout.labels) {
+            String shown = label.shown(this.fontRenderer::getStringWidth);
+            float left = label.left(this.fontRenderer.getStringWidth(shown));
+            GlBridge.call("glPushMatrix");
+            GlBridge.call("glTranslatef", left, label.y(), 0);
+            GlBridge.call("glScalef", label.scale(), label.scale(), 1);
+            this.fontRenderer.drawString(shown, 0, 0, label.color());
+            GlBridge.call("glPopMatrix");
         }
     }
 

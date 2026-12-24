@@ -70,6 +70,21 @@ public final class GlBridge {
         }
     }
 
+    /** Calls the float or no-argument GL11 method of this name. */
+    public static void call(String name, float... args) {
+        Class<?>[] types = new Class<?>[args.length];
+        Object[] values = new Object[args.length];
+        for (int i = 0; i < args.length; i++) {
+            types[i] = float.class;
+            values[i] = args[i];
+        }
+        try {
+            Class.forName("org.lwjgl.opengl.GL11").getMethod(name, types).invoke(null, values);
+        } catch (Exception e) {
+            throw new RuntimeException(name + " failed", e);
+        }
+    }
+
     public static void readPixels(int x, int y, int width, int height, ByteBuffer pixels) {
         if (GL_READ_PIXELS == null) {
             throw new IllegalStateException("glReadPixels is unavailable: LWJGL is not present");

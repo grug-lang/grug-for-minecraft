@@ -2969,6 +2969,123 @@ public class HostFunctions extends PendingHostFunctions {
                                 }));
     }
 
+    public static void GUI_set_size(long guiId, double width, double height) {
+        withEntity(
+                "GUI.set_size",
+                "GUI",
+                guiId,
+                gui -> {
+                    if (!panelEdge("width", width) || !panelEdge("height", height)) {
+                        return;
+                    }
+                    GrugGuiBuilder builder = (GrugGuiBuilder) gui;
+                    builder.width = (int) width;
+                    builder.height = (int) height;
+                });
+    }
+
+    private static boolean panelEdge(String edge, double value) {
+        if (value >= 1 && value <= 4096 && value == Math.floor(value)) {
+            return true;
+        }
+        Grug.hostFunctionErrorHappened(
+                Grug.statePtr,
+                "GUI.set_size: The "
+                        + edge
+                        + " has to be a whole number from 1 to 4096, and was "
+                        + String_from_number(value)
+                        + ".");
+        return false;
+    }
+
+    public static void GUI_add_rect(
+            long guiId, double x, double y, double width, double height, long colorId) {
+        withEntity(
+                "GUI.add_rect",
+                "GUI",
+                guiId,
+                gui ->
+                        withEntity(
+                                "GUI.add_rect",
+                                "color",
+                                colorId,
+                                color -> {
+                                    GrugGuiBuilder builder = (GrugGuiBuilder) gui;
+                                    if (!layoutRecordFits(
+                                            "GUI.add_rect", builder.rects.size(), "rectangles")) {
+                                        return;
+                                    }
+                                    builder.rects.add(
+                                            new GrugGuiBuilder.RectDef(
+                                                    (int) x,
+                                                    (int) y,
+                                                    (int) width,
+                                                    (int) height,
+                                                    ((Color) color).getRGB()));
+                                }));
+    }
+
+    public static void GUI_add_aligned_text(
+            long guiId, String text, double x, double y, long colorId, double align, double scale) {
+        if (Double.isNaN(align) || Double.isInfinite(align)) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr, "GUI.add_aligned_text: The alignment has to be finite.");
+            return;
+        }
+        if (!(scale > 0) || Double.isInfinite(scale)) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "GUI.add_aligned_text: The scale has to be a finite number above 0, and was "
+                            + String_from_number(scale)
+                            + ".");
+            return;
+        }
+        addLabel("GUI.add_aligned_text", guiId, text, x, y, colorId, align, scale, 0);
+    }
+
+    public static void GUI_add_trimmed_text(
+            long guiId, String text, double x, double y, long colorId, double width) {
+        addLabel("GUI.add_trimmed_text", guiId, text, x, y, colorId, 0, 1, (int) width);
+    }
+
+    private static void addLabel(
+            String method,
+            long guiId,
+            String text,
+            double x,
+            double y,
+            long colorId,
+            double align,
+            double scale,
+            int maxWidth) {
+        withEntity(
+                method,
+                "GUI",
+                guiId,
+                gui ->
+                        withEntity(
+                                method,
+                                "color",
+                                colorId,
+                                color -> {
+                                    GrugGuiBuilder builder = (GrugGuiBuilder) gui;
+                                    if (!layoutRecordFits(
+                                                    method, builder.labels.size(), "aligned texts")
+                                            || !layoutTextFits(method, text)) {
+                                        return;
+                                    }
+                                    builder.labels.add(
+                                            new GrugGuiBuilder.LabelDef(
+                                                    text,
+                                                    (int) x,
+                                                    (int) y,
+                                                    ((Color) color).getRGB(),
+                                                    (float) align,
+                                                    (float) scale,
+                                                    maxWidth));
+                                }));
+    }
+
     public static void GUI_open(long guiId, long playerId, long blockEntityId) {
         withEntities(
                 "GUI.open",
@@ -2994,6 +3111,7 @@ public class HostFunctions extends PendingHostFunctions {
                         return;
                     }
 
+                    builder.resolveBottomEdge();
                     GrugCore.getAdapter().openGui(player, be, builder);
                 });
     }

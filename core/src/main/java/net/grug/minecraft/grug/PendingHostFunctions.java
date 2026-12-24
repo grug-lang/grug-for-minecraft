@@ -27,11 +27,6 @@ class PendingHostFunctions {
         unsupported("CraftingContext.set_result");
     }
 
-    public static void GUI_add_aligned_text(
-            long a0, String a1, double a2, double a3, long a4, double a5, double a6) {
-        unsupported("GUI.add_aligned_text");
-    }
-
     public static void GUI_add_button(
             long a0, String a1, String a2, double a3, double a4, double a5, double a6) {
         unsupported("GUI.add_button");
@@ -57,10 +52,6 @@ class PendingHostFunctions {
     public static void GUI_add_press_area(
             long a0, String a1, double a2, double a3, double a4, double a5) {
         unsupported("GUI.add_press_area");
-    }
-
-    public static void GUI_add_rect(long a0, double a1, double a2, double a3, double a4, long a5) {
-        unsupported("GUI.add_rect");
     }
 
     public static void GUI_add_scrollbar(
@@ -91,11 +82,6 @@ class PendingHostFunctions {
         unsupported("GUI.add_top_button");
     }
 
-    public static void GUI_add_trimmed_text(
-            long a0, String a1, double a2, double a3, long a4, double a5) {
-        unsupported("GUI.add_trimmed_text");
-    }
-
     public static void GUI_open_item(long a0, long a1, long a2) {
         unsupported("GUI.open_item");
     }
@@ -106,10 +92,6 @@ class PendingHostFunctions {
 
     public static void GUI_set_shift_click_button(long a0, String a1) {
         unsupported("GUI.set_shift_click_button");
-    }
-
-    public static void GUI_set_size(long a0, double a1, double a2) {
-        unsupported("GUI.set_size");
     }
 
     public static void GUI_set_slot_limit(long a0, double a1, double a2) {

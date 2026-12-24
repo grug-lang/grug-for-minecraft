@@ -61,6 +61,8 @@ public class GrugScreen extends InventoryMenuScreen {
         super();
         this.menu = menu;
         this.layout = layout;
+        this.backgroundWidth = layout.width;
+        this.backgroundHeight = layout.height;
         this.windowId = menu.windowId;
         this.texturePath = toResourcePath(layout.texturePath);
 
@@ -283,6 +285,17 @@ public class GrugScreen extends InventoryMenuScreen {
         int x = (width - backgroundWidth) / 2;
         int y = (height - backgroundHeight) / 2;
         drawTexture(x, y, 0, 0, backgroundWidth, backgroundHeight);
+        for (GrugGuiBuilder.RectDef rect : layout.rects) {
+            fill(
+                    x + rect.x(),
+                    y + rect.y(),
+                    x + rect.x() + rect.width(),
+                    y + rect.y() + rect.height(),
+                    rect.color());
+        }
+        // A fill leaves its color set, so the panel texture draws tinted without this.
+        GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+        minecraft.textureManager.bind(textureId);
         for (GrugGuiBuilder.ProgressBarDef bar : layout.progressBars) {
             int rows =
                     Math.min(
@@ -368,6 +381,14 @@ public class GrugScreen extends InventoryMenuScreen {
     protected void renderLabels() {
         for (GrugGuiBuilder.TextDef text : layout.texts) {
             textRenderer.draw(text.text(), text.x(), text.y(), text.color());
+        }
+        for (GrugGuiBuilder.LabelDef label : layout.labels) {
+            String shown = label.shown(textRenderer::getWidth);
+            GL11.glPushMatrix();
+            GL11.glTranslatef(label.left(textRenderer.getWidth(shown)), label.y(), 0);
+            GL11.glScalef(label.scale(), label.scale(), 1);
+            textRenderer.draw(shown, 0, 0, label.color());
+            GL11.glPopMatrix();
         }
     }
 
