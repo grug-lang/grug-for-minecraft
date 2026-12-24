@@ -78,6 +78,16 @@ export tick(ctx: TestTickContext) {
         return
     }
 
+    if not ctx.overlay_drawn() {
+        # A right click on the search field before the first frame on the screen focuses it, but
+        # Escape then finds no drawn field to leave, so it is not taken. A test that runs after
+        # another one drew the field hides this, because the overlay remembers that frame.
+        waited = waited + 1
+        ctx.assert(waited < 200, "A frame with the overlay should be drawn on the open screen.")
+        ctx.not_done()
+        return
+    }
+
     # The search text outlives the screen, so the cell the item list shows is the host list's item at
     # that index only once the field is empty: a right click empties it, and Escape gives the
     # keyboard back to the screen.
