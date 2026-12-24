@@ -40,6 +40,22 @@ class GrugUnsupportedGameExceptionTest {
     }
 
     @Test
+    void onlyACiRunOfADedicatedServerCarriesOnWithoutBootOnly() {
+        GrugUnsupportedGameException.unlessCiRun(
+                "X", name -> "GRUG_CI".equals(name) ? "true" : null, true);
+        GrugUnsupportedGameException.unlessCiRun(
+                "X", name -> "GRUG_CI_BOOT_ONLY".equals(name) ? "1" : null, false);
+        assertThrows(
+                GrugUnsupportedGameException.class,
+                () -> GrugUnsupportedGameException.unlessCiRun("X", name -> null, true));
+        assertThrows(
+                GrugUnsupportedGameException.class,
+                () ->
+                        GrugUnsupportedGameException.unlessCiRun(
+                                "X", name -> "GRUG_CI".equals(name) ? "true" : null, false));
+    }
+
+    @Test
     void aMissingListIsAnInvariant() {
         IllegalStateException error =
                 assertThrows(

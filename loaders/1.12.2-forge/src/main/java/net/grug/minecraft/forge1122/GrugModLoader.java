@@ -4,8 +4,11 @@ import net.grug.minecraft.bootstrap.GrugUnsupportedGameException;
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.grug.FileInfo;
 import net.grug.minecraft.grug.Grug;
+import net.grug.minecraft.grug.GrugFileIndex;
 import net.grug.minecraft.grug.GrugModsDirectory;
+import net.grug.minecraft.grug.GrugModsWatcher;
 import net.minecraft.launchwrapper.Launch;
+import net.minecraftforge.fml.common.FMLCommonHandler;
 import net.minecraftforge.fml.common.Loader;
 
 import org.apache.logging.log4j.LogManager;
@@ -18,16 +21,18 @@ import java.io.File;
  * is core's {@code GrugForgeMod}, which constructs this class only on Minecraft 1.12.2 (#493).
  *
  * <p>Grug reads its mods directory, initializes the VM and compiles every grug file, which a
- * boot-only CI run proves. The blocks, items and tests the game shows land with the adapter
- * methods, each with the port or the test that needs it. Until then every other run reports grug's
- * unsupported-game error.
+ * boot-only CI run proves. A CI run on a dedicated server then runs tests from {@link
+ * GrugServerRun1122}. The blocks, items and client half land with the adapter methods, each with
+ * the port or the test that needs it. Until then every other run reports grug's unsupported-game
+ * error.
  */
 public class GrugModLoader {
     static final Logger LOGGER = LogManager.getLogger("grug");
 
     public GrugModLoader() {
-        GrugUnsupportedGameException.unlessBootOnly(
-                "Minecraft 1.12.2 with this mod loader", System::getenv);
+        boolean dedicated = FMLCommonHandler.instance().getSide().isServer();
+        GrugUnsupportedGameException.unlessCiRun(
+                "Minecraft 1.12.2 with this mod loader", System::getenv, dedicated);
 
         Forge1122Adapter adapter = new Forge1122Adapter();
         File gameDir = adapter.getGameDirectory();
@@ -39,6 +44,16 @@ public class GrugModLoader {
 
         FileInfo[] files = Grug.compileAllFiles();
         LOGGER.info("Compiled {} grug files on {}", files.length, Loader.MC_VERSION);
+
+        // A boot-only run ends here: it has reported what it exists to report.
+        String bootOnly = System.getenv("GRUG_CI_BOOT_ONLY");
+        if (dedicated && (bootOnly == null || bootOnly.isEmpty())) {
+            // The runner reads this file map, and compiling alone does not fill it.
+            for (GrugFileIndex.Entry entry : GrugFileIndex.classify(files)) {
+                GrugModsWatcher.fileIds.put(entry.file().path(), entry.file().fileId());
+            }
+            GrugServerRun1122.install();
+        }
     }
 
     /** Whether this is a development run, which reads the repository's mods. */
