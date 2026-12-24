@@ -157,7 +157,14 @@ public class GrugBlock extends TemplateBlockWithEntity {
     @Override
     public boolean isOpaque() {
         GrugBlockData data = GrugDeclarations.blockDataByFileId.get(this.blockFileId);
-        return data == null || !data.customRender || data.opaqueCube;
+        return data == null || !data.seeThrough();
+    }
+
+    /** A liquid is no full cube, so a head inside it does not suffocate. */
+    @Override
+    public boolean isFullCube() {
+        GrugBlockData data = GrugDeclarations.blockDataByFileId.get(this.blockFileId);
+        return data == null || data.liquid == null;
     }
 
     @Override

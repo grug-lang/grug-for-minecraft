@@ -748,7 +748,7 @@ local _is_frame_cell(i: number, j: number, k: number, size_x: number, size_y: nu
     return (on_x or on_z) and (j == 0 or j == size_y - 1)
 }
 
-# API.softBlock: air and water (and oil, which this mod does not have), flowing or still. The liquid
+# API.softBlock: air, water and oil, flowing or still. The liquid
 # is what tells a flowing liquid from any other block get_block cannot name, so it is read as well as
 # the block (#1626).
 local _is_soft(block: string, liquid: Option[string]) bool {
@@ -758,7 +758,7 @@ local _is_soft(block: string, liquid: Option[string]) bool {
     if not liquid.has() {
         return false
     }
-    return liquid.unwrap() == "minecraft:water"
+    return liquid.unwrap() == "minecraft:water" or liquid.unwrap() == "buildcraft:oil"
 }
 
 # API.unbreakableBlock: bedrock and the two lavas, flowing or still. See _is_soft for the liquid.
