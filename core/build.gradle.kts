@@ -42,6 +42,8 @@ repositories {
         content {
             includeGroup("org.jacoco")
             includeGroup("org.ow2.asm")
+            // The parent POMs of ASM's artifacts (#3236).
+            includeGroup("org.ow2")
             includeGroup("org.junit")
             includeGroup("org.junit.jupiter")
             includeGroup("org.junit.platform")
