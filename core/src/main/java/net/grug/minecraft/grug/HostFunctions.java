@@ -2525,6 +2525,33 @@ public class HostFunctions {
                 0L);
     }
 
+    public static double BlockPos_x(long blockPosId) {
+        return withEntity(
+                "BlockPos.x",
+                "block position",
+                blockPosId,
+                position -> (double) ((BlockPos) position).x(),
+                0.0);
+    }
+
+    public static double BlockPos_y(long blockPosId) {
+        return withEntity(
+                "BlockPos.y",
+                "block position",
+                blockPosId,
+                position -> (double) ((BlockPos) position).y(),
+                0.0);
+    }
+
+    public static double BlockPos_z(long blockPosId) {
+        return withEntity(
+                "BlockPos.z",
+                "block position",
+                blockPosId,
+                position -> (double) ((BlockPos) position).z(),
+                0.0);
+    }
+
     public static long BlockPos_center(long blockPosId) {
         return withEntity(
                 "BlockPos.center",
@@ -7977,6 +8004,24 @@ public class HostFunctions {
         return Math.min(a, b);
     }
 
+    /** A number raised to a power, from {@code StrictMath} so every platform agrees. */
+    public static double Math_pow(double base, double exponent) {
+        return StrictMath.pow(base, exponent);
+    }
+
+    /**
+     * Java's {@code int ^}: each number is cut to a whole number and its low 32 bits, and NaN and
+     * the infinities count as 0.
+     */
+    public static double Math_xor(double first, double second) {
+        return lowBits(first) ^ lowBits(second);
+    }
+
+    private static int lowBits(double value) {
+        // The remainder of NaN or an infinity is NaN, which casts to 0.
+        return (int) (long) (value % 4294967296.0);
+    }
+
     /**
      * What is left of {@code value} after dividing by {@code divisor}, with the sign of {@code
      * value}, which is Java's {@code %} on doubles, C's {@code fmod}, and what BuildCraft's {@code
@@ -8052,6 +8097,15 @@ public class HostFunctions {
             return new java.math.BigDecimal(value).toBigInteger().toString();
         }
         return GrugJavaNumbers.doubleText(value);
+    }
+
+    /** The sign of Java's {@code String.compareTo}: -1, 0 or 1. */
+    public static double String_compare(String first, String second) {
+        return Integer.signum(first.compareTo(second));
+    }
+
+    public static String String_lowercase(String text) {
+        return text.toLowerCase(Locale.ROOT);
     }
 
     /** The two texts joined, the first then the second. */
