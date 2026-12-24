@@ -490,69 +490,6 @@ class PendingHostFunctions {
         return 0;
     }
 
-    public static long Store_get_list_item(long a0, String a1, double a2, String a3) {
-        unsupported("Store.get_list_item");
-        return 0L;
-    }
-
-    public static double Store_get_list_number(long a0, String a1, double a2, String a3) {
-        unsupported("Store.get_list_number");
-        return 0;
-    }
-
-    public static String Store_get_list_text(long a0, String a1, double a2, String a3) {
-        unsupported("Store.get_list_text");
-        return "";
-    }
-
-    public static double Store_get_number(long a0, String a1) {
-        unsupported("Store.get_number");
-        return 0;
-    }
-
-    public static boolean Store_has(long a0, String a1) {
-        unsupported("Store.has");
-        return false;
-    }
-
-    public static double Store_list_append(long a0, String a1) {
-        unsupported("Store.list_append");
-        return 0;
-    }
-
-    public static void Store_list_remove(long a0, String a1, double a2) {
-        unsupported("Store.list_remove");
-    }
-
-    public static double Store_list_size(long a0, String a1) {
-        unsupported("Store.list_size");
-        return 0;
-    }
-
-    public static void Store_remove(long a0, String a1) {
-        unsupported("Store.remove");
-    }
-
-    public static void Store_set_list_item(long a0, String a1, double a2, String a3, long a4) {
-        unsupported("Store.set_list_item");
-    }
-
-    public static void Store_set_list_number(long a0, String a1, double a2, String a3, double a4) {
-        unsupported("Store.set_list_number");
-    }
-
-    public static void Store_set_list_text(long a0, String a1, double a2, String a3, String a4) {
-        unsupported("Store.set_list_text");
-    }
-
-    public static void Store_set_number(long a0, String a1, double a2) {
-        unsupported("Store.set_number");
-    }
-
-    public static void Store_sort_list(long a0, String a1, String a2, boolean a3) {
-        unsupported("Store.sort_list");
-    }
-
     public static void TestTickContext_attack_entity(long a0, long a1, long a2) {
         unsupported("TestTickContext.attack_entity");
     }
@@ -594,11 +531,6 @@ class PendingHostFunctions {
 
     public static void TestTickContext_generate_chunk(long a0, double a1, double a2) {
         unsupported("TestTickContext.generate_chunk");
-    }
-
-    public static long TestTickContext_get_store(long a0) {
-        unsupported("TestTickContext.get_store");
-        return 0L;
     }
 
     public static double TestTickContext_gui_item_view_count(long a0, double a1, double a2) {

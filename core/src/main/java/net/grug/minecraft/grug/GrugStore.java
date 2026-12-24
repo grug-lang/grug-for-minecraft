@@ -1,0 +1,179 @@
+package net.grug.minecraft.grug;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * A mod's own rows (#1836): under a name the mod chose, either one number or a list of records, and
+ * a record holds numbers, texts and items in separate namespaces. A key keeps the kind it was
+ * written with until it is removed. The rows are held in memory, and no loader saves them with the
+ * world yet (#2439).
+ */
+public final class GrugStore {
+    /** A call that named a row or a record it cannot use, with the message to report. */
+    static final class Problem extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        Problem(String message) {
+            super(message, null, false, false);
+        }
+    }
+
+    private static final class Record {
+        final Map<String, Double> numbers = new HashMap<>();
+        final Map<String, String> texts = new HashMap<>();
+        final Map<String, Object> items = new HashMap<>();
+    }
+
+    private static final class Row {
+        /** Null for a row that holds a number. */
+        final List<Record> records;
+
+        double number;
+
+        Row(List<Record> records) {
+            this.records = records;
+        }
+    }
+
+    private static final Map<String, GrugStore> BY_MOD = new HashMap<>();
+
+    private final Map<String, Row> rows = new HashMap<>();
+
+    static synchronized GrugStore forMod(String mod) {
+        return BY_MOD.computeIfAbsent(mod, name -> new GrugStore());
+    }
+
+    /** Drops every mod's rows, so a test starts from none, as a fresh save does. */
+    public static synchronized void clearAll() {
+        for (GrugStore store : BY_MOD.values()) {
+            store.rows.clear();
+        }
+    }
+
+    double getNumber(String key) {
+        Row row = rows.get(key);
+        if (row == null) return 0;
+        if (row.records != null) {
+            throw new Problem("Store.get_number: the key " + key + " holds a list, not a number");
+        }
+        return row.number;
+    }
+
+    void setNumber(String key, double value) {
+        Row row = rows.computeIfAbsent(key, name -> new Row(null));
+        if (row.records != null) {
+            throw new Problem(
+                    "Store.set_number: the key "
+                            + key
+                            + " holds a list, so remove it first to reuse the name");
+        }
+        row.number = value;
+    }
+
+    boolean has(String key) {
+        return rows.containsKey(key);
+    }
+
+    void remove(String key) {
+        rows.remove(key);
+    }
+
+    double listSize(String key) {
+        Row row = rows.get(key);
+        if (row == null) return 0;
+        return list("list_size", key, row).size();
+    }
+
+    double listAppend(String key) {
+        Row row = rows.computeIfAbsent(key, name -> new Row(new ArrayList<>()));
+        if (row.records == null) {
+            throw new Problem(
+                    "Store.list_append: the key "
+                            + key
+                            + " holds a number, so remove it first to reuse the name");
+        }
+        row.records.add(new Record());
+        return row.records.size() - 1;
+    }
+
+    void listRemove(String key, double index) {
+        Record record = record(key, index);
+        List<Record> records = rows.get(key).records;
+        // By identity: Record keeps Object's equals.
+        records.remove(record);
+    }
+
+    double getListNumber(String key, double index, String field) {
+        return record(key, index).numbers.getOrDefault(field, 0.0);
+    }
+
+    void setListNumber(String key, double index, String field, double value) {
+        record(key, index).numbers.put(field, value);
+    }
+
+    String getListText(String key, double index, String field) {
+        return record(key, index).texts.getOrDefault(field, "");
+    }
+
+    void setListText(String key, double index, String field, String text) {
+        record(key, index).texts.put(field, text);
+    }
+
+    /** The item under {@code field}, or null when the record never stored one there. */
+    Object getListItem(String key, double index, String field) {
+        return record(key, index).items.get(field);
+    }
+
+    void setListItem(String key, double index, String field, Object item) {
+        record(key, index).items.put(field, item);
+    }
+
+    /**
+     * A stable sort by one field. Texts compare as {@code String.compare} does, and a field that
+     * either record holds as text compares as text, with a record without it counting as empty.
+     */
+    void sortList(String key, String field, boolean descending) {
+        Row row = rows.get(key);
+        if (row == null) return;
+        Comparator<Record> order =
+                (first, second) -> {
+                    String a = first.texts.get(field);
+                    String b = second.texts.get(field);
+                    if (a != null || b != null) {
+                        return (a == null ? "" : a).compareTo(b == null ? "" : b);
+                    }
+                    double x = first.numbers.getOrDefault(field, 0.0);
+                    double y = second.numbers.getOrDefault(field, 0.0);
+                    return x < y ? -1 : x > y ? 1 : 0;
+                };
+        Collections.sort(
+                list("sort_list", key, row), descending ? Collections.reverseOrder(order) : order);
+    }
+
+    private static List<Record> list(String method, String key, Row row) {
+        if (row.records == null) {
+            throw new Problem(
+                    "Store." + method + ": the key " + key + " holds a number, not a list");
+        }
+        return row.records;
+    }
+
+    private Record record(String key, double index) {
+        Row row = rows.get(key);
+        List<Record> records = row == null ? null : row.records;
+        int size = records == null ? 0 : records.size();
+        if (index < 0 || index > Integer.MAX_VALUE || index != Math.floor(index)) {
+            throw new Problem(
+                    "The index has to be a whole number from 0 to " + Math.max(size - 1, 0));
+        }
+        if (index >= size) {
+            throw new Problem("There is no record at index " + (long) index);
+        }
+        return records.get((int) index);
+    }
+}

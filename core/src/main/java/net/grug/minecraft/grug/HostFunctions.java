@@ -7714,6 +7714,133 @@ public class HostFunctions extends PendingHostFunctions {
         return GrugEntities.addEntity(GrugEntityType.Option, new GrugOption(handle));
     }
 
+    /**
+     * Test only: the running test's own mod's rows. A block entity, level, server or item context
+     * does not answer its store yet (#2439).
+     */
+    public static long TestTickContext_get_store(long contextId) {
+        if (!requireTickContext("TestTickContext.get_store", contextId)) return 0;
+        String mod = GrugTestState.currentTestMod;
+        if (mod == null) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "get_store: The running test is not one of a mod, so it has no store.");
+            return 0;
+        }
+        return GrugEntities.addEntity(GrugEntityType.Store, GrugStore.forMod(mod));
+    }
+
+    private static <T> T withStore(
+            String method, long storeId, Function<GrugStore, T> use, T missing) {
+        return withEntity(
+                method,
+                "store",
+                storeId,
+                store -> {
+                    try {
+                        return use.apply((GrugStore) store);
+                    } catch (GrugStore.Problem problem) {
+                        Grug.hostFunctionErrorHappened(Grug.statePtr, problem.getMessage());
+                        return missing;
+                    }
+                },
+                missing);
+    }
+
+    private static void changeStore(String method, long storeId, Consumer<GrugStore> change) {
+        withStore(
+                method,
+                storeId,
+                store -> {
+                    change.accept(store);
+                    return null;
+                },
+                null);
+    }
+
+    public static double Store_get_number(long storeId, String key) {
+        return withStore("Store.get_number", storeId, store -> store.getNumber(key), 0.0);
+    }
+
+    public static void Store_set_number(long storeId, String key, double value) {
+        changeStore("Store.set_number", storeId, store -> store.setNumber(key, value));
+    }
+
+    public static boolean Store_has(long storeId, String key) {
+        return withStore("Store.has", storeId, store -> store.has(key), false);
+    }
+
+    public static void Store_remove(long storeId, String key) {
+        changeStore("Store.remove", storeId, store -> store.remove(key));
+    }
+
+    public static double Store_list_size(long storeId, String key) {
+        return withStore("Store.list_size", storeId, store -> store.listSize(key), 0.0);
+    }
+
+    public static double Store_list_append(long storeId, String key) {
+        return withStore("Store.list_append", storeId, store -> store.listAppend(key), 0.0);
+    }
+
+    public static void Store_list_remove(long storeId, String key, double index) {
+        changeStore("Store.list_remove", storeId, store -> store.listRemove(key, index));
+    }
+
+    public static double Store_get_list_number(
+            long storeId, String key, double index, String field) {
+        return withStore(
+                "Store.get_list_number",
+                storeId,
+                store -> store.getListNumber(key, index, field),
+                0.0);
+    }
+
+    public static void Store_set_list_number(
+            long storeId, String key, double index, String field, double value) {
+        changeStore(
+                "Store.set_list_number",
+                storeId,
+                store -> store.setListNumber(key, index, field, value));
+    }
+
+    public static String Store_get_list_text(long storeId, String key, double index, String field) {
+        return withStore(
+                "Store.get_list_text", storeId, store -> store.getListText(key, index, field), "");
+    }
+
+    public static void Store_set_list_text(
+            long storeId, String key, double index, String field, String text) {
+        changeStore(
+                "Store.set_list_text",
+                storeId,
+                store -> store.setListText(key, index, field, text));
+    }
+
+    public static void Store_sort_list(long storeId, String key, String field, boolean descending) {
+        changeStore("Store.sort_list", storeId, store -> store.sortList(key, field, descending));
+    }
+
+    public static long Store_get_list_item(long storeId, String key, double index, String field) {
+        return withStore(
+                "Store.get_list_item",
+                storeId,
+                store -> itemOption(store.getListItem(key, index, field)),
+                0L);
+    }
+
+    public static void Store_set_list_item(
+            long storeId, String key, double index, String field, long itemId) {
+        withEntity(
+                "Store.set_list_item",
+                "item",
+                itemId,
+                item ->
+                        changeStore(
+                                "Store.set_list_item",
+                                storeId,
+                                store -> store.setListItem(key, index, field, item)));
+    }
+
     public static void BlockInitContext_set_custom_render(long contextId) {
         GrugBlockData block =
                 requireBlockInitContext("BlockInitContext.set_custom_render", contextId);

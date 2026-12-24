@@ -15,6 +15,7 @@ import net.grug.minecraft.grug.GrugReference;
 import net.grug.minecraft.grug.GrugReportedNumbers;
 import net.grug.minecraft.grug.GrugScreenshots;
 import net.grug.minecraft.grug.GrugScriptDispatch;
+import net.grug.minecraft.grug.GrugStore;
 import net.grug.minecraft.grug.GrugTestState;
 import net.grug.minecraft.grug.GrugUnloadedBlockEntities;
 
@@ -1416,6 +1417,8 @@ public class GrugTestRunner {
             // Cleared for every test, so the test after a marked one reads the state it has rather
             // than the one the marked test asked for. See TestTickContext.normalization_forced.
             GrugTestState.forcedNormalization = false;
+            // Every test starts from a store with no rows, as a fresh save has.
+            GrugStore.clearAll();
             // A skip that is only known once the first tick has been tried (a forwarded_ test on a
             // run that does not forward) settles the force's restore in skipForwarded, so a false
             // answer fails the run rather than outliving it.
