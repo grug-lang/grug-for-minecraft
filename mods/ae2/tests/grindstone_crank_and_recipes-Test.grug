@@ -16,9 +16,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 0 {
         level.place_block(x, y, z, "grug:me_quartz_grindstone")
-        level.place_block(x, y, z + 1, "grug:me_wooden_crank")
+        level.place_block(x, y + 1, z, "grug:me_wooden_crank")
         level.place_block(x + 3, y, z, "grug:me_quartz_grindstone")
-        level.place_block(x + 3, y, z + 1, "grug:me_wooden_crank")
+        level.place_block(x + 3, y + 1, z, "grug:me_wooden_crank")
         level.place_block(x + 6, y, z, "grug:me_wooden_crank")
         ore: BlockEntity = level.get_block_entity(x, y, z).unwrap()
         ore.set_item_in_slot(0, item(resource_location("minecraft:iron_ore")), 2)
@@ -32,12 +32,12 @@ export tick(ctx: TestTickContext) {
 
     ticks = ticks + 1
     first: BlockEntity = level.get_block_entity(x, y, z).unwrap()
-    first_crank: BlockEntity = level.get_block_entity(x, y, z + 1).unwrap()
+    first_crank: BlockEntity = level.get_block_entity(x, y + 1, z).unwrap()
     second: BlockEntity = level.get_block_entity(x + 3, y, z).unwrap()
-    second_crank: BlockEntity = level.get_block_entity(x + 3, y, z + 1).unwrap()
+    second_crank: BlockEntity = level.get_block_entity(x + 3, y + 1, z).unwrap()
     lone: BlockEntity = level.get_block_entity(x + 6, y, z).unwrap()
-    _turn_with(ctx, level, first_crank, x, y, z + 1)
-    _turn_with(ctx, level, second_crank, x + 3, y, z + 1)
+    _turn_with(ctx, level, first_crank, x, y + 1, z)
+    _turn_with(ctx, level, second_crank, x + 3, y + 1, z)
     if ticks == 2 {
         ctx.use_block(level, x + 6, y, z)
         ctx.assert(lone.get_saved_number("rotation") == 0.0, "A crank with no grinder should decline the use.")

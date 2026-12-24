@@ -913,6 +913,7 @@ union grug_value new_store_handle(void);
 
 // world.c
 extern double player_yaw, player_pitch;
+bool valid_orientation(double forward, double up);
 extern bool player_sneaking;
 extern bool player_shift;
 extern size_t carried_data;

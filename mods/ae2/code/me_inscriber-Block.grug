@@ -11,6 +11,7 @@ export init(ctx: BlockInitContext) {
     # TileInscriber.getInternalInventory is 4, and ContainerInscriber adds three upgrade slots, which
     # the port keeps as slots 4 to 6.
     ctx.set_inventory_size(7)
+    ctx.set_custom_render()
 }
 
 # A broken node leaves the network at once rather than at the next scan. The game breaks the block
@@ -37,11 +38,20 @@ export on_break(world: Level, x: number, y: number, z: number) {
     store.set_number("dirty", 1)
 }
 
+# AEBaseItemBlock.placeBlockAt: the machine faces the player who placed it.
+export placed(world: Level, x: number, y: number, z: number, placer: Player) {
+    world.get_block_entity(x, y, z).unwrap().orient_to(placer)
+}
+
 # BlockInscriber.onActivated opens GUI_INSCRIBER: a 211 by 176 screen titled "Inscriber" with
 # the player's inventory at 8, 94. Its two press slots are at (45, 16) and (45, 62), its input at
 # (63, 39) and its output at (113, 40), as ContainerInscriber binds them; the press progress bars
 # are phase two, because the GUI builder draws no progress.
 export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
+    if _tool_takes_click(ctx, player) {
+        ctx.decline_use()
+        return
+    }
     layout: GUI = gui(r"assets/grug/textures/gui/inscriber.png")
     ink: Color = Color.rgb(64, 64, 64)
     layout.set_size(211, 176)
@@ -93,4 +103,17 @@ local _see_presses(entity: BlockEntity, player: Player) {
         }
         slot = slot + 1
     }
+}
+
+# The reference's wrench and network tool act before the block does (onItemUseFirst), so the block
+# leaves their click to them. A sneaking network tool is handed to the block.
+local _tool_takes_click(ctx: BlockUseContext, player: Player) bool {
+    held: Option[Item] = player.get_held_item()
+    if not held.has() {
+        return false
+    }
+    if equals(held.unwrap(), item(resource_location("grug:me_certus_quartz_wrench"))) or equals(held.unwrap(), item(resource_location("grug:me_nether_quartz_wrench"))) {
+        return true
+    }
+    return not ctx.is_sneaking() and equals(held.unwrap(), item(resource_location("grug:me_network_tool")))
 }

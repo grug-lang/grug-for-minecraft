@@ -36,6 +36,7 @@ export init(ctx: BlockInitContext) {
     # TileCharger.getSizeInventory is 1.
     ctx.set_inventory_size(1)
     ctx.set_display_tick()
+    ctx.set_custom_render()
 }
 
 # A broken node leaves the network at once rather than at the next scan. The game breaks the block
@@ -62,6 +63,11 @@ export on_break(world: Level, x: number, y: number, z: number) {
     store.set_number("dirty", 1)
 }
 
+# AEBaseItemBlock.placeBlockAt: the machine faces the player who placed it.
+export placed(world: Level, x: number, y: number, z: number, placer: Player) {
+    world.get_block_entity(x, y, z).unwrap().orient_to(placer)
+}
+
 # BlockCharger.onActivated and TileCharger.activate: a click with an empty slot moves one certus
 # quartz crystal or chargeable tool from the hand into it, data and all, and a click with the slot
 # full drops what it holds. The reference drops in front of the charger; the port stores no
@@ -70,6 +76,10 @@ export on_break(world: Level, x: number, y: number, z: number) {
 # AEBaseTileBlock.onBlockActivated acts on those first. The reference also charges the energy cells'
 # items, which the port's charger refuses because a placed energy cell would lose the stored power.
 export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
+    if _tool_takes_click(ctx, player) {
+        ctx.decline_use()
+        return
+    }
     held: Option[Item] = player.get_held_item()
     if held.has() and _is_tool(held.unwrap()) {
         ctx.decline_use()
@@ -136,4 +146,17 @@ local _at_key(dim: string, x: number, y: number, z: number) string {
     key = String.concat(key, "/")
     key = String.concat(key, String.from_number(z))
     return key
+}
+
+# The reference's wrench and network tool act before the block does (onItemUseFirst), so the block
+# leaves their click to them. A sneaking network tool is handed to the block.
+local _tool_takes_click(ctx: BlockUseContext, player: Player) bool {
+    held: Option[Item] = player.get_held_item()
+    if not held.has() {
+        return false
+    }
+    if equals(held.unwrap(), item(resource_location("grug:me_certus_quartz_wrench"))) or equals(held.unwrap(), item(resource_location("grug:me_nether_quartz_wrench"))) {
+        return true
+    }
+    return not ctx.is_sneaking() and equals(held.unwrap(), item(resource_location("grug:me_network_tool")))
 }

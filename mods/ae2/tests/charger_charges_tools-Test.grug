@@ -17,6 +17,8 @@ export tick(ctx: TestTickContext) {
         ctx.use_block(level, x, y, z)
         first: BlockEntity = level.get_block_entity(x, y, z).unwrap()
         ctx.assert(not first.get_item_in_slot(0).has(), "A wrench should not go into the charger.")
+        # The wrench click turned the charger. It connects only along its up axis, so lay it toward the cell.
+        first.set_orientation(3, 5)
         ctx.set_held_item(ctx.get_player(), item(resource_location("grug:me_color_applicator")))
         ctx.use_block(level, x, y, z)
         ctx.assert(first.get_item_in_slot(0).has(), "A click should put the held applicator into the charger.")

@@ -13,8 +13,8 @@ export init(ctx: BlockEntityInitContext) {
 }
 
 # RenderBlockWireless: the back plate, the antenna's arms, the crossed torch planes and the status
-# lights, which show the channel colour while the node is active. The port keeps no placement facing,
-# so the antenna always points south, and it does not tell power without a channel apart.
+# lights, which show the channel colour while the node is active. The model points south and is turned
+# to the placement facing. The port does not tell power without a channel apart.
 export render(ctx: RenderContext) {
     if me.get_saved_number("lit") != 0 {
         ctx.set_model_texture("u", r"assets/grug/textures/block/me_wireless_up_on.png")
@@ -31,9 +31,9 @@ export render(ctx: RenderContext) {
         ctx.set_model_texture("t", r"assets/grug/textures/block/me_wireless_tip_off.png")
         ctx.set_model_texture("l", r"assets/grug/textures/block/me_wireless_lights_off.png")
     }
-    ctx.draw_model(r"assets/grug/models/block/me_wireless_body.json", 0, 0, 0, 0, 0, 0)
-    ctx.draw_model(r"assets/grug/models/block/me_wireless_torch.json", 0, 0, 0, 0, 0, 0)
-    ctx.draw_model(r"assets/grug/models/block/me_wireless_lights.json", 0, 0, 0, 0, 0, 0)
+    ctx.draw_oriented_model(r"assets/grug/models/block/me_wireless_body.json", me.get_forward(), me.get_up())
+    ctx.draw_oriented_model(r"assets/grug/models/block/me_wireless_torch.json", me.get_forward(), me.get_up())
+    ctx.draw_oriented_model(r"assets/grug/models/block/me_wireless_lights.json", me.get_forward(), me.get_up())
 }
 
 export tick() {
@@ -52,6 +52,7 @@ export tick() {
     if slot < 0 {
         return
     }
+    _face_sides(store, slot)
     store.set_number(_idle_key(slot), drain)
     store.set_number(_range_key(slot), range)
     active: number = store.get_list_number("nodes", slot, "active")
@@ -155,4 +156,31 @@ local _at_key(dim: string, x: number, y: number, z: number) string {
     key = String.concat(key, String.from_number(y))
     key = String.concat(key, "/")
     return String.concat(key, String.from_number(z))
+}
+
+# TileWireless connects only on its back (setValidSides(forward opposite)). The orientation is set after init, by the placement or a wrench, so the node follows it here.
+local _face_sides(store: Store, slot: number) {
+    sides: number = _sides()
+    if store.get_list_number("nodes", slot, "sides") != sides {
+        store.set_list_number("nodes", slot, "sides", sides)
+        store.set_number("dirty", 1)
+    }
+}
+
+local _sides() number {
+    back: number = me.get_forward() - 1
+    if Math.remainder(me.get_forward(), 2) == 0 {
+        back = me.get_forward() + 1
+    }
+    return _bit(back)
+}
+
+local _bit(side: number) number {
+    value: number = 1
+    index: number = 0
+    while index < side {
+        value = value * 2
+        index = index + 1
+    }
+    return value
 }

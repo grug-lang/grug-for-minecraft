@@ -8,6 +8,13 @@ export init(ctx: BlockInitContext) {
     ctx.set_block_entity(e"me_quartz_grindstone_entity")
     # TileGrinder.getInternalInventory is 7.
     ctx.set_inventory_size(7)
+    ctx.set_custom_render()
+    ctx.set_opaque_cube()
+}
+
+# AEBaseItemBlock.placeBlockAt: the machine faces the player who placed it.
+export placed(world: Level, x: number, y: number, z: number, placer: Player) {
+    world.get_block_entity(x, y, z).unwrap().orient_to(placer)
 }
 
 # BlockGrinder.onActivated opens GUI_GRINDER: a 176 by 176 screen titled "Grindstone" with the
@@ -15,6 +22,10 @@ export init(ctx: BlockInitContext) {
 # three output slots at (112, 63), (130, 63) and (148, 63), and slot 6 is SlotInaccessible, which
 # the reference never draws, so the layout binds slots 0 to 5 only.
 export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
+    if _tool_takes_click(ctx, player) {
+        ctx.decline_use()
+        return
+    }
     layout: GUI = gui(r"assets/grug/textures/gui/grinder.png")
     ink: Color = Color.rgb(64, 64, 64)
     slot: number = 0
@@ -32,4 +43,17 @@ export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, 
     }
     entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
     layout.open(player, entity)
+}
+
+# The reference's wrench and network tool act before the block does (onItemUseFirst), so the block
+# leaves their click to them. A sneaking network tool is handed to the block.
+local _tool_takes_click(ctx: BlockUseContext, player: Player) bool {
+    held: Option[Item] = player.get_held_item()
+    if not held.has() {
+        return false
+    }
+    if equals(held.unwrap(), item(resource_location("grug:me_certus_quartz_wrench"))) or equals(held.unwrap(), item(resource_location("grug:me_nether_quartz_wrench"))) {
+        return true
+    }
+    return not ctx.is_sneaking() and equals(held.unwrap(), item(resource_location("grug:me_network_tool")))
 }

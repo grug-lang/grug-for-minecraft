@@ -25,6 +25,10 @@ export item_inserted(slot: number, amount: number) {
     _changed(slot, 1)
 }
 
+export render(ctx: RenderContext) {
+    ctx.draw_oriented_model(r"assets/grug/models/block/me_cell_workbench.json", me.get_forward(), me.get_up())
+}
+
 export tick() {
     action: number = me.get_saved_number("cw_action")
     if action == 0 {

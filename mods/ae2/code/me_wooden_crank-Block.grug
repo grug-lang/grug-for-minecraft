@@ -1,5 +1,5 @@
 # Wooden Crank (BlockCrank) (#2439): wood with the reference's hardness 2.2 and its block entity,
-# which turns the grinder beside it. The crank's arm is drawn by its block entity, as
+# which turns the grinder or charger it stands on. The crank's arm is drawn by its block entity, as
 # RenderBlockCrank does.
 export init(ctx: BlockInitContext) {
     ctx.set_material("wood")
@@ -8,17 +8,30 @@ export init(ctx: BlockInitContext) {
     ctx.set_custom_render()
 }
 
+# BlockCrank.onBlockPlacedBy: the crank mounts on the first crankable neighbour in the game's
+# direction order, standing out from it, and drops at once when there is none (canPlaceBlockAt).
+export placed(world: Level, x: number, y: number, z: number, placer: Player) {
+    side: number = _mount_side(world, x, y, z)
+    if side < 0 {
+        _drop(world, x, y, z)
+        return
+    }
+    # A crank standing on a floor or ceiling faces south, and one on a wall faces up.
+    forward: number = 1
+    if side < 2 {
+        forward = 3
+    }
+    world.get_block_entity(x, y, z).unwrap().set_orientation(forward, _opposite(side))
+}
+
 # BlockCrank.onActivated (BlockCrank.java:70-88): a real player's click starts a rotation with
-# TileCrank.power, which only turns while fewer than 3 ticks of the previous rotation remain and
-# turns the grinder the reference's findCrankable picks, the first crankable neighbour in the game's
-# direction order. AEBaseTileBlock.onBlockActivated (AEBaseTileBlock.java:241-326) handles a held
-# memory card and a wrench before that call, and neither turns the crank: a card opens the crank's
-# settings, which it has none of, and a wrench rotates or dismantles the block. The host has no
-# settings screen and no block orientation, so the port declines for those items, and it declines
-# when nothing crankable is beside the crank, so the held item is used as usual. The rotation, its 18
-# ticks and the turn it applies are the crank entity's. A charger is crankable from above or below
-# (TileCharger.canCrankAttach, with the default orientation), and it turns only while its buffer has
-# room: TileCrank.power breaks the crank on the eleventh click against a full one, without a drop.
+# TileCrank.power, which only turns while fewer than 3 ticks of the previous rotation remain.
+# AEBaseTileBlock.onBlockActivated (AEBaseTileBlock.java:241-326) handles a held memory card and a
+# wrench before that call, and neither turns the crank: the port declines for those items, so the
+# wrench's own use rotates or dismantles, and it declines when the block the crank stands on is not
+# crankable, so the held item is used as usual. A charger is crankable along its up axis
+# (TileCharger.canCrankAttach), and it turns only while its buffer has room: TileCrank.power breaks
+# the crank on the eleventh click against a full one, without a drop.
 export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
     held: Option[Item] = player.get_held_item()
     if held.has() and _is_tool(held.unwrap()) {
@@ -30,17 +43,17 @@ export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, 
         ctx.decline_use()
         return
     }
-    side: number = _crankable_side(world, x, y, z)
-    if side < 0 {
+    crank: BlockEntity = entity_opt.unwrap()
+    side: number = _opposite(crank.get_up())
+    if not _crankable(world, x, y, z, side) {
         ctx.decline_use()
         return
     }
-    crank: BlockEntity = entity_opt.unwrap()
     rotation: number = crank.get_saved_number("rotation")
     if rotation >= 3.0 {
         return
     }
-    if _full_charger(world, x, y + _side_y(side), z, side) {
+    if _full_charger(world, x + _side_x(side), y + _side_y(side), z + _side_z(side)) {
         hits: number = crank.get_saved_number("hits") + 1
         crank.set_saved_number("hits", hits)
         if hits > 10 {
@@ -69,15 +82,29 @@ local _is_tool(held: Item) bool {
     return equals(held, item(resource_location("grug:me_network_tool")))
 }
 
-# BlockCrank.findCrankable: the first crankable neighbour in ForgeDirection.VALID_DIRECTIONS order,
-# which is the game's 0 down, 1 up, 2 north, 3 south, 4 west and 5 east, or -1. TileGrinder.
-# canCrankAttach accepts only its own up side, and the port stores no grinder orientation, so any
-# neighbouring quartz grindstone is crankable here.
-local _crankable_side(world: Level, x: number, y: number, z: number) number {
+# BlockCrank.isCrankable: the neighbour on this side takes a crank on its face towards this one. A
+# grinder takes it on its up face (TileGrinder.canCrankAttach), a charger on its up face or the one
+# opposite (TileCharger.canCrankAttach). Sides are 0 down, 1 up, 2 north, 3 south, 4 west and 5 east.
+local _crankable(world: Level, x: number, y: number, z: number, side: number) bool {
+    nx: number = x + _side_x(side)
+    ny: number = y + _side_y(side)
+    nz: number = z + _side_z(side)
+    name: string = world.get_block(nx, ny, nz)
+    if name != "grug:me_quartz_grindstone" and name != "grug:me_charger" {
+        return false
+    }
+    up: number = world.get_block_entity(nx, ny, nz).unwrap().get_up()
+    if name == "grug:me_quartz_grindstone" {
+        return up == _opposite(side)
+    }
+    return up == side or up == _opposite(side)
+}
+
+# BlockCrank.findCrankable: the first crankable side in the game's direction order, or -1.
+local _mount_side(world: Level, x: number, y: number, z: number) number {
     side: number = 0
     while side < 6 {
-        name: string = world.get_block(x + _side_x(side), y + _side_y(side), z + _side_z(side))
-        if name == "grug:me_quartz_grindstone" or name == "grug:me_charger" and side < 2 {
+        if _crankable(world, x, y, z, side) {
             return side
         }
         side = side + 1
@@ -85,10 +112,21 @@ local _crankable_side(world: Level, x: number, y: number, z: number) number {
     return -1
 }
 
-local _full_charger(world: Level, x: number, y: number, z: number, side: number) bool {
-    if side >= 2 {
-        return false
+local _opposite(side: number) number {
+    if Math.remainder(side, 2) == 0 {
+        return side + 1
     }
+    return side - 1
+}
+
+# BlockCrank.dropCrank.
+local _drop(world: Level, x: number, y: number, z: number) {
+    world.place_block(x, y, z, "minecraft:air")
+    stack: ItemStack = item_stack(item(resource_location("grug:me_wooden_crank")), 0, 1)
+    item_entity(world, x + 0.5, y + 0.5, z + 0.5, stack).entity().spawn(world)
+}
+
+local _full_charger(world: Level, x: number, y: number, z: number) bool {
     if world.get_block(x, y, z) != "grug:me_charger" {
         return false
     }

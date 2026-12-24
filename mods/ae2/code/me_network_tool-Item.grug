@@ -10,10 +10,9 @@
 # Deviations from the reference:
 # - Other machines' screens do not show the tool's upgrade slots, and hiding facades changes
 #   nothing until a renderer reads it.
-# - A block's own use runs before the item's (the reference's onItemUseFirst runs first), so a click
-#   on a machine or part with a screen opens that screen instead of the status.
+# - A click on a part with a screen opens that screen instead of the status, since the cable bus's
+#   own use runs first (the reference's onItemUseFirst runs before it).
 # - The clicked face stands in for the reference's hit vector when it looks for a monitor.
-# - A click on a block outside a network does not rotate it.
 # - The status is a snapshot taken on the click; the reference refreshes it while it is open.
 # - No Energy Generation line, and usage is the last tick's draw, not the reference's average: the
 #   network keeps neither an injection rate nor an average.
@@ -44,7 +43,12 @@ export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
     }
     plus_one: number = store.get_number(_at_key(level.dimension(), x, y, z))
     if plus_one <= 0 {
-        _open_tool(player, stack)
+        name: string = level.get_block(x, y, z)
+        if _is_rotatable(name) and level.get_block_entity(x, y, z).has() {
+            _rotate(level, x, y, z, name, ctx.get_face())
+        } else {
+            _open_tool(player, stack)
+        }
         return
     }
     grid: string = store.get_list_text("nodes", plus_one - 1, "grid")
@@ -368,4 +372,65 @@ local _cable_colour(colour: number) string {
         return "black"
     }
     return "fluix"
+}
+
+# AEBaseBlock.rotateBlock: a quarter turn about the clicked face. Platform.rotateAround turns the
+# other way about north and south than about the other four axes, which the opposite axis gives. A
+# crank only takes a turn that leaves it standing on a grinder or charger (BlockCrank.
+# isValidOrientation), so it goes round until one does.
+local _rotate(level: Level, x: number, y: number, z: number, name: string, face: number) {
+    if not _is_rotatable(name) {
+        return
+    }
+    entity_opt: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    if not entity_opt.has() {
+        return
+    }
+    entity: BlockEntity = entity_opt.unwrap()
+    axis: number = face
+    if face == 2 {
+        axis = 3
+    } else if face == 3 {
+        axis = 2
+    }
+    turns: number = 0
+    while turns < 4 {
+        entity.turn(axis)
+        turns = turns + 1
+        if name != "grug:me_wooden_crank" or _mounted(level, x, y, z, entity.get_up()) {
+            return
+        }
+    }
+}
+
+# Whether the crank with this up direction stands on a grinder or charger.
+local _mounted(level: Level, x: number, y: number, z: number, up: number) bool {
+    name: string = level.get_block(x + _step(up, 4), y + _step(up, 0), z + _step(up, 2))
+    return name == "grug:me_quartz_grindstone" or name == "grug:me_charger"
+}
+
+# The offset away from the up direction along the axis whose lower direction is first.
+local _step(up: number, first: number) number {
+    if up == first {
+        return 1
+    }
+    if up == first + 1 {
+        return -1
+    }
+    return 0
+}
+
+# The blocks whose tile the reference rotates: every tile block of the mod but the cable bus, the
+# energy cells, the spatial pylon and the light detector. The interface turns in its own use.
+local _is_rotatable(name: string) bool {
+    if String.index_of(name, "grug:me_") != 0 {
+        return false
+    }
+    if name == "grug:me_cable_bus" or name == "grug:me_interface" or name == "grug:me_spatial_pylon" {
+        return false
+    }
+    if name == "grug:me_energy_cell" or name == "grug:me_dense_energy_cell" or name == "grug:me_creative_energy_cell" {
+        return false
+    }
+    return name != "grug:me_light_detecting_fixture"
 }

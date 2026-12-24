@@ -23,6 +23,13 @@ export init(ctx: BlockInitContext) {
     ctx.set_block_entity(e"me_cell_workbench_entity")
     # Slot 0 is the cell, 1 to 63 the config and 64 to 65 the cell's upgrade slots.
     ctx.set_inventory_size(66)
+    ctx.set_custom_render()
+    ctx.set_opaque_cube()
+}
+
+# AEBaseItemBlock.placeBlockAt: the machine faces the player who placed it.
+export placed(world: Level, x: number, y: number, z: number, placer: Player) {
+    world.get_block_entity(x, y, z).unwrap().orient_to(placer)
 }
 
 # BlockCellWorkbench.onActivated opens GUI_CELL_WORKBENCH: a 211 by 251 screen titled "Cell
@@ -31,6 +38,10 @@ export init(ctx: BlockInitContext) {
 # ContainerCellWorkbench binds them. The reference's config slots are fake type-only slots and the
 # port keeps them as real slots, which is the deviation the block entity records.
 export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
+    if _tool_takes_click(ctx, player) {
+        ctx.decline_use()
+        return
+    }
     held: Option[Item] = player.get_held_item()
     if held.has() {
         if equals(held.unwrap(), item(resource_location("grug:me_memory_card"))) {
@@ -74,4 +85,17 @@ local _panel(player: Player, entity: BlockEntity) {
     layout.add_button("partition", "P", -18, 28, 16, 16)
     layout.add_button("copy", copy, -18, 48, 16, 16)
     layout.open(player, entity)
+}
+
+# The reference's wrench and network tool act before the block does (onItemUseFirst), so the block
+# leaves their click to them. A sneaking network tool is handed to the block.
+local _tool_takes_click(ctx: BlockUseContext, player: Player) bool {
+    held: Option[Item] = player.get_held_item()
+    if not held.has() {
+        return false
+    }
+    if equals(held.unwrap(), item(resource_location("grug:me_certus_quartz_wrench"))) or equals(held.unwrap(), item(resource_location("grug:me_nether_quartz_wrench"))) {
+        return true
+    }
+    return not ctx.is_sneaking() and equals(held.unwrap(), item(resource_location("grug:me_network_tool")))
 }

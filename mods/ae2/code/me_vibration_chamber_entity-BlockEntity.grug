@@ -13,6 +13,10 @@ export init(ctx: BlockEntityInitContext) {
     _register()
 }
 
+export render(ctx: RenderContext) {
+    ctx.draw_oriented_model(r"assets/grug/models/block/me_vibration_chamber.json", me.get_forward(), me.get_up())
+}
+
 # TileVibrationChamber.Tick_TileVibrationChamber. Its tick rate modulation is the reference's way of
 # burning faster when the grid has room for more power: the chamber starts at burnSpeed 100 and adds
 # one a tick while the grid takes all the power it makes, clamped to 20..200, and dilation is

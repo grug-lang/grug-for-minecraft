@@ -42,6 +42,85 @@ static union grug_value BE_redraw(ARGS) {
     return none();
 }
 REGISTER("BlockEntity", "redraw", BE_redraw);
+// A grug block entity's orientation is two saved numbers, so it is saved and sent as they are. A
+// block that was never oriented holds neither, which reads as facing south with its top up.
+static struct be* oriented_be(uint64_t h) {
+    struct be* b = be_of(h);
+    if (!b || !b->entity) return NULL;
+    return b;
+}
+static void save_orientation(union grug_value entity, double forward, double up) {
+    union grug_value args[3] = {entity, {._string = "grug:forward"}, num(forward)};
+    BE_set_saved_number(NULL, args, NULL);
+    args[1]._string = "grug:up";
+    args[2] = num(up);
+    BE_set_saved_number(NULL, args, NULL);
+    BE_redraw(NULL, args, NULL);
+}
+static double read_orientation(union grug_value entity, const char* key, double fallback) {
+    union grug_value args[2] = {entity, {._string = "grug:forward"}};
+    double forward = BE_get_saved_number(NULL, args, NULL)._number;
+    args[1]._string = "grug:up";
+    double up = BE_get_saved_number(NULL, args, NULL)._number;
+    if (forward == up) return fallback;  // never oriented: both read 0
+    args[1]._string = key;
+    return BE_get_saved_number(NULL, args, NULL)._number;
+}
+static union grug_value BE_set_orientation(ARGS) {
+    UNUSED;
+    if (!oriented_be(a[0]._id)) return fail("BlockEntity.set_orientation: not a live grug block entity");
+    if (!valid_orientation(a[1]._number, a[2]._number))
+        return fail("BlockEntity.set_orientation: forward and up have to be directions from 0 to 5 on different axes.");
+    save_orientation(a[0], a[1]._number, a[2]._number);
+    return none();
+}
+REGISTER("BlockEntity", "set_orientation", BE_set_orientation);
+static union grug_value BE_orient_to(ARGS) {
+    UNUSED;
+    if (!oriented_be(a[0]._id)) return fail("BlockEntity.orient_to: not a live grug block entity");
+    if (!get_obj(a[1]._id, K_PLAYER)) return fail("BlockEntity.orient_to: not a Player");
+    static const int yaw_directions[4] = {3, 4, 2, 5};
+    int quarter = (int)floor(player_yaw * 4.0 / 360.0 + 2.5) & 3;
+    int forward = yaw_directions[quarter], up = 1;
+    if (player_pitch > 65 || player_pitch < -65) {
+        up = forward ^ 1;  // the opposite direction
+        forward = player_pitch > 65 ? 1 : 0;
+    }
+    save_orientation(a[0], forward, up);
+    return none();
+}
+REGISTER("BlockEntity", "orient_to", BE_orient_to);
+static union grug_value BE_get_forward(ARGS) {
+    UNUSED;
+    if (!oriented_be(a[0]._id)) return fail("BlockEntity.get_forward: not a live grug block entity");
+    return num(read_orientation(a[0], "grug:forward", 3));
+}
+REGISTER("BlockEntity", "get_forward", BE_get_forward);
+static union grug_value BE_get_up(ARGS) {
+    UNUSED;
+    if (!oriented_be(a[0]._id)) return fail("BlockEntity.get_up: not a live grug block entity");
+    return num(read_orientation(a[0], "grug:up", 1));
+}
+REGISTER("BlockEntity", "get_up", BE_get_up);
+// A quarter turn about an axis, counter-clockwise seen from its positive end: the part of the
+// direction along the axis stays and the rest turns to axis cross direction.
+static int turn_direction(int direction, int axis) {
+    static const int cross[6][6] = {
+        {0, 1, 5, 4, 2, 3}, {0, 1, 4, 5, 3, 2}, {4, 5, 2, 3, 1, 0},
+        {5, 4, 2, 3, 0, 1}, {3, 2, 0, 1, 4, 5}, {2, 3, 1, 0, 4, 5},
+    };
+    return cross[axis][direction];
+}
+static union grug_value BE_turn(ARGS) {
+    UNUSED;
+    if (!oriented_be(a[0]._id)) return fail("BlockEntity.turn: not a live grug block entity");
+    double axis = a[1]._number;
+    if (axis != floor(axis) || axis < 0 || axis > 5) return fail("BlockEntity.turn: the axis has to be a direction from 0 to 5.");
+    int forward = (int)read_orientation(a[0], "grug:forward", 3), up = (int)read_orientation(a[0], "grug:up", 1);
+    save_orientation(a[0], turn_direction(forward, (int)axis), turn_direction(up, (int)axis));
+    return none();
+}
+REGISTER("BlockEntity", "turn", BE_turn);
 // The number the joined client's own copy of a block entity holds, which is the copy the client's
 // frame pass draws. The host has one world, so this reads the client half send_saved_numbers fills
 // rather than the simulated copy a test's set_saved_number writes; a send is the only thing that

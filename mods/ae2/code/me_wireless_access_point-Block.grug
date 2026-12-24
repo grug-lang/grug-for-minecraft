@@ -8,6 +8,7 @@ export init(ctx: BlockInitContext) {
     ctx.set_block_entity(e"me_wireless_access_point_entity")
     ctx.set_custom_render()
     ctx.set_inventory_size(1)
+    ctx.set_face_metadata()
 }
 
 # A broken node leaves the network at once rather than at the next scan. The game breaks the block
@@ -33,10 +34,24 @@ export on_break(world: Level, x: number, y: number, z: number) {
     store.set_number("dirty", 1)
 }
 
+# BlockWireless: the antenna points away from the clicked face.
+export placed(world: Level, x: number, y: number, z: number, placer: Player) {
+    face: number = world.get_block_metadata(x, y, z)
+    other: number = 1
+    if face < 2 {
+        other = 3
+    }
+    world.get_block_entity(x, y, z).unwrap().set_orientation(face, other)
+}
+
 # BlockWireless.onActivated opens GUI_WIRELESS: a 176 by 166 screen titled "Wireless Access
 # Point" with the player's inventory at 8, 84. Its one range-booster slot is inventory slot 0 at
 # (80, 47), as ContainerWireless binds it for the terminal it also serves.
 export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
+    if _tool_takes_click(ctx, player) {
+        ctx.decline_use()
+        return
+    }
     layout: GUI = gui(r"assets/grug/textures/gui/wireless.png")
     ink: Color = Color.rgb(64, 64, 64)
     layout.add_text("Wireless Access Point", 8, 6, ink)
@@ -55,4 +70,17 @@ local _at_key(dim: string, x: number, y: number, z: number) string {
     key = String.concat(key, String.from_number(y))
     key = String.concat(key, "/")
     return String.concat(key, String.from_number(z))
+}
+
+# The reference's wrench and network tool act before the block does (onItemUseFirst), so the block
+# leaves their click to them. A sneaking network tool is handed to the block.
+local _tool_takes_click(ctx: BlockUseContext, player: Player) bool {
+    held: Option[Item] = player.get_held_item()
+    if not held.has() {
+        return false
+    }
+    if equals(held.unwrap(), item(resource_location("grug:me_certus_quartz_wrench"))) or equals(held.unwrap(), item(resource_location("grug:me_nether_quartz_wrench"))) {
+        return true
+    }
+    return not ctx.is_sneaking() and equals(held.unwrap(), item(resource_location("grug:me_network_tool")))
 }

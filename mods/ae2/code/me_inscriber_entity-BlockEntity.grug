@@ -18,6 +18,10 @@ export init(ctx: BlockEntityInitContext) {
     _register()
 }
 
+export render(ctx: RenderContext) {
+    ctx.draw_oriented_model(r"assets/grug/models/block/me_inscriber.json", me.get_forward(), me.get_up())
+}
+
 # TileInscriber.tickingRequest. While smashing, the reference advances finalStep and at step 8 hands
 # the task's output to slot 3 and clears the consumed slots, and at step 16 ends the smash. Otherwise
 # it spends 10 AE for each speed factor and adds the factor to the processing time, and at 100 begins
@@ -28,6 +32,7 @@ export tick() {
     if slot < 0 {
         return
     }
+    _face_sides(store, slot)
     me.receive_energy(store.get_number(_fill_key(slot)))
     store.set_number(_idle_key(slot), 0.0)
     if me.get_saved_number("smash") != 0 {
@@ -404,4 +409,27 @@ local _at_key(dim: string, x: number, y: number, z: number) string {
     key = String.concat(key, "/")
     key = String.concat(key, String.from_number(z))
     return key
+}
+
+# TileInscriber connects on every side but its front. The orientation is set after init, by the placement or a wrench, so the node follows it here.
+local _face_sides(store: Store, slot: number) {
+    sides: number = _sides()
+    if store.get_list_number("nodes", slot, "sides") != sides {
+        store.set_list_number("nodes", slot, "sides", sides)
+        store.set_number("dirty", 1)
+    }
+}
+
+local _sides() number {
+    return 63 - _bit(me.get_forward())
+}
+
+local _bit(side: number) number {
+    value: number = 1
+    index: number = 0
+    while index < side {
+        value = value * 2
+        index = index + 1
+    }
+    return value
 }

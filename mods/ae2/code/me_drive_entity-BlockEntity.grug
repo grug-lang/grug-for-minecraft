@@ -17,7 +17,7 @@ export init(ctx: BlockEntityInitContext) {
 # south and its top is up, as the reference draws an unplace one, and the turn carries them to the
 # face and the top the player placed it with.
 export render(ctx: RenderContext) {
-    ctx.draw_model(r"assets/grug/models/block/me_drive.json", me.get_saved_number("rotation_x"), me.get_saved_number("rotation_y"), me.get_saved_number("rotation_z"), 0.0, 0.0, 0.0)
+    ctx.draw_oriented_model(r"assets/grug/models/block/me_drive.json", me.get_forward(), me.get_up())
 }
 
 # A drive beats, publishes the cell in each of its ten slots and knows each slot's status. It is a

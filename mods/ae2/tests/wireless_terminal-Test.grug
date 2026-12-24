@@ -99,6 +99,8 @@ export tick(ctx: TestTickContext) {
 
         ctx.break_block(level, x + 1, y, z + 1)
         level.place_block(x - 3, y, z, "grug:me_wireless_access_point")
+        # An access point connects only on its back, so this one faces away from its cell.
+        level.get_block_entity(x - 3, y, z).unwrap().set_orientation(2, 1)
         level.place_block(x - 3, y, z + 1, "grug:me_creative_energy_cell")
         step = 3
         ctx.not_done()

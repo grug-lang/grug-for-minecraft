@@ -1,0 +1,141 @@
+# AEBaseItemBlock.placeBlockAt and AEBaseBlock.rotateBlock: a placed machine faces the player, a wrench
+# or the network tool turns it about the clicked face, and a crank stands on the grinder it turns and
+# drops with it.
+step: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(600)
+}
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 1
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        level.place_block(x, y - 1, z, "minecraft:stone")
+        level.place_block(x + 2, y - 1, z, "minecraft:stone")
+        level.place_block(x + 4, y, z, "minecraft:stone")
+        ctx.set_player_rotation(0.0, 0.0)
+        ctx.set_held_item(player, item(resource_location("grug:me_quartz_grindstone")))
+        ctx.use_block_face(level, x, y - 1, z, 1)
+        step = 1
+        ctx.not_done()
+        return
+    }
+    if step == 1 {
+        if level.get_block(x, y, z) != "grug:me_quartz_grindstone" {
+            ctx.not_done()
+            return
+        }
+        ctx.set_player_rotation(0.0, 80.0)
+        ctx.set_held_item(player, item(resource_location("grug:me_drive")))
+        ctx.use_block_face(level, x + 2, y - 1, z, 1)
+        step = 2
+        ctx.not_done()
+        return
+    }
+    if step == 2 {
+        if level.get_block(x + 2, y, z) != "grug:me_drive" {
+            ctx.not_done()
+            return
+        }
+        ctx.set_player_rotation(0.0, 0.0)
+        ctx.set_held_item(player, item(resource_location("grug:me_wireless_access_point")))
+        ctx.use_block_face(level, x + 4, y, z, 3)
+        step = 3
+        ctx.not_done()
+        return
+    }
+    if step == 3 {
+        if level.get_block(x + 4, y, z + 1) != "grug:me_wireless_access_point" {
+            ctx.not_done()
+            return
+        }
+        grinder: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        drive: BlockEntity = level.get_block_entity(x + 2, y, z).unwrap()
+        wireless: BlockEntity = level.get_block_entity(x + 4, y, z + 1).unwrap()
+        ctx.assert(grinder.get_forward() == 2.0 and grinder.get_up() == 1.0, "A machine should face the player who placed it.")
+        ctx.assert(drive.get_forward() == 1.0 and drive.get_up() == 3.0, "Placed looking down, the front should face up.")
+        ctx.assert(wireless.get_forward() == 3.0 and wireless.get_up() == 1.0, "An access point should point away from the clicked face.")
+        ctx.set_held_item(player, item(resource_location("grug:me_certus_quartz_wrench")))
+        ctx.use_block_face(level, x, y, z, 1)
+        step = 4
+        ctx.not_done()
+        return
+    }
+    if step == 4 {
+        grinder: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        if grinder.get_forward() == 2.0 {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(grinder.get_forward() == 4.0 and grinder.get_up() == 1.0, "A wrench on the top should turn the front from north to west.")
+        ctx.use_block_face(level, x, y, z, 2)
+        step = 5
+        ctx.not_done()
+        return
+    }
+    if step == 5 {
+        grinder: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        if grinder.get_up() == 1.0 {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(grinder.get_forward() == 0.0 and grinder.get_up() == 4.0, "A wrench on the north face should turn as Platform.rotateAround does.")
+        ctx.set_held_item(player, item(resource_location("grug:me_network_tool")))
+        ctx.use_block_face(level, x, y, z, 1)
+        step = 6
+        ctx.not_done()
+        return
+    }
+    if step == 6 {
+        grinder: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        if grinder.get_up() == 4.0 {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(grinder.get_forward() == 0.0 and grinder.get_up() == 3.0, "The network tool should turn a block outside a network.")
+        level.place_block(x + 6, y - 1, z, "minecraft:stone")
+        level.place_block(x + 6, y, z, "grug:me_quartz_grindstone")
+        ctx.set_held_item(player, item(resource_location("grug:me_wooden_crank")))
+        # Clicked on a stone beside the crank's cell, since the grinder's own click opens its screen.
+        level.place_block(x + 6, y + 1, z + 1, "minecraft:stone")
+        ctx.use_block_face(level, x + 6, y + 1, z + 1, 2)
+        step = 7
+        ctx.not_done()
+        return
+    }
+    if step == 7 {
+        if level.get_block(x + 6, y + 1, z) != "grug:me_wooden_crank" {
+            ctx.not_done()
+            return
+        }
+        crank: BlockEntity = level.get_block_entity(x + 6, y + 1, z).unwrap()
+        ctx.assert(crank.get_up() == 1.0, "A crank should stand up from the grinder under it.")
+        ctx.set_held_item(player, item(resource_location("grug:me_nether_quartz_wrench")))
+        ctx.use_block_face(level, x + 6, y + 1, z, 1)
+        step = 8
+        ctx.not_done()
+        return
+    }
+    if step == 8 {
+        crank: BlockEntity = level.get_block_entity(x + 6, y + 1, z).unwrap()
+        if crank.get_forward() == 3.0 {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(crank.get_up() == 1.0, "A turned crank should still stand on its grinder.")
+        level.place_block(x + 6, y, z, "minecraft:air")
+        ctx.notify_neighbors(level, x + 6, y, z)
+        step = 9
+        ctx.not_done()
+        return
+    }
+    if level.get_block(x + 6, y + 1, z) == "grug:me_wooden_crank" {
+        ctx.not_done()
+    }
+}

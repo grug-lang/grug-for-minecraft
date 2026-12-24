@@ -18,7 +18,7 @@ export init(ctx: BlockEntityInitContext) {
 # is drawn untinted, because the host exposes no per-vertex colour: the data test's paintedColor is
 # saved and round-tripped, but painting it is a gap recorded in #2439.
 export render(ctx: RenderContext) {
-    ctx.draw_model(r"assets/grug/models/block/me_chest.json", me.get_saved_number("rotation_x"), me.get_saved_number("rotation_y"), me.get_saved_number("rotation_z"), 0.0, 0.0, 0.0)
+    ctx.draw_oriented_model(r"assets/grug/models/block/me_chest.json", me.get_forward(), me.get_up())
 }
 
 # TileChest's state: getCellCount is 1, and its priority and paintedColor are saved. A chest that

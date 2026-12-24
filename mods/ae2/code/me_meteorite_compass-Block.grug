@@ -6,6 +6,17 @@ export init(ctx: BlockInitContext) {
     ctx.set_custom_render()
     ctx.set_shape()
     ctx.set_block_entity(e"me_meteorite_compass_entity")
+    ctx.set_face_metadata()
+}
+
+# BlockSkyCompass: the compass stands on the clicked face.
+export placed(world: Level, x: number, y: number, z: number, placer: Player) {
+    face: number = world.get_block_metadata(x, y, z)
+    other: number = 1
+    if face < 2 {
+        other = 3
+    }
+    world.get_block_entity(x, y, z).unwrap().set_orientation(other, face)
 }
 
 export shape(ctx: ShapeContext, world: Level, x: number, y: number, z: number) {

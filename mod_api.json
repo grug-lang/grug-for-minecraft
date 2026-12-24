@@ -889,6 +889,12 @@
 						"name": "number"
 					}
 				},
+				"get_forward": {
+					"description": "The direction a grug block entity's front faces, 3 (south) until it is oriented. Directions are numbered as the game numbers a block's faces: 0 down, 1 up, 2 north, 3 south, 4 west, 5 east.",
+					"return_type": {
+						"name": "number"
+					}
+				},
 				"get_inventory_size": {
 					"description": "The number of slots in a block entity's inventory.",
 					"return_type": {
@@ -1091,6 +1097,12 @@
 						"name": "Store"
 					}
 				},
+				"get_up": {
+					"description": "The direction a grug block entity's top faces, 1 (up) until it is oriented. Directions are numbered as the game numbers a block's faces: 0 down, 1 up, 2 north, 3 south, 4 west, 5 east.",
+					"return_type": {
+						"name": "number"
+					}
+				},
 				"insert_item_into_inventory": {
 					"description": "Inserts up to amount of an item with the given damage into a block entity's inventory, returning how many were actually inserted. from_side is the side of this block entity the item arrives at, numbered as BuildCraft's Orientations: 0 is down, 1 up, 2 north, 3 south, 4 west and 5 east, the numbering add_item and offer_liquid carry: those two pass any number to the block entity unchanged, while this entry is the host's own routing and reports a from_side that is not one of those six whole numbers, inserting nothing, because truncating it would name a side the caller did not ask for. It selects the slots the reference's StackUtil.checkAvailableSlot offers, which tests the tile's sided interface before the inventory's size: a vanilla furnace offers its fuel slot 1 from below, its input slot 0 from above and its result slot 2 from every horizontal side, and a vanilla brewing stand offers its ingredient slot 3 from above and its bottle slots 0 to 2 from every other side. Every other inventory takes the size arms: a two-slot inventory takes slot 1 from a horizontal side and slot 0 from above or below, a three-slot inventory that is not the furnace takes slot 0 from above, slot 1 from below and nothing from a horizontal side, and any other inventory takes every slot. This is the reference's rule rather than the running game's own mapping: 1.20.6's WorldlyContainer offers a furnace its fuel slot from a horizontal side and its result slot from below, and a brewing stand a fifth fuel slot, which the port does not follow, so the answer is the same on every loader. Only the slots the block entity lets another block insert into are filled, which for an inventory declaring no such rule is every slot the side offers. insert is false when the caller only wants to know how many would fit, and true when the host is about to move the items, so a caller choosing where to send a stack asks first instead of filling a slot it then has to empty.",
 					"return_type": {
@@ -1233,6 +1245,17 @@
 						}
 					]
 				},
+				"orient_to": {
+					"description": "Turns a grug block entity to face the player who placed it, the rule most machines use: forward is the horizontal direction the player looks away from, towards the player, and up is up. A player looking steeply down (pitch over 65) turns forward up, and steeply up (pitch under -65) turns it down, with up then the opposite of the horizontal forward. The orientation is saved with the block entity and the block is redrawn. Directions are numbered as the game numbers a block's faces: 0 down, 1 up, 2 north, 3 south, 4 west, 5 east.",
+					"parameters": [
+						{
+							"name": "placer",
+							"type": {
+								"name": "Player"
+							}
+						}
+					]
+				},
 				"receive_energy": {
 					"description": "Adds energy to a receiver's store, up to its max_stored, and returns how much was stored. Energy that does not fit is lost. The amount must be a whole number from 0 to 2147483647. Reported when the block entity is not a receiver.",
 					"return_type": {
@@ -1346,6 +1369,23 @@
 					"parameters": [
 						{
 							"name": "value",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
+				"set_orientation": {
+					"description": "Saves a grug block entity's forward and up directions and redraws the block. Both have to be whole numbers from 0 to 5 on different axes, or it is an error. Directions are numbered as the game numbers a block's faces: 0 down, 1 up, 2 north, 3 south, 4 west, 5 east.",
+					"parameters": [
+						{
+							"name": "forward",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "up",
 							"type": {
 								"name": "number"
 							}
@@ -1525,6 +1565,17 @@
 							"name": "take",
 							"type": {
 								"name": "bool"
+							}
+						}
+					]
+				},
+				"turn": {
+					"description": "Turns a grug block entity's orientation a quarter turn about an axis, saves it and redraws the block: forward and up both turn counter-clockwise seen from the end of the axis the direction points to, so turning about 1 (up) carries north to west, and a direction along the axis stays. An axis that is not a direction from 0 to 5 is an error. Directions are numbered as the game numbers a block's faces: 0 down, 1 up, 2 north, 3 south, 4 west and 5 east.",
+					"parameters": [
+						{
+							"name": "axis",
+							"type": {
+								"name": "number"
 							}
 						}
 					]
@@ -6964,6 +7015,30 @@
 						}
 					]
 				},
+				"draw_oriented_model": {
+					"description": "RenderContext.draw_model for a model written with its front to the south and its top up, turned so the front faces forward and the top faces up. All 24 orientations are reachable. It is refused as draw_model refuses a model, and forward and up have to be two directions on different axes. Directions are numbered as the game numbers a block's faces: 0 down, 1 up, 2 north, 3 south, 4 west, 5 east.",
+					"parameters": [
+						{
+							"name": "model",
+							"type": {
+								"name": "resource",
+							"resource_extension": ".json"
+							}
+						},
+						{
+							"name": "forward",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "up",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
 				"set_model_texture": {
 					"description": "Gives the models the same render pass draws after this call another texture for one of their texture variables: every face whose `texture` is `#key`, `key` without the `#`, takes `texture` instead of the one the model names, so one set of models is drawn in any number of skins. A later call for the same key replaces it, a key no model uses changes nothing, and nothing carries over to another pass. Only legal on the context render() was passed, while that call is running. Forge's equivalent is the override icon of a RenderBlocks, Fabric's a retextured baked model.",
 					"parameters": [
@@ -7171,6 +7246,36 @@
 						},
 						{
 							"name": "dz",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
+				"draw_oriented_model": {
+					"description": "RenderContext.draw_oriented_model for a part that moves every frame: the model, written with its front to the south and its top up, is first turned by spin degrees about its own vertical axis, at any finite angle and in draw_turned_model's direction, and then turned so its front faces forward and its top faces up. It is refused as draw_turned_model refuses a model, and forward and up have to be two directions from 0 to 5 on different axes: 0 down, 1 up, 2 north, 3 south, 4 west and 5 east.",
+					"parameters": [
+						{
+							"name": "model",
+							"type": {
+								"name": "resource",
+							"resource_extension": ".json"
+							}
+						},
+						{
+							"name": "forward",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "up",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "spin",
 							"type": {
 								"name": "number"
 							}

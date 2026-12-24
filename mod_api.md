@@ -51,6 +51,7 @@ export tick()
 .get_crafting_result_stack() Option[ItemStack]
 .get_custom_name() Option[string]
 .get_energy_stored() number
+.get_forward() number
 .get_inventory_size() number
 .get_item_count_in_slot(slot: number) number
 .get_item_damage_in_slot(slot: number) number
@@ -65,6 +66,7 @@ export tick()
 .get_saved_number(name: string) number
 .get_saved_string(name: string) Option[string]
 .get_store() Store
+.get_up() number
 .insert_item_into_inventory(item: Item, damage: number, amount: number, from_side: number, insert: bool) number
 .is_power_receiver() bool
 .is_slot_extractable(slot: number) bool
@@ -72,6 +74,7 @@ export tick()
 .level() Level
 .offer_liquid(liquid: string, amount: number, from_side: number, fill: bool) number
 .offer_liquid_here(liquid: string, amount: number, from_side: number, fill: bool) number
+.orient_to(placer: Player)
 .receive_energy(amount: number) number
 .redraw()
 .remove_saved_list_record(name: string, index: number)
@@ -80,6 +83,7 @@ export tick()
 .set_item_in_slot(slot: number, item: Item, count: number)
 .set_item_stack_in_slot(slot: number, stack: ItemStack)
 .set_light(value: number)
+.set_orientation(forward: number, up: number)
 .set_redstone_output(face: number, strength: number)
 .set_saved_list_item(name: string, index: number, item: Item)
 .set_saved_list_number(name: string, index: number, key: string, value: number)
@@ -89,6 +93,7 @@ export tick()
 .take_item_from_slot(slot: number, amount: number) number
 .take_liquid(amount: number, take: bool) number
 .take_liquid_here(amount: number, take: bool) number
+.turn(axis: number)
 .update_recipe_output(start_slot: number)
 
 ## Item
@@ -534,6 +539,7 @@ Random.new_seeded(seed: number) Random
 .draw_box(x1: number, y1: number, z1: number, x2: number, y2: number, z2: number)
 .draw_decal(texture: resource, face: number, u: number, v: number, half: number, inset: number, color: Color, glowing: bool)
 .draw_model(model: resource, x: number, y: number, z: number, dx: number, dy: number, dz: number)
+.draw_oriented_model(model: resource, forward: number, up: number)
 .set_model_texture(key: string, texture: resource)
 
 ## RenderFrameContext
@@ -542,6 +548,7 @@ Random.new_seeded(seed: number) Random
 .draw_item(item: Item, damage: number, count: number, x: number, y: number, z: number)
 .draw_liquid(liquid: string, x1: number, y1: number, z1: number, x2: number, y2: number, z2: number)
 .draw_model(model: resource, x: number, y: number, z: number, dx: number, dy: number, dz: number)
+.draw_oriented_model(model: resource, forward: number, up: number, spin: number)
 .draw_text(text: string, face: number, u: number, v: number, height: number, color: Color)
 .draw_turned_model(model: resource, x: number, y: number, z: number, dx: number, dy: number, dz: number)
 .partial_tick() number

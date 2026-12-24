@@ -8,6 +8,8 @@ export init(ctx: BlockInitContext) {
     ctx.set_block_entity(e"me_spatial_io_port_entity")
     # TileSpatialIOPort's inventory: slot 0 takes the cell and slot 1 the used one.
     ctx.set_inventory_size(2)
+    ctx.set_custom_render()
+    ctx.set_opaque_cube()
 }
 
 # A broken port leaves its node dead and its position key gone, so the root does not answer it as a
@@ -33,11 +35,20 @@ export on_break(world: Level, x: number, y: number, z: number) {
     store.set_number("dirty", 1)
 }
 
+# AEBaseItemBlock.placeBlockAt: the machine faces the player who placed it.
+export placed(world: Level, x: number, y: number, z: number, placer: Player) {
+    world.get_block_entity(x, y, z).unwrap().orient_to(placer)
+}
+
 # BlockSpatialIOPort.onActivated opens GUI_SPATIAL_IO_PORT: a 176 by 199 screen titled
 # "Spatial IO Port" with the player's inventory at 8, 117. Its input cell is at (52, 48) and its
 # output at (113, 48), as ContainerSpatialIOPort binds them; the stored, required and efficiency
 # readouts are phase two, because the GUI builder draws static text only.
 export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
+    if _tool_takes_click(ctx, player) {
+        ctx.decline_use()
+        return
+    }
     layout: GUI = gui(r"assets/grug/textures/gui/spatialio.png")
     ink: Color = Color.rgb(64, 64, 64)
     layout.set_size(176, 199)
@@ -64,4 +75,17 @@ local _at_key(dim: string, x: number, y: number, z: number) string {
     key = String.concat(key, String.from_number(y))
     key = String.concat(key, "/")
     return String.concat(key, String.from_number(z))
+}
+
+# The reference's wrench and network tool act before the block does (onItemUseFirst), so the block
+# leaves their click to them. A sneaking network tool is handed to the block.
+local _tool_takes_click(ctx: BlockUseContext, player: Player) bool {
+    held: Option[Item] = player.get_held_item()
+    if not held.has() {
+        return false
+    }
+    if equals(held.unwrap(), item(resource_location("grug:me_certus_quartz_wrench"))) or equals(held.unwrap(), item(resource_location("grug:me_nether_quartz_wrench"))) {
+        return true
+    }
+    return not ctx.is_sneaking() and equals(held.unwrap(), item(resource_location("grug:me_network_tool")))
 }

@@ -1,3 +1,7 @@
+export render(ctx: RenderContext) {
+    ctx.draw_oriented_model(r"assets/grug/models/block/me_quartz_grindstone.json", me.get_forward(), me.get_up())
+}
+
 # The Quartz Grindstone (#2439), a TileGrinder. The reference gives it seven slots: 0 to 2 take an
 # input whose recipe the grinder registry knows, 3 to 5 hold the output and 6 holds the one item
 # being ground. It is not a network device, so it has no grid node and no power buffer; a crank

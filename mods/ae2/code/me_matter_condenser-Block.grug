@@ -25,6 +25,10 @@ export init(ctx: BlockInitContext) {
 # (105, 52) and its storage component at (101, 26), as ContainerCondenser binds them; the stored
 # energy bar is phase two, because the GUI builder draws no progress.
 export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
+    if _tool_takes_click(ctx, player) {
+        ctx.decline_use()
+        return
+    }
     held: Option[Item] = player.get_held_item()
     if held.has() {
         if equals(held.unwrap(), item(resource_location("grug:me_memory_card"))) {
@@ -55,4 +59,17 @@ local _panel(player: Player, entity: BlockEntity) {
     }
     layout.add_button("mode", label, 128, 52, 16, 16)
     layout.open(player, entity)
+}
+
+# The reference's wrench and network tool act before the block does (onItemUseFirst), so the block
+# leaves their click to them. A sneaking network tool is handed to the block.
+local _tool_takes_click(ctx: BlockUseContext, player: Player) bool {
+    held: Option[Item] = player.get_held_item()
+    if not held.has() {
+        return false
+    }
+    if equals(held.unwrap(), item(resource_location("grug:me_certus_quartz_wrench"))) or equals(held.unwrap(), item(resource_location("grug:me_nether_quartz_wrench"))) {
+        return true
+    }
+    return not ctx.is_sneaking() and equals(held.unwrap(), item(resource_location("grug:me_network_tool")))
 }

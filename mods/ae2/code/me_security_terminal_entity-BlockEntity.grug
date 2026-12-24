@@ -59,13 +59,13 @@ export item_inserted(slot: number, amount: number) {
 # tinted with the Fluix colour of an unpainted terminal. The reference turns it with the block's up
 # side, which the port does not keep.
 export render(ctx: RenderContext) {
-    ctx.draw_model(r"assets/grug/models/block/me_security_terminal.json", 0, 0, 0, 0, 0, 0)
+    ctx.draw_oriented_model(r"assets/grug/models/block/me_security_terminal.json", me.get_forward(), me.get_up())
     if me.get_saved_number("lit") != 0 {
         ctx.set_model_texture("f", r"assets/grug/textures/block/me_security_on.png")
     } else {
         ctx.set_model_texture("f", r"assets/grug/textures/block/me_security_off.png")
     }
-    ctx.draw_model(r"assets/grug/models/block/me_security_face.json", 0, 0, 0, 0, 0, 0)
+    ctx.draw_oriented_model(r"assets/grug/models/block/me_security_face.json", me.get_forward(), me.get_up())
 }
 
 export tick() {

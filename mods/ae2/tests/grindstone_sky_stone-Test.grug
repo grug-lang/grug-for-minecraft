@@ -13,7 +13,7 @@ export tick(ctx: TestTickContext) {
 
     if step == 0 {
         level.place_block(x, y, z, "grug:me_quartz_grindstone")
-        level.place_block(x, y, z + 1, "grug:me_wooden_crank")
+        level.place_block(x, y + 1, z, "grug:me_wooden_crank")
         grinder: BlockEntity = level.get_block_entity(x, y, z).unwrap()
         grinder.set_item_in_slot(0, item(resource_location("grug:me_sky_stone_block")), 1)
         grinder.set_item_in_slot(1, item(resource_location("grug:me_sky_stone")), 1)
@@ -24,9 +24,9 @@ export tick(ctx: TestTickContext) {
     }
 
     ticks = ticks + 1
-    crank: BlockEntity = level.get_block_entity(x, y, z + 1).unwrap()
+    crank: BlockEntity = level.get_block_entity(x, y + 1, z).unwrap()
     if crank.get_saved_number("rotation") < 3.0 {
-        ctx.use_block(level, x, y, z + 1)
+        ctx.use_block(level, x, y + 1, z)
     }
     if ticks < 260 {
         ctx.not_done()

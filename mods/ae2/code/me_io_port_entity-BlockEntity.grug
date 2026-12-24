@@ -33,6 +33,10 @@ export init(ctx: BlockEntityInitContext) {
     _register()
 }
 
+export render(ctx: RenderContext) {
+    ctx.draw_oriented_model(r"assets/grug/models/block/me_io_port.json", me.get_forward(), me.get_up())
+}
+
 # TileIOPort.tickingRequest. The reference sleeps when no input cell waits and is IDLE when the node
 # is inactive; the port ticks and returns at once in both cases. It works one input cell per tick.
 export tick() {

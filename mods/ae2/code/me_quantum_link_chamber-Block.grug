@@ -76,6 +76,10 @@ export shape(ctx: ShapeContext, world: Level, x: number, y: number, z: number) {
 # screen titled "Quantum Link Chamber" with the player's inventory at 8, 84. Its one singularity
 # slot is inventory slot 0 at (80, 37), as ContainerQNB binds it.
 export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
+    if _tool_takes_click(ctx, player) {
+        ctx.decline_use()
+        return
+    }
     layout: GUI = gui(r"assets/grug/textures/gui/chest.png")
     ink: Color = Color.rgb(64, 64, 64)
     layout.add_text("Quantum Link Chamber", 8, 6, ink)
@@ -149,4 +153,17 @@ local _at_key(dim: string, x: number, y: number, z: number) string {
     key = String.concat(key, String.from_number(y))
     key = String.concat(key, "/")
     return String.concat(key, String.from_number(z))
+}
+
+# The reference's wrench and network tool act before the block does (onItemUseFirst), so the block
+# leaves their click to them. A sneaking network tool is handed to the block.
+local _tool_takes_click(ctx: BlockUseContext, player: Player) bool {
+    held: Option[Item] = player.get_held_item()
+    if not held.has() {
+        return false
+    }
+    if equals(held.unwrap(), item(resource_location("grug:me_certus_quartz_wrench"))) or equals(held.unwrap(), item(resource_location("grug:me_nether_quartz_wrench"))) {
+        return true
+    }
+    return not ctx.is_sneaking() and equals(held.unwrap(), item(resource_location("grug:me_network_tool")))
 }

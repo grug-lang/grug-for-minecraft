@@ -18,6 +18,8 @@ export tick(ctx: TestTickContext) {
         level.place_block(x, y, z, "grug:me_controller")
         level.place_block(x, y, z + 1, "grug:me_energy_cell")
         level.place_block(x + 1, y, z + 1, "grug:me_crystal_growth_accelerator")
+        # An accelerator connects only along its up axis, so it lies toward the cell.
+        level.get_block_entity(x + 1, y, z + 1).unwrap().set_orientation(3, 5)
         cell: BlockEntity = level.get_block_entity(x, y, z + 1).unwrap()
         cell.set_saved_number("internalCurrentPower", 5000.0)
         step = 1

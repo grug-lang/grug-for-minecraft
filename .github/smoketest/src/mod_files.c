@@ -872,3 +872,59 @@ static union grug_value String_translate_with(ARGS) {
     return str(keep(out));
 }
 REGISTER("String", "translate_with", String_translate_with);
+
+// =============================================================================================
+// SECTION: Oriented models
+// =============================================================================================
+// A direction's unit vector, in the game's order: down, up, north, south, west, east.
+static const int DIRECTION_VECTORS[6][3] = {{0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}};
+// draw_model's turns on a vector: quarter turns about z, then y, then x, each clockwise seen from
+// the positive end of its axis.
+static void turn_vector(const int in[3], int x, int y, int z, int out[3]) {
+    int v[3] = {in[0], in[1], in[2]};
+    for (int i = 0; i < z; i++) { int a = v[0]; v[0] = v[1]; v[1] = -a; }
+    for (int i = 0; i < y; i++) { int a = v[0]; v[0] = -v[2]; v[2] = a; }
+    for (int i = 0; i < x; i++) { int a = v[1]; v[1] = v[2]; v[2] = -a; }
+    memcpy(out, v, sizeof v);
+}
+bool valid_orientation(double forward, double up) {
+    if (forward != floor(forward) || up != floor(up) || forward < 0 || forward > 5 || up < 0 || up > 5) return false;
+    return (int)forward / 2 != (int)up / 2;
+}
+// The quarter turns that carry the south face to forward and the top face to up. Every valid pair is
+// one of the 24 turns of a cube, so the search always ends at a match.
+static void oriented_angles(int forward, int up, double angles[3]) {
+    for (int n = 0; n < 64; n++) {
+        int x = n / 16, z = n / 4 % 4, y = n % 4, front[3], top[3];
+        turn_vector(DIRECTION_VECTORS[3], x, y, z, front);
+        turn_vector(DIRECTION_VECTORS[1], x, y, z, top);
+        if (!memcmp(front, DIRECTION_VECTORS[forward], sizeof front) && !memcmp(top, DIRECTION_VECTORS[up], sizeof top)) {
+            angles[0] = x * 90;
+            angles[1] = y * 90;
+            angles[2] = z * 90;
+            return;
+        }
+    }
+}
+static union grug_value RenderContext_draw_oriented_model(ARGS) {
+    UNUSED;
+    if (!valid_orientation(a[2]._number, a[3]._number))
+        return fail("RenderContext.draw_oriented_model: forward and up have to be directions from 0 to 5 on different axes.");
+    double angles[3];
+    oriented_angles((int)a[2]._number, (int)a[3]._number, angles);
+    union grug_value turned[8] = {a[0], a[1], num(angles[0]), num(angles[1]), num(angles[2]), num(0), num(0), num(0)};
+    return draw_model_entry(turned, K_RENDER_CTX, "RenderContext.draw_oriented_model", "render", false);
+}
+REGISTER("RenderContext", "draw_oriented_model", RenderContext_draw_oriented_model);
+// The frame pass's oriented draw: the record holds the spin as the turn about y, beside the turns
+// about x and z the orientation takes.
+static union grug_value RFC_draw_oriented_model(ARGS) {
+    UNUSED;
+    if (!valid_orientation(a[2]._number, a[3]._number))
+        return fail("RenderFrameContext.draw_oriented_model: forward and up have to be directions from 0 to 5 on different axes.");
+    double angles[3];
+    oriented_angles((int)a[2]._number, (int)a[3]._number, angles);
+    union grug_value turned[8] = {a[0], a[1], num(angles[0]), a[4], num(angles[2]), num(0), num(0), num(0)};
+    return draw_model_entry(turned, K_FRAME_CTX, "RenderFrameContext.draw_oriented_model", "render_frame", true);
+}
+REGISTER("RenderFrameContext", "draw_oriented_model", RFC_draw_oriented_model);

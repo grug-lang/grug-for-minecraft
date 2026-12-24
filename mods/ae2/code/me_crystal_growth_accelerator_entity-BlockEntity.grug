@@ -1,7 +1,7 @@
 # The node a Crystal Growth Accelerator (#2439) registers with the ME network. TileQuartzGrowthAccelerator
 # is an AENetworkTile with an idle draw of 8 and no power buffer: the grid pays the 8 and the block
 # only answers whether the grid is powered. The reference lets it connect on the faces along its up
-# axis, but wave one stores no orientation, so the port connects on every side and records that gap.
+# axis.
 # The node claims a slot in the store's node table on its first init, writes its facts to that record
 # and marks the graph dirty, so the root rebuilds the component the accelerator joined.
 export init(ctx: BlockEntityInitContext) {
@@ -14,9 +14,9 @@ export init(ctx: BlockEntityInitContext) {
 # phase-two deviation.
 export render(ctx: RenderContext) {
     if me.get_saved_number("powered") != 0 {
-        ctx.draw_model(r"assets/grug/models/block/me_crystal_growth_accelerator_on.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        ctx.draw_oriented_model(r"assets/grug/models/block/me_crystal_growth_accelerator_on.json", me.get_forward(), me.get_up())
     } else {
-        ctx.draw_model(r"assets/grug/models/block/me_crystal_growth_accelerator.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        ctx.draw_oriented_model(r"assets/grug/models/block/me_crystal_growth_accelerator.json", me.get_forward(), me.get_up())
     }
 }
 
@@ -30,6 +30,7 @@ export tick() {
     if slot < 0 {
         return
     }
+    _face_sides(store, slot)
     store.set_number(_idle_key(slot), 8.0)
     grid: string = store.get_list_text("nodes", slot, "grid")
     powered: number = 0
@@ -134,4 +135,23 @@ local _at_key(dim: string, x: number, y: number, z: number) string {
     key = String.concat(key, "/")
     key = String.concat(key, String.from_number(z))
     return key
+}
+
+# TileQuartzGrowthAccelerator connects only along its up axis (setValidSides(up, down)). The orientation is set after init, by the placement or a wrench, so the node follows it here.
+local _face_sides(store: Store, slot: number) {
+    sides: number = _sides()
+    if store.get_list_number("nodes", slot, "sides") != sides {
+        store.set_list_number("nodes", slot, "sides", sides)
+        store.set_number("dirty", 1)
+    }
+}
+
+local _sides() number {
+    bits: number = 48
+    if me.get_up() < 2 {
+        bits = 3
+    } else if me.get_up() < 4 {
+        bits = 12
+    }
+    return bits
 }

@@ -38,6 +38,8 @@ export tick(ctx: TestTickContext) {
 local _load(level: Level, x: number, y: number, z: number, tool: Item, capacity: number) {
     level.place_block(x, y, z, "grug:me_charger")
     charger: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    # A charger connects only along its up axis, so the row lies along the x axis.
+    charger.set_orientation(3, 5)
     charger.set_item_in_slot(0, tool, 1)
     charger.get_item_stack_in_slot(0).unwrap().get_data().set_number("internalCurrentPower", capacity - 100)
 }

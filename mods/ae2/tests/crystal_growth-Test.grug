@@ -20,7 +20,11 @@ export tick(ctx: TestTickContext) {
         level.place_block(x, y - 1, z, "minecraft:stone")
         level.place_block(x, y, z, "minecraft:water")
         _ring(level, x, y, z)
-        level.place_block(x + 2, y, z, "grug:me_creative_energy_cell")
+        # An accelerator connects only along its up axis, so each wet one has its own cell above it.
+        level.place_block(x + 1, y + 1, z, "grug:me_creative_energy_cell")
+        level.place_block(x - 1, y + 1, z, "grug:me_creative_energy_cell")
+        level.place_block(x, y + 1, z + 1, "grug:me_creative_energy_cell")
+        level.place_block(x, y + 1, z - 1, "grug:me_creative_energy_cell")
         step = 1
         ctx.not_done()
     } else if step == 1 {

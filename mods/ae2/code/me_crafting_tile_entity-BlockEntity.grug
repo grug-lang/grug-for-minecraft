@@ -32,7 +32,7 @@ export on_neighbor_change() {
 # RenderBlockCraftingCPU: an unformed tile is its plain cube. A formed one draws each face no other
 # crafting tile covers with its fit texture, a 3 pixel strip of ring along every edge no tile
 # continues, and a ring cube in every corner with no tile on any of its three sides. The monitor's
-# screen faces south, with the Fluix colour of an unpainted one.
+# screen is on the face it is oriented to, with the Fluix colour of an unpainted one.
 export render(ctx: RenderContext) {
     level: Level = me.level()
     pos: BlockPos = me.block_pos()
@@ -65,7 +65,9 @@ export render(ctx: RenderContext) {
         ctx.set_model_texture("f", r"assets/grug/textures/block/me_cpu_monitor_side.png")
     }
     if not down {
+        _monitor_screen(ctx, block, 0)
         ctx.draw_model(r"assets/grug/models/block/me_cpu_face_down.json", 0, 0, 0, 0, 0, 0)
+        _monitor_side(ctx, block)
         if not north {
             ctx.set_model_texture("s", r"assets/grug/textures/block/me_cpu_ring_long.png")
             ctx.draw_model(r"assets/grug/models/block/me_cpu_strip_down_north.json", 0, 0, 0, 0, 0, 0)
@@ -84,7 +86,9 @@ export render(ctx: RenderContext) {
         }
     }
     if not up {
+        _monitor_screen(ctx, block, 1)
         ctx.draw_model(r"assets/grug/models/block/me_cpu_face_up.json", 0, 0, 0, 0, 0, 0)
+        _monitor_side(ctx, block)
         if not north {
             ctx.set_model_texture("s", r"assets/grug/textures/block/me_cpu_ring_long.png")
             ctx.draw_model(r"assets/grug/models/block/me_cpu_strip_up_north.json", 0, 0, 0, 0, 0, 0)
@@ -103,7 +107,9 @@ export render(ctx: RenderContext) {
         }
     }
     if not north {
+        _monitor_screen(ctx, block, 2)
         ctx.draw_model(r"assets/grug/models/block/me_cpu_face_north.json", 0, 0, 0, 0, 0, 0)
+        _monitor_side(ctx, block)
         if not down {
             ctx.set_model_texture("s", r"assets/grug/textures/block/me_cpu_ring_long.png")
             ctx.draw_model(r"assets/grug/models/block/me_cpu_strip_north_down.json", 0, 0, 0, 0, 0, 0)
@@ -122,13 +128,9 @@ export render(ctx: RenderContext) {
         }
     }
     if not south {
-        if block == "grug:me_crafting_monitor" {
-            ctx.set_model_texture("f", r"assets/grug/textures/block/me_cpu_monitor_front.png")
-            ctx.draw_model(r"assets/grug/models/block/me_cpu_face_south.json", 0, 0, 0, 0, 0, 0)
-            ctx.set_model_texture("f", r"assets/grug/textures/block/me_cpu_monitor_side.png")
-        } else {
-            ctx.draw_model(r"assets/grug/models/block/me_cpu_face_south.json", 0, 0, 0, 0, 0, 0)
-        }
+        _monitor_screen(ctx, block, 3)
+        ctx.draw_model(r"assets/grug/models/block/me_cpu_face_south.json", 0, 0, 0, 0, 0, 0)
+        _monitor_side(ctx, block)
         if not down {
             ctx.set_model_texture("s", r"assets/grug/textures/block/me_cpu_ring_long.png")
             ctx.draw_model(r"assets/grug/models/block/me_cpu_strip_south_down.json", 0, 0, 0, 0, 0, 0)
@@ -147,7 +149,9 @@ export render(ctx: RenderContext) {
         }
     }
     if not west {
+        _monitor_screen(ctx, block, 4)
         ctx.draw_model(r"assets/grug/models/block/me_cpu_face_west.json", 0, 0, 0, 0, 0, 0)
+        _monitor_side(ctx, block)
         if not down {
             ctx.set_model_texture("s", r"assets/grug/textures/block/me_cpu_ring_long.png")
             ctx.draw_model(r"assets/grug/models/block/me_cpu_strip_west_down.json", 0, 0, 0, 0, 0, 0)
@@ -166,7 +170,9 @@ export render(ctx: RenderContext) {
         }
     }
     if not east {
+        _monitor_screen(ctx, block, 5)
         ctx.draw_model(r"assets/grug/models/block/me_cpu_face_east.json", 0, 0, 0, 0, 0, 0)
+        _monitor_side(ctx, block)
         if not down {
             ctx.set_model_texture("s", r"assets/grug/textures/block/me_cpu_ring_long.png")
             ctx.draw_model(r"assets/grug/models/block/me_cpu_strip_east_down.json", 0, 0, 0, 0, 0, 0)
@@ -212,7 +218,7 @@ export render(ctx: RenderContext) {
 }
 
 # RenderBlockCraftingCPUMonitor: a busy CPU's monitor shows the job's output over the amount still
-# owed, on the face the port draws as its screen. The item is drawn as a dropped one.
+# owed, on the screen's face. The item is drawn as a dropped one.
 export render_frame(ctx: RenderFrameContext) {
     if me.get_saved_list_size("monitor_job") == 0 {
         return
@@ -221,8 +227,26 @@ export render_frame(ctx: RenderFrameContext) {
     if not item_opt.has() {
         return
     }
-    ctx.draw_item(item_opt.unwrap(), 0, 1, 0.5, 0.4, 1.05)
-    ctx.draw_text(_wide_form(me.get_saved_number("monitor_count")), 3, 0.5, 0.3, 8.0 / 62.0, Color.rgb(0, 0, 0))
+    # 0.55 out from the middle of the screen face, a little below it on a wall.
+    face: number = me.get_forward()
+    x: number = 0.5
+    y: number = 0.4
+    z: number = 0.5
+    if face == 0 {
+        y = -0.05
+    } else if face == 1 {
+        y = 1.05
+    } else if face == 2 {
+        z = -0.05
+    } else if face == 3 {
+        z = 1.05
+    } else if face == 4 {
+        x = -0.05
+    } else {
+        x = 1.05
+    }
+    ctx.draw_item(item_opt.unwrap(), 0, 1, x, y, z)
+    ctx.draw_text(_wide_form(me.get_saved_number("monitor_count")), face, 0.5, 0.3, 8.0 / 62.0, Color.rgb(0, 0, 0))
 }
 
 export tick() {
@@ -1600,7 +1624,7 @@ local _draw_unformed(ctx: RenderContext, block: string) {
     } else if block == "grug:me_crafting_storage_64k" {
         ctx.draw_model(r"assets/grug/models/block/me_crafting_storage_64k.json", 0, 0, 0, 0, 0, 0)
     } else if block == "grug:me_crafting_monitor" {
-        ctx.draw_model(r"assets/grug/models/block/me_crafting_monitor.json", 0, 0, 0, 0, 0, 0)
+        ctx.draw_oriented_model(r"assets/grug/models/block/me_crafting_monitor.json", me.get_forward(), me.get_up())
     } else {
         ctx.draw_model(r"assets/grug/models/block/me_crafting_unit.json", 0, 0, 0, 0, 0, 0)
     }
@@ -1633,4 +1657,17 @@ local _wide_form(count: number) string {
         return precise
     }
     return String.concat(String.from_number(base), postfix)
+}
+
+# The monitor's screen texture for the face in its forward direction, and its casing for the rest.
+local _monitor_screen(ctx: RenderContext, block: string, side: number) {
+    if block == "grug:me_crafting_monitor" and me.get_forward() == side {
+        ctx.set_model_texture("f", r"assets/grug/textures/block/me_cpu_monitor_front.png")
+    }
+}
+
+local _monitor_side(ctx: RenderContext, block: string) {
+    if block == "grug:me_crafting_monitor" {
+        ctx.set_model_texture("f", r"assets/grug/textures/block/me_cpu_monitor_side.png")
+    }
 }
