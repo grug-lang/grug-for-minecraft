@@ -6,6 +6,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.WeakHashMap;
 
 /**
  * A mod's own rows (#1836): under a name the mod chose, either one number or a list of records, and
@@ -58,12 +59,20 @@ public final class GrugStore {
         return BY_BAG.computeIfAbsent(id, name -> new GrugStore());
     }
 
+    private static final Map<Object, GrugStore> BY_ENTITY = new WeakHashMap<>();
+
+    /** The data of an entity, which lives as long as the entity does (#2439). */
+    static synchronized GrugStore forEntity(Object entity) {
+        return BY_ENTITY.computeIfAbsent(entity, key -> new GrugStore());
+    }
+
     /** Drops every mod's rows, so a test starts from none, as a fresh save does. */
     public static synchronized void clearAll() {
         for (GrugStore store : BY_MOD.values()) {
             store.rows.clear();
         }
         BY_BAG.clear();
+        BY_ENTITY.clear();
     }
 
     double getNumber(String key) {

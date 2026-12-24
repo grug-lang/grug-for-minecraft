@@ -13,24 +13,6 @@ class PendingHostFunctions {
         unsupported("add_smelting_recipe");
     }
 
-    public static void register_achievement(String a0, long a1, double a2, double a3, String a4) {
-        unsupported("register_achievement");
-    }
-
-    public static double BlockUseContext_get_face(long a0) {
-        unsupported("BlockUseContext.get_face");
-        return 0;
-    }
-
-    public static boolean BlockUseContext_is_sneaking(long a0) {
-        unsupported("BlockUseContext.is_sneaking");
-        return false;
-    }
-
-    public static void BlockUseContext_take_held_item(long a0) {
-        unsupported("BlockUseContext.take_held_item");
-    }
-
     public static void ChestLootContext_add(long a0, long a1, double a2, double a3, double a4) {
         unsupported("ChestLootContext.add");
     }
@@ -47,23 +29,6 @@ class PendingHostFunctions {
 
     public static void CraftingContext_set_result(long a0, long a1) {
         unsupported("CraftingContext.set_result");
-    }
-
-    public static void Entity_damage(long a0, double a1) {
-        unsupported("Entity.damage");
-    }
-
-    public static double Entity_health(long a0) {
-        unsupported("Entity.health");
-        return 0;
-    }
-
-    public static void Entity_set_on_fire(long a0, double a1) {
-        unsupported("Entity.set_on_fire");
-    }
-
-    public static void Entity_set_sheep_color(long a0, double a1) {
-        unsupported("Entity.set_sheep_color");
     }
 
     public static void GUI_add_aligned_text(
@@ -177,60 +142,9 @@ class PendingHostFunctions {
         return false;
     }
 
-    public static void ItemEntity_discard(long a0) {
-        unsupported("ItemEntity.discard");
-    }
-
-    public static long ItemEntity_get_data(long a0) {
-        unsupported("ItemEntity.get_data");
-        return 0L;
-    }
-
-    public static long ItemEntity_position(long a0) {
-        unsupported("ItemEntity.position");
-        return 0L;
-    }
-
-    public static void ItemEntity_set_stack(long a0, long a1) {
-        unsupported("ItemEntity.set_stack");
-    }
-
-    public static void ItemEntity_set_unlimited_lifetime(long a0) {
-        unsupported("ItemEntity.set_unlimited_lifetime");
-    }
-
-    public static long ItemEntity_stack(long a0) {
-        unsupported("ItemEntity.stack");
-        return 0L;
-    }
-
-    public static long ItemUseContext_get_block_pos(long a0) {
-        unsupported("ItemUseContext.get_block_pos");
-        return 0L;
-    }
-
-    public static double ItemUseContext_get_face(long a0) {
-        unsupported("ItemUseContext.get_face");
-        return 0;
-    }
-
-    public static long ItemUseContext_get_level(long a0) {
-        unsupported("ItemUseContext.get_level");
-        return 0L;
-    }
-
     public static long ItemUseContext_get_store(long a0) {
         unsupported("ItemUseContext.get_store");
         return 0L;
-    }
-
-    public static boolean ItemUseContext_is_sneaking(long a0) {
-        unsupported("ItemUseContext.is_sneaking");
-        return false;
-    }
-
-    public static void ItemUseContext_replace_held_item(long a0, long a1) {
-        unsupported("ItemUseContext.replace_held_item");
     }
 
     public static long Level_get_store(long a0) {
@@ -238,47 +152,9 @@ class PendingHostFunctions {
         return 0L;
     }
 
-    public static void Player_award_achievement(long a0, String a1) {
-        unsupported("Player.award_achievement");
-    }
-
-    public static void Player_close_screen(long a0) {
-        unsupported("Player.close_screen");
-    }
-
-    public static String Player_get_name(long a0) {
-        unsupported("Player.get_name");
-        return "";
-    }
-
-    public static boolean Player_has_achievement(long a0, String a1) {
-        unsupported("Player.has_achievement");
-        return false;
-    }
-
     public static boolean Player_is_shift_down(long a0) {
         unsupported("Player.is_shift_down");
         return false;
-    }
-
-    public static long Player_ray_trace(long a0, double a1) {
-        unsupported("Player.ray_trace");
-        return 0L;
-    }
-
-    public static long RayHit_block_pos(long a0) {
-        unsupported("RayHit.block_pos");
-        return 0L;
-    }
-
-    public static long RayHit_entity(long a0) {
-        unsupported("RayHit.entity");
-        return 0L;
-    }
-
-    public static double RayHit_face(long a0) {
-        unsupported("RayHit.face");
-        return 0;
     }
 
     public static void TestTickContext_attack_entity(long a0, long a1, long a2) {

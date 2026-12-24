@@ -17,9 +17,17 @@ public final class GrugBlockUse {
     public static final class Context {
         private final Object player;
 
+        private final BlockPos pos;
+
         @GrugGenerated("marker: only a use call makes one")
-        private Context(Object player) {
+        private Context(Object player, BlockPos pos) {
             this.player = player;
+            this.pos = pos;
+        }
+
+        /** The clicked block. */
+        BlockPos pos() {
+            return pos;
         }
 
         /** The player the click was made by, whose hand the context may change. */
@@ -41,7 +49,11 @@ public final class GrugBlockUse {
 
     /** Opens the context of one {@code use()} call, which is whose hand the click may change. */
     static Context openContext(Object player) {
-        context = new Context(player);
+        return openContext(player, null);
+    }
+
+    static Context openContext(Object player, BlockPos pos) {
+        context = new Context(player, pos);
         return context;
     }
 
@@ -108,7 +120,14 @@ public final class GrugBlockUse {
         GrugObject playerObject = GrugEntities.entityData.get(playerId);
         Object player = playerObject == null ? null : playerObject.object;
         long contextHandle =
-                GrugEntities.addEntity(GrugEntityType.BlockUseContext, openContext(player));
+                GrugEntities.addEntity(
+                        GrugEntityType.BlockUseContext,
+                        openContext(
+                                player,
+                                new BlockPos(
+                                        (int) Math.floor(x),
+                                        (int) Math.floor(y),
+                                        (int) Math.floor(z))));
         try {
             boolean handled =
                     ExportFns.Block_use(blockHandle, contextHandle, worldId, x, y, z, playerId);

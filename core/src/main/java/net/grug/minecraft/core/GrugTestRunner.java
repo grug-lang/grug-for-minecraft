@@ -5,6 +5,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
 import net.grug.minecraft.grug.Grug;
+import net.grug.minecraft.grug.GrugAchievements;
 import net.grug.minecraft.grug.GrugConfig;
 import net.grug.minecraft.grug.GrugEntities;
 import net.grug.minecraft.grug.GrugErrors;
@@ -1419,6 +1420,7 @@ public class GrugTestRunner {
             GrugTestState.forcedNormalization = false;
             // Every test starts from a store with no rows, as a fresh save has.
             GrugStore.clearAll();
+            GrugAchievements.clearHeld();
             // A skip that is only known once the first tick has been tried (a forwarded_ test on a
             // run that does not forward) settles the force's restore in skipForwarded, so a false
             // answer fails the run rather than outliving it.

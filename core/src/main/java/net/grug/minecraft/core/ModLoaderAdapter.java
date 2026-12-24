@@ -416,6 +416,12 @@ public interface ModLoaderAdapter {
 
     Object createItemEntity(Object levelObj, double x, double y, double z, Object itemStackObj);
 
+    /** The loader's AE2 player and entity operations, or null while it has none (#2439). */
+    @GrugGenerated("the default arm: a loader without them reports each call")
+    default GrugEntityAccess entityAccess() {
+        return null;
+    }
+
     /** The loader's AE2 world operations, or null while it has none (#2439). */
     @GrugGenerated("the default arm: a loader without world operations reports each call")
     default GrugWorldAccess worldAccess() {

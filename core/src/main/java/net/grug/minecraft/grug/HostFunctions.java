@@ -8,6 +8,7 @@ import net.grug.minecraft.core.GrugControlServer;
 import net.grug.minecraft.core.GrugControlWire;
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugEnderTeleports;
+import net.grug.minecraft.core.GrugEntityAccess;
 import net.grug.minecraft.core.GrugForcedNormalization;
 import net.grug.minecraft.core.GrugFrameRequest;
 import net.grug.minecraft.core.GrugGiveCalls;
@@ -159,24 +160,23 @@ public class HostFunctions extends PendingHostFunctions {
             return;
         }
         worldChanged();
-        Object player = GrugBlockUse.context().player();
-        if (player == null) {
-            Grug.hostFunctionErrorHappened(
-                    Grug.statePtr,
-                    "BlockUseContext.replace_held_item: The click's player no longer resolves, so"
-                            + " no hand was changed.");
-            return;
-        }
+        Object player = clicker("BlockUseContext.replace_held_item");
+        if (player == null) return;
+        replaceHeld("BlockUseContext.replace_held_item", player, itemId);
+    }
+
+    private static void replaceHeld(String method, Object player, long itemId) {
         withEntity(
-                "BlockUseContext.replace_held_item",
+                method,
                 "item",
                 itemId,
                 item -> {
                     if (item == null) {
                         Grug.hostFunctionErrorHappened(
                                 Grug.statePtr,
-                                "BlockUseContext.replace_held_item: No item has that name, so the"
-                                        + " player's hand is unchanged.");
+                                method
+                                        + ": No item has that name, so the player's hand is"
+                                        + " unchanged.");
                         return;
                     }
                     ModLoaderAdapter adapter = GrugCore.getAdapter();
@@ -5539,6 +5539,323 @@ public class HostFunctions extends PendingHostFunctions {
     private static long entityOption(GrugEntityType type, Object object) {
         Object handle = object != null ? GrugEntities.addEntity(type, object) : null;
         return GrugEntities.addEntity(GrugEntityType.Option, new GrugOption(handle));
+    }
+
+    // Players, entities, dropped items and use contexts (#2439), through the loader's
+    // GrugEntityAccess, whose absence is reported by name.
+
+    private static GrugEntityAccess entityAccess(String method) {
+        GrugEntityAccess access = GrugCore.getAdapter().entityAccess();
+        if (access == null) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr, method + " is not implemented on this loader yet (#2439).");
+        }
+        return access;
+    }
+
+    private static <T> T withAccess(
+            String method,
+            String kind,
+            long id,
+            BiFunction<GrugEntityAccess, Object, T> use,
+            T missing) {
+        return withEntity(
+                method,
+                kind,
+                id,
+                object -> {
+                    GrugEntityAccess access = entityAccess(method);
+                    return access == null ? missing : use.apply(access, object);
+                },
+                missing);
+    }
+
+    private static void changeAccess(
+            String method, String kind, long id, BiConsumer<GrugEntityAccess, Object> change) {
+        worldChanged();
+        withAccess(
+                method,
+                kind,
+                id,
+                (access, object) -> {
+                    change.accept(access, object);
+                    return null;
+                },
+                null);
+    }
+
+    private static boolean requireUseContext(String method, long contextId) {
+        return requireContext(method, "use", contextId, GrugBlockUse.context());
+    }
+
+    private static boolean requireItemContext(String method, long contextId) {
+        return requireContext(method, "use", contextId, GrugItemUse.context());
+    }
+
+    /** The player of the open block click, reporting one that no longer resolves. */
+    private static Object clicker(String method) {
+        Object player = GrugBlockUse.context().player();
+        if (player == null) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr, method + ": The click's player no longer resolves.");
+        }
+        return player;
+    }
+
+    public static double BlockUseContext_get_face(long contextId) {
+        String method = "BlockUseContext.get_face";
+        if (!requireUseContext(method, contextId)) return -1;
+        Object player = clicker(method);
+        GrugEntityAccess access = entityAccess(method);
+        if (player == null || access == null) return -1;
+        GrugEntityAccess.RayHit hit = access.rayTrace(player, 8);
+        BlockPos clicked = GrugBlockUse.context().pos();
+        return hit != null && hit.block != null && hit.block.equals(clicked) ? hit.face : -1;
+    }
+
+    public static boolean BlockUseContext_is_sneaking(long contextId) {
+        String method = "BlockUseContext.is_sneaking";
+        if (!requireUseContext(method, contextId)) return false;
+        Object player = clicker(method);
+        GrugEntityAccess access = entityAccess(method);
+        return player != null && access != null && access.isSneaking(player);
+    }
+
+    public static void BlockUseContext_take_held_item(long contextId) {
+        String method = "BlockUseContext.take_held_item";
+        if (!requireUseContext(method, contextId)) return;
+        worldChanged();
+        Object player = clicker(method);
+        GrugEntityAccess access = entityAccess(method);
+        if (player != null && access != null) access.takeHeldItem(player);
+    }
+
+    public static long ItemUseContext_get_block_pos(long contextId) {
+        BlockPos pos =
+                requireItemContext("ItemUseContext.get_block_pos", contextId)
+                        ? GrugItemUse.context().pos()
+                        : null;
+        Object handle = pos != null ? GrugEntities.addEntity(GrugEntityType.BlockPos, pos) : null;
+        return GrugEntities.addEntity(GrugEntityType.Option, new GrugOption(handle));
+    }
+
+    public static double ItemUseContext_get_face(long contextId) {
+        if (!requireItemContext("ItemUseContext.get_face", contextId)) return -1;
+        return GrugItemUse.context().face();
+    }
+
+    public static long ItemUseContext_get_level(long contextId) {
+        if (!requireItemContext("ItemUseContext.get_level", contextId)) return 0L;
+        return GrugEntities.addEntity(GrugEntityType.Level, GrugItemUse.context().level());
+    }
+
+    public static boolean ItemUseContext_is_sneaking(long contextId) {
+        String method = "ItemUseContext.is_sneaking";
+        if (!requireItemContext(method, contextId)) return false;
+        GrugEntityAccess access = entityAccess(method);
+        return access != null && access.isSneaking(GrugItemUse.context().player());
+    }
+
+    public static void ItemUseContext_replace_held_item(long contextId, long itemId) {
+        String method = "ItemUseContext.replace_held_item";
+        if (!requireItemContext(method, contextId)) return;
+        worldChanged();
+        replaceHeld(method, GrugItemUse.context().player(), itemId);
+    }
+
+    public static void Entity_damage(long entityId, double amount) {
+        changeAccess(
+                "Entity.damage",
+                "entity",
+                entityId,
+                (access, entity) -> access.damage(entity, amount));
+    }
+
+    public static double Entity_health(long entityId) {
+        return withAccess("Entity.health", "entity", entityId, GrugEntityAccess::health, 0.0);
+    }
+
+    public static void Entity_set_on_fire(long entityId, double seconds) {
+        changeAccess(
+                "Entity.set_on_fire",
+                "entity",
+                entityId,
+                (access, entity) -> access.setOnFire(entity, (int) seconds));
+    }
+
+    public static void Entity_set_sheep_color(long entityId, double color) {
+        if (!wholeUpTo("Entity.set_sheep_color", "colour", color, 15)) return;
+        changeAccess(
+                "Entity.set_sheep_color",
+                "entity",
+                entityId,
+                (access, entity) -> access.setSheepColor(entity, (int) color));
+    }
+
+    public static void ItemEntity_discard(long entityId) {
+        changeAccess("ItemEntity.discard", "item entity", entityId, GrugEntityAccess::discard);
+        GrugEntities.removeEntity(entityId);
+    }
+
+    public static long ItemEntity_get_data(long entityId) {
+        return withEntity(
+                "ItemEntity.get_data",
+                "item entity",
+                entityId,
+                entity -> GrugEntities.addEntity(GrugEntityType.Store, GrugStore.forEntity(entity)),
+                0L);
+    }
+
+    public static long ItemEntity_position(long entityId) {
+        return withEntity(
+                "ItemEntity.position",
+                "item entity",
+                entityId,
+                entity ->
+                        GrugEntities.addEntity(
+                                GrugEntityType.Vec3,
+                                GrugCore.getAdapter().getEntityPosition(entity)),
+                0L);
+    }
+
+    public static void ItemEntity_set_stack(long entityId, long stackId) {
+        changeAccess(
+                "ItemEntity.set_stack",
+                "item entity",
+                entityId,
+                (access, entity) ->
+                        withStack(
+                                "ItemEntity.set_stack",
+                                stackId,
+                                stack -> {
+                                    access.setEntityStack(entity, stack);
+                                    return null;
+                                },
+                                null));
+    }
+
+    public static void ItemEntity_set_unlimited_lifetime(long entityId) {
+        changeAccess(
+                "ItemEntity.set_unlimited_lifetime",
+                "item entity",
+                entityId,
+                GrugEntityAccess::keepForever);
+    }
+
+    public static long ItemEntity_stack(long entityId) {
+        return withAccess(
+                "ItemEntity.stack",
+                "item entity",
+                entityId,
+                (access, entity) ->
+                        GrugEntities.addEntity(
+                                GrugEntityType.ItemStack, access.entityStack(entity)),
+                0L);
+    }
+
+    public static String Player_get_name(long playerId) {
+        return withAccess("Player.get_name", "player", playerId, GrugEntityAccess::playerName, "");
+    }
+
+    public static void Player_close_screen(long playerId) {
+        changeAccess("Player.close_screen", "player", playerId, GrugEntityAccess::closeScreen);
+    }
+
+    public static void register_achievement(
+            String id, long iconId, double column, double row, String parent) {
+        if (!GrugAchievements.register(id, parent)) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "register_achievement: The parent "
+                            + parent
+                            + " is not a registered achievement.");
+        }
+    }
+
+    /** Runs {@code use} with the player's name for an achievement that was declared. */
+    private static <T> T withAchievement(
+            String method, long playerId, String id, Function<String, T> use, T missing) {
+        if (!GrugAchievements.isRegistered(id)) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr, method + ": " + id + " is not a registered achievement.");
+            return missing;
+        }
+        return withAccess(
+                method,
+                "player",
+                playerId,
+                (access, player) -> use.apply(access.playerName(player)),
+                missing);
+    }
+
+    public static void Player_award_achievement(long playerId, String id) {
+        worldChanged();
+        withAchievement(
+                "Player.award_achievement",
+                playerId,
+                id,
+                name -> {
+                    GrugAchievements.award(name, id);
+                    return null;
+                },
+                null);
+    }
+
+    public static boolean Player_has_achievement(long playerId, String id) {
+        return withAchievement(
+                "Player.has_achievement",
+                playerId,
+                id,
+                name -> GrugAchievements.has(name, id),
+                false);
+    }
+
+    public static long Player_ray_trace(long playerId, double reach) {
+        GrugEntityAccess.RayHit hit =
+                withAccess(
+                        "Player.ray_trace",
+                        "player",
+                        playerId,
+                        (access, player) -> access.rayTrace(player, reach),
+                        null);
+        Object handle = hit != null ? GrugEntities.addEntity(GrugEntityType.RayHit, hit) : null;
+        return GrugEntities.addEntity(GrugEntityType.Option, new GrugOption(handle));
+    }
+
+    public static long RayHit_block_pos(long hitId) {
+        return withEntity(
+                "RayHit.block_pos",
+                "ray hit",
+                hitId,
+                object -> {
+                    BlockPos pos = ((GrugEntityAccess.RayHit) object).block;
+                    Object handle =
+                            pos != null
+                                    ? GrugEntities.addEntity(GrugEntityType.BlockPos, pos)
+                                    : null;
+                    return GrugEntities.addEntity(GrugEntityType.Option, new GrugOption(handle));
+                },
+                0L);
+    }
+
+    public static long RayHit_entity(long hitId) {
+        return withEntity(
+                "RayHit.entity",
+                "ray hit",
+                hitId,
+                object ->
+                        entityOption(
+                                GrugEntityType.Entity, ((GrugEntityAccess.RayHit) object).entity),
+                0L);
+    }
+
+    public static double RayHit_face(long hitId) {
+        return withEntity(
+                "RayHit.face",
+                "ray hit",
+                hitId,
+                object -> (double) ((GrugEntityAccess.RayHit) object).face,
+                -1.0);
     }
 
     // World reads and writes (#2439), through the loader's GrugWorldAccess, whose absence is
