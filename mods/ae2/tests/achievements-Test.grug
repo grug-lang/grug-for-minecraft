@@ -1,5 +1,8 @@
 # The achievement page (#2894): AchievementCraftingHandler, AchievementPickupHandler, the press
-# screen and the storage bus on an interface, each under the hierarchy's parents.
+# screen and the storage bus on an interface, each under the hierarchy's parents. A right-click is a
+# packet on 1.20.6, so each one is followed by a wait for what it does.
+step: number = 0
+
 export tick(ctx: TestTickContext) {
     player: Player = ctx.get_player()
     level: Level = ctx.get_client_level()
@@ -7,6 +10,47 @@ export tick(ctx: TestTickContext) {
     x: number = Math.floor(origin.x())
     y: number = Math.floor(origin.y())
     z: number = Math.floor(origin.z())
+
+    if step == 1 {
+        # 1.20.6 is where the click is a packet; its screen says the block's use has run.
+        if me.loader_name() == "1.20.6-forge" and not ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(not player.has_achievement("Presses"), "Presses should wait for the compass.")
+        ctx.close_screen()
+        ctx.craft_item(player, item_stack(item(resource_location("grug:me_meteorite_compass")), 0, 1))
+        ctx.use_block(level, x, y, z)
+        step = 2
+        ctx.not_done()
+        return
+    }
+    if step == 2 {
+        if not player.has_achievement("Presses") {
+            ctx.not_done()
+            return
+        }
+        ctx.close_screen()
+
+        ctx.craft_item(player, item_stack(item(resource_location("grug:me_interface")), 0, 1))
+        ctx.assert(not player.has_achievement("Recursive"), "Recursion should wait for the controller.")
+
+        player.award_achievement("Networking1")
+        player.award_achievement("Controller")
+        level.place_block(x + 2, y, z, "grug:me_cable_bus")
+        level.place_block(x + 3, y, z, "grug:me_interface")
+        ctx.set_held_item(player, item(resource_location("grug:me_storage_bus")))
+        ctx.use_block_face(level, x + 2, y, z, 5)
+        step = 3
+        ctx.not_done()
+        return
+    }
+    if step == 3 {
+        if not player.has_achievement("Recursive") {
+            ctx.not_done()
+        }
+        return
+    }
 
     ctx.craft_item(player, item_stack(item(resource_location("grug:me_charger")), 0, 1))
     ctx.assert(not player.has_achievement("Charger"), "An achievement should wait for its parent.")
@@ -26,21 +70,6 @@ export tick(ctx: TestTickContext) {
     chest: BlockEntity = level.get_block_entity(x, y, z).unwrap()
     chest.set_item_in_slot(5, item(resource_location("grug:me_silicon_press")), 1)
     ctx.use_block(level, x, y, z)
-    ctx.assert(not player.has_achievement("Presses"), "Presses should wait for the compass.")
-    ctx.close_screen()
-    ctx.craft_item(player, item_stack(item(resource_location("grug:me_meteorite_compass")), 0, 1))
-    ctx.use_block(level, x, y, z)
-    ctx.assert(player.has_achievement("Presses"), "Seeing a press should be earned.")
-    ctx.close_screen()
-
-    ctx.craft_item(player, item_stack(item(resource_location("grug:me_interface")), 0, 1))
-    ctx.assert(not player.has_achievement("Recursive"), "Recursion should wait for the controller.")
-
-    player.award_achievement("Networking1")
-    player.award_achievement("Controller")
-    level.place_block(x + 2, y, z, "grug:me_cable_bus")
-    level.place_block(x + 3, y, z, "grug:me_interface")
-    ctx.set_held_item(player, item(resource_location("grug:me_storage_bus")))
-    ctx.use_block_face(level, x + 2, y, z, 5)
-    ctx.assert(player.has_achievement("Recursive"), "A storage bus on an interface should be earned.")
+    step = 1
+    ctx.not_done()
 }
