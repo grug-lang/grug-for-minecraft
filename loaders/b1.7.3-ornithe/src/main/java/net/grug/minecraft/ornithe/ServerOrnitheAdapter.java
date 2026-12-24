@@ -253,6 +253,12 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
                 playerObj -> setCursor((PlayerEntity) playerObj, (Item) itemObj));
     }
 
+    @Override
+    void putCursorStack(PlayerEntity player, ItemStack stack) {
+        player.inventory.setCursorItem(stack);
+        GrugServerRun.sendCursor(player);
+    }
+
     private static void setCursor(PlayerEntity player, Item item) {
         player.inventory.setCursorItem(new ItemStack(item));
         GrugServerRun.sendCursor(player);

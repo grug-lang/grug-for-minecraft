@@ -2,8 +2,6 @@ package net.grug.minecraft.forge125;
 
 import cpw.mods.fml.common.FMLCommonHandler;
 
-import net.grug.minecraft.core.GrugStacks;
-import net.grug.minecraft.core.GrugWorldAccess;
 import net.grug.minecraft.core.GrugBlockIdCache;
 import net.grug.minecraft.core.GrugBlockSync;
 import net.grug.minecraft.core.GrugColumnSky;
@@ -22,10 +20,12 @@ import net.grug.minecraft.core.GrugRenderSettle;
 import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.core.GrugSendBuffer;
 import net.grug.minecraft.core.GrugSide;
+import net.grug.minecraft.core.GrugStacks;
 import net.grug.minecraft.core.GrugTestBox;
 import net.grug.minecraft.core.GrugTestOrigin;
 import net.grug.minecraft.core.GrugTestPlayerPin;
 import net.grug.minecraft.core.GrugTestPlayerSnap;
+import net.grug.minecraft.core.GrugWorldAccess;
 import net.grug.minecraft.core.GrugWorldReady;
 import net.grug.minecraft.core.ModLoaderAdapter;
 import net.grug.minecraft.forge125.block.GrugBlock;

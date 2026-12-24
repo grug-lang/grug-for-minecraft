@@ -124,8 +124,7 @@ public class Grug125Stacks implements GrugStacks {
     @Override
     public Object smeltResult(Object item, int damage) {
         ItemStack result =
-                FurnaceRecipes.smelting()
-                        .getSmeltingResult(new ItemStack((Item) item, 1, damage));
+                FurnaceRecipes.smelting().getSmeltingResult(new ItemStack((Item) item, 1, damage));
         return result == null ? null : result.copy();
     }
 }

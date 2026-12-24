@@ -331,7 +331,7 @@ public final class GrugAlphaMenu {
     private static ItemStack split(ItemStack stack, int amount) {
         ItemStack removed = new ItemStack(stack.id, amount, stack.metadata);
         stack.size -= amount;
-        return removed;
+        return GrugStackData.copy(stack, removed);
     }
 
     /**

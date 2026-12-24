@@ -714,6 +714,28 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
         return stack == null ? null : stack.getItem();
     }
 
+    @Override
+    ItemStack cursorStackOf(PlayerEntity player) {
+        GrugAlphaMenu menu = MENUS.get(player);
+        return menu != null ? menu.cursor : CARRIED_ITEMS.get(player);
+    }
+
+    @Override
+    void putCursorStack(PlayerEntity player, ItemStack stack) {
+        GrugAlphaMenu menu = MENUS.get(player);
+        if (menu != null) {
+            menu.cursor = stack;
+            sendToPlayer(player, GrugScreenContentPacket.of(menu));
+            return;
+        }
+        if (stack == null) {
+            CARRIED_ITEMS.remove(player);
+        } else {
+            CARRIED_ITEMS.put(player, stack);
+        }
+        sendCursorToPlayer(player, stack);
+    }
+
     /** Sets this server's cursor and sends it to the client that draws it (#1098, #1389). */
     @Override
     public void setCarriedItem(Object itemObj) {

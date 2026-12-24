@@ -13,15 +13,18 @@ import net.grug.minecraft.grug.GrugEntityType;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugShape;
 import net.grug.minecraft.grug.GrugShapes;
+import net.grug.minecraft.ornithe.GrugStackData;
 import net.grug.minecraft.ornithe.block.entity.GrugBlockEntity;
 import net.minecraft.block.BlockWithBlockEntity;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.block.material.Material;
 import net.minecraft.entity.mob.player.PlayerEntity;
+import net.minecraft.item.ItemStack;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.HitResult;
 import net.minecraft.world.World;
+import net.minecraft.world.WorldView;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -189,6 +192,14 @@ public class GrugBlock extends BlockWithBlockEntity {
         if (world.isMultiplayer) {
             return;
         }
+        // Placing has not taken the item yet, so the held stack still names the block.
+        ItemStack held = placer.inventory.getSelectedItem();
+        BlockEntity placed = world.getBlockEntity(x, y, z);
+        if (held != null && placed instanceof GrugBlockEntity) {
+            ((GrugBlockEntity) placed)
+                    .outputs()
+                    .setCustomName(GrugStackData.of(held).grug$customName());
+        }
         long blockHandle = Grug.createEntity(this.blockFileId);
         if (blockHandle != 0) {
             long worldId = GrugEntities.addEntity(GrugEntityType.Level, world);
@@ -196,6 +207,15 @@ public class GrugBlock extends BlockWithBlockEntity {
             ExportFns.Block_placed(blockHandle, worldId, x, y, z, playerId);
             Grug.destroyEntity(blockHandle);
         }
+    }
+
+    /** Powers a side by the strength BlockEntity.set_redstone_output gave it (#2439). */
+    @Override
+    public boolean hasSignal(WorldView world, int x, int y, int z, int face) {
+        BlockEntity entity = world.getBlockEntity(x, y, z);
+        // The face runs from the asker to this block, so the side asked is the opposite one.
+        return entity instanceof GrugBlockEntity
+                && ((GrugBlockEntity) entity).outputs().redstone(face ^ 1) > 0;
     }
 
     /** Stores the clicked face in the placed block, for a block that declared set_face_metadata. */
