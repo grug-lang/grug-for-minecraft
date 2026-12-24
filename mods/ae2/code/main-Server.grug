@@ -331,6 +331,7 @@ export item_picked_up(player: Player, stack: ItemStack) {
 # facades of it. ItemFacade.createFacadeForItem takes a solid block with no block entity and no
 # random tick, or glass.
 export craft_result(ctx: CraftingContext) {
+    _cable_craft(ctx)
     anchor: Item = item(resource_location("grug:me_cable_anchor"))
     covered: Option[Item] = ctx.get_item(4)
     if not covered.has() or ctx.get_item(0).has() or ctx.get_item(2).has() or ctx.get_item(6).has() or ctx.get_item(8).has() {
@@ -357,6 +358,98 @@ export craft_result(ctx: CraftingContext) {
     bag.set_list_item("facade", row, "item", block)
     bag.set_list_number("facade", row, "meta", ctx.get_damage(4))
     ctx.set_result(made)
+}
+
+# The cable recipes of network/cables, which take a cable of any colour: eight of one kind round a dye
+# make eight of that colour, and one washes back to Fluix in water. Wool covers a glass cable,
+# redstone and glowstone dust make one covered cable smart and four dense.
+local _cable_craft(ctx: CraftingContext) {
+    filled: number = 0
+    cables: number = 0
+    type: number = -1
+    dye: number = -1
+    water: number = 0
+    wool: number = 0
+    redstone: number = 0
+    glowstone: number = 0
+    slot: number = 0
+    while slot < 9 {
+        held: Option[Item] = ctx.get_item(slot)
+        if held.has() {
+            it: Item = held.unwrap()
+            filled = filled + 1
+            kind: number = _cable_type(it)
+            if kind >= 0 {
+                if cables > 0 and kind != type {
+                    return
+                }
+                type = kind
+                cables = cables + 1
+            } else if equals(it, item(resource_location("minecraft:water_bucket"))) {
+                water = water + 1
+            } else if _is(it, "minecraft:wool") {
+                wool = wool + 1
+            } else if equals(it, item(resource_location("minecraft:redstone"))) {
+                redstone = redstone + 1
+            } else if _is(it, "minecraft:glowstone_dust") {
+                glowstone = glowstone + 1
+            } else if slot == 4 {
+                dye = _dye_colour(it, ctx.get_damage(slot))
+            }
+        }
+        slot = slot + 1
+    }
+    if filled == 9 and cables == 8 and dye >= 0 {
+        ctx.set_result(item_stack(item(resource_location(_cable_name(type, dye))), 0, 8))
+    } else if filled == 2 and cables == 1 and water == 1 {
+        ctx.set_result(item_stack(item(resource_location(_cable_name(type, 16))), 0, 1))
+    } else if filled == 2 and cables == 1 and type == 0 and wool == 1 {
+        ctx.set_result(item_stack(item(resource_location("grug:me_cable_covered_fluix")), 0, 1))
+    } else if redstone == 1 and glowstone == 1 and type == 1 and filled == cables + 2 {
+        if cables == 1 {
+            ctx.set_result(item_stack(item(resource_location("grug:me_cable_smart_fluix")), 0, 1))
+        } else if cables == 4 {
+            ctx.set_result(item_stack(item(resource_location("grug:me_cable_dense_fluix")), 0, 1))
+        }
+    }
+}
+
+# 0 to 3 for a glass, covered, smart or dense cable of any colour, and -1 for anything else.
+local _cable_type(it: Item) number {
+    type: number = 0
+    while type < 4 {
+        colour: number = 0
+        while colour < 17 {
+            if equals(it, item(resource_location(_cable_name(type, colour)))) {
+                return type
+            }
+            colour = colour + 1
+        }
+        type = type + 1
+    }
+    return -1
+}
+
+# Whether the item is the one of that name, on a version that has it.
+local _is(it: Item, name: string) bool {
+    wanted: Option[Item] = find_item(resource_location(name))
+    return wanted.has() and equals(it, wanted.unwrap())
+}
+
+# AEColor's number of a dye, or -1: one item whose damage counts the other way up to 1.12, and one
+# item a colour afterwards.
+local _dye_colour(it: Item, damage: number) number {
+    if _is(it, "minecraft:dye") {
+        return 15 - damage
+    }
+    colour: number = 0
+    while colour < 16 {
+        if _is(it, String.concat(String.concat("minecraft:", _cable_colour(colour)), "_dye")) {
+            return colour
+        }
+        colour = colour + 1
+    }
+    return -1
 }
 
 # The nodes whose chunk has unloaded since the last tick. In the game an unloaded block entity does
@@ -2815,4 +2908,75 @@ local _inset(world: Level, x: number, y: number, z: number, under: string) {
     } else {
         _put(world, x, y, z, "minecraft:air")
     }
+}
+
+# The registry name of a cable part's item: type 0 to 3 is glass, covered, smart and dense, and the
+# colour is AEColor's number, 16 being Fluix.
+local _cable_name(type: number, colour: number) string {
+    return String.concat(String.concat("grug:me_cable_", _cable_kind(type)), String.concat("_", _cable_colour(colour)))
+}
+
+local _cable_kind(type: number) string {
+    if type == 0 {
+        return "glass"
+    }
+    if type == 1 {
+        return "covered"
+    }
+    if type == 2 {
+        return "smart"
+    }
+    return "dense"
+}
+
+local _cable_colour(colour: number) string {
+    if colour == 0 {
+        return "white"
+    }
+    if colour == 1 {
+        return "orange"
+    }
+    if colour == 2 {
+        return "magenta"
+    }
+    if colour == 3 {
+        return "light_blue"
+    }
+    if colour == 4 {
+        return "yellow"
+    }
+    if colour == 5 {
+        return "lime"
+    }
+    if colour == 6 {
+        return "pink"
+    }
+    if colour == 7 {
+        return "gray"
+    }
+    if colour == 8 {
+        return "light_gray"
+    }
+    if colour == 9 {
+        return "cyan"
+    }
+    if colour == 10 {
+        return "purple"
+    }
+    if colour == 11 {
+        return "blue"
+    }
+    if colour == 12 {
+        return "brown"
+    }
+    if colour == 13 {
+        return "green"
+    }
+    if colour == 14 {
+        return "red"
+    }
+    if colour == 15 {
+        return "black"
+    }
+    return "fluix"
 }

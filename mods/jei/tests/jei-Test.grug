@@ -53,6 +53,9 @@ export tick(ctx: TestTickContext) {
             return
         }
         ctx.open_inventory(ctx.get_player())
+        # The pointer is parked off the lists, so a key pressed after a click reads no hovered item,
+        # whatever the game's own pointer was doing when the screen opened.
+        ctx.set_mouse_position(0, 0)
         opened = true
         waited = 0
         ctx.not_done()

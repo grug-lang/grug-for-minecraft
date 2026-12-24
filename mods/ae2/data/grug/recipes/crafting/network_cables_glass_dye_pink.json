@@ -1,0 +1,20 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "pattern": [
+        "aaa",
+        "aba",
+        "aaa"
+    ],
+    "key": {
+        "a": {
+            "item": "grug:me_cable_glass_fluix"
+        },
+        "b": {
+            "item": "minecraft:pink_dye"
+        }
+    },
+    "result": {
+        "id": "grug:me_cable_glass_pink",
+        "count": 8
+    }
+}

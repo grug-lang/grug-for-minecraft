@@ -1891,19 +1891,18 @@ local _held_part(held: Option[Item]) number {
     } else if equals(it, item(resource_location("grug:me_cable_anchor"))) {
         return 880
     }
-    if equals(it, item(resource_location("grug:me_cable_glass_white"))) {
-        return 0
-    } else if equals(it, item(resource_location("grug:me_cable_glass_black"))) {
-        return 15
-    } else if equals(it, item(resource_location("grug:me_cable_glass_fluix"))) {
-        return 16
-    } else if equals(it, item(resource_location("grug:me_cable_covered_fluix"))) {
-        return 48
-    } else if equals(it, item(resource_location("grug:me_cable_smart_fluix"))) {
-        return 80
-    } else if equals(it, item(resource_location("grug:me_cable_dense_fluix"))) {
-        return 112
-    } else if equals(it, item(resource_location("grug:me_quartz_fiber"))) {
+    type: number = 0
+    while type < 4 {
+        colour: number = 0
+        while colour < 17 {
+            if equals(it, item(resource_location(_cable_name(type, colour)))) {
+                return type * 32 + colour
+            }
+            colour = colour + 1
+        }
+        type = type + 1
+    }
+    if equals(it, item(resource_location("grug:me_quartz_fiber"))) {
         return 144
     } else if equals(it, item(resource_location("grug:me_terminal"))) {
         return 176
@@ -2356,23 +2355,8 @@ local _drop_parts(world: Level, x: number, y: number, z: number, entity: BlockEn
 }
 
 local _part_item(type: number, colour: number) Item {
-    if type == 0 and colour == 0 {
-        return item(resource_location("grug:me_cable_glass_white"))
-    }
-    if type == 0 and colour == 15 {
-        return item(resource_location("grug:me_cable_glass_black"))
-    }
-    if type == 0 {
-        return item(resource_location("grug:me_cable_glass_fluix"))
-    }
-    if type == 1 {
-        return item(resource_location("grug:me_cable_covered_fluix"))
-    }
-    if type == 2 {
-        return item(resource_location("grug:me_cable_smart_fluix"))
-    }
-    if type == 3 {
-        return item(resource_location("grug:me_cable_dense_fluix"))
+    if type < 4 {
+        return item(resource_location(_cable_name(type, colour)))
     }
     if type == 4 {
         return item(resource_location("grug:me_quartz_fiber"))
@@ -3653,4 +3637,75 @@ local _recursion(world: Level, x: number, y: number, z: number, side: number, pl
     if name == "grug:me_interface" {
         player.award_achievement("Recursive")
     }
+}
+
+# The registry name of a cable part's item: type 0 to 3 is glass, covered, smart and dense, and the
+# colour is AEColor's number, 16 being Fluix.
+local _cable_name(type: number, colour: number) string {
+    return String.concat(String.concat("grug:me_cable_", _cable_kind(type)), String.concat("_", _cable_colour(colour)))
+}
+
+local _cable_kind(type: number) string {
+    if type == 0 {
+        return "glass"
+    }
+    if type == 1 {
+        return "covered"
+    }
+    if type == 2 {
+        return "smart"
+    }
+    return "dense"
+}
+
+local _cable_colour(colour: number) string {
+    if colour == 0 {
+        return "white"
+    }
+    if colour == 1 {
+        return "orange"
+    }
+    if colour == 2 {
+        return "magenta"
+    }
+    if colour == 3 {
+        return "light_blue"
+    }
+    if colour == 4 {
+        return "yellow"
+    }
+    if colour == 5 {
+        return "lime"
+    }
+    if colour == 6 {
+        return "pink"
+    }
+    if colour == 7 {
+        return "gray"
+    }
+    if colour == 8 {
+        return "light_gray"
+    }
+    if colour == 9 {
+        return "cyan"
+    }
+    if colour == 10 {
+        return "purple"
+    }
+    if colour == 11 {
+        return "blue"
+    }
+    if colour == 12 {
+        return "brown"
+    }
+    if colour == 13 {
+        return "green"
+    }
+    if colour == 14 {
+        return "red"
+    }
+    if colour == 15 {
+        return "black"
+    }
+    return "fluix"
 }

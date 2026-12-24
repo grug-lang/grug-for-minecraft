@@ -1,0 +1,20 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "pattern": [
+        "aaa",
+        "aba",
+        "aaa"
+    ],
+    "key": {
+        "a": {
+            "item": "grug:me_cable_dense_fluix"
+        },
+        "b": {
+            "item": "minecraft:red_dye"
+        }
+    },
+    "result": {
+        "id": "grug:me_cable_dense_red",
+        "count": 8
+    }
+}

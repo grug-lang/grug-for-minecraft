@@ -244,18 +244,8 @@ local _add_row(store: Store, list: string, added: Item, damage: number) {
 
 # The item of a part, from the type and colour numbers the cable bus saves.
 local _part_item(type: number, colour: number) Item {
-    if type == 0 and colour == 0 {
-        return item(resource_location("grug:me_cable_glass_white"))
-    } else if type == 0 and colour == 15 {
-        return item(resource_location("grug:me_cable_glass_black"))
-    } else if type == 0 {
-        return item(resource_location("grug:me_cable_glass_fluix"))
-    } else if type == 1 {
-        return item(resource_location("grug:me_cable_covered_fluix"))
-    } else if type == 2 {
-        return item(resource_location("grug:me_cable_smart_fluix"))
-    } else if type == 3 {
-        return item(resource_location("grug:me_cable_dense_fluix"))
+    if type < 4 {
+        return item(resource_location(_cable_name(type, colour)))
     } else if type == 4 {
         return item(resource_location("grug:me_quartz_fiber"))
     } else if type == 5 {
@@ -308,4 +298,75 @@ local _at_key(dim: string, x: number, y: number, z: number) string {
     key = String.concat(key, "/")
     key = String.concat(key, String.from_number(z))
     return key
+}
+
+# The registry name of a cable part's item: type 0 to 3 is glass, covered, smart and dense, and the
+# colour is AEColor's number, 16 being Fluix.
+local _cable_name(type: number, colour: number) string {
+    return String.concat(String.concat("grug:me_cable_", _cable_kind(type)), String.concat("_", _cable_colour(colour)))
+}
+
+local _cable_kind(type: number) string {
+    if type == 0 {
+        return "glass"
+    }
+    if type == 1 {
+        return "covered"
+    }
+    if type == 2 {
+        return "smart"
+    }
+    return "dense"
+}
+
+local _cable_colour(colour: number) string {
+    if colour == 0 {
+        return "white"
+    }
+    if colour == 1 {
+        return "orange"
+    }
+    if colour == 2 {
+        return "magenta"
+    }
+    if colour == 3 {
+        return "light_blue"
+    }
+    if colour == 4 {
+        return "yellow"
+    }
+    if colour == 5 {
+        return "lime"
+    }
+    if colour == 6 {
+        return "pink"
+    }
+    if colour == 7 {
+        return "gray"
+    }
+    if colour == 8 {
+        return "light_gray"
+    }
+    if colour == 9 {
+        return "cyan"
+    }
+    if colour == 10 {
+        return "purple"
+    }
+    if colour == 11 {
+        return "blue"
+    }
+    if colour == 12 {
+        return "brown"
+    }
+    if colour == 13 {
+        return "green"
+    }
+    if colour == 14 {
+        return "red"
+    }
+    if colour == 15 {
+        return "black"
+    }
+    return "fluix"
 }
