@@ -568,7 +568,6 @@ Screen.new() Screen
 .set_list_number(key: string, index: number, field: string, value: number)
 .set_list_text(key: string, index: number, field: string, text: string)
 .set_number(key: string, value: number)
-.sort_list(key: string, field: string, descending: bool)
 
 ## String
 String.compare(text: string, other: string) number

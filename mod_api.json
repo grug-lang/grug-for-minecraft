@@ -7405,29 +7405,6 @@
 						}
 					]
 				},
-				"sort_list": {
-					"description": "Reorders the records of the list under `key` by the value each holds under `field`, smallest first, or largest first with `descending`. Texts are compared as String.compare compares them and numbers by value, and a record without the field counts as an empty text among texts and as 0 among numbers. The sort is stable, so records with equal values keep their order, which lets a mod sort by a second field first and then by the first. A key that was never written is left alone, and a key that holds a number is reported.",
-					"parameters": [
-						{
-							"name": "key",
-							"type": {
-								"name": "string"
-							}
-						},
-						{
-							"name": "field",
-							"type": {
-								"name": "string"
-							}
-						},
-						{
-							"name": "descending",
-							"type": {
-								"name": "bool"
-							}
-						}
-					]
-				},
 				"list_size": {
 					"description": "The number of records in the list under `key`, or 0 when the key was never written. A key that holds a number is reported, because its value is not a record count.",
 					"return_type": {
