@@ -6,6 +6,7 @@
 # offered again instead of being spawned as the reference's overflow item.
 step: number = 0
 node: number = 0
+waited: number = 0
 
 export tick(ctx: TestTickContext) {
     level: Level = ctx.get_client_level()
@@ -15,6 +16,18 @@ export tick(ctx: TestTickContext) {
     y: number = Math.floor(origin.y())
     z: number = Math.floor(origin.z())
     player: Player = ctx.get_player()
+
+    # Fails before the runner's own tick budget does, to say which wait never ended.
+    waited = waited + 1
+    if waited > 1500 {
+        stuck: string = String.concat("The plane test is stuck in step ", String.from_number(step))
+        stuck = String.concat(stuck, " with the block in front of the plane being ")
+        stuck = String.concat(stuck, level.get_block(x + 1, y, z + 1))
+        stuck = String.concat(stuck, " and the node active flag ")
+        stuck = String.concat(stuck, String.from_number(store.get_list_number("nodes", node, "active")))
+        ctx.assert(false, stuck)
+        return
+    }
 
     if step == 0 {
         level.place_block(x, y, z, "grug:me_controller")
