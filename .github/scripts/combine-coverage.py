@@ -143,6 +143,8 @@ UNMASKED_DESCRIPTOR = b"GrugGeneratxd;"
 #   GrugSheetTile, GrugSpriteSlots, GrugSpriteSharing and GrugItemTextures) which stay measured.
 EXCLUDED_CLASSES = {
     "GenericHostFunctions",
+    # Keeps a stuck arrow's high block id on b1.7.3-stationapi (#3219). A mixin, so unmeasurable.
+    "ArrowEntityMixin",
     "MinecraftMixin",
     # Holds the joined client's connection timeout at zero while a control run owns it (#2395). A
     # mixin, so unmeasurable for the reason above: its method is copied into Connection and never

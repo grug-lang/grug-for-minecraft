@@ -515,6 +515,10 @@ public class StationApiAdapter extends GrugRecipeBookAdapter implements ModLoade
      * flattened chunk format, and hit with an arrow (#3219).
      */
     @Override
+    @GrugGenerated(
+            "the round trip's error answers need a missing level or player, a pack with no plain"
+                + " grug block or a corrupted read-back, none of which a run can force; the grug"
+                + " test asserts the id it answers")
     public long highBlockRoundTrip() {
         World world = (World) getLevel();
         Vec3 origin = getTestOrigin();
