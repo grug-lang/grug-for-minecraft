@@ -739,6 +739,7 @@ Vec3.zero() Vec3
 
 # Host functions
 
+add_smelting_recipe(input: Item, input_damage: number, output: ItemStack, experience: number)
 declare_liquid(name: string)
 drop_inventory(level: Level, x: number, y: number, z: number)
 equals(a: $Type, b: $Type) bool

@@ -73,8 +73,18 @@
 # fill level) chooses the texture. The four cables draw their arms and cores the same way. Phase one
 # has no loader (#2438) to show that geometry yet.
 
-# No init: the first node's init marks the graph dirty, and the tables the tick needs are the store
-# the host already holds, so there is nothing to set up once.
+# The furnace rows of recipes/processing/vanilla.recipe (#2899). The graph needs no setup here: the
+# first node's init marks it dirty, and the tables the tick needs are the store the host already
+# holds.
+export init() {
+    silicon: Item = item(resource_location("grug:me_silicon"))
+    add_smelting_recipe(item(resource_location("grug:me_gold_dust")), 0, item_stack(item(resource_location("minecraft:gold_ingot")), 0, 1), 0.0)
+    add_smelting_recipe(item(resource_location("grug:me_iron_dust")), 0, item_stack(item(resource_location("minecraft:iron_ingot")), 0, 1), 0.0)
+    add_smelting_recipe(item(resource_location("grug:me_flour")), 0, item_stack(item(resource_location("minecraft:bread")), 0, 1), 0.0)
+    add_smelting_recipe(item(resource_location("grug:me_nether_quartz_dust")), 0, item_stack(silicon, 0, 1), 0.0)
+    add_smelting_recipe(item(resource_location("grug:me_certus_quartz_dust")), 0, item_stack(silicon, 0, 1), 0.0)
+}
+
 export tick() {
     store: Store = me.get_store()
     now: number = store.get_number("tick_no") + 1

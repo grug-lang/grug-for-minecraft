@@ -464,23 +464,65 @@ static const struct vanilla_smelt {
     {"minecraft:gold_ore", 0, "minecraft:gold_ingot", 0},
     {"minecraft:clay_ball", 0, "minecraft:brick", 0},
 };
+// add_smelting_recipe: the recipes mods register, one per input item and damage, a later one
+// replacing an earlier one as a server that starts again does.
+static struct mod_smelt { char* input; int damage; char* output; int output_damage, count; }* mod_smelts;
+static size_t nmod_smelts;
+static struct mod_smelt* find_mod_smelt(const char* input, int damage) {
+    for (size_t i = 0; i < nmod_smelts; i++)
+        if (mod_smelts[i].damage == damage && !strcmp(mod_smelts[i].input, input)) return &mod_smelts[i];
+    return NULL;
+}
+static union grug_value hf_add_smelting_recipe(ARGS) {
+    UNUSED;
+    const char* input = get_obj(a[0]._id, K_ITEM)->str;
+    int damage = (int)java_int(a[1]._number);
+    struct obj* output = get_obj(a[2]._id, K_ITEM_STACK);
+    double experience = a[3]._number;
+    if (!(experience >= 0)) return fail("add_smelting_recipe: The experience has to be at least 0, and was %g.", experience);
+    struct mod_smelt* r = find_mod_smelt(input, damage);
+    if (!r) {
+        mod_smelts = xrealloc(mod_smelts, (nmod_smelts + 1) * sizeof *mod_smelts);
+        r = &mod_smelts[nmod_smelts++];
+        r->input = xstrdup(input);
+        r->damage = damage;
+    } else {
+        free(r->output);
+    }
+    r->output = xstrdup(get_obj(output->val._id, K_ITEM)->str);
+    r->output_damage = (int)java_int(output->x);
+    r->count = (int)output->y;
+    return none();
+}
+REGISTER(NULL, "add_smelting_recipe", hf_add_smelting_recipe);
 static union grug_value hf_item_smelt_result(ARGS) {
     UNUSED;
     struct obj* item = get_obj(a[0]._id, K_ITEM);
     if (!item) return fail("item_smelt_result: not an Item");  // SMOKETEST_EXCL_BRANCH@2026-12-09T09:23Z: grug type-checks the item argument, so no test can pass another object and the refusal is untaken
     const char* name = item->str;  // before new_obj, which may move the object table
     int damage = (int)java_int(a[1]._number);
-    uint64_t o = new_obj(K_OPTION);
-    for (size_t i = 0; i < sizeof vanilla_smelts / sizeof vanilla_smelts[0]; i++) {
+    const char* output = NULL;
+    int output_damage = 0, count = 1;
+    struct mod_smelt* r = find_mod_smelt(name, damage);
+    if (r) {
+        output = r->output;
+        output_damage = r->output_damage;
+        count = r->count;
+    }
+    for (size_t i = 0; !output && i < sizeof vanilla_smelts / sizeof vanilla_smelts[0]; i++) {
         if (strcmp(vanilla_smelts[i].input, name) || vanilla_smelts[i].damage != damage) continue;
-        uint64_t out = item_named(vanilla_smelts[i].output);
+        output = vanilla_smelts[i].output;
+        output_damage = vanilla_smelts[i].output_damage;
+    }
+    uint64_t o = new_obj(K_OPTION);
+    if (output) {
+        uint64_t out = item_named(output);
         uint64_t st = new_obj(K_ITEM_STACK);
         objs[st - 1].val = id(out);
-        objs[st - 1].x = (double)vanilla_smelts[i].output_damage;
-        objs[st - 1].y = 1;
+        objs[st - 1].x = (double)output_damage;
+        objs[st - 1].y = count;
         objs[o - 1].has = true;
         objs[o - 1].val = id(st);
-        break;
     }
     return id(o);
 }
