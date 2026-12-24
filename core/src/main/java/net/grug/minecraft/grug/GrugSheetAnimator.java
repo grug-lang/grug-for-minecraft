@@ -28,8 +28,9 @@ import java.util.TreeSet;
  * shows its top left tile. A declaration this class cannot play, {@code interpolate}, {@code width}
  * and {@code height} included, is a mod defect, and the texture then shows its top left tile.
  *
- * <p>A run that freezes animations shows the first frame of the sequence, the same as the game's
- * own atlases do, so a capture does not depend on the tick it lands on.
+ * <p>A capture must not depend on the tick it lands on, so the first frame of the sequence is shown
+ * while a CI or update-goldens run owns the client, and while any test run drives it: the R key
+ * runs every test, captures included, in a normal build.
  */
 public final class GrugSheetAnimator {
 
@@ -83,6 +84,17 @@ public final class GrugSheetAnimator {
     private final Map<Long, Tile> tiles = new HashMap<>();
     private long ticks;
 
+    /**
+     * Whether grug's animated sprites are held on their first frame.
+     *
+     * @param captureRun whether a CI or update-goldens run owns this client
+     * @param localRun whether a test run is driving in this JVM
+     * @param joinedRun whether this client is taking a server's test run
+     */
+    public static boolean held(boolean captureRun, boolean localRun, boolean joinedRun) {
+        return captureRun || localRun || joinedRun;
+    }
+
     /** Forgets every animation, for a resource reload that puts every sprite again. */
     public void clear() {
         tiles.clear();
@@ -120,11 +132,12 @@ public final class GrugSheetAnimator {
     /**
      * Advances one game tick and redraws the tiles whose frame changed.
      *
-     * @param frozen whether this run holds animations on their first frame
+     * @param held whether the sprites stay on their first frame, which {@link #held} decides
      * @return the sheets that changed, which the caller uploads
      */
-    public Set<Integer> tick(boolean frozen) {
-        if (!frozen) ticks++;
+    public Set<Integer> tick(boolean held) {
+        // Back to the start, not paused: a run that begins mid-cycle captures the first frame too.
+        ticks = held ? 0 : ticks + 1;
         Set<Integer> changed = new TreeSet<>();
         for (Tile tile : tiles.values()) {
             int frame = tile.frameAt(ticks);
