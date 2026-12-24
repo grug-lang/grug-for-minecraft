@@ -5527,26 +5527,6 @@
 						}
 					]
 				},
-				"item_block": {
-					"description": "The block an item forms, as the block's resource location, or an empty string for an item with no block, such as a bucket or a sword. A block item's resource location is its block's for every grug block item and every vanilla block item, so the running game's registry decides. The damage is the metadata the block takes where the version has variants.",
-					"parameters": [
-						{
-							"name": "item",
-							"type": {
-								"name": "Item"
-							}
-						},
-						{
-							"name": "damage",
-							"type": {
-								"name": "number"
-							}
-						}
-					],
-					"return_type": {
-						"name": "string"
-					}
-				},
 				"name": {
 					"description": "The world's own name as the game stores it, or the address a client dialled when it joined somebody else's server. A dedicated server answers its save's name, the directory under saves/, which a client joined to it never learns; in singleplayer both sides answer the same name. A client joined to another server answers the address it dialled on every loader: 1.20.6 reads its current-server record, and Alpha, 1.2.5 and b1.7.3 record the address the join they started was given, so a later join replaces an earlier launch address. A world whose name is empty answers world rather than an empty string. The answer can hold characters a filesystem refuses, so a mod that builds a path from it keeps only what it accepts; dimension is always path-safe.",
 					"return_type": {
@@ -11815,6 +11795,26 @@
 					}
 				}
 			]
+		},
+		"item_block": {
+			"description": "The block an item forms, as the block's resource location, or an empty string for an item with no block, such as a bucket or a sword. A block item's resource location is its block's for every grug block item and every vanilla block item, so the running game's registry decides. The damage is the metadata the block takes where the version has variants. It asks the registry alone, so code with no level, such as a mod's root file, can call it.",
+			"parameters": [
+				{
+					"name": "item",
+					"type": {
+						"name": "Item"
+					}
+				},
+				{
+					"name": "damage",
+					"type": {
+						"name": "number"
+					}
+				}
+			],
+			"return_type": {
+				"name": "string"
+			}
 		},
 		"item_burn_time": {
 			"description": "The ticks the item burns for in the game's own furnace, with the given damage, or 0 for an item that is no fuel there: 1600 for coal and 20000 for a lava bucket, with the version's own answer for everything else. A machine that burns what a furnace burns reads this rather than keeping its own table, so a version's fuels are the game's answer. Because each version has its own table, one item can answer a different number on two versions: 1.20.6 builds its fuel map in code, with a stick, a bowl and every sapling at 100 beside the wooden tools and wool, while 1.2.5 and the two Beta loaders read their built-in table and, on 1.2.5, the fuels its mods added.",

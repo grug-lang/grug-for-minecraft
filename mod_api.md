@@ -389,7 +389,6 @@ File.open(root: resource) File
 .is_liquid_source(x: number, y: number, z: number) bool
 .is_raining_at(x: number, y: number, z: number) bool
 .is_side_solid(x: number, y: number, z: number, face: number) bool
-.item_block(item: Item, damage: number) string
 .name() string
 .place_block(x: number, y: number, z: number, block_name: string)
 .play_sound(x: number, y: number, z: number, sound: string, volume: number, pitch: number)
@@ -840,6 +839,7 @@ is_operator() bool
 is_plain_opaque_block(item: Item) bool
 item(resource_location: ResourceLocation) Item
 item_at(index: number) Item
+item_block(item: Item, damage: number) string
 item_burn_time(item: Item, damage: number) number
 item_container_item(item: Item) Option[Item]
 item_count() number

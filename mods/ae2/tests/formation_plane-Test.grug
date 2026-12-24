@@ -1,8 +1,8 @@
 # PartFormationPlane (#2439), from Applied Energistics 2 rv3-beta-6. The plane is a write-only
 # storage handler: a configured block item that reaches the network is placed in the block the plane
-# faces, one per insertion, as the reference's onItemUse arm consumes one item. An empty partition,
-# an inverted partition and the reference's item-entity arm need a way to spawn an item entity the
-# host does not have, so this port accepts nothing in those cases rather than losing the item.
+# faces, one per insertion, as the reference's onItemUse arm consumes one item. With placing turned
+# off it throws the whole stack out as an item entity, and an inverter card turns the partition
+# around.
 step: number = 0
 node: number = 0
 sent: number = 0
@@ -44,11 +44,54 @@ export tick(ctx: TestTickContext) {
         store.set_list_number("request", at, "tag", 0)
         sent = 1
         ctx.not_done()
-    } else if level.get_block(x + 1, y, z + 1) != "grug:me_fluix_block" {
+    } else if step == 2 and level.get_block(x + 1, y, z + 1) != "grug:me_fluix_block" {
+        ctx.not_done()
+    } else if step == 2 {
+        bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+        bus.set_saved_number("plane_place_3", 0)
+        level.place_block(x + 1, y, z + 1, "minecraft:air")
+        step = 3
+        ctx.not_done()
+    } else if step == 3 {
+        if store.get_number(_key("plane_place", node, 3)) != 0 or store.get_number(_key("plane_blocked", node, 3)) != 0 {
+            ctx.not_done()
+        } else {
+            _send(store, store.get_list_text("nodes", node, "grid"), item(resource_location("grug:me_fluix_block")), 5)
+            step = 4
+            ctx.not_done()
+        }
+    } else if step == 4 {
+        if level.count_item_entities_of(x + 1, y, z + 1, 3, item(resource_location("grug:me_fluix_block"))) == 0 {
+            ctx.not_done()
+        } else {
+            bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+            bus.set_item_in_slot(103, item(resource_location("grug:me_inverter_card")), 1)
+            step = 5
+            ctx.not_done()
+        }
+    } else if step == 5 {
+        if store.get_number(_key("plane_inverter", node, 3)) == 0 {
+            ctx.not_done()
+        } else {
+            _send(store, store.get_list_text("nodes", node, "grid"), item(resource_location("minecraft:wheat")), 2)
+            step = 6
+            ctx.not_done()
+        }
+    } else if level.count_item_entities_of(x + 1, y, z + 1, 3, item(resource_location("minecraft:wheat"))) == 0 {
         ctx.not_done()
     } else {
-        ctx.assert(level.get_block(x + 1, y, z + 1) == "grug:me_fluix_block", "A formation plane should place the configured block.")
+        ctx.assert(level.get_block(x + 1, y, z + 1) == "minecraft:air", "A plane with placing turned off should throw the item out.")
     }
+}
+
+local _send(store: Store, grid: string, it: Item, count: number) {
+    at: number = store.list_append("request")
+    store.set_list_text("request", at, "grid", grid)
+    store.set_list_item("request", at, "item", it)
+    store.set_list_number("request", at, "damage", 0)
+    store.set_list_number("request", at, "count", count)
+    store.set_list_number("request", at, "extract", 0)
+    store.set_list_number("request", at, "tag", 0)
 }
 
 local _part(ctx: TestTickContext, player: Player, level: Level, x: number, y: number, z: number, side: number, name: string) {

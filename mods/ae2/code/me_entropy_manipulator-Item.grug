@@ -135,7 +135,7 @@ local _smelt(level: Level, x: number, y: number, z: number, name: string) bool {
         return false
     }
     result: ItemStack = result_opt.unwrap()
-    target: string = level.item_block(result.item(), result.damage())
+    target: string = item_block(result.item(), result.damage())
     if target == name {
         return false
     }

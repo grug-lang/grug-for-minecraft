@@ -2194,12 +2194,18 @@ local _insert_plane(store: Store, node: number, side: number, item: Item, damage
     if count <= 0 {
         return 0
     }
+    # A block the plane places takes one item. Anything else goes out as one item entity holding up
+    # to a stack, as PartFormationPlane.doInject's two arms do.
+    taken: number = 1
+    if store.get_number(_plane_key("plane_place", node, side)) == 0 or item_block(item, damage) == "" {
+        taken = Math.min(count, item_max_stack(item))
+    }
     key: string = _plane_key("plane_ops", node, side)
     at: number = store.list_append(key)
     store.set_list_item(key, at, "item", item)
     store.set_list_number(key, at, "damage", damage)
-    store.set_list_number(key, at, "count", 1)
-    return 1
+    store.set_list_number(key, at, "count", taken)
+    return taken
 }
 
 # An interface's share of an insertion: its nine own slots take up to 64 each, the row an interface
@@ -2261,29 +2267,31 @@ local _extract_interface(store: Store, node: number, side: number, item: Item, d
     return taken
 }
 
-# MEInventoryHandler.canAccept for a formation plane: an inverted partition takes nothing here, a
-# configuration row must name the item, and a fuzzy card ignores the damage as IGNORE_ALL does.
+# MEInventoryHandler.canAccept for a formation plane: an empty partition takes everything, a
+# configuration row must otherwise name the item, an inverter card turns the list around, and a
+# fuzzy card ignores the damage as IGNORE_ALL does.
 local _plane_accepts(store: Store, node: number, side: number, item: Item, damage: number) bool {
-    if store.get_number(_plane_key("plane_inverter", node, side)) != 0 {
-        return false
-    }
-    if store.get_number(_plane_key("plane_place", node, side)) == 0 {
-        return false
+    key: string = _plane_key("plane_cfg", node, side)
+    rows: number = store.list_size(key)
+    if rows == 0 {
+        return true
     }
     fuzzy: number = store.get_number(_plane_key("plane_fuzzy", node, side))
-    key: string = _plane_key("plane_cfg", node, side)
+    named: bool = false
     index: number = 0
-    rows: number = store.list_size(key)
     while index < rows {
         item_opt: Option[Item] = store.get_list_item(key, index, "item")
         if item_opt.has() and equals(item_opt.unwrap(), item) {
             if fuzzy != 0 or store.get_list_number(key, index, "damage") == damage {
-                return true
+                named = true
             }
         }
         index = index + 1
     }
-    return false
+    if store.get_number(_plane_key("plane_inverter", node, side)) != 0 {
+        return not named
+    }
+    return named
 }
 
 local _fill_key(node: number) string {
