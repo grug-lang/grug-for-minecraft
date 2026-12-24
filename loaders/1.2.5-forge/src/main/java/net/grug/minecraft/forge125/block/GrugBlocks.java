@@ -201,7 +201,7 @@ public final class GrugBlocks {
             int itemId = ids.take();
             // Item shifts its id by 256 internally, so this lands at Item.itemsList[itemId].
             GrugItem item = new GrugItem(itemId - 256, itemFileId, itemData);
-            if (hasHarvestClass(itemData)) {
+            if (HAS_FORGE && hasHarvestClass(itemData)) {
                 MinecraftForge.setToolClass(item, itemData.toolClass, itemData.harvestLevel);
             }
             item.setItemName(cleanName);
