@@ -4042,26 +4042,6 @@
 		"OverlayWorldBindingContext": {
 			"description": "The context of an overlay's world_binding() call, passed to it once for each press of one of the key bindings the mod declares in its about.json. A binding is the game's own kind of key: it has a name the player can see in the Controls screen, and the key it is bound to can be changed there, so a mod asks for a binding rather than reading a raw key. The press is delivered once per press and not once per repeat, and only while a world is shown with no screen open, the same gate `world_key` has, because a binding is the game's key and not a screen's. A context is only valid while its world_binding() call is running: saving it in a member variable and using it later is refused.",
 			"methods": {
-				"count_inventory_item": {
-					"description": "Test only: how many of the item the player's whole inventory holds across every slot, the hand's included, whatever the items' damage. It is how a test sees an item that reached a slot other than the hand. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
-					"parameters": [
-						{
-							"name": "player",
-							"type": {
-								"name": "Player"
-							}
-						},
-						{
-							"name": "item",
-							"type": {
-								"name": "Item"
-							}
-						}
-					],
-					"return_type": {
-						"name": "number"
-					}
-				},
 				"get_config": {
 					"description": "The mod's configuration, the same one its other exports read.",
 					"return_type": {
@@ -5975,6 +5955,26 @@
 				},
 				"close_screen": {
 					"description": "Closes whatever screen is open. On a client that is its own screen. On a dedicated server it is forwarded to the joined client of the player who started the run (#1094), which closes its own screen, and 1.20.6's server also closes the container menu the player the test runs as has open. One client serves a whole test run, so a screen a test opened outlives that test; a screenshot test that follows one which opened a GUI calls this, or it captures that panel instead of the world. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused."
+				},
+				"count_inventory_item": {
+					"description": "Test only: how many of the item the player's whole inventory holds across every slot, the hand's included, whatever the items' damage. It is how a test sees an item that reached a slot other than the hand. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
+					"parameters": [
+						{
+							"name": "player",
+							"type": {
+								"name": "Player"
+							}
+						},
+						{
+							"name": "item",
+							"type": {
+								"name": "Item"
+							}
+						}
+					],
+					"return_type": {
+						"name": "number"
+					}
 				},
 				"current_tick": {
 					"description": "Returns the current tick number within this test's execution, starting at 0. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
