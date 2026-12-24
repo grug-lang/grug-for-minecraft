@@ -310,6 +310,9 @@ EXCLUDED_CLASSES = {
     # implemented and every other method throws. It joins the measured set with the port that calls
     # them.
     "Forge1122Adapter",
+    # The 1.12.2 dedicated server's run driver (#3168): the tick subscription and the shutdown
+    # around core's measured GrugServerTick and GrugServerRunArms, as GrugServerRun1710 below.
+    "GrugServerRun1122",
     # The 1.7.10 block layer's registry, the same registration glue as GrugBlocks above: it runs
     # only inside the game's boot, which a headless CI cannot drive, and the name and material
     # tables it reads are core's.

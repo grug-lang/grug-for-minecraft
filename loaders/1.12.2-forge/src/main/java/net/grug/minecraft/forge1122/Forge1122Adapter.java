@@ -1,12 +1,24 @@
 package net.grug.minecraft.forge1122;
 
 import net.grug.minecraft.core.GrugSide;
+import net.grug.minecraft.core.GrugTestBox;
+import net.grug.minecraft.core.GrugTestOrigin;
+import net.grug.minecraft.core.GrugWorldReady;
 import net.grug.minecraft.core.ModLoaderAdapter;
 import net.grug.minecraft.grug.BlockDrop;
 import net.grug.minecraft.grug.BlockPos;
+import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugBlockEntityNbt;
 import net.grug.minecraft.grug.GrugModsDirectory;
+import net.grug.minecraft.grug.GrugVanillaBlocks;
 import net.grug.minecraft.grug.Vec3;
+import net.minecraft.block.Block;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityLiving;
+import net.minecraft.entity.item.EntityItem;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.util.math.AxisAlignedBB;
+import net.minecraft.world.World;
 import net.minecraftforge.fml.common.FMLCommonHandler;
 import net.minecraftforge.fml.relauncher.Side;
 
@@ -14,16 +26,69 @@ import java.awt.image.BufferedImage;
 import java.io.File;
 
 /**
- * The 1.12.2 Forge adapter, a skeleton (#3168). Only what a boot needs is implemented. Every other
- * call throws, because no test runs on this loader yet and a guess at the game-facing behaviour
- * would be untested. Each one lands with the port or the test that reads it.
+ * The 1.12.2 Forge adapter (#3168). What a boot and a dedicated server's run of one test need is
+ * implemented: the level and its clock, the fixed start the room is built around, the block reads
+ * and writes of the room, the entity sweeps and the server-side defaults. Every other call throws,
+ * because the loader does not render or accept a client yet and a guess at the game-facing
+ * behaviour would be untested. Each one lands with the port or the test that reads it.
  */
 public final class Forge1122Adapter implements ModLoaderAdapter {
     private static final String LOADER_NAME = "1.12.2-forge";
 
+    /** The block names this loader's column of the canonical table holds. */
+    private static final GrugVanillaBlocks.Loader BLOCKS = GrugVanillaBlocks.forLoader(LOADER_NAME);
+
+    /**
+     * Where a server-only run builds and stands: the test save's own player, as feet, the same
+     * point the 1.7.10 leg uses. No client joins, so there is no player object to read it from.
+     */
+    private static final double START_X = 37.5;
+
+    private static final double START_FEET_Y = 70.0;
+    private static final double START_Z = 24.5;
+
+    private static net.minecraft.util.math.BlockPos at(double x, double y, double z) {
+        return new net.minecraft.util.math.BlockPos(
+                (int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z));
+    }
+
+    /** The overworld, or null before the server has loaded it. */
+    private static World overworld() {
+        MinecraftServer server = FMLCommonHandler.instance().getMinecraftServerInstance();
+        if (server == null || server.worlds.length == 0) {
+            return null;
+        }
+        return server.worlds[0];
+    }
+
+    /**
+     * The block a canonical name asks for, or null for a name the registry does not hold. A name
+     * the table does not cover keeps the namespace a mod wrote, so a mod's own block resolves too.
+     */
+    private static Block resolveBlock(String blockName) {
+        String local = BLOCKS.localName(blockName);
+        return Block.getBlockFromName(local.contains(":") ? local : "minecraft:" + local);
+    }
+
     private static UnsupportedOperationException unimplemented(String call) {
         return new UnsupportedOperationException(
                 "the 1.12.2 adapter is a skeleton: " + call + " lands with the code that needs it");
+    }
+
+    /** Removes an entity at once, without its death drops. */
+    private static void remove(World world, Entity entity) {
+        world.removeEntityDangerously(entity);
+    }
+
+    @Override
+    public Vec3 getTestOrigin() {
+        return GrugTestOrigin.of(GrugTestOrigin.eyeOfFeet(START_X, START_FEET_Y, START_Z));
+    }
+
+    @Override
+    public boolean isBlock(Object levelObj, double x, double y, double z, String blockName) {
+        Block block = resolveBlock(blockName);
+        return block != null && ((World) levelObj).getBlockState(at(x, y, z)).getBlock() == block;
     }
 
     @Override
@@ -248,7 +313,14 @@ public final class Forge1122Adapter implements ModLoaderAdapter {
 
     @Override
     public void placeBlock(Object levelObj, double x, double y, double z, String blockName) {
-        throw unimplemented("placeBlock");
+        Block block = resolveBlock(blockName);
+        if (block == null) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr, "place_block: Could not resolve block " + blockName);
+            return;
+        }
+        // Flag 3 notifies the neighbours and sends the change to clients.
+        ((World) levelObj).setBlockState(at(x, y, z), block.getDefaultState(), 3);
     }
 
     @Override
@@ -278,7 +350,9 @@ public final class Forge1122Adapter implements ModLoaderAdapter {
 
     @Override
     public long getWorldTime(Object levelObj) {
-        throw unimplemented("getWorldTime");
+        // getWorldTime is the day time the sky follows, which wraps and can stand still. This one
+        // only counts up, which is what a test measuring a duration reads.
+        return ((World) levelObj).getTotalWorldTime();
     }
 
     @Override
@@ -318,7 +392,7 @@ public final class Forge1122Adapter implements ModLoaderAdapter {
 
     @Override
     public boolean isAir(Object levelObj, double x, double y, double z) {
-        throw unimplemented("isAir");
+        return ((World) levelObj).isAirBlock(at(x, y, z));
     }
 
     @Override
@@ -344,13 +418,24 @@ public final class Forge1122Adapter implements ModLoaderAdapter {
     @Override
     public void clearItemEntities(
             Object levelObj, double x1, double y1, double z1, double x2, double y2, double z2) {
-        throw unimplemented("clearItemEntities");
+        World world = (World) levelObj;
+        for (EntityItem item :
+                world.getEntitiesWithinAABB(
+                        EntityItem.class, new AxisAlignedBB(x1, y1, z1, x2, y2, z2))) {
+            remove(world, item);
+        }
     }
 
     @Override
     public void clearMobEntities(
             Object levelObj, double x1, double y1, double z1, double x2, double y2, double z2) {
-        throw unimplemented("clearMobEntities");
+        World world = (World) levelObj;
+        // A player is not an EntityLiving, so the test player is never in the list.
+        for (EntityLiving mob :
+                world.getEntitiesWithinAABB(
+                        EntityLiving.class, new AxisAlignedBB(x1, y1, z1, x2, y2, z2))) {
+            remove(world, mob);
+        }
     }
 
     @Override
@@ -417,12 +502,13 @@ public final class Forge1122Adapter implements ModLoaderAdapter {
 
     @Override
     public Object getLevel() {
-        throw unimplemented("getLevel");
+        return overworld();
     }
 
+    /** None: nobody has joined the server this suite runs on. */
     @Override
     public Object testPlayer() {
-        throw unimplemented("testPlayer");
+        return null;
     }
 
     @Override
@@ -432,23 +518,25 @@ public final class Forge1122Adapter implements ModLoaderAdapter {
 
     @Override
     public boolean isWorldReady(Object playerObj) {
-        throw unimplemented("isWorldReady");
+        World world = overworld();
+        return world != null
+                && GrugWorldReady.isReady(
+                        (x, y, z) -> isAir(world, x, y, z), START_X, START_FEET_Y, START_Z);
     }
 
+    /** A dedicated server draws no frame, so there is none to settle. */
     @Override
     public boolean isWorldSettled() {
-        throw unimplemented("isWorldSettled");
+        return true;
     }
 
+    /** A dedicated server draws no frame, so none is counted. */
     @Override
-    public void onFrameRendered() {
-        throw unimplemented("onFrameRendered");
-    }
+    public void onFrameRendered() {}
 
+    /** A dedicated server draws no frame, so there is nothing to forget. */
     @Override
-    public void forgetSettledFrames() {
-        throw unimplemented("forgetSettledFrames");
-    }
+    public void forgetSettledFrames() {}
 
     @Override
     public boolean registersModRecipes() {
@@ -495,15 +583,13 @@ public final class Forge1122Adapter implements ModLoaderAdapter {
         throw unimplemented("clearInventoryOf");
     }
 
+    /** No player has moved, so there is nothing to put back. */
     @Override
-    public void restorePlayerAfterTest() {
-        throw unimplemented("restorePlayerAfterTest");
-    }
+    public void restorePlayerAfterTest() {}
 
+    /** A dedicated server has no screen of its own to close. */
     @Override
-    public void closeOpenScreenForTest() {
-        throw unimplemented("closeOpenScreenForTest");
-    }
+    public void closeOpenScreenForTest() {}
 
     @Override
     public boolean isScreenOpenForTest() {
@@ -527,12 +613,12 @@ public final class Forge1122Adapter implements ModLoaderAdapter {
 
     @Override
     public void buildTestBox(int radius) {
-        throw unimplemented("buildTestBox");
+        GrugTestBox.build(this, getLevel(), START_X, START_FEET_Y, START_Z, radius, false);
     }
 
     @Override
     public void sweepTestItems() {
-        throw unimplemented("sweepTestItems");
+        GrugTestBox.sweepItems(this, getLevel(), START_X, START_FEET_Y, START_Z);
     }
 
     @Override

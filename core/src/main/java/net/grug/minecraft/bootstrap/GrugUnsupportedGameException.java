@@ -54,6 +54,16 @@ public final class GrugUnsupportedGameException extends RuntimeException {
         }
     }
 
+    /**
+     * {@link #unlessBootOnly}, but a CI run of a dedicated server carries on too, for a layer whose
+     * server side runs tests while its client side cannot be played yet.
+     */
+    public static void unlessCiRun(String game, Function<String, String> env, boolean dedicated) {
+        if (!dedicated || !"true".equals(env.apply("GRUG_CI"))) {
+            unlessBootOnly(game, env);
+        }
+    }
+
     static List<String> supported(GrugForgeLayers.Resources jar) {
         try (InputStream in = jar.open(LIST)) {
             if (in == null) {
