@@ -1376,6 +1376,17 @@ public class StationApiAdapter extends GrugRecipeBookAdapter implements ModLoade
     }
 
     @Override
+    public double countInventoryItem(Object playerObj, Object itemObj) {
+        Inventory inventory = ((PlayerEntity) playerObj).inventory;
+        int count = 0;
+        for (int slot = 0; slot < inventory.size(); slot++) {
+            ItemStack stack = inventory.getStack(slot);
+            if (stack != null && stack.getItem() == itemObj) count += stack.count;
+        }
+        return count;
+    }
+
+    @Override
     public double getHeldCount(Object playerObj) {
         ItemStack stack = ((PlayerEntity) playerObj).inventory.getSelectedItem();
         return stack == null ? 0.0 : stack.count;

@@ -29,8 +29,8 @@ static union grug_value BUC_decline_use(ARGS) {
 }
 REGISTER("BlockUseContext", "decline_use", BUC_decline_use);
 // replace_held_item (replace_held_item-Test, tank_bucket-Test): takes the item the block used up off
-// the hand. A stack of several loses one and keeps its item; the last one, or an empty hand, becomes
-// one of the named item. The toy world has one player with one hand and no second copy to sync, so
+// the hand. The last one, or an empty hand, becomes one of the named item; a stack of several loses
+// one and keeps its item, and the named item is given to the inventory. The toy world has one player with one hand and no second copy to sync, so
 // this is the whole answer every loader gives. An item keeps its entity id, as an Item is interned by
 // name here, so the hand a test reads back is the item the mod named.
 static union grug_value BUC_replace_held_item(ARGS) {
@@ -40,6 +40,7 @@ static union grug_value BUC_replace_held_item(ARGS) {
     if (!get_obj(a[1]._id, K_ITEM)) return fail("BlockUseContext.replace_held_item: not an Item");  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: grug type-checks the item argument, so no test can pass another object and the refusal is untaken
     if (inv[0].has && inv[0].count >= 2) {
         inv[0].count -= 1;
+        give_to_player(a[1]._id, 1);
     } else {
         inv[0].has = true; inv[0].item = a[1]._id; inv[0].count = 1;
     }

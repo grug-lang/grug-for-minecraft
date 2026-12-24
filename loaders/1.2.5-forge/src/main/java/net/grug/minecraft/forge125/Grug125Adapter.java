@@ -1635,6 +1635,15 @@ public abstract class Grug125Adapter extends GrugRecipeBookAdapter implements Mo
     }
 
     @Override
+    public double countInventoryItem(Object playerObj, Object itemObj) {
+        int count = 0;
+        for (ItemStack stack : ((EntityPlayer) playerObj).inventory.mainInventory) {
+            if (stack != null && stack.getItem() == itemObj) count += stack.stackSize;
+        }
+        return count;
+    }
+
+    @Override
     public double getHeldCount(Object playerObj) {
         ItemStack stack = ((EntityPlayer) playerObj).inventory.getCurrentItem();
         return stack == null ? 0.0 : stack.stackSize;

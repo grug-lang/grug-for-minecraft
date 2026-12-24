@@ -1,0 +1,89 @@
+# Covers a bucket clicked on a tank from a stack of several (#3189): the click uses one bucket, and
+# the one it becomes goes into the inventory, as the game's own bucket does on a version where
+# buckets stack. BuildCraft 2.2.14's own buckets come one to a stack, so it has no such case. The
+# port's oil bucket stacks on every version, so filling a tank is checked everywhere. The empty
+# bucket stacks only where the game lets it, so draining a tank from a stack is checked there.
+step: number = 0
+waited: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(1000)
+}
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y()
+    z: number = origin.z()
+    player: Player = ctx.get_player()
+
+    bucket: Item = item(resource_location("minecraft:bucket"))
+    oil: Item = item(resource_location("grug:oil_bucket"))
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:tank")
+        ctx.clear_held_item(player)
+        give_item_stack(oil)
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    tank: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+
+    if step == 1 {
+        if ctx.get_held_count(player) != item_max_stack(oil) {
+            _wait(ctx, "the stack of oil buckets")
+            return
+        }
+        waited = 0
+        ctx.use_block(level, x, y, z)
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        if tank.get_liquid_amount() != 1000 or ctx.get_held_count(player) != item_max_stack(oil) - 1 or ctx.count_inventory_item(player, bucket) != 1 {
+            _wait(ctx, "one oil bucket of the stack becoming an empty one")
+            return
+        }
+        waited = 0
+        ctx.clear_inventory()
+        if item_max_stack(bucket) == 1 {
+            return
+        }
+        give_item_stack(bucket)
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        if ctx.get_held_count(player) != item_max_stack(bucket) {
+            _wait(ctx, "the stack of empty buckets")
+            return
+        }
+        waited = 0
+        ctx.use_block(level, x, y, z)
+        step = 4
+        ctx.not_done()
+        return
+    }
+
+    if tank.get_liquid_amount() != 0 or ctx.get_held_count(player) != item_max_stack(bucket) - 1 or ctx.count_inventory_item(player, oil) != 1 {
+        _wait(ctx, "one empty bucket of the stack becoming an oil bucket")
+        return
+    }
+    ctx.clear_inventory()
+}
+
+local _wait(ctx: TestTickContext, what: string) {
+    waited = waited + 1
+    if waited >= 200 {
+        ctx.assert(false, String.concat("Never saw ", what))
+        return
+    }
+    ctx.not_done()
+}
