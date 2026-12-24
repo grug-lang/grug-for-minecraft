@@ -183,7 +183,10 @@ export tick(ctx: TestTickContext) {
                 waited = 0
             }
         }
-        ctx.assert(waited < 200, "A press or key on a catalyst should change the recipe screen's focus.")
+        ctx.assert(waited < 200 or catalyst_step != 0, "A left press on a catalyst should change the recipe screen's focus.")
+        ctx.assert(waited < 200 or catalyst_step != 1, "A right press on a catalyst should change the recipe screen's focus.")
+        ctx.assert(waited < 200 or catalyst_step != 2, "The recipe key on a catalyst should change the recipe screen's focus.")
+        ctx.assert(waited < 200 or catalyst_step != 3, "The uses key on a catalyst should change the recipe screen's focus.")
         if catalyst_step < 4 {
             if Math.remainder(waited, 20) == 5 {
                 _use_catalyst(ctx)
