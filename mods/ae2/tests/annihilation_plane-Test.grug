@@ -2,8 +2,8 @@
 # rv3-beta-6. On the plane's tick cadence it breaks the block it faces and injects the drop into the
 # grid; the plain plane takes the block's loot-table drop, the identity plane silk-harvests the block
 # itself. The port has no per-part energy draw yet, so the energy cost the reference charges (16
-# times as much for the identity plane) is not modelled. A drop the network cannot take is held and
-# offered again instead of being spawned as the reference's overflow item.
+# times as much for the identity plane) is not modelled. A drop the network cannot take spawns as
+# an overflow item.
 step: number = 0
 node: number = 0
 waited: number = 0

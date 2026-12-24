@@ -1713,8 +1713,7 @@ local _kb_key(node: number, slot: number) string {
 
 # PartLevelEmitter: each tick it reports how much of its configured stack the network holds, or every
 # item when none is configured, and turns its output on when that amount has crossed the threshold
-# its GUI sets. The host has no redstone output yet, so the part records the state and the last
-# reported value as saved numbers for the loader milestone that supplies the signal. isLevelEmitterOn
+# its GUI sets. _outputs turns it into the redstone signal. isLevelEmitterOn
 # decides it: a crafting card makes it on while the stack is requested, LOW_SIGNAL inverts the
 # comparison, and HIGH_SIGNAL (the default) is on at or above the threshold.
 local _level_emitter(store: Store, node: number, side: number, grid: string) {
@@ -1923,15 +1922,12 @@ local _reports_off() {
 # block the part faces and insert its drops into the grid. The reference checks the plane can pay the
 # energy and that the network can take the drops before it breaks anything; this port has no
 # per-part energy draw yet, so it only checks that some handler takes items. A remainder the network
-# cannot take is held on the part and offered again, where the reference spawns an overflow item the
-# plane would pick up on its next pass. The identity plane's silk harvest needs the host's block data
+# cannot take spawns as an overflow item the plane
+# picks up on a later pass. The identity plane's silk harvest needs the host's block data
 # and is not modelled, so it breaks like the plain plane and records the same drops.
 local _annihilation_plane(store: Store, node: number, side: number, grid: string, type: number) {
     _plane_finish(store, side)
     if _plane_pending(store, side) {
-        return
-    }
-    if _plane_hold_try(store, grid, side) {
         return
     }
     if _plane_pickup(store, grid, side) {
@@ -2109,34 +2105,8 @@ local _plane_pending(store: Store, side: number) bool {
     return false
 }
 
-# Offers the remainder a previous insert could not take again, one request at a time. A plane that
-# is already waiting, or that has nothing held, answers false so the caller may break a block.
-local _plane_hold_try(store: Store, grid: string, side: number) bool {
-    index: number = 0
-    count: number = me.get_saved_list_size("plane_hold")
-    while index < count {
-        if me.get_saved_list_number("plane_hold", index, "side") == side {
-            item_opt: Option[Item] = me.get_saved_list_item("plane_hold", index)
-            if not item_opt.has() {
-                me.remove_saved_list_record("plane_hold", index)
-                return false
-            }
-            damage: number = me.get_saved_list_number("plane_hold", index, "damage")
-            held: number = me.get_saved_list_number("plane_hold", index, "count")
-            me.remove_saved_list_record("plane_hold", index)
-            if held > 0 {
-                _post_request(store, grid, side, item_opt.unwrap(), damage, held, 0, 4)
-                return true
-            }
-            return false
-        }
-        index = index + 1
-    }
-    return false
-}
-
-# Uses an answered plane insert. Whatever the grid could not take is held for the next pass, so a
-# full network never loses a drop and the plane stops breaking while it has a remainder.
+# Uses an answered plane insert. Whatever the grid could not take spawns as an overflow item in front
+# of the plane (PartAnnihilationPlane.spawnOverflow), which the plane picks up again.
 local _plane_finish(store: Store, side: number) {
     while true {
         index: number = _done_record(store, side, 4)
@@ -2147,14 +2117,34 @@ local _plane_finish(store: Store, side: number) {
         remaining: number = store.get_number(_res_key("res_rem", tag))
         item_opt: Option[Item] = me.get_saved_list_item("bus_pending", index)
         if remaining > 0 and item_opt.has() {
-            at: number = me.append_saved_list_record("plane_hold")
-            me.set_saved_list_number("plane_hold", at, "side", side)
-            me.set_saved_list_item("plane_hold", at, item_opt.unwrap())
-            me.set_saved_list_number("plane_hold", at, "damage", me.get_saved_list_number("bus_pending", index, "damage"))
-            me.set_saved_list_number("plane_hold", at, "count", remaining)
+            _spawn_overflow(side, item_stack(item_opt.unwrap(), me.get_saved_list_number("bus_pending", index, "damage"), remaining))
         }
         me.remove_saved_list_record("bus_pending", index)
     }
+}
+
+local _spawn_overflow(side: number, stack: ItemStack) {
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = centre.x()
+    y: number = centre.y()
+    z: number = centre.z()
+    if side == 0 {
+        y = y - 1
+    } else if side == 1 {
+        y = y + 1
+    } else if side == 2 {
+        z = z - 1
+    } else if side == 3 {
+        z = z + 1
+    } else if side == 4 {
+        x = x - 1
+    } else {
+        x = x + 1
+    }
+    dropped: ItemEntity = item_entity(me.level(), x, y, z, stack)
+    dropped.set_pickup_delay(10)
+    dropped.entity().spawn(me.level())
 }
 
 # PartFormationPlane: a write-only item handler. It publishes its priority, partition and whether the
