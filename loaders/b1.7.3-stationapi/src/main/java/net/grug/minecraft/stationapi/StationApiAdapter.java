@@ -4,6 +4,7 @@ import net.fabricmc.api.EnvType;
 import net.fabricmc.loader.api.FabricLoader;
 import net.grug.minecraft.core.GrugBlockIdCache;
 import net.grug.minecraft.core.GrugBlockSync;
+import net.grug.minecraft.core.GrugEntityAccess;
 import net.grug.minecraft.core.GrugForcedNormalization;
 import net.grug.minecraft.core.GrugGameKeyQueue;
 import net.grug.minecraft.core.GrugLightBatch;
@@ -137,6 +138,19 @@ public class StationApiAdapter extends GrugRecipeBookAdapter implements ModLoade
     private final GrugStacks stacks = new StationApiStacks(this);
 
     private final GrugWorldAccess worldAccess = new StationApiWorldAccess(this);
+
+    private final GrugEntityAccess entityAccess = new StationApiEntityAccess(this);
+
+    @Override
+    public GrugEntityAccess entityAccess() {
+        return entityAccess;
+    }
+
+    /** Closes a player's screen: this client's own. The dedicated server overrides it. */
+    protected void closeScreenOf(Object player) {
+        ((net.minecraft.client.Minecraft) FabricLoader.getInstance().getGameInstance())
+                .setScreen(null);
+    }
 
     @Override
     public GrugStacks stacks() {

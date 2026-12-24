@@ -1155,4 +1155,9 @@ public class ServerStationApiAdapter extends StationApiAdapter {
     protected void removeEntity(World world, net.minecraft.entity.Entity entity) {
         world.serverRemove(entity);
     }
+
+    @Override
+    protected void closeScreenOf(Object player) {
+        ((ServerPlayerEntity) player).closeHandledScreen();
+    }
 }

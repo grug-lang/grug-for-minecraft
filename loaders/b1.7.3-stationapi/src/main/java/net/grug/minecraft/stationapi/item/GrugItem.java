@@ -1,11 +1,14 @@
 package net.grug.minecraft.stationapi.item;
 
 import net.grug.minecraft.grug.GrugItemData;
+import net.grug.minecraft.grug.GrugItemUse;
 import net.minecraft.block.Block;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.world.World;
 import net.modificationstation.stationapi.api.template.item.TemplateItem;
 import net.modificationstation.stationapi.api.util.Identifier;
 
@@ -94,5 +97,20 @@ public class GrugItem extends TemplateItem {
     @Override
     public int getAttackDamage(Entity target) {
         return data.attackDamage != null ? data.attackDamage : super.getAttackDamage(target);
+    }
+
+    /** A click on a block runs the item's {@code use}, which keeps the game from placing it. */
+    @Override
+    public boolean useOnBlock(
+            ItemStack stack, PlayerEntity player, World world, int x, int y, int z, int side) {
+        return GrugItemUse.useOnBlock(itemFileId, world, player, stack, x, y, z, side);
+    }
+
+    /** A click at the air, whose held stack the export may have replaced. */
+    @Override
+    public ItemStack use(ItemStack stack, World world, PlayerEntity player) {
+        GrugItemUse.useInAir(itemFileId, world, player, stack);
+        ItemStack held = player.inventory.getSelectedItem();
+        return held == null ? stack : held;
     }
 }
