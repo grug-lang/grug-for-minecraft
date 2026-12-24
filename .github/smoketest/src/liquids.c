@@ -22,6 +22,14 @@ const char* block_liquid(const char* name) {
     for (size_t i = 0; i < nblockdefs; i++) if (!strcmp(blockdefs[i].name, name)) return blockdefs[i].liquid ? canonical_liquid(blockdefs[i].liquid) : NULL;
     return NULL;
 }
+bool block_replaceable(const char* name) {
+    for (size_t i = 0; i < nblockdefs; i++) if (!strcmp(blockdefs[i].name, name)) return blockdefs[i].replaceable;
+    return false;
+}
+bool block_untargetable(const char* name) {
+    for (size_t i = 0; i < nblockdefs; i++) if (!strcmp(blockdefs[i].name, name)) return blockdefs[i].untargetable;
+    return false;
+}
 // One answer's check. A fill's amount is signed like the request, so a request of -500 may be
 // answered from -500 to 0 and one of 500 from 0 to 500. A take's answer has no lower bound, because
 // BuildCraft's actualEmtpy returns what the tank holds and a negative fill can leave that below

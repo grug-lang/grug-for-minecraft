@@ -2455,6 +2455,9 @@
 				"set_opaque_cube": {
 					"description": "Declares that this block is a full, opaque cube even though it draws its own geometry: it blocks light and hides the faces of the blocks beside it, the way a block with a model does. A block that draws its own geometry is otherwise not opaque, which is what lets a pipe or a machine be a shape no model JSON can express, so this is for a machine whose reference is a plain full cube, such as BuildCraft's pump. Only legal after set_custom_render() or set_frame_render(), because a block that draws a model is already as opaque as its model says. It is refused together with set_flat_lighting(): an opaque cube is shaded per side, so declaring both is reported as a defect in the block. Only legal on the context init() was passed, while that call is running: a context saved for later is refused."
 				},
+				"set_replaceable": {
+					"description": "Lets a block placed where this one stands take its place, as one placed into tall grass or water does. Call it from init(). Forge's equivalent is Block.isReplaceable, Fabric's BlockBehaviour.canBeReplaced."
+				},
 				"set_shape": {
 					"description": "Declares that this block's collision and selection boxes come from its shape export rather than being the full cube, which is what lets a machine be a shape no model JSON can express: a pipe that reaches towards what is beside it, a slab, a fence. The block's script then has to export shape, which the game asks for the boxes at a position every time it needs them, so the boxes are not fixed at registration and may follow the block's neighbours or its state. A block that declares set_shape without a shape export, or whose shape adds no box, reports an error and keeps the full cube. A block that exports shape without declaring it is reported as well, on its first query, because the game would never run that export; the declaration is what tells the game to ask at all. Only legal on the context init() was passed, while that call is running: a context saved for later is refused."
 				},
@@ -2463,6 +2466,9 @@
 				},
 				"set_stairs": {
 					"description": "Makes the block a stair as the game's own stairs are: it faces the way the placing player looks, hangs upside down when placed against the underside or the upper half of a side, and has the shape of stairs, corners included. Metadata is 0 east, 1 west, 2 south or 3 north, plus 4 when upside down. Forge's BlockStairs and Fabric's StairsBlock."
+				},
+				"set_untargetable": {
+					"description": "Makes the player's aim pass through this block, so it can be neither clicked nor mined by hand, and a click meets the block behind it. Call it from init(). Forge's equivalent is Block.canCollideCheck answering false, Fabric's an empty outline shape."
 				}
 			}
 		},
@@ -5337,6 +5343,32 @@
 				},
 				"is_liquid_source": {
 					"description": "Whether the space at the specified coordinates holds a source of the liquid it holds, a still block rather than one that only flows. It is the question Level.get_liquid cannot answer, because that name is the still name for a flowing liquid too (#1626), and the pump asks it before it takes a cell of a pool (#2035). A space with no liquid answers false. On 1.20.6 the block has to be a liquid block whose fluid state is a source, so a waterlogged block, kelp, seagrass and a bubble column answer false, the same blocks Level.get_liquid answers none for. On Alpha, Beta and Release 1.2.5 it is the material and the metadata: a block whose material is water's or lava's and whose metadata is 0 answers true, and one whose metadata is 1 to 8 answers false, because a flowing or falling liquid carries its decay there. A still liquid and a block of another mod that shares the material and has metadata 0 both answer true, and a flowing block that a neighbour change has just converted from a still one still has metadata 0 for the tick before it flows, so it answers true then, which is also the reference's rule. The raw block a cell holds, which is what tells a still liquid from a flow on the older loaders and is the membership a pump's flood uses, is Level.get_block.",
+					"return_type": {
+						"name": "bool"
+					},
+					"parameters": [
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "z",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
+				"is_raining_at": {
+					"description": "Whether rain falls at the block: it is raining, the block is open to the sky and the biome there has rain. Forge's equivalent is World.canLightningStrikeAt, Fabric's Level.isRainingAt.",
 					"return_type": {
 						"name": "bool"
 					},
@@ -10700,6 +10732,23 @@
 							"name": "pitch",
 							"type": {
 								"name": "number"
+							}
+						}
+					]
+				},
+				"set_raining": {
+					"description": "Test only: starts or stops the rain in the level. The runner stops it again before the next test.",
+					"parameters": [
+						{
+							"name": "level",
+							"type": {
+								"name": "Level"
+							}
+						},
+						{
+							"name": "raining",
+							"type": {
+								"name": "bool"
 							}
 						}
 					]

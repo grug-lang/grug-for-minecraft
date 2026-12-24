@@ -261,7 +261,7 @@ struct blockdef* blockdefs;
 size_t nblockdefs;
 // Block.init's own results. Block.init can place another undefined block, whose init nests inside
 // this one, so find_blockdef saves and restores it and keeps no pointer into `blockdefs`.
-struct binit { long be_file; long slots; const char* mod; bool shape; bool drops_nothing; bool custom_render; bool opaque_cube; bool display_tick; bool frame_render_bounds; float hardness; bool has_resistance; float resistance; float light; bool slab; bool stairs; bool face_meta; bool needs_pickaxe; char harvest_tool[10]; double harvest_level; const char* liquid; };
+struct binit { long be_file; long slots; const char* mod; bool shape; bool drops_nothing; bool custom_render; bool opaque_cube; bool display_tick; bool frame_render_bounds; float hardness; bool has_resistance; float resistance; float light; bool slab; bool stairs; bool face_meta; bool needs_pickaxe; char harvest_tool[10]; double harvest_level; const char* liquid; bool replaceable; bool untargetable; };
 static struct binit cur_binit;
 // A block that draws its own geometry is solid but see-through unless it declared set_opaque_cube;
 // a block with a model blocks light as its full cube does. The declarations are recorded here, so
@@ -370,6 +370,10 @@ REGISTER("BlockInitContext", "set_face_metadata", BIC_set_face_metadata);
 // set_drops_nothing declares that breaking the block leaves no item (drops_nothing-Test).
 static union grug_value BIC_set_drops_nothing(ARGS) { UNUSED; cur_binit.drops_nothing = true; return none(); }
 REGISTER("BlockInitContext", "set_drops_nothing", BIC_set_drops_nothing);
+static union grug_value BIC_set_replaceable(ARGS) { UNUSED; cur_binit.replaceable = true; return none(); }
+REGISTER("BlockInitContext", "set_replaceable", BIC_set_replaceable);
+static union grug_value BIC_set_untargetable(ARGS) { UNUSED; cur_binit.untargetable = true; return none(); }
+REGISTER("BlockInitContext", "set_untargetable", BIC_set_untargetable);
 static union grug_value BIC_set_harvest_tool(ARGS) {
     UNUSED;
     if (strcmp(a[1]._string, "pickaxe") && strcmp(a[1]._string, "axe") && strcmp(a[1]._string, "shovel"))
@@ -470,6 +474,8 @@ long resolve_block(const char* name) {
         cur_binit.resistance = 0.0;
         cur_binit.light = 0.0;
         cur_binit.liquid = NULL;
+        cur_binit.replaceable = false;
+        cur_binit.untargetable = false;
         cur_binit.mod = fi->mod_name;
         union grug_value arg = id(new_obj(K_CTX));
         call_contained(ent, G.block_init, &arg, 1);
@@ -490,6 +496,8 @@ long resolve_block(const char* name) {
         blockdefs[idx].harvest_level = cur_binit.harvest_level;
         blockdefs[idx].hardness = hardness;
         const char* liquid = cur_binit.liquid;
+        blockdefs[idx].replaceable = cur_binit.replaceable;
+        blockdefs[idx].untargetable = cur_binit.untargetable;
         cur_binit = outer;
         blockdefs[idx].slab = slab;
         blockdefs[idx].stairs = stairs;

@@ -1,6 +1,11 @@
 # TilePaint: two lumen paint balls at one face pile up in one paint cell, which a snowball from the
-# Color Applicator washes off and which goes when the block it lies on does.
+# Color Applicator washes off and which goes when the block it lies on does. The aim passes through
+# it, a block placed into it takes its place, and rain washes it away.
 step: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(60000)
+}
 
 export tick(ctx: TestTickContext) {
     level: Level = ctx.get_client_level()
@@ -44,6 +49,15 @@ export tick(ctx: TestTickContext) {
         _charge(ctx, player, 10000.0)
         ctx.use_held_item(player)
         ctx.assert(_splotches(level, x, y, z + 2) == 1, "A paint ball should paint the cleaned face again.")
+        ctx.assert(not ctx.block_ray_trace(level, x, y, z + 2, 0.5, 0.5, -1.0, 0.5, 0.5, 0.9), "Paint should not take the aim.")
+        ctx.set_held_item(player, item(resource_location("minecraft:cobblestone")))
+        ctx.use_block_face(level, x, y, z + 3, 2)
+        ctx.assert(level.get_block(x, y, z + 2) == "minecraft:cobblestone", "A block placed into paint should replace it.")
+        level.place_block(x, y, z + 2, "minecraft:air")
+        ctx.set_held_item(player, item(resource_location("grug:me_matter_cannon")))
+        _load(ctx, player, item(resource_location("grug:me_paint_ball_blue")), 1)
+        _charge(ctx, player, 10000.0)
+        ctx.use_held_item(player)
         level.place_block(x, y, z + 3, "minecraft:air")
         ctx.notify_neighbors(level, x, y, z + 3)
         step = 3
@@ -55,6 +69,23 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
+        level.place_block(x, y, z + 3, "minecraft:obsidian")
+        ctx.set_held_item(player, item(resource_location("grug:me_matter_cannon")))
+        _load(ctx, player, item(resource_location("grug:me_paint_ball_blue")), 1)
+        _charge(ctx, player, 10000.0)
+        ctx.use_held_item(player)
+        ctx.assert(level.get_block(x, y, z + 2) == "grug:me_paint", "A paint ball should paint the face once more.")
+        ctx.set_raining(level, true)
+        step = 4
+        ctx.not_done()
+        return
+    }
+    if step == 4 {
+        if not level.is_air(x, y, z + 2) {
+            ctx.not_done()
+            return
+        }
+        ctx.set_raining(level, false)
     }
 }
 

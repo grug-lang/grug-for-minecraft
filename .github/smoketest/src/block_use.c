@@ -516,7 +516,7 @@ static union grug_value use_block_click(const union grug_value a[], const char* 
     }
     struct block* t = find_block(at[0], at[1], at[2]);
     if (t  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: the position a committed test uses its item on holds no block object, so find_block answers NULL
-        && strcmp(t->name, "minecraft:air")) { stubbed = true; return none(); }  // SMOKETEST_EXCL@2026-12-08T02:41Z: t is NULL in every committed use, so this name check and its stub never run
+        && strcmp(t->name, "minecraft:air") && !block_replaceable(t->name)) { stubbed = true; return none(); }  // SMOKETEST_EXCL@2026-12-08T02:41Z: t is NULL in every committed use, so this name check and its stub never run
     on_block_break(at[0], at[1], at[2]);
     set_block(at[0], at[1], at[2], held);
     int meta = placement_metadata(held, face);
@@ -839,7 +839,7 @@ static bool outline_at(union grug_value level, long x, long y, long z, struct ou
         o->n = 1;  // SMOKETEST_EXCL@2026-12-08T02:41Z: a traced ray only meets a grug block this host models, because a committed test places its own blocks and never a vanilla one
         return true;  // SMOKETEST_EXCL@2026-12-08T02:41Z: a traced ray only meets a grug block this host models, because a committed test places its own blocks and never a vanilla one
     }
-    if (block_liquid(b->name)) return true;
+    if (block_liquid(b->name) || block_untargetable(b->name)) return true;
     if (!block_declares_shape(b->name)) {
         memcpy(o->v[0], cube, sizeof cube);
         o->n = 1;

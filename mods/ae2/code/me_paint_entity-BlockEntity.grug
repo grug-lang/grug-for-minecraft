@@ -40,6 +40,7 @@ export tick() {
         me.set_saved_number("clean", 0)
         _keep(clean - 1)
     }
+    _rain()
     _light()
 }
 
@@ -192,6 +193,16 @@ local _solid_behind(level: Level, x: number, y: number, z: number, side: number)
         return level.is_side_solid(x - 1, y, z, 5)
     }
     return level.is_side_solid(x + 1, y, z, 4)
+}
+
+# BlockPaint.fillWithRain: the game fills one column in sixteen chunks' worth a tick while it rains,
+# so a given block is picked one tick in 4096, and rain washes the paint there away.
+local _rain() {
+    pos: BlockPos = me.block_pos()
+    level: Level = me.level()
+    if level.is_raining_at(pos.x(), pos.y(), pos.z()) and level.random_int(4096) == 0 {
+        level.place_block(pos.x(), pos.y(), pos.z(), "minecraft:air")
+    }
 }
 
 local _light() {

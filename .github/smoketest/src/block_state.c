@@ -107,6 +107,23 @@ static union grug_value Level_is_side_solid(ARGS) {
 }
 REGISTER("Level", "is_side_solid", Level_is_side_solid);
 
+// The toy world's weather: rain reaches a block with nothing above it, in every biome.
+bool raining;
+static union grug_value Level_is_raining_at(ARGS) {
+    UNUSED;
+    long p[3];
+    pos_arg(a, p);
+    if (!raining) return boolean(false);
+    for (long y = p[1] + 1; y < p[1] + 256; y++) {
+        struct block* b = find_block(p[0], y, p[2]);
+        if (b && strcmp(b->name, "minecraft:air")) return boolean(false);
+    }
+    return boolean(true);
+}
+REGISTER("Level", "is_raining_at", Level_is_raining_at);
+static union grug_value TTC_set_raining(ARGS) { UNUSED; raining = a[2]._number != 0; return none(); }
+REGISTER("TestTickContext", "set_raining", TTC_set_raining);
+
 // The signal the block at (x, y, z) sends to the queried block it lies from in direction `from`, in
 // level.c's order of directions: down, up, west, east, north, south.
 int redstone_signal_from(long x, long y, long z, int from) {

@@ -1,12 +1,14 @@
 # Paint (BlockPaint): the splotches the Matter Cannon leaves, kept and drawn by its block entity. It
-# drops nothing and has no collision. Deviations: it can be targeted and broken by hand where the
-# reference's cannot, it is not replaced by a block placed into it, and rain does not wash it off.
+# drops nothing, has no collision, cannot be aimed at, gives way to a block placed into it and is
+# washed off by rain.
 export init(ctx: BlockInitContext) {
     ctx.set_material("water")
     ctx.set_hardness(2.2)
     ctx.set_drops_nothing()
     ctx.set_block_entity(e"me_paint_entity")
     ctx.set_shape()
+    ctx.set_replaceable()
+    ctx.set_untargetable()
 }
 
 # BlockPaint: the boxes the reference's own class declares, made block-local.

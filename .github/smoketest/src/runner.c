@@ -361,6 +361,7 @@ static int run_test(
     player_x = origin_x; player_y = origin_y - 3.0 - (double)1.62F; player_z = origin_z;
     player_yaw = 0.0; player_pitch = 0.0;
     player_sneaking = false;
+    raining = false;
     player_shift = false;
     player_dimension = "overworld";
     int rc = 0;

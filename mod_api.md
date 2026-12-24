@@ -185,9 +185,11 @@ export tick(ctx: TestTickContext)
 .set_liquid(liquid: string)
 .set_material(material_name: string)
 .set_opaque_cube()
+.set_replaceable()
 .set_shape()
 .set_slab()
 .set_stairs()
+.set_untargetable()
 
 ## BlockPos
 .above_n(n: number) BlockPos
@@ -380,6 +382,7 @@ File.open(root: resource) File
 .is_air(x: number, y: number, z: number) bool
 .is_hostile_spawn_space(x: number, y: number, z: number) bool
 .is_liquid_source(x: number, y: number, z: number) bool
+.is_raining_at(x: number, y: number, z: number) bool
 .is_side_solid(x: number, y: number, z: number, face: number) bool
 .item_block(item: Item, damage: number) string
 .name() string
@@ -763,6 +766,7 @@ String.trim(text: string) string
 .set_nbt_number(block_entity: BlockEntity, path: string, type: string, value: number)
 .set_player_position(x: number, y: number, z: number)
 .set_player_rotation(yaw: number, pitch: number)
+.set_raining(level: Level, raining: bool)
 .set_shift_down(shift: bool)
 .set_sneaking(player: Player, sneaking: bool)
 .sheep_color(target: Entity) number
