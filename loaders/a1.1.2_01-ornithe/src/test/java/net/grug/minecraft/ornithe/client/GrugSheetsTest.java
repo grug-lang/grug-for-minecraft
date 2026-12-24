@@ -94,7 +94,8 @@ class GrugSheetsTest {
 
         IllegalStateException error =
                 assertThrows(
-                        IllegalStateException.class, () -> GrugSheets.blocks().put(slot, broken));
+                        IllegalStateException.class,
+                        () -> GrugSheets.blocks().put(slot, broken, null));
 
         assertNotNull(error.getCause(), error.getMessage());
         assertTrue(error.getMessage().contains(slot.toString()), error.getMessage());
@@ -109,7 +110,8 @@ class GrugSheetsTest {
 
         IllegalStateException error =
                 assertThrows(
-                        IllegalStateException.class, () -> GrugSheets.blocks().put(slot, garbage));
+                        IllegalStateException.class,
+                        () -> GrugSheets.blocks().put(slot, garbage, null));
 
         assertTrue(error.getMessage().contains("not a readable image"), error.getMessage());
         assertTrue(error.getMessage().contains(slot.toString()), error.getMessage());
