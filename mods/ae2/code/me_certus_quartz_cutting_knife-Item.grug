@@ -1,19 +1,92 @@
-# Certus Quartz Cutting Knife: ToolCertusQuartzCuttingKnife. Its right-click opens GuiQuartzKnife, a
-# 176 by 184 panel drawn from quartzknife.png with its title "Quartz Cutting Knife" at (8, 6) and the
-# reference's inventory label at (8, 91). The input and output slots at (94, 44) and (134, 44), the
-# name field at (24, 32) and the cutting itself live in the tool's own item data, so they are the
-# item-slot and text-field gap recorded in the port notes; the durability the reference gives the tool
-# waits with them.
+# Certus Quartz Cutting Knife: ToolCertusQuartzCuttingKnife, 50 uses.
+
 export init(ctx: ItemInitContext) {
     ctx.set_durability(50)
 }
 
+# A right-click opens GuiQuartzKnife, a 176 by 184 panel drawn from quartzknife.png with its title
+# "Quartz Cutting Knife" at (8, 6), the reference's inventory label at (8, 91), the metal slot at
+# (94, 44), the output at (134, 44) and the name field at (24, 32). Typing a name with an iron ingot
+# in the metal slot shows an Inscriber Name Press that carries the name as "InscribeName", and taking
+# it uses one ingot and one point of the knife's durability (ContainerQuartzKnife.makePlate). The
+# metal slot takes iron ingots only: the reference also takes the ore dictionary's copper, tin, lead
+# and other ingots, which no vanilla version has.
+# Deviations: the reference drops the ingot when the screen closes, and the port keeps it in the
+# knife; a shift-click does not take the press; the output takes a press only onto an empty cursor.
 export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
+    bag: Store = stack.get_data()
+    _set_name(bag, "")
+    _open(player, stack)
+}
+
+export gui_button(ctx: ItemUseContext, player: Player, stack: ItemStack, button: string) {
+    bag: Store = stack.get_data()
+    colon: number = String.index_of(button, ":")
+    verb: string = String.substring(button, 0, colon)
+    if verb == "name" {
+        name: string = String.substring(button, colon + 1, String.length(button))
+        if String.length(name) > 32 {
+            name = String.substring(name, 0, 32)
+        }
+        _set_name(bag, name)
+    } else {
+        cursor: Option[ItemStack] = player.get_cursor_stack()
+        if cursor.has() or not _can_make(bag) {
+            return
+        }
+        press: ItemStack = item_stack(item(resource_location("grug:me_name_press")), 0, 1)
+        data: Store = press.get_data()
+        row: number = data.list_append("inscribe")
+        data.set_list_text("inscribe", row, "name", _name(bag))
+        bag.set_list_number("input", 0, "count", bag.get_list_number("input", 0, "count") - 1)
+        if stack.wear(1) {
+            player.close_screen()
+            player.set_cursor_stack(press)
+            return
+        }
+        # The screen reopens before the press lands on the cursor, which a new screen would empty.
+        _open(player, stack)
+        player.set_cursor_stack(press)
+        return
+    }
+    _open(player, stack)
+}
+
+local _open(player: Player, stack: ItemStack) {
+    bag: Store = stack.get_data()
     layout: GUI = gui(r"assets/grug/textures/gui/quartzknife.png")
     layout.set_size(176, 184)
     ink: Color = Color.rgb(64, 64, 64)
     layout.add_text("Quartz Cutting Knife", 8, 6, ink)
     layout.add_text("Inventory", 8, 91, ink)
     layout.add_player_inventory(8, 102, 8, 160)
+    layout.add_item_slot("input", 0, 94, 44)
+    layout.add_slot_filter(0, item(resource_location("minecraft:iron_ingot")), 64)
+    layout.add_text_field("name", _name(bag), 24, 32, 79, 9)
+    if _can_make(bag) {
+        layout.add_item(item(resource_location("grug:me_name_press")), 0, 134, 44, _name(bag))
+    }
+    layout.add_press_area("take", 134, 44, 16, 16)
     layout.open_item(player, stack)
+}
+
+local _can_make(bag: Store) bool {
+    if _name(bag) == "" or bag.list_size("input") == 0 {
+        return false
+    }
+    return bag.get_list_number("input", 0, "count") > 0
+}
+
+local _name(bag: Store) string {
+    if bag.list_size("knife") == 0 {
+        return ""
+    }
+    return bag.get_list_text("knife", 0, "name")
+}
+
+local _set_name(bag: Store, name: string) {
+    if bag.list_size("knife") == 0 {
+        row: number = bag.list_append("knife")
+    }
+    bag.set_list_text("knife", 0, "name", name)
 }

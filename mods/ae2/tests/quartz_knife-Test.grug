@@ -1,0 +1,48 @@
+# GuiQuartzKnife and the name press it cuts (#2947), and the Inscriber's naming with it, from Applied
+# Energistics 2 rv3-beta-6. ContainerQuartzKnife.getStackInSlot answers a press only with a metal
+# ingot in the slot and a name typed, and makePlate takes one ingot and one point of the knife.
+step: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        ctx.set_held_item(player, item(resource_location("grug:me_certus_quartz_cutting_knife")))
+        ctx.use_held_item(player)
+        ctx.assert(ctx.screen_open(), "The knife should open its screen.")
+        _press_output(ctx)
+        ctx.assert(not player.get_cursor_stack().has(), "An empty knife screen should give no press.")
+        player.set_cursor_stack(item_stack(item(resource_location("minecraft:iron_ingot")), 0, 2))
+        ctx.click_screen(ctx.gui_left() + 102, ctx.gui_top() + 52, 0)
+        ctx.assert(not player.get_cursor_stack().has(), "The metal slot should take the iron ingots.")
+        _press_output(ctx)
+        ctx.assert(not player.get_cursor_stack().has(), "Without a name there is no press.")
+        ctx.click_screen(ctx.gui_left() + 30, ctx.gui_top() + 34, 0)
+        ctx.press_screen_key(65, false, false, false)
+        ctx.press_screen_key(66, false, false, false)
+        _press_output(ctx)
+        cursor: Option[ItemStack] = player.get_cursor_stack()
+        ctx.assert(cursor.has(), "A named ingot should give a press.")
+        if cursor.has() {
+            press: ItemStack = cursor.unwrap()
+            ctx.assert(equals(press.item(), item(resource_location("grug:me_name_press"))), "The output should be a name press.")
+            data: Store = press.get_data()
+            ctx.assert(data.list_size("inscribe") == 1, "The press should carry its name.")
+            ctx.assert(String.length(data.get_list_text("inscribe", 0, "name")) == 2, "The name should be the two typed letters.")
+        }
+        held: Option[ItemStack] = player.get_held_stack()
+        ctx.assert(held.has(), "The knife should still be held.")
+        if held.has() {
+            knife: ItemStack = held.unwrap()
+            ctx.assert(knife.damage() == 1, "Cutting a press should wear the knife once.")
+            bag: Store = knife.get_data()
+            ctx.assert(bag.get_list_number("input", 0, "count") == 1, "Cutting a press should use one ingot.")
+        }
+        ctx.close_screen()
+    }
+}
+
+local _press_output(ctx: TestTickContext) {
+    ctx.click_screen(ctx.gui_left() + 142, ctx.gui_top() + 52, 0)
+}
