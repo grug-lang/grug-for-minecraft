@@ -172,6 +172,9 @@ EXCLUDED_CLASSES = {
     "ChunkMixin",
     "FlattenedChunkMixin",
     "GrugMixin",
+    # Keeps a run's chests in their ordinary textures (#3190). A mixin, so unmeasurable for the
+    # reason above.
+    "ChestRendererMixin",
     "GuiMixin",
     "GameGuiMixin",
     # Shows a declared binding's label where the game would print its saved name (#1849). A
