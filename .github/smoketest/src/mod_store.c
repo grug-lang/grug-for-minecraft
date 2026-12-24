@@ -108,6 +108,52 @@ static struct store_record* store_record_at(struct store* s, const char* key, do
     default: return &row->records[(size_t)index];
     }
 }
+// GUI.add_item_slot keeps a slot in the stack's data: record `index` of the list `key`, with the item,
+// its damage and its count, a count of 0 being an empty slot.
+static void record_number_set(struct store_record* r, const char* field, double value) {
+    for (size_t i = 0; i < r->nnums; i++) if (!strcmp(r->nums[i].key, field)) { r->nums[i].value = value; return; }
+    r->nums = xrealloc(r->nums, (r->nnums + 1) * sizeof *r->nums);
+    r->nums[r->nnums].key = xstrdup(field);
+    r->nums[r->nnums++].value = value;
+}
+void data_slot_read(size_t seed, const char* key, long index, struct slot* out) {
+    memset(out, 0, sizeof *out);
+    struct store_row* row = find_store_row(&stores[seed - 1], key);
+    if (!row || !row->is_list || (size_t)index >= row->nrecords) return;
+    struct store_record* r = &row->records[index];
+    for (size_t i = 0; i < r->nitems; i++) if (!strcmp(r->items[i].key, "item")) out->item = r->items[i].value;
+    for (size_t i = 0; i < r->nnums; i++) {
+        if (!strcmp(r->nums[i].key, "damage")) out->damage = r->nums[i].value;
+        if (!strcmp(r->nums[i].key, "count")) out->count = r->nums[i].value;
+    }
+    out->has = out->item && out->count > 0;
+}
+void data_slot_write(size_t seed, const char* key, long index, const struct slot* in) {
+    struct store* s = &stores[seed - 1];
+    struct store_row* row = find_store_row(s, key);
+    if (!row) {
+        row = add_store_row(s, key);
+        row->is_list = true;
+    }
+    if (!row->is_list) { fail("GUI.add_item_slot: the key %s holds a number, not a list", key); return; }
+    while (row->nrecords <= (size_t)index) {
+        row->records = xrealloc(row->records, (row->nrecords + 1) * sizeof *row->records);
+        memset(&row->records[row->nrecords++], 0, sizeof *row->records);
+    }
+    struct store_record* r = &row->records[index];
+    if (in->has) {
+        size_t i = 0;
+        while (i < r->nitems && strcmp(r->items[i].key, "item")) i++;
+        if (i == r->nitems) {
+            r->items = xrealloc(r->items, (r->nitems + 1) * sizeof *r->items);
+            r->items[r->nitems++].key = xstrdup("item");
+        }
+        r->items[i].value = in->item;
+    }
+    record_number_set(r, "damage", in->has ? in->damage : 0);
+    record_number_set(r, "count", in->has ? in->count : 0);
+}
+
 // The handle get_store answers, naming the running test's mod. The mod is the calling file's, which
 // the runner records before it makes that mod's server root and before any test code runs, so a
 // file never names another mod's rows.

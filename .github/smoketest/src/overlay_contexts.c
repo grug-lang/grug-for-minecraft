@@ -461,6 +461,30 @@ static union grug_value GUI_add_slot(ARGS) {
     return none();
 }
 REGISTER("GUI", "add_slot", GUI_add_slot);
+static union grug_value GUI_add_item_slot(ARGS) {
+    UNUSED;
+    struct gui* gu = gui_of(a[0]._id, "GUI.add_item_slot");
+    if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-24T12:00Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
+    if (gu->nslots >= GUI_MAX_SLOTS) return fail("GUI.add_item_slot: A GUI holds at most %d slots, so this one is not added.", GUI_MAX_SLOTS);  // SMOKETEST_EXCL_BRANCH@2026-12-24T12:00Z: the network tool binds nine, so no test reaches 128
+    double index = a[2]._number;
+    if (!is_whole(index) || index < 0 || index >= GUI_MAX_SLOTS) return fail("GUI.add_item_slot: The slot has to be a whole number from 0 to %d, and was %g.", GUI_MAX_SLOTS - 1, index);
+    for (size_t s = 0; s < gu->nslots; s++)
+        if (gu->slot_key[s] && gu->slot_index[s] == (int32_t)index) return fail("GUI.add_item_slot: the screen already has an item slot %g.", index);
+    gu->slot_key[gu->nslots] = keep(xstrdup(a[1]._string));
+    gu->slot_index[gu->nslots] = (int32_t)index;
+    gu->slot_x[gu->nslots] = java_int(a[3]._number);
+    gu->slot_y[gu->nslots] = java_int(a[4]._number);
+    gu->nslots++;
+    return none();
+}
+REGISTER("GUI", "add_item_slot", GUI_add_item_slot);
+// What a screen's own slot `s` holds: a block entity's inventory slot, or for an item slot a copy of
+// its record, which the caller writes back.
+static struct slot* gui_own_slot(const struct gui* gu, struct be* b, size_t s, struct slot* copy) {
+    if (!gu->slot_key[s]) return slot_of(b, (double)gu->slot_index[s]);
+    data_slot_read(screen_item_data, gu->slot_key[s], gu->slot_index[s], copy);
+    return copy;
+}
 // The index among a GUI's own slots of the one add_slot added for a block entity slot, or -1.
 static int own_slot(const struct gui* gu, int32_t slot) {
     for (size_t s = 0; s < gu->nslots; s++)
@@ -503,7 +527,8 @@ static bool slot_filter_takes(const struct gui* gu, struct be* b, int32_t slot, 
         for (size_t s = 0; s < gu->nslots; s++) {
             bool counted = false;
             for (size_t g = 0; g < gu->nfilters && !counted; g++) counted = !gu->slot_owner[s] && gu->filter_slot[g] == gu->slot_index[s];
-            struct slot* other = counted ? slot_of(b, (double)gu->slot_index[s]) : NULL;
+            struct slot copy;
+            struct slot* other = counted ? gui_own_slot(gu, b, s, &copy) : NULL;
             if (other && other->has && other->item == item) held += other->count;
         }
         return held < gu->filter_max[f];
@@ -596,6 +621,8 @@ static union grug_value GUI_open(ARGS) {
                 return fail("GUI.open: The GUI uses slot %ld, but the block entity only has %zu inventory slots.", slot, b->nslots);
         }
     for (size_t i = 0; i < gu->nslots; i++)
+        if (gu->slot_key[i]) return fail("GUI.open: add_item_slot keeps its slot in an item stack, so only open_item shows it.");
+    for (size_t i = 0; i < gu->nslots; i++)
         if (!gu->slot_owner[i] && (gu->slot_index[i] < 0 || gu->slot_index[i] >= (int32_t)b->nslots))
             return fail("GUI.open: The GUI uses slot %d, but the block entity only has %zu inventory slots.", gu->slot_index[i], b->nslots);
     return gui_present(gu, a[2]._id);
@@ -611,9 +638,11 @@ static union grug_value GUI_open_item(ARGS) {
     struct gui* gu = gui_of(a[0]._id, "GUI.open_item");
     if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:40Z: gui_of already raised for a non-GUI, so only another object type could take this
     if (!get_obj(a[2]._id, K_ITEM_STACK)) return fail("GUI.open_item: not an item stack");  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:40Z: grug type-checks the stack argument, so no test can pass another object and the refusal is untaken
-    if (gu->ngrids > 0 || gu->nslots > 0)
+    bool block_slot = false;
+    for (size_t i = 0; i < gu->nslots; i++) block_slot = block_slot || !gu->slot_key[i];
+    if (gu->ngrids > 0 || block_slot)
         return fail("GUI.open_item: An item screen has no block entity, so it cannot bind machine slots or a crafting grid.");  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:29Z: no committed item screen binds one, because an item has no inventory for add_slot to name and no block for a button to reach
-    size_t data = get_obj(a[2]._id, K_ITEM_STACK)->seed;
+    size_t data = gu->nslots ? stack_data_seed(a[2]._id) : get_obj(a[2]._id, K_ITEM_STACK)->seed;
     union grug_value shown = gui_present(gu, 0);
     screen_item_data = data;
     return shown;
@@ -920,6 +949,9 @@ static union grug_value TTC_click_screen(ARGS) {
     if (!b && (screen_kind != SCREEN_GUI || !screen_item_data)) { stubbed = true; return boolean(false); }  // the player's inventory screen has no block entity, and the vanilla slot overlay-Test presses on it is not modelled, so that run is STUBBED
     double mx = a[1]._number - gui_geometry(0), my = a[2]._number - gui_geometry(1);
     struct slot* hit = NULL;
+    struct slot kept;  // an item slot's record, written back below
+    const char* kept_key = NULL;
+    long kept_index = 0;
     uint64_t accepts = 0;  // the only item a filtered slot takes, 0 for a slot that takes any
     int32_t limit = 0;  // the most set_slot_limit lets the pressed slot take, 0 for no limit
     if (screen_kind == SCREEN_CHEST) {
@@ -972,7 +1004,9 @@ static union grug_value TTC_click_screen(ARGS) {
                 b = other;
                 accepts = gu->slot_accepts[s];
             }
-            hit = slot_of(b, (double)gu->slot_index[s]);
+            hit = gui_own_slot(gu, b, s, &kept);
+            kept_key = gu->slot_key[s];
+            kept_index = gu->slot_index[s];
             if (!gu->slot_owner[s] && carried_has && a[3]._number == 0) {
                 if (!slot_filter_takes(gu, b, gu->slot_index[s], carried_item)) return boolean(false);
                 limit = gu->slot_limit[s];
@@ -984,6 +1018,8 @@ static union grug_value TTC_click_screen(ARGS) {
         carried_has = true; carried_item = hit->item; carried_count = hit->count; carried_damage = hit->damage; carried_data = hit->data;
         slot_clear(hit);
     } else if (carried_has) {
+        // An item slot holds no data of its own for the stack in it.
+        if (kept_key && carried_data) return boolean(false);
         // A carried stack pressed on an empty slot places it there, which chest_screen_place-Test
         // presses. Over a slot that already holds one the game swaps or merges, which the host does
         // not model, so that press marks the run STUBBED and leaves the slot alone
@@ -996,6 +1032,7 @@ static union grug_value TTC_click_screen(ARGS) {
             carried_has = carried_count > 0;
         } else stubbed = true;
     }
+    if (kept_key) data_slot_write(screen_item_data, kept_key, kept_index, hit);
     if (b && b->item_inserted) stubbed = true;
     return boolean(false);
 }

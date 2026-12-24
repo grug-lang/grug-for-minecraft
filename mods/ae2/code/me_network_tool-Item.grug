@@ -2,12 +2,14 @@
 # 195 by 153 panel drawn from networkstatus.png with the network's stored and maximum power, its
 # energy usage and the machines on it. Any other right-click opens GuiNetworkTool, a 176 by 166 panel
 # drawn from toolbox.png with its title "Network Tool" at (8, 6), the reference's inventory label at
-# (8, 73) and the player inventory at (8, 84) and (8, 142). A sneaking click on a block is handed to
+# (8, 73) and the player inventory at (8, 84) and (8, 142), and a 3 by 3 of slots at (62, 19) for
+# upgrade cards, one a slot, kept in the tool's data under "upgrades", with the button left of the
+# panel that hides facades (hideFacades). A sneaking click on a block is handed to
 # the block and opens neither, and a click on a storage or conversion monitor opens neither, as
 # AbstractPartMonitor.showNetworkInfo answers false.
 # Deviations from the reference:
-# - The 3x3 upgrade slots, their use by other machines' screens and the facade toggle button are
-#   missing: an item screen cannot bind slots or buttons, so the tool stores no item data.
+# - Other machines' screens do not show the tool's upgrade slots, and hiding facades changes
+#   nothing until a renderer reads it.
 # - A block's own use runs before the item's (the reference's onItemUseFirst runs first), so a click
 #   on a machine or part with a screen opens that screen instead of the status.
 # - The clicked face stands in for the reference's hit vector when it looks for a monitor.
@@ -53,6 +55,12 @@ export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
     _open_status(level, store, player, stack, grid)
 }
 
+export gui_button(ctx: ItemUseContext, player: Player, stack: ItemStack, button: string) {
+    bag: Store = stack.get_data()
+    bag.set_number("hideFacades", 1 - bag.get_number("hideFacades"))
+    _open_tool(player, stack)
+}
+
 local _open_tool(player: Player, stack: ItemStack) {
     layout: GUI = gui(r"assets/grug/textures/gui/toolbox.png")
     layout.set_size(176, 166)
@@ -60,6 +68,28 @@ local _open_tool(player: Player, stack: ItemStack) {
     layout.add_text("Network Tool", 8, 6, ink)
     layout.add_text("Inventory", 8, 73, ink)
     layout.add_player_inventory(8, 84, 8, 142)
+    row: number = 0
+    while row < 3 {
+        column: number = 0
+        while column < 3 {
+            slot: number = row * 3 + column
+            layout.add_item_slot("upgrades", slot, 62 + column * 18, 19 + row * 18)
+            layout.add_slot_filter(slot, item(resource_location("grug:me_capacity_card")), 9)
+            layout.add_slot_filter(slot, item(resource_location("grug:me_acceleration_card")), 9)
+            layout.add_slot_filter(slot, item(resource_location("grug:me_redstone_card")), 9)
+            layout.add_slot_filter(slot, item(resource_location("grug:me_fuzzy_card")), 9)
+            layout.add_slot_filter(slot, item(resource_location("grug:me_inverter_card")), 9)
+            layout.add_slot_filter(slot, item(resource_location("grug:me_crafting_card")), 9)
+            layout.set_slot_limit(slot, 1)
+            column = column + 1
+        }
+        row = row + 1
+    }
+    facades: string = "Shown"
+    if stack.get_data().get_number("hideFacades") != 0 {
+        facades = "Hidden"
+    }
+    layout.add_button("facades", facades, -36, 8, 34, 16)
     layout.open_item(player, stack)
 }
 

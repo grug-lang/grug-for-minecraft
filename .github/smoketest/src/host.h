@@ -434,7 +434,7 @@ struct modfile { const char* path; const char* state; double changes, reloads; l
 #define GUI_MAX_ENTRIES 64  // GrugGuiLayoutCodec.MAX_ENTRIES
 #define GUI_MAX_SLOTS 128  // a machine screen such as the cell workbench binds more slots than grids
 #define GUI_MAX_VIEWS 8  // a terminal has one item view, and the cap bounds the layout's work
-struct gui { size_t ngrids; int32_t grid_start[GUI_MAX_ENTRIES], grid_x[GUI_MAX_ENTRIES], grid_y[GUI_MAX_ENTRIES]; size_t nresults, nslots, nbars, ngauges, nimages, ntexts; int32_t slot_index[GUI_MAX_SLOTS], slot_x[GUI_MAX_SLOTS], slot_y[GUI_MAX_SLOTS]; uint64_t slot_owner[GUI_MAX_SLOTS], slot_accepts[GUI_MAX_SLOTS]; int32_t width, height; size_t nviews; const char* view_list[GUI_MAX_VIEWS]; int32_t view_x[GUI_MAX_VIEWS], view_y[GUI_MAX_VIEWS], view_cols[GUI_MAX_VIEWS]; size_t nbuttons; const char* button_name[GUI_MAX_ENTRIES]; int32_t button_x[GUI_MAX_ENTRIES], button_y[GUI_MAX_ENTRIES], button_w[GUI_MAX_ENTRIES], button_h[GUI_MAX_ENTRIES]; bool fit; int32_t fit_base, fit_reserved, fit_max_rows, fit_rows; const char* view_button; const char* scroll_name; int32_t scroll_x, scroll_y, scroll_h, scroll_last, scroll_value, scroll_step; const char* field_name; const char* field_text; bool field_search; const char* ticker_name; long ticker_ticks, ticker_age; bool button_top[GUI_MAX_ENTRIES]; int32_t field_x, field_y, field_w, field_h; bool button_area[GUI_MAX_ENTRIES]; bool has_inventory; int32_t main_x, main_y, hot_x, hot_y; const char* shift_button; size_t nfilters; int32_t filter_slot[GUI_MAX_SLOTS], filter_max[GUI_MAX_SLOTS]; uint64_t filter_item[GUI_MAX_SLOTS]; int32_t slot_limit[GUI_MAX_SLOTS]; };
+struct gui { size_t ngrids; int32_t grid_start[GUI_MAX_ENTRIES], grid_x[GUI_MAX_ENTRIES], grid_y[GUI_MAX_ENTRIES]; size_t nresults, nslots, nbars, ngauges, nimages, ntexts; int32_t slot_index[GUI_MAX_SLOTS], slot_x[GUI_MAX_SLOTS], slot_y[GUI_MAX_SLOTS]; uint64_t slot_owner[GUI_MAX_SLOTS], slot_accepts[GUI_MAX_SLOTS]; int32_t width, height; size_t nviews; const char* view_list[GUI_MAX_VIEWS]; int32_t view_x[GUI_MAX_VIEWS], view_y[GUI_MAX_VIEWS], view_cols[GUI_MAX_VIEWS]; size_t nbuttons; const char* button_name[GUI_MAX_ENTRIES]; int32_t button_x[GUI_MAX_ENTRIES], button_y[GUI_MAX_ENTRIES], button_w[GUI_MAX_ENTRIES], button_h[GUI_MAX_ENTRIES]; bool fit; int32_t fit_base, fit_reserved, fit_max_rows, fit_rows; const char* view_button; const char* scroll_name; int32_t scroll_x, scroll_y, scroll_h, scroll_last, scroll_value, scroll_step; const char* field_name; const char* field_text; bool field_search; const char* ticker_name; long ticker_ticks, ticker_age; bool button_top[GUI_MAX_ENTRIES]; int32_t field_x, field_y, field_w, field_h; bool button_area[GUI_MAX_ENTRIES]; bool has_inventory; int32_t main_x, main_y, hot_x, hot_y; const char* shift_button; size_t nfilters; int32_t filter_slot[GUI_MAX_SLOTS], filter_max[GUI_MAX_SLOTS]; uint64_t filter_item[GUI_MAX_SLOTS]; int32_t slot_limit[GUI_MAX_SLOTS]; const char* slot_key[GUI_MAX_SLOTS]; };
 // The window the fake client draws in.
 #define WIDTH_PX 1280
 #define HEIGHT_PX 720
@@ -890,6 +890,9 @@ extern struct store* stores;
 struct store* new_item_data_store(void);
 struct store* store_for(const char* mod);
 struct store_row* find_store_row(struct store* s, const char* key);
+void data_slot_read(size_t seed, const char* key, long index, struct slot* out);
+void data_slot_write(size_t seed, const char* key, long index, const struct slot* in);
+size_t stack_data_seed(uint64_t stack);
 void clear_stores(void);
 union grug_value new_store_handle(void);
 

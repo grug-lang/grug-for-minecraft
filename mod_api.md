@@ -239,6 +239,7 @@ File.open(root: resource) File
 .add_filtered_block_slot(block_entity: BlockEntity, slot: number, x: number, y: number, accepts: Item)
 .add_image(x: number, y: number, u: number, v: number, width: number, height: number)
 .add_item(item: Item, damage: number, x: number, y: number, tooltip: string)
+.add_item_slot(key: string, slot: number, x: number, y: number)
 .add_item_view(list: string, x: number, y: number, columns: number)
 .add_liquid_gauge(saved_number: string, saved_liquid: string, x: number, y: number, height: number)
 .add_player_inventory(main_x: number, main_y: number, hotbar_x: number, hotbar_y: number)

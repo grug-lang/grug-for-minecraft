@@ -1,0 +1,48 @@
+# The Network Tool's upgrade slots (#2902), ContainerNetworkTool from Applied Energistics 2
+# rv3-beta-6: nine slots that take only upgrade cards, one each, kept in the tool's data, and the
+# button that hides facades.
+export tick(ctx: TestTickContext) {
+    player: Player = ctx.get_player()
+    card: Item = item(resource_location("grug:me_capacity_card"))
+    ctx.clear_inventory()
+    ctx.set_held_item(player, item(resource_location("grug:me_network_tool")))
+    ctx.use_held_item(player)
+    ctx.assert(ctx.screen_open(), "The network tool should open its screen.")
+    bag: Store = _data(ctx, player)
+    ctx.assert(bag.list_size("upgrades") == 0, "An untouched tool should hold nothing.")
+
+    ctx.set_carried_item(item(resource_location("minecraft:stick")))
+    _slot(ctx, 0)
+    ctx.assert(ctx.get_carried_item().has(), "A slot should refuse anything but an upgrade card.")
+    ctx.clear_carried_item()
+
+    player.set_cursor_stack(item_stack(card, 0, 3))
+    _slot(ctx, 4)
+    ctx.assert(player.get_cursor_stack().unwrap().count() == 2, "A slot should take one card.")
+    ctx.assert(equals(bag.get_list_item("upgrades", 4, "item").unwrap(), card), "The tool should keep the card in the pressed slot.")
+    ctx.assert(bag.get_list_number("upgrades", 4, "count") == 1, "The slot should hold one card.")
+    ctx.clear_carried_item()
+    ctx.close_screen()
+
+    ctx.use_held_item(player)
+    _slot(ctx, 4)
+    ctx.assert(equals(ctx.get_carried_item().unwrap(), card), "A reopened tool should still hold the card.")
+    ctx.assert(bag.get_list_number("upgrades", 4, "count") == 0, "The slot should be empty once the card is taken.")
+    ctx.clear_carried_item()
+
+    ctx.click_screen(ctx.gui_left() - 20, ctx.gui_top() + 16, 0)
+    ctx.assert(bag.get_number("hideFacades") == 1, "The button should hide facades.")
+    ctx.click_screen(ctx.gui_left() - 20, ctx.gui_top() + 16, 0)
+    ctx.assert(bag.get_number("hideFacades") == 0, "A second press should show them again.")
+    ctx.close_screen()
+}
+
+# A press on one of the nine upgrade slots, counted row by row.
+local _slot(ctx: TestTickContext, slot: number) {
+    column: number = Math.remainder(slot, 3)
+    ctx.click_screen(ctx.gui_left() + 70 + column * 18, ctx.gui_top() + 27 + (slot - column) / 3 * 18, 0)
+}
+
+local _data(ctx: TestTickContext, player: Player) Store {
+    return player.get_held_stack().unwrap().get_data()
+}

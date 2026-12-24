@@ -3012,6 +3012,35 @@
 						}
 					]
 				},
+				"add_item_slot": {
+					"description": "Adds a slot to the screen `open_item` shows whose contents are kept in the stack's own data: record `slot` of the list `key` holds the item `item`, `damage` and `count`, and a count of 0 is an empty slot. It takes clicks, filters and limits as a slot of `add_slot` does, with `add_slot_filter` and `set_slot_limit` naming it by `slot`, but takes only stacks that carry no data of their own. `x` and `y` are in GUI pixels as for `add_slot`, and `open` refuses a GUI that holds one.",
+					"parameters": [
+						{
+							"name": "key",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "slot",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
 				"add_item_view": {
 					"description": "Adds the scrolled grid that shows an item list, which is the view a terminal shows of its grid's contents. `list` names one of the mod's store lists whose records carry an `item`, a `damage` and a `count`, such as the `inventory/<grid>` list the server root publishes, and the view lays its records out from `x` and `y` in GUI pixels, `columns` cells wide and as many rows as `GUI.set_terminal_size` fitted the panel. The host draws each visible record as a slot draws its stack, draws the scrollbar the reference draws just right of the grid, and turns the wheel over the grid by whole rows: one notch moves `max(1, rows / 6)` rows, and the first row and the last page are the ends. A negative `y` counts from the panel's bottom edge. `columns` is a whole number from 1 to 9, a GUI holds at most 8 item views, and a view needs a panel whose height `set_terminal_size` fitted, so `open` refuses a view on a GUI sized with `set_size`.",
 					"parameters": [
@@ -3537,7 +3566,7 @@
 					]
 				},
 				"open_item": {
-					"description": "Opens the dynamically built GUI for the player from an item rather than a block entity, which is how a tool such as the portable cell shows a screen of its own. `stack` is the stack the screen belongs to, so the host keeps the screen tied to the hand that holds it, and its buttons, press areas, item view presses, shift click button and ticker call the item's `gui_button` export. The player inventory slot that holds the stack takes no presses, as an item's own container locks it, so the player cannot move the item from under its screen. A screen opened this way declares no machine slots: `add_slot` and `add_crafting_grid` bind a block entity's inventory, which an item does not have, so `open_item` refuses a GUI that uses them. An item's own data is a `Store` through `ItemStack.get_data`, and a list an item shows in an item view is published by the item into the store `ItemUseContext.get_store` answers.",
+					"description": "Opens the dynamically built GUI for the player from an item rather than a block entity, which is how a tool such as the portable cell shows a screen of its own. `stack` is the stack the screen belongs to, so the host keeps the screen tied to the hand that holds it, and its buttons, press areas, item view presses, shift click button and ticker call the item's `gui_button` export. The player inventory slot that holds the stack takes no presses, as an item's own container locks it, so the player cannot move the item from under its screen. A screen opened this way declares no machine slots: `add_slot` and `add_crafting_grid` bind a block entity's inventory, which an item does not have, so `open_item` refuses a GUI that uses them, and `add_item_slot` is the slot an item screen has. An item's own data is a `Store` through `ItemStack.get_data`, and a list an item shows in an item view is published by the item into the store `ItemUseContext.get_store` answers.",
 					"parameters": [
 						{
 							"name": "player",
