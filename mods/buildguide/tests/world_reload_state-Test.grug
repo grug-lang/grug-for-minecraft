@@ -108,7 +108,7 @@ export tick(ctx: TestTickContext) {
         block_x = origin.x() + 20
         block_y = origin.y()
         block_z = origin.z()
-        level.place_block(block_x, block_y, block_z, "minecraft:stone")
+        ctx.place_temporary_block(block_x, block_y, block_z, "minecraft:stone")
         # The edit reaches the client on 1.20.6 only from a later frame, and the settle wait is what
         # answers that it arrived, so the check waits rather than reading the client on this tick.
         step = 20

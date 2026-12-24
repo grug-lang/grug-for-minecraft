@@ -19,7 +19,7 @@
 # placed. It then requires the wall's own frame to hold still for a wait, and only then declares
 # the volume. A late wall or a light step breaks one of those two checks, and the frame the box is
 # compared against is one the wall cannot have moved.
-# The wall stands above the cleared test area, so the test removes it before it ends. A dedicated
+# The wall stands above the cleared test area, so it is built of temporary blocks. A dedicated
 # server draws no frame, and the other loaders never gate this pass, so this runs on 1.20.6's
 # client alone.
 # The test saves start just after dawn, where the rising sun changes a lit wall's brightness over a
@@ -57,7 +57,7 @@ clock_ticks: number = 0
 # Whether the room and the block are placed.
 set_up: bool = false
 
-# The origin the room and the far wall are built around, kept so the wall can be removed.
+# The origin the room and the far wall are built around.
 x: number = 0.0
 y: number = 0.0
 z: number = 0.0
@@ -138,7 +138,6 @@ export tick(ctx: TestTickContext) {
             if probe.change_from(bare.unwrap()) < 40 {
                 attempts = attempts + 1
                 if attempts >= 12 {
-                    _remove_wall(ctx)
                     ctx.assert(false, "The wall behind the block never reached the camera's frame.")
                 }
                 probe_tick = ctx.current_tick()
@@ -159,7 +158,6 @@ export tick(ctx: TestTickContext) {
             wall.set(probe)
             attempts = attempts + 1
             if attempts >= 12 {
-                _remove_wall(ctx)
                 ctx.assert(false, "The frame past the wall never settled.")
             }
             probe_tick = ctx.current_tick()
@@ -184,14 +182,12 @@ export tick(ctx: TestTickContext) {
     if after.change_from(wall.unwrap()) < 3 {
         attempts = attempts + 1
         if attempts >= 8 {
-            _remove_wall(ctx)
             ctx.assert(false, "The declared volume did not reach the camera's frame.")
         }
         saved_tick = ctx.current_tick()
         ctx.not_done()
         return
     }
-    _remove_wall(ctx)
     ctx.assert(frame_block.unwrap().get_saved_number("bounds") == 8, "The mode should still be saved.")
 }
 
@@ -210,28 +206,14 @@ local _room_settled(ctx: TestTickContext) bool {
 
 # Places the far wall the moved camera faces. It stands fifteen across and thirteen high around the
 # box's band, which covers the crop edge to edge, and two blocks behind the box so the box is drawn
-# over it. It stands above the cleared test area, so _remove_wall takes it out again rather than
-# leaving it for the next test.
+# over it. It stands above the cleared test area, so its blocks are temporary ones, which the runner
+# takes out when the test ends, a failed one too (#3209).
 local _place_wall(ctx: TestTickContext) {
-    level: Level = ctx.get_client_level()
     wy: number = Math.floor(y) + 62.0
     while wy < Math.floor(y) + 75.0 {
         wx: number = Math.floor(x) - 7.0
         while wx < Math.floor(x) + 8.0 {
-            level.place_block(wx, wy, z + 5.0, "minecraft:stone")
-            wx = wx + 1.0
-        }
-        wy = wy + 1.0
-    }
-}
-
-local _remove_wall(ctx: TestTickContext) {
-    level: Level = ctx.get_client_level()
-    wy: number = Math.floor(y) + 62.0
-    while wy < Math.floor(y) + 75.0 {
-        wx: number = Math.floor(x) - 7.0
-        while wx < Math.floor(x) + 8.0 {
-            level.place_block(wx, wy, z + 5.0, "minecraft:air")
+            ctx.place_temporary_block(wx, wy, z + 5.0, "minecraft:stone")
             wx = wx + 1.0
         }
         wy = wy + 1.0
