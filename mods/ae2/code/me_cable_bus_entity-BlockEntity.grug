@@ -8,9 +8,8 @@
 # A part is placed by right-clicking the bus with it held. The block's use export appends the part to
 # the saved list and sets "recheck", because a block export cannot call a helper in its block entity
 # file; the next tick then writes the node record again with the new channel count and the side mask
-# the parts leave. The reference places a part from the item's own onItemUse instead, which grug has
-# no entry for yet: the bus itself is placed by the loader milestone (#2438), so a phase-one test
-# places the block and then clicks it.
+# the parts leave. Clicked onto any other block, a part item places the bus itself
+# (ItemInitContext.set_part_host) and the same use export appends it.
 # Part placement follows CableBusContainer.canAddPart: a cable needs the centre empty and every side
 # part to support a cable under it, and a side part needs its side empty. Every part the port
 # registers supports a cable, so only the empty-position rule is checked.

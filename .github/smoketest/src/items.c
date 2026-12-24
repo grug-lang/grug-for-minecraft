@@ -336,7 +336,7 @@ void clear_item_defs(void) { nitemdefs = 0; }
 struct itemdef item_def(const char* name) {
     for (size_t i = 0; i < nitemdefs; i++)
         if (!strcmp(itemdefs[i].name, name)) return itemdefs[i];
-    struct itemdef def = {keep(xstrdup(name)), 64, 0, 0, 1, 1, "", false};
+    struct itemdef def = {keep(xstrdup(name)), 64, 0, 0, 1, 1, "", false, NULL};
     static const struct { const char* name; double level, speed, durability; } pickaxes[] = {
         {"minecraft:wooden_pickaxe", 0, 2, 59}, {"minecraft:stone_pickaxe", 1, 4, 131},
         {"minecraft:iron_pickaxe", 2, 6, 250}, {"minecraft:diamond_pickaxe", 3, 8, 1561},
@@ -373,6 +373,8 @@ static union grug_value IIC_set_max_stack(ARGS) {
 REGISTER("ItemInitContext", "set_max_stack", IIC_set_max_stack);
 static union grug_value IIC_set_dispenser_use(ARGS) { UNUSED; cur_idef.dispenser_use = true; return none(); }
 REGISTER("ItemInitContext", "set_dispenser_use", IIC_set_dispenser_use);
+static union grug_value IIC_set_part_host(ARGS) { UNUSED; cur_idef.part_host = keep(xstrdup(a[1]._string)); return none(); }
+REGISTER("ItemInitContext", "set_part_host", IIC_set_part_host);
 static union grug_value IIC_set_durability(ARGS) {
     UNUSED;
     if (!(a[1]._number >= 1)) return fail("ItemInitContext.set_durability: the uses have to be at least 1, and were %g.", a[1]._number);

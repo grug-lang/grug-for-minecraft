@@ -9,9 +9,9 @@
 # from the parts, and the block entity's tick owns that record. Every part this port registers can
 # be placed under a cable, so a cable only has to find the centre empty and a side part only its
 # own side, which is what canAddPart narrows to.
-# The reference places a part from the part item's own onItemUse, which grug has no entry for yet.
-# The bus itself is likewise placed by the loader milestone (#2438), so a phase-one test places the
-# block and then clicks it, and the block has no item of its own.
+# The block has no item of its own: every part item names this block with set_part_host, so a part
+# clicked onto another block's face places the bus there and reaches this use export, as the
+# reference's PartPlacement does.
 # A press on a button of the open part screen. The part a press belongs to is in the button's name,
 # after the colon, because one bus holds up to six parts and each priority screen is that part's:
 # `priority:3` is the priority tab of the part on side 3. A storage bus and a formation plane are

@@ -1,1 +1,5 @@
-# ME Interface Terminal: PartType.InterfaceTerminal (damage 480), an inert part item; its placement, behaviour and GUI land in a later wave.
+# ME Interface Terminal: PartType.InterfaceTerminal (damage 480), a part item; the cable bus carries its behaviour and GUI.
+
+export init(ctx: ItemInitContext) {
+    ctx.set_part_host("grug:me_cable_bus")
+}

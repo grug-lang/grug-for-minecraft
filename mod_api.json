@@ -4379,6 +4379,17 @@
 						}
 					]
 				},
+				"set_part_host": {
+					"description": "Makes the item a part of a multipart block, such as a cable or a bus part. When a player right-clicks a block face with it and neither the clicked block nor the item's own use takes the click, the named block is placed in the cell in front of that face if the cell is air or replaceable, and that block's use export then answers the click with the player's held stack and, as its face, the side of the new cell that touches the clicked block. A cell that already holds the named block only gets the use call, and any other block leaves the click alone. The block's use takes the item from the hand itself. Call it from init(). Forge's equivalent is ForgeMultipart's ItemMultiPart, or AE2's own PartPlacement; Fabric has none.",
+					"parameters": [
+						{
+							"name": "block",
+							"type": {
+								"name": "string"
+							}
+						}
+					]
+				},
 				"set_tool": {
 					"description": "Makes the item a mining tool of a class, \"pickaxe\", \"axe\", \"shovel\", \"hoe\" or \"sword\", with a harvest level (0 wood and gold, 1 stone, 2 iron, 3 diamond) and the speed it breaks the blocks of its class at (2 wood, 4 stone, 6 iron, 8 diamond). Forge's setHarvestLevel and ToolMaterial, Fabric's ToolMaterial. Only legal on the context init() was passed, while that call is running: a context saved for later is refused.",
 					"parameters": [

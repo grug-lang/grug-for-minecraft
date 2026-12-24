@@ -489,6 +489,19 @@ static union grug_value hf_item_block(ARGS) {
     return str(keep(xstrdup(block ? name : "")));
 }
 REGISTER(NULL, "item_block", hf_item_block);
+// One block's use export answering a click on the given face, on a fresh entity. Answers whether the
+// export ran and did not decline.
+static bool run_block_use(struct grug_file_info* fi, union grug_value level, const long p[3], int face) {
+    // A fresh entity per click loses member state, so a future block whose use export keeps members is not trusted here.
+    void* ent = grug_create_entity(g_state, fi->file_id);
+    uint64_t c = new_obj(K_USE_CTX);
+    objs[c - 1].x = (double)face;  // BlockUseContext.get_face answers this click's face
+    union grug_value args[6] = {id(c), level, num((double)p[0]), num((double)p[1]), num((double)p[2]), id(new_obj(K_PLAYER))};
+    bool ran = call_export(ent, block_use_fn, args, 6, NULL);
+    bool handled = ran && !objs[c - 1].has;
+    grug_deinit_entity(g_state, ent);
+    return handled;
+}
 // The click both use_block and use_block_face make. A face of -1 derives the face from the eye, as
 // use_block does; any other face is the one the test named, as use_block_face passes it, and the
 // block's use export reads it back through BlockUseContext.get_face.
@@ -501,18 +514,8 @@ static union grug_value use_block_click(const union grug_value a[], const char* 
     if (face < 0) face = use_face_of(origin_x, origin_y - 3, origin_z, p[0], p[1], p[2]);
     struct block* b = find_block(p[0], p[1], p[2]);
     const char* name = b ? b->name : "minecraft:air";
-    bool handled = false;
     struct grug_file_info* fi = block_file_of(name);
-    if (fi) {
-        // A fresh entity per click loses member state, so a future block whose use export keeps members is not trusted here.
-        void* ent = grug_create_entity(g_state, fi->file_id);
-        uint64_t c = new_obj(K_USE_CTX);
-        objs[c - 1].x = (double)face;  // BlockUseContext.get_face answers this click's face
-        union grug_value args[6] = {id(c), a[1], num(a[2]._number), num(a[3]._number), num(a[4]._number), id(new_obj(K_PLAYER))};
-        bool ran = call_export(ent, block_use_fn, args, 6, NULL);
-        handled = ran && !objs[c - 1].has;
-        grug_deinit_entity(g_state, ent);
-    }
+    bool handled = fi && run_block_use(fi, a[1], p, face);
     // A vanilla container block opens its own screen on a right-click with nothing in hand; the
     // forwarded screen tests use a chest as the game's own screen because a loader does not ask
     // overlays on a mod's GrugScreen (#1094). See open_vanilla_container. Only a block with no grug
@@ -557,6 +560,20 @@ static union grug_value use_block_click(const union grug_value a[], const char* 
     // The held name is copied before any call that can create objects and move the object table.
     char held[128];
     snprintf(held, sizeof held, "%s", objs[inv[0].item - 1].str);
+    // ItemInitContext.set_part_host (cable_part_place-Test): the part's host block takes the click.
+    const char* host = item_def(held).part_host;
+    if (host) {
+        struct block* cell = find_block(at[0], at[1], at[2]);
+        if (!cell || !strcmp(cell->name, "minecraft:air") || block_replaceable(cell->name)) {
+            set_block(at[0], at[1], at[2], host);
+            world_written(2);
+            on_block_placed(at[0], at[1], at[2], host);
+        } else if (strcmp(cell->name, host)) {
+            return none();
+        }
+        run_block_use(block_file_of(host), a[1], at, face ^ 1);
+        return none();
+    }
     bool block_item = !strncmp(held, "grug:", 5) ? resolve_block(held) != BLOCK_UNRESOLVED : vanilla_block_item(held);
     if (!block_item) { stubbed = true; return none(); }
     if (merge_slab(p[0], p[1], p[2], face, at[0], at[1], at[2], held)) {

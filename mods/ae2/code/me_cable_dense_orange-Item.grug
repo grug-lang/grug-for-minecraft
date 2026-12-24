@@ -1,1 +1,5 @@
 # The Orange ME dense cable part (#2439), one item per colour as above.
+
+export init(ctx: ItemInitContext) {
+    ctx.set_part_host("grug:me_cable_bus")
+}

@@ -325,6 +325,7 @@ File.open(root: resource) File
 .set_dispenser_use()
 .set_durability(uses: number)
 .set_max_stack(size: number)
+.set_part_host(block: string)
 .set_tool(tool_class: string, harvest_level: number, speed: number)
 
 ## ItemStack

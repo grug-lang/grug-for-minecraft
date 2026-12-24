@@ -1,1 +1,5 @@
 # ME Crafting Terminal: PartType.CraftingTerminal (damage 360), the part item, which the cable bus places and runs. The reference gates it behind its CraftingTerminal feature flag, which is on by default, and the port takes that default.
+
+export init(ctx: ItemInitContext) {
+    ctx.set_part_host("grug:me_cable_bus")
+}

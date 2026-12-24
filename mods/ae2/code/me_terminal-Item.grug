@@ -1,3 +1,7 @@
 # The ME Terminal part (#2439): PartTerminal, a side part that needs one grid channel
 # (REQUIRE_CHANNEL) and draws 0.5 AE per tick while idle. Its item list screen is the next milestone;
 # the part and its placement land first.
+
+export init(ctx: ItemInitContext) {
+    ctx.set_part_host("grug:me_cable_bus")
+}

@@ -1,1 +1,5 @@
 # ME Pattern Terminal: PartType.PatternTerminal (damage 340). The cable bus places the part and owns its screen.
+
+export init(ctx: ItemInitContext) {
+    ctx.set_part_host("grug:me_cable_bus")
+}
