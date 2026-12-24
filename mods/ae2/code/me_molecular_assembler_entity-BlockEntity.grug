@@ -45,6 +45,7 @@ export render_frame(ctx: RenderFrameContext) {
 # 10 progress a tick and a craft completes at 100.
 export tick() {
     _show_lights()
+    _bar()
     store: Store = me.get_store()
     slot: number = _node_ready(store)
     if slot < 0 {
@@ -74,6 +75,11 @@ local _show_lights() {
         me.set_saved_number("lit", active)
         me.redraw()
     }
+}
+
+# GuiProgressBar: the filled height of the screen's 18 pixel bar, for a craft is done at 100.
+local _bar() {
+    me.set_saved_number("bar", Math.floor(18.0 * Math.min(1.0, me.get_saved_number("progress") / 100.0)))
 }
 
 local _work() {

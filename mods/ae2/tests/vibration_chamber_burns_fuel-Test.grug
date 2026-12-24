@@ -52,6 +52,7 @@ export tick(ctx: TestTickContext) {
         grid: string = store.get_list_text("nodes", slot, "grid")
         key: string = String.concat("grid/", grid)
         ctx.assert(chamber.get_saved_number("burn_time") == t0 - 2.0, "burnSpeed 200 should burn two ticks of fuel a tick.")
+        ctx.assert(chamber.get_saved_number("bar") == 18, "burnSpeed 200 should fill the whole bar.")
         ctx.assert(store.get_list_number(key, 0, "extra") == e0 + 7.0, "burnSpeed 200 should make 10 and the controller should take 3.")
     }
 }

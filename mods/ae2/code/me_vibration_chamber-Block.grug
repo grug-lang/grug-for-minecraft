@@ -42,8 +42,8 @@ export placed(world: Level, x: number, y: number, z: number, placer: Player) {
 
 # BlockVibrationChamber.onActivated opens GUI_VIBRATION_CHAMBER: a 176 by 166 screen titled
 # "Vibration Chamber" with the player's inventory at 8, 84. Its one fuel slot is inventory slot 0 at
-# (80, 37), as ContainerVibrationChamber binds it. The burn progress bar is phase two, because the
-# GUI builder draws no progress.
+# (80, 37), as ContainerVibrationChamber binds it. Its burn speed bar is the
+# GuiProgressBar at (99, 36).
 export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
     if _tool_takes_click(ctx, player) {
         ctx.decline_use()
@@ -56,6 +56,7 @@ export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, 
     layout.add_player_inventory(8, 84, 8, 142)
     layout.add_slot(0, 80, 37)
     entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
+    layout.add_progress_bar("bar", 99, 36, 6, 18, 176, 14)
     layout.open(player, entity)
 }
 

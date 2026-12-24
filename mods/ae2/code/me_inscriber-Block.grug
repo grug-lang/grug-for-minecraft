@@ -45,8 +45,8 @@ export placed(world: Level, x: number, y: number, z: number, placer: Player) {
 
 # BlockInscriber.onActivated opens GUI_INSCRIBER: a 211 by 176 screen titled "Inscriber" with
 # the player's inventory at 8, 94. Its two press slots are at (45, 16) and (45, 62), its input at
-# (63, 39) and its output at (113, 40), as ContainerInscriber binds them; the press progress bars
-# are phase two, because the GUI builder draws no progress.
+# (63, 39) and its output at (113, 40), as ContainerInscriber binds them; its progress bar is the
+# GuiProgressBar at (135, 39).
 export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
     if _tool_takes_click(ctx, player) {
         ctx.decline_use()
@@ -76,6 +76,7 @@ export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, 
         upgrade = upgrade + 1
     }
     entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
+    layout.add_progress_bar("bar", 135, 39, 6, 18, 135, 177)
     layout.open(player, entity)
     _see_presses(entity, player)
 }

@@ -24,6 +24,7 @@ export render(ctx: RenderContext) {
 # never slows it, which is recorded as a deviation. burnTime, maxBurnTime and burnSpeed are saved, as
 # the reference saves them.
 export tick() {
+    _bar()
     store: Store = me.get_store()
     slot: number = _node_ready(store)
     if slot < 0 {
@@ -53,6 +54,18 @@ export tick() {
     } else {
         me.set_saved_number("burn_speed", _clamp(speed - 1.0))
     }
+}
+
+# GuiProgressBar: the filled height of the screen's 18 pixel bar, for the burn speed out of 200 while fuel burns.
+local _bar() {
+    speed: number = 0
+    most: number = me.get_saved_number("max_burn_time")
+    if most > 0.0 {
+        if Math.floor(12.0 * me.get_saved_number("burn_time") / most) > 0 {
+            speed = me.get_saved_number("burn_speed")
+        }
+    }
+    me.set_saved_number("bar", Math.floor(18.0 * speed / 200.0))
 }
 
 # eatFuel: the fuel in slot 0 becomes burnTime, maxBurnTime is set to the new burnTime and one item

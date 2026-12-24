@@ -38,6 +38,8 @@ export tick(ctx: TestTickContext) {
         ctx.not_done()
     } else if step == 1 {
         balls: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        full: BlockEntity = level.get_block_entity(x + 2, y, z).unwrap()
+        ctx.assert(full.get_saved_number("bar") == 17, "255999 of 256000 power should fill 17 of the bar's 18 pixels.")
         trash: BlockEntity = level.get_block_entity(x + 4, y, z).unwrap()
         balls.set_item_in_slot(0, item(resource_location("minecraft:dirt")), 64)
         trash.set_item_in_slot(0, item(resource_location("minecraft:dirt")), 64)

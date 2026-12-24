@@ -22,8 +22,8 @@ export init(ctx: BlockInitContext) {
 
 # BlockCondenser.onActivated opens GUI_CONDENSER: a 176 by 197 screen titled "Matter
 # Condenser" with the player's inventory at 8, 115. Its trash slot is at (51, 52), its output at
-# (105, 52) and its storage component at (101, 26), as ContainerCondenser binds them; the stored
-# energy bar is phase two, because the GUI builder draws no progress.
+# (105, 52) and its storage component at (101, 26), as ContainerCondenser binds them; its stored
+# energy bar is the GuiProgressBar at (120, 25).
 export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
     if _tool_takes_click(ctx, player) {
         ctx.decline_use()
@@ -58,6 +58,7 @@ local _panel(player: Player, entity: BlockEntity) {
         label = "S"
     }
     layout.add_button("mode", label, 128, 52, 16, 16)
+    layout.add_progress_bar("bar", 120, 25, 6, 18, 178, 25)
     layout.open(player, entity)
 }
 

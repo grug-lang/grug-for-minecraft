@@ -72,6 +72,7 @@ export render_frame(ctx: RenderFrameContext) {
 }
 
 export tick() {
+    _bar()
     store: Store = me.get_store()
     slot: number = _node_ready(store)
     if slot < 0 {
@@ -90,6 +91,11 @@ export tick() {
         draw = 0.0
     }
     store.set_number(_draw_key(slot), draw)
+}
+
+# GuiProgressBar: the filled height of the screen's 18 pixel bar, for TileInscriber processes for 100 units.
+local _bar() {
+    me.set_saved_number("bar", Math.floor(18.0 * Math.min(1.0, me.get_saved_number("processing_time") / 100.0)))
 }
 
 local _smash() {

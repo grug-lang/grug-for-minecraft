@@ -17,8 +17,8 @@ export init(ctx: BlockInitContext) {
 # BlockMolecularAssembler.onActivated opens GUI_MAC: a 211 by 197 screen titled "Molecular
 # Assembler" with the player's inventory at 8, 115. Its nine pattern slots fill a three by three grid
 # from (29, 30), its pattern-gate slot is inventory slot 10 at (126, 16) and its output is slot 9 at
-# (126, 48), as ContainerMAC binds them. The progress bar is phase two, because the GUI builder draws
-# no progress.
+# (126, 48), as ContainerMAC binds them. Its progress bar is the
+# GuiProgressBar at (148, 48).
 export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
     if _tool_takes_click(ctx, player) {
         ctx.decline_use()
@@ -46,6 +46,7 @@ export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, 
         slot = slot + 1
     }
     entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
+    layout.add_progress_bar("bar", 148, 48, 6, 18, 148, 201)
     layout.open(player, entity)
 }
 

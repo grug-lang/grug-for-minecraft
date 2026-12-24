@@ -16,6 +16,7 @@ export init(ctx: BlockEntityInitContext) {
 # the reference's setInventorySlotContents hook. addPower clamps stored power to the storage
 # component's capacity and then spends it on outputs while one fits.
 export tick() {
+    _bar()
     count: number = me.get_item_count_in_slot(0)
     if count > 0 {
         me.take_item_from_slot(0, count)
@@ -24,6 +25,19 @@ export tick() {
         _add_power(0)
     }
     me.set_saved_number("mode_changed", 0)
+}
+
+# GuiProgressBar: the filled height of the screen's 18 pixel bar, for the output's price, or the storage in trash mode.
+local _bar() {
+    full: number = _required(me.get_saved_number("mode"))
+    if full == 0.0 {
+        full = _storage()
+    }
+    height: number = 0
+    if full > 0.0 {
+        height = Math.floor(18.0 * Math.min(1.0, me.get_saved_number("stored_power") / full))
+    }
+    me.set_saved_number("bar", height)
 }
 
 # TileCondenser.addPower. The output loop stops when the output slot cannot take another item, so
