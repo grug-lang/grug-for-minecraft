@@ -29,7 +29,6 @@ public abstract class ChestRendererMixin {
                                     "Lnet/minecraft/client/renderer/blockentity/ChestRenderer;xmasTextures:Z",
                             opcode = Opcodes.GETFIELD))
     private boolean grug$ordinaryChestsInARun(ChestRenderer<?> renderer) {
-        return GrugChestSkin.christmas(
-                this.xmasTextures, System::getenv, GrugModLoader.isTestRunActive());
+        return GrugChestSkin.christmas(this.xmasTextures, GrugModLoader.isTestRunActive());
     }
 }

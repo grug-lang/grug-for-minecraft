@@ -399,8 +399,27 @@ public final class GrugClientHooks1710 {
         }
     }
 
-    /** The renderer's own Christmas flag, as the game set it when it built the renderer. */
-    private Boolean christmasChests;
+    /** The chest renderer's Christmas flag, looked up once. */
+    private Field christmasFlag;
+
+    /** The renderer's own date answer, read before a run first overrides it. */
+    private boolean christmasChests;
+
+    /**
+     * Looks up the chest renderer's Christmas flag and, in a CI process, sets it. This is apart
+     * from the override below on purpose: without the override, CI draws gifts on any day (#3190).
+     */
+    private void readChristmasFlag(TileEntityChestRenderer renderer) {
+        christmasFlag = christmasField();
+        try {
+            if (GrugChestSkin.pretendsChristmas(System::getenv)) {
+                christmasFlag.setBoolean(renderer, true);
+            }
+            christmasChests = christmasFlag.getBoolean(renderer);
+        } catch (IllegalAccessException refused) {
+            throw Grug.fatal("could not read the chest renderer's Christmas flag: " + refused);
+        }
+    }
 
     /**
      * Draws chests with their ordinary textures while a run is going. From 24 to 26 December the
@@ -408,23 +427,26 @@ public final class GrugClientHooks1710 {
      * (#3190). The game's own flag goes back when the run ends.
      */
     private void ordinaryChestsInARun(boolean running) {
-        Object renderer =
+        Object bound =
                 TileEntityRendererDispatcher.instance.getSpecialRendererByClass(
                         TileEntityChest.class);
+        // Another mod may bind its own chest renderer, which has no such flag.
+        if (!(bound instanceof TileEntityChestRenderer)) {
+            return;
+        }
+        TileEntityChestRenderer renderer = (TileEntityChestRenderer) bound;
+        if (christmasFlag == null) {
+            readChristmasFlag(renderer);
+        }
         try {
-            Field flag = christmasFlag();
-            if (christmasChests == null) {
-                christmasChests = flag.getBoolean(renderer);
-            }
-            flag.setBoolean(
-                    renderer, GrugChestSkin.christmas(christmasChests, System::getenv, running));
+            christmasFlag.setBoolean(renderer, GrugChestSkin.christmas(christmasChests, running));
         } catch (IllegalAccessException refused) {
             throw Grug.fatal("could not write the chest renderer's Christmas flag: " + refused);
         }
     }
 
     /** The flag under its MCP name, which misspells it, or the launched game's. */
-    private static Field christmasFlag() {
+    private static Field christmasField() {
         for (String name : new String[] {"isChristams", "field_147509_j"}) {
             try {
                 Field field = TileEntityChestRenderer.class.getDeclaredField(name);

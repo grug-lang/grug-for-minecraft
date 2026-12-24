@@ -1,25 +1,23 @@
 package net.grug.minecraft.core;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
 class GrugChestSkinTest {
 
     @Test
-    void aRunDrawsOrdinaryChestsEvenAtChristmas() {
-        assertFalse(GrugChestSkin.christmas(true, name -> null, true));
-        assertFalse(GrugChestSkin.christmas(true, name -> "true", true));
-        assertFalse(GrugChestSkin.christmas(false, name -> "true", true));
-        assertFalse(GrugChestSkin.christmas(false, name -> null, true));
+    void aRunDrawsOrdinaryChestsAndTheDateDecidesOutsideOne() {
+        assertFalse(GrugChestSkin.christmas(true, true));
+        assertFalse(GrugChestSkin.christmas(false, true));
+        assertFalse(GrugChestSkin.christmas(false, false));
+        assertTrue(GrugChestSkin.christmas(true, false));
     }
 
     @Test
-    void outsideARunTheDateDecidesAndCiPretendsItIsChristmas() {
-        assertEquals(true, GrugChestSkin.christmas(true, name -> null, false));
-        assertEquals(false, GrugChestSkin.christmas(false, name -> null, false));
-        assertEquals(true, GrugChestSkin.christmas(false, name -> "true", false));
-        assertEquals(true, GrugChestSkin.christmas(true, name -> "true", false));
+    void onlyACiProcessPretendsItIsChristmas() {
+        assertTrue(GrugChestSkin.pretendsChristmas(name -> "true"));
+        assertFalse(GrugChestSkin.pretendsChristmas(name -> null));
     }
 }
