@@ -1,5 +1,5 @@
 # Light Detecting Fixture (BlockLightDetector): a small light that hangs on a solid face, with no collision. It drops when
-# the block it hangs on goes (#2922). The model and the sparks are drawn in the graphics phase.
+# the block it hangs on goes (#2922). Its block entity draws it.
 export init(ctx: BlockInitContext) {
     ctx.set_material("decoration")
     ctx.set_hardness(2.2)
