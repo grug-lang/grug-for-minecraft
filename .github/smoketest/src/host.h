@@ -627,6 +627,7 @@ void draws_add(struct draw_list* l, enum draw_kind kind, const char* name, const
 uint64_t draws_mix(uint64_t h, uint64_t v);
 uint64_t draws_hash(const struct draw_list* l);
 void build_toy_recipes(void);
+void toy_recipes_reset(void);
 
 // block_entities.c
 // The light and the spawn spaces of the toy world, which the scan and the light reads model

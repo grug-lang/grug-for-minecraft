@@ -368,6 +368,7 @@ static int run_test(
     // fails the test here; a file without init answers false with no error, which is allowed.
     server_root = NULL;
     achievements_reset();
+    toy_recipes_reset();
     uint64_t server_file = server_file_of(cur_test_mod);
     if (server_file != UINT64_MAX) {  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: the coverage mod's main-Server.grug exists, so this arm is taken for every committed test
         server_root = grug_create_entity(g_state, server_file);

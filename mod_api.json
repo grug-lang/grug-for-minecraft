@@ -10147,6 +10147,40 @@
 		}
 	},
 	"host_functions": {
+			"add_category_recipe": {
+				"description": "Adds a recipe with empty slots to a category `add_recipe_category` made, and answers its index. Its layout decides the slots: `crafting` has 9 inputs row by row and the output, `stonecutting` one input and the output, `anvil` two inputs and the output, and `information` the one item.",
+				"parameters": [
+					{
+						"name": "category",
+						"type": {
+							"name": "number"
+						}
+					}
+				],
+				"return_type": {
+					"name": "number"
+				}
+			},
+			"add_recipe_category": {
+				"description": "Adds a category of the mod's own recipes to the ones the recipe screen lists, after the game's, and answers its index. `kind` is the layout (`crafting`, `stonecutting`, `anvil` or `information`) and `name` the title; declaring a name again answers the category it has. A mod's server `init` is where it goes.",
+				"parameters": [
+					{
+						"name": "kind",
+						"type": {
+							"name": "string"
+						}
+					},
+					{
+						"name": "name",
+						"type": {
+							"name": "string"
+						}
+					}
+				],
+				"return_type": {
+					"name": "number"
+				}
+			},
 		"add_smelting_recipe": {
 			"description": "Adds a furnace recipe: smelting one of `input` at `input_damage` gives `output`, and `experience` is what each smelting earns, at least 0. The recipe holds for as long as the game's process, and adding one for the same input and damage replaces it, so a mod's server `init` is where it goes.",
 			"parameters": [
@@ -10852,6 +10886,26 @@
 				}
 			]
 		},
+			"recipe_text": {
+				"description": "What an `information` recipe says about its item, or an empty string for a recipe with no text.",
+				"parameters": [
+					{
+						"name": "category",
+						"type": {
+							"name": "number"
+						}
+					},
+					{
+						"name": "recipe",
+						"type": {
+							"name": "number"
+						}
+					}
+				],
+				"return_type": {
+					"name": "string"
+				}
+			},
 		"recipe_value": {
 			"description": "A number that describes the recipe, named by what it is: `experience` for a cooking recipe's experience, which the category draws at its top right; `cooking_time` for its time in ticks, which it draws at the bottom right in whole seconds; `burn_time` for a fuel's burn time in ticks, which the category divides by 200 to say how many items it smelts; `chance` for a composting recipe's chance from 0 to 1, which the category draws as a whole percentage; `brewing_steps` for how many brewing steps a brewing recipe takes, which the category draws; and `shapeless` as 1 when a crafting recipe has no shaped pattern and 0 when it has one, which draws the reference's shapeless icon. A known name the category has no value for answers 0, so a caller may ask without first knowing the kind, and a name none of them has is reported.",
 			"return_type": {
@@ -10961,6 +11015,58 @@
 				}
 			]
 		},
+			"set_category_recipe_slot": {
+				"description": "Puts the stack into one slot of a mod category's recipe, in the layout's order with the output last. A slot never set is empty.",
+				"parameters": [
+					{
+						"name": "category",
+						"type": {
+							"name": "number"
+						}
+					},
+					{
+						"name": "recipe",
+						"type": {
+							"name": "number"
+						}
+					},
+					{
+						"name": "slot",
+						"type": {
+							"name": "number"
+						}
+					},
+					{
+						"name": "stack",
+						"type": {
+							"name": "ItemStack"
+						}
+					}
+				]
+			},
+			"set_category_recipe_text": {
+				"description": "Sets what an `information` recipe says about its item.",
+				"parameters": [
+					{
+						"name": "category",
+						"type": {
+							"name": "number"
+						}
+					},
+					{
+						"name": "recipe",
+						"type": {
+							"name": "number"
+						}
+					},
+					{
+						"name": "text",
+						"type": {
+							"name": "string"
+						}
+					}
+				]
+			},
 		"set_operator": {
 			"description": "Makes the player the test runs as an operator when operator is true, and removes that status when it is false, the way the game's own operator and deop commands do on a dedicated server (the operator list is written to disk there). In a singleplayer world the owner counts as an operator until this removes it, and a later call with true gives it back. The status outlives the test, so a test that changes it puts back what is_operator read first. A test that runs on a client joined to a server cannot change the list the server holds, so that call is an error of the test that made it; it needs a player.",
 			"parameters": [

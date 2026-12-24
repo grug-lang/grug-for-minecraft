@@ -59,8 +59,7 @@ uint64_t draws_hash(const struct draw_list* l) {
 // information category with no recipe, as vanilla's has none. A test that asks what a category holds reads this table,
 // which is the host's answer and not the game's: only a loader run tells the port's reading of the
 // game's recipes from its reading of this one.
-#define TOY_RECIPE_CATEGORIES 16
-#define TOY_RECIPES_PER_CATEGORY 8
+#define TOY_RECIPE_CATEGORIES 32
 #define TOY_RECIPE_SLOTS 10
 #define TOY_RECIPE_ALTERNATIVES 4
 
@@ -77,6 +76,7 @@ struct toy_recipe {
     double experience, cooking_time, burn_time, chance;
     int brewing_steps;
     bool shapeless;
+    char* text;  // what an information recipe says, or NULL
 };
 // A category with the number of outputs at the end of its slots, which is how the counting below
 // tells a recipe that produces an item from one that takes it.
@@ -84,11 +84,13 @@ struct toy_recipe_category {
     const char* kind;
     const char* name;
     int outputs;
-    int recipes;
-    struct toy_recipe recipe[TOY_RECIPES_PER_CATEGORY];
+    int recipes, room;
+    struct toy_recipe* recipe;
 };
 static struct toy_recipe_category toy_categories[TOY_RECIPE_CATEGORIES];
 static size_t ntoy_categories;
+// The categories the fixed table below builds; the ones past them are a mod's own, per test.
+static size_t ntoy_builtin;
 
 static struct toy_recipe_category* toy_category(int category) {
     return category >= 0 && (size_t)category < ntoy_categories ? &toy_categories[category] : NULL;
@@ -109,7 +111,11 @@ static int toy_category_new(const char* kind, const char* name, int outputs) {
 }
 static struct toy_recipe* toy_recipe_new(int category) {
     struct toy_recipe_category* c = toy_category(category);
-    if (!c || c->recipes == TOY_RECIPES_PER_CATEGORY) return NULL;  // SMOKETEST_EXCL_BRANCH@2026-12-07T22:25Z:: the fixed table below stays under the cap
+    if (!c) return NULL;  // SMOKETEST_EXCL_BRANCH@2026-12-24T12:00Z: every caller names a category it just made or checked
+    if (c->recipes == c->room) {
+        c->room = c->room ? 2 * c->room : 8;
+        c->recipe = realloc(c->recipe, (size_t)c->room * sizeof *c->recipe);
+    }
     struct toy_recipe* r = &c->recipe[c->recipes++];
     memset(r, 0, sizeof *r);
     return r;
@@ -266,6 +272,7 @@ void build_toy_recipes(void) {
     toy_input(r, "minecraft:coal");
     toy_output(r, "minecraft:potion", 3);
     r->brewing_steps = 3;
+    ntoy_builtin = ntoy_categories;
 }
 
 // What a table-driven answer owes a caller: the index checks are the host's own, whose messages a
@@ -381,6 +388,98 @@ static union grug_value hf_recipe_index_for(ARGS) {
     return num((double)toy_recipe_index_for((int)a[0]._number, toy_item_name(item), (int)a[2]._number, a[3]._bool));
 }
 REGISTER(NULL, "recipe_index_for", hf_recipe_index_for);
+
+// A mod's own categories (NEI's and CraftGuide's registrations) live for one test, like the rest of
+// what a server root declares.
+void toy_recipes_reset(void) {
+    while (ntoy_categories > ntoy_builtin) {
+        struct toy_recipe_category* c = &toy_categories[--ntoy_categories];
+        for (int i = 0; i < c->recipes; i++) {
+            struct toy_recipe* r = &c->recipe[i];
+            for (int s = 0; s < r->slots; s++)
+                for (int n = 0; n < r->slot[s].items; n++) free((char*)r->slot[s].item[n]);
+            free(r->text);
+        }
+        free(c->recipe);
+        free((char*)c->name);
+    }
+}
+
+static union grug_value hf_add_recipe_category(ARGS) {
+    UNUSED;
+    static const char* const kinds[] = { "crafting", "stonecutting", "anvil", "information" };
+    const char* kind = NULL;
+    for (size_t i = 0; i < sizeof kinds / sizeof *kinds; i++)
+        if (!strcmp(a[0]._string, kinds[i])) kind = kinds[i];
+    if (!kind) return fail("add_recipe_category: A mod's category is crafting, stonecutting, anvil or information, and not %s.", a[0]._string);
+    for (size_t i = ntoy_builtin; i < ntoy_categories; i++)
+        if (!strcmp(toy_categories[i].name, a[1]._string)) return num((double)i);
+    if (ntoy_categories == TOY_RECIPE_CATEGORIES) return fail("add_recipe_category: too many categories");  // SMOKETEST_EXCL_BRANCH@2026-12-24T12:00Z: no test declares more than the table holds
+    return num((double)toy_category_new(kind, strdup(a[1]._string), 1));
+}
+REGISTER(NULL, "add_recipe_category", hf_add_recipe_category);
+
+// Whether the number names a category the mod added, which is the only kind it may write to.
+static bool toy_own_problem(double category, char* out, size_t cap) {
+    if (toy_index_into_problem(category, (int)ntoy_categories, "category", out, cap)) return true;
+    if ((size_t)category >= ntoy_builtin) return false;
+    snprintf(out, cap, "Category %d is the game's own, which a mod does not write to.", (int)category);
+    return true;
+}
+
+static union grug_value hf_add_category_recipe(ARGS) {
+    UNUSED;
+    char problem[512];
+    if (toy_own_problem(a[0]._number, problem, sizeof problem)) return fail("add_category_recipe: %s", problem);
+    struct toy_recipe_category* c = toy_category((int)a[0]._number);
+    struct toy_recipe* r = toy_recipe_new((int)a[0]._number);
+    int slots = !strcmp(c->kind, "crafting") ? 10 : !strcmp(c->kind, "anvil") ? 3 : !strcmp(c->kind, "stonecutting") ? 2 : 1;
+    for (int i = 0; i < slots; i++) toy_empty(r);
+    return num((double)(c->recipes - 1));
+}
+REGISTER(NULL, "add_category_recipe", hf_add_category_recipe);
+
+static union grug_value hf_set_category_recipe_slot(ARGS) {
+    UNUSED;
+    char problem[512];
+    if (toy_own_problem(a[0]._number, problem, sizeof problem) || toy_recipe_problem(a[0]._number, a[1]._number, problem, sizeof problem))
+        return fail("set_category_recipe_slot: %s", problem);
+    struct toy_recipe* r = toy_recipe_at((int)a[0]._number, (int)a[1]._number);
+    if (toy_index_into_problem(a[2]._number, r->slots, "slot", problem, sizeof problem))
+        return fail("set_category_recipe_slot: %s", problem);
+    struct obj* stack = get_obj(a[3]._id, K_ITEM_STACK);
+    if (!stack) return fail("set_category_recipe_slot: not an ItemStack");  // SMOKETEST_EXCL_BRANCH@2026-12-24T12:00Z: grug type-checks the argument
+    struct obj* item = get_obj(stack->val._id, K_ITEM);
+    struct toy_recipe_slot* s = &r->slot[(int)a[2]._number];
+    if (s->items) free((char*)s->item[0]);
+    s->items = 1;
+    s->item[0] = strdup(item->str);
+    s->amount = stack->y;
+    return none();
+}
+REGISTER(NULL, "set_category_recipe_slot", hf_set_category_recipe_slot);
+
+static union grug_value hf_set_category_recipe_text(ARGS) {
+    UNUSED;
+    char problem[512];
+    if (toy_own_problem(a[0]._number, problem, sizeof problem) || toy_recipe_problem(a[0]._number, a[1]._number, problem, sizeof problem))
+        return fail("set_category_recipe_text: %s", problem);
+    struct toy_recipe* r = toy_recipe_at((int)a[0]._number, (int)a[1]._number);
+    free(r->text);
+    r->text = strdup(a[2]._string);
+    return none();
+}
+REGISTER(NULL, "set_category_recipe_text", hf_set_category_recipe_text);
+
+static union grug_value hf_recipe_text(ARGS) {
+    UNUSED;
+    char problem[512];
+    if (toy_recipe_problem(a[0]._number, a[1]._number, problem, sizeof problem))
+        return fail("recipe_text: %s", problem);
+    const char* text = toy_recipe_at((int)a[0]._number, (int)a[1]._number)->text;
+    return str(text ? text : "");
+}
+REGISTER(NULL, "recipe_text", hf_recipe_text);
 
 static union grug_value hf_recipe_slot_count(ARGS) {
     UNUSED;

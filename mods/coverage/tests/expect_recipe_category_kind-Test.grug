@@ -1,0 +1,4 @@
+export tick(ctx: TestTickContext) {
+    ctx.expect_error("add_recipe_category: A mod's category is crafting, stonecutting, anvil or information, and not cooking.")
+    add_recipe_category("cooking", "Coverage Furnace")
+}

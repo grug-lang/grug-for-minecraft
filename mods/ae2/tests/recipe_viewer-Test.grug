@@ -1,0 +1,39 @@
+# The recipe viewer integrations (#3014): the recipe screen's categories hold AE2's grinder,
+# inscriber, in-world and facade recipes, which a player looks an item up in.
+export tick(ctx: TestTickContext) {
+    grinder: number = _named(String.translate("block.grug.me_quartz_grindstone"))
+    ore: Item = item(resource_location("minecraft:iron_ore"))
+    dust: Item = item(resource_location("grug:me_iron_dust"))
+    ctx.assert(recipe_count(grinder) == 14, "The grinder should list its 14 recipes.")
+    ctx.assert(recipe_count_for(grinder, ore, true) == 1, "Iron ore should be ground.")
+    ctx.assert(equals(recipe_slot_item(grinder, recipe_index_for(grinder, ore, 0, true), 1, 0), dust), "Iron ore should grind into iron dust.")
+
+    inscriber: number = _named(String.translate("block.grug.me_inscriber"))
+    processor: Item = item(resource_location("grug:me_logic_processor"))
+    ctx.assert(recipe_count(inscriber) == 11, "The inscriber should list its 11 recipes.")
+    made: number = recipe_index_for(inscriber, processor, 0, false)
+    ctx.assert(equals(recipe_slot_item(inscriber, made, 4, 0), item(resource_location("minecraft:redstone"))), "A processor is pressed onto redstone.")
+
+    world: number = _named(String.translate("gui.ae2.in_world.title"))
+    fluix: Item = item(resource_location("grug:me_fluix_crystal"))
+    ctx.assert(recipe_count(world) == 9, "In world crafting should list nine items.")
+    told: number = recipe_index_for(world, fluix, 0, false)
+    ctx.assert(recipe_text(world, told) == String.translate("gui.ae2.in_world.fluix"), "Fluix should say how it is made in a puddle.")
+
+    facades: number = _named(String.translate("item.grug.me_cable_facade"))
+    stone: Item = item(resource_location("minecraft:stone"))
+    ctx.assert(recipe_count_for(facades, stone, true) == 1, "Stone should make a facade.")
+    ctx.assert(recipe_slot_amount(facades, recipe_index_for(facades, stone, 0, true), 9) == 4, "Four facades at a time.")
+}
+
+local _named(name: string) number {
+    category: number = 0
+    total: number = recipe_category_count()
+    while category < total {
+        if recipe_category_name(category) == name {
+            return category
+        }
+        category = category + 1
+    }
+    return 0
+}

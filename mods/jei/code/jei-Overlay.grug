@@ -2025,6 +2025,9 @@ local _draw_recipe(ctx: OverlayRenderContext, kind: string, category: number, re
 # #2484).
 local _draw_category_art(ctx: OverlayRenderContext, kind: string, category: number, recipe: number, x: number, y: number, width: number) {
     grey: Color = Color.rgb(128, 128, 128)
+    if kind == "information" {
+        ctx.draw_text(recipe_text(category, recipe), x, y + 30, grey)
+    }
     if kind == "cooking" {
         ctx.draw_texture(r"assets/grug/textures/gui/art/cooking_flame.png", x + 1, y + 20, 14, 14)
         ctx.draw_texture(r"assets/grug/textures/gui/art/cooking_arrow.png", x + 24, y + 18, 24, 17)

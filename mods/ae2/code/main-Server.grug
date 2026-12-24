@@ -110,6 +110,102 @@ export init() {
     register_achievement("PortableCell", item_stack(item(resource_location("grug:me_portable_cell")), 0, 1), 8, 2, "")
     register_achievement("StorageBus", item_stack(item(resource_location("grug:me_storage_bus")), 0, 1), 10, 0, "")
     register_achievement("QNB", item_stack(item(resource_location("grug:me_quantum_link_chamber")), 0, 1), 10, 2, "")
+    # The recipe viewer integrations (#3014): NEI's grinder, inscriber and in-world crafting
+    # handlers and its facade handler. CraftGuide lists the same recipes, and the plain shaped and
+    # shapeless ones are the game's own crafting category.
+    grinder: number = add_recipe_category("stonecutting", String.translate("block.grug.me_quartz_grindstone"))
+    _show_grind(grinder, item(resource_location("minecraft:iron_ore")), item_stack(item(resource_location("grug:me_iron_dust")), 0, 1))
+    _show_grind(grinder, item(resource_location("minecraft:gold_ore")), item_stack(item(resource_location("grug:me_gold_dust")), 0, 1))
+    _show_grind(grinder, item(resource_location("minecraft:quartz_ore")), item_stack(item(resource_location("grug:me_nether_quartz_dust")), 0, 1))
+    _show_grind(grinder, item(resource_location("grug:me_certus_quartz_ore")), item_stack(item(resource_location("grug:me_certus_quartz_dust")), 0, 1))
+    _show_grind(grinder, item(resource_location("minecraft:iron_ingot")), item_stack(item(resource_location("grug:me_iron_dust")), 0, 1))
+    _show_grind(grinder, item(resource_location("minecraft:gold_ingot")), item_stack(item(resource_location("grug:me_gold_dust")), 0, 1))
+    _show_grind(grinder, item(resource_location("minecraft:quartz")), item_stack(item(resource_location("grug:me_nether_quartz_dust")), 0, 1))
+    _show_grind(grinder, item(resource_location("grug:me_certus_quartz_crystal")), item_stack(item(resource_location("grug:me_certus_quartz_dust")), 0, 1))
+    _show_grind(grinder, item(resource_location("grug:me_fluix_crystal")), item_stack(item(resource_location("grug:me_fluix_dust")), 0, 1))
+    _show_grind(grinder, item(resource_location("minecraft:ender_pearl")), item_stack(item(resource_location("grug:me_ender_dust")), 0, 1))
+    _show_grind(grinder, item(resource_location("minecraft:wheat")), item_stack(item(resource_location("grug:me_flour")), 0, 1))
+    _show_grind(grinder, item(resource_location("grug:me_sky_stone")), item_stack(item(resource_location("grug:me_sky_stone_dust")), 0, 1))
+    _show_grind(grinder, item(resource_location("minecraft:gravel")), item_stack(item(resource_location("minecraft:flint")), 0, 1))
+    _show_grind(grinder, item(resource_location("minecraft:bone")), item_stack(item(resource_location("minecraft:dye")), 15, 4))
+    inscriber: number = add_recipe_category("crafting", String.translate("block.grug.me_inscriber"))
+    recipe: number = 0
+    recipe = add_category_recipe(inscriber)
+    set_category_recipe_slot(inscriber, recipe, 1, item_stack(item(resource_location("grug:me_logic_processor_press")), 0, 1))
+    set_category_recipe_slot(inscriber, recipe, 4, item_stack(item(resource_location("minecraft:iron_block")), 0, 1))
+    set_category_recipe_slot(inscriber, recipe, 9, item_stack(item(resource_location("grug:me_logic_processor_press")), 0, 1))
+    recipe = add_category_recipe(inscriber)
+    set_category_recipe_slot(inscriber, recipe, 1, item_stack(item(resource_location("grug:me_calculation_processor_press")), 0, 1))
+    set_category_recipe_slot(inscriber, recipe, 4, item_stack(item(resource_location("minecraft:iron_block")), 0, 1))
+    set_category_recipe_slot(inscriber, recipe, 9, item_stack(item(resource_location("grug:me_calculation_processor_press")), 0, 1))
+    recipe = add_category_recipe(inscriber)
+    set_category_recipe_slot(inscriber, recipe, 1, item_stack(item(resource_location("grug:me_engineering_processor_press")), 0, 1))
+    set_category_recipe_slot(inscriber, recipe, 4, item_stack(item(resource_location("minecraft:iron_block")), 0, 1))
+    set_category_recipe_slot(inscriber, recipe, 9, item_stack(item(resource_location("grug:me_engineering_processor_press")), 0, 1))
+    recipe = add_category_recipe(inscriber)
+    set_category_recipe_slot(inscriber, recipe, 1, item_stack(item(resource_location("grug:me_silicon_press")), 0, 1))
+    set_category_recipe_slot(inscriber, recipe, 4, item_stack(item(resource_location("minecraft:iron_block")), 0, 1))
+    set_category_recipe_slot(inscriber, recipe, 9, item_stack(item(resource_location("grug:me_silicon_press")), 0, 1))
+    recipe = add_category_recipe(inscriber)
+    set_category_recipe_slot(inscriber, recipe, 1, item_stack(item(resource_location("grug:me_logic_processor_press")), 0, 1))
+    set_category_recipe_slot(inscriber, recipe, 4, item_stack(item(resource_location("minecraft:gold_ingot")), 0, 1))
+    set_category_recipe_slot(inscriber, recipe, 9, item_stack(item(resource_location("grug:me_printed_logic_circuit")), 0, 1))
+    recipe = add_category_recipe(inscriber)
+    set_category_recipe_slot(inscriber, recipe, 1, item_stack(item(resource_location("grug:me_calculation_processor_press")), 0, 1))
+    set_category_recipe_slot(inscriber, recipe, 4, item_stack(item(resource_location("grug:me_pure_certus_quartz_crystal")), 0, 1))
+    set_category_recipe_slot(inscriber, recipe, 9, item_stack(item(resource_location("grug:me_printed_calculation_circuit")), 0, 1))
+    recipe = add_category_recipe(inscriber)
+    set_category_recipe_slot(inscriber, recipe, 1, item_stack(item(resource_location("grug:me_engineering_processor_press")), 0, 1))
+    set_category_recipe_slot(inscriber, recipe, 4, item_stack(item(resource_location("minecraft:diamond")), 0, 1))
+    set_category_recipe_slot(inscriber, recipe, 9, item_stack(item(resource_location("grug:me_printed_engineering_circuit")), 0, 1))
+    recipe = add_category_recipe(inscriber)
+    set_category_recipe_slot(inscriber, recipe, 1, item_stack(item(resource_location("grug:me_silicon_press")), 0, 1))
+    set_category_recipe_slot(inscriber, recipe, 4, item_stack(item(resource_location("grug:me_silicon")), 0, 1))
+    set_category_recipe_slot(inscriber, recipe, 9, item_stack(item(resource_location("grug:me_printed_silicon")), 0, 1))
+    recipe = add_category_recipe(inscriber)
+    set_category_recipe_slot(inscriber, recipe, 1, item_stack(item(resource_location("grug:me_printed_logic_circuit")), 0, 1))
+    set_category_recipe_slot(inscriber, recipe, 4, item_stack(item(resource_location("minecraft:redstone")), 0, 1))
+    set_category_recipe_slot(inscriber, recipe, 7, item_stack(item(resource_location("grug:me_printed_silicon")), 0, 1))
+    set_category_recipe_slot(inscriber, recipe, 9, item_stack(item(resource_location("grug:me_logic_processor")), 0, 1))
+    recipe = add_category_recipe(inscriber)
+    set_category_recipe_slot(inscriber, recipe, 1, item_stack(item(resource_location("grug:me_printed_calculation_circuit")), 0, 1))
+    set_category_recipe_slot(inscriber, recipe, 4, item_stack(item(resource_location("minecraft:redstone")), 0, 1))
+    set_category_recipe_slot(inscriber, recipe, 7, item_stack(item(resource_location("grug:me_printed_silicon")), 0, 1))
+    set_category_recipe_slot(inscriber, recipe, 9, item_stack(item(resource_location("grug:me_calculation_processor")), 0, 1))
+    recipe = add_category_recipe(inscriber)
+    set_category_recipe_slot(inscriber, recipe, 1, item_stack(item(resource_location("grug:me_printed_engineering_circuit")), 0, 1))
+    set_category_recipe_slot(inscriber, recipe, 4, item_stack(item(resource_location("minecraft:redstone")), 0, 1))
+    set_category_recipe_slot(inscriber, recipe, 7, item_stack(item(resource_location("grug:me_printed_silicon")), 0, 1))
+    set_category_recipe_slot(inscriber, recipe, 9, item_stack(item(resource_location("grug:me_engineering_processor")), 0, 1))
+    world: number = add_recipe_category("information", String.translate("gui.ae2.in_world.title"))
+    _show_world(world, item(resource_location("grug:me_charged_certus_quartz_crystal")), String.translate("gui.ae2.in_world.charged_quartz"))
+    _show_world(world, item(resource_location("grug:me_logic_processor_press")), String.translate("gui.ae2.in_world.presses"))
+    _show_world(world, item(resource_location("grug:me_calculation_processor_press")), String.translate("gui.ae2.in_world.presses"))
+    _show_world(world, item(resource_location("grug:me_engineering_processor_press")), String.translate("gui.ae2.in_world.presses"))
+    _show_world(world, item(resource_location("grug:me_fluix_crystal")), String.translate("gui.ae2.in_world.fluix"))
+    _show_world(world, item(resource_location("grug:me_quantum_entangled_singularity")), String.translate("gui.ae2.in_world.singularity"))
+    _show_world(world, item(resource_location("grug:me_pure_certus_quartz_crystal")), String.translate("gui.ae2.in_world.purify_certus"))
+    _show_world(world, item(resource_location("grug:me_pure_nether_quartz_crystal")), String.translate("gui.ae2.in_world.purify_nether"))
+    _show_world(world, item(resource_location("grug:me_pure_fluix_crystal")), String.translate("gui.ae2.in_world.purify_fluix"))
+    facades: number = add_recipe_category("crafting", String.translate("item.grug.me_cable_facade"))
+    anchor: Item = item(resource_location("grug:me_cable_anchor"))
+    facade: Item = item(resource_location("grug:me_cable_facade"))
+    index: number = 0
+    total: number = item_count()
+    while index < total {
+        block: Item = item_at(index)
+        if is_plain_opaque_block(block) {
+            recipe = add_category_recipe(facades)
+            slot: number = 1
+            while slot < 8 {
+                set_category_recipe_slot(facades, recipe, slot, item_stack(anchor, 0, 1))
+                slot = slot + 2
+            }
+            set_category_recipe_slot(facades, recipe, 4, item_stack(block, 0, 1))
+            set_category_recipe_slot(facades, recipe, 9, item_stack(facade, 0, 4))
+        }
+        index = index + 1
+    }
 }
 
 export tick() {
@@ -2140,6 +2236,18 @@ local _apply_key(node: number, slot: number) string {
     key: string = String.concat("cell_apply/", String.from_number(node))
     key = String.concat(key, "/")
     return String.concat(key, String.from_number(slot))
+}
+
+local _show_grind(category: number, input: Item, output: ItemStack) {
+    recipe: number = add_category_recipe(category)
+    set_category_recipe_slot(category, recipe, 0, item_stack(input, 0, 1))
+    set_category_recipe_slot(category, recipe, 1, output)
+}
+
+local _show_world(category: number, output: Item, text: string) {
+    recipe: number = add_category_recipe(category)
+    set_category_recipe_slot(category, recipe, 0, item_stack(output, 0, 1))
+    set_category_recipe_text(category, recipe, text)
 }
 
 # AETrading.addMerchant: a sale of the item for emeralds and the purchase of it back at a markup.

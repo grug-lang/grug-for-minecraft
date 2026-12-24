@@ -752,6 +752,8 @@ Vec3.zero() Vec3
 
 # Host functions
 
+add_category_recipe(category: number) number
+add_recipe_category(kind: string, name: string) number
 add_smelting_recipe(input: Item, input_damage: number, output: ItemStack, experience: number)
 declare_liquid(name: string)
 drop_inventory(level: Level, x: number, y: number, z: number)
@@ -789,9 +791,12 @@ recipe_slot_amount(category: number, recipe: number, slot: number) number
 recipe_slot_count(category: number, recipe: number) number
 recipe_slot_item(category: number, recipe: number, slot: number, alternative: number) Item
 recipe_slot_item_count(category: number, recipe: number, slot: number) number
+recipe_text(category: number, recipe: number) string
 recipe_value(category: number, recipe: number, name: string) number
 register_achievement(id: string, icon: ItemStack, column: number, row: number, parent: string)
 resource_location(resource_location_string: string) ResourceLocation
 search_item_at(text: string, index: number) Item
 search_item_count(text: string) number
+set_category_recipe_slot(category: number, recipe: number, slot: number, stack: ItemStack)
+set_category_recipe_text(category: number, recipe: number, text: string)
 set_operator(operator: bool)
