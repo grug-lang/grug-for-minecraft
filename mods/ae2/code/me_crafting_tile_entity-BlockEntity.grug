@@ -476,8 +476,9 @@ local _at_key(dim: string, x: number, y: number, z: number) string {
 # encoded pattern an interface of its grid offers for that output. It charges a byte total of
 # 8 for the job, 8 per input type of each pattern and one per craft, extracts each craft's inputs
 # through the network item service, has an interface push them, and counts the outputs as they arrive
-# back in the network. The job stops at one level: an ingredient no stock holds is waited for, not
-# crafted from a further pattern, which is a deviation. The co-processor count plus one bounds the
+# back in the network. An ingredient the network does not hold is crafted first from a further
+# pattern; the steps run one after another, where the reference runs independent ones side by side,
+# which is a deviation. The co-processor count plus one bounds the
 # crafts started in a tick over the reference's three-tick window, and a craft pays its input count in
 # grid power, which arrives as the core node's fill.
 local _schedule(store: Store, slot: number) {
