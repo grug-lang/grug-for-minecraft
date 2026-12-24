@@ -30,8 +30,13 @@ export tick() {
     if String.length(grid) == 0 or me.get_energy_stored() <= 0 {
         return
     }
-    power: number = me.extract_energy(me.get_energy_stored()) * 5.0
+    # TileEnergyAcceptor.getExternalPowerDemand: it takes only what the grid has a use for.
     key: string = String.concat("grid/", grid)
+    wanted: number = Math.ceil((store.get_list_number(key, 0, "demand") - store.get_list_number(key, 0, "extra")) / 5.0)
+    if wanted <= 0 {
+        return
+    }
+    power: number = me.extract_energy(Math.min(me.get_energy_stored(), wanted)) * 5.0
     store.set_list_number(key, 0, "extra", store.get_list_number(key, 0, "extra") + power)
 }
 

@@ -1289,6 +1289,12 @@ local _energy_grid(store: Store, id: string, key: string) {
         public = 0
     }
     store.set_list_number(key, 0, "extra", extra)
+    # getEnergyDemand: the running draw, the cells' room, and what the grid's own buffer still takes.
+    wanted: number = demand + room
+    if cells + room <= 0 {
+        wanted = wanted + kept
+    }
+    store.set_list_number(key, 0, "demand", wanted)
     store.set_list_number(key, 0, "drained", drained)
     store.set_list_number(key, 0, "stored_power", stored)
     store.set_list_number(key, 0, "has_power", has_power)
