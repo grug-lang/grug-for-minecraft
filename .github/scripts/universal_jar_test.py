@@ -945,8 +945,13 @@ class UnsupportedGameTest(unittest.TestCase):
         jar = Universal.read(Fixture(self).assemble())
         self.assertEqual(
             jar.root.files["grug_supported_games.txt"].decode().splitlines(),
-            [game.name for game in universal_jar.GAMES if game.expect],
+            [
+                game.name
+                for game in universal_jar.GAMES
+                if game.expect and game.expect != "1.12.2-forge"
+            ],
         )
+        self.assertNotIn(b"Forge 1.12.2", jar.root.files["grug_supported_games.txt"])
 
     def test_a_list_that_differs_from_games(self):
         problems = Fixture(self).problems_after({"grug_supported_games.txt": b"Forge 1.20.6\n"})
