@@ -10,6 +10,8 @@
     "EntityFallMixin",
     "FlattenedChunkMixin",
     "FurnaceBlockEntityInvoker",
+    "LightOutputsMixin",
+    "PlayerInventoryDataMixin",
     "PlayerHarvestMixin",
     "ResourcePackManagerMixin",
     "ShapedRecipeAccess",
@@ -17,6 +19,7 @@
     "StationShapedRecipeAccess",
     "StationShapelessRecipeAccess",
     "WorldBatchLightMixin",
+    "WorldOutputsMixin",
     "WorldRandomTicksMixin"
   ],
   "server": [

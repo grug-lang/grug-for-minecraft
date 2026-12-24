@@ -12,14 +12,17 @@ import net.grug.minecraft.grug.GrugEntityType;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugShape;
 import net.grug.minecraft.grug.GrugShapes;
+import net.grug.minecraft.stationapi.StationApiStacks;
 import net.grug.minecraft.stationapi.block.entity.GrugBlockEntity;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.block.material.Material;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.item.ItemStack;
 import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.BlockView;
 import net.minecraft.world.World;
 import net.modificationstation.stationapi.api.template.block.TemplateBlockWithEntity;
 import net.modificationstation.stationapi.api.util.Identifier;
@@ -205,6 +208,9 @@ public class GrugBlock extends TemplateBlockWithEntity {
         if (world.isRemote || !isPlayer(placer)) {
             return;
         }
+        // Placing has not taken the item yet, so the held stack still names the block.
+        nameFrom(
+                world.getBlockEntity(x, y, z), ((PlayerEntity) placer).inventory.getSelectedItem());
         long blockHandle = Grug.createEntity(this.blockFileId);
         if (blockHandle != 0) {
             long worldId = GrugEntities.addEntity(GrugEntityType.Level, world);
@@ -212,6 +218,19 @@ public class GrugBlock extends TemplateBlockWithEntity {
             ExportFns.Block_placed(blockHandle, worldId, x, y, z, playerId);
             Grug.destroyEntity(blockHandle);
         }
+    }
+
+    private static void nameFrom(BlockEntity placed, ItemStack held) {
+        if (held != null && placed instanceof GrugBlockEntity grug) {
+            grug.outputs().setCustomName(StationApiStacks.nameOf(held));
+        }
+    }
+
+    @Override
+    public boolean isPoweringSide(BlockView world, int x, int y, int z, int side) {
+        // The side runs from the asker to this block, so the face asked is the opposite one.
+        return world.getBlockEntity(x, y, z) instanceof GrugBlockEntity grug
+                && grug.outputs().redstone(side ^ 1) > 0;
     }
 
     @GrugGenerated(
