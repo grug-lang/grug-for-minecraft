@@ -1,5 +1,6 @@
 package net.grug.minecraft.stationapi.control;
 
+import net.grug.minecraft.core.GrugControlTrace;
 import net.grug.minecraft.core.GrugControlWire;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.minecraft.network.NetworkHandler;
@@ -53,6 +54,7 @@ public class GrugControlPacket extends Packet {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+        GrugControlTrace.read(bytes);
         consumed = GrugControlStation.onRead(bytes);
     }
 
@@ -65,6 +67,7 @@ public class GrugControlPacket extends Packet {
             // and every call would pay it (#2391). One control frame is the whole message, so it
             // flushes itself.
             out.flush();
+            GrugControlTrace.written(bytes);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

@@ -47,6 +47,9 @@ export init(ctx: BlockInitContext) {
     ctx.set_flat_lighting()
     ctx.set_display_tick()
     ctx.set_inventory_size(1)
+    # The engine burns oil and fuel, which have no block to make them liquids (see refinery-Block).
+    declare_liquid("buildcraft:oil")
+    declare_liquid("buildcraft:fuel")
 }
 
 # TileEngine's slot is dropped when the block breaks, which the reference's Utils.dropItems does.

@@ -2,6 +2,7 @@ package net.grug.minecraft.forge;
 
 import net.grug.minecraft.core.GrugControlFaults;
 import net.grug.minecraft.core.GrugControlServer;
+import net.grug.minecraft.core.GrugControlTrace;
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugLinkArms;
 import net.grug.minecraft.forge.mixin.ChunkMapAccessor;
@@ -91,8 +92,19 @@ public final class GrugControlForge {
                         .optional()
                         .simpleChannel()
                         .messageBuilder(Packet.class, NetworkProtocol.PLAY)
-                        .encoder((packet, buf) -> buf.writeByteArray(packet.bytes()))
-                        .decoder(buf -> new Packet(buf.readByteArray()))
+                        // Forge encodes on the sending thread, so "written" here means handed to
+                        // the connection (#3138).
+                        .encoder(
+                                (packet, buf) -> {
+                                    buf.writeByteArray(packet.bytes());
+                                    GrugControlTrace.written(packet.bytes());
+                                })
+                        .decoder(
+                                buf -> {
+                                    byte[] bytes = buf.readByteArray();
+                                    GrugControlTrace.read(bytes);
+                                    return new Packet(bytes);
+                                })
                         .consumerNetworkThread(
                                 (packet, ctx) -> {
                                     handle(packet.bytes(), ctx);

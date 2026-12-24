@@ -6,6 +6,7 @@
 # the port sends both row counts to the client each tick in the saved numbers "fuel" and "coolant".
 # The reference draws the gauge's own scale over a gauge only while its row count is positive; that
 # image is the same pixels as the panel, so the port draws it always.
+# The slot holds an empty bucket, because the engine empties a full one into its tank.
 # A reference run cannot place a metadata 2 engine, as combustion_engine-Test.grug explains, so this
 # test is about the port only; the panel image and its layout are the reference's own.
 engine: Option[BlockEntity] = Option.new()
@@ -42,7 +43,7 @@ export tick(ctx: TestTickContext) {
         engine.unwrap().set_saved_string("liquid_id", "minecraft:lava")
         engine.unwrap().set_saved_number("coolant_qty", 3000)
         engine.unwrap().set_saved_string("coolant_id", "minecraft:water")
-        engine.unwrap().set_item_in_slot(0, item(resource_location("minecraft:lava_bucket")), 1)
+        engine.unwrap().set_item_in_slot(0, item(resource_location("minecraft:bucket")), 1)
 
         player: Player = ctx.get_player()
         ctx.clear_held_item(player)
@@ -79,7 +80,7 @@ export tick(ctx: TestTickContext) {
 
     ctx.assert(engine.unwrap().get_saved_number("fuel") == 29, "5000 of 10000 should draw 29 rows.")
     ctx.assert(engine.unwrap().get_saved_number("coolant") == 17, "3000 of 10000 should draw 17 rows.")
-    ctx.assert(engine.unwrap().get_item_count_in_slot(0) == 1, "The engine's slot should still hold the bucket the panel draws.")
+    ctx.assert(engine.unwrap().get_item_count_in_slot(0) == 1, "The engine's slot should still hold the empty bucket the panel draws.")
 
     # The panel is at (376, 111) to (904, 609) at 1280x720, as autocrafting_table-Test.grug explains,
     # and the crop is inset 10 pixels from its soft outer edge on all four sides.

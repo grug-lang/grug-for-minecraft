@@ -4,7 +4,9 @@ import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.FMLLog;
 
 import net.grug.minecraft.core.GrugCore;
+import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.forge1710.block.GrugBlocks1710;
+import net.grug.minecraft.forge1710.block.entity.GrugSavedDataServer1710;
 import net.grug.minecraft.forge1710.client.GrugClientSetup;
 import net.grug.minecraft.grug.FileInfo;
 import net.grug.minecraft.grug.Grug;
@@ -12,6 +14,8 @@ import net.grug.minecraft.grug.GrugEntities;
 import net.grug.minecraft.grug.GrugFileIndex;
 import net.grug.minecraft.grug.GrugModsDirectory;
 import net.grug.minecraft.grug.GrugModsWatcher;
+import net.minecraft.server.MinecraftServer;
+import net.minecraftforge.common.MinecraftForge;
 
 import java.io.File;
 
@@ -38,6 +42,14 @@ public class GrugModLoader {
         boolean client = FMLCommonHandler.instance().getSide().isClient();
 
         FMLLog.info("[grug] Starting the 1.7.10 Forge layer in %s", gameDir);
+
+        // Both sides: an integrated server's join and a dedicated server's can lose a connection.
+        MinecraftForge.EVENT_BUS.register(new GrugLocalJoin1710());
+        // A dedicated server exists already, and has not opened its port yet.
+        MinecraftServer server = MinecraftServer.getServer();
+        if (server != null) {
+            GrugLocalJoin1710.install(server.getNetworkSystem());
+        }
 
         // The client's adapter names the game's own client classes, so it is reached through a
         // method whose signature is the shared interface: the game's dedicated server has none of
@@ -72,6 +84,8 @@ public class GrugModLoader {
             // while the grug container is still the active one and its names get the grug prefix.
             // A boot-only run never reaches this and registers nothing.
             GrugBlocks1710.init();
+
+            GrugSavedDataSync.install(new GrugSavedDataServer1710());
         }
 
         // A CI run on a dedicated server runs the suite from there (#2438). A boot-only run asks

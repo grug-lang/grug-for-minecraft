@@ -172,6 +172,9 @@ EXCLUDED_CLASSES = {
     "ChunkMixin",
     "FlattenedChunkMixin",
     "GrugMixin",
+    # Keeps a run's chests in their ordinary textures (#3190). A mixin, so unmeasurable for the
+    # reason above.
+    "ChestRendererMixin",
     "GuiMixin",
     "GameGuiMixin",
     # Shows a declared binding's label where the game would print its saved name (#1849). A
@@ -302,6 +305,11 @@ EXCLUDED_CLASSES = {
     "GrugClientHooks1710",
     "GrugEmptyScreen1710",
     "GrugHandAccess1710",
+    # Swaps the 1.7.10 server's connection list (#3162). It names Minecraft types, so FML rewrites
+    # it as the mod jar loads and the run's exec data matches no file in the tree, for the same
+    # reason as GrugServerRun1710 above. The list it puts in place is core's GrugPendingList, which
+    # is measured, and GrugLocalJoin1710Test runs the swap against the game's own network tick.
+    "GrugLocalJoin1710",
     # The reflection helper behind the overlay's screen geometry: the second field name, and the
     # catches around both lookups, are paths only a development run or a broken build takes, so the
     # class is excluded like the overlay's own screen glue rather than annotated line by line.

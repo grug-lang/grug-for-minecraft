@@ -82,7 +82,8 @@ export tick(ctx: TestTickContext) {
         return
     }
 
-    if not ctx.overlay_drawn() {
+    # The reference run has no grug overlay to wait for.
+    if not me.is_reference() and not ctx.overlay_drawn() {
         waited = waited + 1
         ctx.assert(waited < 200, "A frame with the overlay should be drawn on the open screen.")
         ctx.not_done()

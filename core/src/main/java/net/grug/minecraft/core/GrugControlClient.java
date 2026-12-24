@@ -562,6 +562,7 @@ public final class GrugControlClient {
 
     /** The player started a run: the flag first, then the message that tells the server. */
     public void beginRun() {
+        GrugControlTrace.onGameThread();
         runActive = true;
         seenRevision = Long.MIN_VALUE;
         owedRegion = null;
@@ -635,6 +636,7 @@ public final class GrugControlClient {
         try {
             message = GrugControlWire.decode(bytes);
         } catch (IllegalArgumentException e) {
+            GrugControlTrace.undecodable(bytes, e.getMessage());
             return;
         }
         if (message.type == GrugControlWire.RUN_END) {
@@ -645,6 +647,7 @@ public final class GrugControlClient {
                 && message.type != GrugControlWire.CALL_REQUEST) {
             return;
         }
+        GrugControlTrace.performing(bytes);
         long id = message.id;
         if (!runActive) {
             link.send(

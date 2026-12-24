@@ -955,6 +955,7 @@ public final class GrugControlServer {
         try {
             return request.png.get(timeoutMillis, TimeUnit.MILLISECONDS);
         } catch (TimeoutException e) {
+            GrugControlTrace.unanswered(id);
             throw new ControlException(
                     "The client did not answer request "
                             + id

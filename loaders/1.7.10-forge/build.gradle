@@ -84,6 +84,8 @@ dependencies {
     compileOnly 'org.lwjgl.lwjgl:lwjgl:2.9.1'
     compileOnly 'org.lwjgl.lwjgl:lwjgl_util:2.9.1'
     compileOnly 'net.java.jinput:jinput:2.0.5'
+    // The game's NetworkManager is a Netty handler, so a class that names it needs its superclass.
+    compileOnly 'io.netty:netty-all:4.0.10.Final'
 
     // Forge's own list, which it installs beside Minecraft's: LaunchWrapper 1.11 loads the game,
     // ASM 5 reads its classes, and the rest is what FML 1.7.10 names.
@@ -125,6 +127,30 @@ dependencies {
     def nativeClassifier = System.getProperty('os.name').startsWith('Windows') ? 'windows' : 'linux'
     natives "org.lwjgl.lwjgl:lwjgl-platform:2.9.1:natives-${nativeClassifier}"
     natives "net.java.jinput:jinput-platform:2.0.5:natives-${nativeClassifier}"
+}
+
+// The loader's unit tests run against the game's own classes and libraries, which pins what only
+// exists with the game loaded, such as the saved-data packet's contents (#3117).
+dependencies {
+    testImplementation files(minecraftDevJar, forgeDevJar)
+    testImplementation "org.junit.jupiter:junit-jupiter-api:5.10.2"
+    testRuntimeOnly "org.junit.jupiter:junit-jupiter-engine:5.10.2"
+    testRuntimeOnly "org.junit.platform:junit-platform-launcher:1.10.2"
+}
+
+configurations {
+    testImplementation.extendsFrom gameLibs
+}
+
+tasks.withType(Test).configureEach {
+    useJUnitPlatform()
+    // The game's log4j configuration writes logs/ under the working directory.
+    workingDir = layout.buildDirectory.get().asFile
+}
+
+tasks.named('compileTestJava') {
+    dependsOn 'prepareMinecraft'
+    options.encoding = 'UTF-8'
 }
 
 def prepareMinecraft = tasks.register('prepareMinecraft', Exec) {

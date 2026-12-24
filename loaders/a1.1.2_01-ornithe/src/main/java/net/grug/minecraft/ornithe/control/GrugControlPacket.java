@@ -1,5 +1,6 @@
 package net.grug.minecraft.ornithe.control;
 
+import net.grug.minecraft.core.GrugControlTrace;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.minecraft.network.PacketHandler;
 import net.minecraft.network.packet.Packet;
@@ -49,6 +50,7 @@ public class GrugControlPacket extends Packet {
         }
         bytes = new byte[length];
         in.readFully(bytes);
+        GrugControlTrace.read(bytes);
         consumed = GrugControlAlpha.onRead(bytes);
     }
 
@@ -56,6 +58,7 @@ public class GrugControlPacket extends Packet {
     public void write(DataOutputStream out) throws IOException {
         out.writeInt(bytes.length);
         out.write(bytes);
+        GrugControlTrace.written(bytes);
     }
 
     @Override

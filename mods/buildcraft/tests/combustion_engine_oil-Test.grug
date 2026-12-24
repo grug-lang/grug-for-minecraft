@@ -1,0 +1,51 @@
+# Covers the oil and fuel rows of BuildCraft 2.2.14's API.ironEngineFuel: oil gives power 2 with a
+# total burning time of 10000, so one millibucket burns for 10 ticks, and fuel gives power 5 with
+# 50000, so one burns for 50. EngineIron.fill refuses a fuel while the tank holds another one. The
+# engine is ticked directly so the game's own tick cannot burn it.
+
+engine: Option[BlockEntity] = Option.new()
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 15
+    z: number = origin.z()
+
+    engine.set(_place(ctx, level, x, y, z))
+    ctx.assert(engine.unwrap().offer_liquid("buildcraft:oil", 2, 0, true) == 2, "The engine should take oil.")
+    ctx.assert(engine.unwrap().offer_liquid("minecraft:lava", 1000, 0, true) == 0, "A tank holding oil should refuse lava.")
+    ctx.assert(engine.unwrap().offer_liquid("buildcraft:fuel", 1000, 0, true) == 0, "A tank holding oil should refuse fuel.")
+    ctx.tick_block_entity(engine.unwrap(), 1)
+    ctx.assert(_num("liquid_qty") == 1, "The first oil tick should take one oil.")
+    ctx.assert(_num("burn_time") == 10, "Oil's total burning time should fill 10 ticks.")
+    ctx.assert(_num("energy") == 2, "Oil's power should add 2 energy.")
+    ctx.assert(_num("heat") == 2, "Oil's power should add 2 heat.")
+    ctx.tick_block_entity(engine.unwrap(), 1)
+    ctx.assert(_num("burn_time") == 9, "The next tick should take one off the burn time.")
+    ctx.assert(_num("energy") == 4, "The next oil tick should add 2 more energy.")
+
+    engine.set(_place(ctx, level, x + 6, y, z))
+    ctx.assert(engine.unwrap().offer_liquid("buildcraft:fuel", 2, 0, true) == 2, "The engine should take fuel.")
+    ctx.assert(engine.unwrap().offer_liquid("buildcraft:oil", 1000, 0, true) == 0, "A tank holding fuel should refuse oil.")
+    ctx.tick_block_entity(engine.unwrap(), 1)
+    ctx.assert(_num("liquid_qty") == 1, "The first fuel tick should take one fuel.")
+    ctx.assert(_num("burn_time") == 50, "Fuel's total burning time should fill 50 ticks.")
+    ctx.assert(_num("energy") == 5, "Fuel's power should add 5 energy.")
+    ctx.assert(_num("heat") == 5, "Fuel's power should add 5 heat.")
+}
+
+local _num(name: string) number {
+    return engine.unwrap().get_saved_number(name)
+}
+
+# A stone block, a redstone torch on it and the engine above the torch.
+local _place(ctx: TestTickContext, level: Level, x: number, y: number, z: number) BlockEntity {
+    level.place_block(x, y - 2, z, "minecraft:stone")
+    level.place_block(x, y - 1, z, "minecraft:redstone_torch")
+    level.place_block(x, y, z, "grug:combustion_engine")
+    engine_opt: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    ctx.assert(engine_opt.has(), "The combustion engine should have a block entity.")
+    ctx.assert(level.has_neighbor_signal(x, y, z), "The torch should power the engine.")
+    return engine_opt.unwrap()
+}
