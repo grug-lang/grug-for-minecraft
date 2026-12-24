@@ -4,6 +4,7 @@ import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 
+import net.grug.minecraft.core.GrugChestSkin;
 import net.grug.minecraft.core.GrugCiWorldWait;
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugRunWindow;
@@ -20,8 +21,11 @@ import net.minecraft.client.gui.GuiDownloadTerrain;
 import net.minecraft.client.gui.GuiIngameMenu;
 import net.minecraft.client.gui.GuiMainMenu;
 import net.minecraft.client.renderer.RenderGlobal;
+import net.minecraft.client.renderer.tileentity.TileEntityChestRenderer;
+import net.minecraft.client.renderer.tileentity.TileEntityRendererDispatcher;
 import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.tileentity.TileEntityChest;
 import net.minecraft.util.ChatComponentText;
 
 import org.lwjgl.input.Keyboard;
@@ -30,6 +34,7 @@ import org.lwjgl.opengl.Display;
 import org.lwjgl.opengl.DisplayMode;
 import org.lwjgl.opengl.GL11;
 
+import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 
@@ -367,6 +372,8 @@ public final class GrugClientHooks1710 {
             forceChunkCompiles(minecraft);
         }
 
+        ordinaryChestsInARun(testRunner != null);
+
         // A headless client is never the active window, so 1.7.10 opens its in-game menu half a
         // second after the window goes inactive, and that menu pauses the world behind it. A run
         // has to keep the world ticking, so the menu is swapped for the empty screen the tests
@@ -390,6 +397,44 @@ public final class GrugClientHooks1710 {
         if (testRunner != null && !Mouse.isGrabbed()) {
             window.parkCursor();
         }
+    }
+
+    /** The renderer's own Christmas flag, as the game set it when it built the renderer. */
+    private Boolean christmasChests;
+
+    /**
+     * Draws chests with their ordinary textures while a run is going. From 24 to 26 December the
+     * game draws them as gifts, so a capture with a chest in it would miss its golden on those days
+     * (#3190). The game's own flag goes back when the run ends.
+     */
+    private void ordinaryChestsInARun(boolean running) {
+        Object renderer =
+                TileEntityRendererDispatcher.instance.getSpecialRendererByClass(
+                        TileEntityChest.class);
+        try {
+            Field flag = christmasFlag();
+            if (christmasChests == null) {
+                christmasChests = flag.getBoolean(renderer);
+            }
+            flag.setBoolean(
+                    renderer, GrugChestSkin.christmas(christmasChests, System::getenv, running));
+        } catch (IllegalAccessException refused) {
+            throw Grug.fatal("could not write the chest renderer's Christmas flag: " + refused);
+        }
+    }
+
+    /** The flag under its MCP name, which misspells it, or the launched game's. */
+    private static Field christmasFlag() {
+        for (String name : new String[] {"isChristams", "field_147509_j"}) {
+            try {
+                Field field = TileEntityChestRenderer.class.getDeclaredField(name);
+                field.setAccessible(true);
+                return field;
+            } catch (NoSuchFieldException missing) {
+                // The other name is the one this launch carries.
+            }
+        }
+        throw Grug.fatal("TileEntityChestRenderer carries no Christmas flag");
     }
 
     /**
