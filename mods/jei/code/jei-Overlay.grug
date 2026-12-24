@@ -197,6 +197,13 @@ recipe_area_height: number = 0
 # The transfer button sits at the right of the recipe layout, so its press needs this width, and it
 # is the last frame's, like the title's own measured width.
 recipe_category_width: number = 0
+# The catalyst column the last frame drew, which a press is tested against, and the position of the
+# catalyst the pointer is over, which the recipe and uses keys read, or -1 over none.
+catalyst_left: number = 0
+catalyst_top: number = 0
+catalyst_per_column: number = 1
+catalyst_size: number = 0
+catalyst_hover: number = -1
 
 export render(ctx: OverlayRenderContext) {
     # The frame's geometry and pointer are kept before anything returns early, because a key event
@@ -1427,6 +1434,8 @@ local _draw_transfer_button(ctx: OverlayRenderContext, category: number, recipe:
 # the layout's top, and it is drawn before the tabs, which the reference draws over its top right.
 local _draw_catalysts(ctx: OverlayRenderContext, category: number, gui_left: number, gui_top: number, area_height: number, mouse_x: number, mouse_y: number) {
     size: number = recipe_catalyst_count(category)
+    catalyst_size = size
+    catalyst_hover = -1
     if size <= 0 {
         return
     }
@@ -1441,6 +1450,9 @@ local _draw_catalysts(ctx: OverlayRenderContext, category: number, gui_left: num
     height: number = 12 + per_column * 16
     left: number = gui_left - width + 6
     top: number = gui_top
+    catalyst_left = left
+    catalyst_top = top
+    catalyst_per_column = per_column
     ctx.draw_nine_slice(r"assets/grug/textures/gui/catalyst_tab.png", left, top, width, height, 8, 9, 8, 8)
     ctx.draw_nine_slice(r"assets/grug/textures/gui/recipe_catalyst_slot_background.png", left + 5, top + 5, width - 10, height - 10, 4, 4, 4, 4)
     index: number = 0
@@ -1451,7 +1463,8 @@ local _draw_catalysts(ctx: OverlayRenderContext, category: number, gui_left: num
         slot_y: number = top + 6 + row * 16
         item: Item = recipe_catalyst_item(category, index)
         ctx.draw_item(item, 1, slot_x, slot_y)
-        if _rect(mouse_x, mouse_y, slot_x, slot_y, 16, 16) {
+        if _catalyst_at(mouse_x, mouse_y) == index {
+            catalyst_hover = index
             # RecipeSlot.drawHoverOverlays: the hovered slot is filled with 0x80FFFFFF, and its
             # tooltip is the item's own followed by JEI's mod name line.
             ctx.draw_fill(slot_x, slot_y, slot_x + 16, slot_y + 16, Color.rgba(255, 255, 255, 128))
@@ -1459,6 +1472,20 @@ local _draw_catalysts(ctx: OverlayRenderContext, category: number, gui_left: num
         }
         index = index + 1
     }
+}
+
+# The position of the drawn catalyst under the pointer, or -1 over none.
+local _catalyst_at(mouse_x: number, mouse_y: number) number {
+    index: number = 0
+    while index < catalyst_size {
+        slot_x: number = catalyst_left + 6 + _idiv(index, catalyst_per_column) * 16
+        slot_y: number = catalyst_top + 6 + Math.remainder(index, catalyst_per_column) * 16
+        if _rect(mouse_x, mouse_y, slot_x, slot_y, 16, 16) {
+            return index
+        }
+        index = index + 1
+    }
+    return -1
 }
 
 # An item's hover tooltip: the game's own name and lines, then JEI's mod name line, which is the
@@ -1517,12 +1544,23 @@ local _recipe_key(ctx: OverlayKeyContext) {
         ctx.take()
         return
     }
+    if (key == key_recipe or key == key_uses) and not ctx.ctrl() and not ctx.shift() and catalyst_hover >= 0 and catalyst_hover < recipe_catalyst_count(_category_global()) {
+        _open_catalyst(catalyst_hover, key == key_uses)
+    }
     ctx.take()
 }
 
 # RecipesGui.handleInput's click order: the title's text, the recipes' own input (which no vanilla
 # category takes), the tabs, the tab page navigation, the four header buttons, then nothing.
 local _recipe_click(ctx: OverlayClickContext) {
+    # A left press on a catalyst asks for its recipes and a right press for its uses, the
+    # reference's mouse binds beside R and U.
+    catalyst: number = _catalyst_at(ctx.mouse_x(), ctx.mouse_y())
+    if catalyst >= 0 and (ctx.button() == 0 or ctx.button() == 1) {
+        _open_catalyst(catalyst, ctx.button() == 1)
+        ctx.take()
+        return
+    }
     if ctx.button() == 0 {
         mouse_x: number = ctx.mouse_x()
         mouse_y: number = ctx.mouse_y()
@@ -1586,6 +1624,18 @@ local _recipe_click(ctx: OverlayClickContext) {
         }
     }
     ctx.take()
+}
+
+# The reference's focus on a catalyst, RecipeCatalysts.getIngredientUnderMouse: the recipes that
+# produce it, or with `uses`, the recipes that take it. A catalyst the list does not hold, or with
+# no recipe in that direction, changes nothing.
+local _open_catalyst(position: number, uses: bool) {
+    item_index: number = _item_index(recipe_catalyst_item(_category_global(), position))
+    if item_index >= 0 {
+        if _open_recipes(item_index, uses) {
+            _play_click()
+        }
+    }
 }
 
 # The recipe's transfer button under the pointer, as the category's own recipe index, or -1 when

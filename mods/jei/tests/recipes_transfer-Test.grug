@@ -21,11 +21,13 @@ opened: bool = false
 cleared: bool = false
 waited: number = 0
 step: number = 0
+header: Option[Screenshot] = Option.new()
+catalyst_step: number = 0
 
 export init(ctx: TestInitContext) {
     # One click area press, several retries, and the whole index read through the transfer state,
     # all above the default 200 ticks.
-    ctx.set_max_ticks(1200)
+    ctx.set_max_ticks(2000)
 }
 
 export tick(ctx: TestTickContext) {
@@ -143,7 +145,54 @@ export tick(ctx: TestTickContext) {
             ctx.assert(String.length(item_name(recipe_catalyst_item(crafting, index))) > 0, "A catalyst should name its item.")
             index = index + 1
         }
-        step = 3
+        step = 7
+        if _has_click_areas() {
+            ctx.click_screen(ctx.gui_left() + 100, ctx.gui_top() + 40, 0)
+            step = 3
+            waited = 0
+        }
+        ctx.not_done()
+        return
+    }
+
+    # The catalysts take a left and a right press and the recipe and uses keys, as an item of the
+    # list does. Each moves the recipe screen to another focus, which its title and page number
+    # show, so every input is repeated until that strip changes: a press lands only once a frame
+    # has drawn the column under the pointer.
+    if step == 3 {
+        waited = waited + 1
+        ctx.assert(waited < 100, "A frame with the recipe screen should be drawn.")
+        if waited < 20 {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(_screen_open(ctx), "The arrow should have opened the recipe screen.")
+        header.set(_header(ctx))
+        waited = 0
+        step = 4
+        ctx.not_done()
+        return
+    }
+    if step == 4 {
+        waited = waited + 1
+        if Math.remainder(waited, 20) == 0 {
+            now: Screenshot = _header(ctx)
+            if not now.same_as(header.unwrap()) {
+                header.set(now)
+                catalyst_step = catalyst_step + 1
+                waited = 0
+            }
+        }
+        ctx.assert(waited < 200, "A press or key on a catalyst should change the recipe screen's focus.")
+        if catalyst_step < 4 {
+            if Math.remainder(waited, 20) == 5 {
+                _use_catalyst(ctx)
+            }
+            ctx.not_done()
+            return
+        }
+        ctx.assert(ctx.press_screen_key(256, false, false, true), "Escape should close the recipe screen.")
+        step = 7
         ctx.not_done()
         return
     }
@@ -154,7 +203,7 @@ export tick(ctx: TestTickContext) {
     # grid refusing a 3 by 3 recipe is GrugRecipeTransferTest's to prove, since no test here can
     # open that screen in creative. A loader without the transfer hooks answers that the server has
     # no JEI, and so does the toy host, and neither moves anything.
-    if step == 3 {
+    if step == 7 {
         crafting: number = _reference_category("crafting")
         ctx.assert(recipe_count(crafting) > 0, "The crafting category should hold a recipe.")
         if me.loader_name() == "1.20.6-forge" {
@@ -170,6 +219,38 @@ export tick(ctx: TestTickContext) {
         }
         ctx.close_screen()
     }
+}
+
+# The recipe screen's title and page number, between its header buttons.
+local _header(ctx: TestTickContext) Screenshot {
+    left: number = Math.floor((ctx.screen_width() - 198) / 2)
+    return ctx.screenshot().capture((left + 19) * frame_scale, 49 * frame_scale, (left + 179) * frame_scale, 77 * frame_scale)
+}
+
+# A left press, a right press, R and U on the first catalyst, in turn: the recipes of the crafting
+# table, its uses as a fuel, the recipes of the furnace listed there, and the uses of the crafting
+# table listed under those.
+local _use_catalyst(ctx: TestTickContext) {
+    if catalyst_step < 2 {
+        ctx.click_screen(_catalyst_x(ctx), _catalyst_y(), catalyst_step)
+        return
+    }
+    ctx.set_mouse_position(_catalyst_x(ctx) * frame_scale, _catalyst_y() * frame_scale)
+    if catalyst_step == 2 {
+        ctx.press_screen_key(82, false, false, true)
+    } else {
+        ctx.press_screen_key(85, false, false, true)
+    }
+}
+
+# The first catalyst slot, beside the recipe screen's 198 pixel panel, whose top is 45 pixels down
+# on this window.
+local _catalyst_x(ctx: TestTickContext) number {
+    return Math.floor((ctx.screen_width() - 198) / 2) - 8
+}
+
+local _catalyst_y() number {
+    return 59
 }
 
 # The category whose reference recipe type is the name, or -1 when the port draws no such type.

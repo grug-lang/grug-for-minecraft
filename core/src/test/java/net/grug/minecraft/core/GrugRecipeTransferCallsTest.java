@@ -118,6 +118,10 @@ class GrugRecipeTransferCallsTest {
                                     return slots;
                                 case "recipeCategoryReference":
                                     return "crafting";
+                                case "recipeCategoryCount":
+                                    return 1;
+                                case "recipeCount":
+                                    return 1;
                                 case "recipeEntry":
                                     return logRecipe();
                                 default:
@@ -208,6 +212,18 @@ class GrugRecipeTransferCallsTest {
         assertFalse(
                 GrugRecipeTransferCalls.performOnServer(
                         adapter(true, "crafting", menu), "player", 0, 0, false));
+    }
+
+    @Test
+    void theServerMovesNothingForARecipeTheBookDoesNotHold() {
+        Menu menu = menuWithLog();
+        ModLoaderAdapter adapter = adapter(true, "crafting", menu);
+        for (int[] pair : new int[][] {{-1, 0}, {1, 0}, {0, -1}, {0, 1}}) {
+            assertFalse(
+                    GrugRecipeTransferCalls.performOnServer(
+                            adapter, "player", pair[0], pair[1], false));
+        }
+        assertEquals(OAK_LOG, menu.items[10]);
     }
 
     @Test

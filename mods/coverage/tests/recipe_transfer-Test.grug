@@ -33,6 +33,7 @@ export tick(ctx: TestTickContext) {
             return
         }
         ctx.close_screen()
+        ctx.assert(String.length(screen_click_area(100, 40)) == 0, "With no screen open no point is a click area.")
 
         # The catalyst column: every category answers its catalysts, and each one names an item,
         # which is what the column draws. A category with none is fine, so only the crafting
@@ -83,7 +84,9 @@ export tick(ctx: TestTickContext) {
             return
         }
         if not me.on_dedicated_server() {
+            # The creative screen's menu has no menu type, as a horse's has none.
             ctx.assert(container_transfer_state(category, 0) == 4, "The creative screen should have no transfer.")
+            ctx.assert(String.length(screen_click_area(100, 40)) == 0, "A menu with no type should have no click area.")
         }
         ctx.close_screen()
         inventory_checked = true
@@ -127,6 +130,10 @@ export tick(ctx: TestTickContext) {
     # The crafting table's arrow at (88, 32) 28 by 23: a left press on it opens the recipe screen
     # for the crafting category, which takes a page key.
     if step == 0 {
+        if not me.on_dedicated_server() {
+            ctx.assert(screen_click_area(100, 40) == "crafting", "The crafting table's arrow should name the crafting recipes.")
+            ctx.assert(String.length(screen_click_area(0, 0)) == 0, "The crafting table's corner is no click area.")
+        }
         ctx.click_screen(ctx.gui_left() + 100, ctx.gui_top() + 40, 0)
         step = 1
         ctx.not_done()
