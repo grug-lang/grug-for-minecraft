@@ -317,7 +317,7 @@ void copy_saved(struct be* dst, const struct be* src) {
     if (src->nslots) memcpy(dst->slots, src->slots, src->nslots * sizeof *dst->slots);
     dst->energy = src->energy;
     dst->has_result = src->has_result; dst->res_name = src->res_name;
-    dst->res_count = src->res_count; dst->res_damage = src->res_damage;
+    dst->res_count = src->res_count; dst->res_damage = src->res_damage; dst->res_data = src->res_data;
 }
 static union grug_value TTC_round_trip_nbt(ARGS) {
     UNUSED;

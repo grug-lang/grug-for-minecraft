@@ -16,3 +16,13 @@ export tick() {
     tick_count = tick_count + 1
     store.set_number("server_ticks", tick_count)
 }
+
+# craft_result_context-Test: a lone bone in the middle of a grid makes as much coal of its damage.
+export craft_result(ctx: CraftingContext) {
+    middle: Option[Item] = ctx.get_item(4)
+    if middle.has() {
+        if equals(middle.unwrap(), item(resource_location("minecraft:bone"))) {
+            ctx.set_result(item_stack(item(resource_location("minecraft:coal")), ctx.get_damage(4), 1))
+        }
+    }
+}

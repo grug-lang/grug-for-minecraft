@@ -46,6 +46,7 @@ export tick()
 .get_crafting_result_count() number
 .get_crafting_result_damage() number
 .get_crafting_result_item() Option[Item]
+.get_crafting_result_stack() Option[ItemStack]
 .get_custom_name() Option[string]
 .get_energy_stored() number
 .get_inventory_size() number
@@ -117,6 +118,7 @@ export world_key(ctx: OverlayWorldKeyContext)
 
 ## Server
 export chest_loot(ctx: ChestLootContext, chest: string)
+export craft_result(ctx: CraftingContext)
 export generate_chunk(world: Level, chunk_x: number, chunk_z: number)
 export init()
 export item_crafted(player: Player, stack: ItemStack)
@@ -204,6 +206,11 @@ Color.rgba(r: number, g: number, b: number, a: number) Color
 .bool(key: string) bool
 .color(key: string) Color
 .number(key: string) number
+
+## CraftingContext
+.get_damage(slot: number) number
+.get_item(slot: number) Option[Item]
+.set_result(stack: ItemStack)
 
 ## DisplayTickContext
 .add_particle(name: string, x: number, y: number, z: number, vx: number, vy: number, vz: number)
@@ -754,6 +761,7 @@ give_item_stack(item: Item)
 gui(texture_path: resource) GUI
 has_sound(sound: string) bool
 is_operator() bool
+is_plain_opaque_block(item: Item) bool
 item(resource_location: ResourceLocation) Item
 item_at(index: number) Item
 item_burn_time(item: Item, damage: number) number

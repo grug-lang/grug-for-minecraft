@@ -777,3 +777,20 @@ static union grug_value TTC_dropped_experience(ARGS) {
     return num(sum);
 }
 REGISTER("TestTickContext", "dropped_experience", TTC_dropped_experience);
+
+// is_plain_opaque_block: the vanilla blocks a committed test asks about, and a mod's block from
+// what its init declared.
+static union grug_value hf_is_plain_opaque_block(ARGS) {
+    UNUSED;
+    const char* name = get_obj(a[0]._id, K_ITEM)->str;
+    static const char* const plain[] = {"minecraft:stone", "minecraft:cobblestone", "minecraft:planks", "minecraft:iron_block", "minecraft:bookshelf"};
+    for (size_t i = 0; i < sizeof plain / sizeof *plain; i++)
+        if (!strcmp(plain[i], name)) return boolean(true);
+    if (strncmp(name, "grug:", 5) || resolve_block(name) != BLOCK_NO_ENTITY) return boolean(false);
+    for (size_t i = 0; i < nblockdefs; i++) {
+        const struct blockdef* d = &blockdefs[i];
+        if (!strcmp(d->name, name)) return boolean(!d->shape && !d->slab && !d->stairs && (!d->custom_render || d->opaque_cube));
+    }
+    return boolean(false);  // SMOKETEST_EXCL@2026-12-24T12:00Z: a name resolve_block answers without an entity has a definition
+}
+REGISTER(NULL, "is_plain_opaque_block", hf_is_plain_opaque_block);

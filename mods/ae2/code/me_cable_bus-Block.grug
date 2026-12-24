@@ -1116,6 +1116,10 @@ local _take_result(entity: BlockEntity, side: number, player: Player, button: st
         return
     }
     item: Item = item_opt.unwrap()
+    if equals(item, item(resource_location("grug:me_cable_facade"))) {
+        _take_facade(entity, player)
+        return
+    }
     damage: number = entity.get_crafting_result_damage()
     per: number = entity.get_crafting_result_count()
     shift: bool = player.is_shift_down()
@@ -1145,6 +1149,23 @@ local _take_result(entity: BlockEntity, side: number, player: Player, button: st
         }
         _hand_over(entity, side, player, item, damage, per, mode)
         crafts = crafts - 1
+    }
+}
+
+# A facade carries the block it covers in its data, so the whole result is handed over, one craft a
+# click.
+local _take_facade(entity: BlockEntity, player: Player) {
+    made: Option[ItemStack] = entity.get_crafting_result_stack()
+    if not made.has() or (player.get_cursor_stack().has() and not player.is_shift_down()) {
+        return
+    }
+    if entity.take_crafting_result(made.unwrap().count()) != made.unwrap().count() {
+        return
+    }
+    if player.is_shift_down() {
+        player.give_stack(made.unwrap())
+    } else {
+        player.set_cursor_stack(made.unwrap())
     }
 }
 

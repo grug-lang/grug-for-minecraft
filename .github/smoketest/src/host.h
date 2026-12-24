@@ -166,6 +166,7 @@ enum kind {
     K_HARVEST,
     K_CHEST_LOOT,
     K_VILLAGER_TRADES,
+    K_CRAFTING,
     K_RAY_HIT,
     K_USE_CTX,
     K_ITEM_USE_CTX,
@@ -340,7 +341,7 @@ struct be {
     bool item_inserted;   // the script declares an item_inserted export
     bool item_extracted;  // the script declares an item_extracted export, which take_item_from_slot runs
     bool output_taken;    // the script declares an output_taken export, which a take of the cached result runs
-    bool has_result; const char* res_name; double res_count, res_damage;  // the cached crafting result
+    bool has_result; const char* res_name; double res_count, res_damage; size_t res_data;  // the cached crafting result
     bool has_insertable, has_extractable; double ins_first, ins_last, ext_first, ext_last;  // declared slot ranges
     // The chunk mesh a custom render builds, cached as the hash of what its render() drew, and the
     // frame hook the entity has.
@@ -754,6 +755,7 @@ uint64_t item_entity_handle(size_t index);
 // The data bag index plus one of a stack object, made on first use.
 size_t stack_data_seed(uint64_t stack);
 void achievements_reset(void);
+void root_craft_result(union grug_value ctx);
 void clear_entities(void);
 
 // mobs.c

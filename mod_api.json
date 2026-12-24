@@ -824,6 +824,17 @@
 						]
 					}
 				},
+				"get_crafting_result_stack": {
+					"description": "The cached crafting result as a whole stack, with its count, damage and data, or an empty Option when there is none.",
+					"return_type": {
+						"name": "Option",
+						"generics": [
+							{
+								"name": "ItemStack"
+							}
+						]
+					}
+				},
 				"get_custom_name": {
 					"description": "The name the block was given, as by placing a block item renamed at an anvil, or none.",
 					"return_type": {
@@ -1959,6 +1970,18 @@
 							}
 						}
 					]
+				},
+				{
+					"name": "craft_result",
+					"description": "Called for a crafting grid that no recipe file and no game recipe matches, for a recipe whose result the mod computes: `ctx` reads the grid and takes the answer. It is asked whenever the grid changes, so it changes nothing.",
+					"parameters": [
+						{
+							"name": "ctx",
+							"type": {
+								"name": "CraftingContext"
+							}
+						}
+					]
 				}
 			],
 			"methods": {
@@ -2524,6 +2547,55 @@
 				}
 			}
 		},
+			"CraftingContext": {
+				"description": "The crafting grid `Server.craft_result` is asked about, slots 0 to 8 row by row.",
+				"methods": {
+					"get_damage": {
+						"description": "The damage of the stack in `slot`, or 0 for an empty one.",
+						"parameters": [
+							{
+								"name": "slot",
+								"type": {
+									"name": "number"
+								}
+							}
+						],
+						"return_type": {
+							"name": "number"
+						}
+					},
+					"get_item": {
+						"description": "The item in `slot`, or an empty Option.",
+						"parameters": [
+							{
+								"name": "slot",
+								"type": {
+									"name": "number"
+								}
+							}
+						],
+						"return_type": {
+							"name": "Option",
+							"generics": [
+								{
+									"name": "Item"
+								}
+							]
+						}
+					},
+					"set_result": {
+						"description": "Answers that the grid makes `stack`, which keeps its data. Without this call the grid makes nothing.",
+						"parameters": [
+							{
+								"name": "stack",
+								"type": {
+									"name": "ItemStack"
+								}
+							}
+						]
+					}
+				}
+			},
 		"DisplayTickContext": {
 			"description": "The context of a block's display_tick(), passed to it. It is how a display tick draws from the game's random number generator for this tick and spawns particles. A context is only valid while its display_tick() call is running: saving it in a member variable and using it later is refused.",
 			"methods": {
@@ -10226,6 +10298,20 @@
 				"name": "bool"
 			}
 		},
+			"is_plain_opaque_block": {
+				"description": "Whether the item places a block that fills its cube and hides what is behind it, holds no block entity and is not ticked at random, which is the kind of block a cover can copy.",
+				"parameters": [
+					{
+						"name": "item",
+						"type": {
+							"name": "Item"
+						}
+					}
+				],
+				"return_type": {
+					"name": "bool"
+				}
+			},
 		"item": {
 			"description": "Creates a new item from a resource location. A name no item answers is an err naming it, never an item that holds no game item: set_item_in_slot would build an item stack from that handle and the loader would crash.",
 			"return_type": {

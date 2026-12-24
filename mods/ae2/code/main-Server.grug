@@ -226,6 +226,38 @@ export item_picked_up(player: Player, stack: ItemStack) {
     }
 }
 
+# FacadeRecipe (#2775): four cable anchors in a plus round a block that may be covered make four
+# facades of it. ItemFacade.createFacadeForItem takes a solid block with no block entity and no
+# random tick, or glass.
+export craft_result(ctx: CraftingContext) {
+    anchor: Item = item(resource_location("grug:me_cable_anchor"))
+    covered: Option[Item] = ctx.get_item(4)
+    if not covered.has() or ctx.get_item(0).has() or ctx.get_item(2).has() or ctx.get_item(6).has() or ctx.get_item(8).has() {
+        return
+    }
+    slot: number = 1
+    while slot < 8 {
+        arm: Option[Item] = ctx.get_item(slot)
+        if not arm.has() {
+            return
+        }
+        if not equals(arm.unwrap(), anchor) {
+            return
+        }
+        slot = slot + 2
+    }
+    block: Item = covered.unwrap()
+    if not is_plain_opaque_block(block) and not equals(block, item(resource_location("minecraft:glass"))) and not equals(block, item(resource_location("minecraft:stained_glass"))) {
+        return
+    }
+    made: ItemStack = item_stack(item(resource_location("grug:me_cable_facade")), 0, 4)
+    bag: Store = made.get_data()
+    row: number = bag.list_append("facade")
+    bag.set_list_item("facade", row, "item", block)
+    bag.set_list_number("facade", row, "meta", ctx.get_damage(4))
+    ctx.set_result(made)
+}
+
 # The nodes whose chunk has unloaded since the last tick. In the game an unloaded block entity does
 # not tick, so its beat stops moving; the toy world keeps ticking it, so the node itself checks that
 # the world still answers at its position and stays silent when it does not. A node that comes back

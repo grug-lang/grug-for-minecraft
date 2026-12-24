@@ -115,7 +115,7 @@ static int contract(void) {  // SMOKETEST_EXCL@2026-12-08T02:41Z: the --contract
 // The file exports neither or both of init and tick; a missing export is not an error, because a
 // root with nothing to do is one the API allows.
 static uint64_t server_init_fn, server_tick_fn, server_loot_fn, server_trades_fn, server_generate_fn;
-static uint64_t server_crafted_fn, server_picked_up_fn;
+static uint64_t server_crafted_fn, server_picked_up_fn, server_craft_result_fn;
 static void* server_root;
 
 // The loot entries and villager trades the server root adds (Server.chest_loot and
@@ -148,6 +148,9 @@ static union grug_value TTC_craft_item(ARGS) { UNUSED; return tell_root(a, serve
 REGISTER("TestTickContext", "craft_item", TTC_craft_item);
 static union grug_value TTC_pick_up_item(ARGS) { UNUSED; return tell_root(a, server_picked_up_fn); }
 REGISTER("TestTickContext", "pick_up_item", TTC_pick_up_item);
+void root_craft_result(union grug_value ctx) {
+    if (server_root) call_contained(server_root, server_craft_result_fn, &ctx, 1);
+}
 static union grug_value CLC_add(ARGS) {
     UNUSED;
     if (noffers == sizeof offers / sizeof offers[0]) return fail("ChestLootContext.add: too many entries");
@@ -646,6 +649,7 @@ int main(int argc, char** argv) {
     server_tick_fn = grug_get_on_fn_id(g_state, "Server", "tick");
     server_crafted_fn = grug_get_on_fn_id(g_state, "Server", "item_crafted");
     server_picked_up_fn = grug_get_on_fn_id(g_state, "Server", "item_picked_up");
+    server_craft_result_fn = grug_get_on_fn_id(g_state, "Server", "craft_result");
     if (!strcmp(argv[2], "--all")) { rc = run_all(files, tick_fn, init_fn); goto done; }  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: run.sh names every coverage test on the command line, so --all is never the third argument
     // Benchmark mode (#3104): smoketest <repo> --benchmark=<size> <file-Benchmark.grug> runs one
     // scenario, whose file marks its own setup, warmup and measured window, and prints one row

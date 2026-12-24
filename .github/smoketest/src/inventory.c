@@ -543,6 +543,38 @@ static void notify_output_taken(struct be* b, double amount) {
     union grug_value arg = num(amount);
     call_contained(b->entity, be_output_taken_fn, &arg, 1);
 }
+// The grid a server root's craft_result reads and the answer it sets (Server.craft_result), for a
+// recipe whose result the mod computes.
+static struct { const struct slot* cells[9]; bool set; const char* item; double count, damage; size_t data; } asked;
+static const struct slot* asked_cell(double slot, const char* fn) {
+    if (!is_whole(slot) || slot < 0 || slot > 8) { fail("CraftingContext.%s: The slot has to be a whole number from 0 to 8, and was %g.", fn, slot); return NULL; }
+    return asked.cells[(size_t)slot];
+}
+static union grug_value CC_get_item(ARGS) {
+    UNUSED;
+    const struct slot* sl = asked_cell(a[1]._number, "get_item");
+    uint64_t o = new_obj(K_OPTION);
+    if (sl) { objs[o - 1].has = true; objs[o - 1].val = id(sl->item); }
+    return id(o);
+}
+REGISTER("CraftingContext", "get_item", CC_get_item);
+static union grug_value CC_get_damage(ARGS) {
+    UNUSED;
+    const struct slot* sl = asked_cell(a[1]._number, "get_damage");
+    return num(sl ? sl->damage : 0);
+}
+REGISTER("CraftingContext", "get_damage", CC_get_damage);
+static union grug_value CC_set_result(ARGS) {
+    UNUSED;
+    struct obj* st = get_obj(a[1]._id, K_ITEM_STACK);
+    asked.set = true;
+    asked.item = get_obj(st->val._id, K_ITEM)->str;
+    asked.damage = st->x;
+    asked.count = st->y;
+    asked.data = (size_t)st->seed;
+    return none();
+}
+REGISTER("CraftingContext", "set_result", CC_set_result);
 static union grug_value BE_update_recipe_output(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
@@ -557,6 +589,7 @@ static union grug_value BE_update_recipe_output(ARGS) {
     for (int c = 0; c < 9; c++) {
         double slot = a[1]._number + c;
         struct slot* sl = slot >= 0 && slot < (double)b->nslots ? &b->slots[(size_t)slot] : NULL;
+        asked.cells[c] = sl && sl->has && sl->count > 0 ? sl : NULL;
         grid[c] = sl && sl->has && sl->count > 0 ? objs[sl->item - 1].str : NULL;
     }
     // The mod's own recipes first, then the game's. The table holds every vanilla recipe a committed
@@ -567,7 +600,19 @@ static union grug_value BE_update_recipe_output(ARGS) {
     const struct recipe* rc = match_recipe(mod_recipes, sizeof mod_recipes / sizeof *mod_recipes, grid);
     if (!rc) rc = match_recipe(vanilla_recipes, sizeof vanilla_recipes / sizeof *vanilla_recipes, grid);
     b->has_result = rc != NULL;
-    if (rc) { b->res_name = rc->result; b->res_count = rc->count; b->res_damage = 0; }
+    b->res_data = 0;
+    if (rc) { b->res_name = rc->result; b->res_count = rc->count; b->res_damage = 0; return none(); }
+    uint64_t self = a[0]._id;
+    asked.set = false;
+    root_craft_result(id(new_obj(K_CRAFTING)));
+    b = be_of(self);
+    if (b && asked.set) {
+        b->has_result = true;
+        b->res_name = asked.item;
+        b->res_count = asked.count;
+        b->res_damage = asked.damage;
+        b->res_data = asked.data;
+    }
     return none();
 }
 REGISTER("BlockEntity", "update_recipe_output", BE_update_recipe_output);
@@ -581,6 +626,24 @@ static union grug_value BE_get_crafting_result_item(ARGS) {
     return id(o);
 }
 REGISTER("BlockEntity", "get_crafting_result_item", BE_get_crafting_result_item);
+static union grug_value BE_get_crafting_result_stack(ARGS) {
+    UNUSED;
+    struct be* b = be_of(a[0]._id);
+    if (!b) return fail("BlockEntity.get_crafting_result_stack: not a live block entity");  // SMOKETEST_EXCL_BRANCH@2026-12-24T12:00Z: grug never hands out a released block entity, so no committed test can pass one
+    uint64_t o = new_obj(K_OPTION);
+    if (b->has_result) {
+        uint64_t item = item_named(b->res_name);
+        uint64_t st = new_obj(K_ITEM_STACK);
+        objs[st - 1].val = id(item);
+        objs[st - 1].x = b->res_damage;
+        objs[st - 1].y = b->res_count;
+        objs[st - 1].seed = b->res_data;
+        objs[o - 1].has = true;
+        objs[o - 1].val = id(st);
+    }
+    return id(o);
+}
+REGISTER("BlockEntity", "get_crafting_result_stack", BE_get_crafting_result_stack);
 static union grug_value BE_get_crafting_result_count(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
