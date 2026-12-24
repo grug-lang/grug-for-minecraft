@@ -122,6 +122,50 @@ static union grug_value Player_get_name(ARGS) {
     return str(player_name);
 }
 REGISTER("Player", "get_name", Player_get_name);
+// Achievements (register_achievement, Player.award_achievement): what the server root registered, and
+// what the toy world's one player holds in the running test.
+static struct achievement { char* id; char* parent; bool held; }* achievements;
+static size_t nachievements;
+static struct achievement* find_achievement(const char* name) {
+    for (size_t i = 0; i < nachievements; i++) if (!strcmp(achievements[i].id, name)) return &achievements[i];
+    return NULL;
+}
+void achievements_reset(void) {
+    for (size_t i = 0; i < nachievements; i++) achievements[i].held = false;
+}
+static union grug_value hf_register_achievement(ARGS) {
+    UNUSED;
+    const char* name = a[0]._string;
+    const char* parent = a[4]._string;
+    if (*parent && !find_achievement(parent)) return fail("register_achievement: The parent %s is not a registered achievement.", parent);
+    struct achievement* got = find_achievement(name);
+    if (!got) {
+        achievements = xrealloc(achievements, (nachievements + 1) * sizeof *achievements);
+        got = &achievements[nachievements++];
+        got->id = xstrdup(name);
+        got->held = false;
+    } else {
+        free(got->parent);
+    }
+    got->parent = xstrdup(parent);
+    return none();
+}
+REGISTER(NULL, "register_achievement", hf_register_achievement);
+static union grug_value Player_award_achievement(ARGS) {
+    UNUSED;
+    struct achievement* got = find_achievement(a[1]._string);
+    if (!got) return fail("Player.award_achievement: %s is not a registered achievement.", a[1]._string);
+    if (!*got->parent || find_achievement(got->parent)->held) got->held = true;
+    return none();
+}
+REGISTER("Player", "award_achievement", Player_award_achievement);
+static union grug_value Player_has_achievement(ARGS) {
+    UNUSED;
+    struct achievement* got = find_achievement(a[1]._string);
+    if (!got) return fail("Player.has_achievement: %s is not a registered achievement.", a[1]._string);
+    return boolean(got->held);
+}
+REGISTER("Player", "has_achievement", Player_has_achievement);
 static union grug_value Level_get_player(ARGS) {
     UNUSED;
     uint64_t o = new_obj(K_OPTION);

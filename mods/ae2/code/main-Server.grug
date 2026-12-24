@@ -75,7 +75,9 @@
 
 # The furnace rows of recipes/processing/vanilla.recipe (#2899). The graph needs no setup here: the
 # first node's init marks it dirty, and the tables the tick needs are the store the host already
-# holds.
+# holds. The achievement page (#2894) is core/stats/Achievements and AchievementHierarchy, each
+# parent declared before its children. SpatialIOExplorer has no trigger: it is given to a player
+# carried into the storage dimension, which the spatial port does not do yet.
 export init() {
     silicon: Item = item(resource_location("grug:me_silicon"))
     add_smelting_recipe(item(resource_location("grug:me_gold_dust")), 0, item_stack(item(resource_location("minecraft:gold_ingot")), 0, 1), 0.0)
@@ -83,6 +85,31 @@ export init() {
     add_smelting_recipe(item(resource_location("grug:me_flour")), 0, item_stack(item(resource_location("minecraft:bread")), 0, 1), 0.0)
     add_smelting_recipe(item(resource_location("grug:me_nether_quartz_dust")), 0, item_stack(silicon, 0, 1), 0.0)
     add_smelting_recipe(item(resource_location("grug:me_certus_quartz_dust")), 0, item_stack(silicon, 0, 1), 0.0)
+    register_achievement("Compass", item_stack(item(resource_location("grug:me_meteorite_compass")), 0, 1), -2, -4, "")
+    register_achievement("Presses", item_stack(item(resource_location("grug:me_logic_processor_press")), 0, 1), -2, -2, "Compass")
+    register_achievement("SpatialIO", item_stack(item(resource_location("grug:me_spatial_io_port")), 0, 1), -4, -4, "")
+    register_achievement("SpatialIOExplorer", item_stack(item(resource_location("grug:me_128_cubed_spatial_storage_cell")), 0, 1), -4, -2, "SpatialIO")
+    register_achievement("StorageCell", item_stack(item(resource_location("grug:me_storage_cell_64k")), 0, 1), -6, -4, "")
+    register_achievement("IOPort", item_stack(item(resource_location("grug:me_io_port")), 0, 1), -6, -2, "StorageCell")
+    register_achievement("CraftingTerminal", item_stack(item(resource_location("grug:me_crafting_terminal")), 0, 1), -8, -4, "")
+    register_achievement("PatternTerminal", item_stack(item(resource_location("grug:me_pattern_terminal")), 0, 1), -8, -2, "CraftingTerminal")
+    register_achievement("ChargedQuartz", item_stack(item(resource_location("grug:me_charged_certus_quartz_crystal")), 0, 1), 0, -4, "")
+    register_achievement("Fluix", item_stack(item(resource_location("grug:me_fluix_crystal")), 0, 1), 0, -2, "ChargedQuartz")
+    register_achievement("Charger", item_stack(item(resource_location("grug:me_charger")), 0, 1), 0, 0, "Fluix")
+    register_achievement("CrystalGrowthAccelerator", item_stack(item(resource_location("grug:me_crystal_growth_accelerator")), 0, 1), -2, 0, "Charger")
+    register_achievement("GlassCable", item_stack(item(resource_location("grug:me_cable_glass_fluix")), 0, 1), 2, 0, "Charger")
+    register_achievement("Networking1", item_stack(item(resource_location("grug:me_cable_covered_fluix")), 0, 1), 4, -6, "")
+    register_achievement("Controller", item_stack(item(resource_location("grug:me_controller")), 0, 1), 4, -4, "Networking1")
+    register_achievement("Networking2", item_stack(item(resource_location("grug:me_cable_smart_fluix")), 0, 1), 4, 0, "Controller")
+    register_achievement("Networking3", item_stack(item(resource_location("grug:me_cable_dense_fluix")), 0, 1), 4, 2, "Networking2")
+    register_achievement("P2P", item_stack(item(resource_location("grug:me_p2p_tunnel_me")), 0, 1), 2, -2, "Controller")
+    register_achievement("Recursive", item_stack(item(resource_location("grug:me_interface")), 0, 1), 6, -2, "Controller")
+    register_achievement("CraftingCPU", item_stack(item(resource_location("grug:me_crafting_storage_64k")), 0, 1), 6, 0, "")
+    register_achievement("Facade", item_stack(item(resource_location("grug:me_cable_facade")), 0, 1), 6, 2, "")
+    register_achievement("NetworkTool", item_stack(item(resource_location("grug:me_network_tool")), 0, 1), 8, 0, "")
+    register_achievement("PortableCell", item_stack(item(resource_location("grug:me_portable_cell")), 0, 1), 8, 2, "")
+    register_achievement("StorageBus", item_stack(item(resource_location("grug:me_storage_bus")), 0, 1), 10, 0, "")
+    register_achievement("QNB", item_stack(item(resource_location("grug:me_quantum_link_chamber")), 0, 1), 10, 2, "")
 }
 
 export tick() {
@@ -132,6 +159,71 @@ export generate_chunk(world: Level, chunk_x: number, chunk_z: number) {
     }
     _quartz_veins(world, chunk_x, chunk_z)
     _meteorites(world, chunk_x, chunk_z)
+}
+
+# AchievementCraftingHandler: crafting an achievement's item earns it, any size of storage cell or
+# crafting storage counting as one.
+export item_crafted(player: Player, stack: ItemStack) {
+    made: Item = stack.item()
+    if equals(made, item(resource_location("grug:me_meteorite_compass"))) {
+        player.award_achievement("Compass")
+    } else if equals(made, item(resource_location("grug:me_spatial_io_port"))) {
+        player.award_achievement("SpatialIO")
+    } else if equals(made, item(resource_location("grug:me_storage_cell_1k"))) {
+        player.award_achievement("StorageCell")
+    } else if equals(made, item(resource_location("grug:me_storage_cell_4k"))) {
+        player.award_achievement("StorageCell")
+    } else if equals(made, item(resource_location("grug:me_storage_cell_16k"))) {
+        player.award_achievement("StorageCell")
+    } else if equals(made, item(resource_location("grug:me_storage_cell_64k"))) {
+        player.award_achievement("StorageCell")
+    } else if equals(made, item(resource_location("grug:me_io_port"))) {
+        player.award_achievement("IOPort")
+    } else if equals(made, item(resource_location("grug:me_crafting_terminal"))) {
+        player.award_achievement("CraftingTerminal")
+    } else if equals(made, item(resource_location("grug:me_pattern_terminal"))) {
+        player.award_achievement("PatternTerminal")
+    } else if equals(made, item(resource_location("grug:me_charger"))) {
+        player.award_achievement("Charger")
+    } else if equals(made, item(resource_location("grug:me_crystal_growth_accelerator"))) {
+        player.award_achievement("CrystalGrowthAccelerator")
+    } else if equals(made, item(resource_location("grug:me_cable_glass_fluix"))) {
+        player.award_achievement("GlassCable")
+    } else if equals(made, item(resource_location("grug:me_controller"))) {
+        player.award_achievement("Controller")
+    } else if equals(made, item(resource_location("grug:me_p2p_tunnel_me"))) {
+        player.award_achievement("P2P")
+    } else if equals(made, item(resource_location("grug:me_interface"))) {
+        player.award_achievement("Recursive")
+    } else if equals(made, item(resource_location("grug:me_crafting_storage_1k"))) {
+        player.award_achievement("CraftingCPU")
+    } else if equals(made, item(resource_location("grug:me_crafting_storage_4k"))) {
+        player.award_achievement("CraftingCPU")
+    } else if equals(made, item(resource_location("grug:me_crafting_storage_16k"))) {
+        player.award_achievement("CraftingCPU")
+    } else if equals(made, item(resource_location("grug:me_crafting_storage_64k"))) {
+        player.award_achievement("CraftingCPU")
+    } else if equals(made, item(resource_location("grug:me_cable_facade"))) {
+        player.award_achievement("Facade")
+    } else if equals(made, item(resource_location("grug:me_network_tool"))) {
+        player.award_achievement("NetworkTool")
+    } else if equals(made, item(resource_location("grug:me_portable_cell"))) {
+        player.award_achievement("PortableCell")
+    } else if equals(made, item(resource_location("grug:me_storage_bus"))) {
+        player.award_achievement("StorageBus")
+    } else if equals(made, item(resource_location("grug:me_quantum_link_chamber"))) {
+        player.award_achievement("QNB")
+    }
+}
+
+# AchievementPickupHandler.
+export item_picked_up(player: Player, stack: ItemStack) {
+    made: Item = stack.item()
+    if equals(made, item(resource_location("grug:me_charged_certus_quartz_crystal"))) {
+        player.award_achievement("ChargedQuartz")
+    } else if equals(made, item(resource_location("grug:me_fluix_crystal"))) {
+        player.award_achievement("Fluix")
+    }
 }
 
 # The nodes whose chunk has unloaded since the last tick. In the game an unloaded block entity does

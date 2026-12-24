@@ -1,0 +1,46 @@
+# The achievement page (#2894): AchievementCraftingHandler, AchievementPickupHandler, the press
+# screen and the storage bus on an interface, each under the hierarchy's parents.
+export tick(ctx: TestTickContext) {
+    player: Player = ctx.get_player()
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    ctx.craft_item(player, item_stack(item(resource_location("grug:me_charger")), 0, 1))
+    ctx.assert(not player.has_achievement("Charger"), "An achievement should wait for its parent.")
+    ctx.pick_up_item(player, item_stack(item(resource_location("grug:me_fluix_crystal")), 0, 1))
+    ctx.assert(not player.has_achievement("Fluix"), "Fluix should wait for charged quartz.")
+    ctx.pick_up_item(player, item_stack(item(resource_location("grug:me_charged_certus_quartz_crystal")), 0, 1))
+    ctx.pick_up_item(player, item_stack(item(resource_location("grug:me_fluix_crystal")), 0, 1))
+    ctx.craft_item(player, item_stack(item(resource_location("grug:me_charger")), 0, 1))
+    ctx.assert(player.has_achievement("ChargedQuartz"), "Picking up charged quartz should be earned.")
+    ctx.assert(player.has_achievement("Fluix"), "Picking up fluix should be earned.")
+    ctx.assert(player.has_achievement("Charger"), "Crafting a charger should be earned.")
+
+    ctx.craft_item(player, item_stack(item(resource_location("grug:me_storage_cell_4k")), 0, 1))
+    ctx.assert(player.has_achievement("StorageCell"), "Any storage cell should count.")
+
+    level.place_block(x, y, z, "grug:me_sky_stone_chest")
+    chest: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    chest.set_item_in_slot(5, item(resource_location("grug:me_silicon_press")), 1)
+    ctx.use_block(level, x, y, z)
+    ctx.assert(not player.has_achievement("Presses"), "Presses should wait for the compass.")
+    ctx.close_screen()
+    ctx.craft_item(player, item_stack(item(resource_location("grug:me_meteorite_compass")), 0, 1))
+    ctx.use_block(level, x, y, z)
+    ctx.assert(player.has_achievement("Presses"), "Seeing a press should be earned.")
+    ctx.close_screen()
+
+    ctx.craft_item(player, item_stack(item(resource_location("grug:me_interface")), 0, 1))
+    ctx.assert(not player.has_achievement("Recursive"), "Recursion should wait for the controller.")
+
+    player.award_achievement("Networking1")
+    player.award_achievement("Controller")
+    level.place_block(x + 2, y, z, "grug:me_cable_bus")
+    level.place_block(x + 3, y, z, "grug:me_interface")
+    ctx.set_held_item(player, item(resource_location("grug:me_storage_bus")))
+    ctx.use_block_face(level, x + 2, y, z, 5)
+    ctx.assert(player.has_achievement("Recursive"), "A storage bus on an interface should be earned.")
+}

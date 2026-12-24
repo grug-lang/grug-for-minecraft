@@ -1923,6 +1923,42 @@
 							}
 						}
 					]
+				},
+				{
+					"name": "item_crafted",
+					"description": "Called when a player takes `stack` out of a crafting result, once for each craft, with the stack it made.",
+					"parameters": [
+						{
+							"name": "player",
+							"type": {
+								"name": "Player"
+							}
+						},
+						{
+							"name": "stack",
+							"type": {
+								"name": "ItemStack"
+							}
+						}
+					]
+				},
+				{
+					"name": "item_picked_up",
+					"description": "Called when a player picks a dropped `stack` up.",
+					"parameters": [
+						{
+							"name": "player",
+							"type": {
+								"name": "Player"
+							}
+						},
+						{
+							"name": "stack",
+							"type": {
+								"name": "ItemStack"
+							}
+						}
+					]
 				}
 			],
 			"methods": {
@@ -6116,6 +6152,17 @@
 		"Player": {
 			"description": "A player.",
 			"methods": {
+				"award_achievement": {
+					"description": "Gives the player the achievement `id` that `register_achievement` declared. As in the game, nothing happens while the player does not hold its parent, and awarding one twice is not an error.",
+					"parameters": [
+						{
+							"name": "id",
+							"type": {
+								"name": "string"
+							}
+						}
+					]
+				},
 				"clear_cursor_stack": {
 					"description": "Empties the cursor of the player's open screen."
 				},
@@ -6193,6 +6240,20 @@
 							}
 						}
 					]
+				},
+				"has_achievement": {
+					"description": "Whether the player holds the achievement `id` that `register_achievement` declared.",
+					"parameters": [
+						{
+							"name": "id",
+							"type": {
+								"name": "string"
+							}
+						}
+					],
+					"return_type": {
+						"name": "bool"
+					}
 				},
 				"is_shift_down": {
 					"description": "Whether the player held a shift key at the screen press being handled, which the reference's amount screen reads to start a job without the confirm screen. Only meaningful inside `gui_button`.",
@@ -8355,6 +8416,23 @@
 				"close_screen": {
 					"description": "Closes whatever screen is open. On a client that is its own screen. On a dedicated server it is forwarded to the joined client of the player who started the run (#1094), which closes its own screen, and 1.20.6's server also closes the container menu the player the test runs as has open. One client serves a whole test run, so a screen a test opened outlives that test; a screenshot test that follows one which opened a GUI calls this, or it captures that panel instead of the world. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused."
 				},
+				"craft_item": {
+					"description": "Has the player craft `stack`, as taking it out of a crafting result does, which the mod's server root hears as `item_crafted`.",
+					"parameters": [
+						{
+							"name": "player",
+							"type": {
+								"name": "Player"
+							}
+						},
+						{
+							"name": "stack",
+							"type": {
+								"name": "ItemStack"
+							}
+						}
+					]
+				},
 				"current_tick": {
 					"description": "Returns the current tick number within this test's execution, starting at 0. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
 					"return_type": {
@@ -8948,6 +9026,23 @@
 							"name": "index",
 							"type": {
 								"name": "number"
+							}
+						}
+					]
+				},
+				"pick_up_item": {
+					"description": "Has the player pick `stack` up, as walking over a dropped item does, which the mod's server root hears as `item_picked_up`.",
+					"parameters": [
+						{
+							"name": "player",
+							"type": {
+								"name": "Player"
+							}
+						},
+						{
+							"name": "stack",
+							"type": {
+								"name": "ItemStack"
 							}
 						}
 					]
@@ -10697,6 +10792,41 @@
 				}
 			]
 		},
+			"register_achievement": {
+				"description": "Declares an achievement of the mod, on the mod's own achievement page: `id` names it, `icon` is what it shows, `column` and `row` are its place on the page, and `parent` is the id of an already declared achievement that has to be held first, or an empty string. Declaring an id again replaces it. A mod's server `init` is where it goes.",
+				"parameters": [
+					{
+						"name": "id",
+						"type": {
+							"name": "string"
+						}
+					},
+					{
+						"name": "icon",
+						"type": {
+							"name": "ItemStack"
+						}
+					},
+					{
+						"name": "column",
+						"type": {
+							"name": "number"
+						}
+					},
+					{
+						"name": "row",
+						"type": {
+							"name": "number"
+						}
+					},
+					{
+						"name": "parent",
+						"type": {
+							"name": "string"
+						}
+					}
+				]
+			},
 		"resource_location": {
 			"description": "Creates a new ResourceLocation.",
 			"return_type": {

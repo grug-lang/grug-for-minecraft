@@ -1,0 +1,17 @@
+# register_achievement, award_achievement and has_achievement: a child waits for its parent, and
+# declaring an id again replaces it.
+export tick(ctx: TestTickContext) {
+    player: Player = ctx.get_player()
+    icon: ItemStack = item_stack(item(resource_location("minecraft:stick")), 0, 1)
+
+    register_achievement("coverage_root", icon, 0, 0, "")
+    register_achievement("coverage_child", icon, 2, 0, "coverage_root")
+    register_achievement("coverage_child", icon, 2, 1, "coverage_root")
+
+    player.award_achievement("coverage_child")
+    ctx.assert(not player.has_achievement("coverage_child"), "A child should wait for its parent.")
+    player.award_achievement("coverage_root")
+    player.award_achievement("coverage_root")
+    player.award_achievement("coverage_child")
+    ctx.assert(player.has_achievement("coverage_child"), "A child should be given once its parent is held.")
+}

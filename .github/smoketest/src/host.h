@@ -753,6 +753,7 @@ void explode_item_entities(double x, double y, double z, double power);
 uint64_t item_entity_handle(size_t index);
 // The data bag index plus one of a stack object, made on first use.
 size_t stack_data_seed(uint64_t stack);
+void achievements_reset(void);
 void clear_entities(void);
 
 // mobs.c

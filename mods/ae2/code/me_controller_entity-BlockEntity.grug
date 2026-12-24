@@ -65,6 +65,7 @@ export tick() {
     }
     store.set_number(_idle_key(slot), 3.0)
     _state(store, slot)
+    _channels_achievement(store, slot)
 }
 
 local _node_ready(store: Store) number {
@@ -269,4 +270,28 @@ local _at_key(dim: string, x: number, y: number, z: number) string {
     key = String.concat(key, "/")
     key = String.concat(key, String.from_number(z))
     return key
+}
+
+# PathGridCache.getAchievementBracket: 8, 128 and 2048 channels in use.
+local _channels_achievement(store: Store, slot: number) {
+    owner: Option[string] = me.get_saved_string("owner")
+    grid: string = store.get_list_text("nodes", slot, "grid")
+    if not owner.has() or String.length(grid) == 0 {
+        return
+    }
+    used: number = store.get_list_number(String.concat("grid/", grid), 0, "channels_in_use")
+    if used < 8 {
+        return
+    }
+    player: Option[Player] = me.level().get_player(owner.unwrap())
+    if not player.has() {
+        return
+    }
+    if used < 128 {
+        player.unwrap().award_achievement("Networking1")
+    } else if used < 2048 {
+        player.unwrap().award_achievement("Networking2")
+    } else {
+        player.unwrap().award_achievement("Networking3")
+    }
 }

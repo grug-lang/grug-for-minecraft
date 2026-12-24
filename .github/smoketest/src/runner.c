@@ -115,6 +115,7 @@ static int contract(void) {  // SMOKETEST_EXCL@2026-12-08T02:41Z: the --contract
 // The file exports neither or both of init and tick; a missing export is not an error, because a
 // root with nothing to do is one the API allows.
 static uint64_t server_init_fn, server_tick_fn, server_loot_fn, server_trades_fn, server_generate_fn;
+static uint64_t server_crafted_fn, server_picked_up_fn;
 static void* server_root;
 
 // The loot entries and villager trades the server root adds (Server.chest_loot and
@@ -135,6 +136,18 @@ static union grug_value TTC_generate_chunk(ARGS) {
     return none();
 }
 REGISTER("TestTickContext", "generate_chunk", TTC_generate_chunk);
+// The player takes a stack from a crafting result, or picks it up off the ground, which is what the
+// root hears of as item_crafted and item_picked_up.
+static union grug_value tell_root(const union grug_value a[], uint64_t fn) {
+    if (!server_root) return none();
+    union grug_value args[2] = {a[1], a[2]};
+    call_contained(server_root, fn, args, 2);
+    return none();
+}
+static union grug_value TTC_craft_item(ARGS) { UNUSED; return tell_root(a, server_crafted_fn); }
+REGISTER("TestTickContext", "craft_item", TTC_craft_item);
+static union grug_value TTC_pick_up_item(ARGS) { UNUSED; return tell_root(a, server_picked_up_fn); }
+REGISTER("TestTickContext", "pick_up_item", TTC_pick_up_item);
 static union grug_value CLC_add(ARGS) {
     UNUSED;
     if (noffers == sizeof offers / sizeof offers[0]) return fail("ChestLootContext.add: too many entries");
@@ -351,6 +364,7 @@ static int run_test(
     // test reads what its root wrote and the root starts from no rows. A root whose init raises
     // fails the test here; a file without init answers false with no error, which is allowed.
     server_root = NULL;
+    achievements_reset();
     uint64_t server_file = server_file_of(cur_test_mod);
     if (server_file != UINT64_MAX) {  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: the coverage mod's main-Server.grug exists, so this arm is taken for every committed test
         server_root = grug_create_entity(g_state, server_file);
@@ -630,6 +644,8 @@ int main(int argc, char** argv) {
     server_generate_fn = grug_get_on_fn_id(g_state, "Server", "generate_chunk");
     server_trades_fn = grug_get_on_fn_id(g_state, "Server", "villager_trades");
     server_tick_fn = grug_get_on_fn_id(g_state, "Server", "tick");
+    server_crafted_fn = grug_get_on_fn_id(g_state, "Server", "item_crafted");
+    server_picked_up_fn = grug_get_on_fn_id(g_state, "Server", "item_picked_up");
     if (!strcmp(argv[2], "--all")) { rc = run_all(files, tick_fn, init_fn); goto done; }  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: run.sh names every coverage test on the command line, so --all is never the third argument
     // Benchmark mode (#3104): smoketest <repo> --benchmark=<size> <file-Benchmark.grug> runs one
     // scenario, whose file marks its own setup, warmup and measured window, and prints one row

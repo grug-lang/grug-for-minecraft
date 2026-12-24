@@ -181,6 +181,9 @@ export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, 
         _bus_defaults(entity, type, side)
     }
     _keep_part_name(entity, side, player)
+    if type == 6 {
+        _recursion(world, x, y, z, side, player)
+    }
     entity.set_saved_number("recheck", 1)
     entity.redraw()
     ctx.take_held_item()
@@ -3460,4 +3463,29 @@ local _cpu_label(prefix: string, store: Store, cpu: string, chosen: number) stri
         name = String.substring(name, 0, 20)
     }
     return String.concat(String.concat(prefix, ": "), name)
+}
+
+# PartStorageBus: a bus facing an interface earns the recursion achievement. The reference gives it
+# to whoever placed the interface; the port gives it to whoever places the bus on it.
+local _recursion(world: Level, x: number, y: number, z: number, side: number, player: Player) {
+    nx: number = x
+    ny: number = y
+    nz: number = z
+    if side == 0 {
+        ny = y - 1
+    } else if side == 1 {
+        ny = y + 1
+    } else if side == 2 {
+        nz = z - 1
+    } else if side == 3 {
+        nz = z + 1
+    } else if side == 4 {
+        nx = x - 1
+    } else {
+        nx = x + 1
+    }
+    name: string = world.get_block(nx, ny, nz)
+    if name == "grug:me_interface" {
+        player.award_achievement("Recursive")
+    }
 }

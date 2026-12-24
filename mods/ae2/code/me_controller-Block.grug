@@ -36,6 +36,14 @@ export on_break(world: Level, x: number, y: number, z: number) {
     store.set_number("dirty", 1)
 }
 
+# The controller keeps who placed it, whom its network's channel achievements go to.
+export placed(world: Level, x: number, y: number, z: number, placer: Player) {
+    entity: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if entity.has() {
+        entity.unwrap().set_saved_string("owner", placer.get_name())
+    }
+}
+
 local _at_key(dim: string, x: number, y: number, z: number) string {
     key: string = String.concat("node/", dim)
     key = String.concat(key, "/")

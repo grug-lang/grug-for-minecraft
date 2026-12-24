@@ -119,6 +119,8 @@ export world_key(ctx: OverlayWorldKeyContext)
 export chest_loot(ctx: ChestLootContext, chest: string)
 export generate_chunk(world: Level, chunk_x: number, chunk_z: number)
 export init()
+export item_crafted(player: Player, stack: ItemStack)
+export item_picked_up(player: Player, stack: ItemStack)
 export tick()
 export villager_trades(ctx: VillagerTradeContext, profession: number)
 .get_store() Store
@@ -475,6 +477,7 @@ Option.new() Option[$Value]
 .key() number
 
 ## Player
+.award_achievement(id: string)
 .clear_cursor_stack()
 .close_screen()
 .get_cursor_stack() Option[ItemStack]
@@ -483,6 +486,7 @@ Option.new() Option[$Value]
 .get_inventory_stack(slot: number) Option[ItemStack]
 .get_name() string
 .give_stack(stack: ItemStack) number
+.has_achievement(id: string) bool
 .is_shift_down() bool
 .pitch() number
 .position() Vec3
@@ -617,6 +621,7 @@ String.trim(text: string) string
 .client_packet_without_world() bool
 .client_saved_number(block_entity: BlockEntity, name: string) number
 .close_screen()
+.craft_item(player: Player, stack: ItemStack)
 .current_tick() number
 .declared_binding_key(mod: string, id: string) number
 .display_tick(level: Level, x: number, y: number, z: number, seed: number) number
@@ -661,6 +666,7 @@ String.trim(text: string) string
 .overlay_drawn() bool
 .overlay_first_frame_cleared() bool
 .particle_position(index: number) Vec3
+.pick_up_item(player: Player, stack: ItemStack)
 .press_game_key(key: number)
 .press_screen_key(key: number, ctrl: bool, shift: bool, release: bool) bool
 .press_screen_key_altgr(key: number) bool
@@ -776,6 +782,7 @@ recipe_slot_count(category: number, recipe: number) number
 recipe_slot_item(category: number, recipe: number, slot: number, alternative: number) Item
 recipe_slot_item_count(category: number, recipe: number, slot: number) number
 recipe_value(category: number, recipe: number, name: string) number
+register_achievement(id: string, icon: ItemStack, column: number, row: number, parent: string)
 resource_location(resource_location_string: string) ResourceLocation
 search_item_at(text: string, index: number) Item
 search_item_count(text: string) number

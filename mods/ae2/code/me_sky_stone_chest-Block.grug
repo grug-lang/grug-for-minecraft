@@ -39,4 +39,19 @@ export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, 
     }
     entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
     layout.open(player, entity)
+    _see_presses(entity, player)
+}
+
+# GuiBridge's press achievement: opening a screen that holds an inscriber press earns it.
+local _see_presses(entity: BlockEntity, player: Player) {
+    slot: number = 0
+    while slot < 36 {
+        held: Option[Item] = entity.get_item_in_slot(slot)
+        if held.has() {
+            if equals(held.unwrap(), item(resource_location("grug:me_logic_processor_press"))) or equals(held.unwrap(), item(resource_location("grug:me_engineering_processor_press"))) or equals(held.unwrap(), item(resource_location("grug:me_calculation_processor_press"))) or equals(held.unwrap(), item(resource_location("grug:me_silicon_press"))) {
+                player.award_achievement("Presses")
+            }
+        }
+        slot = slot + 1
+    }
 }
