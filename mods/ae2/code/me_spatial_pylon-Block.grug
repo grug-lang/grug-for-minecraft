@@ -1,11 +1,12 @@
-# Spatial Pylon (BlockSpatialPylon): AEGlassMaterial with AEBaseBlock's default hardness 2.2. The
-# reference draws the pylon bar and its glow from RenderSpatialPylon, which is a later wave, so the
-# block keeps the plain cube for now. Its block entity is the line's state, shared with the spatial
-# IO port through the store.
+# Spatial Pylon (BlockSpatialPylon): AEGlassMaterial with AEBaseBlock's default hardness 2.2. Its block entity
+# draws the frame and the core as RenderSpatialPylon does, and holds the line's state, which it
+# shares with the spatial IO port through the store.
 export init(ctx: BlockInitContext) {
     ctx.set_material("glass")
     ctx.set_hardness(2.2)
     ctx.set_block_entity(e"me_spatial_pylon_entity")
+    ctx.set_custom_render()
+    ctx.set_opaque_cube()
 }
 
 # A broken pylon leaves its line at once: its row leaves the spatial pylon table, its node is marked

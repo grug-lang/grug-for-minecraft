@@ -1,12 +1,14 @@
 # Crafting Unit (BlockCraftingUnit damage 0) (#2439): Material.iron with AEBaseBlock's default
 # hardness 2.2, and the shared crafting tile block entity, which is the grid node. A crafting unit
-# adds nothing to a CPU, so it is one of the tiles that forms the box's shape. The reference draws
-# the formed and unformed faces from RenderBlockCraftingCPU; the renderer is a later wave, so this
-# block keeps the default cube.
+# adds nothing to a CPU, so it is one of the tiles that forms the box's shape. Its block entity
+# draws the formed and unformed faces as RenderBlockCraftingCPU does.
+
 export init(ctx: BlockInitContext) {
     ctx.set_material("iron")
     ctx.set_hardness(2.2)
     ctx.set_block_entity(e"me_crafting_tile_entity")
+    ctx.set_custom_render()
+    ctx.set_opaque_cube()
 }
 
 # A broken node leaves the network at once rather than at the next scan. The game breaks the block

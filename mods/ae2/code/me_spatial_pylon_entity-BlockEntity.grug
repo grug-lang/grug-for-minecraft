@@ -48,6 +48,59 @@ export on_neighbor_change() {
 
 # The pylon beats, pays its half unit of idle draw and refreshes the facts the renderer and the IO
 # port's cache read. The line itself is not rescanned here, because only a block change can move it.
+# RenderSpatialPylon: a frame cube with a core drawn over it, both picked by the line's display byte.
+# The models are built along +y and turned onto the line's axis; the max end is the min end upside
+# down. The reference draws a powered core at full brightness, which the host cannot.
+export render(ctx: RenderContext) {
+    bits: number = me.get_saved_number("display")
+    place: number = Math.remainder(bits, 4)
+    axis: number = Math.remainder(Math.floor(bits / 4), 4)
+    good: bool = Math.remainder(Math.floor(bits / 16), 2) == 1
+    ctx.set_model_texture("o", r"assets/grug/textures/block/me_pylon.png")
+    ctx.set_model_texture("cap", r"assets/grug/textures/block/me_pylon.png")
+    ctx.set_model_texture("i", r"assets/grug/textures/block/me_pylon_dim.png")
+    ctx.set_model_texture("icap", r"assets/grug/textures/block/me_pylon_dim.png")
+    if bits != 0 {
+        if not good {
+            ctx.set_model_texture("icap", r"assets/grug/textures/block/me_pylon_red.png")
+        }
+        if place == 3 {
+            ctx.set_model_texture("o", r"assets/grug/textures/block/me_pylon_spanned.png")
+            if good {
+                ctx.set_model_texture("i", r"assets/grug/textures/block/me_pylon_spanned_dim.png")
+            } else {
+                ctx.set_model_texture("i", r"assets/grug/textures/block/me_pylon_spanned_red.png")
+            }
+        } else if place != 0 {
+            ctx.set_model_texture("o", r"assets/grug/textures/block/me_pylon_end.png")
+            if good {
+                ctx.set_model_texture("i", r"assets/grug/textures/block/me_pylon_end_dim.png")
+            } else {
+                ctx.set_model_texture("i", r"assets/grug/textures/block/me_pylon_end_red.png")
+            }
+        }
+    }
+    turn_x: number = 0
+    turn_z: number = 0
+    if axis == 1 {
+        turn_z = 90
+        if place == 2 {
+            turn_z = 270
+        }
+    } else if axis == 2 {
+        if place == 2 {
+            turn_x = 180
+        }
+    } else if axis == 3 {
+        turn_x = 270
+        if place == 2 {
+            turn_x = 90
+        }
+    }
+    ctx.draw_model(r"assets/grug/models/block/me_pylon_outer.json", turn_x, 0, turn_z, 0, 0, 0)
+    ctx.draw_model(r"assets/grug/models/block/me_pylon_inner.json", turn_x, 0, turn_z, 0, 0, 0)
+}
+
 export tick() {
     store: Store = me.get_store()
     slot: number = _node_ready(store)
@@ -346,6 +399,7 @@ local _refresh(store: Store, slot: number) {
     }
     if store.get_list_number("spatial_pylons", row, "display") != display {
         store.set_list_number("spatial_pylons", row, "display", display)
+        me.set_saved_number("display", display)
         me.redraw()
     }
 }

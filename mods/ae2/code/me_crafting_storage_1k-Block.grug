@@ -1,12 +1,14 @@
 # 1k Crafting Storage (BlockCraftingStorage damage 0) (#2439): Material.iron with AEBaseBlock's
 # default hardness 2.2, and the shared crafting tile block entity, which is the grid node. It adds
-# 1024 bytes to the CPU and is what makes a box a valid CPU. The reference draws its formed and
-# unformed faces from RenderBlockCraftingCPU; the renderer is a later wave, so this block keeps the
-# default cube.
+# 1024 bytes to the CPU and is what makes a box a valid CPU. Its block entity draws the formed and
+# unformed faces as RenderBlockCraftingCPU does.
+
 export init(ctx: BlockInitContext) {
     ctx.set_material("iron")
     ctx.set_hardness(2.2)
     ctx.set_block_entity(e"me_crafting_tile_entity")
+    ctx.set_custom_render()
+    ctx.set_opaque_cube()
 }
 
 # A broken node leaves the network at once rather than at the next scan. The game breaks the block
