@@ -2301,7 +2301,13 @@ local _plane_apply(store: Store, node: number, side: number) {
             damage: number = store.get_list_number(key, index, "damage")
             block: string = item_block(item_opt.unwrap(), damage)
             if place == 0 or block == "" {
-                _plane_drop(side, item_stack(item_opt.unwrap(), damage, store.get_list_number(key, index, "count")))
+                # PartFormationPlane.doInject takes the items but drops nothing once the plane's
+                # chunk holds 128 entities (formationPlaneEntityLimit), so they are lost there.
+                at_pos: BlockPos = me.block_pos()
+                middle: Vec3 = at_pos.center()
+                if me.level().count_entities_in_chunk(middle.x(), middle.z()) < 128 {
+                    _plane_drop(side, item_stack(item_opt.unwrap(), damage, store.get_list_number(key, index, "count")))
+                }
                 store.list_remove(key, index)
             } else if _plane_front_free(side) {
                 pos: BlockPos = me.block_pos()

@@ -399,6 +399,19 @@ static union grug_value Level_count_mobs(ARGS) {
     return num((double)count);
 }
 REGISTER("Level", "count_mobs", Level_count_mobs);
+// count_entities_in_chunk (formation_plane_limit-Test): the items and mobs of one chunk column; this
+// host keeps no player or projectile in either table.
+static union grug_value Level_count_entities_in_chunk(ARGS) {
+    UNUSED;
+    double cx = floor(a[1]._number / 16), cz = floor(a[2]._number / 16);
+    double n = 0;
+    for (size_t i = 0; i < nents; i++)
+        if (ents[i].spawned && floor(ents[i].x / 16) == cx && floor(ents[i].z / 16) == cz) n++;
+    for (size_t i = 0; i < nmobs; i++)
+        if (mobs[i].spawned && floor(mobs[i].x / 16) == cx && floor(mobs[i].z / 16) == cz) n++;
+    return num(n);
+}
+REGISTER("Level", "count_entities_in_chunk", Level_count_entities_in_chunk);
 // Level.get_mob_cap (#1252): the spawner's own bound for a category, which it compares
 // Level.count_mobs with before it lets the category spawn. The comparison differs per version: Alpha
 // and 1.20.6 let a category spawn only while its count is below this, and Beta 1.7.3 and 1.2.5 only

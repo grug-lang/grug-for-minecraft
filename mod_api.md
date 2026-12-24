@@ -357,6 +357,7 @@ File.open(root: resource) File
 .add_bolt(x1: number, y1: number, z1: number, x2: number, y2: number, z2: number, color: Color)
 .add_glow_particle(texture: resource, x: number, y: number, z: number, velocity_x: number, velocity_y: number, velocity_z: number, color: Color, size: number, end_size: number, ticks: number)
 .break_block(x: number, y: number, z: number)
+.count_entities_in_chunk(x: number, z: number) number
 .count_item_entities(x: number, y: number, z: number, radius: number) number
 .count_item_entities_of(x: number, y: number, z: number, radius: number, item: Item) number
 .count_mobs(category: string) number

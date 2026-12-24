@@ -4744,6 +4744,26 @@
 						}
 					]
 				},
+				"count_entities_in_chunk": {
+					"description": "The number of entities of every kind (items, mobs, players and projectiles) in the chunk column that holds x, z, at any height. Forge's Chunk.entityLists sizes added up, Fabric's World.getOtherEntities over the chunk's box.",
+					"return_type": {
+						"name": "number"
+					},
+					"parameters": [
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "z",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
 				"count_item_entities": {
 					"description": "The number of item entities within radius blocks of the specified coordinates.",
 					"return_type": {

@@ -77,10 +77,23 @@ export tick(ctx: TestTickContext) {
             step = 6
             ctx.not_done()
         }
-    } else if level.count_item_entities_of(x + 1, y, z + 1, 3, item(resource_location("minecraft:wheat"))) == 0 {
+    } else if step == 6 and level.count_item_entities_of(x + 1, y, z + 1, 3, item(resource_location("minecraft:wheat"))) == 0 {
+        ctx.not_done()
+    } else if step == 6 {
+        ctx.assert(level.get_block(x + 1, y, z + 1) == "minecraft:air", "A plane with placing turned off should throw the item out.")
+        crowd: number = 0
+        while crowd < 128 {
+            entity: ItemEntity = item_entity(level, x + 1.5, y, z + 0.5, item_stack(item(resource_location("minecraft:dirt")), 0, 1))
+            entity.entity().spawn(level)
+            crowd = crowd + 1
+        }
+        _send(store, store.get_list_text("nodes", node, "grid"), item(resource_location("minecraft:coal")), 2)
+        step = 7
+        ctx.not_done()
+    } else if store.list_size(_key("plane_ops", node, 3)) != 0 or store.list_size("request") != 0 {
         ctx.not_done()
     } else {
-        ctx.assert(level.get_block(x + 1, y, z + 1) == "minecraft:air", "A plane with placing turned off should throw the item out.")
+        ctx.assert(level.count_item_entities_of(x + 1, y, z + 1, 3, item(resource_location("minecraft:coal"))) == 0, "A plane in a chunk of 128 entities should drop nothing.")
     }
 }
 
