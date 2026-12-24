@@ -101,6 +101,12 @@ public class GrugBlockData {
      */
     public boolean faceMetadata = false;
 
+    /** Whether the block is a half block as the game's slabs are, declared by set_slab. */
+    public boolean slab = false;
+
+    /** Whether the block is a stair as the game's stairs are, declared by set_stairs. */
+    public boolean stairs = false;
+
     public GrugBlockData(String id) {
         this.id = id;
     }

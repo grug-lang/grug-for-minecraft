@@ -8110,6 +8110,20 @@ public class HostFunctions extends PendingHostFunctions {
         block.faceMetadata = true;
     }
 
+    public static void BlockInitContext_set_slab(long contextId) {
+        GrugBlockData block = requireLoaderDeclaration("BlockInitContext.set_slab", contextId);
+        if (block == null) return;
+
+        block.slab = true;
+    }
+
+    public static void BlockInitContext_set_stairs(long contextId) {
+        GrugBlockData block = requireLoaderDeclaration("BlockInitContext.set_stairs", contextId);
+        if (block == null) return;
+
+        block.stairs = true;
+    }
+
     /**
      * {@link #requireBlockInitContext} for a declaration that only some loaders apply so far: the
      * others report it, so a block never silently loses what it declared (#2439).

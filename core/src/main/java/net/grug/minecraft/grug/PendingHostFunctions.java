@@ -50,14 +50,6 @@ class PendingHostFunctions {
         unsupported("set_category_recipe_text");
     }
 
-    public static void BlockInitContext_set_slab(long a0) {
-        unsupported("BlockInitContext.set_slab");
-    }
-
-    public static void BlockInitContext_set_stairs(long a0) {
-        unsupported("BlockInitContext.set_stairs");
-    }
-
     public static double BlockUseContext_get_face(long a0) {
         unsupported("BlockUseContext.get_face");
         return 0;

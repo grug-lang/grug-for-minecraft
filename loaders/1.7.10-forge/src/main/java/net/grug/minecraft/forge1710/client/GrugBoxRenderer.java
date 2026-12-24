@@ -71,6 +71,22 @@ public final class GrugBoxRenderer implements ISimpleBlockRenderingHandler {
         if (!(block instanceof GrugBlock)) return false;
         GrugBlock grugBlock = (GrugBlock) block;
 
+        // A slab or stair draws the boxes of its own half block shape, with no script geometry.
+        if (grugBlock.isSlabOrStairs()) {
+            try {
+                for (GrugBox box : grugBlock.slabOrStairBoxes(world, x, y, z)) {
+                    grugBlock.setRenderBounds(
+                            box.x1(), box.y1(), box.z1(), box.x2(), box.y2(), box.z2());
+                    renderer.setRenderBoundsFromBlock(block);
+                    renderer.renderStandardBlock(block, x, y, z);
+                }
+            } finally {
+                grugBlock.setRenderBounds(0.0, 0.0, 0.0, 1.0, 1.0, 1.0);
+                renderer.setRenderBoundsFromBlock(block);
+            }
+            return true;
+        }
+
         // A block that declared set_frame_render draws all of its geometry per frame, so its chunk
         // holds none of it. That is a block that drew what it declared, not one that drew nothing.
         if (!grugBlock.drawsChunkGeometry()) return true;

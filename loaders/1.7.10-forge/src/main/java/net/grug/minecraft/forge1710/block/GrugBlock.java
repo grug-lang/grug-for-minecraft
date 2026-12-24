@@ -18,6 +18,7 @@ import net.grug.minecraft.grug.GrugEntityType;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugShape;
 import net.grug.minecraft.grug.GrugShapes;
+import net.grug.minecraft.grug.GrugSlabStairs;
 import net.minecraft.block.BlockContainer;
 import net.minecraft.block.material.Material;
 import net.minecraft.client.renderer.texture.IIconRegister;
@@ -38,6 +39,7 @@ import net.minecraft.util.Vec3;
 import net.minecraft.world.IBlockAccess;
 import net.minecraft.world.World;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Random;
 
@@ -101,6 +103,62 @@ public class GrugBlock extends BlockContainer {
             this.setLightOpacity(0);
         }
         this.constructed = true;
+        // A slab or stair keeps the full light opacity the constructor gave it and takes its light
+        // from its neighbours, as the game's own slabs and stairs do.
+        if (data.slab || data.stairs) {
+            this.useNeighborBrightness = true;
+        }
+    }
+
+    /** Whether the block is shaped by set_slab or set_stairs. */
+    public boolean isSlabOrStairs() {
+        GrugBlockData data = blockData();
+        return data.slab || data.stairs;
+    }
+
+    /** Whether the block is a half block, declared by set_slab. */
+    public boolean isSlab() {
+        return blockData().slab;
+    }
+
+    /** The boxes of the slab or stair at a position, in block-local coordinates. */
+    public List<GrugBox> slabOrStairBoxes(IBlockAccess world, int x, int y, int z) {
+        int metadata = world.getBlockMetadata(x, y, z);
+        if (isSlab()) {
+            return Collections.singletonList(GrugSlabStairs.slabBox(metadata));
+        }
+        return GrugSlabStairs.stairBoxes(
+                metadata,
+                (dx, dz) -> {
+                    net.minecraft.block.Block other = world.getBlock(x + dx, y, z + dz);
+                    return other instanceof GrugBlock && ((GrugBlock) other).blockData().stairs
+                            ? world.getBlockMetadata(x + dx, y, z + dz)
+                            : -1;
+                });
+    }
+
+    /**
+     * Sets a slab's bounds to its half before the game renders or targets it. Every other block
+     * keeps the bounds it has.
+     */
+    @Override
+    public void setBlockBoundsBasedOnState(IBlockAccess world, int x, int y, int z) {
+        if (!constructed || !isSlab()) {
+            super.setBlockBoundsBasedOnState(world, x, y, z);
+            return;
+        }
+        GrugBox box = GrugSlabStairs.slabBox(world.getBlockMetadata(x, y, z));
+        setRenderBounds(box.x1(), box.y1(), box.z1(), box.x2(), box.y2(), box.z2());
+    }
+
+    /** A doubled slab drops its item twice. */
+    @Override
+    public void dropBlockAsItemWithChance(
+            World world, int x, int y, int z, int metadata, float chance, int fortune) {
+        super.dropBlockAsItemWithChance(world, x, y, z, metadata, chance, fortune);
+        if (isSlab() && metadata == GrugSlabStairs.DOUBLE_SLAB) {
+            super.dropBlockAsItemWithChance(world, x, y, z, metadata, chance, fortune);
+        }
     }
 
     /**
@@ -126,7 +184,8 @@ public class GrugBlock extends BlockContainer {
     public boolean isOpaqueCube() {
         if (!constructed) return true;
         GrugBlockData data = GrugDeclarations.blockDataByFileId.get(this.blockFileId);
-        return data == null || !data.customRender || data.opaqueCube;
+        return data == null
+                || (!data.slab && !data.stairs && (!data.customRender || data.opaqueCube));
     }
 
     /**
@@ -138,7 +197,8 @@ public class GrugBlock extends BlockContainer {
     public boolean renderAsNormalBlock() {
         if (!constructed) return true;
         GrugBlockData data = GrugDeclarations.blockDataByFileId.get(this.blockFileId);
-        return data == null || !data.customRender || data.opaqueCube;
+        return data == null
+                || (!data.slab && !data.stairs && (!data.customRender || data.opaqueCube));
     }
 
     /** Whether the block draws its own geometry, declared by set_custom_render. */
@@ -197,7 +257,7 @@ public class GrugBlock extends BlockContainer {
      */
     @Override
     public int getRenderType() {
-        if (drawsCustomGeometry() && grugRenderId >= 0) {
+        if ((drawsCustomGeometry() || isSlabOrStairs()) && grugRenderId >= 0) {
             return grugRenderId;
         }
         return 0;
@@ -388,9 +448,11 @@ public class GrugBlock extends BlockContainer {
             float hitY,
             float hitZ,
             int metadata) {
-        return blockData().faceMetadata
-                ? side
-                : super.onBlockPlaced(world, x, y, z, side, hitX, hitY, hitZ, metadata);
+        GrugBlockData data = blockData();
+        if (data.faceMetadata) return side;
+        if (data.slab) return GrugSlabStairs.slabPlacement(side, hitY);
+        if (data.stairs) return GrugSlabStairs.upsideDownBit(side, hitY);
+        return super.onBlockPlaced(world, x, y, z, side, hitX, hitY, hitZ, metadata);
     }
 
     /**
@@ -403,6 +465,11 @@ public class GrugBlock extends BlockContainer {
     public void onBlockPlacedBy(
             World world, int x, int y, int z, EntityLivingBase placer, ItemStack stack) {
         super.onBlockPlacedBy(world, x, y, z, placer, stack);
+        if (blockData().stairs) {
+            int upsideDown = world.getBlockMetadata(x, y, z) & GrugSlabStairs.UPSIDE_DOWN;
+            world.setBlockMetadataWithNotify(
+                    x, y, z, upsideDown | GrugSlabStairs.stairFacing(placer.rotationYaw), 2);
+        }
         if (world.isRemote || !(placer instanceof EntityPlayer)) {
             return;
         }
@@ -476,13 +543,23 @@ public class GrugBlock extends BlockContainer {
     @SuppressWarnings("rawtypes")
     public void addCollisionBoxesToList(
             World world, int x, int y, int z, AxisAlignedBB mask, List boxes, Entity entity) {
+        if (isSlabOrStairs()) {
+            addBoxes(x, y, z, mask, boxes, slabOrStairBoxes(world, x, y, z));
+            return;
+        }
         GrugShape shape = shapeAt(world, x, y, z);
         if (shape == null) {
             super.addCollisionBoxesToList(world, x, y, z, mask, boxes, entity);
             return;
         }
 
-        for (GrugBox box : shape.collision()) {
+        addBoxes(x, y, z, mask, boxes, shape.collision());
+    }
+
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    private static void addBoxes(
+            int x, int y, int z, AxisAlignedBB mask, List boxes, List<GrugBox> added) {
+        for (GrugBox box : added) {
             AxisAlignedBB collisionBox =
                     AxisAlignedBB.getBoundingBox(
                             x + box.x1(),
@@ -503,6 +580,9 @@ public class GrugBlock extends BlockContainer {
      */
     @Override
     public AxisAlignedBB getSelectedBoundingBoxFromPool(World world, int x, int y, int z) {
+        if (isSlab()) {
+            return union(x, y, z, slabOrStairBoxes(world, x, y, z));
+        }
         GrugShape shape = shapeAt(world, x, y, z);
         if (shape == null) {
             return super.getSelectedBoundingBoxFromPool(world, x, y, z);
@@ -517,6 +597,9 @@ public class GrugBlock extends BlockContainer {
      */
     @Override
     public AxisAlignedBB getCollisionBoundingBoxFromPool(World world, int x, int y, int z) {
+        if (isSlab()) {
+            return union(x, y, z, slabOrStairBoxes(world, x, y, z));
+        }
         GrugShape shape = shapeAt(world, x, y, z);
         if (shape == null) {
             return super.getCollisionBoundingBoxFromPool(world, x, y, z);
@@ -533,6 +616,9 @@ public class GrugBlock extends BlockContainer {
     @Override
     public MovingObjectPosition collisionRayTrace(
             World world, int x, int y, int z, Vec3 start, Vec3 end) {
+        if (isSlabOrStairs()) {
+            return nearestHit(world, x, y, z, start, end);
+        }
         GrugShape shape = shapeAt(world, x, y, z);
         if (shape == null) {
             return super.collisionRayTrace(world, x, y, z, start, end);
@@ -553,6 +639,27 @@ public class GrugBlock extends BlockContainer {
         } finally {
             this.setBlockBounds(0.0F, 0.0F, 0.0F, 1.0F, 1.0F, 1.0F);
         }
+    }
+
+    /** The nearest hit of the ray against any box of the slab or stair, as the game's stairs do. */
+    private MovingObjectPosition nearestHit(
+            World world, int x, int y, int z, Vec3 start, Vec3 end) {
+        MovingObjectPosition nearest = null;
+        try {
+            for (GrugBox box : slabOrStairBoxes(world, x, y, z)) {
+                setRenderBounds(box.x1(), box.y1(), box.z1(), box.x2(), box.y2(), box.z2());
+                MovingObjectPosition hit = super.collisionRayTrace(world, x, y, z, start, end);
+                if (hit != null
+                        && (nearest == null
+                                || start.squareDistanceTo(hit.hitVec)
+                                        < start.squareDistanceTo(nearest.hitVec))) {
+                    nearest = hit;
+                }
+            }
+        } finally {
+            setRenderBounds(0.0, 0.0, 0.0, 1.0, 1.0, 1.0);
+        }
+        return nearest;
     }
 
     /**

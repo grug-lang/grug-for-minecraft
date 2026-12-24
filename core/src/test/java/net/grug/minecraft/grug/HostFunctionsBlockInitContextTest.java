@@ -391,7 +391,11 @@ class HostFunctionsBlockInitContextTest {
 
                 HostFunctions.BlockInitContext_set_harvest_tool(context, tool, 2);
                 HostFunctions.BlockInitContext_set_face_metadata(context);
+                HostFunctions.BlockInitContext_set_slab(context);
+                HostFunctions.BlockInitContext_set_stairs(context);
 
+                assertTrue(block.slab);
+                assertTrue(block.stairs);
                 assertEquals(tool, block.harvestTool);
                 assertEquals(2, block.harvestLevel);
                 assertTrue(block.faceMetadata);
@@ -427,10 +431,14 @@ class HostFunctionsBlockInitContextTest {
 
             HostFunctions.BlockInitContext_set_harvest_tool(context, "pickaxe", 0);
             HostFunctions.BlockInitContext_set_face_metadata(context);
+            HostFunctions.BlockInitContext_set_slab(context);
+            HostFunctions.BlockInitContext_set_stairs(context);
 
             assertNull(block.harvestTool);
             assertFalse(block.faceMetadata);
-            assertEquals(2, drain().size());
+            assertFalse(block.slab);
+            assertFalse(block.stairs);
+            assertEquals(4, drain().size());
         } finally {
             useAdapter(null);
         }
@@ -444,9 +452,13 @@ class HostFunctionsBlockInitContextTest {
 
         HostFunctions.BlockInitContext_set_harvest_tool(context, "pickaxe", 0);
         HostFunctions.BlockInitContext_set_face_metadata(context);
+        HostFunctions.BlockInitContext_set_slab(context);
+        HostFunctions.BlockInitContext_set_stairs(context);
 
         assertNull(block.harvestTool);
         assertFalse(block.faceMetadata);
-        assertEquals(2, drain().size());
+        assertFalse(block.slab);
+        assertFalse(block.stairs);
+        assertEquals(4, drain().size());
     }
 }

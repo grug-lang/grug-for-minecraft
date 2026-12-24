@@ -50,7 +50,9 @@ public class Forge1710Adapter implements ModLoaderAdapter {
     @Override
     public boolean appliesBlockDeclaration(String method) {
         return method.equals("BlockInitContext.set_harvest_tool")
-                || method.equals("BlockInitContext.set_face_metadata");
+                || method.equals("BlockInitContext.set_face_metadata")
+                || method.equals("BlockInitContext.set_slab")
+                || method.equals("BlockInitContext.set_stairs");
     }
 
     private static final String LOADER_NAME = "1.7.10-forge";
