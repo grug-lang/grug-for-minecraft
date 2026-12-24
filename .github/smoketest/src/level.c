@@ -399,6 +399,13 @@ static union grug_value Random_next_int(ARGS) {
     return num((double)rnd_next_int_from(&o->seed, (uint32_t)b));
 }
 REGISTER("Random", "next_int", Random_next_int);
+static union grug_value Random_next_int32(ARGS) {
+    UNUSED;
+    struct obj* o = random_of(a, "Random.next_int32");
+    if (!o) return num(0);  // SMOKETEST_EXCL_BRANCH@2026-12-25T00:00Z: a report ends the test at the call
+    return num((double)(int32_t)rnd_next_from(&o->seed, 32));
+}
+REGISTER("Random", "next_int32", Random_next_int32);
 // The world clock (#2229). Level.get_time reads the counter that keeps counting, `cur_tick +
 // time_offset`, which set_time moves and every tick advances. The day time the sky follows is a
 // second counter, advanced by the same tick only while the daylight cycle is on, so stopping the

@@ -34,4 +34,5 @@ export tick(ctx: TestTickContext) {
     ctx.assert(level.get_block_light(x + 1, y, z) == 13, "Quartz glass should let a torch's light into its own cell.")
     ctx.assert(level.get_sky_light(x + 1, y, z) == 15, "Quartz glass should let the sky's light through.")
     ctx.assert(level.get_sky_light(x + 6, y, z) == 15, "Vibrant quartz glass should let the sky's light through.")
+    ctx.assert(ctx.mining_crack(level, x + 1, y, z), "Quartz glass should draw its picked face and frame without error.")
 }

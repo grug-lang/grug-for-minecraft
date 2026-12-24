@@ -1,6 +1,7 @@
 # RenderQuartzGlass: a face is drawn unless the block beyond it is either quartz glass, with a frame
-# strip along each of its edges that no glass continues. The reference also picks one of four
-# textures and shifts it by a table of random numbers, which is not reproduced.
+# strip along each of its edges that no glass continues. The face texture is one of four, picked by
+# the reference's table of random bytes. The reference also shifts it by up to three pixels, which
+# samples the neighbouring sprites of its stitched atlas and so is not reproduced.
 export render(ctx: RenderContext) {
     pos: BlockPos = me.block_pos()
     x: number = pos.x()
@@ -12,7 +13,16 @@ export render(ctx: RenderContext) {
     south: bool = _is_glass(x, y, z + 1)
     west: bool = _is_glass(x - 1, y, z)
     east: bool = _is_glass(x + 1, y, z)
-    ctx.set_model_texture("f", r"assets/grug/textures/block/block_quartz_glass.png")
+    variant: number = _variant(x, y, z)
+    if variant == 0 {
+        ctx.set_model_texture("f", r"assets/grug/textures/block/block_quartz_glass.png")
+    } else if variant == 1 {
+        ctx.set_model_texture("f", r"assets/grug/textures/block/me_quartz_glass_b.png")
+    } else if variant == 2 {
+        ctx.set_model_texture("f", r"assets/grug/textures/block/me_quartz_glass_c.png")
+    } else {
+        ctx.set_model_texture("f", r"assets/grug/textures/block/me_quartz_glass_d.png")
+    }
     ctx.set_model_texture("e", r"assets/grug/textures/block/me_quartz_glass_frame.png")
     if not down {
         ctx.draw_model(r"assets/grug/models/block/me_glass_face_down.json", 0, 0, 0, 0, 0, 0)
@@ -109,4 +119,31 @@ export render(ctx: RenderContext) {
 local _is_glass(x: number, y: number, z: number) bool {
     block: string = me.level().get_block(x, y, z)
     return block == "grug:me_quartz_glass" or block == "grug:me_vibrant_quartz_glass"
+}
+
+# RenderQuartzGlass: offset[x % 10][y % 10][z % 10] of the bytes java.util.Random(924) fills with
+# one nextBytes call of ten per column, so three draws a column, the low byte of a draw first.
+local _variant(x: number, y: number, z: number) number {
+    cz: number = _mod(Math.abs(z), 10)
+    draws: number = 3 * (_mod(Math.abs(x), 10) * 10 + _mod(Math.abs(y), 10)) + Math.floor(cz / 4)
+    random: Random = Random.new_seeded(924)
+    value: number = random.next_int32()
+    while draws > 0 {
+        value = random.next_int32()
+        draws = draws - 1
+    }
+    shift: number = _mod(cz, 4)
+    while shift > 0 {
+        value = Math.floor(value / 256)
+        shift = shift - 1
+    }
+    value = _mod(value, 256)
+    if value > 127 {
+        value = value - 256
+    }
+    return _mod(Math.abs(value + x + y + z), 4)
+}
+
+local _mod(value: number, by: number) number {
+    return value - by * Math.floor(value / by)
 }

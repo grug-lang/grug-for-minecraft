@@ -7039,6 +7039,12 @@
 							}
 						}
 					]
+				},
+				"next_int32": {
+					"description": "The next whole number of the stream over the whole 32-bit range, from -2147483648 to 2147483647, as java.util.Random.nextInt() with no bound draws it. A port that rebuilds a reference's seeded table of bytes needs it. Forge and Fabric mods call Java's own Random.",
+					"return_type": {
+						"name": "number"
+					}
 				}
 			},
 			"static_methods": {

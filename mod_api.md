@@ -547,6 +547,7 @@ Option.new() Option[$Value]
 .next_double() number
 .next_float() number
 .next_int(bound: number) number
+.next_int32() number
 Random.new() Random
 Random.new_seeded(seed: number) Random
 
