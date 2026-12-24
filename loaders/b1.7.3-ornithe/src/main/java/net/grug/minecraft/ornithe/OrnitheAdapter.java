@@ -1648,6 +1648,8 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
      * Shoots an arrow down into the block at this cell, saves and loads it, and says whether the
      * loaded arrow is still stuck after a tick. The arrow is never spawned into the level.
      */
+    @GrugGenerated(
+            "its false answers need a broken arrow save or load, which a passing run cannot force")
     private static boolean arrowStaysStuck(
             net.minecraft.world.World world, int x, int y, int z, int id) {
         int before = world.getBlock(x, y, z);
