@@ -85,7 +85,13 @@ public abstract class OrnitheEntityAccess implements GrugEntityAccess {
     @Override
     public void takeHeldItem(Object player) {
         PlayerEntity holder = (PlayerEntity) player;
-        holder.inventory.removeItem(holder.inventory.selectedSlot, 1);
+        // The array is written in place, because the a0.2.1 server's inventory has no removeItem.
+        ItemStack[] items = holder.inventory.items;
+        int slot = holder.inventory.selectedSlot;
+        ItemStack held = items[slot];
+        if (held != null && --held.size <= 0) {
+            items[slot] = null;
+        }
     }
 
     @Override
