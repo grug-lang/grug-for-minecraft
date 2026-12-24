@@ -304,6 +304,7 @@ File.open(root: resource) File
 .stack() ItemStack
 
 ## ItemIconContext
+.add_block_box(block: Item, damage: number, x1: number, y1: number, z1: number, x2: number, y2: number, z2: number)
 .add_item_layer(item: Item, damage: number)
 .add_layer(texture: resource, color: Color)
 .is_shift_down() bool
@@ -550,6 +551,7 @@ Random.new_seeded(seed: number) Random
 .declare(x1: number, y1: number, z1: number, x2: number, y2: number, z2: number)
 
 ## RenderContext
+.draw_block_box(block: Item, damage: number, x1: number, y1: number, z1: number, x2: number, y2: number, z2: number)
 .draw_box(x1: number, y1: number, z1: number, x2: number, y2: number, z2: number)
 .draw_decal(texture: resource, face: number, u: number, v: number, half: number, inset: number, color: Color, glowing: bool)
 .draw_model(model: resource, x: number, y: number, z: number, dx: number, dy: number, dz: number)

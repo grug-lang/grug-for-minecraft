@@ -110,6 +110,20 @@ static union grug_value IIC_add_item_layer(ARGS) {
     return none();
 }
 REGISTER("ItemIconContext", "add_item_layer", IIC_add_item_layer);
+static union grug_value IIC_add_block_box(ARGS) {
+    UNUSED;
+    if (!get_obj(a[0]._id, K_ICON_CTX)) return fail("ItemIconContext.add_block_box: not an ItemIconContext");  // SMOKETEST_EXCL_BRANCH@2026-12-24T00:00Z: grug type-checks the context argument, so the refusal is untaken
+    struct obj* item = get_obj(a[1]._id, K_ITEM);
+    if (!item) return fail("ItemIconContext.add_block_box: not an Item");  // SMOKETEST_EXCL_BRANCH@2026-12-24T00:00Z: grug type-checks the argument, so the refusal is untaken
+    if (!item_block_form(item->str)) return fail("ItemIconContext.add_block_box: %s has no block form.", item->str);
+    if (!(a[3]._number <= a[6]._number && a[4]._number <= a[7]._number && a[5]._number <= a[8]._number))
+        return fail("ItemIconContext.add_block_box: the box's corners are the wrong way round.");
+    char line[1024];
+    snprintf(line, sizeof line, "%s#%ld box %g %g %g %g %g %g", item->str, (long)a[2]._number, a[3]._number, a[4]._number, a[5]._number, a[6]._number, a[7]._number, a[8]._number);
+    append_line(icon_layers, sizeof icon_layers, line);
+    return none();
+}
+REGISTER("ItemIconContext", "add_block_box", IIC_add_block_box);
 // The fake client's shift key is its sneak key.
 static union grug_value IIC_is_shift_down(ARGS) {
     UNUSED;

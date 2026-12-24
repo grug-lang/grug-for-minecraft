@@ -924,6 +924,8 @@ extern size_t carried_data;
 extern uint64_t item_use_fn;
 // item_data.c
 extern uint64_t item_icon_fn, item_tooltip_fn;
+// block_use.c
+bool item_block_form(const char* name);
 // mod_files.c
 bool mod_ships_texture(const char* resource, const char* who);
 const char* mod_item_name(const char* mod, const char* item);

@@ -70,6 +70,19 @@ static union grug_value RenderContext_draw_box(ARGS) {
     return none();
 }
 REGISTER("RenderContext", "draw_box", RenderContext_draw_box);
+static union grug_value RenderContext_draw_block_box(ARGS) {
+    UNUSED;
+    if (!pass_ctx(a, K_RENDER_CTX, "RenderContext.draw_block_box", "render")) return none();
+    struct obj* block = get_obj(a[1]._id, K_ITEM);
+    if (!block) return fail("RenderContext.draw_block_box: not an Item");  // SMOKETEST_EXCL_BRANCH@2026-12-24T00:00Z: grug type-checks the argument, so the refusal is untaken
+    if (!item_block_form(block->str)) return fail("RenderContext.draw_block_box: %s has no block form.", block->str);
+    if (!(a[3]._number <= a[6]._number && a[4]._number <= a[7]._number && a[5]._number <= a[8]._number))
+        return fail("RenderContext.draw_block_box: The box was not recorded. Its corners have to be the right way round.");
+    double v[6] = {a[3]._number, a[4]._number, a[5]._number, a[6]._number, a[7]._number, a[8]._number};
+    draws_add(cur_chunk, DRAW_BOX, block->str, v, 6);
+    return none();
+}
+REGISTER("RenderContext", "draw_block_box", RenderContext_draw_block_box);
 // TestTickContext.mining_crack (#201, #2224): the game shows the destroy-stage overlay over the
 // block being mined, and for a custom-rendered block it has to follow the geometry the block's own
 // render() drew rather than the cube the block replaced. 1.20.6 asks the block's baked model for its

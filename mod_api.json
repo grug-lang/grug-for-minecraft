@@ -4095,6 +4095,59 @@
 		"ItemIconContext": {
 			"description": "The context of an item's item_icon() export. It is only valid while that call is running.",
 			"methods": {
+				"add_block_box": {
+					"description": "Draws one box textured as the block form of that item and damage is over the icon, seen as the game sees a block in an inventory slot, with coordinates from 0 to 1 as RenderContext.draw_block_box takes them. An item with no block form, or a box the wrong way round, is reported and nothing is drawn. Forge's equivalent is an IItemRenderer with RenderBlocks, Fabric's a BuiltinItemRenderer.",
+					"parameters": [
+						{
+							"name": "block",
+							"type": {
+								"name": "Item"
+							}
+						},
+						{
+							"name": "damage",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "x1",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y1",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "z1",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "x2",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y2",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "z2",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
 				"add_item_layer": {
 					"description": "Draws another item's inventory icon over the whole icon, above the layers added before it.",
 					"parameters": [
@@ -7020,6 +7073,59 @@
 		"RenderContext": {
 			"description": "The context of a chunk render pass, passed to a block entity's render(). Everything drawn through it is recorded into the geometry the game bakes into the chunk's mesh. A context is only valid while its render() call is running: saving it in a member variable and using it later is refused, because the geometry it recorded has already been baked.",
 			"methods": {
+				"draw_block_box": {
+					"description": "Draws one axis-aligned box textured and tinted as the block form of that item and damage is, each face with that block's own texture for the side, so a cover or a facade can look like a block the mod does not ship. The coordinates are draw_box's, under its rules. An item with no block form is reported and nothing is drawn. Forge's equivalent is RenderBlocks with the block's getIcon, Fabric's the baked quads of the block's state model.",
+					"parameters": [
+						{
+							"name": "block",
+							"type": {
+								"name": "Item"
+							}
+						},
+						{
+							"name": "damage",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "x1",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y1",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "z1",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "x2",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y2",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "z2",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
 				"draw_box": {
 					"description": "Draws one axis-aligned box as part of the geometry a block entity's render pass is building. The coordinates are block-local, from 0 to 1 on each axis measured from the block's minimum corner, so 0.25 on the y axis is a quarter of a block above the block's bottom face and 1 is flush with the far side. Each of the box's six faces is drawn with the block's own texture, the whole of it, lit and face-culled the way the game lights every other block. Boxes are drawn whole rather than merged, so two boxes that touch leave a shared face in between: the depth test hides it against the box behind it, and it costs nothing to see. Only legal on the context render() was passed, while that call is running: a context saved for later is refused, because its geometry has already been baked. The first of each pair has to be the near corner: `x1 <= x2`, `y1 <= y2` and `z1 <= z2`. A box the wrong way round is reported and not drawn, because the game reads the shape as it stands and builds each face from it: the four faces spanning a reversed axis then come out wound backwards and are culled, so the two faces at its ends survive at swapped depths and what is left is visibly not the box that was asked for. Nothing checks the range, though: a box that reaches past the block is drawn unclipped, exactly as asked for, because clipping it would be grug choosing a different shape than the mod wrote.",
 					"parameters": [

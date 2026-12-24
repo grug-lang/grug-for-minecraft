@@ -1,0 +1,41 @@
+{
+    "parent": "minecraft:block/block",
+    "textures": {
+        "particle": "grug:block/me_cable_anchor_post",
+        "t": "grug:block/me_cable_anchor_post"
+    },
+    "elements": [
+        {
+            "from": [
+                7,
+                7,
+                10
+            ],
+            "to": [
+                9,
+                9,
+                15
+            ],
+            "faces": {
+                "down": {
+                    "texture": "#t"
+                },
+                "up": {
+                    "texture": "#t"
+                },
+                "north": {
+                    "texture": "#t"
+                },
+                "south": {
+                    "texture": "#t"
+                },
+                "west": {
+                    "texture": "#t"
+                },
+                "east": {
+                    "texture": "#t"
+                }
+            }
+        }
+    ]
+}
