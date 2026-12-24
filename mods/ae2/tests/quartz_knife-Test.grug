@@ -40,7 +40,50 @@ export tick(ctx: TestTickContext) {
             ctx.assert(bag.get_list_number("input", 0, "count") == 1, "Cutting a press should use one ingot.")
         }
         ctx.close_screen()
+        _load(level, ctx.get_origin())
+        step = 1
+        ctx.not_done()
+        return
     }
+
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    machine: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    machine.receive_energy(1500.0)
+    if machine.get_item_count_in_slot(3) == 0 {
+        ctx.not_done()
+        return
+    }
+    out: ItemStack = machine.get_item_stack_in_slot(3).unwrap()
+    ctx.assert(equals(out.item(), item(resource_location("minecraft:iron_block"))), "The named item should be the one that went in.")
+    named: Option[string] = out.get_custom_name()
+    ctx.assert(named.has(), "The Inscriber should name the item.")
+    if named.has() {
+        ctx.assert(named.unwrap() == "one two", "Two presses should join their names with a space.")
+    }
+    ctx.assert(machine.get_item_count_in_slot(0) == 1 and machine.get_item_count_in_slot(1) == 1, "Naming should leave the presses.")
+    ctx.assert(machine.get_item_count_in_slot(2) == 0, "The named item should leave the input.")
+}
+
+local _load(level: Level, origin: Vec3) {
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    level.place_block(x, y, z, "grug:me_inscriber")
+    machine: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    machine.set_item_stack_in_slot(0, _press("one"))
+    machine.set_item_stack_in_slot(1, _press("two"))
+    machine.set_item_in_slot(2, item(resource_location("minecraft:iron_block")), 1)
+}
+
+local _press(name: string) ItemStack {
+    stack: ItemStack = item_stack(item(resource_location("grug:me_name_press")), 0, 1)
+    data: Store = stack.get_data()
+    row: number = data.list_append("inscribe")
+    data.set_list_text("inscribe", row, "name", name)
+    return stack
 }
 
 local _press_output(ctx: TestTickContext) {
