@@ -20,8 +20,8 @@ export render(ctx: RenderContext) {
 # TileVibrationChamber.Tick_TileVibrationChamber. Its tick rate modulation is the reference's way of
 # burning faster when the grid has room for more power: the chamber starts at burnSpeed 100 and adds
 # one a tick while the grid takes all the power it makes, clamped to 20..200, and dilation is
-# burnSpeed / 100. The port's grid takes any power (its own extra has no cap), so the overflow arm
-# never slows it, which is recorded as a deviation. burnTime, maxBurnTime and burnSpeed are saved, as
+# burnSpeed / 100. A grid with nowhere left to put the power, as the root found it last tick, slows
+# the chamber instead. burnTime, maxBurnTime and burnSpeed are saved, as
 # the reference saves them.
 export tick() {
     _bar()
@@ -87,8 +87,7 @@ local _eat_fuel() {
 }
 
 # The grid's own per-tick buffer, where the reference's injectPower puts power the grid has no cell
-# to keep. Answers whether the chamber had a grid to inject into, because the reference's
-# GridAccessException arm makes no power and slows the burn speed instead.
+# to keep. Answers false when there is no grid or it overflowed, both of which slow the burn speed.
 local _inject(store: Store, slot: number, power: number) bool {
     if power <= 0.0 {
         return false
@@ -99,7 +98,7 @@ local _inject(store: Store, slot: number, power: number) bool {
     }
     key: string = String.concat("grid/", grid)
     store.set_list_number(key, 0, "extra", store.get_list_number(key, 0, "extra") + power)
-    return true
+    return store.get_list_number(key, 0, "overflow") == 0
 }
 
 local _clamp(speed: number) number {

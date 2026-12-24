@@ -1,6 +1,7 @@
 # TileVibrationChamber, from Applied Energistics 2 rv3-beta-6 (#2439). Coal burns for 1600 ticks and
 # the chamber makes 5 AE a tick at burnSpeed 100, adding one to burnSpeed every tick while the grid
-# takes all the power, and clamping it to 20..200. The chamber has no buffer, so this test places a
+# takes all the power, and clamping it to 20..200. A full grid slows it, and an energy cell takes what
+# the grid has left over. The chamber has no buffer, so this test places a
 # controller beside it (idle draw 3) to give it a grid to inject into: each tick at burnSpeed 100 adds
 # 5 to the grid's extra and the controller takes 3, and at burnSpeed 200 the chamber makes 10 and the
 # net is 7. It also checks that a chamber with no grid burns fuel but slows its burn.
@@ -54,5 +55,27 @@ export tick(ctx: TestTickContext) {
         ctx.assert(chamber.get_saved_number("burn_time") == t0 - 2.0, "burnSpeed 200 should burn two ticks of fuel a tick.")
         ctx.assert(chamber.get_saved_number("bar") == 18, "burnSpeed 200 should fill the whole bar.")
         ctx.assert(store.get_list_number(key, 0, "extra") == e0 + 7.0, "burnSpeed 200 should make 10 and the controller should take 3.")
+        store.set_list_number(key, 0, "extra", 995.0)
+        step = 4
+        ctx.not_done()
+    } else if step == 4 {
+        chamber: BlockEntity = level.get_block_entity(x, y, z + 1).unwrap()
+        slot: number = chamber.get_saved_number("node_slot") - 1
+        grid: string = store.get_list_text("nodes", slot, "grid")
+        key: string = String.concat("grid/", grid)
+        if chamber.get_saved_number("burn_speed") > 180.0 {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(store.get_list_number(key, 0, "extra") <= 1000.0, "A grid with no storage should keep no more than 1000 AE.")
+        level.place_block(x, y, z + 2, "grug:me_energy_cell")
+        step = 5
+        ctx.not_done()
+    } else {
+        cell: BlockEntity = level.get_block_entity(x, y, z + 2).unwrap()
+        if cell.get_saved_number("internalCurrentPower") < 100.0 {
+            ctx.not_done()
+            return
+        }
     }
 }

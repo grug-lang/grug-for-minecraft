@@ -19,8 +19,8 @@ export render(ctx: RenderContext) {
 # TileEnergyCell saves internalCurrentPower, and injectAEPower clamps it to getInternalMaxPower while
 # extractAEPower stops at zero. changePowerLevel turns the power into the fill icon's index,
 # (byte) (8.0 * power / max) clamped into 0..7, which is block metadata in the reference and a saved
-# number here because the host exposes no block metadata. The power the grid moves is the energy
-# milestone's, so for now only a test or a save changes it.
+# number here because the host exposes no block metadata. The grid charges the cell with the power it has
+# left over and drains it when it runs short.
 export tick() {
     store: Store = me.get_store()
     slot: number = _node_ready(store)
@@ -31,6 +31,7 @@ export tick() {
     _update(_max_power())
     store.set_number(_idle_key(slot), 0.0)
     store.set_number(_power_key(slot), me.get_saved_number("internalCurrentPower"))
+    store.set_number(_room_key(slot), _max_power() - me.get_saved_number("internalCurrentPower"))
 }
 
 # The node beats, takes the drain the root wrote last tick and publishes its stored power. A root
@@ -61,9 +62,11 @@ local _node_ready(store: Store) number {
 
 local _spend(store: Store, slot: number) {
     spent: number = store.get_number(_spend_key(slot))
-    if spent > 0 {
-        me.set_saved_number("internalCurrentPower", me.get_saved_number("internalCurrentPower") - spent)
+    gained: number = store.get_number(_gain_key(slot))
+    if spent > 0 or gained > 0 {
+        me.set_saved_number("internalCurrentPower", me.get_saved_number("internalCurrentPower") - spent + gained)
         store.set_number(_spend_key(slot), 0.0)
+        store.set_number(_gain_key(slot), 0.0)
     }
 }
 
@@ -81,6 +84,14 @@ local _power_key(slot: number) string {
 
 local _spend_key(slot: number) string {
     return String.concat("spend/", String.from_number(slot))
+}
+
+local _gain_key(slot: number) string {
+    return String.concat("gain/", String.from_number(slot))
+}
+
+local _room_key(slot: number) string {
+    return String.concat("room/", String.from_number(slot))
 }
 
 local _max_power() number {

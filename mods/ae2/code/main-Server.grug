@@ -46,8 +46,8 @@
 # grid, and a cell pays on the next tick because the root cannot reach a block entity. A grid has
 # power when it could pay its nodes' idle draw, and the public power state turns true once that has
 # held for more than 30 ticks and false at once (publicPowerState). Energy cells publish their
-# stored power and the creative cell publishes the reference's Long.MAX_VALUE / 10000; injecting
-# power into a cell is not modelled yet, so only the drain moves it. A machine that buffers power
+# stored power and the creative cell publishes the reference's Long.MAX_VALUE / 10000; an energy
+# cell also publishes its free room, and the power a grid has left over charges it. A machine that buffers power
 # publishes the room its buffer has left as a draw and the grid fills it after the idle draw; the
 # machine adds the fill on its own next tick, as a cell takes its spend, so the protocol keeps the
 # root's one-tick lag and the host's whole-number energy entries.
@@ -1161,6 +1161,7 @@ local _energy_grid(store: Store, id: string, key: string) {
         if store.get_list_number("nodes", index, "alive") != 0 and store.get_list_number("nodes", index, "loaded") != 0 and store.get_list_text("nodes", index, "grid") == id {
             store.set_number(_spend_key(index), 0.0)
             store.set_number(_fill_key(index), 0.0)
+            store.set_number(_gain_key(index), 0.0)
         }
         index = index + 1
     }
@@ -1235,6 +1236,38 @@ local _energy_grid(store: Store, id: string, key: string) {
         }
         node = node + 1
     }
+    # EnergyGridCache.injectAEPower: what the draws left over charges the cells with room, in slot
+    # order, and the grid keeps no more than buffer(), 1000 AE without any storage and nothing with
+    # it. The overflow is what a Vibration Chamber slows down for.
+    spare: number = extra
+    room: number = 0
+    node = 0
+    while node < count {
+        if store.get_list_number("nodes", node, "alive") != 0 and store.get_list_number("nodes", node, "loaded") != 0 and store.get_list_text("nodes", node, "grid") == id {
+            free: number = store.get_number(_room_key(node))
+            room = room + free
+            if free > 0 and spare > 0 {
+                give_cell: number = Math.min(free, spare)
+                store.set_number(_gain_key(node), give_cell)
+                spare = spare - give_cell
+            }
+        }
+        node = node + 1
+    }
+    kept: number = 1000
+    if cells + room > 0 {
+        kept = 0
+    }
+    overflow: number = 0
+    # A creative cell takes anything (its injectAEPower keeps nothing back).
+    if cells >= 100000000000000 {
+        spare = 0
+    } else if spare > kept {
+        spare = kept
+        overflow = 1
+    }
+    extra = spare
+    store.set_list_number(key, 0, "overflow", overflow)
     has_power: number = 0
     if idle > 0.0001 {
         if drained >= idle - 0.001 {
@@ -2299,6 +2332,14 @@ local _plane_accepts(store: Store, node: number, side: number, item: Item, damag
 
 local _fill_key(node: number) string {
     return String.concat("fill/", String.from_number(node))
+}
+
+local _gain_key(node: number) string {
+    return String.concat("gain/", String.from_number(node))
+}
+
+local _room_key(node: number) string {
+    return String.concat("room/", String.from_number(node))
 }
 
 local _priority_key(node: number) string {
