@@ -7142,6 +7142,95 @@
 						}
 					]
 				},
+				"draw_text": {
+					"description": "Draws one line of text flat on one face of the block for this frame, centred on a point of that face, in the game's font and without a shadow, on the context render_frame() was passed. `face` is numbered as RayHit.face numbers sides: 0 down, 1 up, 2 north, 3 south, 4 west, 5 east. `u` and `v` are the block-local middle of the line, as RenderContext.draw_decal measures them: x and y on the north and south faces, x and z on the top and bottom, z and y on the west and east faces. The text reads upright from outside the face, with north at the top of the top and bottom faces. `height` is the height of the font's line in blocks. The text lies just outside the face and is drawn at full brightness. A face that is not one of the six, a height that is not above 0 or a number that is not finite is reported and nothing is drawn. Forge's equivalent is FontRenderer.drawString between glPushMatrix and glPopMatrix in a TileEntitySpecialRenderer, Fabric's TextRenderer.draw in a BlockEntityRenderer.",
+					"parameters": [
+						{
+							"name": "text",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "face",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "u",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "v",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "height",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "color",
+							"type": {
+								"name": "Color"
+							}
+						}
+					]
+				},
+				"draw_turned_model": {
+					"description": "Draws a block model JSON's elements for this frame as draw_model does, turned by any angle in degrees about the block's centre and then moved by the offsets, for a part that turns smoothly, such as a crank's handle or a compass's needle. The turns apply z first, then y, then x, and each is clockwise seen from the positive end of its axis, as in RenderContext.draw_model. An angle or an offset that is not finite is reported and nothing is drawn. Only legal on the context render_frame() was passed, while that call is running. Forge's equivalent is glRotatef in a TileEntitySpecialRenderer, Fabric's a MatrixStack rotation in a BlockEntityRenderer.",
+					"parameters": [
+						{
+							"name": "model",
+							"type": {
+								"name": "resource",
+								"resource_extension": ".json"
+							}
+						},
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "z",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "dx",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "dy",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "dz",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
 				"partial_tick": {
 					"description": "How much of the current tick has already elapsed, from 0 up to but not including 1, on the context render_frame() was passed, while that call is running. A reference that moves a part a little every tick interpolates between the previous tick's position and this one's with it. Only legal on that context, while render_frame() is running: a chunk pass runs once per rebuild rather than once per frame, so it has no frame fraction to answer.",
 					"return_type": {

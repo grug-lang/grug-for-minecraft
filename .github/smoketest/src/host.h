@@ -279,7 +279,7 @@ struct inv_slot { bool has; uint64_t item; double count; uint64_t data; double d
 // one session compare this record instead of pixels (#2183). A call the game would refuse rather
 // than draw raises a grug error, which stops the export at that call and records nothing for it, so
 // the draws made before it stay in the frame.
-enum draw_kind { DRAW_BOX, DRAW_MODEL, DRAW_ITEM, DRAW_LIQUID, DRAW_LINE, DRAW_TRIANGLE };
+enum draw_kind { DRAW_BOX, DRAW_MODEL, DRAW_ITEM, DRAW_LIQUID, DRAW_LINE, DRAW_TRIANGLE, DRAW_TEXT };
 struct draw {
     enum draw_kind kind;
     const char* name;  // a texture, model, item or liquid name, or NULL for a line or triangle

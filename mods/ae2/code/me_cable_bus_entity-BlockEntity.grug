@@ -86,6 +86,17 @@ export render(ctx: RenderContext) {
     _draw(ctx)
 }
 
+# AbstractPartMonitor.renderDynamic: a powered monitor shows its item over the amount the network
+# holds. The item is drawn as a dropped one, which turns to the player where the reference lays it
+# flat on the screen.
+export render_frame(ctx: RenderFrameContext) {
+    index: number = 0
+    while index < me.get_saved_list_size("monitor_config") {
+        _draw_shown(ctx, index)
+        index = index + 1
+    }
+}
+
 # The bus ticks so it can re-register after a placement, beat once per tick for the root, and publish
 # the idle draw its parts add. A bus with no cable has no node and only rewrites its parts.
 export tick() {
@@ -1898,6 +1909,10 @@ local _reports_off() {
         if type >= 13 and type <= 17 {
             store.set_number(_bus_key("monitor_light", slot, side), 0)
             store.set_number(_bus_key("panel_light", slot, side), 0)
+            index: number = _record_index("monitor_config", side)
+            if index >= 0 {
+                _show(index, 0)
+            }
         }
         side = side + 1
     }
@@ -2287,6 +2302,75 @@ local _monitor(store: Store, node: number, side: number, grid: string, type: num
     store.set_list_item(key, at, "item", item_opt.unwrap())
     store.set_list_number(key, at, "damage", damage)
     store.set_list_number(key, at, "count", count)
+    _show(index, count + 1)
+}
+
+# The amount a monitor's screen draws, one above the count so that 0 means the screen is dark.
+local _show(index: number, shown: number) {
+    if me.get_saved_list_number("monitor_config", index, "shown") != shown {
+        me.set_saved_list_number("monitor_config", index, "shown", shown)
+        me.redraw()
+    }
+}
+
+local _draw_shown(ctx: RenderFrameContext, index: number) {
+    shown: number = me.get_saved_list_number("monitor_config", index, "shown")
+    item_opt: Option[Item] = me.get_saved_list_item("monitor_config", index)
+    if shown == 0 or not item_opt.has() {
+        return
+    }
+    side: number = me.get_saved_list_number("monitor_config", index, "side")
+    x: number = 0.5
+    y: number = 0.5
+    z: number = 0.5
+    if side == 0 {
+        y = -0.05
+    } else if side == 1 {
+        y = 1.05
+    } else if side == 2 {
+        z = -0.05
+    } else if side == 3 {
+        z = 1.05
+    } else if side == 4 {
+        x = -0.05
+    } else {
+        x = 1.05
+    }
+    ctx.draw_item(item_opt.unwrap(), me.get_saved_list_number("monitor_config", index, "damage"), 1, x, y - 0.1, z)
+    v: number = 0.3
+    if side < 2 {
+        v = 0.7
+    }
+    ctx.draw_text(_wide_form(shown - 1), side, 0.5, v, 8.0 / 62.0, Color.rgb(0, 0, 0))
+}
+
+# ReadableNumberConverter.toWideReadableForm: at most four characters, with one decimal cut off
+# rather than rounded where it fits.
+local _wide_form(count: number) string {
+    if count < 10000 {
+        return String.from_number(count)
+    }
+    last: number = count
+    base: number = Math.floor(count / 1000)
+    postfix: string = "K"
+    while base >= 1000 {
+        last = base
+        base = Math.floor(base / 1000)
+        if postfix == "K" {
+            postfix = "M"
+        } else if postfix == "M" {
+            postfix = "G"
+        } else if postfix == "G" {
+            postfix = "T"
+        } else {
+            postfix = "P"
+        }
+    }
+    precise: string = String.concat(String.from_number(Math.floor(last / 100) / 10), postfix)
+    if String.length(precise) <= 4 {
+        return precise
+    }
+    return String.concat(String.from_number(base), postfix)
 }
 
 # What the network answered a monitor's click with: the extracted stack (mode 6), or the part of an

@@ -265,6 +265,22 @@ static union grug_value RFC_draw_item(ARGS) {
 }
 REGISTER("RenderFrameContext", "draw_item", RFC_draw_item);
 
+// RenderFrameContext.draw_text: one line flat on a block face, recorded for the frame.
+static union grug_value RFC_draw_text(ARGS) {
+    UNUSED;
+    if (!pass_ctx(a, K_FRAME_CTX, "RenderFrameContext.draw_text", "render_frame")) return none();
+    double face = a[2]._number;
+    if (!is_whole(face) || face < 0 || face > 5)
+        return fail("RenderFrameContext.draw_text: The face has to be a whole number from 0 to 5, and %g is not one.", face);
+    for (int i = 3; i <= 5; i++)
+        if (!isfinite(a[i]._number)) return fail("RenderFrameContext.draw_text: The position and height have to be finite, and one was not.");
+    if (!(a[5]._number > 0)) return fail("RenderFrameContext.draw_text: The height has to be above 0, and %g is not.", a[5]._number);
+    double v[4] = {face, a[3]._number, a[4]._number, a[5]._number};
+    draws_add(&frame_draws, DRAW_TEXT, a[1]._string, v, 4);
+    return none();
+}
+REGISTER("RenderFrameContext", "draw_text", RFC_draw_text);
+
 static union grug_value TTC_tick_block_entity(ARGS) {
     UNUSED;
     struct be* b = be_of(a[1]._id);

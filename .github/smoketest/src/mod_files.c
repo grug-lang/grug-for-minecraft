@@ -347,7 +347,7 @@ REGISTER("RenderFrameContext", "draw_box", RFC_draw_box);
 // multiples of 90 degrees about the block's centre and then moved by the offsets, recorded for the
 // chunk mesh or the frame. A model the mod does not ship, one with no elements to draw, a turn that
 // is not a multiple of 90 and an offset that is not finite are each reported and nothing is drawn.
-static union grug_value draw_model_entry(const union grug_value a[], enum kind ctx_kind, const char* method, const char* pass) {
+static union grug_value draw_model_entry(const union grug_value a[], enum kind ctx_kind, const char* method, const char* pass, bool any_angle) {
     if (!pass_ctx(a, ctx_kind, method, pass)) return none();
     const char* resource = a[1]._string;
     const char* path = NULL;
@@ -358,7 +358,7 @@ static union grug_value draw_model_entry(const union grug_value a[], enum kind c
     if (elements == 0)
         return fail("%s: the model %s has no elements to draw, and a model grug cannot draw is reported and not drawn, as the entry promises.", method, resource);
     for (int i = 2; i <= 4; i++)
-        if (!isfinite(a[i]._number) || fmod(a[i]._number, 90) != 0)
+        if (!isfinite(a[i]._number) || (!any_angle && fmod(a[i]._number, 90) != 0))
             return fail("%s: The angles have to be multiples of 90 degrees, and one was not, so the model was not drawn.", method);
     for (int i = 5; i <= 7; i++)
         if (!isfinite(a[i]._number)) return fail("%s: The offsets have to be finite numbers, and one was not, so the model was not drawn.", method);
@@ -367,9 +367,16 @@ static union grug_value draw_model_entry(const union grug_value a[], enum kind c
     draws_add(out, DRAW_MODEL, resource, v, 6);
     return none();
 }
-static union grug_value RFC_draw_model(ARGS) { UNUSED; return draw_model_entry(a, K_FRAME_CTX, "RenderFrameContext.draw_model", "render_frame"); }
+static union grug_value RFC_draw_model(ARGS) { UNUSED; return draw_model_entry(a, K_FRAME_CTX, "RenderFrameContext.draw_model", "render_frame", false); }
 REGISTER("RenderFrameContext", "draw_model", RFC_draw_model);
-static union grug_value RenderContext_draw_model(ARGS) { UNUSED; return draw_model_entry(a, K_RENDER_CTX, "RenderContext.draw_model", "render"); }
+
+// RenderFrameContext.draw_turned_model: draw_model at any finite angle.
+static union grug_value RFC_draw_turned_model(ARGS) {
+    UNUSED;
+    return draw_model_entry(a, K_FRAME_CTX, "RenderFrameContext.draw_turned_model", "render_frame", true);
+}
+REGISTER("RenderFrameContext", "draw_turned_model", RFC_draw_turned_model);
+static union grug_value RenderContext_draw_model(ARGS) { UNUSED; return draw_model_entry(a, K_RENDER_CTX, "RenderContext.draw_model", "render", false); }
 REGISTER("RenderContext", "draw_model", RenderContext_draw_model);
 // RenderContext.set_model_texture: the host draws nothing, so it only refuses what a loader would:
 // a call outside render() and a texture the mod does not ship.

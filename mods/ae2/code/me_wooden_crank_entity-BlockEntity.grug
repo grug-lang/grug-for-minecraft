@@ -6,6 +6,20 @@
 # finds no grinder declines the click, so the held item is used as usual. The crank cannot call the
 # grinder's block entity, so it adds one to a store row keyed by the grinder's position and the
 # grinder consumes the difference on its next tick.
+# RenderBlockCrank: the shaft stands in the chunk and the handle turns about it, 20 degrees for each
+# of the 18 ticks of a turn. The port keeps no orientation, so the crank always stands upright.
+export render(ctx: RenderContext) {
+    ctx.draw_model(r"assets/grug/models/block/me_crank_shaft.json", 0, 0, 0, 0, 0, 0)
+}
+
+export render_frame(ctx: RenderFrameContext) {
+    charge: number = me.get_saved_number("charge")
+    if me.get_saved_number("rotation") > 0 {
+        charge = charge + ctx.partial_tick()
+    }
+    ctx.draw_turned_model(r"assets/grug/models/block/me_crank_handle.json", 0, charge * 20, 0, 0, 0, 0)
+}
+
 export tick() {
     rotation: number = me.get_saved_number("rotation")
     if rotation <= 0 {
@@ -18,6 +32,7 @@ export tick() {
         _apply_turn()
     }
     me.set_saved_number("charge", charge)
+    me.redraw()
 }
 
 # Tick_TileCrank's full rotation: getGrinder is the grinder or charger beside the crank, and the turn

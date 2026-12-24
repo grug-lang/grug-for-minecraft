@@ -541,6 +541,8 @@ Random.new_seeded(seed: number) Random
 .draw_item(item: Item, damage: number, count: number, x: number, y: number, z: number)
 .draw_liquid(liquid: string, x1: number, y1: number, z1: number, x2: number, y2: number, z2: number)
 .draw_model(model: resource, x: number, y: number, z: number, dx: number, dy: number, dz: number)
+.draw_text(text: string, face: number, u: number, v: number, height: number, color: Color)
+.draw_turned_model(model: resource, x: number, y: number, z: number, dx: number, dy: number, dz: number)
 .partial_tick() number
 
 ## Screen
