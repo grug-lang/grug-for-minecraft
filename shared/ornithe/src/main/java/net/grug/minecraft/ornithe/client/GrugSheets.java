@@ -2,7 +2,7 @@ package net.grug.minecraft.ornithe.client;
 
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugGenerated;
-import net.grug.minecraft.grug.GrugSheetTile;
+import net.grug.minecraft.grug.GrugSheetAnimator;
 import net.grug.minecraft.grug.GrugSpriteSlots;
 import net.grug.minecraft.ornithe.block.GrugBlock;
 import net.grug.minecraft.ornithe.item.GrugItem;
@@ -18,6 +18,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 import javax.imageio.ImageIO;
 
@@ -104,6 +105,15 @@ public final class GrugSheets {
         terrainTexture = manager.load("/terrain.png");
         BLOCKS.upload(manager);
         ITEMS.upload(manager);
+    }
+
+    /**
+     * Advances the animated sprites one game tick and uploads the sheets that changed, unless
+     * {@code frozen} holds them on their first frame.
+     */
+    public static void tick(TextureManager manager, boolean frozen) {
+        BLOCKS.upload(manager, BLOCKS.animator.tick(frozen));
+        ITEMS.upload(manager, ITEMS.animator.tick(frozen));
     }
 
     /** The block sheets, which the loader fills from the mods' block textures. */
@@ -287,11 +297,13 @@ public final class GrugSheets {
     public static final class Sheets {
         private final Map<Integer, BufferedImage> images = new HashMap<>();
         private final Map<Integer, Integer> ids = new HashMap<>();
+        private final GrugSheetAnimator animator = new GrugSheetAnimator();
 
         private Sheets() {}
 
         void beginReload() {
             images.clear();
+            animator.clear();
         }
 
         /**
@@ -315,6 +327,14 @@ public final class GrugSheets {
          * loader puts every sprite again.
          */
         public void put(GrugSpriteSlots.Slot slot, InputStream is) {
+            put(slot, is, null);
+        }
+
+        /**
+         * As {@link #put(GrugSpriteSlots.Slot, InputStream)}, for a texture that may ship a {@code
+         * .png.mcmeta}, which {@link GrugSheetAnimator} plays.
+         */
+        public void put(GrugSpriteSlots.Slot slot, InputStream is, InputStream mcmeta) {
             reserve(slot.sheet());
             BufferedImage image;
             try {
@@ -328,16 +348,21 @@ public final class GrugSheets {
             int x = (slot.index() % 16) * TILE;
             int y = (slot.index() / 16) * TILE;
             // A copy, not a draw; GrugSheetTile says why a draw is wrong (#3035).
-            GrugSheetTile.copy(image, images.get(slot.sheet()), x, y);
+            animator.put(
+                    slot.sheet(), image, mcmeta, images.get(slot.sheet()), x, y, slot.toString());
         }
 
         void upload(TextureManager manager) {
-            for (Map.Entry<Integer, BufferedImage> sheet : images.entrySet()) {
-                Integer id = ids.get(sheet.getKey());
+            upload(manager, images.keySet());
+        }
+
+        private void upload(TextureManager manager, Set<Integer> sheets) {
+            for (Integer sheet : sheets) {
+                Integer id = ids.get(sheet);
                 if (id == null) {
-                    ids.put(sheet.getKey(), manager.load(sheet.getValue()));
+                    ids.put(sheet, manager.load(images.get(sheet)));
                 } else {
-                    manager.load(sheet.getValue(), id);
+                    manager.load(images.get(sheet), id);
                 }
             }
         }
