@@ -755,7 +755,7 @@ local _part_screen(entity: BlockEntity, side: number, player: Player) bool {
             _craft_tabs(layout5, side)
             layout5.open(player, entity)
         } else if type == 18 {
-            layout18: GUI = gui(r"assets/grug/textures/gui/crafting.png")
+            layout18: GUI = gui(r"assets/grug/textures/gui/craftingterminal.png")
             layout18.set_terminal_size(218, 115, 73, 6)
             layout18.add_text("Crafting Terminal", 8, 6, ink)
             layout18.add_text("Crafting Terminal", 8, -168, ink)
