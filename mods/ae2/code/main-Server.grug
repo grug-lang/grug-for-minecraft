@@ -52,8 +52,8 @@
 # machine adds the fill on its own next tick, as a cell takes its spend, so the protocol keeps the
 # root's one-tick lag and the host's whole-number energy entries.
 # The vibration chamber and the energy acceptor inject power instead: the chamber writes the power
-# its burnt fuel made into the grid's "extra", and the acceptor has no external integration in the
-# port yet, so it only joins the grid with a zero buffer.
+# its burnt fuel made into the grid's "extra", and the acceptor passes on what a BuildCraft engine
+# hands its power receiver.
 # The drive and the chest publish each installed storage cell's item data into the store: the cell's
 # capacity in kilobytes and its contents as a list of records, one per item and damage, holding the
 # item, the damage and the count, which is the reference's storedItems/storedItemCount NBT. The root

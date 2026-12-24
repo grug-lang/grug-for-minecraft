@@ -466,6 +466,11 @@ local _attuned(it: Item, held: Option[Item]) number {
     if equals(it, item(resource_location("grug:me_interface"))) or equals(it, item(resource_location("minecraft:chest"))) {
         return 24
     }
+    # BuildCraftTransport.registerItemP2P, for the item pipes the BuildCraft port has. Its power pipes
+    # and engines attune to the RF tunnel, which waits on the RedstoneFlux integration (#2995).
+    if equals(it, item(resource_location("grug:wooden_pipe"))) or equals(it, item(resource_location("grug:cobblestone_pipe"))) or equals(it, item(resource_location("grug:stone_pipe"))) or equals(it, item(resource_location("grug:iron_pipe"))) or equals(it, item(resource_location("grug:golden_pipe"))) {
+        return 24
+    }
     if equals(it, item(resource_location("minecraft:bucket"))) or equals(it, item(resource_location("minecraft:water_bucket"))) or equals(it, item(resource_location("minecraft:lava_bucket"))) {
         return 25
     }
