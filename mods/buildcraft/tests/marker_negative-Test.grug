@@ -13,8 +13,10 @@ export tick(ctx: TestTickContext) {
 
     if step == 0 {
         level.place_block(x, y, z + 2, "grug:marker")
-        level.place_block(x - 40, y, z + 2, "grug:marker")
-        level.place_block(x - 50, y, z + 2, "grug:marker")
+        # The other two stand past the area the next room build clears, so they are temporary ones,
+        # which the runner takes out when the test ends, a failed one too (#3209).
+        ctx.place_temporary_block(x - 40, y, z + 2, "grug:marker")
+        ctx.place_temporary_block(x - 50, y, z + 2, "grug:marker")
         ctx.use_block(level, x, y, z + 2)
         step = 1
         ctx.not_done()
@@ -37,11 +39,6 @@ export tick(ctx: TestTickContext) {
         ctx.assert(near.get_saved_number("axis") == 0, "The nearest marker west should be the x axis's marker.")
         far: BlockEntity = _entity(ctx, level, x - 50, y, z + 2)
         ctx.assert(far.get_saved_number("linked") == 0, "The marker past the nearest one west should stay unlinked.")
-
-        # The fixture reaches past the cleared test area, which ends 16 blocks from the player, so
-        # the test takes its own markers out for the tests that come after it.
-        level.place_block(x - 40, y, z + 2, "minecraft:air")
-        level.place_block(x - 50, y, z + 2, "minecraft:air")
     }
 }
 

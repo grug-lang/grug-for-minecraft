@@ -76,10 +76,11 @@ export tick(ctx: TestTickContext) {
                 level.place_block(x, y + 1, z, "minecraft:torch")
                 # Only where the far chunk can exist: a 1.20.6 server loads and keeps it, while an
                 # older one discards a block in a chunk neither side ever loaded. The stone is the
-                # torch's support, and the read's position is the torch itself, whose light is 14.
+                # torch's support, and the read's position is the torch itself, whose light is 14. Both are
+                # temporary blocks, since no room build clears them (#3209).
                 if second_copy {
-                    level.place_block(x + 2000, y - 1, z, "minecraft:stone")
-                    level.place_block(x + 2000, y, z, "minecraft:torch")
+                    ctx.place_temporary_block(x + 2000, y - 1, z, "minecraft:stone")
+                    ctx.place_temporary_block(x + 2000, y, z, "minecraft:torch")
                 }
                 state = 2
             }

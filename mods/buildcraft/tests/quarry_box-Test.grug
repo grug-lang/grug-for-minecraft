@@ -27,6 +27,9 @@ export tick(ctx: TestTickContext) {
     _box(ctx, level, x + 60, y, z, 3, x + 60 - 4 - 1, z - 9 - 2)
     _box(ctx, level, x + 80, y, z, 0, 0, 0)
 
+    # The first step of this quarry puts a frame block at its box's corner. Placing air there first
+    # makes the runner take the frame out with the rest.
+    ctx.place_temporary_block(x + 100 - 4 - 1, y, z - 9 - 2, "minecraft:air")
     quarry: BlockEntity = _place(ctx, level, x + 100, y, z, 3)
     ctx.assert(quarry.receive_energy(100) == 100, "A quarry should take 100 energy into its store.")
     ctx.assert(quarry.receive_energy(8000) == 6900, "A quarry should hold at most 7000.")
@@ -35,14 +38,12 @@ export tick(ctx: TestTickContext) {
     ctx.assert(quarry.get_energy_stored() == 6974, "A quarry should spend 25 on its first step and lose 1 energy on its first tick past 100 ticks of world time.")
     ctx.tick_block_entity(quarry, 1)
     ctx.assert(quarry.get_energy_stored() == 6974, "A quarry should lose no energy and do no step while the world's clock has not moved 100 ticks.")
-
-    # The quarry holds 6974 energy and sits 100 blocks east, outside the area the runner clears, so it
-    # would keep building its frame every 20 ticks of the world's clock through every later test.
-    level.place_block(x + 100, y, z, "minecraft:air")
 }
 
 local _place(ctx: TestTickContext, level: Level, x: number, y: number, z: number, meta: number) BlockEntity {
-    level.place_block(x, y, z, "grug:quarry")
+    # Most quarries stand past the area the next room build clears, and one holding energy would keep
+    # building there through every later test, so each is a temporary block (#3209).
+    ctx.place_temporary_block(x, y, z, "grug:quarry")
     quarry: Option[BlockEntity] = level.get_block_entity(x, y, z)
     ctx.assert(quarry.has(), "The quarry should have a block entity.")
     quarry.unwrap().set_saved_number("meta", meta)
