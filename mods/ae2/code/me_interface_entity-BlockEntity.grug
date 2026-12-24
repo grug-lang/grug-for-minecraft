@@ -405,6 +405,7 @@ local _publish(store: Store, node: number, priority: number) {
                 store.set_list_number("patterns", row, "priority", priority)
                 store.set_list_number("patterns", row, "seen", store.get_number("tick_no"))
                 store.set_list_number("patterns", row, "crafting", bag.get_number("crafting"))
+                store.set_list_number("patterns", row, "substitute", bag.get_number("substitute"))
                 if _sending(0) {
                     store.set_list_number("patterns", row, "busy", 1)
                 }
@@ -517,6 +518,7 @@ local _push_assembler(store: Store, assembler: BlockEntity, d: number, tag: numb
     made: Option[Item] = store.get_list_item(_tag_key("push_out", tag), 0, "item")
     assembler.set_saved_list_item("plan", out, made.unwrap())
     assembler.set_saved_number("plan_forced", 1)
+    assembler.set_saved_number("plan_substitute", 0)
     assembler.set_saved_number("push_dir", _opposite(d) + 1)
     return true
 }

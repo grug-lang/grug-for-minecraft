@@ -837,6 +837,7 @@ item_name(item: Item) string
 item_smelt_result(item: Item, damage: number) Option[ItemStack]
 item_stack(item: Item, damage: number, count: number) ItemStack
 item_tooltip(item: Item) string
+ore_matches(item: Item, damage: number, other: Item, other_damage: number) bool
 play_ui_sound(sound: string, volume: number, pitch: number)
 primed_block(level: Level, block_name: string, x: number, y: number, z: number, fuse: number) PrimedBlock
 print(value: $Value)

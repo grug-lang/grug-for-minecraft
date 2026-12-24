@@ -1,0 +1,153 @@
+# Pattern substitution (CraftingTreeNode with substitutions on): a job whose pattern lists oak planks
+# takes the birch planks the network holds, and the interface offering the pattern still pushes them.
+step: number = 0
+network: string = ""
+turned: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        oak: Item = item(resource_location("minecraft:oak_planks"))
+        birch: Item = item(resource_location("minecraft:birch_planks"))
+        ctx.assert(ore_matches(oak, 0, birch, 0), "Any planks stand in for planks.")
+        ctx.assert(ore_matches(oak, 0, oak, 0), "An item stands in for itself.")
+        ctx.assert(not ore_matches(oak, 0, item(resource_location("minecraft:cobblestone")), 0), "Cobblestone is not planks.")
+        ctx.set_box_radius(20)
+        _build(ctx, level, x, y, z)
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        node: number = _slot(store, level, x + 2, y, z)
+        if node < 0 {
+            ctx.not_done()
+            return
+        }
+        if store.get_list_number("nodes", node, "active") == 0 or store.list_size("patterns") < 1 {
+            ctx.not_done()
+            return
+        }
+        network = store.get_list_text("nodes", node, "grid")
+        _request(store, network, 2)
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    turned = _machine(store, level, network, x + 1, y, z - 2, turned)
+    if _inv(store, network, "minecraft:stone") != 2 {
+        ctx.not_done()
+        return
+    }
+    ctx.assert(_inv(store, network, "minecraft:birch_planks") == 0, "The job should use the birch planks in place of oak.")
+}
+
+local _build(ctx: TestTickContext, level: Level, x: number, y: number, z: number) {
+    level.place_block(x, y, z, "grug:me_controller")
+    level.place_block(x + 1, y, z, "grug:me_cable_bus")
+    ctx.set_held_item(ctx.get_player(), item(resource_location("grug:me_cable_glass_fluix")))
+    ctx.use_block(level, x + 1, y, z)
+    level.place_block(x + 1, y + 1, z, "grug:me_drive")
+    _cell(level, x + 1, y + 1, z, 8)
+    level.place_block(x + 1, y, z + 1, "grug:me_creative_energy_cell")
+    level.place_block(x + 2, y, z, "grug:me_crafting_unit")
+    level.place_block(x + 3, y, z, "grug:me_crafting_storage_1k")
+    _provider(level, x + 1, y, z - 1)
+    level.place_block(x + 1, y, z - 2, "minecraft:chest")
+}
+
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    dim: string = level.dimension()
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_number(key) - 1
+}
+
+local _cell(level: Level, x: number, y: number, z: number, count: number) {
+    drive: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    drive.set_item_in_slot(0, item(resource_location("grug:me_storage_cell_1k")), 1)
+    bag: Store = drive.get_item_stack_in_slot(0).unwrap().get_data()
+    bag.remove("rows")
+    row: number = bag.list_append("rows")
+    bag.set_list_item("rows", row, "item", item(resource_location("minecraft:birch_planks")))
+    bag.set_list_number("rows", row, "damage", 0)
+    bag.set_list_number("rows", row, "count", count)
+}
+
+local _provider(level: Level, x: number, y: number, z: number) {
+    level.place_block(x, y, z, "grug:me_interface")
+    interface: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    interface.set_item_in_slot(9, item(resource_location("grug:me_encoded_pattern")), 1)
+    bag: Store = interface.get_item_stack_in_slot(9).unwrap().get_data()
+    bag.set_number("crafting", 0)
+    bag.set_number("substitute", 1)
+    cell: number = 0
+    while cell < 9 {
+        row: number = bag.list_append("in")
+        if cell == 0 or cell == 1 or cell == 3 or cell == 4 {
+            bag.set_list_item("in", row, "item", item(resource_location("minecraft:oak_planks")))
+            bag.set_list_number("in", row, "count", 1)
+        }
+        cell = cell + 1
+    }
+    _row(bag, "out", "minecraft:stone", 1)
+}
+
+local _request(store: Store, grid: string, count: number) {
+    at: number = store.list_append("craft_request")
+    store.set_list_text("craft_request", at, "grid", grid)
+    store.set_list_item("craft_request", at, "item", item(resource_location("minecraft:stone")))
+    store.set_list_number("craft_request", at, "damage", 0)
+    store.set_list_number("craft_request", at, "count", count)
+    store.set_list_number("craft_request", at, "bus_side", 0)
+}
+
+local _machine(store: Store, level: Level, grid: string, x: number, y: number, z: number, made: number) number {
+    chest: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    pushed: number = chest.count_item_in_inventory(item(resource_location("minecraft:birch_planks")), 0)
+    ready: number = Math.floor(pushed / 4.0)
+    if ready > made {
+        at: number = store.list_append("request")
+        store.set_list_text("request", at, "grid", grid)
+        store.set_list_item("request", at, "item", item(resource_location("minecraft:stone")))
+        store.set_list_number("request", at, "count", ready - made)
+        store.set_list_number("request", at, "tag", 900000 + at)
+    }
+    return ready
+}
+
+local _inv(store: Store, grid: string, name: string) number {
+    key: string = String.concat("inventory/", grid)
+    target: Item = item(resource_location(name))
+    total: number = 0
+    index: number = 0
+    count: number = store.list_size(key)
+    while index < count {
+        item_opt: Option[Item] = store.get_list_item(key, index, "item")
+        if item_opt.has() and equals(item_opt.unwrap(), target) {
+            total = total + store.get_list_number(key, index, "count")
+        }
+        index = index + 1
+    }
+    return total
+}
+
+local _row(bag: Store, list: string, name: string, count: number) {
+    row: number = bag.list_append(list)
+    bag.set_list_item(list, row, "item", item(resource_location(name)))
+    bag.set_list_number(list, row, "damage", 0)
+    bag.set_list_number(list, row, "count", count)
+}

@@ -172,3 +172,28 @@ static union grug_value IIC_is_shift_down(ARGS) {
     return boolean(player_sneaking);
 }
 REGISTER("ItemIconContext", "is_shift_down", IIC_is_shift_down);
+
+// The loader's ore dictionary for the game's own items, each group under the name the game lists it by.
+static const char* const ore_groups[][17] = {
+    {"oak_planks", "spruce_planks", "birch_planks", "jungle_planks", "acacia_planks", "dark_oak_planks"},
+    {"oak_log", "spruce_log", "birch_log", "jungle_log", "acacia_log", "dark_oak_log"},
+    {"oak_sapling", "spruce_sapling", "birch_sapling", "jungle_sapling", "acacia_sapling", "dark_oak_sapling"},
+    {"oak_leaves", "spruce_leaves", "birch_leaves", "jungle_leaves", "acacia_leaves", "dark_oak_leaves"},
+};
+static int ore_group(const char* name) {
+    if (strncmp(name, "minecraft:", 10)) return -1;
+    for (size_t g = 0; g < sizeof ore_groups / sizeof ore_groups[0]; g++)
+        for (size_t i = 0; i < 17 && ore_groups[g][i]; i++)
+            if (!strcmp(ore_groups[g][i], name + 10)) return (int)g;
+    return -1;
+}
+static union grug_value Host_ore_matches(ARGS) {
+    UNUSED;
+    struct obj* item = get_obj(a[0]._id, K_ITEM);
+    struct obj* other = get_obj(a[2]._id, K_ITEM);
+    if (!item || !other) return fail("ore_matches: not an Item");  // SMOKETEST_EXCL_BRANCH@2026-12-25T00:00Z: grug type-checks the arguments, so the refusal is untaken
+    if (!strcmp(item->str, other->str) && (long)a[1]._number == (long)a[3]._number) return boolean(true);
+    int group = ore_group(item->str);
+    return boolean(group >= 0 && group == ore_group(other->str));
+}
+REGISTER(NULL, "ore_matches", Host_ore_matches);

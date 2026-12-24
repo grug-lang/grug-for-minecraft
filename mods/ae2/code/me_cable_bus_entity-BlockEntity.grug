@@ -3030,6 +3030,7 @@ local _publish(store: Store, node: number, side: number, priority: number) {
                 store.set_list_number("patterns", row, "priority", priority)
                 store.set_list_number("patterns", row, "seen", store.get_number("tick_no"))
                 store.set_list_number("patterns", row, "crafting", bag.get_number("crafting"))
+                store.set_list_number("patterns", row, "substitute", bag.get_number("substitute"))
                 if _sending(side) {
                     store.set_list_number("patterns", row, "busy", 1)
                 }

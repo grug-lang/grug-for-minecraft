@@ -973,6 +973,11 @@ local _plan(store: Store, key: string, grid: string, item: Item, damage: number,
     crafting: number = store.get_list_number("patterns", row, "crafting")
     out: number = _yield(store, outputs, item, damage)
     crafts: number = Math.ceil(left / out)
+    swapped: string = String.concat(String.concat("cpu_sub/", key), String.from_number(depth))
+    if store.get_list_number("patterns", row, "substitute") != 0 {
+        _substitute(store, key, grid, cells, swapped, crafts)
+        cells = swapped
+    }
     condensed: string = String.concat(String.concat("cpu_try/", key), String.from_number(depth))
     _condense(store, cells, condensed)
     store.set_list_number(key, 0, "plan_bytes", store.get_list_number(key, 0, "plan_bytes") + 8 * store.list_size(condensed) + crafts)
@@ -995,6 +1000,58 @@ local _plan(store: Store, key: string, grid: string, item: Item, damage: number,
     store.set_list_number(steps, step, "anchor", anchor)
     _copy_rows(store, cells, _step_key("cpu_step_in", key, step))
     _copy_rows(store, outputs, _step_key("cpu_step_out", key, step))
+    store.remove(swapped)
+}
+
+# CraftingTreeNode with substitution on: a cell whose listed item the network is short of takes an
+# equivalent it holds enough of.
+local _substitute(store: Store, key: string, grid: string, cells: string, into: string, crafts: number) {
+    _copy_rows(store, cells, into)
+    cell: number = 0
+    while cell < store.list_size(into) {
+        want_opt: Option[Item] = store.get_list_item(into, cell, "item")
+        if want_opt.has() and store.get_list_number(into, cell, "count") > 0 {
+            want: Item = want_opt.unwrap()
+            damage: number = store.get_list_number(into, cell, "damage")
+            need: number = crafts * (_cells_before(store, into, cell, want, damage) + 1)
+            if _inventory(store, grid, want, damage) + _sim(store, key, want, damage) < need {
+                _swap(store, key, grid, into, cell, want, damage, crafts)
+            }
+        }
+        cell = cell + 1
+    }
+}
+
+local _cells_before(store: Store, cells: string, cell: number, item: Item, damage: number) number {
+    index: number = 0
+    total: number = 0
+    while index < cell {
+        item_opt: Option[Item] = store.get_list_item(cells, index, "item")
+        if item_opt.has() and equals(item_opt.unwrap(), item) and store.get_list_number(cells, index, "damage") == damage {
+            total = total + 1
+        }
+        index = index + 1
+    }
+    return total
+}
+
+local _swap(store: Store, key: string, grid: string, cells: string, cell: number, want: Item, damage: number, crafts: number) {
+    stock: string = String.concat("inventory/", grid)
+    index: number = 0
+    while index < store.list_size(stock) {
+        item_opt: Option[Item] = store.get_list_item(stock, index, "item")
+        if item_opt.has() {
+            held: Item = item_opt.unwrap()
+            held_damage: number = store.get_list_number(stock, index, "damage")
+            need: number = crafts * (_cells_before(store, cells, cell, held, held_damage) + 1)
+            if ore_matches(want, damage, held, held_damage) and _inventory(store, grid, held, held_damage) + _sim(store, key, held, held_damage) >= need {
+                store.set_list_item(cells, cell, "item", held)
+                store.set_list_number(cells, cell, "damage", held_damage)
+                return
+            }
+        }
+        index = index + 1
+    }
 }
 
 # Puts one step's pattern into the rows the job loop runs from.
@@ -1111,7 +1168,7 @@ local _provider(store: Store, key: string, grid: string) number {
     index: number = 0
     while index < store.list_size("patterns") {
         if _offered(store, grid, index) and store.get_list_number("patterns", index, "busy") == 0 and store.get_list_number("patterns", index, "crafting") == store.get_list_number(key, 0, "job_crafting") {
-            if _same_rows(store, _pattern_key("pat_in", store, index), _cells_key(key)) and _same_rows(store, _pattern_key("pat_out", store, index), _outputs_key(key)) {
+            if _takes(store, index, _cells_key(key)) and _same_rows(store, _pattern_key("pat_out", store, index), _outputs_key(key)) {
                 if best < 0 or store.get_list_number("patterns", index, "priority") > store.get_list_number("patterns", best, "priority") {
                     best = index
                 }
@@ -1120,6 +1177,31 @@ local _provider(store: Store, key: string, grid: string) number {
         index = index + 1
     }
     return best
+}
+
+# Whether the offered pattern takes what the job's cells hold: the listed items, or with
+# substitution on an equivalent of each.
+local _takes(store: Store, row: number, cells: string) bool {
+    listed: string = _pattern_key("pat_in", store, row)
+    if store.get_list_number("patterns", row, "substitute") == 0 {
+        return _same_rows(store, listed, cells)
+    }
+    if store.list_size(listed) != store.list_size(cells) {
+        return false
+    }
+    index: number = 0
+    while index < store.list_size(listed) {
+        first: Option[Item] = store.get_list_item(listed, index, "item")
+        second: Option[Item] = store.get_list_item(cells, index, "item")
+        if store.get_list_number(listed, index, "count") != store.get_list_number(cells, index, "count") or first.has() != second.has() {
+            return false
+        }
+        if first.has() and not ore_matches(first.unwrap(), store.get_list_number(listed, index, "damage"), second.unwrap(), store.get_list_number(cells, index, "damage")) {
+            return false
+        }
+        index = index + 1
+    }
+    return true
 }
 
 # A pattern row counts while its interface is an active node of the grid and wrote it this tick or

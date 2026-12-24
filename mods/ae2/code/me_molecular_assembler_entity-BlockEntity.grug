@@ -147,6 +147,7 @@ local _load_plan() {
         }
         cell = cell + 1
     }
+    me.set_saved_number("plan_substitute", bag.get_number("substitute"))
     out: number = me.append_saved_list_record("plan")
     me.set_saved_list_item("plan", out, bag.get_list_item("out", 0, "item").unwrap())
 }
@@ -176,7 +177,18 @@ local _cell_fits(cell: number) bool {
     if not want.has() {
         return me.get_item_count_in_slot(cell) == 0
     }
-    return me.get_item_count_in_slot(cell) > 0 and equals(me.get_item_in_slot(cell).unwrap(), want.unwrap()) and me.get_item_damage_in_slot(cell) == me.get_saved_list_number("plan", cell, "damage")
+    if me.get_item_count_in_slot(cell) == 0 {
+        return false
+    }
+    held: Item = me.get_item_in_slot(cell).unwrap()
+    damage: number = me.get_item_damage_in_slot(cell)
+    wanted: number = me.get_saved_list_number("plan", cell, "damage")
+    if equals(held, want.unwrap()) and damage == wanted {
+        return true
+    }
+    # PatternHelper.isValidItemForSlot: with substitution on, an equivalent stands in. The grid's
+    # result still has to be the plan's output.
+    return me.get_saved_number("plan_substitute") != 0 and ore_matches(want.unwrap(), wanted, held, damage)
 }
 
 # The result goes to slot 9, one set of ingredients is consumed, leaving a bucket behind where the
