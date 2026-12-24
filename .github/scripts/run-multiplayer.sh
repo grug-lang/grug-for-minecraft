@@ -490,6 +490,12 @@ require_second_player() {
     grep -F '[GRUG CONTROL]' "$SERVER_LOG" >&2 || true
     exit 1
   fi
+  # A refused client that kept its run would hold its player's view level, so where the second
+  # player looks in the player model capture would depend on that client's frame rate (#3226).
+  if ! grep -qF "[GRUG CONTROL] the server ended this client's run" "$SECOND_CLIENT_LOG"; then
+    echo "==> The second client's refused start was never ended, so it still holds its view." >&2
+    exit 1
+  fi
   # The two starts above prove the second player exists; this line proves the second_player test can
   # tell it apart from the starter. Both join at the world spawn, so without the move a run that
   # picked the second player would pass the camera comparison the test exists for.
