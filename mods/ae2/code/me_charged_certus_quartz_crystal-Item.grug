@@ -2,10 +2,16 @@
 
 # EntityChargedQuartz: after more than 60 ticks in a liquid the dropped crystal, a redstone dust and a
 # nether quartz within a block of it become two fluix crystals. A try that finds no partner starts the
-# count again. The lightning effect is drawn in the graphics phase.
+# count again. Wherever it lies, a small burst of lightning jumps from it every 31 ticks.
 export entity_tick(level: Level, item_entity: ItemEntity) {
     position: Vec3 = item_entity.position()
     data: Store = item_entity.get_data()
+    delay: number = data.get_number("bolt_delay")
+    if delay > 30 {
+        level.add_bolt(position.x(), position.y(), position.z(), position.x(), position.y(), position.z(), Color.rgb(230, 166, 217))
+        delay = 0
+    }
+    data.set_number("bolt_delay", delay + 1)
     if not level.get_liquid(Math.floor(position.x()), Math.floor(position.y()), Math.floor(position.z())).has() {
         data.set_number("transform", 0)
         return

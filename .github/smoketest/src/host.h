@@ -621,6 +621,7 @@ extern uint64_t item_hit_entity_fn, block_harvest_fn, item_init_fn;
 extern struct draw_list chunk_draws;
 extern struct draw_list frame_draws;
 extern bool frame_recording;
+extern struct draw_list overlay_draws;
 extern uint64_t last_frame_draws;
 extern long frame_box_cubes;
 extern struct draw_list* cur_chunk;
@@ -844,6 +845,7 @@ extern double key_pass_serial;
 extern double scroll_pass_serial;
 extern double overlay_mouse_x;
 extern double overlay_mouse_y;
+extern bool pointer_parked;  // set_mouse_position was called, so clicks leave the pointer alone
 extern uint64_t overlay_render_fn;
 void note_test_mod(const char* label);
 void make_overlays(void);

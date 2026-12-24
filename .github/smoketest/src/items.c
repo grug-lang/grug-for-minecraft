@@ -292,6 +292,7 @@ void build_toy_items(void) {
         "minecraft:gold_ingot", "minecraft:copper_ingot", "minecraft:coal",
         "minecraft:oak_log", "minecraft:cobblestone", "minecraft:diamond", "minecraft:stick",
         "minecraft:glass", "minecraft:sand", "minecraft:gravel", "minecraft:clay_ball",
+        "minecraft:bedrock", "minecraft:diamond_sword",
     };
     for (size_t i = 0; i < sizeof vanilla / sizeof vanilla[0]; i++) {
         char display[128];

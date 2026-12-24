@@ -43,6 +43,7 @@ void clear_overlays(void) {
     // A script that goes away takes its open screen with it, and its screen_closed runs while the
     // script still does, as GrugOwnedScreens.scriptDropped does.
     mod_screen_close_open();
+    pointer_parked = false;
     for (size_t i = 0; i < noverlays; i++)
         if (overlays[i].entity) grug_deinit_entity(g_state, overlays[i].entity);  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: every committed overlay file creates its entity
     noverlays = 0;
@@ -112,6 +113,9 @@ bool overlay_disabled(const char* path) {
     return false;
 }
 
+struct draw_list overlay_draws;
+bool pointer_parked;
+
 // One frame of every overlay on the open screen, the way the loader's ScreenEvent.Render.Post asks
 // them. The first frame of a screen records whether the drawn mark was already clear when it began,
 // which is what overlay_first_frame_cleared answers (#1391).
@@ -121,6 +125,7 @@ void render_overlays(void) {
         overlay_first_frame_recorded = true;
         overlay_first_frame_cleared = !overlay_drawn;
     }
+    draws_clear(&overlay_draws);
     for (size_t i = 0; i < noverlays; i++) {
         if (overlay_disabled(overlays[i].path)) continue;
         overlay_pass_drew = false;
@@ -228,10 +233,15 @@ static union grug_value TTC_rows_asked(ARGS) { UNUSED; return num((double) rows_
 REGISTER("TestTickContext", "rows_asked", TTC_rows_asked);
 static union grug_value TTC_overlay_first_frame_cleared(ARGS) { UNUSED; return boolean(overlay_first_frame_cleared); }
 REGISTER("TestTickContext", "overlay_first_frame_cleared", TTC_overlay_first_frame_cleared);
-// The point a test parks the cursor at so a capture shows a hover. The smoketest has no window and
-// paints nothing, so the point changes no answer here; a test that asks is a capture test, which
-// marks the run STUBBED at TestTickContext.screenshot.
-static union grug_value TTC_set_mouse_position(ARGS) { UNUSED; return none(); }
+// The point a test parks the cursor at so a capture shows a hover, in window pixels, which an
+// overlay's render pass reads back in scaled ones.
+static union grug_value TTC_set_mouse_position(ARGS) {
+    UNUSED;
+    overlay_mouse_x = floor(a[1]._number / gui_scale);
+    overlay_mouse_y = floor(a[2]._number / gui_scale);
+    pointer_parked = true;
+    return none();
+}
 REGISTER("TestTickContext", "set_mouse_position", TTC_set_mouse_position);
 
 // OverlayRenderContext: the open screen's geometry and mouse, and the screen serial, which changes
@@ -251,6 +261,13 @@ bool render_context(uint64_t handle) {
     // so a saved one is refused whether a later pass of the kind is open or none is.
     return o->x == overlay_pass_serial;
 }
+// An overlay's draws are part of what a capture of an open screen reads, so it changes when what
+// the overlay draws does: a page turned or a highlight hidden.
+static void overlay_record(enum draw_kind kind, const char* name, const double* v, int nv) {
+    overlay_pass_drew = true;
+    draws_add(&overlay_draws, kind, name, v, nv);
+}
+static double color_of(union grug_value c) { struct obj* o = get_obj(c._id, K_COLOR); return o ? o->x : 0; }
 static union grug_value ORC_screen_width(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.screen_width: not a render pass"); return num(gui_geometry(4)); }
 REGISTER("OverlayRenderContext", "screen_width", ORC_screen_width);
 // The window height a height accessor answers while its screen is open. Every screen context kind
@@ -274,19 +291,19 @@ static union grug_value ORC_mouse_y(ARGS) { UNUSED; if (!render_context(a[0]._id
 REGISTER("OverlayRenderContext", "mouse_y", ORC_mouse_y);
 static union grug_value ORC_screen_serial(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.screen_serial: not a render pass"); return num(overlay_screen_serial); }
 REGISTER("OverlayRenderContext", "screen_serial", ORC_screen_serial);
-static union grug_value ORC_draw_item(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.draw_item: not a render pass"); overlay_pass_drew = true; return none(); }
+static union grug_value ORC_draw_item(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.draw_item: not a render pass"); struct obj* it = get_obj(a[1]._id, K_ITEM); double v[3] = {a[2]._number, a[3]._number, a[4]._number}; overlay_record(DRAW_ITEM, it ? it->str : NULL, v, 3); return none(); }
 REGISTER("OverlayRenderContext", "draw_item", ORC_draw_item);
-static union grug_value ORC_draw_text(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.draw_text: not a render pass"); overlay_pass_drew = true; return none(); }
+static union grug_value ORC_draw_text(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.draw_text: not a render pass"); double v[3] = {a[2]._number, a[3]._number, color_of(a[4])}; overlay_record(DRAW_TEXT, a[1]._string, v, 3); return none(); }
 REGISTER("OverlayRenderContext", "draw_text", ORC_draw_text);
-static union grug_value ORC_draw_box(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.draw_box: not a render pass"); overlay_pass_drew = true; return none(); }
+static union grug_value ORC_draw_box(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.draw_box: not a render pass"); double v[4] = {a[1]._number, a[2]._number, a[3]._number, a[4]._number}; overlay_record(DRAW_BOX, NULL, v, 4); return none(); }
 REGISTER("OverlayRenderContext", "draw_box", ORC_draw_box);
-static union grug_value ORC_draw_fill(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.draw_fill: not a render pass"); overlay_pass_drew = true; return none(); }  // SMOKETEST_EXCL_BRANCH@2026-12-07T22:25Z:: no committed test reads an overlay context outside the export that was passed it
+static union grug_value ORC_draw_fill(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.draw_fill: not a render pass"); double v[5] = {a[1]._number, a[2]._number, a[3]._number, a[4]._number, color_of(a[5])}; overlay_record(DRAW_BOX, NULL, v, 5); return none(); }  // SMOKETEST_EXCL_BRANCH@2026-12-07T22:25Z:: no committed test reads an overlay context outside the export that was passed it
 REGISTER("OverlayRenderContext", "draw_fill", ORC_draw_fill);
-static union grug_value ORC_draw_texture(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.draw_texture: not a render pass"); overlay_pass_drew = true; return none(); }  // SMOKETEST_EXCL_BRANCH@2026-12-07T22:25Z:: no committed test reads an overlay context outside the export that was passed it
+static union grug_value ORC_draw_texture(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.draw_texture: not a render pass"); double v[4] = {a[2]._number, a[3]._number, a[4]._number, a[5]._number}; overlay_record(DRAW_MODEL, a[1]._string, v, 4); return none(); }  // SMOKETEST_EXCL_BRANCH@2026-12-07T22:25Z:: no committed test reads an overlay context outside the export that was passed it
 REGISTER("OverlayRenderContext", "draw_texture", ORC_draw_texture);
-static union grug_value ORC_draw_nine_slice(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.draw_nine_slice: not a render pass"); overlay_pass_drew = true; return none(); }
+static union grug_value ORC_draw_nine_slice(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.draw_nine_slice: not a render pass"); double v[8] = {a[2]._number, a[3]._number, a[4]._number, a[5]._number, a[6]._number, a[7]._number, a[8]._number, a[9]._number}; overlay_record(DRAW_MODEL, a[1]._string, v, 8); return none(); }
 REGISTER("OverlayRenderContext", "draw_nine_slice", ORC_draw_nine_slice);
-static union grug_value ORC_draw_tooltip(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.draw_tooltip: not a render pass"); overlay_pass_drew = true; return none(); }
+static union grug_value ORC_draw_tooltip(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.draw_tooltip: not a render pass"); double v[2] = {a[2]._number, a[3]._number}; overlay_record(DRAW_TEXT, a[1]._string, v, 2); return none(); }
 REGISTER("OverlayRenderContext", "draw_tooltip", ORC_draw_tooltip);
 static union grug_value ORC_carried_item(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.carried_item: not a render pass"); return option_of_carried(); }
 REGISTER("OverlayRenderContext", "carried_item", ORC_carried_item);
@@ -408,8 +425,11 @@ bool overlay_click_taken(double x, double y, double button) {
     overlay_click_x = x;
     overlay_click_y = y;
     overlay_click_button = button;
-    overlay_mouse_x = x;
-    overlay_mouse_y = y;
+    // A click carries its own point. It stands in for the pointer only while no test has parked one.
+    if (!pointer_parked) {
+        overlay_mouse_x = x;
+        overlay_mouse_y = y;
+    }
     for (size_t i = 0; i < noverlays; i++) {
         if (overlay_disabled(overlays[i].path)) continue;
         overlay_pass_taken = false;

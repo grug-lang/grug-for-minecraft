@@ -193,6 +193,7 @@ static uint64_t shot_content(void) {
     h = shot_mix_double(h, player_y);
     h = shot_mix_double(h, player_z);
     h = shot_mix(h, last_frame_draws);
+    if (screen_is_open) h = shot_mix(h, draws_hash(&overlay_draws));
     // A block the world holds is what a frame of it shows even when the mod draws nothing for it.
     // The blocks are read now, as the flags are, because a capture taken after its settle wait
     // shows the world the client's copy has by then; every committed capture waits for that first.
