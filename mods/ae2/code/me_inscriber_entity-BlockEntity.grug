@@ -26,6 +26,51 @@ export render(ctx: RenderContext) {
 # the task's output to slot 3 and clears the consumed slots, and at step 16 ends the smash. Otherwise
 # it spends 10 AE for each speed factor and adds the factor to the processing time, and at 100 begins
 # a smash if the task's output still fits.
+# RenderBlockInscriber: the two stamps close on the work over sixteen ticks and open again, and the
+# stacks ride on them until the output takes their place. An inscriber tipped on its side keeps its
+# stamps still, because a turned model takes no other up.
+export render_frame(ctx: RenderFrameContext) {
+    progress: number = 0.0
+    if me.get_saved_number("smash") != 0 {
+        progress = (me.get_saved_number("final_step") + ctx.partial_tick()) / 8.0
+    }
+    closing: number = progress
+    if closing > 1.0 {
+        closing = 2.0 - closing
+    }
+    press: number = 0.2 - closing / 5.0
+    if me.get_up() == 1 {
+        yaw: number = 0.0
+        if me.get_forward() == 4 {
+            yaw = 90.0
+        } else if me.get_forward() == 2 {
+            yaw = 180.0
+        } else if me.get_forward() == 5 {
+            yaw = 270.0
+        }
+        ctx.draw_turned_model(r"assets/grug/models/block/me_inscriber_stamp_top.json", 0.0, yaw, 0.0, 0.0, press - 0.2, 0.0)
+        ctx.draw_turned_model(r"assets/grug/models/block/me_inscriber_stamp_bottom.json", 0.0, yaw, 0.0, 0.0, 0.2 - press, 0.0)
+    } else {
+        ctx.draw_oriented_model(r"assets/grug/models/block/me_inscriber_stamp_top.json", me.get_forward(), me.get_up(), 0.0)
+        ctx.draw_oriented_model(r"assets/grug/models/block/me_inscriber_stamp_bottom.json", me.get_forward(), me.get_up(), 0.0)
+    }
+    loaded: number = me.get_item_count_in_slot(0) + me.get_item_count_in_slot(1) + me.get_item_count_in_slot(2)
+    if progress > 1.0 or loaded == 0 {
+        if me.get_item_count_in_slot(3) > 0 {
+            _show(ctx, 3, 0.0)
+        } else {
+            kind: number = _task()
+            if kind != 0 and kind != 12 {
+                ctx.draw_item(_output(kind), 0, 1, 0.5, 0.4, 0.5)
+            }
+        }
+        return
+    }
+    _show(ctx, 0, press)
+    _show(ctx, 1, -press)
+    _show(ctx, 2, 0.0)
+}
+
 export tick() {
     store: Store = me.get_store()
     slot: number = _node_ready(store)
@@ -432,4 +477,12 @@ local _bit(side: number) number {
         index = index + 1
     }
     return value
+}
+
+# One slot's stack in the middle of the block, raised by `rise`. draw_item lifts a sprite by a tenth
+# of a block, which this takes back.
+local _show(ctx: RenderFrameContext, slot: number, rise: number) {
+    if me.get_item_count_in_slot(slot) > 0 {
+        ctx.draw_item(me.get_item_in_slot(slot).unwrap(), me.get_item_damage_in_slot(slot), 1, 0.5, 0.4 + rise, 0.5)
+    }
 }
