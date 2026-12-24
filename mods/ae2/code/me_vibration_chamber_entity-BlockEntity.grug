@@ -69,8 +69,7 @@ local _bar() {
 }
 
 # eatFuel: the fuel in slot 0 becomes burnTime, maxBurnTime is set to the new burnTime and one item
-# is used. The reference also leaves a fuel's container item (a lava bucket's bucket) behind; the
-# port's take_item_from_slot does not place one, so that is a deviation.
+# is used. A fuel's container item (a lava bucket's bucket) takes the emptied slot.
 local _eat_fuel() {
     stack_opt: Option[ItemStack] = me.get_item_stack_in_slot(0)
     if not stack_opt.has() {
@@ -80,7 +79,11 @@ local _eat_fuel() {
     if ticks <= 0.0 or me.get_item_count_in_slot(0) <= 0 {
         return
     }
+    left: Option[Item] = item_container_item(me.get_item_in_slot(0).unwrap())
     me.take_item_from_slot(0, 1)
+    if left.has() and me.get_item_count_in_slot(0) == 0 {
+        me.set_item_in_slot(0, left.unwrap(), 1)
+    }
     burn: number = me.get_saved_number("burn_time") + ticks
     me.set_saved_number("burn_time", burn)
     me.set_saved_number("max_burn_time", burn)

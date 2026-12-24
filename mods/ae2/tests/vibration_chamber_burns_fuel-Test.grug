@@ -71,11 +71,23 @@ export tick(ctx: TestTickContext) {
         level.place_block(x, y, z + 2, "grug:me_energy_cell")
         step = 5
         ctx.not_done()
-    } else {
+    } else if step == 5 {
         cell: BlockEntity = level.get_block_entity(x, y, z + 2).unwrap()
         if cell.get_saved_number("internalCurrentPower") < 100.0 {
             ctx.not_done()
             return
         }
+        level.place_block(x, y, z - 1, "grug:me_vibration_chamber")
+        chamber: BlockEntity = level.get_block_entity(x, y, z - 1).unwrap()
+        chamber.set_item_in_slot(0, item(resource_location("minecraft:lava_bucket")), 1)
+        step = 6
+        ctx.not_done()
+    } else {
+        chamber: BlockEntity = level.get_block_entity(x, y, z - 1).unwrap()
+        if chamber.get_saved_number("max_burn_time") == 0.0 {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(equals(chamber.get_item_in_slot(0).unwrap(), item(resource_location("minecraft:bucket"))), "A burnt lava bucket should leave its bucket.")
     }
 }
