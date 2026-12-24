@@ -19,7 +19,25 @@ export render(ctx: RenderContext) {
 export render_frame(ctx: RenderFrameContext) {
     held: Option[Item] = me.get_item_in_slot(0)
     if held.has() {
-        ctx.draw_item(held.unwrap(), me.get_item_damage_in_slot(0), 1, 0.5, 0.25, 0.5)
+        # RenderBlockCharger places the stack 0.05 below the centre along the charger's own up.
+        x: number = 0.5
+        y: number = 0.5
+        z: number = 0.5
+        up: number = me.get_up()
+        if up == 0 {
+            y = 0.55
+        } else if up == 1 {
+            y = 0.45
+        } else if up == 2 {
+            z = 0.55
+        } else if up == 3 {
+            z = 0.45
+        } else if up == 4 {
+            x = 0.55
+        } else {
+            x = 0.45
+        }
+        ctx.draw_item(held.unwrap(), me.get_item_damage_in_slot(0), 1, x, y - 0.2, z)
     }
 }
 
