@@ -350,7 +350,6 @@ static union grug_value BIC_set_light(ARGS) {
     return none();
 }
 REGISTER("BlockInitContext", "set_light", BIC_set_light);
-REGISTER("BlockInitContext", "set_material", BIC_declare);
 // set_liquid declares the block a still source of the liquid it names (oil_still-Test).
 static union grug_value BIC_set_liquid(ARGS) {
     UNUSED;
