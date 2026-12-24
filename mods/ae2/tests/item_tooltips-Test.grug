@@ -9,6 +9,7 @@ export tick(ctx: TestTickContext) {
     _pattern(ctx, player)
     _cards(ctx, player)
     _seed(ctx, player)
+    _spatial(ctx, player)
 }
 
 local _cell(ctx: TestTickContext, player: Player) {
@@ -95,4 +96,13 @@ local _seed(ctx: TestTickContext, player: Player) {
     ctx.assert(ctx.item_tooltip(stack) == "This item won't de-spawn.\n41.0%", "The tooltip should show the growth.")
     stack.get_data().set_number("progress", 400)
     ctx.assert(ctx.item_icon(stack) == "ae2/assets/grug/textures/item/me_fluix_seed_3.png#ffffff", "A two thirds grown seed shows the third stage.")
+}
+
+local _spatial(ctx: TestTickContext, player: Player) {
+    stack: ItemStack = _hold(ctx, player, item(resource_location("grug:me_2_cubed_spatial_storage_cell")))
+    bag: Store = stack.get_data()
+    bag.set_number("size_x", 2)
+    bag.set_number("size_y", 1)
+    bag.set_number("size_z", 2)
+    ctx.assert(ctx.item_tooltip(stack) == "Stored Size: 2 x 1 x 2", "A full cell should say the size it holds.")
 }
