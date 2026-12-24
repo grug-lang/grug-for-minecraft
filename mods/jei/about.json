@@ -103,7 +103,7 @@
 					"tracking_issue": 869
 				},
 				{
-					"what": "Recipes and uses open on R and U over an item of the list. The reference also opens them on a left or right click over the item (its showRecipe2 and showUses2 mouse bindings), and Ctrl+C over a recipe copies the recipe's registry name to the clipboard, which the port does not do. The port draws the recipe screen as a mode of the item-list overlay, over the screen the list is on, where the reference opens a RecipesGui screen of its own that replaces that screen, so the port keeps the inventory drawn, darkened, behind its recipe screen and the reference hides it. The keys and presses the recipe view itself takes are the same in both.",
+					"what": "Recipes and uses open on R and U over an item of the list. The reference also opens them on a left or right click over the item (its showRecipe2 and showUses2 mouse bindings), and Ctrl+C over a recipe copies the recipe's registry name to the clipboard, which the port does not do. The port draws the recipe screen as a mode of the item-list overlay, over the screen the list is on, where the reference opens a RecipesGui screen of its own that replaces that screen, so the port keeps the inventory drawn, darkened, behind its recipe screen and the reference hides it. The keys and presses the recipe view takes for itself are the same in both, and a catalyst takes R, U and a left or right click as in the reference, but an ingredient or result in a recipe slot takes none of them, where the reference opens its recipes or uses.",
 					"why": "The overlay host gives the list's press and its button, which the port uses to give an item, so a press cannot also open the item's recipes without a host call that tells the two uses apart; no host call writes the clipboard. An overlay draws on the screen it is on and cannot hide that screen, and a grug screen of its own would be a screen the list is no longer drawn on.",
 					"tracking_issue": 867
 				},
@@ -156,6 +156,21 @@
 					"what": "The item on the cursor is deleted where the reference deletes it, but on a client of a remote server the delete clears only that client's copy of the cursor, while the reference's packet removes the stack the server holds. The give is the half that does reach the server: a client joined to one names the item to it, which puts it in the player's inventory there (#1099).",
 					"why": "The cursor a click reads and the delete it makes are calls of the overlay host on the client that draws it, and that client sends the server no cursor write, where the reference's delete packet does. The give had the same gap and now names the item to the server over the test-control channel.",
 					"tracking_issue": 882
+				},
+				{
+				  "what": "Hovering a click area of a container screen, such as the crafting table's arrow, draws no tooltip, where the reference draws its \"Show Recipes\" tooltip.",
+				  "why": "The area is only known when it is pressed; the render pass does not ask for it, and drawing the tooltip is left for its own change.",
+				  "tracking_issue": 867
+				},
+				{
+				  "what": "The recipe transfer moves nothing on a client of a remote server unless that client has a grug test run active: the button answers that the server must have JEI, where the reference transfers on any server that has JEI installed.",
+				  "why": "The move is made by the server over the test-control channel, which a server obeys only during a run; there is no grug channel for a mod's own request outside one.",
+				  "tracking_issue": 867
+				},
+				{
+					"what": "The click areas on the vanilla container screens, the per-category catalyst lists and the recipe transfer exist on 1.20.6-forge alone. The older loaders (a1.1.2_01-ornithe, b1.7.3-ornithe, b1.7.3-stationapi and 1.2.5-forge) name no container screen kind, register no catalysts and carry no transfer wire, so a press on one of their screens opens no recipe screen, the catalyst column is not drawn, and container_transfer_state answers that the server has no JEI.",
+					"why": "The reference, JEI 1.20.6, registers its click areas against the 1.20.6 screen classes and its catalysts and transfer handlers against its own recipe index, and the older game versions have neither those screen geometries nor a reference that names their catalysts. Each older loader gains the three when it names its screens and carries the transfer wire, whose protocol version now reserves a message code for it.",
+					"tracking_issue": 867
 				}
 			],
 			"platform_differences": [

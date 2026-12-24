@@ -1,0 +1,284 @@
+# The reference's container-screen recipes: the arrow a vanilla screen draws over its input opens
+# the recipe screen for the categories that produce it, a category lists the items that make it,
+# and a recipe of an open container moves into it from the recipe screen's transfer button (#867,
+# rows 30 to 32). The button's server half is where the move happens, so this test fills the
+# player's hand, opens a crafting table, and asks for the log-to-planks recipe, which is one log in
+# the 3 by 3 grid on every version.
+# The transfer wire, the click areas and the catalyst list exist on 1.20.6-forge alone until the
+# older loaders carry them, and about.json records that gap, so the move, the press that opens the
+# recipe screen and a non-empty catalyst column are asserted there; every other loader, the toy host
+# included, answers the no-server state, opens no recipe screen and lists no catalyst.
+started: bool = false
+opened: bool = false
+inventory_checked: bool = false
+waited: number = 0
+step: number = 0
+category: number = -1
+planks: number = -1
+slab: number = -1
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(1600)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if not me.overlay_supported() {
+            # This loader draws no overlays; the deviation is in about.json.
+            return
+        }
+        if me.on_dedicated_server() and me.loader_name() != "1.20.6-forge" {
+            # Only 1.20.6-forge carries the transfer between a joined client and its server.
+            return
+        }
+        ctx.close_screen()
+        ctx.assert(String.length(screen_click_area(100, 40)) == 0, "With no screen open no point is a click area.")
+
+        # The catalyst column: every category answers its catalysts, and each one names an item,
+        # which is what the column draws. A category with none is fine, so only the crafting
+        # category, whose table is its catalyst, is required to hold one.
+        category = _reference_category("crafting")
+        ctx.assert(category >= 0, "The index should carry a crafting category.")
+        # Only the loaders that register catalysts list one: 1.20.6-forge from its recipe index and
+        # the toy host from its fixed table. The older four carry no catalyst list yet (about.json's
+        # deviation), so their crafting category answers none and the column is not drawn.
+        if _has_catalysts() {
+            ctx.assert(recipe_catalyst_count(category) > 0, "The crafting category should list the crafting table as its catalyst.")
+        }
+        index: number = 0
+        categories: number = 0
+        if not me.on_dedicated_server() {
+            categories = recipe_category_count()
+        }
+        while index < categories {
+            count: number = recipe_catalyst_count(index)
+            slot: number = 0
+            while slot < count {
+                ctx.assert(String.length(item_name(recipe_catalyst_item(index, slot))) > 0, "A catalyst should name its item.")
+                slot = slot + 1
+            }
+            index = index + 1
+        }
+        if me.loader_name() != "1.20.6-forge" {
+            # The toy host and the older four carry no transfer wire and no container screen kind,
+            # so they answer the no-server state and no press can open a recipe screen. Both are the
+            # answers a loader without the wire gives, and about.json records the gap.
+            ctx.assert(container_transfer_state(category, 0) == 2, "A loader without the transfer wire should answer that the server has no JEI.")
+            ctx.assert(not container_transfer(category, 0, false), "A loader without the transfer wire should move nothing.")
+            return
+        }
+        # With no screen open the menu is the player's own, whose 2 by 2 grid takes a log.
+        ctx.assert(container_transfer_state(category, 0) != 2, "A loader with the transfer wire should answer for the player's own menu.")
+        ctx.open_inventory(ctx.get_player())
+        ctx.not_done()
+        return
+    }
+
+    # The creative player's inventory key opens the creative screen, which has no transfer.
+    if not inventory_checked {
+        if not ctx.screen_open() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "The inventory screen should open.")
+            ctx.not_done()
+            return
+        }
+        if not me.on_dedicated_server() {
+            # The creative screen's menu has no menu type, as a horse's has none.
+            ctx.assert(container_transfer_state(category, 0) == 4, "The creative screen should have no transfer.")
+            ctx.assert(String.length(screen_click_area(100, 40)) == 0, "A menu with no type should have no click area.")
+        }
+        ctx.close_screen()
+        inventory_checked = true
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if not opened {
+        waited = waited + 1
+        ctx.assert(waited < 1000, "The world should settle before the crafting table opens.")
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        level: Level = ctx.get_client_level()
+        origin: Vec3 = ctx.get_origin()
+        ctx.clear_held_item(ctx.get_player())
+        level.place_block(origin.x(), origin.y(), origin.z(), "minecraft:crafting_table")
+        ctx.use_block(level, origin.x(), origin.y(), origin.z())
+        opened = true
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if not ctx.screen_open() {
+        waited = waited + 1
+        ctx.assert(waited < 200, "The crafting table screen should open.")
+        ctx.not_done()
+        return
+    }
+
+    if not ctx.overlay_drawn() {
+        waited = waited + 1
+        ctx.assert(waited < 200, "A frame with the overlay should be drawn on the open screen.")
+        ctx.not_done()
+        return
+    }
+
+    # The crafting table's arrow at (88, 32) 28 by 23: a left press on it opens the recipe screen
+    # for the crafting category, which takes a page key.
+    if step == 0 {
+        if not me.on_dedicated_server() {
+            ctx.assert(screen_click_area(100, 40) == "crafting", "The crafting table's arrow should name the crafting recipes.")
+            ctx.assert(String.length(screen_click_area(0, 0)) == 0, "The crafting table's corner is no click area.")
+        }
+        ctx.click_screen(ctx.gui_left() + 100, ctx.gui_top() + 40, 0)
+        step = 1
+        ctx.not_done()
+        return
+    }
+    if step == 1 {
+        ctx.assert(ctx.press_screen_key(267, false, false, true), "The crafting table's arrow should open the recipe screen.")
+        ctx.assert(ctx.press_screen_key(256, false, false, true), "Escape should close the recipe screen.")
+        ctx.assert(ctx.screen_open(), "Closing the recipe screen should leave the crafting table open.")
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    # Row 31: the transfer on 1.20.6-forge, the one loader with the wire, which only this branch
+    # reaches. A player's hand holds the log the recipe needs; the server moves it into the grid,
+    # which the client's held stack shows by leaving.
+    if step == 2 {
+        planks = recipe_index_for(category, item(resource_location("minecraft:oak_planks")), 0, false)
+        ctx.assert(planks >= 0, "The crafting category should hold the log-to-planks recipe.")
+        ctx.set_held_item(ctx.get_player(), item(resource_location("minecraft:oak_log")))
+        waited = 0
+        step = 3
+        ctx.not_done()
+        return
+    }
+    if step == 3 {
+        state: number = container_transfer_state(category, planks)
+        if state != 0 {
+            waited = waited + 1
+            ctx.assert(waited < 600, "The log in the hand should make the recipe available.")
+            ctx.not_done()
+            return
+        }
+        ctx.assert(ctx.get_held_count(ctx.get_player()) == 1, "The hand should hold the log the recipe needs.")
+        waited = 0
+        step = 4
+        ctx.not_done()
+        return
+    }
+    if step == 4 {
+        # The client's copy of the hand can trail the server's, so the press repeats until the
+        # client finds the recipe available.
+        if not ctx.press_screen_key(84, true, true, true) {
+            waited = waited + 1
+            ctx.assert(waited < 600, "The client should transfer the recipe.")
+            ctx.not_done()
+            return
+        }
+        waited = 0
+        step = 5
+        ctx.not_done()
+        return
+    }
+    if step == 5 {
+        if ctx.get_held_count(ctx.get_player()) > 0 {
+            waited = waited + 1
+            ctx.assert(waited < 600, "The log should leave the hand into the crafting grid.")
+            ctx.not_done()
+            return
+        }
+        # A stack of 64 planks makes 21 sets of three for the slab and leaves one, so the 22nd set
+        # takes a plank, fails and puts it back. The log in the grid goes back to the inventory.
+        ctx.clear_inventory()
+        give_item_stack(item(resource_location("minecraft:oak_planks")))
+        slab = recipe_index_for(category, item(resource_location("minecraft:oak_slab")), 0, false)
+        ctx.assert(slab >= 0, "The crafting category should hold the slab recipe.")
+        waited = 0
+        step = 6
+        ctx.not_done()
+        return
+    }
+    if step == 6 {
+        if container_transfer_state(category, slab) != 0 {
+            waited = waited + 1
+            ctx.assert(waited < 600, "The planks in the hand should make the slab available.")
+            ctx.not_done()
+            return
+        }
+        ctx.assert(container_transfer(category, slab, true), "A whole stack of planks should move into the grid.")
+        waited = 0
+        step = 7
+        ctx.not_done()
+        return
+    }
+    if step == 7 {
+        if ctx.get_held_count(ctx.get_player()) != 1 {
+            waited = waited + 1
+            ctx.assert(waited < 600, "All but one plank should leave the hand.")
+            ctx.not_done()
+            return
+        }
+        # A full inventory leaves the planks in the grid nowhere to go, so they are dropped.
+        ctx.clear_inventory()
+        give_item_stack(item(resource_location("minecraft:oak_log")))
+        slot: number = 1
+        while slot < 36 {
+            give_item_stack(item(resource_location("minecraft:cobblestone")))
+            slot = slot + 1
+        }
+        waited = 0
+        step = 8
+        ctx.not_done()
+        return
+    }
+    if step == 8 {
+        if container_transfer_state(category, planks) != 0 {
+            waited = waited + 1
+            ctx.assert(waited < 600, "The logs should make the planks available again.")
+            ctx.not_done()
+            return
+        }
+        ctx.assert(container_transfer(category, planks, false), "A log should move although the inventory is full.")
+        waited = 0
+        step = 9
+        ctx.not_done()
+        return
+    }
+    if step == 9 {
+        if ctx.get_held_count(ctx.get_player()) != 63 {
+            waited = waited + 1
+            ctx.assert(waited < 600, "One log should leave the stack.")
+            ctx.not_done()
+            return
+        }
+        ctx.clear_inventory()
+        ctx.close_screen()
+    }
+}
+
+# The category whose reference recipe type is the name, or -1 when the port draws no such type.
+local _reference_category(name: string) number {
+    count: number = recipe_category_count()
+    index: number = 0
+    while index < count {
+        if recipe_category_reference(index) == name {
+            return index
+        }
+        index = index + 1
+    }
+    return -1
+}
+
+# Whether this host registers catalysts: 1.20.6-forge from its recipe index, the toy host from its
+# fixed table. The older four loaders list none yet, so their categories answer a count of zero.
+local _has_catalysts() bool {
+    return me.loader_name() == "1.20.6-forge" or me.loader_name() == "smoketest"
+}

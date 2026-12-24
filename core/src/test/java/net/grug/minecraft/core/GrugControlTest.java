@@ -3558,6 +3558,33 @@ class GrugControlTest {
     }
 
     @Test
+    void aTransferIsSentOnlyWhileARunIsActiveAndRefusedWhenItNamesNothing() {
+        Loopback loop = wireCalls(1000, new ScreenCalls());
+        assertThrows(
+                IllegalStateException.class, () -> GrugControlClient.transferToServer(1, 2, true));
+        loop.client.beginRun();
+        GrugControlClient.transferToServer(1, 2, true);
+        GrugControlWire.Message sent =
+                GrugControlWire.decode(loop.toServer.get(loop.toServer.size() - 1));
+        assertEquals(GrugControlWire.TRANSFER_REQUEST, sent.type);
+        assertEquals(1, sent.x1);
+        assertEquals(2, sent.y1);
+        assertEquals(1, sent.x2);
+        assertTrue(GrugControlWire.handledOnRead(GrugControlWire.TRANSFER_REQUEST));
+        loop.client.endRun();
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> GrugControlWire.decode(GrugControlWire.transferRequest(-1, 0, false)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> GrugControlWire.decode(GrugControlWire.transferRequest(0, -1, false)));
+        byte[] badFlag = GrugControlWire.transferRequest(0, 0, false);
+        badFlag[badFlag.length - 1] = 2;
+        assertThrows(IllegalArgumentException.class, () -> GrugControlWire.decode(badFlag));
+    }
+
+    @Test
     void aClearOfTheServersCursorKeepsItsOrderAmongTheGives() {
         Loopback loop = wireCalls(1000, new ScreenCalls());
         assertEquals(

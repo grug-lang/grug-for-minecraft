@@ -131,6 +131,18 @@ public final class GrugControlServer {
         }
 
         /**
+         * Moves the category's recipe into this server's own copy of the player's menu, which is
+         * the move the starter's client asked for (#867). Both sides compute the plan from the menu
+         * they hold, so the server applies it to the copy a test reads. Answers whether anything
+         * moved, which the reference's server half does not tell the client: the button is the
+         * client's and a refusal is silent.
+         */
+        default boolean applyTransfer(Object player, int category, int recipe, boolean max) {
+            return GrugRecipeTransferCalls.performOnServer(
+                    GrugCore.getAdapter(), player, category, recipe, max);
+        }
+
+        /**
          * Whether this loader gives to the player who asked, whoever they are, after an operator
          * check (#882), instead of only to the run's starter with the older {@link #applyGive}. A
          * loader that answers true implements {@link #playerOfSender}, {@link #tell} and {@link
@@ -325,6 +337,14 @@ public final class GrugControlServer {
         /** The slot a slot write writes. */
         final double slot;
 
+        /** The category a recipe transfer moves, and the recipe within it. */
+        final int category;
+
+        final int recipe;
+
+        /** Whether a recipe transfer is the reference's shift-click. */
+        final boolean max;
+
         ClientWork(
                 byte type,
                 Object sender,
@@ -334,6 +354,21 @@ public final class GrugControlServer {
                 double y,
                 double z,
                 double slot) {
+            this(type, sender, item, count, x, y, z, slot, 0, 0, false);
+        }
+
+        ClientWork(
+                byte type,
+                Object sender,
+                String item,
+                int count,
+                double x,
+                double y,
+                double z,
+                double slot,
+                int category,
+                int recipe,
+                boolean max) {
             this.type = type;
             this.sender = sender;
             this.item = item;
@@ -342,6 +377,9 @@ public final class GrugControlServer {
             this.y = y;
             this.z = z;
             this.slot = slot;
+            this.category = category;
+            this.recipe = recipe;
+            this.max = max;
         }
 
         static ClientWork give(Object sender, String item, int count) {
@@ -362,6 +400,21 @@ public final class GrugControlServer {
                 Object sender, double x, double y, double z, double slot, String item, int count) {
             return new ClientWork(
                     GrugControlWire.SET_ITEM_IN_SLOT_REQUEST, sender, item, count, x, y, z, slot);
+        }
+
+        static ClientWork transfer(Object sender, int category, int recipe, boolean max) {
+            return new ClientWork(
+                    GrugControlWire.TRANSFER_REQUEST,
+                    sender,
+                    null,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    category,
+                    recipe,
+                    max);
         }
     }
 
@@ -503,6 +556,11 @@ public final class GrugControlServer {
                 refusal =
                         link.applySetItemInSlot(
                                 player, work.x, work.y, work.z, work.slot, work.item, work.count);
+            } else if (work.type == GrugControlWire.TRANSFER_REQUEST) {
+                // No refusal is sent back: the reference's server half is silent, and the client's
+                // button state is what a test reads.
+                link.applyTransfer(player, work.category, work.recipe, work.max);
+                continue;
             } else {
                 refusal =
                         GrugGiveCalls.giveToPlayer(
@@ -753,6 +811,15 @@ public final class GrugControlServer {
                             message.fourth,
                             message.text,
                             (int) message.fifth));
+            clientWorkPending = true;
+            return;
+        }
+        if (message.type == GrugControlWire.TRANSFER_REQUEST) {
+            // The client's half of the recipe screen's transfer button (#867): the menu a test
+            // reads is this server's, so the move is queued and computed again from that menu. The
+            // category and recipe are the indices the client's book gave, and both processes build
+            // the same book from the same game data, so no item or slot crosses the wire.
+            gives.add(ClientWork.transfer(sender, message.x1, message.y1, message.x2 != 0));
             clientWorkPending = true;
             return;
         }

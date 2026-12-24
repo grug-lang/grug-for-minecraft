@@ -1,0 +1,335 @@
+# Rows 30 to 32 of #867: a press on a vanilla screen's own recipe arrow opens the recipe screen of
+# the categories that arrow names, the recipe screen lists a category's catalysts beside the recipe
+# layout, and a recipe of a container screen has a transfer button whose state says whether it can
+# move the recipe and why not. The reference registers an arrow per screen class (VanillaPlugin's
+# guiHandlers), a catalyst list per recipe category, and a transfer handler per recipe type and
+# container. The click areas, the catalyst lists and the transfer wire exist on 1.20.6-forge alone
+# until the older four carry them, which about.json records as a deviation: 1.20.6-forge answers a
+# state for the open menu and opens a recipe screen from a press, and a loader without the hooks
+# answers that the server has no JEI installed and opens nothing. The toy host has a catalyst list
+# but no container screen at all, so it answers no click area and the no-server state. The picture
+# the catalyst column and the button draw is proved by the captures, not by this test: the smoketest
+# estimates the font and marks it STUBBED, and the button's own icon is a texture no logic test can read.
+
+# The pointer reaches the frame the loader draws one frame after it moves, not the frame of the
+# move, and the click area is read in a press's own tick, so the press is retried while the frame
+# that carries the overlay has not drawn.
+frame_scale: number = 3
+
+started: bool = false
+opened: bool = false
+cleared: bool = false
+waited: number = 0
+step: number = 0
+header: Option[Screenshot] = Option.new()
+catalyst_step: number = 0
+
+export init(ctx: TestInitContext) {
+    # One click area press, several retries, and the whole index read through the transfer state,
+    # all above the default 200 ticks.
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        if not me.overlay_supported() {
+            # This loader draws no overlays; the deviation is in about.json.
+            return
+        }
+        if me.on_dedicated_server() {
+            # The click areas and the transfer read the client's own screen and menu.
+            return
+        }
+        ctx.close_screen()
+        ctx.not_done()
+        return
+    }
+
+    # A world frame has to be drawn before a screen that shows the player opens: the inventory
+    # draws the player with the entity renderer, whose texture manager and camera the world's own
+    # entity pass fills in (#1287). The 1.20.6 test player is in creative, whose inventory is the
+    # creative screen, which the reference registers no click area or transfer handler for, so
+    # there a crafting table is opened instead. The other loaders answer neither on any screen, so
+    # they keep the player's inventory.
+    if not opened {
+        waited = waited + 1
+        ctx.assert(waited < 1000, "The world should settle before the screen opens.")
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        if _has_click_areas() {
+            level: Level = ctx.get_client_level()
+            origin: Vec3 = ctx.get_origin()
+            ctx.clear_held_item(ctx.get_player())
+            level.place_block(origin.x(), origin.y(), origin.z(), "minecraft:crafting_table")
+            ctx.use_block(level, origin.x(), origin.y(), origin.z())
+        } else {
+            ctx.open_inventory(ctx.get_player())
+        }
+        opened = true
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    if not ctx.screen_open() {
+        waited = waited + 1
+        ctx.assert(waited < 200, "The screen should open.")
+        ctx.not_done()
+        return
+    }
+
+    if not ctx.overlay_drawn() {
+        waited = waited + 1
+        ctx.assert(waited < 200, "A frame with the overlay should be drawn on the open screen.")
+        ctx.not_done()
+        return
+    }
+
+    # The search text outlives the screen, so the field is emptied before a press on the GUI can be
+    # taken for a keystroke.
+    if not cleared {
+        ctx.assert(ctx.click_screen(_field_x(ctx), _field_y(ctx), 1), "A right click on the field should empty the search.")
+        ctx.assert(ctx.press_screen_key(256, false, false, true), "Escape should give the field's keyboard back.")
+        cleared = true
+        waited = 0
+        ctx.not_done()
+        return
+    }
+
+    # Row 30: the crafting table registers an arrow at (88, 32) 28 by 23, the reference's crafting
+    # click area, and a left press on it opens the recipe screen of the crafting category. Only
+    # 1.20.6-forge names a container screen kind, so only it opens one; a loader with no kind, the
+    # toy host included, answers no area and the press opens nothing.
+    if step == 0 {
+        # The search field holds the keyboard when the arrow is pressed, which gives it back.
+        ctx.click_screen(_field_x(ctx), _field_y(ctx), 0)
+        ctx.click_screen(ctx.gui_left() + 100, ctx.gui_top() + 40, 0)
+        step = 1
+        ctx.not_done()
+        return
+    }
+    if step == 1 {
+        if _screen_open(ctx) {
+            if not _has_click_areas() {
+                ctx.assert(false, "A loader with no container screen kind should not open a recipe screen from a press.")
+            }
+            ctx.assert(ctx.press_screen_key(256, false, false, true), "Escape should close the recipe screen the arrow opened.")
+            ctx.assert(ctx.screen_open(), "Closing the recipe screen should leave the container open.")
+            ctx.assert(not _screen_open(ctx), "Escape should have closed the recipe screen.")
+            ctx.assert(not ctx.press_screen_key(66, false, false, true), "The press on the arrow should have released the search field's keyboard.")
+            step = 2
+            ctx.not_done()
+            return
+        }
+        if _has_click_areas() {
+            ctx.assert(false, "A left press on the crafting table's recipe arrow should open the recipe screen.")
+        }
+        # A loader with no container screen kind answers no area, so no recipe screen opens.
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    # Row 32: the catalyst column reads the items the reference registers for a category. Every
+    # host has a crafting category; 1.20.6-forge and the toy host list the crafting table as its
+    # catalyst, and every catalyst an index answers names an item. The older four list none yet.
+    if step == 2 {
+        crafting: number = _reference_category("crafting")
+        ctx.assert(crafting >= 0, "The index should carry a crafting category.")
+        catalysts: number = recipe_catalyst_count(crafting)
+        if _has_catalysts() {
+            ctx.assert(catalysts > 0, "The crafting category should list the crafting table as its catalyst.")
+        }
+        index: number = 0
+        while index < catalysts {
+            ctx.assert(String.length(item_name(recipe_catalyst_item(crafting, index))) > 0, "A catalyst should name its item.")
+            index = index + 1
+        }
+        step = 7
+        if _has_click_areas() {
+            ctx.click_screen(ctx.gui_left() + 100, ctx.gui_top() + 40, 0)
+            step = 3
+            waited = 0
+        }
+        ctx.not_done()
+        return
+    }
+
+    # The catalysts take a left and a right press and the recipe and uses keys, as an item of the
+    # list does. Each moves the recipe screen to another focus, which its title and page number
+    # show, so every input is repeated until that strip changes: a press lands only once a frame
+    # has drawn the column under the pointer.
+    if step == 3 {
+        waited = waited + 1
+        ctx.assert(waited < 100, "A frame with the recipe screen should be drawn.")
+        # The pointer rests on the catalyst before the first header is taken, so its tooltip is in
+        # every header and its appearing is never read as a press having landed.
+        ctx.set_mouse_position(_catalyst_x(ctx) * frame_scale, _catalyst_y() * frame_scale)
+        if waited < 20 {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(_screen_open(ctx), "The arrow should have opened the recipe screen.")
+        # The first recipe's transfer button, which is greyed out with nothing to move, takes the
+        # press and keeps the screen.
+        ctx.assert(container_transfer_state(_reference_category("crafting"), 0) == 1, "The first crafting recipe should be missing its items.")
+        ctx.click_screen(Math.floor((ctx.screen_width() - 198) / 2) + 169, 134, 0)
+        ctx.assert(_screen_open(ctx), "A press on a greyed transfer button should keep the recipe screen open.")
+        header.set(_header(ctx))
+        waited = 0
+        step = 4
+        ctx.not_done()
+        return
+    }
+    if step == 4 {
+        waited = waited + 1
+        if Math.remainder(waited, 20) == 0 {
+            now: Screenshot = _header(ctx)
+            if not now.same_as(header.unwrap()) {
+                header.set(now)
+                catalyst_step = catalyst_step + 1
+                waited = 0
+            }
+        }
+        ctx.assert(waited < 200 or catalyst_step != 0, "A left press on a catalyst should change the recipe screen's focus.")
+        ctx.assert(waited < 200 or catalyst_step != 1, "A right press on a catalyst should change the recipe screen's focus.")
+        ctx.assert(waited < 200 or catalyst_step != 2, "The recipe key on a catalyst should change the recipe screen's focus.")
+        ctx.assert(waited < 200 or catalyst_step != 3, "The uses key on a catalyst should change the recipe screen's focus.")
+        if catalyst_step < 4 {
+            if Math.remainder(waited, 20) == 5 {
+                _use_catalyst(ctx)
+            }
+            ctx.not_done()
+            return
+        }
+        ctx.assert(ctx.press_screen_key(256, false, false, true), "Escape should close the recipe screen.")
+        step = 7
+        ctx.not_done()
+        return
+    }
+
+    # Row 31: the transfer state of a recipe shown over the open screen. 1.20.6-forge carries the
+    # plan, so a crafting recipe over a crafting table is missing its items or available, and a
+    # recipe of a category whose container is not open has no handler. The player's own 2 by 2
+    # grid refusing a 3 by 3 recipe is GrugRecipeTransferTest's to prove, since no test here can
+    # open that screen in creative. A loader without the transfer hooks answers that the server has
+    # no JEI, and so does the toy host, and neither moves anything.
+    if step == 7 {
+        crafting: number = _reference_category("crafting")
+        ctx.assert(recipe_count(crafting) > 0, "The crafting category should hold a recipe.")
+        if me.loader_name() == "1.20.6-forge" {
+            pickaxe: number = recipe_index_for(crafting, _item("minecraft:diamond_pickaxe"), 0, false)
+            state: number = container_transfer_state(crafting, pickaxe)
+            ctx.assert(state == 0 or state == 1, "A crafting recipe over a crafting table should be available or missing its items.")
+            fuel: number = _reference_category("fuel")
+            ctx.assert(fuel >= 0, "The index should carry a fuel category.")
+            ctx.assert(container_transfer_state(fuel, 0) == 4, "A fuel recipe under a crafting table has no transfer handler.")
+        } else {
+            ctx.assert(container_transfer_state(crafting, 0) == 2, "A loader without the transfer hooks should answer that the server has no JEI.")
+            ctx.assert(not container_transfer(crafting, 0, false), "A loader without the transfer hooks should move nothing.")
+        }
+        ctx.close_screen()
+    }
+}
+
+# The recipe screen's title and page number, between its header buttons.
+local _header(ctx: TestTickContext) Screenshot {
+    left: number = Math.floor((ctx.screen_width() - 198) / 2)
+    return ctx.screenshot().capture((left + 19) * frame_scale, 49 * frame_scale, (left + 179) * frame_scale, 77 * frame_scale)
+}
+
+# A left press, a right press, R and U on the first catalyst, the crafting table, in turn: its one
+# recipe, its uses, which list every crafting recipe, its recipe again and its uses again.
+local _use_catalyst(ctx: TestTickContext) {
+    if catalyst_step < 2 {
+        ctx.click_screen(_catalyst_x(ctx), _catalyst_y(), catalyst_step)
+        return
+    }
+    ctx.set_mouse_position(_catalyst_x(ctx) * frame_scale, _catalyst_y() * frame_scale)
+    if catalyst_step == 2 {
+        ctx.press_screen_key(82, false, false, true)
+    } else {
+        ctx.press_screen_key(85, false, false, true)
+    }
+}
+
+# The first catalyst slot, beside the recipe screen's 198 pixel panel, whose top is 45 pixels down
+# on this window.
+local _catalyst_x(ctx: TestTickContext) number {
+    return Math.floor((ctx.screen_width() - 198) / 2) - 8
+}
+
+local _catalyst_y() number {
+    return 59
+}
+
+# The category whose reference recipe type is the name, or -1 when the port draws no such type.
+local _reference_category(name: string) number {
+    count: number = recipe_category_count()
+    index: number = 0
+    while index < count {
+        if recipe_category_reference(index) == name {
+            return index
+        }
+        index = index + 1
+    }
+    return -1
+}
+
+# Whether this host registers catalysts: 1.20.6-forge from its recipe index, the toy host from its
+# fixed table. The older four loaders list none yet, so their categories answer a count of zero.
+local _has_catalysts() bool {
+    return me.loader_name() == "1.20.6-forge" or me.loader_name() == "smoketest"
+}
+
+# Whether this host names a container screen kind, which is what lets a press on a screen's recipe
+# arrow open the recipe screen. Only 1.20.6-forge carries the screen kinds; the toy host has no
+# container screen and the older four no kind yet.
+local _has_click_areas() bool {
+    return me.loader_name() == "1.20.6-forge"
+}
+
+# The item a name resolves to on the running loader, which is the item the recipe index counted.
+local _item(name: string) Item {
+    return item(resource_location(name))
+}
+
+# Whether the recipe screen takes a page key, which is what tells it from the item list below: the
+# list does not take one.
+local _screen_open(ctx: TestTickContext) bool {
+    return ctx.press_screen_key(267, false, false, true)
+}
+
+# The search field is a 20 pixel bar at the bottom of the grid, 6 pixels above the screen's edge.
+local _field_x(ctx: TestTickContext) number {
+    return _grid_x(ctx) + 5
+}
+
+local _field_y(ctx: TestTickContext) number {
+    return _screen_height(ctx) - 16
+}
+
+# The screen's height is not a test value, so it is read back from the centered container GUI.
+local _screen_height(ctx: TestTickContext) number {
+    return ctx.gui_top() * 2 + ctx.gui_height()
+}
+
+# The grid starts after the panel's own width and its 6 pixel border, and at most nine columns of
+# 18 pixels fit the screen beside it.
+local _grid_x(ctx: TestTickContext) number {
+    display_left: number = ctx.gui_left() + ctx.gui_width()
+    available_width: number = ctx.screen_width() - display_left - 12
+    return display_left + 6 + (available_width - _columns(ctx) * 18)
+}
+
+local _columns(ctx: TestTickContext) number {
+    available_width: number = ctx.screen_width() - ctx.gui_left() - ctx.gui_width() - 12
+    columns: number = Math.floor(available_width / 18)
+    if columns > 9 {
+        columns = 9
+    }
+    return columns
+}

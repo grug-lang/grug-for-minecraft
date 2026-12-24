@@ -1,0 +1,13 @@
+# A catalyst index past the category's own catalysts is reported rather than read. Only the toy
+# host and 1.20.6-forge register catalysts, so the other loaders have no range to name.
+# Skips on Alpha's dedicated server, which holds no recipe index (recipe_index_server).
+export tick(ctx: TestTickContext) {
+    if me.on_dedicated_server() and me.loader_name() == "a1.1.2_01-ornithe" {
+        return
+    }
+    if me.loader_name() != "smoketest" and me.loader_name() != "1.20.6-forge" {
+        return
+    }
+    ctx.expect_error("recipe_catalyst_item: The catalyst has to be a whole number from 0 to")
+    recipe_catalyst_item(0, recipe_catalyst_count(0))
+}

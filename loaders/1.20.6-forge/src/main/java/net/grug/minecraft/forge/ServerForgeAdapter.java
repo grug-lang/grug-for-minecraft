@@ -214,6 +214,21 @@ public class ServerForgeAdapter extends ForgeAdapter {
     }
 
     /**
+     * The server can move a recipe into the test player's menu, which is the copy a test reads
+     * (#867). A server-run test asks the adapter directly, since no client's button draws the move.
+     */
+    @Override
+    public boolean containerTransferPossible() {
+        return true;
+    }
+
+    @Override
+    public boolean containerTransfer(int category, int recipe, boolean max) {
+        return net.grug.minecraft.core.GrugRecipeTransferCalls.performOnServer(
+                this, testPlayer(), category, recipe, max);
+    }
+
+    /**
      * The server player's own level, which the joined client's dimension follows after a travel.
      * The world {@link #getLevel()} answers is world 0 whatever dimension the player is in.
      */

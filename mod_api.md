@@ -759,6 +759,8 @@ Vec3.zero() Vec3
 add_category_recipe(category: number) number
 add_recipe_category(kind: string, name: string) number
 add_smelting_recipe(input: Item, input_damage: number, output: ItemStack, experience: number)
+container_transfer(category: number, recipe: number, max: bool) bool
+container_transfer_state(category: number, recipe: number) number
 declare_liquid(name: string)
 drop_inventory(level: Level, x: number, y: number, z: number)
 equals(a: $Type, b: $Type) bool
@@ -785,9 +787,12 @@ play_ui_sound(sound: string, volume: number, pitch: number)
 print(value: $Value)
 print2(a: $Value1, b: $Value2)
 print3(a: $Value1, b: $Value2, c: $Value3)
+recipe_catalyst_count(category: number) number
+recipe_catalyst_item(category: number, index: number) Item
 recipe_category_count() number
 recipe_category_kind(category: number) string
 recipe_category_name(category: number) string
+recipe_category_reference(category: number) string
 recipe_count(category: number) number
 recipe_count_for(category: number, item: Item, uses: bool) number
 recipe_index_for(category: number, item: Item, index: number, uses: bool) number
@@ -799,6 +804,7 @@ recipe_text(category: number, recipe: number) string
 recipe_value(category: number, recipe: number, name: string) number
 register_achievement(id: string, icon: ItemStack, column: number, row: number, parent: string)
 resource_location(resource_location_string: string) ResourceLocation
+screen_click_area(x: number, y: number) string
 search_item_at(text: string, index: number) Item
 search_item_count(text: string) number
 set_category_recipe_slot(category: number, recipe: number, slot: number, stack: ItemStack)

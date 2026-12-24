@@ -61,34 +61,53 @@ final class ForgeRecipeIndex {
 
         builder.category("crafting", "gui.jei.category.craftingTable");
         addCrafting(builder, level, registries);
+        builder.catalyst(item("crafting_table"));
 
         builder.category("stonecutting", "gui.jei.category.stoneCutter");
         addCooking(builder, level, RecipeType.STONECUTTING);
+        builder.catalyst(item("stonecutter"));
 
         builder.category("cooking", "gui.jei.category.smelting");
         addCooking(builder, level, RecipeType.SMELTING);
+        builder.catalyst(item("furnace"));
 
         builder.category("cooking", "gui.jei.category.smoking");
         addCooking(builder, level, RecipeType.SMOKING);
+        builder.catalyst(item("smoker"));
 
         builder.category("cooking", "gui.jei.category.blasting");
         addCooking(builder, level, RecipeType.BLASTING);
+        builder.catalyst(item("blast_furnace"));
 
         builder.category("campfire", "gui.jei.category.campfire");
         addCooking(builder, level, RecipeType.CAMPFIRE_COOKING);
+        builder.catalyst(item("campfire"));
+        builder.catalyst(item("soul_campfire"));
 
         builder.category("smithing", blockName("smithing_table"));
         addSmithing(builder, level, registries);
+        builder.catalyst(item("smithing_table"));
 
         builder.category("composting", "gui.jei.category.compostable");
         addComposting(builder);
+        builder.catalyst(item("composter"));
 
         builder.category("fuel", "gui.jei.category.fuel");
         addFuel(builder);
+        builder.catalyst(item("furnace"));
+        builder.catalyst(item("smoker"));
+        builder.catalyst(item("blast_furnace"));
 
         builder.category("anvil", blockName("anvil"));
         addAnvilRepairs(builder);
+        builder.catalyst(item("anvil"));
         return builder.build();
+    }
+
+    /** The item the game registers under a vanilla name, for a catalyst. */
+    private static Item item(String path) {
+        return BuiltInRegistries.ITEM.get(
+                new net.minecraft.resources.ResourceLocation("minecraft", path));
     }
 
     private static String blockName(String path) {

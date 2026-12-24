@@ -9,6 +9,8 @@ import net.grug.minecraft.core.GrugLightSync;
 import net.grug.minecraft.core.GrugLinkArms;
 import net.grug.minecraft.core.GrugOverlayCalls;
 import net.grug.minecraft.core.GrugPlayerFloor;
+import net.grug.minecraft.core.GrugRecipeBook;
+import net.grug.minecraft.core.GrugRecipeBookBuilder;
 import net.grug.minecraft.core.GrugRenderSettle;
 import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.core.GrugScreenCalls;
@@ -89,6 +91,16 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
     @Override
     public GrugSide getSide() {
         return GrugSide.DEDICATED_SERVER;
+    }
+
+    /**
+     * This version's server has no crafting manager, since its client crafts in its own inventory,
+     * so reading the recipe tables here would fail to load their classes. It draws no recipe screen
+     * and answers no category.
+     */
+    @Override
+    protected GrugRecipeBook recipeBook() {
+        return new GrugRecipeBookBuilder().build();
     }
 
     /**

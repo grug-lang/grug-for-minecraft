@@ -1,0 +1,9 @@
+# A recipe index past the category's own recipes is reported rather than read.
+# Skips on Alpha's dedicated server, which holds no recipe index (recipe_index_server).
+export tick(ctx: TestTickContext) {
+    if me.on_dedicated_server() and me.loader_name() == "a1.1.2_01-ornithe" {
+        return
+    }
+    ctx.expect_error("container_transfer_state: The recipe has to be a whole number from 0 to")
+    container_transfer_state(0, recipe_count(0))
+}

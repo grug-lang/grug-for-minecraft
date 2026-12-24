@@ -16,6 +16,7 @@ import net.grug.minecraft.core.GrugOperatorStatus;
 import net.grug.minecraft.core.GrugRecipeBook;
 import net.grug.minecraft.core.GrugRecipeBookAdapter;
 import net.grug.minecraft.core.GrugRecipeBookCache;
+import net.grug.minecraft.core.GrugRecipeTransfer;
 import net.grug.minecraft.core.GrugRenderSettle;
 import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.core.GrugSettleReport;
@@ -71,6 +72,8 @@ import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.InventoryMenu;
+import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.inventory.TransientCraftingContainer;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
@@ -2317,6 +2320,44 @@ public abstract class ForgeAdapter extends GrugRecipeBookAdapter implements ModL
     @Override
     protected GrugRecipeBook recipeBook() {
         return recipeBook.get(getLevel(), () -> ForgeRecipeIndex.build((Level) getLevel()));
+    }
+
+    /**
+     * The kind of the menu the player has open, with the same names the click areas use, so a
+     * dedicated server finds the transfer handler its client's screen asked about without having a
+     * screen itself (#867). The player a null object names is this side's own player.
+     */
+    @Override
+    public String containerMenuKind(Object playerObj) {
+        return menuKind(menuPlayer(playerObj).containerMenu);
+    }
+
+    @Override
+    public GrugRecipeTransfer.Slots containerSlots(Object playerObj) {
+        return new ForgeMenuSlots(menuPlayer(playerObj));
+    }
+
+    private Player menuPlayer(Object playerObj) {
+        return playerObj == null ? (Player) testPlayer() : (Player) playerObj;
+    }
+
+    /**
+     * The player's own menu has no menu type, so it is named here. Every other menu is named by its
+     * type's registry id without the vanilla namespace, which leaves a mod's menu its own name and
+     * so no transfer handler. A menu built without a type, such as a horse's or the creative
+     * screen's, has no kind at all, and the game only says so by throwing.
+     */
+    static String menuKind(AbstractContainerMenu menu) {
+        if (menu instanceof InventoryMenu) {
+            return "inventory";
+        }
+        MenuType<?> type;
+        try {
+            type = menu.getType();
+        } catch (UnsupportedOperationException typeless) {
+            return "";
+        }
+        return String.valueOf(BuiltInRegistries.MENU.getKey(type)).replaceFirst("^minecraft:", "");
     }
 
     @Override

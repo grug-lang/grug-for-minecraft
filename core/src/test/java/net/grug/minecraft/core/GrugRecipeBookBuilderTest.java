@@ -331,4 +331,16 @@ class GrugRecipeBookBuilderTest {
         assertEquals(1, fuel.recipes().size());
         assertEquals(300.0, fuel.recipes().get(0).value("burn_time"));
     }
+
+    @Test
+    void aCatalystIsKeptInOrderAndAMissingOneIsSkipped() {
+        GrugRecipeBookBuilder builder = new GrugRecipeBookBuilder();
+        builder.category("campfire", "Campfire");
+        builder.catalyst(LOG);
+        builder.catalyst(null);
+        builder.catalyst(PLANKS);
+
+        GrugRecipeBook.Category campfire = builder.build().categories().get(0);
+        assertEquals(Arrays.asList(LOG, PLANKS), campfire.catalysts());
+    }
 }

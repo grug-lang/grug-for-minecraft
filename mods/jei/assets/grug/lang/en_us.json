@@ -20,5 +20,9 @@
     "jei.tooltip.bookmarks.usage.key": "Hover over an ingredient and press \"%s\" to bookmark it.",
     "jei.tooltip.bookmarks.not.enough.space": "The area on the left-hand side of this screen is too small for the JEI bookmark list overlay to display.",
     "jei.tooltip.shapeless.recipe": "Shapeless Recipe",
-    "jei.tooltip.show.all.recipes": "Show All Recipes"
+    "jei.tooltip.show.all.recipes": "Show All Recipes",
+    "jei.tooltip.transfer": "Move Items",
+    "jei.tooltip.error.recipe.transfer.missing": "Missing Items",
+    "jei.tooltip.error.recipe.transfer.no.server": "The server must have JEI installed.",
+    "jei.tooltip.error.recipe.transfer.too.large.player.inventory": "Recipe is too large to craft in the 2x2 player crafting grid."
 }

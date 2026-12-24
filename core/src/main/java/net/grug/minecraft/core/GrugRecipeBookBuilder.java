@@ -167,6 +167,18 @@ public final class GrugRecipeBookBuilder {
     }
 
     /**
+     * One item the reference registers as a catalyst of the category being built, which the recipe
+     * screen draws beside the recipe. The item comes from the loader's own list, so an older
+     * version that names its items differently still hands the screen an item it can draw.
+     */
+    public void catalyst(Object item) {
+        if (item == null) {
+            return;
+        }
+        current.catalysts().add(item);
+    }
+
+    /**
      * A fuel from the plain values a loader read, skipped when the item is missing or does not
      * burn.
      */

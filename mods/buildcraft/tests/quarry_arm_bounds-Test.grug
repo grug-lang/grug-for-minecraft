@@ -15,10 +15,10 @@
 # no reference image is needed.
 # The x and z ends follow the same way (#3131). The head stays where it was and the box's saved
 # numbers move out of the camera's view instead: east of it, so only the head's x_min reaches the
-# view, west of it, for x_max, and behind it, for z_max. Before each of those the head is put behind
-# the camera and the crop has to return to the wall, so a frame left over from the case before
-# cannot pass for this one. z_min cannot be proven here: the camera looks along +z, where a volume
-# that starts farther away is still in view.
+# view, west of it, for x_max, behind it, for z_max, and far ahead of it, past the camera's far
+# plane, for z_min (#3182): the camera looks along +z, so only the far plane leaves out a volume
+# that starts too far along z. Before each of those the head is put behind the camera and the crop
+# has to return to the wall, so a frame left over from the case before cannot pass for this one.
 # The reference run returns: its arm is its own client entities and has no saved numbers to reload.
 quarry: Option[BlockEntity] = Option.new()
 
@@ -41,7 +41,8 @@ low_y: number = 0
 # the head behind the camera is waited for before the next x or z case.
 phase: number = 0
 
-# Which box the low head is staged with: 0 around it, 1 east of the view, 2 west, 3 behind.
+# Which box the low head is staged with: 0 around it, 1 east of the view, 2 west, 3 behind, 4 past
+# the far plane.
 case: number = 0
 
 # The staged box's corner and the head's z, which the client's copy has to show.
@@ -65,7 +66,7 @@ set_up: bool = false
 
 export init(ctx: TestInitContext) {
     # The clock's 40 ticks, the room's settle, twelve wall probes twenty ticks apart, the low head's
-    # settle and eight retries thirty ticks apart, then twice that wait for each of the three x and
+    # settle and eight retries thirty ticks apart, then twice that wait for each of the four x and
     # z cases, stay well inside this.
     ctx.set_max_ticks(4800)
 }
@@ -206,7 +207,7 @@ export tick(ctx: TestTickContext) {
         return
     }
     ctx.assert(quarry.unwrap().get_saved_number("arm_head_y") < by, "The staged head should still be below the box.")
-    if case < 3 {
+    if case < 4 {
         case = case + 1
         phase = 4
         _stage_low(ctx, px - 2, pz - 20, pz - 18)
@@ -222,8 +223,11 @@ local _stage_case(ctx: TestTickContext) {
         _stage_low(ctx, px + 20, pz + 3, pz + 5)
     } else if case == 2 {
         _stage_low(ctx, px - 24, pz + 3, pz + 5)
-    } else {
+    } else if case == 3 {
         _stage_low(ctx, px - 2, pz - 20, pz + 5)
+    } else {
+        # The far plane is at four times the render distance in blocks, 2048 at the most.
+        _stage_low(ctx, px - 2, pz + 3000, pz + 5)
     }
 }
 
@@ -236,8 +240,10 @@ local _fail_case(ctx: TestTickContext) {
         ctx.assert(false, "A head west of its box should draw, so the declared x_min has to reach it.")
     } else if case == 2 {
         ctx.assert(false, "A head east of its box should draw, so the declared x_max has to reach it.")
-    } else {
+    } else if case == 3 {
         ctx.assert(false, "A head beyond its box's z should draw, so the declared z_max has to reach it.")
+    } else {
+        ctx.assert(false, "A head short of its box's z should draw, so the declared z_min has to reach it.")
     }
 }
 

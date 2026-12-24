@@ -118,6 +118,21 @@ public final class GrugControlWire {
      */
     public static final byte SET_ITEM_IN_SLOT_REQUEST = 14;
 
+    /**
+     * Client to server: move the recipe of {@code category} at {@code recipe} into the menu of the
+     * player who started the run (#867), which is {@code container_transfer} on a joined client.
+     * The client has already checked that the move is available, but the server computes the check
+     * again from its own copy of the menu, which is the copy a test reads: the client's inventory
+     * is only a mirror, and a move written there would be overwritten by the next inventory packet.
+     *
+     * <p>It carries the category and recipe indices and whether the move is the reference's
+     * shift-click, and never the per-slot operations: the two processes can list the same items in
+     * different orders, so a pair's slot indices would move the wrong items. It has no answer,
+     * because the button's state is the client's and the test asserts on the menu the server
+     * changed.
+     */
+    public static final byte TRANSFER_REQUEST = 15;
+
     /** The call: does the game have the sound under the name. The answer is 1 or 0. */
     public static final byte CALL_HAS_SOUND = 1;
 
@@ -448,7 +463,8 @@ public final class GrugControlWire {
 
         /**
          * The x of a capture's rectangle. A {@link #GIVE_REQUEST} puts its item count here, and the
-         * item's name in {@link #text}.
+         * item's name in {@link #text}. A {@link #TRANSFER_REQUEST} puts its category here, its
+         * recipe in {@link #y1} and its max flag in {@link #x2}.
          */
         public final int x1;
 
@@ -587,12 +603,12 @@ public final class GrugControlWire {
     /**
      * Whether a message from the client changes no world state when the server takes it on the
      * connection's reader thread: an answer completes a call the server thread is waiting on, and a
-     * give, a cursor clear, a drop or a slot write only joins the queue the server thread drains
-     * (#1280, #1759). A start is not one of them, because the server learns the player of a
-     * connection on its game thread and refuses a start from a connection whose player it has not
-     * learnt yet. Nor is {@link #CLICK_WRITTEN}: it is the barrier that proves the game's click
-     * packet in front of it was handled, so only the game thread, reading its own FIFO packet
-     * queue, can read it after that packet (#1393).
+     * give, a cursor clear, a drop, a slot write or a recipe transfer only joins the queue the
+     * server thread drains (#1280, #1759, #867). A start is not one of them, because the server
+     * learns the player of a connection on its game thread and refuses a start from a connection
+     * whose player it has not learnt yet. Nor is {@link #CLICK_WRITTEN}: it is the barrier that
+     * proves the game's click packet in front of it was handled, so only the game thread, reading
+     * its own FIFO packet queue, can read it after that packet (#1393).
      *
      * <p>A give read on the game thread waits for the connection's own drain, which a frozen server
      * only reaches between two calls: on b1.7.3 that drain reads at most 101 packets, so a give
@@ -610,7 +626,8 @@ public final class GrugControlWire {
                 || type == GIVE_REQUEST
                 || type == DELETE_CARRIED_REQUEST
                 || type == DROP_INVENTORY_REQUEST
-                || type == SET_ITEM_IN_SLOT_REQUEST;
+                || type == SET_ITEM_IN_SLOT_REQUEST
+                || type == TRANSFER_REQUEST;
     }
 
     /** Whether {@code call} is one of the calls this wire carries. */
@@ -731,6 +748,20 @@ public final class GrugControlWire {
     /** The barrier that follows a press's click packet on the client's connection (#1393). */
     public static byte[] clickWritten() {
         return new byte[] {CLICK_WRITTEN};
+    }
+
+    /**
+     * The ask to move the category's recipe into the starter's menu (#867), which the server
+     * computes again from its own copy of the menu. The category and recipe are whole numbers, and
+     * {@code max} is the reference's shift-click.
+     */
+    public static byte[] transferRequest(int category, int recipe, boolean max) {
+        return ByteBuffer.allocate(1 + 4 + 4 + 1)
+                .put(TRANSFER_REQUEST)
+                .putInt(category)
+                .putInt(recipe)
+                .put(max ? (byte) 1 : (byte) 0)
+                .array();
     }
 
     /** The answer to a call whose result is a measurement, such as a screen's width. */
@@ -939,6 +970,32 @@ public final class GrugControlWire {
                                     0,
                                     (byte) 0,
                                     0,
+                                    null);
+                    break;
+                case TRANSFER_REQUEST:
+                    int transferCategory = in.getInt();
+                    int transferRecipe = in.getInt();
+                    byte transferMax = in.get();
+                    if (transferCategory < 0 || transferRecipe < 0) {
+                        throw new IllegalArgumentException(
+                                "a transfer of category "
+                                        + transferCategory
+                                        + " recipe "
+                                        + transferRecipe
+                                        + " names no entry");
+                    }
+                    if (transferMax != 0 && transferMax != 1) {
+                        throw new IllegalArgumentException(
+                                "a transfer's max flag is neither 0 nor 1");
+                    }
+                    message =
+                            new Message(
+                                    type,
+                                    0,
+                                    new int[] {transferCategory, transferRecipe, transferMax, 0},
+                                    0,
+                                    0,
+                                    null,
                                     null);
                     break;
                 case CAPTURE_REQUEST:

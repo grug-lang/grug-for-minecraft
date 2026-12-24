@@ -6,6 +6,7 @@ import com.mojang.blaze3d.platform.NativeImage;
 
 import net.grug.minecraft.core.GrugBlockRegion;
 import net.grug.minecraft.core.GrugCaptureWait;
+import net.grug.minecraft.core.GrugControlClient;
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugItemList;
 import net.grug.minecraft.core.GrugLightSync;
@@ -106,6 +107,73 @@ public class ClientForgeAdapter extends ForgeAdapter {
         return GrugControlForge.sendGiveToServer(
                 mc.getConnection().getConnection(),
                 net.grug.minecraft.core.GrugControlWire.giveRequest(itemName, count));
+    }
+
+    /**
+     * The kind of the container screen the recipe screen is drawn over (#867), which names the
+     * click areas the reference registers for it and the transfer handler its menu has.
+     */
+    @Override
+    public String containerScreenKind() {
+        Screen screen = Minecraft.getInstance().screen;
+        if (!(screen instanceof AbstractContainerScreen<?>)) {
+            return null;
+        }
+        return menuKind(((AbstractContainerScreen<?>) screen).getMenu());
+    }
+
+    /**
+     * Whether this client can move a recipe into the menu: in singleplayer the integrated server
+     * owns it, and on a joined server only a run this client started has a grug server behind it.
+     */
+    @Override
+    public boolean containerTransferPossible() {
+        return Minecraft.getInstance().hasSingleplayerServer() | GrugControlClient.runActiveHere();
+    }
+
+    /**
+     * Moves the recipe into the menu the integrated server owns, or asks the server driving this
+     * client's run to move its own copy. Answers whether the request was sent, which is the
+     * reference's condition for closing the recipe screen.
+     */
+    @Override
+    @GrugGenerated(
+            "its second arm is a joined client, which no test the coverage gate counts launches,"
+                    + " only the multiplayer job does")
+    public boolean containerTransfer(int category, int recipe, boolean max) {
+        return Minecraft.getInstance().hasSingleplayerServer()
+                ? transferOnIntegratedServer(category, recipe, max)
+                : askServerToTransfer(category, recipe, max);
+    }
+
+    private boolean transferOnIntegratedServer(int category, int recipe, boolean max) {
+        Minecraft mc = Minecraft.getInstance();
+        MinecraftServer server = mc.getSingleplayerServer();
+        java.util.UUID who = mc.player.getUUID();
+        server.execute(
+                () ->
+                        net.grug.minecraft.core.GrugRecipeTransferCalls.performOnServer(
+                                this,
+                                server.getPlayerList().getPlayer(who),
+                                category,
+                                recipe,
+                                max));
+        return true;
+    }
+
+    /**
+     * Names the recipe to the server this client is joined to, which moves its own copy of the
+     * menu. A server without the grug channel cannot be asked, so the answer is false.
+     */
+    @Override
+    @GrugGenerated(
+            "a joined client: no test the coverage gate counts launches one, only the multiplayer"
+                    + " job does")
+    public boolean askServerToTransfer(int category, int recipe, boolean max) {
+        Minecraft mc = Minecraft.getInstance();
+        return GrugControlForge.sendTransferToServer(
+                mc.getConnection().getConnection(),
+                net.grug.minecraft.core.GrugControlWire.transferRequest(category, recipe, max));
     }
 
     @Override
