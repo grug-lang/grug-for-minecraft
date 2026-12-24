@@ -123,7 +123,9 @@ public final class GrugRecipeTransfer {
     private static final Info FURNACE_FUEL = new Info(1, 1, 3, 36, false);
     private static final Info BREWING = new Info(0, 4, 5, 36, false);
     private static final Info ANVIL = new Info(0, 2, 3, 36, false);
-    private static final Info SMITHING = new Info(0, 3, 3, 36, false);
+    // The reference starts the smithing table's inventory at slot 3, which is its result slot and
+    // leaves the last hotbar slot out; the player's slots start at 4.
+    private static final Info SMITHING = new Info(0, 3, 4, 36, false);
 
     /**
      * The reference's handler for a screen kind and recipe type, or null when it registers none.

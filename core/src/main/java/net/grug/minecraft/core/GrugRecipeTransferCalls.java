@@ -41,6 +41,14 @@ public final class GrugRecipeTransferCalls {
      */
     public static boolean performOnServer(
             ModLoaderAdapter adapter, Object player, int category, int recipe, boolean max) {
+        // A joined client names both indices, so a pair the book does not hold moves nothing
+        // rather than throwing on the server's thread.
+        if (category < 0
+                || category >= adapter.recipeCategoryCount()
+                || recipe < 0
+                || recipe >= adapter.recipeCount(category)) {
+            return false;
+        }
         GrugRecipeTransfer.Info info = info(adapter, player, category);
         GrugRecipeTransfer.Slots slots = adapter.containerSlots(player);
         if (info == null || slots == null) {

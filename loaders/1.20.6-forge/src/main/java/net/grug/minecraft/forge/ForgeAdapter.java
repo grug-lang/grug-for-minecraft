@@ -70,6 +70,7 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.InventoryMenu;
+import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.inventory.TransientCraftingContainer;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
@@ -2273,20 +2274,27 @@ public abstract class ForgeAdapter extends GrugRecipeBookAdapter implements ModL
         return new ForgeMenuSlots(menuPlayer(playerObj));
     }
 
-    protected Player menuPlayer(Object playerObj) {
+    private Player menuPlayer(Object playerObj) {
         return playerObj == null ? (Player) testPlayer() : (Player) playerObj;
     }
 
     /**
      * The player's own menu has no menu type, so it is named here. Every other menu is named by its
      * type's registry id without the vanilla namespace, which leaves a mod's menu its own name and
-     * so no transfer handler.
+     * so no transfer handler. A menu built without a type, such as a horse's or the creative
+     * screen's, has no kind at all, and the game only says so by throwing.
      */
     static String menuKind(AbstractContainerMenu menu) {
-        return menu instanceof InventoryMenu
-                ? "inventory"
-                : String.valueOf(BuiltInRegistries.MENU.getKey(menu.getType()))
-                        .replaceFirst("^minecraft:", "");
+        if (menu instanceof InventoryMenu) {
+            return "inventory";
+        }
+        MenuType<?> type;
+        try {
+            type = menu.getType();
+        } catch (UnsupportedOperationException typeless) {
+            return "";
+        }
+        return String.valueOf(BuiltInRegistries.MENU.getKey(type)).replaceFirst("^minecraft:", "");
     }
 
     @Override

@@ -40,7 +40,6 @@ import net.minecraft.client.gui.screens.GenericMessageScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
-import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ServerData;
@@ -114,20 +113,10 @@ public class ClientForgeAdapter extends ForgeAdapter {
      * The kind of the container screen the recipe screen is drawn over (#867), which names the
      * click areas the reference registers for it and the transfer handler its menu has.
      */
-    /** The creative screen's menu is the client's own and has no type to name. */
-    @Override
-    public String containerMenuKind(Object playerObj) {
-        return menuPlayer(playerObj).containerMenu
-                        instanceof CreativeModeInventoryScreen.ItemPickerMenu
-                ? null
-                : super.containerMenuKind(playerObj);
-    }
-
     @Override
     public String containerScreenKind() {
         Screen screen = Minecraft.getInstance().screen;
-        if (screen instanceof CreativeModeInventoryScreen
-                || !(screen instanceof AbstractContainerScreen<?>)) {
+        if (!(screen instanceof AbstractContainerScreen<?>)) {
             return null;
         }
         return menuKind(((AbstractContainerScreen<?>) screen).getMenu());

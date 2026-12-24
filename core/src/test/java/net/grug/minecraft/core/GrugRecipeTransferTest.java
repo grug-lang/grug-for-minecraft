@@ -183,6 +183,9 @@ class GrugRecipeTransferTest {
         assertEquals(4, GrugRecipeTransfer.info("brewing_stand", "brewing").recipeCount);
         assertEquals(2, GrugRecipeTransfer.info("anvil", "anvil").recipeCount);
         assertEquals(3, GrugRecipeTransfer.info("smithing", "smithing").recipeCount);
+        // Past the result slot 3, so the inventory's last hotbar slot, 39, is inside it.
+        assertEquals(4, GrugRecipeTransfer.info("smithing", "smithing").inventoryStart);
+        assertEquals(36, GrugRecipeTransfer.info("smithing", "smithing").inventoryCount);
     }
 
     @Test
