@@ -1,0 +1,47 @@
+{
+	"format_version": "1.9.0",
+	"parent": "minecraft:block/block",
+	"textures": {
+		"oil": "grug:block/oil",
+		"particle": "grug:block/oil"
+	},
+	"elements": [
+		{
+			"from": [
+				0,
+				0,
+				0
+			],
+			"to": [
+				16,
+				16,
+				16
+			],
+			"faces": {
+				"north": {
+					"texture": "#oil",
+					"cullface": "north"
+				},
+				"south": {
+					"texture": "#oil",
+					"cullface": "south"
+				},
+				"east": {
+					"texture": "#oil",
+					"cullface": "east"
+				},
+				"west": {
+					"texture": "#oil",
+					"cullface": "west"
+				},
+				"down": {
+					"texture": "#oil",
+					"cullface": "down"
+				},
+				"up": {
+					"texture": "#oil"
+				}
+			}
+		}
+	]
+}

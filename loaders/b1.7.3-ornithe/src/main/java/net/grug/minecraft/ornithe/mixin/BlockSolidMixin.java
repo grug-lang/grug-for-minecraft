@@ -34,7 +34,7 @@ public class BlockSolidMixin {
         Object self = this;
         if (self instanceof GrugBlock) {
             GrugBlock grugBlock = (GrugBlock) self;
-            if (grugBlock.drawsCustomGeometryOnceDeclared() && !grugBlock.declaresOpaqueCube()) {
+            if (grugBlock.declaredSeeThrough()) {
                 cir.setReturnValue(false);
             }
         }

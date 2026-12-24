@@ -371,4 +371,19 @@ class GrugShapesTest {
     private static List<GrugBox> empty() {
         return Collections.emptyList();
     }
+
+    @Test
+    void aLiquidBlockHasNoBoxes() {
+        GrugBlockData data = new GrugBlockData("grug:a_liquid_block");
+        data.liquid = "grug:a_liquid";
+        GrugDeclarations.blockDataByFileId.put(UNKNOWN_FILE_ID, data);
+        try {
+            GrugShape shape = GrugShapes.shape(UNKNOWN_FILE_ID, null, 1, 2, 3);
+
+            assertTrue(shape.collision().isEmpty());
+            assertTrue(shape.selection().isEmpty());
+        } finally {
+            GrugDeclarations.blockDataByFileId.remove(UNKNOWN_FILE_ID);
+        }
+    }
 }

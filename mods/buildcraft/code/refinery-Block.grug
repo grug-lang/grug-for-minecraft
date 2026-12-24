@@ -10,8 +10,8 @@ export init(ctx: BlockInitContext) {
     ctx.set_material("metal")
     ctx.set_block_entity(e"refinery_entity")
     ctx.set_custom_render()
-    # Neither oil nor fuel has a block yet, so declare_liquid is what makes the host accept them as
-    # liquids; the oil blocks are still to come on #2429.
+    # Fuel has no block, so declare_liquid is what makes the host accept it, and oil is declared too
+    # because its block's init may not have run yet.
     declare_liquid("buildcraft:oil")
     declare_liquid("buildcraft:fuel")
 }

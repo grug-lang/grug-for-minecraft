@@ -1,0 +1,56 @@
+# Covers the still oil block's drawing: three blocks of it side by side in front of a stone wall. The
+# reference's oil is animated by a texture effect that draws new noise every tick, so no capture of
+# it can be compared, and the reference run is skipped. The port draws a still frame of the same dark
+# greys. The screenshot is the assertion.
+
+# How many runner ticks in a row the world has answered settled, as frame_placed-Test.grug waits.
+settled_ticks: number = 0
+
+export tick(ctx: TestTickContext) {
+    if me.is_reference() {
+        return
+    }
+    if ctx.current_tick() == 0 {
+        _setup(ctx)
+        ctx.not_done()
+    } else if not ctx.world_settled() {
+        settled_ticks = 0
+        ctx.not_done()
+    } else if settled_ticks < 5 {
+        settled_ticks = settled_ticks + 1
+        ctx.not_done()
+    } else {
+        ctx.screenshot().equals(r"screenshots/oil_still", 100, 100, 578, 596)
+    }
+}
+
+local _setup(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    ctx.set_box_radius(6)
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y()
+    z: number = origin.z()
+
+    _wall(level, x - 6, y - 9, z + 6)
+
+    # Where frame_placed-Test.grug puts its frames, so the crop leaves out the crosshair and the HUD.
+    level.place_block(x + 1, y - 2.88, z + 5, "grug:oil_still")
+    level.place_block(x + 2, y - 2.88, z + 5, "grug:oil_still")
+    level.place_block(x + 3, y - 2.88, z + 5, "grug:oil_still")
+}
+
+# Thirteen blocks square of minecraft:stone at (x0, y0, z), which covers the crop with room to
+# spare. Kept small on purpose: every block placed re-lights the columns around it for several ticks
+# afterwards.
+local _wall(level: Level, x0: number, y0: number, z: number) {
+    wy: number = y0
+    while wy < y0 + 13 {
+        wx: number = x0
+        while wx < x0 + 13 {
+            level.place_block(wx, wy, z, "minecraft:stone")
+            wx = wx + 1
+        }
+        wy = wy + 1
+    }
+}

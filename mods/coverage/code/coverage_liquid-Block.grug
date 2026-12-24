@@ -1,0 +1,8 @@
+# A still source of a mod's own liquid, which coverage_liquid-Test.grug reads back. It draws nothing
+# special and has no selection or collision box, as a liquid block has none.
+export init(ctx: BlockInitContext) {
+    ctx.set_hardness(100.0)
+    ctx.set_material("stone")
+    ctx.set_liquid("grug:coverage_fluid")
+    ctx.set_drops_nothing()
+}

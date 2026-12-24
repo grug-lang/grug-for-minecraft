@@ -1,6 +1,7 @@
 package net.grug.minecraft.grug;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -155,6 +156,11 @@ public final class GrugShapes {
         GrugBlockData data = GrugDeclarations.blockDataByFileId.get(blockFileId);
         if (data == null) {
             return null;
+        }
+
+        if (data.liquid != null) {
+            // A liquid has nothing to collide with and nothing to target, whatever else it says.
+            return new GrugShape(Collections.emptyList(), Collections.emptyList());
         }
 
         String description = data.id + " at " + x + ", " + y + ", " + z;

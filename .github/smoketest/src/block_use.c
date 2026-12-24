@@ -314,6 +314,8 @@ static union grug_value TTC_block_collision(ARGS) {
     if (!b) return boolean(false);
     struct grug_file_info* fi = block_file_of(b->name);
     if (!fi) { stubbed = true; return boolean(boxes_overlap(cube, area)); }
+    // A liquid block has no boxes, as GrugShapes answers for it.
+    if (block_liquid(b->name)) return boolean(false);
     if (!block_declares_shape(b->name)) return boolean(boxes_overlap(cube, area));
     char err[4096];
     if (!ask_shape_boxes(fi->file_id, a[1], p[0], p[1], p[2], err)) return fail("%s", err);
@@ -354,6 +356,7 @@ static union grug_value TTC_block_selection(ARGS) {
         if (!vanilla_selection_is_full_cube(b->name)) stubbed = true;
         return boolean(box_contains(cube, px, py, pz));
     }
+    if (block_liquid(b->name)) return boolean(false);
     if (!block_declares_shape(b->name)) return boolean(box_contains(cube, px, py, pz));
     char err[4096];
     if (!ask_shape_boxes(fi->file_id, a[1], p[0], p[1], p[2], err)) return fail("%s", err);
@@ -391,6 +394,7 @@ static bool outline_at(union grug_value level, long x, long y, long z, struct ou
         o->n = 1;  // SMOKETEST_EXCL@2026-12-08T02:41Z: a traced ray only meets a grug block this host models, because a committed test places its own blocks and never a vanilla one
         return true;  // SMOKETEST_EXCL@2026-12-08T02:41Z: a traced ray only meets a grug block this host models, because a committed test places its own blocks and never a vanilla one
     }
+    if (block_liquid(b->name)) return true;
     if (!block_declares_shape(b->name)) {
         memcpy(o->v[0], cube, sizeof cube);
         o->n = 1;

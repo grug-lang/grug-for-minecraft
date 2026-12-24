@@ -588,19 +588,24 @@ bool sound_name_ok(const char* n) {
 // a liquid accepts it (declare_liquid-Test, expect_declare_liquid_invalid-Test). A name has the
 // shape a sound name has, a namespace, a colon and a path, and declaring one name twice changes
 // nothing, because a name is a liquid once.
-static union grug_value hf_declare_liquid(ARGS) {
-    UNUSED;
-    const char* name = a[0]._string;
+const char* declare_liquid_name(const char* caller, const char* name) {
     if (!sound_name_ok(name)) {
         char msg[1024];
-        snprintf(msg, sizeof msg, "declare_liquid: %s is not a resource id. A liquid name is a namespace, a colon and a path, such as buildcraft:fuel.", name);
-        return fail("%s", msg);
+        snprintf(msg, sizeof msg, "%s: %s is not a resource id. A liquid name is a namespace, a colon and a path, such as buildcraft:fuel.", caller, name);
+        fail("%s", msg);
+        return NULL;
     }
-    if (declared_liquid(name)) return none();
+    const char* known = declared_liquid(name);
+    if (known) return known;
     struct declared_liquid* d = xmalloc(sizeof *d);
     d->name = xstrdup(name);
     d->next = declared_liquids;
     declared_liquids = d;
+    return d->name;
+}
+static union grug_value hf_declare_liquid(ARGS) {
+    UNUSED;
+    declare_liquid_name("declare_liquid", a[0]._string);
     return none();
 }
 REGISTER(NULL, "declare_liquid", hf_declare_liquid);
