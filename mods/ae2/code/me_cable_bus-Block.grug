@@ -2707,7 +2707,7 @@ local _pick_item(entity: BlockEntity, store: Store, node: number, side: number, 
     }
     damage: number = store.get_list_number(view, index, "damage")
     wanted: bool = button == "2" or button == "0" and store.get_list_number(view, index, "count") == 0
-    if not wanted or _best_pattern(store, store.get_list_text("nodes", node, "grid"), item_opt.unwrap(), damage) < 0 {
+    if not wanted or _best_pattern(store, store.get_list_text("nodes", node, "grid"), item_opt.unwrap(), damage, _screen_key("plan_none", node, side)) < 0 {
         return false
     }
     pick: string = _screen_key("craftpick", node, side)
@@ -2819,9 +2819,9 @@ local _amount_screen(entity: BlockEntity, side: number, player: Player) {
     layout.open(player, entity)
 }
 
-# The job's plan, CraftingJob.populatePlan for the one-level job the port's CPU runs: the output to
-# craft, and for each input what the network holds of it and what is missing. The bytes are the ones
-# the CPU asks of its storage, 8 + 8 per distinct input + one per craft.
+# The job's plan, CraftingJob.populatePlan: a row per item with what the network holds of it, what
+# is missing and what is crafted, down the same pattern tree the CPU builds. The bytes are the ones
+# the CPU asks of its storage, 8 for the job, 8 per input of each pattern and one per craft.
 local _plan(entity: BlockEntity, store: Store, node: number, side: number) {
     plan: string = _screen_key("plan", node, side)
     store.remove(plan)
@@ -2834,17 +2834,46 @@ local _plan(entity: BlockEntity, store: Store, node: number, side: number) {
     item_opt: Option[Item] = store.get_list_item(pick, 0, "item")
     damage: number = store.get_list_number(pick, 0, "damage")
     grid: string = store.get_list_text("nodes", node, "grid")
-    row: number = _best_pattern(store, grid, item_opt.unwrap(), damage)
-    if row < 0 {
+    if _best_pattern(store, grid, item_opt.unwrap(), damage, _screen_key("plan_none", node, side)) < 0 {
         return
     }
-    out: number = _listed_count(store, _pattern_rows("pat_out", store, row), item_opt.unwrap(), damage)
-    crafts: number = Math.ceil(count / out)
-    at: number = store.list_append(plan)
-    store.set_list_item(plan, at, "item", item_opt.unwrap())
-    store.set_list_number(plan, at, "damage", damage)
-    store.set_list_number(plan, at, "craft", crafts * out)
-    condensed: string = _screen_key("plan_in", node, side)
+    sim: string = _screen_key("plan_sim", node, side)
+    store.remove(sim)
+    entity.set_saved_number(_side_number("craft_bytes_", side), 8)
+    _plan_node(entity, store, node, side, item_opt.unwrap(), damage, count, 0)
+    store.remove(sim)
+}
+
+local _plan_node(entity: BlockEntity, store: Store, node: number, side: number, item: Item, damage: number, count: number, depth: number) {
+    plan: string = _screen_key("plan", node, side)
+    grid: string = store.get_list_text("nodes", node, "grid")
+    sim: string = _screen_key("plan_sim", node, side)
+    left: number = count
+    if depth > 0 {
+        held: number = _listed_count(store, String.concat("inventory/", grid), item, damage) + _listed_count(store, sim, item, damage)
+        used: number = Math.min(Math.max(held, 0), count)
+        if used > 0 {
+            _add_distinct(store, sim, item, damage, -used)
+            _plan_add(store, plan, item, damage, "stored", used)
+        }
+        left = count - used
+    }
+    if left <= 0 {
+        return
+    }
+    chain: string = _screen_key("plan_chain", node, side)
+    if depth == 0 {
+        store.remove(chain)
+    }
+    row: number = _best_pattern(store, grid, item, damage, chain)
+    if row < 0 {
+        _plan_add(store, plan, item, damage, "missing", left)
+        return
+    }
+    out: number = _listed_count(store, _pattern_rows("pat_out", store, row), item, damage)
+    crafts: number = Math.ceil(left / out)
+    _plan_add(store, plan, item, damage, "craft", crafts * out)
+    condensed: string = String.concat(_screen_key("plan_in", node, side), String.from_number(depth))
     store.remove(condensed)
     cells: string = _pattern_rows("pat_in", store, row)
     index: number = 0
@@ -2856,21 +2885,38 @@ local _plan(entity: BlockEntity, store: Store, node: number, side: number) {
         }
         index = index + 1
     }
-    inventory: string = String.concat("inventory/", grid)
+    key: string = _side_number("craft_bytes_", side)
+    entity.set_saved_number(key, entity.get_saved_number(key) + 8 * store.list_size(condensed) + crafts)
+    at: number = store.list_append(chain)
+    store.set_list_item(chain, at, "item", item)
+    store.set_list_number(chain, at, "damage", damage)
     index = 0
     while index < store.list_size(condensed) {
         input_opt: Option[Item] = store.get_list_item(condensed, index, "item")
-        input_damage: number = store.get_list_number(condensed, index, "damage")
-        need: number = store.get_list_number(condensed, index, "count") * crafts
-        have: number = Math.min(_listed_count(store, inventory, input_opt.unwrap(), input_damage), need)
-        line: number = store.list_append(plan)
-        store.set_list_item(plan, line, "item", input_opt.unwrap())
-        store.set_list_number(plan, line, "damage", input_damage)
-        store.set_list_number(plan, line, "stored", have)
-        store.set_list_number(plan, line, "missing", need - have)
+        _plan_node(entity, store, node, side, input_opt.unwrap(), store.get_list_number(condensed, index, "damage"), store.get_list_number(condensed, index, "count") * crafts, depth + 1)
         index = index + 1
     }
-    entity.set_saved_number(_side_number("craft_bytes_", side), 8 + 8 * store.list_size(condensed) + crafts)
+    store.remove(condensed)
+    store.list_remove(chain, at)
+    _add_distinct(store, sim, item, damage, crafts * out - left)
+}
+
+# Adds to one column of the item's row, which starts the row when the item is new to the plan.
+local _plan_add(store: Store, plan: string, item: Item, damage: number, field: string, count: number) {
+    index: number = 0
+    while index < store.list_size(plan) {
+        item_opt: Option[Item] = store.get_list_item(plan, index, "item")
+        if item_opt.has() and equals(item_opt.unwrap(), item) and store.get_list_number(plan, index, "damage") == damage {
+            break
+        }
+        index = index + 1
+    }
+    if index == store.list_size(plan) {
+        store.list_append(plan)
+        store.set_list_item(plan, index, "item", item)
+        store.set_list_number(plan, index, "damage", damage)
+    }
+    store.set_list_number(plan, index, field, store.get_list_number(plan, index, field) + count)
 }
 
 local _pattern_rows(prefix: string, store: Store, row: number) string {
@@ -2898,11 +2944,11 @@ local _add_distinct(store: Store, key: string, item: Item, damage: number, count
     store.set_list_number(key, at, "count", count)
 }
 
-local _best_pattern(store: Store, grid: string, item: Item, damage: number) number {
+local _best_pattern(store: Store, grid: string, item: Item, damage: number, chain: string) number {
     best: number = -1
     index: number = 0
     while index < store.list_size("patterns") {
-        if _pattern_offered(store, grid, index) and _listed_count(store, _pattern_rows("pat_out", store, index), item, damage) > 0 {
+        if _pattern_offered(store, grid, index) and _listed_count(store, _pattern_rows("pat_out", store, index), item, damage) > 0 and not _leads_back(store, index, chain) {
             if best < 0 or store.get_list_number("patterns", index, "priority") > store.get_list_number("patterns", best, "priority") {
                 best = index
             }
@@ -2910,6 +2956,20 @@ local _best_pattern(store: Store, grid: string, item: Item, damage: number) numb
         index = index + 1
     }
     return best
+}
+
+# CraftingTreeNode.notRecursive: a pattern that takes or makes an item already being made.
+local _leads_back(store: Store, row: number, chain: string) bool {
+    index: number = 0
+    while index < store.list_size(chain) {
+        item_opt: Option[Item] = store.get_list_item(chain, index, "item")
+        damage: number = store.get_list_number(chain, index, "damage")
+        if _listed_count(store, _pattern_rows("pat_in", store, row), item_opt.unwrap(), damage) > 0 or _listed_count(store, _pattern_rows("pat_out", store, row), item_opt.unwrap(), damage) > 0 {
+            return true
+        }
+        index = index + 1
+    }
+    return false
 }
 
 local _pattern_offered(store: Store, grid: string, row: number) bool {

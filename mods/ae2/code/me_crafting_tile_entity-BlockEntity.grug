@@ -473,8 +473,8 @@ local _at_key(dim: string, x: number, y: number, z: number) string {
 
 # CraftingCPUCluster's job loop. A CPU is idle or busy with one job, as submitJob leaves it. The job
 # is a request the crafting grid posted for an item, and the CPU crafts it from the highest-priority
-# encoded pattern an interface of its grid offers for that output. It charges the byte total the
-# reference's CraftingJob would (8 per item type plus one per craft), extracts each craft's inputs
+# encoded pattern an interface of its grid offers for that output. It charges a byte total of
+# 8 for the job, 8 per input type of each pattern and one per craft, extracts each craft's inputs
 # through the network item service, has an interface push them, and counts the outputs as they arrive
 # back in the network. The job stops at one level: an ingredient no stock holds is waited for, not
 # crafted from a further pattern, which is a deviation. The co-processor count plus one bounds the
@@ -498,6 +498,7 @@ local _schedule(store: Store, slot: number) {
     }
     _finish_ops(store, key)
     _collect(store, key)
+    _advance(store, key)
     if store.get_list_number(key, 0, "busy") == 0 {
         _claim(store, key, slot)
     }
@@ -701,55 +702,176 @@ local _claim(store: Store, key: string, slot: number) {
 }
 
 # CraftingCPUCluster.submitJob: no job while busy, and the job's byte total must fit the box's
-# storage. The cells are the pattern's nine inputs, and "cpu_in" is the same condensed to one row per
-# item, which is what one craft extracts.
+# storage. The job is the reference's crafting tree flattened into steps, the ingredients' patterns
+# first and the requested item's pattern last, and the CPU runs one step at a time.
 local _begin(store: Store, key: string, grid: string, item: Item, damage: number, count: number) bool {
-    row: number = _pattern_for(store, grid, item, damage)
-    if row < 0 {
+    if _pattern_for(store, grid, item, damage, String.concat("cpu_none/", key)) < 0 {
         _result(store, item, damage, 0)
         return false
     }
-    outputs: string = _pattern_key("pat_out", store, row)
-    out: number = _yield(store, outputs, item, damage)
-    crafts: number = Math.ceil(count / out)
-    cells: string = _pattern_key("pat_in", store, row)
-    condensed: string = String.concat("cpu_try/", key)
-    _condense(store, cells, condensed)
-    if store.get_list_number(key, 0, "bytes") < 8 + 8 * store.list_size(condensed) + crafts {
+    _cancel_job(store, key)
+    store.remove(_sim_key(key))
+    store.set_list_number(key, 0, "plan_bytes", 8)
+    _plan(store, key, grid, item, damage, count, 0)
+    store.remove(_sim_key(key))
+    if store.get_list_number(key, 0, "bytes") < store.get_list_number(key, 0, "plan_bytes") {
+        _remove_steps(store, key)
         _result(store, item, damage, 2)
         return false
     }
-    _cancel_job(store, key)
-    _copy_rows(store, cells, _cells_key(key))
-    _copy_rows(store, outputs, _outputs_key(key))
-    _copy_rows(store, condensed, _inputs_key(key))
-    store.remove(condensed)
     store.set_list_number(key, 0, "busy", 1)
     store.set_list_number(key, 0, "job_live", 1)
     store.set_list_number(key, 0, "job_count", count)
-    store.set_list_number(key, 0, "job_crafts", crafts)
-    store.set_list_number(key, 0, "job_started", 0)
     store.set_list_number(key, 0, "job_done", 0)
-    store.set_list_number(key, 0, "job_crafting", store.get_list_number("patterns", row, "crafting"))
     store.set_list_item(key, 0, "job_item", item)
     store.set_list_number(key, 0, "job_damage", damage)
     store.set_list_text(key, 0, "job_grid", grid)
-    # The pattern's interface stays in the network of the job, so it says where a returned stack
-    # goes after a split or a rebuild has given that network a new grid id.
-    store.set_list_number(key, 0, "job_anchor", store.get_list_number("patterns", row, "node"))
     store.set_list_number(key, 0, "used_0", 0)
     store.set_list_number(key, 0, "used_1", 0)
     store.set_list_number(key, 0, "used_2", 0)
+    _load_step(store, key, 0)
     _result(store, item, damage, 1)
     return true
 }
 
-# CraftingGridCache.getCraftingFor: the highest-priority offered pattern that makes the item.
-local _pattern_for(store: Store, grid: string, item: Item, damage: number) number {
+# CraftingTreeNode.request: what the network holds is taken first, except for the requested item
+# itself, and the rest is crafted by the highest-priority pattern that does not lead back to an item
+# already being made higher up the tree. An ingredient with no such pattern is left for the step to
+# wait for. "cpu_chain" holds the items being made above this node, and "cpu_sim" what the plan has
+# already taken from the network or will have left over.
+local _plan(store: Store, key: string, grid: string, item: Item, damage: number, count: number, depth: number) {
+    left: number = count
+    if depth > 0 {
+        used: number = Math.min(Math.max(_inventory(store, grid, item, damage) + _sim(store, key, item, damage), 0), count)
+        _sim_add(store, key, item, damage, -used)
+        left = count - used
+    }
+    if left <= 0 {
+        return
+    }
+    chain: string = String.concat("cpu_chain/", key)
+    if depth == 0 {
+        store.remove(chain)
+    }
+    row: number = _pattern_for(store, grid, item, damage, chain)
+    if row < 0 {
+        return
+    }
+    outputs: string = _pattern_key("pat_out", store, row)
+    cells: string = _pattern_key("pat_in", store, row)
+    anchor: number = store.get_list_number("patterns", row, "node")
+    crafting: number = store.get_list_number("patterns", row, "crafting")
+    out: number = _yield(store, outputs, item, damage)
+    crafts: number = Math.ceil(left / out)
+    condensed: string = String.concat(String.concat("cpu_try/", key), String.from_number(depth))
+    _condense(store, cells, condensed)
+    store.set_list_number(key, 0, "plan_bytes", store.get_list_number(key, 0, "plan_bytes") + 8 * store.list_size(condensed) + crafts)
+    at: number = store.list_append(chain)
+    store.set_list_item(chain, at, "item", item)
+    store.set_list_number(chain, at, "damage", damage)
+    index: number = 0
+    while index < store.list_size(condensed) {
+        input_opt: Option[Item] = store.get_list_item(condensed, index, "item")
+        _plan(store, key, grid, input_opt.unwrap(), store.get_list_number(condensed, index, "damage"), store.get_list_number(condensed, index, "count") * crafts, depth + 1)
+        index = index + 1
+    }
+    store.remove(condensed)
+    store.list_remove(chain, at)
+    _sim_add(store, key, item, damage, crafts * out - left)
+    steps: string = _steps_key(key)
+    step: number = store.list_append(steps)
+    store.set_list_number(steps, step, "crafts", crafts)
+    store.set_list_number(steps, step, "crafting", crafting)
+    store.set_list_number(steps, step, "anchor", anchor)
+    _copy_rows(store, cells, _step_key("cpu_step_in", key, step))
+    _copy_rows(store, outputs, _step_key("cpu_step_out", key, step))
+}
+
+# Puts one step's pattern into the rows the job loop runs from.
+local _load_step(store: Store, key: string, step: number) {
+    steps: string = _steps_key(key)
+    _copy_rows(store, _step_key("cpu_step_in", key, step), _cells_key(key))
+    _copy_rows(store, _step_key("cpu_step_out", key, step), _outputs_key(key))
+    _condense(store, _cells_key(key), _inputs_key(key))
+    store.set_list_number(key, 0, "job_step", step)
+    store.set_list_number(key, 0, "job_crafts", store.get_list_number(steps, step, "crafts"))
+    store.set_list_number(key, 0, "job_started", 0)
+    store.set_list_number(key, 0, "job_crafting", store.get_list_number(steps, step, "crafting"))
+    # The pattern's interface stays in the network of the job, so it says where a returned stack
+    # goes after a split or a rebuild has given that network a new grid id.
+    store.set_list_number(key, 0, "job_anchor", store.get_list_number(steps, step, "anchor"))
+}
+
+# Moves on once every craft of the step has been pushed and every output it owes has arrived.
+local _advance(store: Store, key: string) {
+    if store.get_list_number(key, 0, "busy") == 0 {
+        return
+    }
+    step: number = store.get_list_number(key, 0, "job_step")
+    if step + 1 >= store.list_size(_steps_key(key)) or store.get_list_number(key, 0, "job_started") < store.get_list_number(key, 0, "job_crafts") or store.list_size(_ops_key(key)) > 0 {
+        return
+    }
+    index: number = 0
+    while index < store.list_size("waiting") {
+        if store.get_list_text("waiting", index, "cpu") == key {
+            return
+        }
+        index = index + 1
+    }
+    _load_step(store, key, step + 1)
+}
+
+local _remove_steps(store: Store, key: string) {
+    steps: string = _steps_key(key)
+    index: number = 0
+    while index < store.list_size(steps) {
+        store.remove(_step_key("cpu_step_in", key, index))
+        store.remove(_step_key("cpu_step_out", key, index))
+        index = index + 1
+    }
+    store.remove(steps)
+}
+
+local _sim(store: Store, key: string, item: Item, damage: number) number {
+    sim: string = _sim_key(key)
+    index: number = 0
+    while index < store.list_size(sim) {
+        item_opt: Option[Item] = store.get_list_item(sim, index, "item")
+        if item_opt.has() and equals(item_opt.unwrap(), item) and store.get_list_number(sim, index, "damage") == damage {
+            return store.get_list_number(sim, index, "count")
+        }
+        index = index + 1
+    }
+    return 0
+}
+
+local _sim_add(store: Store, key: string, item: Item, damage: number, count: number) {
+    if count != 0 {
+        _input_add(store, _sim_key(key), item, damage, count)
+    }
+}
+
+local _sim_key(key: string) string {
+    return String.concat("cpu_sim/", key)
+}
+
+local _steps_key(key: string) string {
+    return String.concat("cpu_steps/", key)
+}
+
+local _step_key(prefix: string, key: string, step: number) string {
+    name: string = String.concat(String.concat(prefix, "/"), key)
+    name = String.concat(name, "/")
+    return String.concat(name, String.from_number(step))
+}
+
+# CraftingGridCache.getCraftingFor: the highest-priority offered pattern that makes the item, of
+# those that neither take nor make an item in "chain" (CraftingTreeNode.notRecursive).
+local _pattern_for(store: Store, grid: string, item: Item, damage: number, chain: string) number {
     best: number = -1
     index: number = 0
     while index < store.list_size("patterns") {
-        if _offered(store, grid, index) and _yield(store, _pattern_key("pat_out", store, index), item, damage) > 0 {
+        if _offered(store, grid, index) and _yield(store, _pattern_key("pat_out", store, index), item, damage) > 0 and not _recursive(store, index, chain) {
             if best < 0 or store.get_list_number("patterns", index, "priority") > store.get_list_number("patterns", best, "priority") {
                 best = index
             }
@@ -757,6 +879,19 @@ local _pattern_for(store: Store, grid: string, item: Item, damage: number) numbe
         index = index + 1
     }
     return best
+}
+
+local _recursive(store: Store, row: number, chain: string) bool {
+    index: number = 0
+    while index < store.list_size(chain) {
+        item_opt: Option[Item] = store.get_list_item(chain, index, "item")
+        damage: number = store.get_list_number(chain, index, "damage")
+        if _yield(store, _pattern_key("pat_in", store, row), item_opt.unwrap(), damage) > 0 or _yield(store, _pattern_key("pat_out", store, row), item_opt.unwrap(), damage) > 0 {
+            return true
+        }
+        index = index + 1
+    }
+    return false
 }
 
 # The interface that takes the job's next craft: one offering the same pattern that is not still
@@ -1101,6 +1236,7 @@ local _cancel_job(store: Store, key: string) {
     store.remove(_inputs_key(key))
     store.remove(_cells_key(key))
     store.remove(_outputs_key(key))
+    _remove_steps(store, key)
     row: number = store.list_size("waiting") - 1
     while row >= 0 {
         if store.get_list_text("waiting", row, "cpu") == key {
