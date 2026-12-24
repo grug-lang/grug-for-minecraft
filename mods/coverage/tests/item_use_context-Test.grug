@@ -45,6 +45,7 @@ export tick(ctx: TestTickContext) {
             return
         }
         index: number = size - 1.0
+        ctx.assert(ctx.get_store().get_number("item_use") == 1, "The item context should answer the mod's store.")
         ctx.assert(bag.get_list_number("clicks", index, "has_block") == 1.0, "A block click should name a block.")
         ctx.assert(bag.get_list_number("clicks", index, "x") == x + 1.0, "The context should name the clicked block's x.")
         ctx.assert(bag.get_list_number("clicks", index, "y") == y, "The context should name the clicked block's y.")

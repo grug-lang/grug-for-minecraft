@@ -1,0 +1,161 @@
+package net.grug.minecraft.grug;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+
+/**
+ * The {@code Server} instance of each mod, made from its {@code code/main-Server.grug} (#1836).
+ *
+ * <p>A loader calls {@link #tick} at the end of each tick of its server, after the world's block
+ * entities have ticked, and {@link #stop} when a client leaves its own world. The first tick of a
+ * server makes the instances and runs their {@code init()}.
+ */
+public final class GrugServerRoots {
+
+    /** The calls into the VM, which a unit test replaces. */
+    interface Entities {
+        long create(long fileId, List<GrugObject> owner);
+
+        void call(long entityHandle, String function, List<GrugObject> owner);
+
+        void destroy(long entityHandle);
+    }
+
+    private static final Entities NATIVE =
+            new Entities() {
+                @Override
+                @GrugGenerated("the call into the VM: a unit test cannot make a grug entity")
+                public long create(long fileId, List<GrugObject> owner) {
+                    return GrugEntities.createEntityWithOwner(fileId, owner, null);
+                }
+
+                @Override
+                @GrugGenerated("the call into the VM: a unit test cannot make a grug entity")
+                public void call(long entityHandle, String function, List<GrugObject> owner) {
+                    GrugEntities.callExportFnWithOwner(
+                            entityHandle, Grug.getExportFnId("Server", function), owner, null);
+                }
+
+                @Override
+                @GrugGenerated("the call into the VM: a unit test cannot make a grug entity")
+                public void destroy(long entityHandle) {
+                    Grug.destroyEntity(entityHandle);
+                }
+            };
+
+    private static Entities entities = NATIVE;
+
+    private static final class Root {
+        long handle;
+        final List<GrugObject> owner = new ArrayList<>();
+    }
+
+    /** The server file of each mod, in name order, which is the order they are asked in. */
+    private static final Map<String, Long> files = new TreeMap<>();
+
+    private static final Map<String, Root> roots = new TreeMap<>();
+
+    /** The server the instances belong to, or null while there are none. */
+    private static Object owner = null;
+
+    private static int[] recipesBefore = null;
+
+    @GrugGenerated("utility class: never instantiated")
+    private GrugServerRoots() {}
+
+    static void useEntities(Entities replacement) {
+        entities = replacement == null ? NATIVE : replacement;
+    }
+
+    static void forgetFiles() {
+        files.clear();
+    }
+
+    /** Remembers each compiled {@code main-Server.grug}; other files are ignored. */
+    static void register(FileInfo... compiled) {
+        for (FileInfo file : compiled) {
+            if (!"Server".equals(file.entityType())) continue;
+            if (!"main".equals(GrugFileIndex.cleanEntityName(file.entityName()))) continue;
+            files.put(file.modName(), file.fileId());
+        }
+    }
+
+    /**
+     * Ticks every mod's instance of {@code server}, making them first when this is a new server.
+     * The state lock keeps the server thread and the runner from making them at once.
+     */
+    public static void tick(Object server) {
+        GrugStateLock.lock();
+        try {
+            if (server != owner) {
+                stop();
+                owner = server;
+                recipesBefore = GrugModRecipes.sizes();
+            }
+            for (Root root : make()) {
+                entities.call(root.handle, "tick", new ArrayList<GrugObject>());
+            }
+        } finally {
+            GrugStateLock.unlock();
+        }
+    }
+
+    /**
+     * Replaces the instances of the running server with new ones whose {@code init()} has run, so
+     * each test starts from the rows and the member state a fresh server has, as its empty store
+     * does.
+     */
+    public static void restart() {
+        GrugStateLock.lock();
+        try {
+            Object server = owner;
+            if (server == null) return;
+            stop();
+            owner = server;
+            recipesBefore = GrugModRecipes.sizes();
+            make();
+        } finally {
+            GrugStateLock.unlock();
+        }
+    }
+
+    /** Makes the instances that do not exist yet, and answers them all in mod order. */
+    private static List<Root> make() {
+        for (Map.Entry<String, Long> file : files.entrySet()) {
+            if (roots.containsKey(file.getKey())) continue;
+            Root root = new Root();
+            root.handle = entities.create(file.getValue(), root.owner);
+            roots.put(file.getKey(), root);
+            entities.call(root.handle, "init", root.owner);
+        }
+        return new ArrayList<>(roots.values());
+    }
+
+    /**
+     * The tick of a client's own game, which holds the server of a singleplayer world: {@code
+     * world} is null outside a world, {@code joined} says the world is another process's server.
+     */
+    public static void clientTick(Object world, boolean joined, boolean paused) {
+        if (world == null) {
+            stop();
+        } else if (!joined && !paused) {
+            tick(Boolean.TRUE);
+        }
+    }
+
+    /** Destroys the instances, and takes back the recipes their {@code init()} added. */
+    public static void stop() {
+        GrugStateLock.lock();
+        try {
+            if (owner == null) return;
+            for (Root root : roots.values()) entities.destroy(root.handle);
+            roots.clear();
+            owner = null;
+            GrugModRecipes.truncate(recipesBefore);
+        } finally {
+            GrugStateLock.unlock();
+        }
+    }
+}

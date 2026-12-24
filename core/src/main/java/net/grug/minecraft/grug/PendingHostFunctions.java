@@ -138,16 +138,6 @@ class PendingHostFunctions {
         return false;
     }
 
-    public static long ItemUseContext_get_store(long a0) {
-        unsupported("ItemUseContext.get_store");
-        return 0L;
-    }
-
-    public static long Level_get_store(long a0) {
-        unsupported("Level.get_store");
-        return 0L;
-    }
-
     public static boolean Player_is_shift_down(long a0) {
         unsupported("Player.is_shift_down");
         return false;
@@ -283,16 +273,6 @@ class PendingHostFunctions {
     public static double VillagerTradeContext_random_int(long a0, double a1) {
         unsupported("VillagerTradeContext.random_int");
         return 0;
-    }
-
-    public static long BlockEntity_get_store(long a0) {
-        unsupported("BlockEntity.get_store");
-        return 0L;
-    }
-
-    public static long Server_get_store(long a0) {
-        unsupported("Server.get_store");
-        return 0L;
     }
 
     private static void unsupported(String name) {

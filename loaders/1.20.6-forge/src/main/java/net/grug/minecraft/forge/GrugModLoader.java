@@ -505,6 +505,9 @@ public class GrugModLoader {
 
     @SubscribeEvent
     public void onServerTick(TickEvent.ServerTickEvent event) {
+        if (event.phase == TickEvent.Phase.END) {
+            net.grug.minecraft.grug.GrugServerRoots.tick(event.getServer());
+        }
         if (event.phase == TickEvent.Phase.START) {
             String[] updatedResources =
                     GrugModsWatcher.update(

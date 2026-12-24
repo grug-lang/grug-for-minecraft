@@ -54,6 +54,7 @@ public final class Grug {
                 // Every later call into one of these files, and every entity made from one, answers
                 // for the file's mod, so a host entry such as String.translate can reach it.
                 GrugScriptDispatch.registerFiles(files);
+                GrugServerRoots.register(files);
             } finally {
                 GrugStateLock.unlock();
             }

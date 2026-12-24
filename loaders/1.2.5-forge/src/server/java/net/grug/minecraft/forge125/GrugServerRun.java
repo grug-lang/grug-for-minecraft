@@ -285,6 +285,7 @@ public final class GrugServerRun implements ITickHandler {
 
     @Override
     public void tickEnd(EnumSet<TickType> types, Object... data) {
+        net.grug.minecraft.grug.GrugServerRoots.tick(Boolean.TRUE);
         // The packet drain of this tick has run, so the count is the whole tick's and decides
         // whether the next tick is still part of a stall batch (#2516).
         stallBatchPending =

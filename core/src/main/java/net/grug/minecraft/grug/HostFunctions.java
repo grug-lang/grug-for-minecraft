@@ -8930,9 +8930,36 @@ public class HostFunctions extends PendingHostFunctions {
     }
 
     /**
-     * Test only: the running test's own mod's rows. A block entity, level, server or item context
-     * does not answer its store yet (#2439).
+     * The store of the mod whose script is running, which every block entity, level, server
+     * instance and item context of that mod shares.
      */
+    private static long runningModStore(String method) {
+        String mod = GrugScriptDispatch.runningMod();
+        if (mod == null) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr, method + ": No mod's script is running, so there is no store.");
+            return 0;
+        }
+        return GrugEntities.addEntity(GrugEntityType.Store, GrugStore.forMod(mod));
+    }
+
+    public static long BlockEntity_get_store(long blockEntityId) {
+        return runningModStore("BlockEntity.get_store");
+    }
+
+    public static long ItemUseContext_get_store(long contextId) {
+        return runningModStore("ItemUseContext.get_store");
+    }
+
+    public static long Level_get_store(long levelId) {
+        return runningModStore("Level.get_store");
+    }
+
+    public static long Server_get_store(long serverId) {
+        return runningModStore("Server.get_store");
+    }
+
+    /** Test only: the running test's own mod's rows. */
     public static long TestTickContext_get_store(long contextId) {
         if (!requireTickContext("TestTickContext.get_store", contextId)) return 0;
         String mod = GrugTestState.currentTestMod;

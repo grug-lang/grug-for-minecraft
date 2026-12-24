@@ -167,6 +167,22 @@ final class GrugModRecipes {
         return isModCategory(category) ? mod(category, recipe).text : "";
     }
 
+    /** How many recipes each category holds, which {@link #truncate} goes back to. */
+    static int[] sizes() {
+        int[] sizes = new int[CATEGORIES.size()];
+        for (int i = 0; i < sizes.length; i++) sizes[i] = CATEGORIES.get(i).recipes.size();
+        return sizes;
+    }
+
+    /** Forgets the categories and recipes added since {@code sizes} was taken. */
+    static void truncate(int[] sizes) {
+        CATEGORIES.subList(sizes.length, CATEGORIES.size()).clear();
+        for (int i = 0; i < sizes.length; i++) {
+            List<Recipe> recipes = CATEGORIES.get(i).recipes;
+            recipes.subList(sizes[i], recipes.size()).clear();
+        }
+    }
+
     /** Adds a category, or answers the one of this name; -1 when the kind is none of the four. */
     static int addCategory(String kind, String name) {
         int layout = KINDS.indexOf(kind);
