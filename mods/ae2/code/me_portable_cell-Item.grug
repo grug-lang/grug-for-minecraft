@@ -12,7 +12,7 @@
 # up as Platform.poweredInsert and poweredExtraction round it. ContainerMEPortableCell drains 0.5 AE
 # a tick while the screen is open, taken every eleventh tick.
 # The search box, the sort order, direction and view mode are kept in the stack's data.
-# Deviations (#2717): an unpowered screen is not dimmed.
+# An unpowered screen dims every cell of the view.
 export init(ctx: ItemInitContext) {
     ctx.set_max_stack(1)
 }
@@ -27,7 +27,12 @@ export gui_button(ctx: ItemUseContext, player: Player, stack: ItemStack, button:
     verb: string = String.substring(button, 0, colon)
     argument: string = String.substring(button, colon + 1, String.length(button))
     if verb == "drain" {
+        power: number = bag.get_number("internalCurrentPower")
         _drain(bag, 5.5)
+        # The screen redraws once when the battery runs out, to dim its view.
+        if power > 0.8 and bag.get_number("internalCurrentPower") <= 0.8 {
+            _open(ctx, player, stack)
+        }
         return
     }
     if verb == "deposit" {
@@ -56,7 +61,26 @@ local _open(ctx: ItemUseContext, player: Player, stack: ItemStack) {
     layout.set_shift_click_button("deposit")
     layout.add_ticker("drain", 11)
     _settings(layout, stack.get_data())
+    _dim(layout, stack.get_data())
     layout.open_item(player, stack)
+}
+
+# AEBaseGui dims each cell of the view while the cell has no power
+# (ContainerMEMonitorable: it extracts 1 AE and needs more than 0.8).
+local _dim(layout: GUI, bag: Store) {
+    if bag.get_number("internalCurrentPower") > 0.8 {
+        return
+    }
+    grey: Color = Color.rgba(17, 17, 17, 102)
+    row: number = 0
+    while row < 3 {
+        column: number = 0
+        while column < 9 {
+            layout.add_overlay_rect(9 + column * 18, 18 + row * 18, 16, 16, grey)
+            column = column + 1
+        }
+        row = row + 1
+    }
 }
 
 local _view_key(player: Player) string {

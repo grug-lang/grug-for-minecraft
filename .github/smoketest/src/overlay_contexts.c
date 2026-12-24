@@ -300,7 +300,7 @@ static union grug_value GUI_add_ticker(ARGS) {
     return none();
 }
 REGISTER("GUI", "add_ticker", GUI_add_ticker);
-// GUI.add_item, GUI.add_aligned_text and GUI.add_rect draw alone, which the host cannot observe.
+// GUI.add_item, GUI.add_aligned_text, GUI.add_rect and GUI.add_overlay_rect draw alone, which the host cannot observe.
 static union grug_value GUI_add_item(ARGS) {
     UNUSED;
     gui_of(a[0]._id, "GUI.add_item");
@@ -322,6 +322,12 @@ static union grug_value GUI_add_rect(ARGS) {
     return none();
 }
 REGISTER("GUI", "add_rect", GUI_add_rect);
+static union grug_value GUI_add_overlay_rect(ARGS) {
+    UNUSED;
+    gui_of(a[0]._id, "GUI.add_overlay_rect");
+    return none();
+}
+REGISTER("GUI", "add_overlay_rect", GUI_add_overlay_rect);
 static union grug_value GUI_add_scrollbar(ARGS) {
     UNUSED;
     struct gui* gu = gui_of(a[0]._id, "GUI.add_scrollbar");

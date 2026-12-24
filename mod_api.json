@@ -3284,6 +3284,41 @@
 						}
 					]
 				},
+				"add_overlay_rect": {
+					"description": "Washes a rectangle of the panel with a color, whose alpha blends it, over everything the panel draws there, slot and item view contents included, such as the grey an unpowered terminal lays over each cell of its item view. `add_rect` draws behind those contents instead. Forge draws it as a rectangle in drawGuiContainerForegroundLayer and Fabric as a fill on the overlay layer.",
+					"parameters": [
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "width",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "height",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "color",
+							"type": {
+								"name": "Color"
+							}
+						}
+					]
+				},
 				"add_player_inventory": {
 					"description": "Automatically lays out the player's main inventory and hotbar. `main_y` and `hotbar_y` are the top rows, in GUI pixels, and a negative one counts from the panel's bottom edge, which is how a terminal whose height the window decides puts them under its item list.",
 					"parameters": [

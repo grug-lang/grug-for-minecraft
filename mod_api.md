@@ -254,6 +254,7 @@ File.open(root: resource) File
 .add_item_slot(key: string, slot: number, x: number, y: number)
 .add_item_view(list: string, x: number, y: number, columns: number)
 .add_liquid_gauge(saved_number: string, saved_liquid: string, x: number, y: number, height: number)
+.add_overlay_rect(x: number, y: number, width: number, height: number, color: Color)
 .add_player_inventory(main_x: number, main_y: number, hotbar_x: number, hotbar_y: number)
 .add_press_area(name: string, x: number, y: number, width: number, height: number)
 .add_progress_bar(saved_number: string, x: number, y: number, width: number, height: number, u: number, v: number)

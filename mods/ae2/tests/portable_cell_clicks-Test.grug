@@ -69,11 +69,24 @@ export tick(ctx: TestTickContext) {
         return
     }
 
-    if _power(ctx, player) == before {
+    if step == 2 {
+        if _power(ctx, player) == before {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(_power(ctx, player) == before - 5.5, "An open screen should drain 5.5 AE every eleventh tick.")
+        # A battery that runs out redraws the screen with its view dimmed.
+        _data(ctx, player).set_number("internalCurrentPower", 3)
+        step = 3
         ctx.not_done()
         return
     }
-    ctx.assert(_power(ctx, player) == before - 5.5, "An open screen should drain 5.5 AE every eleventh tick.")
+
+    if _power(ctx, player) != 0 {
+        ctx.not_done()
+        return
+    }
+    ctx.assert(ctx.screen_open(), "A flat cell's screen should stay open.")
     ctx.close_screen()
 }
 
