@@ -33,6 +33,8 @@ export tick(ctx: TestTickContext) {
         steps = steps + 1
     }
 
+    # The columns from x + 18 stand past the area the next room build clears, so they are temporary
+    # blocks (#3209).
     level.place_block(x + 0, y, z + 0, "minecraft:bricks")
     ctx.assert(level.get_block(x + 0, y, z + 0) == "minecraft:bricks", "minecraft:bricks is one block everywhere.")
     level.place_block(x + 3, y, z + 0, "minecraft:clay")
@@ -45,11 +47,11 @@ export tick(ctx: TestTickContext) {
     ctx.assert(level.get_block(x + 12, y, z + 0) == "minecraft:diamond_block", "minecraft:diamond_block is one block everywhere.")
     level.place_block(x + 15, y, z + 0, "minecraft:diamond_ore")
     ctx.assert(level.get_block(x + 15, y, z + 0) == "minecraft:diamond_ore", "minecraft:diamond_ore is one block everywhere.")
-    level.place_block(x + 18, y, z + 0, "minecraft:farmland")
+    ctx.place_temporary_block(x + 18, y, z + 0, "minecraft:farmland")
     ctx.assert(level.get_block(x + 18, y, z + 0) == "minecraft:farmland", "minecraft:farmland is one block everywhere.")
-    level.place_block(x + 21, y, z + 0, "minecraft:furnace")
+    ctx.place_temporary_block(x + 21, y, z + 0, "minecraft:furnace")
     ctx.assert(level.get_block(x + 21, y, z + 0) == "minecraft:furnace", "minecraft:furnace is one block everywhere.")
-    level.place_block(x + 24, y, z + 0, "minecraft:grass_block")
+    ctx.place_temporary_block(x + 24, y, z + 0, "minecraft:grass_block")
     ctx.assert(level.get_block(x + 24, y, z + 0) == "minecraft:grass_block", "minecraft:grass_block is one block everywhere.")
 
     level.place_block(x + 0, y, z + 3, "minecraft:gold_block")
@@ -64,11 +66,11 @@ export tick(ctx: TestTickContext) {
     ctx.assert(level.get_block(x + 12, y, z + 3) == "minecraft:mossy_cobblestone", "minecraft:mossy_cobblestone is one block everywhere.")
     level.place_block(x + 15, y, z + 3, "minecraft:oak_fence")
     ctx.assert(level.get_block(x + 15, y, z + 3) == "minecraft:oak_fence", "minecraft:oak_fence is one block everywhere.")
-    level.place_block(x + 18, y, z + 3, "minecraft:oak_log")
+    ctx.place_temporary_block(x + 18, y, z + 3, "minecraft:oak_log")
     ctx.assert(level.get_block(x + 18, y, z + 3) == "minecraft:oak_log", "minecraft:oak_log is one block everywhere.")
-    level.place_block(x + 21, y, z + 3, "minecraft:oak_planks")
+    ctx.place_temporary_block(x + 21, y, z + 3, "minecraft:oak_planks")
     ctx.assert(level.get_block(x + 21, y, z + 3) == "minecraft:oak_planks", "minecraft:oak_planks is one block everywhere.")
-    level.place_block(x + 24, y, z + 3, "minecraft:oak_leaves")
+    ctx.place_temporary_block(x + 24, y, z + 3, "minecraft:oak_leaves")
     ctx.assert(level.get_block(x + 24, y, z + 3) == "minecraft:oak_leaves", "minecraft:oak_leaves is one block everywhere.")
 
     level.place_block(x + 0, y, z + 6, "minecraft:oak_sapling")
@@ -84,11 +86,11 @@ export tick(ctx: TestTickContext) {
     level.place_block(x + 15, y - 1, z + 6, "minecraft:stone")
     level.place_block(x + 15, y, z + 6, "minecraft:redstone_torch")
     ctx.assert(level.get_block(x + 15, y, z + 6) == "minecraft:redstone_torch", "minecraft:redstone_torch is one block everywhere.")
-    level.place_block(x + 18, y, z + 6, "minecraft:smooth_stone")
+    ctx.place_temporary_block(x + 18, y, z + 6, "minecraft:smooth_stone")
     ctx.assert(level.get_block(x + 18, y, z + 6) == "minecraft:smooth_stone", "minecraft:smooth_stone is one block everywhere.")
-    level.place_block(x + 21, y, z + 6, "minecraft:snow")
+    ctx.place_temporary_block(x + 21, y, z + 6, "minecraft:snow")
     ctx.assert(level.get_block(x + 21, y, z + 6) == "minecraft:snow", "minecraft:snow is one block everywhere.")
-    level.place_block(x + 24, y, z + 6, "minecraft:snow_block")
+    ctx.place_temporary_block(x + 24, y, z + 6, "minecraft:snow_block")
     ctx.assert(level.get_block(x + 24, y, z + 6) == "minecraft:snow_block", "minecraft:snow_block is one block everywhere.")
 
     level.place_block(x + 0, y, z + 9, "minecraft:spawner")
@@ -104,11 +106,11 @@ export tick(ctx: TestTickContext) {
     ctx.assert(level.get_block(x + 12, y, z + 9) == "minecraft:torch", "minecraft:torch is one block everywhere.")
     level.place_block(x + 15, y, z + 9, "minecraft:wheat")
     ctx.assert(level.get_block(x + 15, y, z + 9) == "minecraft:wheat", "minecraft:wheat is one block everywhere.")
-    level.place_block(x + 18, y, z + 9, "minecraft:white_wool")
+    ctx.place_temporary_block(x + 18, y, z + 9, "minecraft:white_wool")
     ctx.assert(level.get_block(x + 18, y, z + 9) == "minecraft:white_wool", "minecraft:white_wool is one block everywhere.")
-    level.place_block(x + 21, y, z + 9, "minecraft:dandelion")
+    ctx.place_temporary_block(x + 21, y, z + 9, "minecraft:dandelion")
     ctx.assert(level.get_block(x + 21, y, z + 9) == "minecraft:dandelion", "minecraft:dandelion is one block everywhere.")
-    level.place_block(x + 24, y, z + 9, "minecraft:poppy")
+    ctx.place_temporary_block(x + 24, y, z + 9, "minecraft:poppy")
     ctx.assert(level.get_block(x + 24, y, z + 9) == "minecraft:poppy", "minecraft:poppy is one block everywhere.")
 
     level.place_block(x + 0, y, z + 12, "minecraft:brown_mushroom")

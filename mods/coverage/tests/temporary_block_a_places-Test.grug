@@ -1,0 +1,13 @@
+# A block placed with place_temporary_block is put back when the test ends, which is how a test
+# places something outside the area the next room build clears without leaving it behind when it
+# fails (#3201). This test places two in one cell, and temporary_block_b_restored-Test, which runs
+# after it in name order, reads that cell. A run that orders it first passes without proving
+# anything, and GrugTestRunnerTest pins the restore after a failed test.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x() + 20
+    ctx.place_temporary_block(x, origin.y(), origin.z(), "minecraft:stone")
+    ctx.place_temporary_block(x, origin.y(), origin.z(), "minecraft:glass")
+    ctx.assert(level.get_block(x, origin.y(), origin.z()) == "minecraft:glass", "The temporary block should be in the world while the test runs.")
+}

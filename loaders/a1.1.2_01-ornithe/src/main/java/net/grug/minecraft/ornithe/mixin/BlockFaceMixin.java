@@ -38,10 +38,18 @@ public class BlockFaceMixin {
         Block neighbour = Block.BY_ID[world.getBlock(x, y, z)];
         if (neighbour instanceof GrugBlock) {
             GrugBlock grugNeighbour = (GrugBlock) neighbour;
-            if (grugNeighbour.drawsCustomGeometryOnceDeclared()
-                    && !grugNeighbour.declaresOpaqueCube()) {
+            if (grugNeighbour.declaredSeeThrough()) {
                 cir.setReturnValue(true);
             }
+        }
+    }
+
+    /** The world asks this to decide whether a head in the block suffocates. */
+    @Inject(method = "isSolid", at = @At("HEAD"), cancellable = true)
+    private void grug$liquidIsNotSolid(CallbackInfoReturnable<Boolean> cir) {
+        Object self = this;
+        if (self instanceof GrugBlock && ((GrugBlock) self).declaredLiquid()) {
+            cir.setReturnValue(false);
         }
     }
 }

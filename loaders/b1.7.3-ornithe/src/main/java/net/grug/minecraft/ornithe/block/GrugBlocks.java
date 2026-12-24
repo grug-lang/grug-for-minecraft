@@ -40,6 +40,12 @@ public final class GrugBlocks {
      */
     public static final int LAST_BLOCK_ID = 254;
 
+    /**
+     * First id searched once the low ids run out. The game's tables hold 12-bit ids (#3196), and
+     * this leaves the ids between for items, which share their number with a block's item.
+     */
+    public static final int FIRST_HIGH_BLOCK_ID = 2304;
+
     /** First id searched for an item. */
     public static final int START_ITEM_ID = 400;
 
@@ -75,15 +81,26 @@ public final class GrugBlocks {
         return itemFallbackSlot;
     }
 
+    /**
+     * The free block ids in the order registration takes them. A block's item shares its id, so an
+     * id is taken when either table holds one.
+     */
+    public static GrugIdPool blockIdPool() {
+        return GrugIdPool.of(
+                "block",
+                id -> Block.BY_ID[id] != null || Item.BY_ID[id] != null,
+                new int[][] {
+                    {START_BLOCK_ID, LAST_BLOCK_ID}, {FIRST_HIGH_BLOCK_ID, Block.BY_ID.length - 1}
+                });
+    }
+
     public static void init() {
         GrugModLoader.LOGGER.info("Registering dynamic grug blocks and items in Ornithe...");
 
         BlockEntityAccess.grug$register(GrugBlockEntity.class, "grug:generic_block_entity");
 
         // Register Dynamic Blocks
-        GrugIdPool blockIds =
-                GrugIdPool.of(
-                        "block", id -> Block.BY_ID[id] != null, START_BLOCK_ID, LAST_BLOCK_ID);
+        GrugIdPool blockIds = blockIdPool();
         // Every block's faces are resolved before a slot is handed out, so the sprite shortage is
         // known before the first block is registered rather than halfway through (#1858).
         File modsDir = GrugModLoader.getActiveGrugModsDir();
@@ -122,10 +139,11 @@ public final class GrugBlocks {
             int blockId = blockIds.take();
             Material mat = stringToMaterial(blockData.material);
             GrugBlock block = new GrugBlock(blockId, blockFileId, mat, blockData.hardness);
-            if (block.drawsCustomGeometry() && !blockData.opaqueCube) {
-                // A block that draws its own geometry is not a full cube: it lets light through and
-                // does not hide its neighbours' faces. One that declared set_opaque_cube keeps the
-                // cube's own opacity instead.
+            if (blockData.seeThrough()) {
+                // A block that draws its own geometry, or holds a liquid, is not a full opaque
+                // cube:
+                // it lets light through and does not hide its neighbours' faces. One that declared
+                // set_opaque_cube keeps the cube's own opacity instead.
                 block.setOpacity(0);
                 Block.IS_SOLID_RENDER[blockId] = false;
             }

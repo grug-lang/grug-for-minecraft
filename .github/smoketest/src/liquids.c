@@ -13,6 +13,15 @@ const char* canonical_liquid(const char* name) {
     if (!strcmp(name, "minecraft:lava") || !strcmp(name, "minecraft:flowing_lava")) return "minecraft:lava";
     return declared_liquid(name);
 }
+// The liquid a block in the toy world is: a game liquid by its name, or a grug block that declared
+// set_liquid.
+const char* block_liquid(const char* name) {
+    // A declared liquid's name is no block's: only the game's own liquids are blocks by their name.
+    const char* liquid = canonical_liquid(name);
+    if (liquid && !strncmp(liquid, "minecraft:", 10)) return liquid;
+    for (size_t i = 0; i < nblockdefs; i++) if (!strcmp(blockdefs[i].name, name)) return blockdefs[i].liquid ? canonical_liquid(blockdefs[i].liquid) : NULL;
+    return NULL;
+}
 // One answer's check. A fill's amount is signed like the request, so a request of -500 may be
 // answered from -500 to 0 and one of 500 from 0 to 500. A take's answer has no lower bound, because
 // BuildCraft's actualEmtpy returns what the tank holds and a negative fill can leave that below

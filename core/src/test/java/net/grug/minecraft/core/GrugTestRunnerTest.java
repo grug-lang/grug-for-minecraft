@@ -183,6 +183,42 @@ class GrugTestRunnerTest {
     }
 
     @Test
+    void aFailedTestGetsItsTemporaryBlocksPutBackLastPlacementFirst() throws Exception {
+        Map<String, String> world = new HashMap<>();
+        world.put("1 2 3", "minecraft:grass");
+        Field field = GrugCore.class.getDeclaredField("adapter");
+        field.setAccessible(true);
+        ModLoaderAdapter adapter =
+                (ModLoaderAdapter)
+                        Proxy.newProxyInstance(
+                                getClass().getClassLoader(),
+                                new Class<?>[] {ModLoaderAdapter.class},
+                                (proxy, method, args) -> {
+                                    if (method.getName().equals("getBlock")) {
+                                        return world.get("1 2 3");
+                                    }
+                                    if (method.getName().equals("placeBlock")) {
+                                        world.put("1 2 3", (String) args[4]);
+                                    }
+                                    return null;
+                                });
+        field.set(null, adapter);
+        FakeOps ops = new FakeOps();
+        ops.onCall =
+                () -> {
+                    GrugTemporaryBlocks.place(adapter, 1, 2, 3, "minecraft:stone");
+                    GrugTemporaryBlocks.place(adapter, 1, 2, 3, "minecraft:portal");
+                };
+        ops.throwOnCall = new IllegalStateException("the test failed with its portal placed");
+        GrugTestRunner runner = runner(ops, Map.of("mymod/tests/a-Test.grug", 1L));
+
+        runToEnd(runner);
+
+        assertTrue(runner.isFinished());
+        assertEquals("minecraft:grass", world.get("1 2 3"));
+    }
+
+    @Test
     void refusesToRunWhenReferenceTreesAreInvalid() {
         GrugTestRunner runner =
                 new GrugTestRunner(

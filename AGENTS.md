@@ -207,16 +207,18 @@ Minecraft does not run on the maintainer's machine by default: it is pointless t
 hard-locked the laptop (about 15 GB of RAM). Every game run goes through CI. The one exception, the
 maintainer's call on 2026-11-22: when every idea from reading code and logs is exhausted (a defect
 that a CI log cannot localize, such as an entity removed by an unknown caller), a subagent may run
-the game locally to attach a debugger (JDWP with `jdb`, or breakpoints in the client and the
-server JVM) and trace the bytecode. At most one local game runs at a time, taken under
-`flock ~/agent-workspaces/local-game.lock`; `free -m` must show at least 6 GB available first (a
-single 1.20.6 client with 2 GB free rebooted the laptop); give the JVMs an `-Xmx` cap; use the
-lightest loader that shows the defect (a dedicated server beats a client); and the evidence goes
-into the issue, because a local run is a diagnosis and never a verification: the fix is proved in
-CI. Light jobs stay local: Gradle builds,
-`javap`, the JaCoCo CLI, the Python and script tests, `pre-commit`. A loader build leaves its Gradle
-daemon resident for its three-hour idle window, holding about 1.6 GB on this laptop, so end a local
-build batch with `./gradlew --stop` in that loader's directory.
+the game locally to attach a debugger (JDWP with `jdb`, or breakpoints in the client and the server
+JVM) and trace the bytecode. At most one local game runs at a time, taken under `flock
+~/agent-workspaces/local-game.lock`; `free -m` must show at least 6 GB available first (a single
+1.20.6 client with 2 GB free rebooted the laptop); give the JVMs an `-Xmx` cap; use the lightest
+loader that shows the defect (a dedicated server beats a client); and the evidence goes into the
+issue, because a local run is a diagnosis and never a verification: the fix is proved in CI. Light
+jobs stay local: Gradle builds, `javap`, the JaCoCo CLI, the Python and script tests, `pre-commit`.
+A loader build leaves its Gradle daemon resident for its three-hour idle window, holding about 1.6
+GB on this laptop, so run every local build under `flock ~/agent-workspaces/local-gradle.lock`, and
+end a batch, after the lock is released, with `flock -n ~/agent-workspaces/local-gradle.lock
+./gradlew --stop` in that loader's directory: `--stop` kills other sessions' builds too (#3202), and
+`-n` skips it while one runs.
 
 - A pull request whose diff can change a class runs 7 to 10 jobs of `build.yml`, or `discover` alone
   when no test can read the diff: `.github/scripts/affected-loaders.py` narrows the loader jobs to
@@ -505,10 +507,10 @@ with `NoClassDefFoundError` (#1246).
   `*-Test.grug` joins all five suites.
 - A full run of all five takes about 42 minutes of game time on a CI runner, four minutes on Alpha
   and 19 on 1.20.6, because the suite is 808 tests and only a minute or two per loader is boot and
-  build. On a 15GB machine run at most two at a time, and end a local batch with
-  `./gradlew --stop`. The six client runs, the dedicated legs and the installs are what a full CI
-  dispatch does in about 35 to 45 minutes of wall time over 58 jobs. `GrugTestRunner` prints what
-  every test took, slowest first, at the end of a run.
+  build. On a 15GB machine run at most two at a time, and end a local batch with the locked stop
+  under "Where Minecraft runs". The six client runs, the dedicated legs and the installs are what a
+  full CI dispatch does in about 35 to 45 minutes of wall time over 58 jobs. `GrugTestRunner` prints
+  what every test took, slowest first, at the end of a run.
 - Accepted goldens come from GitHub's runners, never a local run: a world capture differs slightly.
   A failing job uploads its capture (`gh run download <run-id> --name loader-<loader>-screenshots`,
   and the reference job as `reference-<loader>-screenshots`), also for a test with no reference

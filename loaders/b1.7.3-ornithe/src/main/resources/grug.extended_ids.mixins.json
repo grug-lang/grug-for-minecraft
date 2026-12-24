@@ -1,0 +1,42 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "net.grug.minecraft.ornithe.mixin",
+  "compatibilityLevel": "JAVA_8",
+  "mixins": [
+    "AlphaChunkStorageExtendedIdsMixin",
+        "ArrowEntityExtendedIdsMixin",
+    "BlockExtendedIdsMixin",
+    "BlockUpdatePacketExtendedIdsMixin",
+    "BlocksUpdatePacketExtendedIdsMixin",
+    "FireBlockExtendedIdsMixin",
+    "FurnaceBlockEntityExtendedIdsMixin",
+    "MapItemExtendedIdsMixin",
+    "StatsExtendedIdsMixin",
+    "WorldChunkExtendedIdsMixin",
+    "WorldChunkPacketExtendedIdsMixin",
+    "WorldExtendedIdsMixin"
+  ],
+  "client": [
+    "ClientNetworkHandlerExtendedIdsMixin",
+    "ClientPlayerInteractionManagerExtendedIdsMixin",
+    "EmptyChunkExtendedIdsClientMixin",
+    "ItemInHandRendererExtendedIdsMixin",
+    "ItemRendererExtendedIdsMixin",
+    "PlayerRendererExtendedIdsMixin",
+    "UndeadMobRendererExtendedIdsMixin",
+    "WorldChunkExtendedIdsClientMixin",
+    "WorldRendererExtendedIdsMixin"
+  ],
+  "server": [
+    "BlocksUpdatePacketExtendedIdsServerMixin",
+    "EmptyChunkExtendedIdsServerMixin",
+    "ServerPlayerInteractionManagerExtendedIdsMixin",
+    "WorldChunkExtendedIdsServerMixin",
+    "WorldChunkPacketExtendedIdsServerMixin",
+    "WorldExtendedIdsServerMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

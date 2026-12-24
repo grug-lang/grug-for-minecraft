@@ -157,7 +157,14 @@ public class GrugBlock extends TemplateBlockWithEntity {
     @Override
     public boolean isOpaque() {
         GrugBlockData data = GrugDeclarations.blockDataByFileId.get(this.blockFileId);
-        return data == null || !data.customRender || data.opaqueCube;
+        return data == null || !data.seeThrough();
+    }
+
+    /** A liquid is no full cube, so a head inside it does not suffocate. */
+    @Override
+    public boolean isFullCube() {
+        GrugBlockData data = GrugDeclarations.blockDataByFileId.get(this.blockFileId);
+        return data == null || data.liquid == null;
     }
 
     @Override
@@ -343,6 +350,10 @@ public class GrugBlock extends TemplateBlockWithEntity {
         // This version keeps one shape on the shared Block instance, so it goes back to the full
         // cube afterwards or the next block of this type is ray traced against this one's box.
         Box box = union(x, y, z, shape.selection());
+        // A shape with no selection box, such as a liquid's, is targeted by nothing.
+        if (box == null) {
+            return null;
+        }
         this.setBoundingBox(
                 (float) (box.minX - x),
                 (float) (box.minY - y),

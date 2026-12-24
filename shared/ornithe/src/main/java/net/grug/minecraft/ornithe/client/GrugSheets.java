@@ -266,9 +266,10 @@ public final class GrugSheets {
      * side-2 sprite, because that is the sprite the game gives the item at registration.
      */
     public static int itemSheet(int stackId) {
-        // A block item's id is its block's id, below every item's own id.
-        if (stackId >= 0 && stackId < Block.BY_ID.length) {
-            Block block = Block.BY_ID[stackId];
+        // A block item's id is its block's id, which no other item takes. The block table may be
+        // longer than the ids of the game's items (#3196), so an id without a block is an item's.
+        Block block = stackId >= 0 && stackId < Block.BY_ID.length ? Block.BY_ID[stackId] : null;
+        if (block != null) {
             if (block instanceof GrugBlock) {
                 return BLOCKS.texture(((GrugBlock) block).sheetForFace(2));
             }

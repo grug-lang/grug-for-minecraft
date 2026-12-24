@@ -260,7 +260,7 @@ struct blockdef* blockdefs;
 size_t nblockdefs;
 // Block.init's own results. Block.init can place another undefined block, whose init nests inside
 // this one, so find_blockdef saves and restores it and keeps no pointer into `blockdefs`.
-struct binit { long be_file; long slots; const char* mod; bool shape; bool drops_nothing; bool custom_render; bool opaque_cube; bool display_tick; bool frame_render_bounds; float hardness; bool has_resistance; float resistance; float light; };
+struct binit { long be_file; long slots; const char* mod; bool shape; bool drops_nothing; bool custom_render; bool opaque_cube; bool display_tick; bool frame_render_bounds; float hardness; bool has_resistance; float resistance; float light; const char* liquid; };
 static struct binit cur_binit;
 // A block that draws its own geometry is solid but see-through unless it declared set_opaque_cube;
 // a block with a model blocks light as its full cube does. The declarations are recorded here, so
@@ -351,6 +351,13 @@ static union grug_value BIC_set_light(ARGS) {
 }
 REGISTER("BlockInitContext", "set_light", BIC_set_light);
 REGISTER("BlockInitContext", "set_material", BIC_declare);
+// set_liquid declares the block a still source of the liquid it names (oil_still-Test).
+static union grug_value BIC_set_liquid(ARGS) {
+    UNUSED;
+    cur_binit.liquid = declare_liquid_name("BlockInitContext.set_liquid", a[1]._string);
+    return none();
+}
+REGISTER("BlockInitContext", "set_liquid", BIC_set_liquid);
 // set_shape declares that the game asks the block's shape() export for its boxes (block_collision reads it).
 static union grug_value BIC_set_shape(ARGS) { UNUSED; cur_binit.shape = true; return none(); }
 REGISTER("BlockInitContext", "set_shape", BIC_set_shape);
@@ -419,6 +426,7 @@ long resolve_block(const char* name) {
         blockdefs[idx].opaque_cube = false;
         blockdefs[idx].display_tick = false;
         blockdefs[idx].frame_render_bounds = false;
+        blockdefs[idx].liquid = NULL;
         // Block.init has no entity to hold: create, run, drop.
         void* ent = grug_create_entity(g_state, fi->file_id);
         struct binit outer = cur_binit;
@@ -434,6 +442,7 @@ long resolve_block(const char* name) {
         cur_binit.has_resistance = false;
         cur_binit.resistance = 0.0;
         cur_binit.light = 0.0;
+        cur_binit.liquid = NULL;
         cur_binit.mod = fi->mod_name;
         union grug_value arg = id(new_obj(K_CTX));
         call_contained(ent, G.block_init, &arg, 1);
@@ -448,6 +457,7 @@ long resolve_block(const char* name) {
         bool has_resistance = cur_binit.has_resistance;
         float resistance = cur_binit.resistance;
         float light = cur_binit.light;
+        const char* liquid = cur_binit.liquid;
         cur_binit = outer;
         blockdefs[idx].be_file = result;
         blockdefs[idx].slots = slots;
@@ -458,6 +468,7 @@ long resolve_block(const char* name) {
         blockdefs[idx].display_tick = display_tick;
         blockdefs[idx].frame_render_bounds = frame_render_bounds;
         blockdefs[idx].light = light;
+        blockdefs[idx].liquid = liquid;
         // Every version's hardness setter makes the blast resistance at least the hardness, so a
         // block that never declared one reports its hardness; the loaders then apply the declaration.
         blockdefs[idx].resistance = has_resistance ? resistance : hardness;

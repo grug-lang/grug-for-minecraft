@@ -31,9 +31,6 @@ origin_z: number = 0
 portal_x: number = 0
 portal_y: number = 0
 portal_z: number = 0
-replaced_below: string = ""
-replaced_portal: string = ""
-replaced_above: string = ""
 
 export init(ctx: TestInitContext) {
     if _runs() {
@@ -103,11 +100,6 @@ export tick(ctx: TestTickContext) {
         ctx.assert(marker.has(), "The marker block entity should be in the overworld room after the return.")
         copy: number = ctx.client_saved_number(marker.unwrap(), "travel_marker")
         ctx.assert(copy == 7, "The joined client must hold the room's saved number in the tick the travel back returns, three chunks from the landing, so only the drain's room window can have resent it.")
-        # The portal and its stone are outside the area the next room build clears, so what they
-        # replaced goes back here, or a later travel could land on the portal.
-        level.place_block(portal_x, portal_y, portal_z, replaced_portal)
-        level.place_block(portal_x, portal_y - 1.0, portal_z, replaced_below)
-        level.place_block(portal_x, portal_y + 1.0, portal_z, replaced_above)
         return
     }
 }
@@ -137,19 +129,17 @@ local _place(ctx: TestTickContext) {
 
 # Puts a lone portal block forty-eight blocks east of the room on a stone block, the target of the
 # travel back. A portal block stays until a neighbour changes, so the stone and the air above go in
-# first. It sits in a chunk the server holds, three chunks from the room.
+# first. It sits in a chunk the server holds, three chunks from the room, outside the area the next
+# room build clears, so the blocks are temporary ones: the runner puts back what they replaced when
+# the test ends, a failed one too, or a later travel could land on the portal (#3201).
 local _place_portal(ctx: TestTickContext) {
-    level: Level = ctx.get_client_level()
     feet: Vec3 = ctx.get_player().position()
     portal_x = Math.floor(origin_x) + 48.0
     portal_y = Math.floor(feet.y())
     portal_z = Math.floor(origin_z)
-    replaced_below = level.get_block(portal_x, portal_y - 1.0, portal_z)
-    replaced_portal = level.get_block(portal_x, portal_y, portal_z)
-    replaced_above = level.get_block(portal_x, portal_y + 1.0, portal_z)
-    level.place_block(portal_x, portal_y - 1.0, portal_z, "minecraft:stone")
-    level.place_block(portal_x, portal_y + 1.0, portal_z, "minecraft:air")
-    level.place_block(portal_x, portal_y, portal_z, "minecraft:portal")
+    ctx.place_temporary_block(portal_x, portal_y - 1.0, portal_z, "minecraft:stone")
+    ctx.place_temporary_block(portal_x, portal_y + 1.0, portal_z, "minecraft:air")
+    ctx.place_temporary_block(portal_x, portal_y, portal_z, "minecraft:portal")
 }
 
 # Saves the number once the client has the block, then waits until its own copy of the number is the

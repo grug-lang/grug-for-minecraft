@@ -34,9 +34,18 @@ public class BlockSolidMixin {
         Object self = this;
         if (self instanceof GrugBlock) {
             GrugBlock grugBlock = (GrugBlock) self;
-            if (grugBlock.drawsCustomGeometryOnceDeclared() && !grugBlock.declaresOpaqueCube()) {
+            if (grugBlock.declaredSeeThrough()) {
                 cir.setReturnValue(false);
             }
+        }
+    }
+
+    /** The world asks this to decide whether a head in the block suffocates. */
+    @Inject(method = "isCube", at = @At("HEAD"), cancellable = true)
+    private void grug$liquidIsNotSolid(CallbackInfoReturnable<Boolean> cir) {
+        Object self = this;
+        if (self instanceof GrugBlock && ((GrugBlock) self).declaredLiquid()) {
+            cir.setReturnValue(false);
         }
     }
 }

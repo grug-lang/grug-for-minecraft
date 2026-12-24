@@ -17,6 +17,11 @@ public final class GrugDeclarations {
     public static final Map<String, GrugBlockData> declaredBlocks = new HashMap<>();
     public static final Map<Long, GrugBlockData> blockDataByFileId = new HashMap<>();
 
+    /** The liquid the grug block of {@code blockFileId} is a still source of, or null. */
+    public static String liquidOf(long blockFileId) {
+        return blockDataByFileId.get(blockFileId).liquid;
+    }
+
     public static final Map<String, GrugItemData> declaredItems = new HashMap<>();
     public static final Map<Long, GrugItemData> itemDataByFileId = new HashMap<>();
 

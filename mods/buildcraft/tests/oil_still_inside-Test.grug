@@ -1,0 +1,53 @@
+# Covers the view from inside still oil: a column of oil blocks around the camera, with a stone wall
+# touching it. The wall's faces against the oil are drawn and nothing covers the view, because oil is
+# no full, opaque cube. The reference has no still frame of oil to compare, as
+# oil_still_placed-Test.grug explains. The screenshot is the assertion.
+
+# How many runner ticks in a row the world has answered settled, as frame_placed-Test.grug waits.
+settled_ticks: number = 0
+
+export tick(ctx: TestTickContext) {
+    if me.is_reference() {
+        return
+    }
+    if ctx.current_tick() == 0 {
+        _setup(ctx)
+        ctx.not_done()
+    } else if not ctx.world_settled() {
+        settled_ticks = 0
+        ctx.not_done()
+    } else if settled_ticks < 5 {
+        settled_ticks = settled_ticks + 1
+        ctx.not_done()
+    } else {
+        ctx.screenshot().equals(r"screenshots/oil_still_inside", 100, 100, 578, 596)
+    }
+}
+
+local _setup(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    ctx.set_box_radius(6)
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y()
+    z: number = origin.z()
+
+    # Thirteen blocks square of stone one block south of the camera.
+    wy: number = y - 6
+    while wy < y + 7 {
+        wx: number = x - 6
+        while wx < x + 7 {
+            level.place_block(wx, wy, z + 1, "minecraft:stone")
+            wx = wx + 1
+        }
+        wy = wy + 1
+    }
+
+    # The column reaches from below the feet to above the head, so the camera is inside oil whether
+    # the loader puts the origin at the feet or at the eyes.
+    oy: number = y - 2
+    while oy < y + 3 {
+        level.place_block(x, oy, z, "grug:oil_still")
+        oy = oy + 1
+    }
+}

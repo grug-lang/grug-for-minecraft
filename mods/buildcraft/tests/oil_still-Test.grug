@@ -1,0 +1,34 @@
+# Covers BuildCraft 2.2.14's BlockOilStill: the block is a source of buildcraft:oil that the pump
+# takes like any liquid, one 1000 mB block for 10 energy, and pushes into the tank beside it, and it
+# cannot be targeted, as a liquid block cannot.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 20
+    z: number = Math.floor(origin.z())
+
+    level.place_block(x, y - 1, z, "grug:oil_still")
+    level.place_block(x, y, z, "grug:pump")
+    level.place_block(x + 1, y, z, "grug:tank")
+
+    liquid: Option[string] = level.get_liquid(x, y - 1, z)
+    ctx.assert(liquid.has(), "Still oil should hold a liquid.")
+    ctx.assert(liquid.unwrap() == "buildcraft:oil", "Still oil should be buildcraft:oil.")
+    ctx.assert(level.is_liquid_source(x, y - 1, z), "Still oil should be a source.")
+    ctx.assert(not ctx.block_ray_trace(level, x, y - 1, z, 0.5, 0.01, 0.5, 0.5, 0.99, 0.5), "Oil should not be targeted.")
+    ctx.assert(not ctx.block_ray_trace(level, x, y - 1, z, 0.5, 0.5, -0.5, 0.5, 0.5, 1.5), "A ray crossing oil should miss it.")
+
+    pump: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    tank: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+
+    level.set_time(0)
+    pump.set_saved_number("aim_y", y - 1)
+    pump.set_saved_number("tube_y", y - 1 + 0.005)
+    ctx.assert(pump.receive_energy(100) == 100, "The pump should take the 100 energy it is offered.")
+    ctx.tick_block_entity(pump, 1)
+    ctx.tick_block_entity(pump, 1)
+    ctx.assert(level.get_block(x, y - 1, z) == "minecraft:air", "The pump should take the oil block.")
+    ctx.assert(tank.get_liquid().unwrap() == "buildcraft:oil", "The tank should hold the oil.")
+    ctx.assert(tank.get_liquid_amount() == 1000, "The tank should hold the block's 1000 mB.")
+}

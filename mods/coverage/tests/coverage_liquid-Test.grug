@@ -1,0 +1,35 @@
+# Covers BlockInitContext.set_liquid: the block answers Level.get_liquid with the name it declared
+# and is a source, an ordinary block answers neither, and a liquid block with an empty shape is hit
+# by no ray, outlines nothing and collides with nothing. The declared name is a liquid for every other entry too, so a
+# tank takes it. A liquid block is not solid either: a mob's head fits inside one, so the square
+# under it is a spawn space, and it is no ground to spawn on.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y()
+    z: number = origin.z()
+
+    level.place_block(x, y, z, "grug:coverage_mat_soil")
+    level.place_block(x + 2, y, z, "grug:coverage_block")
+
+    # Declaring a block's name as a liquid's makes no liquid of the block.
+    declare_liquid("grug:coverage_block")
+
+    liquid: Option[string] = level.get_liquid(x, y, z)
+    ctx.assert(liquid.has(), "A block that declared set_liquid should hold a liquid.")
+    ctx.assert(liquid.unwrap() == "grug:coverage_fluid", "get_liquid should answer the declared name.")
+    ctx.assert(level.is_liquid_source(x, y, z), "A declared liquid block should be a source.")
+    ctx.assert(not level.get_liquid(x + 2, y, z).has(), "A grug block that declared no liquid should hold none.")
+    ctx.assert(not level.is_liquid_source(x + 2, y, z), "A grug block that declared no liquid should be no source.")
+    ctx.assert(not ctx.block_ray_trace(level, x, y, z, 0.5, 0.01, 0.5, 0.5, 0.99, 0.5), "A ray through a block with an empty shape should miss it.")
+    ctx.assert(not ctx.block_ray_trace(level, x, y, z, 0.5, 0.5, -0.5, 0.5, 0.5, 1.5), "A ray crossing a block with an empty shape should miss it.")
+    ctx.assert(not ctx.block_selection(level, x, y, z, 0.5, 0.5, 0.5), "A block with an empty shape should outline nothing.")
+    ctx.assert(not ctx.block_collision(level, x, y, z, 0.1, 0.1, 0.1, 0.9, 0.9, 0.9), "A block with an empty shape should collide with nothing.")
+
+    level.place_block(x, y + 5, z, "minecraft:stone")
+    level.place_block(x, y + 7, z, "grug:coverage_mat_soil")
+    level.place_block(x + 2, y + 5, z, "grug:coverage_mat_soil")
+    ctx.assert(level.is_hostile_spawn_space(x, y + 6, z), "A head inside a liquid block should not be inside a solid block.")
+    ctx.assert(not level.is_hostile_spawn_space(x + 2, y + 6, z), "A liquid block should be no ground to spawn on.")
+}

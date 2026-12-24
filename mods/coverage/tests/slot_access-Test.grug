@@ -95,7 +95,8 @@ local _check_range(ctx: TestTickContext, level: Level, x: number, y: number, z: 
 # The block declared a last below the first for insertion, and the result slot alone for extraction,
 # in its init(), which is what a machine does.
 local _check_closed(ctx: TestTickContext, level: Level, x: number, y: number, z: number, diamond: Item) {
-    level.place_block(x, y, z, "grug:coverage_slots_closed")
+    # This cell is past the area the next room build clears, so it is a temporary block (#3209).
+    ctx.place_temporary_block(x, y, z, "grug:coverage_slots_closed")
     be: BlockEntity = level.get_block_entity(x, y, z).unwrap()
 
     # An inventory with no slot another block may use takes nothing at all.

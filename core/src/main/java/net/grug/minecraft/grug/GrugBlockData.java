@@ -21,6 +21,10 @@ public class GrugBlockData {
     public float light = 0.0f;
 
     public String material = "stone";
+
+    /** The liquid this block is a still source of, or null, declared by set_liquid. */
+    public String liquid = null;
+
     public int inventorySize = 0;
 
     /**
@@ -44,6 +48,28 @@ public class GrugBlockData {
      * view exactly when its own block is.
      */
     public boolean frameRenderBounds = false;
+
+    /**
+     * Whether the block is not a full, opaque cube: it draws its own geometry without having
+     * declared set_opaque_cube, or it is a liquid, which entities are inside of without
+     * suffocating. The loaders take its opacity and its neighbours' face culling from this.
+     */
+    public boolean seeThrough() {
+        return liquid != null || (customRender && !opaqueCube);
+    }
+
+    /**
+     * Cleared before a hot reload's init() so it declares from scratch: a script that dropped its
+     * set_block_entity, set_custom_render or set_liquid would otherwise keep what it declared.
+     */
+    public void forgetScriptDeclarations() {
+        blockEntityString = null;
+        customRender = false;
+        flatLighting = false;
+        hasShape = false;
+        hasDisplayTick = false;
+        liquid = null;
+    }
 
     /**
      * Whether the chunk's geometry holds this block's shape, which a frame-only block has none of.
