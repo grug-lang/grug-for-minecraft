@@ -102,6 +102,9 @@ die () {
     exit 1
 } >&2
 
+# Refuses --stop while a build runs (#3202); a regenerated wrapper must keep this line.
+. "$APP_HOME/../../.github/scripts/guard-gradle-stop.sh"
+
 # OS specific support (must be 'true' or 'false').
 cygwin=false
 msys=false
