@@ -325,14 +325,9 @@ public final class GrugSheets {
          * <p>Callable more than once for the same slot, which is how a hot reload of a texture
          * reaches a sheet that was already built: {@link #beginReload} clears the pixels and the
          * loader puts every sprite again.
-         */
-        public void put(GrugSpriteSlots.Slot slot, InputStream is) {
-            put(slot, is, null);
-        }
-
-        /**
-         * As {@link #put(GrugSpriteSlots.Slot, InputStream)}, for a texture that may ship a {@code
-         * .png.mcmeta}, which {@link GrugSheetAnimator} plays.
+         *
+         * @param mcmeta the texture's {@code .png.mcmeta}, which {@link GrugSheetAnimator} plays,
+         *     or null when it ships none
          */
         public void put(GrugSpriteSlots.Slot slot, InputStream is, InputStream mcmeta) {
             reserve(slot.sheet());
