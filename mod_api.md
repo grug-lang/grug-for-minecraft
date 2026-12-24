@@ -540,6 +540,7 @@ Option.new() Option[$Value]
 .pitch() number
 .position() Vec3
 .ray_trace(reach: number) Option[RayHit]
+.send_message(text: string)
 .set_cursor_stack(stack: ItemStack)
 .take_inventory_items(slot: number, count: number) number
 .yaw() number
@@ -718,6 +719,7 @@ String.trim(text: string) string
 .gui_top() number
 .gui_width() number
 .healed_health() number
+.heard_chat(text: string) number
 .heard_sounds(sound: string) number
 .held_ender_teleports() number
 .high_block_round_trip() number

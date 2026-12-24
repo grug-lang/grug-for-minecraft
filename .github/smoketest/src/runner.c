@@ -363,6 +363,7 @@ static int run_test(
     player_sneaking = false;
     raining = false;
     nsounds = 0;
+    nchat_sent = 0;
     player_shift = false;
     player_dimension = "overworld";
     int rc = 0;

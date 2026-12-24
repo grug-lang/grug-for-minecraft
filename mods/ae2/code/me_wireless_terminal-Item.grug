@@ -14,8 +14,7 @@
 # terminal, the battery has to hold at least 0.5 AE (hasPower), and an access point of that
 # terminal's grid has to be active and have the player strictly inside its range
 # (WirelessTerminalGuiObject.testWap, from the block's corner to the player's feet).
-# Deviations: a refusal is silent, because Chat.send is client only and this runs on the server,
-# where the reference says why. While the screen is open it drains wireless_getDrainRate(range),
+# A refusal tells the player why, in the reference's words. While the screen is open it drains wireless_getDrainRate(range),
 # one AE per tick per block of the access point's range, taken every 11 ticks, and closes when the
 # player leaves every access point's range or the battery runs out. A Charger fills the battery.
 export init(ctx: ItemInitContext) {
@@ -25,10 +24,12 @@ export init(ctx: ItemInitContext) {
 export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
     bag: Store = stack.get_data()
     if bag.list_size("text") == 0 {
+        player.send_message("Device is not linked.")
         return
     }
     key_text: string = bag.get_list_text("text", 0, "encryptionKey")
     if key_text == "" {
+        player.send_message("Device is not linked.")
         return
     }
     key_opt: Option[number] = String.to_number(key_text)
@@ -38,12 +39,15 @@ export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
     store: Store = ctx.get_store()
     grid: string = _linked_grid(store, key_opt.unwrap())
     if grid == "" {
+        player.send_message("Station can not be located.")
         return
     }
     if bag.get_number("internalCurrentPower") < 0.5 {
+        player.send_message("Device is low on power.")
         return
     }
     if _covered(store, ctx.get_level(), player.position(), grid) == 0 {
+        player.send_message("Wireless Out Of Range.")
         return
     }
     _open(ctx, player, stack, grid)
@@ -62,6 +66,7 @@ export gui_button(ctx: ItemUseContext, player: Player, stack: ItemStack, button:
     grid: string = _linked_grid(store, key.unwrap())
     range: number = _covered(store, ctx.get_level(), player.position(), grid)
     if range == 0 {
+        player.send_message("Wireless Out Of Range.")
         player.close_screen()
         return
     }
@@ -73,6 +78,7 @@ export gui_button(ctx: ItemUseContext, player: Player, stack: ItemStack, button:
     power: number = Math.max(0, bag.get_number("internalCurrentPower") - range * 11)
     bag.set_number("internalCurrentPower", power)
     if power < 0.5 {
+        player.send_message("Device is low on power.")
         player.close_screen()
         return
     }

@@ -132,6 +132,25 @@ static union grug_value TTC_heard_sounds(ARGS) {
 }
 REGISTER("TestTickContext", "heard_sounds", TTC_heard_sounds);
 
+// The lines Player.send_message sent since the test started.
+#define CHAT_MAX 64
+static char chat_sent[CHAT_MAX][128];
+size_t nchat_sent;
+static union grug_value Player_send_message(ARGS) {
+    UNUSED;
+    if (nchat_sent >= CHAT_MAX) { stubbed = true; return none(); }  // SMOKETEST_EXCL@2026-12-25T00:00Z: no committed test sends more than 64 lines
+    snprintf(chat_sent[nchat_sent++], sizeof chat_sent[0], "%s", a[1]._string);
+    return none();
+}
+REGISTER("Player", "send_message", Player_send_message);
+static union grug_value TTC_heard_chat(ARGS) {
+    UNUSED;
+    double count = 0;
+    for (size_t i = 0; i < nchat_sent; i++) count += !strcmp(chat_sent[i], a[1]._string);
+    return num(count);
+}
+REGISTER("TestTickContext", "heard_chat", TTC_heard_chat);
+
 // The toy world's weather: rain reaches a block with nothing above it, in every biome.
 bool raining;
 static union grug_value Level_is_raining_at(ARGS) {

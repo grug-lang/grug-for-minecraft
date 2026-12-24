@@ -732,6 +732,7 @@ extern bool raining;
 extern uint64_t block_exploded_fn, block_projectile_hit_fn, block_dispensed_fn;
 bool run_block_event(const char* name, uint64_t fn, const long p[3], int extra);
 extern size_t nsounds;
+extern size_t nchat_sent;
 bool block_replaceable(const char* name);
 bool block_untargetable(const char* name);
 const char* declare_liquid_name(const char* caller, const char* name);

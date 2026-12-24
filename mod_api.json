@@ -7089,6 +7089,17 @@
 						}
 					]
 				},
+				"send_message": {
+					"description": "Puts `text` in this player's chat as one line. It runs on the server and reaches only this player, which Chat.send, the client's own line, cannot do from server code. Forge's equivalent is EntityPlayer.addChatMessage, Fabric's PlayerEntity.sendMessage.",
+					"parameters": [
+						{
+							"name": "text",
+							"type": {
+								"name": "string"
+							}
+						}
+					]
+				},
 				"set_cursor_stack": {
 					"description": "Puts a stack on the cursor of the player's open screen, replacing what it held.",
 					"parameters": [
@@ -10041,6 +10052,20 @@
 					"return_type": {
 						"name": "number"
 					}
+				},
+				"heard_chat": {
+					"description": "Test only: how many times this exact line was sent to a player's chat with Player.send_message since the test started.",
+					"return_type": {
+						"name": "number"
+					},
+					"parameters": [
+						{
+							"name": "text",
+							"type": {
+								"name": "string"
+							}
+						}
+					]
 				},
 				"heard_sounds": {
 					"description": "Test only: how many times the sound with this name was played with Level.play_sound since the test started.",
