@@ -16,6 +16,10 @@ export tick(ctx: TestTickContext) {
 
     if step == 0 {
         level.place_block(x, y, z, "grug:me_molecular_assembler")
+        level.place_block(x, y, z - 1, "grug:me_cable_bus")
+        ctx.set_held_item(ctx.get_player(), item(resource_location("grug:me_cable_glass_white")))
+        ctx.use_block(level, x, y, z - 1)
+        ctx.assert(ctx.mining_crack(level, x, y, z), "The assembler should draw its frame and the cable's tubes.")
         level.place_block(x + 3, y, z, "grug:me_molecular_assembler")
         level.place_block(x + 6, y, z, "grug:me_molecular_assembler")
         normal: BlockEntity = level.get_block_entity(x, y, z).unwrap()
