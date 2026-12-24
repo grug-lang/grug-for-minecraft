@@ -38,11 +38,6 @@ public final class GrugServerRun1122 {
 
     @SubscribeEvent
     public void onServerTick(TickEvent.ServerTickEvent event) {
-        if (event.phase == TickEvent.Phase.END) {
-            net.grug.minecraft.grug.GrugServerRoots.tick(
-                    net.minecraftforge.fml.common.FMLCommonHandler.instance()
-                            .getMinecraftServerInstance());
-        }
         ModLoaderAdapter adapter = GrugCore.getAdapter();
         // FML posts every tick twice, and the world has already moved by the end one. Both sides of
         // that rule are core's tested GrugServerTick.servesRun.
