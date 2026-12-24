@@ -55,6 +55,19 @@ public final class GrugDimensionMove {
     private long calmSinceMillis;
     private long budgetSinceMillis;
 
+    /** The game's own limit on how far one move may report, ten blocks, squared. */
+    private static final double LIMIT_DISTANCE_SQUARED = 100.0;
+
+    /**
+     * Whether a report this far from the server's position is one the game would disconnect for.
+     * Only such a report is answered by this guard, and only such a report is kept for the replay:
+     * the game drops any other report that has not reached the teleport target, and playing one
+     * back would move the player to where an older teleport put them (#3192).
+     */
+    public static boolean isOverLimit(double dx, double dy, double dz) {
+        return dx * dx + dy * dy + dz * dz > LIMIT_DISTANCE_SQUARED;
+    }
+
     /** Arms the guard for one server teleport of the joined test player and starts its bounds. */
     public void arm(long nowMillis) {
         armed = true;

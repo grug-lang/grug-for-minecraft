@@ -1,0 +1,55 @@
+# Two set_player_position calls in one tick leave the player where the second one named, however far
+# behind the joined client is (#3192). On a dedicated server the client echoes each teleport in
+# turn, so the echo of the first one reaches the server after the second was issued.
+# b1.7.3-stationapi's move guard stored that stale report and played it back once the second echo
+# had landed, which left the server's player at the first position: a later test then built its room
+# and took its capture from there.
+started: bool = false
+moved: bool = false
+reads: number = 0
+start_x: number = 0.0
+start_z: number = 0.0
+
+export tick(ctx: TestTickContext) {
+    if not started {
+        started = true
+        ctx.not_done()
+        return
+    }
+    if not ctx.world_settled() {
+        ctx.not_done()
+        return
+    }
+    if not moved {
+        eye: Vec3 = ctx.camera()
+        start_x = eye.x()
+        start_z = eye.z()
+        # Both moves in this tick, so the client has answered neither when the second is made. The
+        # first stays within the ten blocks the game itself lets a move cover.
+        ctx.set_player_position(start_x + 3.0, eye.y() - 1.62, start_z)
+        ctx.set_player_position(start_x, eye.y() - 1.62, start_z)
+        moved = true
+        ctx.not_done()
+        return
+    }
+    # Asking the client for its camera returns only once it has answered, and its echoes of both
+    # teleports are sent before that answer, so the next tick's server has handled them.
+    camera: Vec3 = ctx.camera()
+    feet: Vec3 = ctx.get_player().position()
+    ctx.assert(_near(feet.x(), start_x), _message("The player should stay at the x the second move named; the server has it at ", feet.x()))
+    ctx.assert(_near(feet.z(), start_z), _message("The player should stay at the z the second move named; the server has it at ", feet.z()))
+    ctx.assert(_near(camera.x(), start_x), _message("The camera should be at the x the second move named; it is at ", camera.x()))
+    reads = reads + 1
+    if reads < 5 {
+        ctx.not_done()
+    }
+}
+
+# A block in 1024, the tolerance the other set_player_position tests use.
+local _near(a: number, b: number) bool {
+    return a > b - 0.0009765625 and a < b + 0.0009765625
+}
+
+local _message(text: string, value: number) string {
+    return String.concat(text, String.from_number(value))
+}

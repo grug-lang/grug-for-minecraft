@@ -36,12 +36,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * its queued moves before or after its echo of the teleport is a race between its tick thread and
  * its packet reader: the server saw a far move after the landing and kicked the test player in run
  * 47529222875, and the same burst arrived before the landing in the probe run of the same travel. A
- * teleport's arming therefore keeps the last queued position packet and plays it back once the
- * landing has been handled, so the arm answers that order on every run instead of one race in many.
- * The landing that carries a queued move does not advance the calm run and the replay does not
- * spend the budget, so the stored move is always answered under the tolerance it was stored under.
- * The packet is the client's own, unchanged, and only the test adapter's teleports arm the guard (a
- * dimension travel, a set-position, a snap and a restore, #2407), so no other move is reordered.
+ * teleport's arming therefore keeps the last queued over-limit position packet and plays it back
+ * once the landing has been handled, so the arm answers that order on every run instead of one race
+ * in many. The landing that carries a queued move does not advance the calm run and the replay does
+ * not spend the budget, so the stored move is always answered under the tolerance it was stored
+ * under. The packet is the client's own, unchanged, and only the test adapter's teleports arm the
+ * guard (a dimension travel, a set-position, a snap and a restore, #2407), so no other move is
+ * reordered.
  *
  * <p>A joined client at the test speed has the same burst in flight at the runner's set-position,
  * snap and restore teleports, so those arm the guard too (#2407). Its bounds are real time, not
@@ -151,18 +152,17 @@ public abstract class ServerPlayNetworkHandlerMoveMixin implements GrugDimension
             } else {
                 // The game ignores a move that has not reached the teleport target yet, so the
                 // burst can still be answered when it arrives after this one. Keep the last
-                // position packet of that burst for the landing to play back (the class comment).
-                if (hasPosition) {
+                // over-limit position packet of that burst for the landing to play back (the class
+                // comment). A nearer one stays ignored: it can be the client's late echo of an
+                // older teleport, which a replay would apply after the newer one (#3192).
+                if (hasPosition && grug$isOverLimit(packet)) {
                     this.grug$queuedMove = packet;
                 }
                 return;
             }
         }
         if (hasPosition) {
-            double dx = packet.x - this.player.x;
-            double dy = packet.y - this.player.y;
-            double dz = packet.z - this.player.z;
-            if (dx * dx + dy * dy + dz * dz > 100.0) {
+            if (grug$isOverLimit(packet)) {
                 if (state.tolerateOverLimit(grug$nowMillis())) {
                     System.out.println(
                             "[GRUG CI] tolerated move "
@@ -244,6 +244,13 @@ public abstract class ServerPlayNetworkHandlerMoveMixin implements GrugDimension
         if (this.grug$armedPositionMove) {
             ((GrugEntityFallAccess) this.player).grug$resetFallDistance();
         }
+    }
+
+    /** Whether this packet reports a position the game's own limit refuses. */
+    @Unique
+    private boolean grug$isOverLimit(PlayerMovePacket packet) {
+        return GrugDimensionMove.isOverLimit(
+                packet.x - this.player.x, packet.y - this.player.y, packet.z - this.player.z);
     }
 
     /**
