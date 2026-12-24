@@ -70,9 +70,9 @@ public final class GrugDimensionMove {
 
     /**
      * The move to play back after the landing, given the one already queued and a move that reached
-     * the server before it. Only an over-limit position report replaces the queued one. A nearer one
-     * can be the client's late echo of an older teleport, which a replay would apply after the newer
-     * one (#3192).
+     * the server before it. Only an over-limit position report replaces the queued one. A nearer
+     * one can be the client's late echo of an older teleport, which a replay would apply after the
+     * newer one (#3192).
      */
     public static <T> T queuedAfter(
             T queued, T move, boolean hasPosition, double dx, double dy, double dz) {
