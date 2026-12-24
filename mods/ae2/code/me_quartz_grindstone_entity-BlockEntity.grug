@@ -12,8 +12,7 @@ export render(ctx: RenderContext) {
 # The reference's grinder registry adds an ore's dust, an ingot's dust and the four grind.recipe
 # rows; a dust only exists for the ores and ingots below, so coal, charcoal, obsidian and the other
 # mods' ores have no recipe, exactly as the reference finds them.
-# The reference drops an output that does not fit in slots 3 to 5 in front of the block; with no
-# orientation stored, the port drops it at the block's own centre and records that as a deviation.
+# An output that does not fit in slots 3 to 5 drops in front of the block.
 export tick() {
     store: Store = me.get_store()
     pos: BlockPos = me.block_pos()
@@ -87,7 +86,7 @@ local _outputs(kind: number) {
 }
 
 # Fills slots 3 to 5 with a stack of the item, matching the damage it already holds, and drops what
-# does not fit as one item entity at the block's centre.
+# does not fit in front of the block.
 local _add_output(item_to_add: Item, damage: number, count: number) {
     left: number = count
     slot: number = 3
@@ -108,8 +107,25 @@ local _add_output(item_to_add: Item, damage: number, count: number) {
     if left > 0 {
         pos: BlockPos = me.block_pos()
         centre: Vec3 = pos.center()
+        front: number = me.get_forward()
+        x: number = centre.x()
+        y: number = centre.y()
+        z: number = centre.z()
+        if front == 0 {
+            y = y - 1
+        } else if front == 1 {
+            y = y + 1
+        } else if front == 2 {
+            z = z - 1
+        } else if front == 3 {
+            z = z + 1
+        } else if front == 4 {
+            x = x - 1
+        } else {
+            x = x + 1
+        }
         stack: ItemStack = item_stack(item_to_add, damage, left)
-        dropped: ItemEntity = item_entity(me.level(), centre.x(), centre.y(), centre.z(), stack)
+        dropped: ItemEntity = item_entity(me.level(), x, y, z, stack)
         dropped.set_pickup_delay(10)
         dropped.entity().spawn(me.level())
     }
