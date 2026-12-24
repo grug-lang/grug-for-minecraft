@@ -119,8 +119,19 @@ local _chest_panel(player: Player, entity: BlockEntity) {
     layout.add_text("Inventory", 8, 73, ink)
     layout.add_player_inventory(8, 84, 8, 142)
     layout.add_slot(1, 80, 37)
+    _cells_only(layout, 1)
     layout.add_button("priority", "", 154, 0, 22, 22)
     layout.open(player, entity)
+}
+
+# The storage cells the port's cell handler reads, the only items a cell slot takes.
+local _cells_only(layout: GUI, slot: number) {
+    layout.set_slot_limit(slot, 1)
+    layout.add_slot_filter(slot, item(resource_location("grug:me_storage_cell_1k")), 1)
+    layout.add_slot_filter(slot, item(resource_location("grug:me_storage_cell_4k")), 1)
+    layout.add_slot_filter(slot, item(resource_location("grug:me_storage_cell_16k")), 1)
+    layout.add_slot_filter(slot, item(resource_location("grug:me_storage_cell_64k")), 1)
+    layout.add_slot_filter(slot, item(resource_location("grug:me_creative_storage_cell")), 1)
 }
 
 # The reference's priority screen, GuiPriority: 176 by 166, the title at (8, 6), the number box at

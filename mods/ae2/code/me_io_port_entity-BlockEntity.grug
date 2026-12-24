@@ -18,8 +18,8 @@
 # the cell has room for, and an EMPTY pass subtracts only what the network took, which is the
 # reference putting the refused part back.
 # Slots 12 to 14 are the reference's three upgrade slots, which the sides do not reach. Each slot
-# counts as at most one card, the reference's stack limit of 1, because the host has no per-slot
-# limit. The three modes are saved numbers the GUI's buttons write.
+# counts as at most one card, the reference's stack limit of 1, which the screen also keeps with a
+# slot limit. The three modes are saved numbers the GUI's buttons write.
 export init(ctx: BlockEntityInitContext) {
     if me.get_saved_number("io_init") == 0 {
         me.set_saved_number("io_init", 1.0)

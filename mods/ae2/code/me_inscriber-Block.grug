@@ -1,8 +1,8 @@
 # Inscriber (BlockInscriber) (#2439): Material.iron with AEBaseBlock's default hardness 2.2, four
 # slots and its block entity, which is the grid node. Slots 0 and 1 take presses, slot 2 the item
 # being worked and slot 3 the output, and the reference's getInventoryStackLimit is 1 for all four,
-# which the host has no per-slot limit entry for, so a stack can be placed and the task matcher then
-# refuses it as the reference does. The reference draws the machine and its pressed item from
+# which the screen keeps with a slot limit; automation can still put a stack in, and the task matcher
+# then refuses it as the reference does. The reference draws the machine and its pressed item from
 # RenderInscriber; the renderer is a later wave, so this block keeps the default cube.
 export init(ctx: BlockInitContext) {
     ctx.set_material("iron")
