@@ -9,7 +9,7 @@
 // two sweeps are two flags: its clearMobs takes every spawned mob inside the box, and its clearItems
 // takes the tracked mobs, the ones spawn_mob added, out of the whole level. A mob spawn_world_mob
 // added is left to the area sweep alone, which is the distinction #2128's test needs.
-struct mob { double x, y, z; const char* category; bool spawned; bool tracked; double health, height, fire; int sheep; };
+struct mob { double x, y, z; const char* category; bool spawned; bool tracked; double health, height, fire; int sheep; double vx, vy, vz; };
 static struct mob* mobs;
 static size_t nmobs, capmobs;
 // The three categories Level.count_mobs and remove_entities take, in the contract's order.
@@ -290,9 +290,17 @@ static union grug_value TTC_item_entity_position(ARGS) {
     return id(v);
 }
 REGISTER("TestTickContext", "item_entity_position", TTC_item_entity_position);
+// A mob's motion is kept so that a knock back can be read, though this host moves no mob.
+static struct mob* mob_of(uint64_t h);
 static union grug_value Entity_set_delta_movement(ARGS) {
     UNUSED;
-    if (get_obj(a[0]._id, K_ENTITY)->has) { stubbed = true; return none(); }  // this host moves no mob
+    struct mob* m = mob_of(a[0]._id);
+    if (m) {
+        struct obj* to = get_obj(a[1]._id, K_VEC3);
+        if (!to) return fail("Entity.set_delta_movement: not a Vec3");  // SMOKETEST_EXCL_BRANCH@2026-12-24T23:55Z: grug type-checks the vector argument, so no test can pass another object and the refusal is untaken
+        m->vx = to->x; m->vy = to->y; m->vz = to->z;
+        return none();
+    }
     struct ent* e = ent_of(a[0]._id, K_ENTITY);
     struct obj* v = get_obj(a[1]._id, K_VEC3);
     if (!e) return fail("Entity.set_delta_movement: not an Entity");  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: grug type-checks the entity argument, so no test can pass another object and the refusal is untaken
@@ -303,7 +311,12 @@ static union grug_value Entity_set_delta_movement(ARGS) {
 REGISTER("Entity", "set_delta_movement", Entity_set_delta_movement);
 static union grug_value Entity_get_delta_movement(ARGS) {
     UNUSED;
-    if (get_obj(a[0]._id, K_ENTITY)->has) { stubbed = true; return none(); }  // this host moves no mob
+    struct mob* m = mob_of(a[0]._id);
+    if (m) {
+        uint64_t n = new_obj(K_VEC3);
+        objs[n - 1].x = m->vx; objs[n - 1].y = m->vy; objs[n - 1].z = m->vz;
+        return id(n);
+    }
     struct ent* e = ent_of(a[0]._id, K_ENTITY);
     if (!e) return fail("Entity.get_delta_movement: not an Entity");  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: grug type-checks the entity argument, so no test can pass another object and the refusal is untaken
     double vx = e->vx, vy = e->vy, vz = e->vz;  // before new_obj, which may move the table

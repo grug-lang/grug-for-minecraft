@@ -7,7 +7,7 @@
 # does the same with gold's 196.96655. A paint ball dyes a sheep, or leaves paint against
 # the face it hits.
 # Each Acceleration Card, put in through the Cell Workbench, fires one more shot of metal a click.
-# Deviations: a shot pushes no entity back and colours no player.
+# Deviations: a shot colours no player.
 
 export init(ctx: ItemInitContext) {
     ctx.set_max_stack(1)
@@ -104,6 +104,7 @@ local _shoot(level: Level, player: Player, power: number) {
             entity: Entity = target.unwrap()
             damage: number = Math.ceil(penetration / 20)
             penetration = penetration - damage
+            _knock_back(entity, player, hit.position())
             entity.damage(damage)
             if entity.health() > 0 {
                 return
@@ -118,6 +119,21 @@ local _shoot(level: Level, player: Player, power: number) {
             penetration = (penetration - hardness) * 0.6
         }
     }
+}
+
+# EntityLivingBase.knockBack, which the reference calls with the shot's direction: the motion is
+# halved and pushed 0.4 along the shot and up, to at most 0.4 upward.
+local _knock_back(entity: Entity, player: Player, hit: Vec3) {
+    from: Vec3 = player.position()
+    dx: number = hit.x() - from.x()
+    dz: number = hit.z() - from.z()
+    length: number = Math.sqrt(dx * dx + dz * dz)
+    if length == 0 {
+        return
+    }
+    motion: Vec3 = entity.get_delta_movement()
+    up: number = Math.min(0.4, motion.y() / 2 + 0.4)
+    entity.set_delta_movement(Vec3.new(motion.x() / 2 + dx / length * 0.4, up, motion.z() / 2 + dz / length * 0.4))
 }
 
 local _paint(level: Level, player: Player, colour: number, lumen: bool) {

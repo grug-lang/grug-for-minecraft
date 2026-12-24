@@ -70,6 +70,11 @@ export tick(ctx: TestTickContext) {
     ctx.use_held_item(player)
     ctx.assert(_power(ctx, player) == 5200.0, "Two Acceleration Cards should fire three shots.")
     ctx.assert(cards.get_list_number("rows", 0, "count") == 2, "Three shots take three nuggets.")
+
+    ctx.spawn_world_mob(level, "minecraft:zombie", x + 0.5, y, z + 1.5)
+    target: Entity = ctx.find_mob(level, x + 0.5, y, z + 1.5, 1).unwrap()
+    ctx.use_held_item(player)
+    ctx.assert(target.get_delta_movement().z() > 0, "A shot should push a living entity away from the shooter.")
 }
 
 local _load(ctx: TestTickContext, player: Player, ball: Item, count: number) {
