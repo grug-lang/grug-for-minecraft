@@ -36,6 +36,8 @@ export tick(ctx: TestTickContext) {
             return
         }
         ctx.assert(accelerator.get_saved_number("powered") == 1.0, "A paid grid should power the accelerator.")
+        controller: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        ctx.assert(controller.get_saved_number("state") == 1.0, "A powered grid should light the controller.")
         cell: BlockEntity = level.get_block_entity(x, y, z + 1).unwrap()
         cell.set_saved_number("internalCurrentPower", 0.0)
         step = 2
