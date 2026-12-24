@@ -956,4 +956,11 @@ public class ServerForgeAdapter extends ForgeAdapter {
         super.forgetQueuedGivesForTest();
         GrugControlForge.server().forgetQueuedGives();
     }
+
+    @Override
+    protected void closeScreenOf(Object player) {
+        if (player instanceof net.minecraft.server.level.ServerPlayer server) {
+            server.closeContainer();
+        }
+    }
 }

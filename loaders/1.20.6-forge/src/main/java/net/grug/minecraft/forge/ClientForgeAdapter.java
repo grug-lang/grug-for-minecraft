@@ -2291,4 +2291,13 @@ public class ClientForgeAdapter extends ForgeAdapter {
             Thread.currentThread().interrupt();
         }
     }
+
+    @Override
+    protected void closeScreenOf(Object player) {
+        if (player instanceof net.minecraft.client.player.LocalPlayer local) {
+            local.closeContainer();
+        } else if (player instanceof net.minecraft.server.level.ServerPlayer server) {
+            server.closeContainer();
+        }
+    }
 }

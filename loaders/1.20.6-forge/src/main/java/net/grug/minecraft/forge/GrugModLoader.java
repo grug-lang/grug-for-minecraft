@@ -75,6 +75,8 @@ import net.minecraftforge.client.event.RenderLevelStageEvent;
 import net.minecraftforge.common.extensions.IForgeMenuType;
 import net.minecraftforge.event.AddPackFindersEvent;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.eventbus.api.Event;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
@@ -484,8 +486,20 @@ public class GrugModLoader {
             GrugDeclarations.declaredItems.put(itemData.id, itemData);
             GrugDeclarations.itemDataByFileId.put(itemFileId, itemData);
 
-            var itemReg = ITEMS.register(cleanName, () -> GrugDeclaredItem.create(itemData));
+            var itemReg =
+                    ITEMS.register(cleanName, () -> GrugDeclaredItem.create(itemData, itemFileId));
             registeredGrugItems.add(itemReg);
+        }
+    }
+
+    /**
+     * The game skips a block's use for a sneaking player who holds an item. A grug block gets it.
+     */
+    @SubscribeEvent
+    public void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
+        Block block = event.getLevel().getBlockState(event.getPos()).getBlock();
+        if (block instanceof net.grug.minecraft.forge.block.GrugBlock) {
+            event.setUseBlock(Event.Result.ALLOW);
         }
     }
 

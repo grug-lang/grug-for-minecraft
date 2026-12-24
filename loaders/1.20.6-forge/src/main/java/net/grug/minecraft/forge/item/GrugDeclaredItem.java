@@ -1,16 +1,22 @@
 package net.grug.minecraft.forge.item;
 
 import net.grug.minecraft.grug.GrugItemData;
+import net.grug.minecraft.grug.GrugItemUse;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.EquipmentSlotGroup;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
+import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -20,14 +26,16 @@ import net.minecraft.world.level.block.state.BlockState;
  */
 public class GrugDeclaredItem extends Item {
     private final GrugItemData data;
+    private final long itemFileId;
 
-    private GrugDeclaredItem(Properties properties, GrugItemData data) {
+    private GrugDeclaredItem(Properties properties, GrugItemData data, long itemFileId) {
         super(properties);
         this.data = data;
+        this.itemFileId = itemFileId;
     }
 
     /** This version takes the stack size, the durability and the damage at construction. */
-    public static GrugDeclaredItem create(GrugItemData data) {
+    public static GrugDeclaredItem create(GrugItemData data, long itemFileId) {
         Properties properties = new Properties();
         if (data.durability > 0) {
             properties.durability(data.durability);
@@ -48,7 +56,7 @@ public class GrugDeclaredItem extends Item {
                                     EquipmentSlotGroup.MAINHAND)
                             .build());
         }
-        return new GrugDeclaredItem(properties, data);
+        return new GrugDeclaredItem(properties, data, itemFileId);
     }
 
     /** The tool class the item declared, or null. */
@@ -125,5 +133,35 @@ public class GrugDeclaredItem extends Item {
             stack.hurtAndBreak(uses, attacker, EquipmentSlot.MAINHAND);
         }
         return true;
+    }
+
+    /** A click on a block runs the item's {@code use}, which keeps the game from placing it. */
+    @Override
+    public InteractionResult useOn(UseOnContext context) {
+        BlockPos pos = context.getClickedPos();
+        boolean ran =
+                GrugItemUse.useOnBlock(
+                        itemFileId,
+                        context.getLevel(),
+                        context.getPlayer(),
+                        context.getItemInHand(),
+                        pos.getX(),
+                        pos.getY(),
+                        pos.getZ(),
+                        context.getClickedFace().get3DDataValue());
+        return ran
+                ? InteractionResult.sidedSuccess(context.getLevel().isClientSide)
+                : InteractionResult.PASS;
+    }
+
+    /** A click at the air, whose held stack the export may have replaced. */
+    @Override
+    public InteractionResultHolder<ItemStack> use(
+            Level level, Player player, InteractionHand hand) {
+        ItemStack stack = player.getItemInHand(hand);
+        if (!GrugItemUse.useInAir(itemFileId, level, player, stack)) {
+            return InteractionResultHolder.pass(stack);
+        }
+        return InteractionResultHolder.sidedSuccess(player.getItemInHand(hand), level.isClientSide);
     }
 }

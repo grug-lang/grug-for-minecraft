@@ -6,6 +6,7 @@ import com.mojang.logging.LogUtils;
 import net.grug.minecraft.core.GrugBlockRegion;
 import net.grug.minecraft.core.GrugBlockSync;
 import net.grug.minecraft.core.GrugClientLight;
+import net.grug.minecraft.core.GrugEntityAccess;
 import net.grug.minecraft.core.GrugGiveCalls;
 import net.grug.minecraft.core.GrugItemList;
 import net.grug.minecraft.core.GrugItemSearch;
@@ -393,6 +394,16 @@ public abstract class ForgeAdapter extends GrugRecipeBookAdapter implements ModL
     private final GrugStacks stacks = new ForgeStacks(this);
 
     private final GrugWorldAccess worldAccess = new ForgeWorldAccess(this);
+
+    private final GrugEntityAccess entityAccess = new ForgeEntityAccess(this);
+
+    @Override
+    public GrugEntityAccess entityAccess() {
+        return entityAccess;
+    }
+
+    /** Closes a player's screen, which each side does through its own player class. */
+    protected abstract void closeScreenOf(Object player);
 
     @Override
     public GrugStacks stacks() {
