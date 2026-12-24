@@ -262,4 +262,16 @@ class GrugDimensionMoveTest {
                 move.tolerateOverLimit(GrugDimensionMove.CALM_MILLIS),
                 "this test's over-limit move is the game's to disconnect");
     }
+
+    @Test
+    void onlyAMoveBeyondTenBlocksIsOverTheLimit() {
+        assertFalse(GrugDimensionMove.isOverLimit(0, 0, 0));
+        assertFalse(
+                GrugDimensionMove.isOverLimit(2.5, 4, -0.5),
+                "the stale echo of #3192 is a move the game drops rather than kicks for");
+        assertFalse(GrugDimensionMove.isOverLimit(10, 0, 0), "the game allows exactly ten blocks");
+        assertTrue(GrugDimensionMove.isOverLimit(10.001, 0, 0));
+        assertTrue(GrugDimensionMove.isOverLimit(0, -11, 0));
+        assertTrue(GrugDimensionMove.isOverLimit(6, 6, 6));
+    }
 }
