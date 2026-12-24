@@ -742,6 +742,7 @@ local _part_screen(entity: BlockEntity, side: number, player: Player) bool {
             layout5.add_player_inventory(8, -83, 8, -25)
             layout5.add_item_view(items, 9, 18, 9)
             _term_widgets(layout5, entity, side)
+            _term_settings(layout5, entity, side)
             _view_slots(layout5)
             _craft_tabs(layout5, side)
             layout5.open(player, entity)
@@ -757,6 +758,7 @@ local _part_screen(entity: BlockEntity, side: number, player: Player) bool {
             _craft_result(layout18, entity, side)
             layout18.add_button(_part_button(side, "gridclear"), "", 92, -156, 8, 8)
             _term_widgets(layout18, entity, side)
+            _term_settings(layout18, entity, side)
             _view_slots(layout18)
             _craft_tabs(layout18, side)
             layout18.open(player, entity)
@@ -776,6 +778,7 @@ local _part_screen(entity: BlockEntity, side: number, player: Player) bool {
             _pattern_slots(layout19, entity, side, processing)
             # After the pattern's ticker, which it replaces while the network owes an answer.
             _term_widgets(layout19, entity, side)
+            _term_settings(layout19, entity, side)
             _craft_tabs(layout19, side)
             layout19.open(player, entity)
         }
@@ -820,6 +823,38 @@ local _term_widgets(layout: GUI, entity: BlockEntity, side: number) {
         }
         index = index + 1
     }
+}
+
+# GuiMEMonitorable's search box at (80, 4) and the sort order, view mode and sort direction buttons
+# left of the panel. A terminal keeps its own settings.
+local _term_settings(layout: GUI, entity: BlockEntity, side: number) {
+    search: string = ""
+    saved: Option[string] = entity.get_saved_string(_side_number("term_search_", side))
+    if saved.has() {
+        search = saved.unwrap()
+    }
+    layout.add_search_field(_part_button(side, "termsearch"), search, 80, 4, 90, 12)
+    order: number = entity.get_saved_number(_side_number("term_sort_", side))
+    label: string = "Name"
+    if order == 1 {
+        label = "Amt"
+    } else if order == 2 {
+        label = "Mod"
+    }
+    layout.add_button(_part_button(side, "sortby"), label, -18, 8, 16, 16)
+    mode: number = entity.get_saved_number(_side_number("term_view_", side))
+    shown: string = "All"
+    if mode == 1 {
+        shown = "Sto"
+    } else if mode == 2 {
+        shown = "Cra"
+    }
+    layout.add_button(_part_button(side, "viewmode"), shown, -18, 28, 16, 16)
+    arrow: string = "^"
+    if entity.get_saved_number(_side_number("term_dir_", side)) != 0 {
+        arrow = "v"
+    }
+    layout.add_button(_part_button(side, "sortdir"), arrow, -18, 48, 16, 16)
 }
 
 # The crafting terminal's output, SlotCraftingTerm: the cached result's icon under a press area, and a
@@ -877,11 +912,34 @@ local _term_button(entity: BlockEntity, side: number, player: Player, verb: stri
         _take_result(entity, side, player, argument)
     } else if verb == "gridclear" {
         _grid_clear(entity, store, node, side)
-    } else {
+    } else if not _term_setting(entity, side, verb, argument) {
         return false
     }
     _part_screen(entity, side, player)
     return true
+}
+
+# A search or a setting button of the terminal's screen, saved on the part.
+local _term_setting(entity: BlockEntity, side: number, verb: string, argument: string) bool {
+    if verb == "termsearch" {
+        # A space typed into an empty box is dropped, which redrawing the saved text does.
+        if argument != " " {
+            entity.set_saved_string(_side_number("term_search_", side), String.substring(argument, 0, Math.min(String.length(argument), 25)))
+        }
+    } else if verb == "sortby" {
+        _cycle(entity, _side_number("term_sort_", side), 3)
+    } else if verb == "viewmode" {
+        _cycle(entity, _side_number("term_view_", side), 3)
+    } else if verb == "sortdir" {
+        _cycle(entity, _side_number("term_dir_", side), 2)
+    } else {
+        return false
+    }
+    return true
+}
+
+local _cycle(entity: BlockEntity, key: string, count: number) {
+    entity.set_saved_number(key, Math.remainder(entity.get_saved_number(key) + 1, count))
 }
 
 # A carried stack clicked on the view goes into the network: all of it on the left button and one on

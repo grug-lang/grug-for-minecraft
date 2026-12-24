@@ -256,6 +256,43 @@ static union grug_value ST_set_list_text(ARGS) {
 }
 REGISTER("Store", "set_list_text", ST_set_list_text);
 
+// sort_list: a stable merge of the records by one field, texts as String.compare orders them.
+static const char* record_text(const struct store_record* r, const char* field) {
+    for (size_t i = 0; i < r->ntexts; i++) if (!strcmp(r->texts[i].key, field)) return r->texts[i].value;
+    return NULL;
+}
+static double record_number(const struct store_record* r, const char* field) {
+    for (size_t i = 0; i < r->nnums; i++) if (!strcmp(r->nums[i].key, field)) return r->nums[i].value;
+    return 0;
+}
+static int record_order(const struct store_record* a, const struct store_record* b, const char* field) {
+    const char* x = record_text(a, field);
+    const char* y = record_text(b, field);
+    if (x || y) return strcmp(x ? x : "", y ? y : "");
+    double m = record_number(a, field), n = record_number(b, field);
+    return (m > n) - (m < n);
+}
+static union grug_value ST_sort_list(ARGS) {
+    UNUSED;
+    struct store* s = store_of(a[0]._id);
+    struct store_row* row = find_store_row(s, a[1]._string);
+    if (!row) return none();
+    if (!row->is_list) return fail("Store.sort_list: the key %s holds a number, not a list", a[1]._string);
+    for (size_t i = 1; i < row->nrecords; i++) {
+        struct store_record held = row->records[i];
+        size_t at = i;
+        while (at > 0) {
+            int order = record_order(&row->records[at - 1], &held, a[2]._string);
+            if (a[3]._bool ? order >= 0 : order <= 0) break;
+            row->records[at] = row->records[at - 1];
+            at--;
+        }
+        row->records[at] = held;
+    }
+    return none();
+}
+REGISTER("Store", "sort_list", ST_sort_list);
+
 // The item namespace of a record (get_list_item, set_list_item): a cell's contents row names which
 // item each row counts, beside the row's count, so the item has to be storable as a field. The
 // field holds the Item handle itself, and an absent field answers none rather than an empty Option

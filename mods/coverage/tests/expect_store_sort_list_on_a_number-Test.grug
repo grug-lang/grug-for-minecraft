@@ -1,0 +1,9 @@
+# A key that holds a number has no records to reorder, so sorting it is reported.
+export tick(ctx: TestTickContext) {
+    store: Store = ctx.get_store()
+
+    store.set_number("count", 1)
+
+    ctx.expect_error("Store.sort_list: the key count holds a number")
+    store.sort_list("count", "n", false)
+}

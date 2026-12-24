@@ -2478,12 +2478,16 @@ local _view_publish(store: Store, node: number, side: number, grid: string) {
     key = String.concat(key, "/")
     key = String.concat(key, String.from_number(side))
     active: bool = _view_active()
+    search: string = _view_search(side)
+    suffix: string = String.from_number(side)
+    mode: number = me.get_saved_number(String.concat("term_view_", suffix))
     store.remove(key)
     index: number = 0
     rows: number = store.list_size(plain)
-    while index < rows {
+    # ViewItems.CRAFTABLE lists only what a pattern makes, so it takes none of the stored rows.
+    while mode != 2 and index < rows {
         item_opt: Option[Item] = store.get_list_item(plain, index, "item")
-        if item_opt.has() {
+        if item_opt.has() and _view_matches(item_opt.unwrap(), search) {
             item: Item = item_opt.unwrap()
             damage: number = store.get_list_number(plain, index, "damage")
             if not active or _view_listed(item, damage) {
@@ -2495,12 +2499,33 @@ local _view_publish(store: Store, node: number, side: number, grid: string) {
         }
         index = index + 1
     }
-    _view_craftables(store, key, grid, active)
+    # ViewItems.STORED hides what is only craftable.
+    if mode != 1 {
+        _view_craftables(store, key, grid, active, search)
+    }
+    _view_sort(store, key, me.get_saved_number(String.concat("term_sort_", suffix)), me.get_saved_number(String.concat("term_dir_", suffix)) != 0)
+}
+
+local _view_search(side: number) string {
+    saved: Option[string] = me.get_saved_string(String.concat("term_search_", String.from_number(side)))
+    if saved.has() {
+        return String.lowercase(saved.unwrap())
+    }
+    return ""
+}
+
+# ItemRepo.updateView's match: the name or the tooltip contains the text, or with a leading @ the
+# mod's name does. The reference takes a regular expression; this takes plain text.
+local _view_matches(held: Item, search: string) bool {
+    if String.index_of(search, "@") == 0 {
+        return String.index_of(String.lowercase(item_mod_name(held)), String.substring(search, 1, String.length(search))) >= 0
+    }
+    return String.index_of(String.lowercase(item_name(held)), search) >= 0 or String.index_of(String.lowercase(item_tooltip(held)), search) >= 0
 }
 
 # The items an offered pattern of the grid makes that the view does not already list, at count 0,
 # which the view labels Craft: ItemRepo lists a craftable item whether or not any is stored.
-local _view_craftables(store: Store, key: string, grid: string, active: bool) {
+local _view_craftables(store: Store, key: string, grid: string, active: bool, search: string) {
     row: number = 0
     while row < store.list_size("patterns") {
         node: number = store.get_list_number("patterns", row, "node")
@@ -2514,7 +2539,7 @@ local _view_craftables(store: Store, key: string, grid: string, active: bool) {
             while index < store.list_size(outputs) {
                 item_opt: Option[Item] = store.get_list_item(outputs, index, "item")
                 damage: number = store.get_list_number(outputs, index, "damage")
-                if item_opt.has() and not _view_has(store, key, item_opt.unwrap(), damage) {
+                if item_opt.has() and not _view_has(store, key, item_opt.unwrap(), damage) and _view_matches(item_opt.unwrap(), search) {
                     if not active or _view_listed(item_opt.unwrap(), damage) {
                         at: number = store.list_append(key)
                         store.set_list_item(key, at, "item", item_opt.unwrap())
@@ -2539,6 +2564,26 @@ local _view_has(store: Store, key: string, item: Item, damage: number) bool {
         index = index + 1
     }
     return false
+}
+
+# ItemSorters: by name, by amount (ascending lists the largest first) or by mod, whose ascending
+# order the reference runs backwards in both the mod and the name.
+local _view_sort(store: Store, key: string, order: number, descending: bool) {
+    index: number = 0
+    while index < store.list_size(key) {
+        held: Item = store.get_list_item(key, index, "item").unwrap()
+        store.set_list_text(key, index, "name", String.lowercase(item_name(held)))
+        store.set_list_text(key, index, "mod", String.lowercase(item_mod_name(held)))
+        index = index + 1
+    }
+    if order == 1 {
+        store.sort_list(key, "count", not descending)
+    } else if order == 2 {
+        store.sort_list(key, "name", not descending)
+        store.sort_list(key, "mod", not descending)
+    } else {
+        store.sort_list(key, "name", descending)
+    }
 }
 
 # Whether any of the five view-cell slots holds a view cell with a configured item, which is

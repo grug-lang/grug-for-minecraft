@@ -11,26 +11,14 @@
 # Its clicks are the terminal's (AEBaseContainer.doAction), and every item moved costs 1 AE, rounded
 # up as Platform.poweredInsert and poweredExtraction round it. ContainerMEPortableCell drains 0.5 AE
 # a tick while the screen is open, taken every eleventh tick.
-# Deviations (#2717): an unpowered screen is not dimmed, and the view keeps the data's order instead
-# of sorting by name.
+# The search box, the sort order, direction and view mode are kept in the stack's data.
+# Deviations (#2717): an unpowered screen is not dimmed.
 export properties(ctx: ItemInitContext) {
     ctx.set_max_stack_size(1)
 }
 
 export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
-    store: Store = ctx.get_store()
-    _publish(store, player, stack.get_data())
-    layout: GUI = gui(r"assets/grug/textures/gui/terminal.png")
-    layout.set_terminal_size(185, 115, 0, 3)
-    ink: Color = Color.rgb(64, 64, 64)
-    layout.add_text("Portable Cell", 8, 6, ink)
-    layout.add_text("Inventory", 8, -93, ink)
-    layout.add_player_inventory(8, -83, 8, -25)
-    layout.add_item_view(_view_key(player), 9, 18, 9)
-    layout.set_item_view_button("pick")
-    layout.set_shift_click_button("deposit")
-    layout.add_ticker("drain", 11)
-    layout.open_item(player, stack)
+    _open(ctx, player, stack)
 }
 
 export gui_button(ctx: ItemUseContext, player: Player, stack: ItemStack, button: string) {
@@ -44,31 +32,35 @@ export gui_button(ctx: ItemUseContext, player: Player, stack: ItemStack, button:
     }
     if verb == "deposit" {
         _deposit(player, bag, argument)
+    } else if verb == "pick" {
+        _pick(ctx.get_store(), player, bag, argument)
     } else {
-        _pick(player, bag, argument)
+        _setting(bag, verb, argument)
+        _open(ctx, player, stack)
+        return
     }
-    _publish(ctx.get_store(), player, bag)
+    _view_publish(ctx.get_store(), bag, "rows", _view_key(player), bag)
+}
+
+local _open(ctx: ItemUseContext, player: Player, stack: ItemStack) {
+    store: Store = ctx.get_store()
+    _view_publish(store, stack.get_data(), "rows", _view_key(player), stack.get_data())
+    layout: GUI = gui(r"assets/grug/textures/gui/terminal.png")
+    layout.set_terminal_size(185, 115, 0, 3)
+    ink: Color = Color.rgb(64, 64, 64)
+    layout.add_text("Portable Cell", 8, 6, ink)
+    layout.add_text("Inventory", 8, -93, ink)
+    layout.add_player_inventory(8, -83, 8, -25)
+    layout.add_item_view(_view_key(player), 9, 18, 9)
+    layout.set_item_view_button("pick")
+    layout.set_shift_click_button("deposit")
+    layout.add_ticker("drain", 11)
+    _settings(layout, stack.get_data())
+    layout.open_item(player, stack)
 }
 
 local _view_key(player: Player) string {
     return String.concat("portable/", player.get_name())
-}
-
-local _publish(store: Store, player: Player, bag: Store) {
-    key: string = _view_key(player)
-    store.remove(key)
-    index: number = 0
-    while index < bag.list_size("rows") {
-        item_opt: Option[Item] = bag.get_list_item("rows", index, "item")
-        count: number = bag.get_list_number("rows", index, "count")
-        if item_opt.has() and count > 0 {
-            row: number = store.list_append(key)
-            store.set_list_item(key, row, "item", item_opt.unwrap())
-            store.set_list_number(key, row, "damage", bag.get_list_number("rows", index, "damage"))
-            store.set_list_number(key, row, "count", count)
-        }
-        index = index + 1
-    }
 }
 
 local _drain(bag: Store, amount: number) {
@@ -81,7 +73,7 @@ local _drain(bag: Store, amount: number) {
 # A press on the view: a carried stack goes in, whole on the left button and one on the right.
 # An empty cursor takes a stack or half of one, and with shift a stack to the inventory, or one to
 # the cursor on the right button.
-local _pick(player: Player, bag: Store, argument: string) {
+local _pick(store: Store, player: Player, bag: Store, argument: string) {
     colon: number = String.index_of(argument, ":")
     button: string = String.substring(argument, 0, colon)
     if button == "2" {
@@ -117,7 +109,7 @@ local _pick(player: Player, bag: Store, argument: string) {
     if not index_opt.has() {
         return
     }
-    row: number = _row_of_view(bag, index_opt.unwrap())
+    row: number = _row_of_view(store, player, bag, index_opt.unwrap())
     if row < 0 {
         return
     }
@@ -180,16 +172,19 @@ local _powered(bag: Store, wanted: number) number {
     return Math.min(Math.floor(bag.get_number("internalCurrentPower") + 0.9), wanted)
 }
 
-# The data row the view shows at this index, which counts only the rows with items, or -1.
-local _row_of_view(bag: Store, shown: number) number {
+# The data row of the item the view shows at this index, or -1.
+local _row_of_view(store: Store, player: Player, bag: Store, shown: number) number {
+    view: string = _view_key(player)
+    if shown >= store.list_size(view) {
+        return -1
+    }
+    wanted: Item = store.get_list_item(view, shown, "item").unwrap()
+    damage: number = store.get_list_number(view, shown, "damage")
     index: number = 0
-    seen: number = 0
     while index < bag.list_size("rows") {
-        if bag.get_list_item("rows", index, "item").has() and bag.get_list_number("rows", index, "count") > 0 {
-            if seen == shown {
-                return index
-            }
-            seen = seen + 1
+        item_opt: Option[Item] = bag.get_list_item("rows", index, "item")
+        if item_opt.has() and equals(item_opt.unwrap(), wanted) and bag.get_list_number("rows", index, "damage") == damage and bag.get_list_number("rows", index, "count") > 0 {
+            return index
         }
         index = index + 1
     }
@@ -243,4 +238,103 @@ local _add(bag: Store, item: Item, damage: number, count: number) {
     bag.set_list_item("rows", row, "item", item)
     bag.set_list_number("rows", row, "damage", damage)
     bag.set_list_number("rows", row, "count", count)
+}
+
+# GuiMEMonitorable's search box and its sort order, view mode and sort direction buttons, with the
+# settings the stack keeps.
+local _settings(layout: GUI, bag: Store) {
+    layout.add_search_field("termsearch", _search(bag), 80, 4, 90, 12)
+    order: number = bag.get_number("sortBy")
+    label: string = "Name"
+    if order == 1 {
+        label = "Amt"
+    } else if order == 2 {
+        label = "Mod"
+    }
+    layout.add_button("sortby:", label, -18, 8, 16, 16)
+    mode: number = bag.get_number("viewMode")
+    shown: string = "All"
+    if mode == 1 {
+        shown = "Sto"
+    } else if mode == 2 {
+        shown = "Cra"
+    }
+    layout.add_button("viewmode:", shown, -18, 28, 16, 16)
+    arrow: string = "^"
+    if bag.get_number("sortDirection") != 0 {
+        arrow = "v"
+    }
+    layout.add_button("sortdir:", arrow, -18, 48, 16, 16)
+}
+
+local _search(bag: Store) string {
+    if bag.list_size("search") == 0 {
+        return ""
+    }
+    return bag.get_list_text("search", 0, "value")
+}
+
+# A search or a setting button, kept in the stack's data.
+local _setting(bag: Store, verb: string, argument: string) {
+    if verb == "termsearch" {
+        # A space typed into an empty box is dropped, which redrawing the saved text does.
+        if argument != " " {
+            if bag.list_size("search") == 0 {
+                row: number = bag.list_append("search")
+            }
+            bag.set_list_text("search", 0, "value", String.substring(argument, 0, Math.min(String.length(argument), 25)))
+        }
+    } else if verb == "sortby" {
+        _cycle(bag, "sortBy", 3)
+    } else if verb == "viewmode" {
+        _cycle(bag, "viewMode", 3)
+    } else {
+        _cycle(bag, "sortDirection", 2)
+    }
+}
+
+local _cycle(bag: Store, key: string, count: number) {
+    bag.set_number(key, Math.remainder(bag.get_number(key) + 1, count))
+}
+
+# The rows of `source` that the view mode and the search keep, sorted, published under `view`
+# (ItemRepo.updateView and ItemSorters). These terminals craft nothing, so the craftable mode is
+# empty. A search matches the name or the tooltip, or with a leading @ the mod's name; the reference
+# takes a regular expression, and this takes plain text.
+local _view_publish(store: Store, source: Store, rows: string, view: string, bag: Store) {
+    store.remove(view)
+    search: string = String.lowercase(_search(bag))
+    index: number = 0
+    while bag.get_number("viewMode") != 2 and index < source.list_size(rows) {
+        item_opt: Option[Item] = source.get_list_item(rows, index, "item")
+        count: number = source.get_list_number(rows, index, "count")
+        if item_opt.has() and count > 0 and _view_matches(item_opt.unwrap(), search) {
+            row: number = store.list_append(view)
+            store.set_list_item(view, row, "item", item_opt.unwrap())
+            store.set_list_number(view, row, "damage", source.get_list_number(rows, index, "damage"))
+            store.set_list_number(view, row, "count", count)
+            store.set_list_text(view, row, "name", String.lowercase(item_name(item_opt.unwrap())))
+            store.set_list_text(view, row, "mod", String.lowercase(item_mod_name(item_opt.unwrap())))
+        }
+        index = index + 1
+    }
+    # Ascending by amount lists the largest first, and ascending by mod runs both the mod and the
+    # name backwards.
+    order: number = bag.get_number("sortBy")
+    descending: bool = bag.get_number("sortDirection") != 0
+    if order == 1 {
+        store.sort_list(view, "count", not descending)
+    } else if order == 2 {
+        store.sort_list(view, "name", not descending)
+        store.sort_list(view, "mod", not descending)
+    } else {
+        store.sort_list(view, "name", descending)
+    }
+}
+
+local _view_matches(held: Item, search: string) bool {
+    if String.index_of(search, "@") == 0 {
+        return String.index_of(String.lowercase(item_mod_name(held)), String.substring(search, 1, String.length(search))) >= 0
+    }
+    return String.index_of(String.lowercase(item_name(held)), search) >= 0 or String.index_of(String.lowercase(item_tooltip(held)), search) >= 0
 }

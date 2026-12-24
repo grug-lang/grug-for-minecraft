@@ -68,10 +68,11 @@ export tick(ctx: TestTickContext) {
         # width, which the host does not model.
         _open(ctx, level, x + 1, y, z)
         ctx.assert(ctx.gui_width() == 218, "A terminal with view-cell slots should be the reference's 218 pixels wide.")
-        ctx.assert(_row(ctx, 0, stone, 5), "The view should show the cell's first stone row.")
-        ctx.assert(_row(ctx, 1, stone, 6), "The view should show the cell's second stone row.")
-        ctx.assert(_row(ctx, 2, wool, 7), "The view should show the cell's wool row.")
-        ctx.assert(_row(ctx, 3, diamond, 8), "The view should show the cell's diamond row.")
+        # The view sorts by name, so the diamond comes first.
+        ctx.assert(_row(ctx, 0, diamond, 8), "The view should show the cell's diamond row.")
+        ctx.assert(_row(ctx, 1, stone, 5), "The view should show the cell's first stone row.")
+        ctx.assert(_row(ctx, 2, stone, 6), "The view should show the cell's second stone row.")
+        ctx.assert(_row(ctx, 3, wool, 7), "The view should show the cell's wool row.")
         ctx.assert(not ctx.gui_item_view_item(0, 4).has(), "An unfiltered view should hold exactly the grid's four rows.")
         ctx.close_screen()
         bench: BlockEntity = level.get_block_entity(x + 2, y, z).unwrap()
@@ -108,9 +109,9 @@ export tick(ctx: TestTickContext) {
         # An inverter card turns the cell's list into a blacklist, so the named stone row leaves and
         # the other three stay.
         _open(ctx, level, x + 1, y, z)
-        ctx.assert(_row(ctx, 0, stone, 6), "An inverted view cell should drop the stone row it names and keep the next.")
-        ctx.assert(_row(ctx, 1, wool, 7), "An inverted view cell should keep the wool row.")
-        ctx.assert(_row(ctx, 2, diamond, 8), "An inverted view cell should keep the diamond row.")
+        ctx.assert(_row(ctx, 0, diamond, 8), "An inverted view cell should keep the diamond row.")
+        ctx.assert(_row(ctx, 1, stone, 6), "An inverted view cell should drop the stone row it names and keep the next.")
+        ctx.assert(_row(ctx, 2, wool, 7), "An inverted view cell should keep the wool row.")
         ctx.assert(not ctx.gui_item_view_item(0, 3).has(), "An inverted view cell should leave three rows.")
         ctx.close_screen()
         bench: BlockEntity = level.get_block_entity(x + 2, y, z).unwrap()

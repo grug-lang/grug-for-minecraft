@@ -466,7 +466,8 @@ static void gui_field_type(int key, int character) {
     if (screen_kind != SCREEN_GUI || !field_focus[0]) return;
     struct gui* gu = &guis[screen_gui];
     const struct be* b = be_of(screen_be);
-    if (!b) return;  // SMOKETEST_EXCL_BRANCH@2026-12-23T12:00Z: a field's screen is a block's, so its block entity is live while the screen is open
+    // A screen with no block is an item's, whose gui_button takes the text.
+    if (!b && !screen_item_data) return;  // SMOKETEST_EXCL_BRANCH@2026-12-24T12:00Z: a block's screen with a field has its block entity live while it is open
     char text[256];
     snprintf(text, sizeof text, "%s", gu->field_text);
     size_t n = strlen(text);
