@@ -9,7 +9,7 @@ export tick(ctx: TestTickContext) {
     y: number = origin.y()
     z: number = origin.z()
 
-    level.place_block(x, y, z, "grug:coverage_liquid")
+    level.place_block(x, y, z, "grug:coverage_mat_soil")
     level.place_block(x + 2, y, z, "grug:coverage_block")
 
     liquid: Option[string] = level.get_liquid(x, y, z)
