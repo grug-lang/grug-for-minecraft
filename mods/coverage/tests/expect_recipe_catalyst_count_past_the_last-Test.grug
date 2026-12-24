@@ -1,6 +1,10 @@
 # A category index past the int range is reported rather than read, and the report names the range
 # the host has. The largest int plus one is past every count.
+# Skips on Alpha's dedicated server, which holds no recipe index (recipe_index_server).
 export tick(ctx: TestTickContext) {
+    if me.on_dedicated_server() and me.loader_name() == "a1.1.2_01-ornithe" {
+        return
+    }
     ctx.expect_error("recipe_catalyst_count: The category has to be a whole number from 0 to")
     recipe_catalyst_count(2147483648)
 }

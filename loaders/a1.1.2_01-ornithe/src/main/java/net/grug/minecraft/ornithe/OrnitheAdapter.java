@@ -2239,8 +2239,8 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
     /**
      * The recipe screen's index, built the first time a recipe call asks for it and kept for the
      * run. Alpha 1.1.2_01 registers its recipes once, in the crafting list and the furnace's two
-     * tables, so nothing can make the index stale. A dedicated server that does not draw the screen
-     * never asks, so it builds nothing.
+     * tables, so nothing can make the index stale. {@link ServerOrnitheAdapter} answers an empty
+     * one.
      */
     private final GrugRecipeBookCache recipeBook = new GrugRecipeBookCache();
 
