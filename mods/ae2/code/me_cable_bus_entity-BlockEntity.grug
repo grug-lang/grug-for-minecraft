@@ -642,17 +642,25 @@ local _draw_dense_bar(ctx: RenderContext, axis: number) {
     }
 }
 
-# The side parts with no cable behind them, each drawn by its own model.
+# The side parts, each drawn by its own model. The port ships a model for the quartz fiber and the
+# terminal only, so every other part is drawn as the terminal's plate, and a bus with neither a cable
+# nor a part is drawn as the bare core, because a custom render that draws nothing is an error.
 local _draw_parts(ctx: RenderContext) {
+    drawn: bool = _part_type(6) >= 0
     side: number = 0
     while side < 6 {
         type: number = _part_type(side)
         if type == 4 {
             _draw_fiber(ctx, side)
-        } else if type == 5 {
+            drawn = true
+        } else if type >= 0 {
             _draw_terminal(ctx, side)
+            drawn = true
         }
         side = side + 1
+    }
+    if not drawn {
+        ctx.draw_model(r"assets/grug/models/block/me_cable_bus.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
     }
 }
 
