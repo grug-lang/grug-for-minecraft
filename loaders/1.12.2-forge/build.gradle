@@ -98,6 +98,13 @@ sourceSets.each {
     it.java.destinationDirectory = dir
 }
 
+// The runs' classpath holds this loader as its jar, not as the directory above, and a run task does
+// not build it by itself. Without this a run in a fresh checkout has no GrugModLoader to construct,
+// unless an earlier task happened to leave the jar behind.
+tasks.withType(JavaExec).matching { it.name in ['runClient', 'runServer'] }.configureEach {
+    dependsOn 'jar'
+}
+
 // This loader's layer of the universal jar, at the path universal_jar.py and run-loader.sh expect
 // from every loader. It is taken from the jar after reobfJar has renamed its members to SRG, which
 // is what an installed 1.12.2 runs.
