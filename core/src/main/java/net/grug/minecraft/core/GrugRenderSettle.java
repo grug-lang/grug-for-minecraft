@@ -451,6 +451,24 @@ public final class GrugRenderSettle {
     }
 
     /**
+     * Whether a client that keeps its own copy of the inventory has a hand a capture must wait for:
+     * one that is moving, or one that does not yet show the item the player holds.
+     *
+     * <p>1.20.6's singleplayer client learns of a held item change from a packet, so for as long as
+     * the packet is on its way the hand is at rest with the old item and {@link #handMoved} says
+     * nothing. The runner can tick the server many times in that window, which answered settled for
+     * a scene the client had not been told about (#3208). The loaders that share one inventory
+     * between the two sides have no such window.
+     *
+     * @param moved what {@link #handMoved} said of the client's last tick
+     * @param shown the item the hand renderer drew at that tick
+     * @param held the item the simulated world says the player holds
+     */
+    public static boolean handBusy(boolean moved, Object shown, Object held) {
+        return moved || shown != held;
+    }
+
+    /**
      * Forgets every frame counted so far, and the screen the last of them drew, so that the next
      * answer can only be about frames drawn after this call.
      *

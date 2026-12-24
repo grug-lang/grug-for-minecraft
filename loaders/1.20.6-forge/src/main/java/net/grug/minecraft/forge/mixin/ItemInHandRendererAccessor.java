@@ -1,6 +1,7 @@
 package net.grug.minecraft.forge.mixin;
 
 import net.minecraft.client.renderer.ItemInHandRenderer;
+import net.minecraft.world.item.ItemStack;
 
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
@@ -16,6 +17,10 @@ import org.spongepowered.asm.mixin.gen.Accessor;
  */
 @Mixin(ItemInHandRenderer.class)
 public interface ItemInHandRendererAccessor {
+    /** The stack the main hand draws, which trails the player's own until the hand has lowered. */
+    @Accessor("mainHandItem")
+    ItemStack grug$mainHandItem();
+
     @Accessor("mainHandHeight")
     float grug$mainHandHeight();
 

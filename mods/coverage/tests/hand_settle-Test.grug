@@ -21,6 +21,13 @@ export tick(ctx: TestTickContext) {
         }
         started = true
         ctx.set_held_item(ctx.get_player(), item(resource_location("grug:coverage_flat_hand")))
+        # 1.20.6's client has its own inventory, which the change reaches in a packet that cannot
+        # have left during this call, so a settle asked now can only be false by comparing the two.
+        # Waiting ticks instead passed or failed by how soon the client ran (#3208). The other
+        # loaders write the client's inventory directly, and their hand starts at its next tick.
+        if me.loader_name() == "1.20.6-forge" {
+            ctx.assert(not ctx.world_settled(), "The settle was true before the client had the held item (#3208).")
+        }
         ctx.not_done()
         return
     }

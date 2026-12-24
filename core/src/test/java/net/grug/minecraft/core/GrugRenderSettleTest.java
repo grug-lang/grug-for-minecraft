@@ -178,6 +178,17 @@ class GrugRenderSettleTest {
     }
 
     @Test
+    void aHandThatDoesNotYetShowTheHeldItemIsBusy() {
+        Object old = new Object();
+        Object held = new Object();
+
+        assertFalse(GrugRenderSettle.handBusy(false, held, held));
+        assertTrue(GrugRenderSettle.handBusy(true, held, held));
+        assertTrue(GrugRenderSettle.handBusy(false, old, held));
+        assertTrue(GrugRenderSettle.handBusy(true, old, held));
+    }
+
+    @Test
     void serverSettledIsFalseWhileALightResendIsPending() {
         // The server is not settled until the client is and the region that marks the client's
         // sections has been sent. A poll that owes the region asks no client, so it passes false
