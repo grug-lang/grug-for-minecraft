@@ -1,0 +1,105 @@
+# The crafting terminal's stack craft and shift-click past the grid's contents (#2589), from
+# AE2 rv3-beta-6's ContainerCraftingTerm: one log in the grid is a template while the network holds
+# logs, so a shift-click on the planks crafts a stack of 64 into the inventory from 16 logs.
+step: number = 0
+node: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+    log: Item = item(resource_location("minecraft:oak_log"))
+    planks: Item = item(resource_location("minecraft:oak_planks"))
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_controller")
+        level.place_block(x + 1, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x + 1, y, z)
+        level.place_block(x + 1, y + 1, z, "grug:me_drive")
+        drive: BlockEntity = level.get_block_entity(x + 1, y + 1, z).unwrap()
+        drive.set_item_in_slot(0, item(resource_location("grug:me_storage_cell_1k")), 1)
+        bag: Store = drive.get_item_stack_in_slot(0).unwrap().get_data()
+        row: number = bag.list_append("rows")
+        bag.set_list_item("rows", row, "item", log)
+        bag.set_list_number("rows", row, "damage", 0)
+        bag.set_list_number("rows", row, "count", 20)
+        ctx.set_held_item(player, item(resource_location("grug:me_crafting_terminal")))
+        ctx.use_block_face(level, x + 1, y, z, 3)
+        ctx.clear_held_item(player)
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        node = _slot(store, level, x + 1, y, z)
+        if store.get_list_number("nodes", node, "active") == 0 {
+            ctx.not_done()
+            return
+        }
+        bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+        bus.set_item_in_slot(5, log, 1)
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+        if not bus.get_crafting_result_item().has() {
+            ctx.not_done()
+            return
+        }
+        ctx.use_block_face(level, x + 1, y, z, 3)
+        ctx.set_shift_down(true)
+        ctx.click_screen(ctx.gui_left() + 139, ctx.gui_top() + ctx.gui_height() - 129, 0)
+        ctx.set_shift_down(false)
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+    if _held(player, planks) < 64 or bus.get_item_count_in_slot(5) == 0 {
+        ctx.not_done()
+        return
+    }
+    ctx.assert(_held(player, planks) == 64, "A shift-click should craft one stack of planks.")
+    ctx.close_screen()
+}
+
+local _held(player: Player, kind: Item) number {
+    total: number = 0
+    slot: number = 0
+    while slot < 36 {
+        stack: Option[ItemStack] = player.get_inventory_stack(slot)
+        if stack.has() {
+            if equals(stack.unwrap().item(), kind) {
+                total = total + stack.unwrap().count()
+            }
+        }
+        slot = slot + 1
+    }
+    return total
+}
+
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    dim: string = level.dimension()
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_number(key) - 1
+}

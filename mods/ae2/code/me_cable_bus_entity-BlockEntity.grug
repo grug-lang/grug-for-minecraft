@@ -21,8 +21,8 @@
 # A take consumes one of each grid slot and refills the emptied slots from the network, as
 # SlotCraftingTerm does, filtered by the view cells. The network answers on a later tick, so the slot
 # is empty until then, and it is asked for the same item and damage, not for an ore-dictionary
-# substitute. A shift click crafts only what the grid already holds, and the reference's stack craft
-# (CRAFT_STACK) is not ported.
+# substitute. A stack craft or shift click that empties the grid carries on from the screen's ticker
+# once the refill arrives.
 
 # Whether the crafting grid's result has been computed since this entity loaded. The result
 # container itself is not saved while the grid slots are, so the first tick after a chunk load has

@@ -680,6 +680,8 @@ local _open_part(ctx: BlockUseContext, world: Level, x: number, y: number, z: nu
         ctx.decline_use()
         return
     }
+    # A stack craft still waiting for the network ends with the screen it was made on.
+    _drop_craft(entity_opt.unwrap())
     if not _part_screen(entity_opt.unwrap(), ctx.get_face(), player) {
         ctx.decline_use()
     }
@@ -907,6 +909,7 @@ local _term_button(entity: BlockEntity, side: number, player: Player, verb: stri
             return true
         }
     } else if verb == "watch" {
+        _craft_continue(entity, side, player)
         count: number = 0
         damage: number = 0
         if entity.get_crafting_result_item().has() {
@@ -1127,17 +1130,34 @@ local _take_result(entity: BlockEntity, side: number, player: Player, button: st
     }
     damage: number = entity.get_crafting_result_damage()
     per: number = entity.get_crafting_result_count()
-    shift: bool = player.is_shift_down()
+    mode: number = 0
+    if player.is_shift_down() {
+        mode = 1
+    }
     crafts: number = 1
-    if shift or button == "1" {
+    if mode == 1 or button == "1" {
         crafts = Math.floor(item_max_stack(item) / per)
     }
+    _drop_craft(entity)
+    _craft_times(entity, side, player, item, damage, mode, crafts)
+}
+
+# Crafts up to that many more times. A stack craft goes past what the grid holds: when the grid runs
+# out while the network still owes it a refill, the rest is kept in "stack_craft" for the screen's
+# watch ticker, which carries on once the refill has arrived (the reference takes it from the network
+# within the click).
+local _craft_times(entity: BlockEntity, side: number, player: Player, item: Item, damage: number, mode: number, crafts: number) {
+    per: number = entity.get_crafting_result_count()
     while crafts > 0 {
         next: Option[Item] = entity.get_crafting_result_item()
         if not next.has() or not equals(next.unwrap(), item) or entity.get_crafting_result_damage() != damage {
+            if _refill_waiting(entity) {
+                _keep_craft(entity, side, player, item, damage, mode, crafts)
+            }
             return
         }
-        if not shift {
+        per = entity.get_crafting_result_count()
+        if mode == 0 {
             held: Option[ItemStack] = player.get_cursor_stack()
             if held.has() {
                 if not equals(held.unwrap().item(), item) or held.unwrap().damage() != damage or held.unwrap().count() + per > item_max_stack(item) {
@@ -1148,12 +1168,59 @@ local _take_result(entity: BlockEntity, side: number, player: Player, button: st
         if entity.take_crafting_result(per) != per {
             return
         }
-        mode: number = 0
-        if shift {
-            mode = 1
-        }
         _hand_over(entity, side, player, item, damage, per, mode)
         crafts = crafts - 1
+    }
+}
+
+local _keep_craft(entity: BlockEntity, side: number, player: Player, item: Item, damage: number, mode: number, crafts: number) {
+    record: number = entity.append_saved_list_record("stack_craft")
+    entity.set_saved_list_number("stack_craft", record, "side", side)
+    entity.set_saved_list_number("stack_craft", record, "mode", mode)
+    entity.set_saved_list_number("stack_craft", record, "crafts", crafts)
+    entity.set_saved_list_item("stack_craft", record, item)
+    entity.set_saved_list_number("stack_craft", record, "damage", damage)
+    entity.set_saved_string("stack_crafter", player.get_name())
+}
+
+# Whether a grid slot is still owed an item by the network.
+local _refill_waiting(entity: BlockEntity) bool {
+    index: number = 0
+    while index < entity.get_saved_list_size("bus_pending") {
+        if entity.get_saved_list_number("bus_pending", index, "slot") >= 5 {
+            return true
+        }
+        index = index + 1
+    }
+    return false
+}
+
+local _craft_continue(entity: BlockEntity, side: number, player: Player) {
+    if entity.get_saved_list_size("stack_craft") == 0 or _refill_waiting(entity) {
+        return
+    }
+    crafter: Option[string] = entity.get_saved_string("stack_crafter")
+    if entity.get_saved_list_number("stack_craft", 0, "side") != side or not crafter.has() {
+        return
+    }
+    if crafter.unwrap() != player.get_name() {
+        return
+    }
+    item_opt: Option[Item] = entity.get_saved_list_item("stack_craft", 0)
+    damage: number = entity.get_saved_list_number("stack_craft", 0, "damage")
+    mode: number = entity.get_saved_list_number("stack_craft", 0, "mode")
+    crafts: number = entity.get_saved_list_number("stack_craft", 0, "crafts")
+    _drop_craft(entity)
+    # The refill has landed in the grid, whose result the bus may not have recomputed yet.
+    entity.update_recipe_output(5)
+    if item_opt.has() {
+        _craft_times(entity, side, player, item_opt.unwrap(), damage, mode, crafts)
+    }
+}
+
+local _drop_craft(entity: BlockEntity) {
+    while entity.get_saved_list_size("stack_craft") > 0 {
+        entity.remove_saved_list_record("stack_craft", 0)
     }
 }
 
