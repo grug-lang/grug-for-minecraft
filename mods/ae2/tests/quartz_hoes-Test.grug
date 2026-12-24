@@ -41,6 +41,7 @@ export tick(ctx: TestTickContext) {
         ctx.assert(level.get_block(x + 1, y, z) == "minecraft:dirt", "The bottom face should not till.")
         ctx.assert(level.get_block(x + 1, y, z + 2) == "minecraft:dirt", "A covered block should not till.")
         ctx.assert(level.get_block(x + 3, y, z) == "minecraft:stone", "Stone should not till.")
+        ctx.assert(ctx.heard_sounds("minecraft:block.gravel.step") == 1, "Tilling should play farmland's step sound once.")
         ctx.set_held_item(player, item(resource_location("grug:me_nether_quartz_hoe")))
         ctx.use_block_face(level, x + 1, y, z, 2)
         step = 2

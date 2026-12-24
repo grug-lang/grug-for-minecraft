@@ -1,6 +1,5 @@
 # BlockCondenser (#2439): Material.iron with AEBaseBlock's default hardness 2.2, three slots (input,
-# output and storage component) and its block entity. The reference draws the output item and a
-# progress bar from RenderCondenser; those are a screen wave's, so this block keeps the default cube.
+# output and storage component) and its block entity.
 # GuiCondenser's output button steps TRASH (0), MATTER_BALLS (1), SINGULARITY (2), and a changed
 # setting spends the stored power at once (TileCondenser.updateSetting), which the entity's next tick
 # does. A right click steps backwards in the reference; the host's button press carries no mouse

@@ -1,7 +1,7 @@
 # Certus Quartz Hoe: ToolQuartzHoe (#2947), an ItemHoe of the iron tool material. A right-click on any
 # face but the bottom turns grass or dirt with air above it into farmland, as ItemHoe.onItemUse does.
-# Deviations: the host has no positional sound, so tilling is silent; and there is no build
-# permission or Forge UseHoeEvent to consult.
+# Farmland's step sound plays at its pitch of 0.8. Deviations: there is no build permission or Forge
+# UseHoeEvent to consult.
 export init(ctx: ItemInitContext) {
     ctx.set_durability(250)
     ctx.set_tool("hoe", 2, 6)
@@ -27,6 +27,7 @@ export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
     }
     if level.is_air(x, y + 1, z) {
         level.place_block(x, y, z, "minecraft:farmland")
+        level.play_sound(x + 0.5, y + 0.5, z + 0.5, "minecraft:block.gravel.step", 1.0, 0.8)
         stack.wear(1)
     }
 }

@@ -1,7 +1,5 @@
 # BlockCharger (#2439): Material.iron with AEBaseBlock's default hardness 2.2, one slot and its block
-# entity, which is the grid node. The reference draws the slot's item and the charge bar from
-# RenderCharger; the item and the progress bar are a screen wave's, so this block keeps the default
-# cube for now.
+# entity, which is the grid node and draws RenderBlockCharger's shape and the held item.
 # BlockCharger.randomDisplayTick: now and then three bolts while a charged crystal sits in the slot.
 export display_tick(ctx: DisplayTickContext, world: Level, x: number, y: number, z: number) {
     if ctx.random() < 0.98 {
