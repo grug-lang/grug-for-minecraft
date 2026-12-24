@@ -8,7 +8,7 @@
 # for an inscribe recipe, and needs both slots for a press recipe; the task matcher below reproduces
 # both arms. With name presses in the press slots and no other press, the item in slot 2 comes out
 # with the presses' "InscribeName" texts, joined by a space, as its own name, and the presses stay.
-# Deviation: two empty names leave the item's name, where the reference removes it.
+# Two empty names take the item's own name away.
 # The node claims a slot in the store's node table on its first init, writes its facts to that record
 # and marks the graph dirty, so the root rebuilds the component the inscriber joined.
 export init(ctx: BlockEntityInitContext) {
@@ -279,11 +279,13 @@ local _add_named() {
     stack: ItemStack = me.get_item_stack_in_slot(2).unwrap()
     name: string = _inscribed_name()
     me.set_item_stack_in_slot(3, stack)
-    if name != "" {
-        out: ItemStack = me.get_item_stack_in_slot(3).unwrap()
+    out: ItemStack = me.get_item_stack_in_slot(3).unwrap()
+    if name == "" {
+        out.clear_custom_name()
+    } else {
         out.set_custom_name(name)
-        me.set_item_stack_in_slot(3, out)
     }
+    me.set_item_stack_in_slot(3, out)
 }
 
 local _inscribed_name() string {

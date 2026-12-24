@@ -328,6 +328,7 @@ File.open(root: resource) File
 .set_tool(tool_class: string, harvest_level: number, speed: number)
 
 ## ItemStack
+.clear_custom_name()
 .count() number
 .damage() number
 .get_burn_time() number

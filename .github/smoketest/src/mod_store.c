@@ -409,6 +409,13 @@ static union grug_value ItemStack_set_custom_name(ARGS) {
     return none();
 }
 REGISTER("ItemStack", "set_custom_name", ItemStack_set_custom_name);
+static union grug_value ItemStack_clear_custom_name(ARGS) {
+    UNUSED;
+    stack_data_handle(a[0]._id);
+    stores[get_obj(a[0]._id, K_ITEM_STACK)->seed - 1].custom_name = NULL;
+    return none();
+}
+REGISTER("ItemStack", "clear_custom_name", ItemStack_clear_custom_name);
 static union grug_value custom_name_option(const char* name) {
     uint64_t o = new_obj(K_OPTION);
     if (name) { objs[o - 1].has = true; objs[o - 1].val = str(keep(xstrdup(name))); }

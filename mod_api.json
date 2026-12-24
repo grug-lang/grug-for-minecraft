@@ -4407,6 +4407,9 @@
 		"ItemStack": {
 			"description": "An item stack: an item, its damage and its count, as a slot, a saved record or a dropped item holds them. Its methods reach the data the stack carries beside those three, which is where a storage cell keeps its contents, an encoded pattern keeps its recipe and any modded item keeps its tag. A stack the host made with item_stack holds its own data for as long as the script keeps the stack; a stack a slot answers through BlockEntity.get_item_stack_in_slot shares the data of the stack in that slot.",
 			"methods": {
+				"clear_custom_name": {
+					"description": "Takes away the name set_custom_name or an anvil gave the stack, so it shows its item's own name again."
+				},
 				"count": {
 					"description": "How many items the stack holds.",
 					"return_type": {
