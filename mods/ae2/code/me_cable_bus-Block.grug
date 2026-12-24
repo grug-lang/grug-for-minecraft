@@ -574,6 +574,7 @@ local _monitor_configure(entity: BlockEntity, side: number, index: number, playe
         entity.set_saved_list_item("monitor_config", record, stack.unwrap().item())
         entity.set_saved_list_number("monitor_config", record, "damage", stack.unwrap().damage())
     }
+    entity.redraw()
 }
 
 # extractItem asks the network for a full stack of the shown item. The part's tick gives the player
