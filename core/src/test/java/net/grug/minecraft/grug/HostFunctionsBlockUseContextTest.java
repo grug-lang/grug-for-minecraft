@@ -41,6 +41,9 @@ class HostFunctionsBlockUseContextTest {
                                                 Hand.this.count = (int) args[1];
                                                 calls.add("count " + Hand.this.count);
                                                 return null;
+                                            case "giveItemCountToPlayer":
+                                                calls.add("give " + args[2] + " " + args[1]);
+                                                return null;
                                             case "setHeldItem":
                                                 calls.add("item " + args[1]);
                                                 return null;
@@ -138,16 +141,33 @@ class HostFunctionsBlockUseContextTest {
     }
 
     @Test
-    void aStackOfSeveralLosesOneAndKeepsItsItem() throws Exception {
+    void aStackOfSeveralLosesOneAndGivesTheNamedItem() throws Exception {
         Hand hand = new Hand(3);
         install(hand);
         long context = hand.context();
 
         HostFunctions.BlockUseContext_replace_held_item(context, hand.item());
 
-        assertEquals(List.of("count 2"), hand.calls);
+        assertEquals(List.of("count 2", "give 1 grug:test_item"), hand.calls);
         assertEquals(2, hand.count);
         assertNull(GrugErrors.takeHostFunctionException(), "A legal call reports nothing.");
+    }
+
+    @Test
+    void aPredictedClickOnAStackOnlyShrinksIt() throws Exception {
+        Hand hand = new Hand(3);
+        install(hand);
+        long context = hand.context();
+        Field prediction = GrugBlockUse.class.getDeclaredField("clientPrediction");
+        prediction.setAccessible(true);
+        prediction.set(null, true);
+        try {
+            HostFunctions.BlockUseContext_replace_held_item(context, hand.item());
+        } finally {
+            prediction.set(null, false);
+        }
+
+        assertEquals(List.of("count 2"), hand.calls);
     }
 
     @Test

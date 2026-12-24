@@ -1772,6 +1772,11 @@ public abstract class ForgeAdapter extends GrugRecipeBookAdapter implements ModL
     }
 
     @Override
+    public double countInventoryItem(Object playerObj, Object itemObj) {
+        return serverSideOf((Player) playerObj).getInventory().countItem((Item) itemObj);
+    }
+
+    @Override
     public double getHeldCount(Object playerObj) {
         return serverSideOf((Player) playerObj).getMainHandItem().getCount();
     }

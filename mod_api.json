@@ -1877,7 +1877,7 @@
 					"description": "Called by a block's use export to say the block did not handle the click, so the game treats it as if the block had no use export: the held item is used or placed as usual. Without it, a block that exports use consumes every right click on it. Only legal on the context use() was passed, while that call is running: a context saved for later is refused."
 				},
 				"replace_held_item": {
-					"description": "Takes the item the block used up off the player's held stack, replacing the last one with the named item. A stack of several loses one and keeps its item; a stack of one, or an empty hand, is replaced by one of the named item. An item name no item has changes nothing and reports the call. Only legal on the context use() was passed, while that call is running: a context saved for later is refused.",
+					"description": "Takes the item the block used up off the player's held stack and gives the named item for it. A stack of one, or an empty hand, is replaced by one of the named item. A stack of several loses one and keeps its item, and the player is given one of the named item: into their inventory, or dropped at their feet if it is full. An item name no item has changes nothing and reports the call. Only legal on the context use() was passed, while that call is running: a context saved for later is refused.",
 					"parameters": [
 						{
 							"name": "item",
@@ -4042,6 +4042,26 @@
 		"OverlayWorldBindingContext": {
 			"description": "The context of an overlay's world_binding() call, passed to it once for each press of one of the key bindings the mod declares in its about.json. A binding is the game's own kind of key: it has a name the player can see in the Controls screen, and the key it is bound to can be changed there, so a mod asks for a binding rather than reading a raw key. The press is delivered once per press and not once per repeat, and only while a world is shown with no screen open, the same gate `world_key` has, because a binding is the game's key and not a screen's. A context is only valid while its world_binding() call is running: saving it in a member variable and using it later is refused.",
 			"methods": {
+				"count_inventory_item": {
+					"description": "Test only: how many of the item the player's whole inventory holds across every slot, the hand's included, whatever the items' damage. It is how a test sees an item that reached a slot other than the hand. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
+					"parameters": [
+						{
+							"name": "player",
+							"type": {
+								"name": "Player"
+							}
+						},
+						{
+							"name": "item",
+							"type": {
+								"name": "Item"
+							}
+						}
+					],
+					"return_type": {
+						"name": "number"
+					}
+				},
 				"get_config": {
 					"description": "The mod's configuration, the same one its other exports read.",
 					"return_type": {

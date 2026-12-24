@@ -337,6 +337,7 @@ Option.new() Option[$Value]
 .take()
 
 ## OverlayWorldBindingContext
+.count_inventory_item(player: Player, item: Item) number
 .get_config() Config
 .id() string
 
