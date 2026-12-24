@@ -573,6 +573,7 @@ extern bool operator_status;
 
 // level.c
 extern uint64_t block_placed_fn;
+extern uint64_t block_can_place_fn;
 extern uint64_t block_break_fn;
 union grug_value Level_has_neighbor_signal(ARGS);
 extern uint64_t rnd_seed;

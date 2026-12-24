@@ -216,6 +216,48 @@
 					]
 				},
 				{
+					"name": "can_place",
+					"description": "Called by the game before a player's block item puts this block into the world at x, y, z, and not for a block a test or a mod writes with `Level.place_block`. `face` is the face of the clicked block that the placement is made against, 0 down, 1 up, 2 north, 3 south, 4 west and 5 east. The block is placed unless the export calls `ctx.refuse`. Forge's Block.canPlaceBlockOnSide, Fabric's Block.canPlaceAt.",
+					"parameters": [
+						{
+							"name": "ctx",
+							"type": {
+								"name": "BlockPlaceContext"
+							}
+						},
+						{
+							"name": "world",
+							"type": {
+								"name": "Level"
+							}
+						},
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "z",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "face",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
+				{
 					"name": "primed_tick",
 					"description": "Called on the server once a tick for a spawned primed block of this block, after it has moved and before its fuse is looked at. Discarding it here ends it without `primed_expired`.",
 					"parameters": [
@@ -2565,6 +2607,14 @@
 				},
 				"set_untargetable": {
 					"description": "Makes the player's aim pass through this block, so it can be neither clicked nor mined by hand, and a click meets the block behind it. Call it from init(). Forge's equivalent is Block.canCollideCheck answering false, Fabric's an empty outline shape."
+				}
+			}
+		},
+		"BlockPlaceContext": {
+			"description": "The context of a block's can_place(), passed to it. A context is only valid while its can_place() call is running: saving it in a member variable and using it later is refused.",
+			"methods": {
+				"refuse": {
+					"description": "Called by a block's can_place export to say the block cannot go here, so the player's placement does nothing and the item stays in the hand. A block whose can_place returns without calling it is placed."
 				}
 			}
 		},

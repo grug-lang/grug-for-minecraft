@@ -6,12 +6,15 @@
 # has an empty element list and therefore no geometry either. It is a full cube for collision, and
 # its selection box is the same full cube here because the host derives a block's selection boxes
 # from its collision boxes when it declares no shape, where the reference returns an empty
-# selection. A player cannot place the frame in the reference (canPlaceBlockAt is false) and the
-# host has no call for that, so a creative player can place one here; the spatial swap writes it as
-# part of a stored region, which is a recorded deviation.
+# selection. A player cannot place the frame (canPlaceBlockAt is false); the spatial swap
+# writes it as part of a stored region.
 export init(ctx: BlockInitContext) {
     ctx.set_material("iron")
     ctx.set_hardness(-1.0)
     ctx.set_explosion_resistance(6000000.0)
     ctx.set_drops_nothing()
+}
+
+export can_place(ctx: BlockPlaceContext, world: Level, x: number, y: number, z: number, face: number) {
+    ctx.refuse()
 }

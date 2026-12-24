@@ -7,6 +7,7 @@ export tick(ctx: TestTickContext)
 
 ## Block
 export break_speed(ctx: BreakSpeedContext, player: Player)
+export can_place(ctx: BlockPlaceContext, world: Level, x: number, y: number, z: number, face: number)
 export dispensed(world: Level, x: number, y: number, z: number)
 export display_tick(ctx: DisplayTickContext, world: Level, x: number, y: number, z: number)
 export exploded(world: Level, x: number, y: number, z: number)
@@ -193,6 +194,9 @@ export tick(ctx: TestTickContext)
 .set_slab()
 .set_stairs()
 .set_untargetable()
+
+## BlockPlaceContext
+.refuse()
 
 ## BlockPos
 .above_n(n: number) BlockPos

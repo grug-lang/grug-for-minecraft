@@ -609,6 +609,7 @@ int main(int argc, char** argv) {
     block_primed_expired_fn = grug_get_on_fn_id(g_state, "Block", "primed_expired");
     item_entity_exploded_fn = grug_get_on_fn_id(g_state, "Item", "entity_exploded");
     block_placed_fn = grug_get_on_fn_id(g_state, "Block", "placed");
+    block_can_place_fn = grug_get_on_fn_id(g_state, "Block", "can_place");
     block_break_fn = grug_get_on_fn_id(g_state, "Block", "on_break");
     block_harvest_fn = grug_get_on_fn_id(g_state, "Block", "harvest");
     block_exploded_fn = grug_get_on_fn_id(g_state, "Block", "exploded");

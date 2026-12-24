@@ -374,6 +374,7 @@ void run_item_gui_button(const char* button) {
 // that then waits for one still fails on screen_open or a GUI call it needs; this models the no-screen click.
 uint64_t block_use_fn;
 uint64_t block_gui_button_fn;
+uint64_t block_can_place_fn;
 struct grug_file_info* block_file_of(const char* name) {
     if (strncmp(name, "grug:", 5)) return NULL;
     for (size_t i = 0; i < G.f.len; i++) {  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: every committed click names a grug block the tree declares, so the loop always returns from inside and its exit is never taken
@@ -392,6 +393,15 @@ static union grug_value BUC_decline_use(ARGS) {
     return none();
 }
 REGISTER("BlockUseContext", "decline_use", BUC_decline_use);
+// refuse (fixtures-Test): a block's can_place says the block cannot go where it was aimed.
+static union grug_value BPC_refuse(ARGS) {
+    UNUSED;
+    struct obj* c = get_obj(a[0]._id, K_USE_CTX);
+    if (!c) return fail("BlockPlaceContext.refuse: not a BlockPlaceContext");  // SMOKETEST_EXCL_BRANCH@2026-12-25T00:40Z: grug type-checks the context argument, so no test can pass another object and the refusal is untaken
+    c->has = true;
+    return none();
+}
+REGISTER("BlockPlaceContext", "refuse", BPC_refuse);
 // get_face (cable_bus_parts-Test): the face the click hit, which use_block_click stores in the
 // context. The loaders pass the face the player's own ray trace entered, the same number this host
 // derives from the eye.
@@ -584,6 +594,16 @@ static union grug_value use_block_click(const union grug_value a[], const char* 
     struct block* t = find_block(at[0], at[1], at[2]);
     if (t  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: the position a committed test uses its item on holds no block object, so find_block answers NULL
         && strcmp(t->name, "minecraft:air") && !block_replaceable(t->name)) { stubbed = true; return none(); }  // SMOKETEST_EXCL@2026-12-08T02:41Z: t is NULL in every committed use, so this name check and its stub never run
+    // The game asks the block's can_place before anything is written.
+    struct grug_file_info* asked = block_file_of(held);
+    if (asked) {
+        void* ent = grug_create_entity(g_state, asked->file_id);
+        uint64_t c = new_obj(K_USE_CTX);
+        union grug_value cargs[6] = {id(c), a[1], num((double)at[0]), num((double)at[1]), num((double)at[2]), num((double)face)};
+        call_contained(ent, block_can_place_fn, cargs, 6);
+        grug_deinit_entity(g_state, ent);
+        if (objs[c - 1].has) return none();
+    }
     on_block_break(at[0], at[1], at[2]);
     set_block(at[0], at[1], at[2], held);
     int meta = placement_metadata(held, face);

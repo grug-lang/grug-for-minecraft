@@ -42,11 +42,11 @@ export init(ctx: BlockInitContext) {
     ctx.set_display_tick()
 }
 
-# The reference refuses a placement with nothing solid to hang on. A placement cannot be refused
-# here, so the fixture drops again at once.
-export placed(world: Level, x: number, y: number, z: number, placer: Player) {
-    if not _supported(world, x, y, z) {
-        _drop(world, x, y, z)
+# BlockQuartzTorch and BlockLightDetector.canPlaceBlockOnSide: nothing goes where no solid face
+# holds it.
+export can_place(ctx: BlockPlaceContext, world: Level, x: number, y: number, z: number, face: number) {
+    if not _supported(world, x, y, z, face) {
+        ctx.refuse()
     }
 }
 
@@ -72,8 +72,7 @@ export shape(ctx: ShapeContext, world: Level, x: number, y: number, z: number) {
     ctx.add_selection_box(0.3 + dx, 0.3 + dy, 0.3 + dz, 0.7 + dx, 0.7 + dy, 0.7 + dz)
 }
 
-local _supported(world: Level, x: number, y: number, z: number) bool {
-    face: number = world.get_block_metadata(x, y, z)
+local _supported(world: Level, x: number, y: number, z: number, face: number) bool {
     if face == 0 {
         return world.is_side_solid(x, y + 1, z, face)
     } else if face == 1 {
@@ -86,10 +85,4 @@ local _supported(world: Level, x: number, y: number, z: number) bool {
         return world.is_side_solid(x + 1, y, z, face)
     }
     return world.is_side_solid(x - 1, y, z, face)
-}
-
-local _drop(world: Level, x: number, y: number, z: number) {
-    world.place_block(x, y, z, "minecraft:air")
-    stack: ItemStack = item_stack(item(resource_location("grug:me_charged_quartz_fixture")), 0, 1)
-    item_entity(world, x + 0.5, y + 0.5, z + 0.5, stack).entity().spawn(world)
 }

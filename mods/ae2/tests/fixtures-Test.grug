@@ -23,6 +23,13 @@ export tick(ctx: TestTickContext) {
         ctx.set_held_item(player, item(resource_location("grug:me_light_detecting_fixture")))
         ctx.use_block_face(level, x + 3, y, z, 1)
         ctx.assert(level.get_redstone_signal(x + 4, y + 1, z) == 0, "No signal before the detector ticks.")
+        # A fixture is no solid face to hang another on, and nothing places a matrix frame.
+        ctx.set_held_item(player, item(resource_location("grug:me_charged_quartz_fixture")))
+        ctx.use_block_face(level, x, y + 1, z, 1)
+        ctx.assert(level.is_air(x, y + 2, z), "A fixture needs a solid face.")
+        ctx.set_held_item(player, item(resource_location("grug:me_matrix_frame")))
+        ctx.use_block_face(level, x, y, z, 5)
+        ctx.assert(level.is_air(x + 1, y, z), "A player cannot place a matrix frame.")
         step = 1
         ctx.not_done()
     } else if step == 1 {
