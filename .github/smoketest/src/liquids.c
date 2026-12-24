@@ -16,8 +16,9 @@ const char* canonical_liquid(const char* name) {
 // The liquid a block in the toy world is: a game liquid by its name, or a grug block that declared
 // set_liquid.
 const char* block_liquid(const char* name) {
+    // A declared liquid's name is no block's: only the game's own liquids are blocks by their name.
     const char* liquid = canonical_liquid(name);
-    if (liquid) return liquid;
+    if (liquid && !strncmp(liquid, "minecraft:", 10)) return liquid;
     for (size_t i = 0; i < nblockdefs; i++) if (!strcmp(blockdefs[i].name, name)) return blockdefs[i].liquid ? canonical_liquid(blockdefs[i].liquid) : NULL;
     return NULL;
 }

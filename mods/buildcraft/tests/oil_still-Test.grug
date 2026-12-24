@@ -17,6 +17,7 @@ export tick(ctx: TestTickContext) {
     ctx.assert(liquid.unwrap() == "buildcraft:oil", "Still oil should be buildcraft:oil.")
     ctx.assert(level.is_liquid_source(x, y - 1, z), "Still oil should be a source.")
     ctx.assert(not ctx.block_ray_trace(level, x, y - 1, z, 0.5, 0.01, 0.5, 0.5, 0.99, 0.5), "Oil should not be targeted.")
+    ctx.assert(not ctx.block_ray_trace(level, x, y - 1, z, 0.5, 0.5, -0.5, 0.5, 0.5, 1.5), "A ray crossing oil should miss it.")
 
     pump: BlockEntity = level.get_block_entity(x, y, z).unwrap()
     tank: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
