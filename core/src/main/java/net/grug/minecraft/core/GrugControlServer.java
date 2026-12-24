@@ -1315,6 +1315,11 @@ public final class GrugControlServer {
         return number(GrugControlWire.CALL_RELOAD_COUNT, path, loaderReloads ? 1 : 0, 0, 0);
     }
 
+    /** How many of the named item the joined client's own inventory holds (#3189). */
+    public double inventoryCount(String itemName) throws ControlException {
+        return number(GrugControlWire.CALL_INVENTORY_COUNT, itemName, 0, 0, 0);
+    }
+
     /**
      * Asks the starter's client one of the normalization questions of {@code
      * GrugControlWire.NORMALIZATION_*} (#1040): the capabilities are the client's GL state, which a
@@ -1543,6 +1548,8 @@ public final class GrugControlServer {
                     return "A normalization call asks for 0 to 3, and was " + volume + ".";
                 }
                 return null;
+            case GrugControlWire.CALL_INVENTORY_COUNT:
+                return name == null || name.isEmpty() ? "An inventory count names an item." : null;
             case GrugControlWire.CALL_RELOAD_COUNT:
                 if (volume != 0 && volume != 1) {
                     return "A reload count read asks for 0 or 1, and was " + volume + ".";
@@ -1925,6 +1932,9 @@ public final class GrugControlServer {
         }
         if (call == GrugControlWire.CALL_RELOAD_COUNT) {
             return (volume == 1 ? "reload count" : "hot reload count") + " of \"" + name + "\"";
+        }
+        if (call == GrugControlWire.CALL_INVENTORY_COUNT) {
+            return "inventory count of \"" + name + "\"";
         }
         return "call " + call + " \"" + name + "\"";
     }

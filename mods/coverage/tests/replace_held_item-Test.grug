@@ -1,7 +1,9 @@
 # Covers BlockUseContext.replace_held_item through a fixture block's use export, which replaces the
 # used item with cobblestone: a stack of several loses one, keeps its item and gives the named item,
 # and the last item, or an empty hand, is replaced by one of the named item. The one a stack's click
-# gives lands outside the hand, so count_inventory_item is what sees it (#3189). The given stack is diamonds, a pure item on
+# gives lands outside the hand, so count_inventory_item is what sees it (#3189), and on a
+# dedicated server it reads the joined client's copy, which a give the client was never sent
+# leaves empty. The given stack is diamonds, a pure item on
 # every loader, because on Alpha and Beta item("minecraft:cobblestone") resolves to the block, which
 # a give cannot stack; the fixture still replaces with cobblestone, since a block name is what a
 # liquid container hands back on those loaders. What the engine stores for that name is read back

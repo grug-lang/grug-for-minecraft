@@ -270,6 +270,11 @@ class GrugControlTest {
                 }
 
                 @Override
+                public double inventoryCount(String itemName) {
+                    return 0;
+                }
+
+                @Override
                 public double reloadCount(String path, boolean loaderReloads) {
                     throw new AssertionError("no call was expected");
                 }
@@ -498,6 +503,11 @@ class GrugControlTest {
         }
 
         @Override
+        public double inventoryCount(String itemName) {
+            return 0;
+        }
+
+        @Override
         public double reloadCount(String path, boolean loaderReloads) {
             throw new AssertionError("no call was expected");
         }
@@ -648,6 +658,11 @@ class GrugControlTest {
         @Override
         public boolean normalization(int operation) {
             throw new AssertionError("no call was expected");
+        }
+
+        @Override
+        public double inventoryCount(String itemName) {
+            return 0;
         }
 
         @Override
@@ -877,6 +892,12 @@ class GrugControlTest {
         public boolean normalization(int operation) {
             seen.add("normalization " + operation);
             return normalizationAnswer;
+        }
+
+        @Override
+        public double inventoryCount(String itemName) {
+            seen.add("inventoryCount " + itemName);
+            return 3;
         }
 
         @Override
@@ -2171,7 +2192,7 @@ class GrugControlTest {
         assertFalse(GrugControlWire.isCall((byte) 0));
         // Above the last call the wire carries, so a code added there is not silently accepted as
         // one of these.
-        assertFalse(GrugControlWire.isCall((byte) (GrugControlWire.CALL_SAVED_DATA_APPLIED + 1)));
+        assertFalse(GrugControlWire.isCall((byte) (GrugControlWire.CALL_INVENTORY_COUNT + 1)));
 
         // A give names its item and the count the client computed, and a count no host function
         // can ask for, or a message that names no item, is refused rather than applied.
@@ -2252,7 +2273,7 @@ class GrugControlTest {
 
         byte[] unknown =
                 GrugControlWire.callRequest(
-                        1, (byte) (GrugControlWire.CALL_SAVED_DATA_APPLIED + 1), "x", 0, 0, 0);
+                        1, (byte) (GrugControlWire.CALL_INVENTORY_COUNT + 1), "x", 0, 0, 0);
         assertThrows(IllegalArgumentException.class, () -> GrugControlWire.decode(unknown));
         byte[] nan =
                 GrugControlWire.callRequest(
@@ -2536,6 +2557,58 @@ class GrugControlTest {
         assertEquals("keep", java.nio.file.Files.readString(outside));
         assertTrue(
                 java.nio.file.Files.notExists(root.resolve("mods-evil/assets/victim.png.grugbak")));
+    }
+
+    @Test
+    void anInventoryCountIsAskedOfTheJoinedClientByTheItemsName() {
+        ScreenCalls client = new ScreenCalls();
+        Loopback loop = wireCalls(1000, client);
+        loop.client.beginRun();
+        List<String> failed = new ArrayList<>();
+        GrugClientTestCalls.Forwarded forwarded =
+                new GrugClientTestCalls.Forwarded(() -> loop.server, failed::add);
+        Object item = new Object();
+
+        assertEquals(3.0, forwarded.inventoryCount(oneItemLoader(item, "stone"), item));
+        assertEquals(List.of("inventoryCount stone"), client.seen);
+        assertTrue(failed.isEmpty(), failed.toString());
+
+        // A loader that cannot name the item has nothing to ask for, which is reported.
+        assertEquals(0.0, forwarded.inventoryCount(oneItemLoader(item, null), item));
+        assertEquals(0.0, forwarded.inventoryCount(oneItemLoader(item, ""), item));
+        assertEquals(2, failed.size(), failed.toString());
+        assertTrue(GrugControlWire.isCall(GrugControlWire.CALL_INVENTORY_COUNT));
+    }
+
+    @Test
+    void theClientCountsItsOwnInventoryForTheNamedItem() {
+        Object item = new Object();
+        GrugControlClient.Caller caller =
+                GrugControlClient.adapterCaller(() -> oneItemLoader(item, "stone"));
+        assertEquals(2.0, caller.inventoryCount("stone"));
+        assertThrows(IllegalArgumentException.class, () -> caller.inventoryCount("dirt"));
+    }
+
+    /** A loader that lists one item under {@code name} and whose player holds two of it. */
+    private static ModLoaderAdapter oneItemLoader(Object item, String name) {
+        return (ModLoaderAdapter)
+                java.lang.reflect.Proxy.newProxyInstance(
+                        ModLoaderAdapter.class.getClassLoader(),
+                        new Class<?>[] {ModLoaderAdapter.class},
+                        (proxy, method, args) -> {
+                            switch (method.getName()) {
+                                case "itemCount":
+                                    return 1;
+                                case "itemByIndex":
+                                    return item;
+                                case "itemName":
+                                    return name;
+                                case "countInventoryItem":
+                                    return 2.0;
+                                default:
+                                    return null;
+                            }
+                        });
     }
 
     @Test
@@ -4400,7 +4473,7 @@ class GrugControlTest {
                         0,
                         new byte[0],
                         "ui.button.click",
-                        (byte) (GrugControlWire.CALL_SAVED_DATA_APPLIED + 1),
+                        (byte) (GrugControlWire.CALL_INVENTORY_COUNT + 1),
                         0,
                         0,
                         0,
@@ -4419,8 +4492,7 @@ class GrugControlTest {
         assertEquals(GrugControlWire.ANSWER_ERROR, answer.type);
         assertEquals(7, answer.id);
         assertTrue(
-                answer.text.contains(
-                        "unknown call " + (GrugControlWire.CALL_SAVED_DATA_APPLIED + 1)),
+                answer.text.contains("unknown call " + (GrugControlWire.CALL_INVENTORY_COUNT + 1)),
                 answer.text);
     }
 
@@ -4711,6 +4783,11 @@ class GrugControlTest {
                             @Override
                             public boolean normalization(int operation) {
                                 throw new AssertionError("no call was expected");
+                            }
+
+                            @Override
+                            public double inventoryCount(String itemName) {
+                                return 0;
                             }
 
                             @Override

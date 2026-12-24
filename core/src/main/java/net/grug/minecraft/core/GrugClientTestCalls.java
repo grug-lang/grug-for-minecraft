@@ -103,6 +103,16 @@ public final class GrugClientTestCalls {
             }
         }
 
+        /** How many of the item the client's own inventory holds, 0 when not asked (#3189). */
+        public double inventoryCount(ModLoaderAdapter adapter, Object item) {
+            try {
+                return server.get().inventoryCount(GrugGiveCalls.giveName(adapter, item));
+            } catch (GrugControlServer.ControlException e) {
+                failed.accept("TestTickContext.count_inventory_item: " + e.getMessage());
+                return 0;
+            }
+        }
+
         /** The changes the client's engine has reported for the file, 0 when not asked. */
         public double hotReloadCount(String path) {
             try {
