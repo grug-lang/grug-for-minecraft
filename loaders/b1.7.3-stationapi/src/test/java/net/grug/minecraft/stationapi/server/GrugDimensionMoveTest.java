@@ -2,6 +2,7 @@ package net.grug.minecraft.stationapi.server;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
@@ -273,5 +274,18 @@ class GrugDimensionMoveTest {
         assertTrue(GrugDimensionMove.isOverLimit(10.001, 0, 0));
         assertTrue(GrugDimensionMove.isOverLimit(0, -11, 0));
         assertTrue(GrugDimensionMove.isOverLimit(6, 6, 6));
+    }
+
+    @Test
+    void onlyAnOverLimitPositionReportIsQueuedForTheLanding() {
+        assertEquals(
+                "spawn",
+                GrugDimensionMove.queuedAfter(null, "spawn", true, 11, 0, 0),
+                "a far move is what the landing must answer");
+        assertNull(
+                GrugDimensionMove.queuedAfter(null, "echo", true, 3, 0, 0),
+                "a late echo of an older teleport must not be replayed (#3192)");
+        assertEquals("spawn", GrugDimensionMove.queuedAfter("spawn", "echo", true, 3, 0, 0));
+        assertEquals("spawn", GrugDimensionMove.queuedAfter("spawn", "look", false, 11, 0, 0));
     }
 }

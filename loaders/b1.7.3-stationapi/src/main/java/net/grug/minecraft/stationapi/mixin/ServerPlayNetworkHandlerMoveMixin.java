@@ -151,13 +151,16 @@ public abstract class ServerPlayNetworkHandlerMoveMixin implements GrugDimension
                 this.grug$landing = true;
             } else {
                 // The game ignores a move that has not reached the teleport target yet, so the
-                // burst can still be answered when it arrives after this one. Keep the last
-                // over-limit position packet of that burst for the landing to play back (the class
-                // comment). A nearer one stays ignored: it can be the client's late echo of an
-                // older teleport, which a replay would apply after the newer one (#3192).
-                if (hasPosition && grug$isOverLimit(packet)) {
-                    this.grug$queuedMove = packet;
-                }
+                // burst can still be answered when it arrives after this one. The landing plays
+                // back what queuedAfter keeps of that burst (the class comment).
+                this.grug$queuedMove =
+                        GrugDimensionMove.queuedAfter(
+                                this.grug$queuedMove,
+                                packet,
+                                hasPosition,
+                                packet.x - this.player.x,
+                                packet.y - this.player.y,
+                                packet.z - this.player.z);
                 return;
             }
         }
