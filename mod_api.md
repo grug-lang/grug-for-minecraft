@@ -336,7 +336,6 @@ Option.new() Option[$Value]
 .take()
 
 ## OverlayWorldBindingContext
-.count_inventory_item(player: Player, item: Item) number
 .get_config() Config
 .id() string
 
@@ -464,6 +463,7 @@ String.trim(text: string) string
 .client_packet_without_world() bool
 .client_saved_number(block_entity: BlockEntity, name: string) number
 .close_screen()
+.count_inventory_item(player: Player, item: Item) number
 .current_tick() number
 .declared_binding_key(mod: string, id: string) number
 .display_tick(level: Level, x: number, y: number, z: number, seed: number) number
