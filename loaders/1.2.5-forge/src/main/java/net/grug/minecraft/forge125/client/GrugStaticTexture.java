@@ -91,7 +91,7 @@ public class GrugStaticTexture extends FMLTextureFX {
      * it.
      */
     public void read() {
-        BufferedImage image = readImage();
+        BufferedImage image = readImage(this.file);
         // tileSizeBase, not a constant, because imageData and this method have to agree about how
         // big a tile is: TextureFX starts imageData at 1024 bytes for a 16 pixel tile, and
         // FMLTextureFX.setup reallocates it to tileSizeSquare << 2 in the same callback that sets
@@ -209,17 +209,18 @@ public class GrugStaticTexture extends FMLTextureFX {
         writeImageData();
     }
 
-    private BufferedImage readImage() {
+    /** The image in {@code file}, which has to be one. */
+    static BufferedImage readImage(File file) {
         try {
-            BufferedImage image = ImageIO.read(this.file);
+            BufferedImage image = ImageIO.read(file);
             if (image == null) {
-                throw Grug.fatal("The grug texture " + this.file + " is not a readable image.");
+                throw Grug.fatal("The grug texture " + file + " is not a readable image.");
             }
             return image;
         } catch (IOException e) {
             // Half a texture would leave the tile as whatever the atlas held before it, which is a
             // rendering no mod asked for.
-            throw Grug.fatal("Failed to read the grug texture " + this.file, e);
+            throw Grug.fatal("Failed to read the grug texture " + file, e);
         }
     }
 

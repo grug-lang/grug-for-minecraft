@@ -8,27 +8,34 @@ import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugResourceIndex;
 import net.minecraft.src.RenderEngine;
 
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
 /**
- * Client-only: hands the grug textures to 1.2.5's texture manager.
+ * Client-only: hands the grug textures to 1.2.5's texture manager. Block textures go into tiles of
+ * the terrain atlas, and item textures onto grug's own sheets.
  *
  * <p>Split from {@link GrugBlocks} because that one also runs on a dedicated server, which has no
  * {@link RenderEngine} and therefore no atlas to put a sprite in. What the two share is the slot:
- * {@link GrugBlocks} claims one per texture file with {@code ModLoader.getUniqueSpriteIndex},
- * because {@code block.sprite} and {@code Item.setIconIndex} have to hold their sprite before the
- * block and item are registered. All that is left here is uploading pixels into a slot that already
- * exists.
+ * {@link GrugBlocks} picks one per texture file while it registers, because {@code block.sprite}
+ * and {@code Item.setIconIndex} have to hold their sprite before the block and item are drawn. All
+ * that is left here is uploading pixels into the slots.
  */
 public final class GrugTextures {
     /** The atlas a block sprite lives in, as the inherited {@code bindImage} numbers them. */
     private static final int TERRAIN = 0;
 
-    /** The atlas an item sprite lives in. */
-    private static final int ITEMS = 1;
+    /** The side of one tile of an item sheet, and of a sheet of sixteen of them. */
+    private static final int TILE = 16;
+
+    private static final int SHEET_COLUMNS = 16;
+
+    /** The render engine the item sheets were uploaded into, so a reload can upload them again. */
+    private static RenderEngine sheetEngine;
 
     /**
      * Every sprite handed to the texture manager, in the order they were registered, so a reload
@@ -57,17 +64,21 @@ public final class GrugTextures {
         for (Map.Entry<String, Integer> sprite : GrugBlocks.BLOCK_TEXTURES.entrySet()) {
             upload(engine, TERRAIN, sprite.getKey(), sprite.getValue());
         }
-        for (Map.Entry<String, Integer> sprite : GrugBlocks.ITEM_TEXTURES.entrySet()) {
-            upload(engine, ITEMS, sprite.getKey(), sprite.getValue());
-        }
+        sheetEngine = engine;
+        uploadItemSheets();
 
         // Logged even when it registered none, so a run whose pack has no grug textures says so
         // rather than leaving nothing in the log to tell it apart from a registration that broke.
-        mod_Grug.LOGGER.info("Registered " + REGISTERED.size() + " grug textures: " + REGISTERED);
+        mod_Grug.LOGGER.info(
+                "Registered "
+                        + REGISTERED.size()
+                        + " grug block textures and "
+                        + GrugBlocks.ITEM_TEXTURES.size()
+                        + " item textures");
     }
 
     /**
-     * Re-reads every grug texture from the mods tree into the sprite it already occupies.
+     * Re-reads every grug texture from the mods tree into the slot it already occupies.
      *
      * <p>Each read issues its own {@code glTexSubImage2D} rather than leaving the pixels for {@code
      * RenderEngine.updateDynamicTextures}, because that only runs while the game is unpaused and a
@@ -77,22 +88,42 @@ public final class GrugTextures {
         for (GrugStaticTexture texture : REGISTERED) {
             texture.read();
         }
+        uploadItemSheets();
     }
 
     /**
-     * Puts one file's pixels into one slot of one atlas.
-     *
-     * <p>Registering with the texture manager as well as uploading is what makes the sprite survive
-     * a texture pack change: FML re-runs {@code setup()} on every registered effect when an atlas
-     * is re-stitched, and that is what puts the grug pixels back afterwards.
+     * Draws every item texture onto its tile of grug's own sheets and uploads each sheet under its
+     * name. The game finds no file of that name, so {@code getTexture} only makes the id, and
+     * {@code setupTexture} fills it. A later {@code refreshTextures} finds no file either and
+     * leaves the pixels as they are (it logs that), which is why only a reload has to draw them
+     * again.
      */
+    private static void uploadItemSheets() {
+        List<BufferedImage> sheets = new ArrayList<>();
+        for (Map.Entry<String, Integer> sprite : GrugBlocks.ITEM_TEXTURES.entrySet()) {
+            int slot = sprite.getValue();
+            int sheet = slot / GrugBlocks.ITEM_SHEET_TILES;
+            while (sheets.size() <= sheet) {
+                int side = SHEET_COLUMNS * TILE;
+                sheets.add(new BufferedImage(side, side, BufferedImage.TYPE_INT_ARGB));
+            }
+            int tile = slot % GrugBlocks.ITEM_SHEET_TILES;
+            int x = tile % SHEET_COLUMNS * TILE;
+            int y = tile / SHEET_COLUMNS * TILE;
+            BufferedImage image = GrugStaticTexture.readImage(requireTextureFile(sprite.getKey()));
+            Graphics2D graphics = sheets.get(sheet).createGraphics();
+            graphics.drawImage(image, x, y, TILE, TILE, null);
+            graphics.dispose();
+        }
+        for (int sheet = 0; sheet < sheets.size(); sheet++) {
+            int id = sheetEngine.getTexture(GrugBlocks.itemSheetName(sheet));
+            sheetEngine.setupTexture(sheets.get(sheet), id);
+        }
+    }
+
     private static void upload(RenderEngine engine, int atlas, String path, int sprite) {
-        File file =
-                requireTextureFile(
-                        path,
-                        GrugResourceIndex.findDirectResource(
-                                GrugCore.getAdapter().getGrugModsDirectory(), path));
-        GrugStaticTexture texture = new GrugStaticTexture(sprite, atlas, file, engine);
+        GrugStaticTexture texture =
+                new GrugStaticTexture(sprite, atlas, requireTextureFile(path), engine);
         engine.registerTextureFX(texture);
         REGISTERED.add(texture);
     }
@@ -105,11 +136,11 @@ public final class GrugTextures {
      * between the slot and this read.
      */
     @GrugGenerated("a texture GrugBlocks just resolved cannot leave the mods tree in between")
-    private static File requireTextureFile(String path, File file) {
+    private static File requireTextureFile(String path) {
+        File file =
+                GrugResourceIndex.findDirectResource(
+                        GrugCore.getAdapter().getGrugModsDirectory(), path);
         if (file == null) {
-            // GrugBlocks resolved this path out of the mods tree a moment ago and claimed a slot
-            // for it, so it cannot have stopped being there. A block rendering whatever now fills
-            // its slot would be a rendering no mod asked for.
             throw Grug.fatal("The grug texture " + path + " is no longer in the mods tree.");
         }
         return file;
