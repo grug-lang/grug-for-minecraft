@@ -452,6 +452,16 @@ static union grug_value hf_item_max_stack(ARGS) {
 }
 REGISTER(NULL, "item_max_stack", hf_item_max_stack);
 
+// The damage an item breaks at: what a grug item's init() declared, or the game's own figure for the
+// vanilla tools the fixtures name. An item with no row cannot be damaged, so it answers 0.
+static union grug_value hf_item_max_damage(ARGS) {
+    UNUSED;
+    struct obj* item = get_obj(a[0]._id, K_ITEM);
+    if (!item) return fail("item_max_damage: not an Item");  // SMOKETEST_EXCL_BRANCH@2026-12-24T23:47Z: grug type-checks the item argument, so no test can pass another object and the refusal is untaken
+    return num(item_def(item->str).durability);
+}
+REGISTER(NULL, "item_max_damage", hf_item_max_damage);
+
 // The furnace's own fuel value for an item (item_burn_time-Test): the game's table, which the
 // committed test reads for coal, a lava bucket, a stick, a log, a bucket and a diamond. A name
 // outside the table is no fuel, so it answers 0 as the game's furnace does for an unknown item.

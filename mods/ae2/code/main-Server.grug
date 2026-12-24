@@ -2009,7 +2009,8 @@ local _bus_can_accept(store: Store, node: number, side: number, item: Item, dama
 }
 
 # Whether the partition lists the item. The reference uses PrecisePriorityList, which compares item
-# and damage, over the first 18 plus 9 per capacity card config slots.
+# and damage (or with a fuzzy card by its mode), over the first 18 plus 9 per capacity card config
+# slots.
 local _bus_listed(store: Store, node: number, side: number, item: Item, damage: number) bool {
     slots: number = _bus_partition_slots(store, node, side)
     cells: string = _bus_key("bus_cfg", node, side)
@@ -2018,7 +2019,7 @@ local _bus_listed(store: Store, node: number, side: number, item: Item, damage: 
     while index < rows {
         if store.get_list_number(cells, index, "slot") < slots {
             item_opt: Option[Item] = store.get_list_item(cells, index, "item")
-            if item_opt.has() and equals(item_opt.unwrap(), item) and store.get_list_number(cells, index, "damage") == damage {
+            if item_opt.has() and equals(item_opt.unwrap(), item) and _fuzzy_damage(item, store.get_list_number(cells, index, "damage"), damage, store.get_number(_bus_key("bus_fuzzy", node, side))) {
                 return true
             }
         }
@@ -2303,9 +2304,29 @@ local _extract_interface(store: Store, node: number, side: number, item: Item, d
     return taken
 }
 
+# Whether a stored stack's damage passes a configured one. Without a fuzzy card the two are equal.
+# With one, `fuzzy` is 1 plus the reference's FuzzyMode: IGNORE_ALL takes every damage, PERCENT_99
+# splits the stacks used at most once from the rest, and PERCENT_75, 50 and 25 split them by the
+# share of durability left, as Platform.isSameItemFuzzy does. An item that cannot be damaged ignores
+# the damage.
+local _fuzzy_damage(item: Item, a: number, b: number, fuzzy: number) bool {
+    if fuzzy == 0 {
+        return a == b
+    }
+    max: number = item_max_damage(item)
+    if max <= 0 or fuzzy == 1 {
+        return true
+    }
+    if fuzzy == 2 {
+        return (a > 1) == (b > 1)
+    }
+    point: number = (fuzzy - 2) / 4
+    return (1 - a / max > point) == (1 - b / max > point)
+}
+
 # MEInventoryHandler.canAccept for a formation plane: an empty partition takes everything, a
 # configuration row must otherwise name the item, an inverter card turns the list around, and a
-# fuzzy card ignores the damage as IGNORE_ALL does.
+# fuzzy card matches the damage by its mode.
 local _plane_accepts(store: Store, node: number, side: number, item: Item, damage: number) bool {
     key: string = _plane_key("plane_cfg", node, side)
     rows: number = store.list_size(key)
@@ -2318,7 +2339,7 @@ local _plane_accepts(store: Store, node: number, side: number, item: Item, damag
     while index < rows {
         item_opt: Option[Item] = store.get_list_item(key, index, "item")
         if item_opt.has() and equals(item_opt.unwrap(), item) {
-            if fuzzy != 0 or store.get_list_number(key, index, "damage") == damage {
+            if _fuzzy_damage(item, store.get_list_number(key, index, "damage"), damage, fuzzy) {
                 named = true
             }
         }

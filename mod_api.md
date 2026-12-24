@@ -848,6 +848,7 @@ item_container_item(item: Item) Option[Item]
 item_count() number
 item_entity(level: Level, x: number, y: number, z: number, item_stack: ItemStack) ItemEntity
 item_list_index(item: Item) number
+item_max_damage(item: Item) number
 item_max_stack(item: Item) number
 item_mod_name(item: Item) string
 item_name(item: Item) string

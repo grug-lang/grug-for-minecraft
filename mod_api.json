@@ -11949,6 +11949,20 @@
 				}
 			]
 		},
+		"item_max_damage": {
+			"description": "The damage value at which the item breaks, as the item itself answers it: 250 for an iron pickaxe and 1561 for a diamond one. It is 0 for an item that cannot be damaged, such as a block or an ingredient, so a damage percentage is only meaningful above 0.",
+			"parameters": [
+				{
+					"name": "item",
+					"type": {
+						"name": "Item"
+					}
+				}
+			],
+			"return_type": {
+				"name": "number"
+			}
+		},
 		"item_max_stack": {
 			"description": "The largest stack the item can come in, as the item itself answers it: for example 64 for most blocks and ingredients, 16 for a snowball, and one for a cake, a tool, a piece of armour, a potion or a filled bucket. It is what a rule that asks whether two stacks merge needs, since two items that each stack to one never do.",
 			"parameters": [

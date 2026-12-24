@@ -135,18 +135,18 @@ local _sync_upgrades() {
             me.set_saved_number(_saved("iface_crafting", side), _cards(side, "grug:me_crafting_card", 1))
         } else if type == 12 {
             me.set_saved_number(_saved("plane_capacity", side), _cards(side, "grug:me_capacity_card", 5))
-            me.set_saved_number(_saved("plane_fuzzy", side), _cards(side, "grug:me_fuzzy_card", 1))
+            me.set_saved_number(_saved("plane_fuzzy", side), _fuzzy_of(side))
             me.set_saved_number(_saved("plane_inverter", side), _cards(side, "grug:me_inverter_card", 1))
         } else if type == 9 {
             me.set_saved_number(_saved("le_crafting", side), _cards(side, "grug:me_crafting_card", 1))
-            me.set_saved_number(_saved("le_fuzzy", side), _cards(side, "grug:me_fuzzy_card", 1))
+            me.set_saved_number(_saved("le_fuzzy", side), _fuzzy_of(side))
         } else if type == 6 or type == 7 or type == 8 {
             capacity_max: number = 2
             if type == 6 {
                 capacity_max = 5
             }
             me.set_saved_number(_saved("bus_capacity", side), _cards(side, "grug:me_capacity_card", capacity_max))
-            me.set_saved_number(_saved("bus_fuzzy", side), _cards(side, "grug:me_fuzzy_card", 1))
+            me.set_saved_number(_saved("bus_fuzzy", side), _fuzzy_of(side))
             me.set_saved_number(_saved("bus_inverter", side), _cards(side, "grug:me_inverter_card", 1))
             me.set_saved_number(_saved("bus_speed", side), _cards(side, "grug:me_acceleration_card", 4))
             me.set_saved_number(_saved("bus_redstone", side), _cards(side, "grug:me_redstone_card", 1))
@@ -154,6 +154,14 @@ local _sync_upgrades() {
         }
         index = index + 1
     }
+}
+
+# 0 without a fuzzy card, and 1 plus the chosen mode with one.
+local _fuzzy_of(side: number) number {
+    if _cards(side, "grug:me_fuzzy_card", 1) == 0 {
+        return 0
+    }
+    return 1 + me.get_saved_number(_saved("fuzzy_mode", side))
 }
 
 local _cards(side: number, name: string, limit: number) number {
@@ -1337,14 +1345,21 @@ local _import_work(store: Store, side: number, grid: string) bool {
             if slot >= 0 and slot < slots and item_opt.has() {
                 configured = true
                 damage: number = me.get_saved_list_number("bus_config", index, "damage")
-                while remaining > 0 {
-                    want: number = Math.min(remaining, 64)
-                    took: number = target.extract_item_from_inventory(item_opt.unwrap(), damage, want)
-                    if took <= 0 {
-                        break
+                fuzzy: number = me.get_saved_number(_saved("bus_fuzzy", side))
+                if fuzzy == 0 {
+                    remaining = _import_damage(store, side, grid, target, item_opt.unwrap(), damage, remaining)
+                } else {
+                    at: number = 0
+                    while at < target.get_inventory_size() and remaining > 0 {
+                        held: Option[Item] = target.get_item_in_slot(at)
+                        if target.is_slot_extractable(at) and held.has() and equals(held.unwrap(), item_opt.unwrap()) {
+                            have: number = target.get_item_damage_in_slot(at)
+                            if _fuzzy_damage(held.unwrap(), have, damage, fuzzy) {
+                                remaining = _import_damage(store, side, grid, target, item_opt.unwrap(), have, remaining)
+                            }
+                        }
+                        at = at + 1
                     }
-                    _post_request(store, grid, side, item_opt.unwrap(), damage, took, 0, 1)
-                    remaining = remaining - took
                 }
             }
         }
@@ -1377,6 +1392,21 @@ local _import_work(store: Store, side: number, grid: string) bool {
         }
     }
     return remaining < send
+}
+
+# Takes up to `remaining` of one item and damage from the chest and asks the network to hold them,
+# answering what is still to be taken.
+local _import_damage(store: Store, side: number, grid: string, target: BlockEntity, item: Item, damage: number, remaining: number) number {
+    left: number = remaining
+    while left > 0 {
+        took: number = target.extract_item_from_inventory(item, damage, Math.min(left, 64))
+        if took <= 0 {
+            break
+        }
+        _post_request(store, grid, side, item, damage, took, 0, 1)
+        left = left - took
+    }
+    return left
 }
 
 # Returns every answered import to the chest. The root wrote "res_done/<tag>" and "res_rem/<tag>"
@@ -1458,30 +1488,79 @@ local _export_work(store: Store, side: number, grid: string) bool {
     slots: number = _available_slots(capacity)
     craft_only: number = me.get_saved_number(_saved("bus_craft_only", side))
     crafting: number = me.get_saved_number(_saved("bus_crafting", side))
-    index: number = 0
-    count: number = me.get_saved_list_size("bus_config")
-    while index < count {
-        if me.get_saved_list_number("bus_config", index, "side") == side {
-            slot: number = me.get_saved_list_number("bus_config", index, "slot")
+    scheduling: number = me.get_saved_number(_saved("bus_scheduling", side))
+    next: number = me.get_saved_number(_saved("bus_next", side))
+    x: number = 0
+    pushed: bool = false
+    while x < slots and not pushed {
+        slot: number = x
+        if scheduling == 1 {
+            slot = Math.remainder(next + x, slots)
+        } else if scheduling == 2 {
+            slot = me.level().random_int(slots)
+        }
+        index: number = _bus_config_at(side, slot)
+        if index >= 0 {
             item_opt: Option[Item] = me.get_saved_list_item("bus_config", index)
-            if slot >= 0 and slot < slots and item_opt.has() {
-                damage: number = me.get_saved_list_number("bus_config", index, "damage")
-                if craft_only == 0 {
-                    fits: number = _insert_into(target, item_opt.unwrap(), damage, send, _opposite(side), false)
-                    if fits > 0 {
-                        _post_request(store, grid, side, item_opt.unwrap(), damage, fits, 1, 2)
-                        return true
-                    }
-                }
-                if crafting > 0 {
-                    _craft_request(store, grid, side, item_opt.unwrap(), damage, send)
-                    return true
-                }
+            damage: number = me.get_saved_list_number("bus_config", index, "damage")
+            if craft_only == 0 {
+                pushed = _export_item(store, side, grid, target, item_opt.unwrap(), damage, send)
             }
+            if not pushed and crafting > 0 {
+                _craft_request(store, grid, side, item_opt.unwrap(), damage, send)
+                pushed = true
+            }
+        }
+        x = x + 1
+    }
+    if scheduling == 1 {
+        me.set_saved_number(_saved("bus_next", side), Math.remainder(next + x, slots))
+    }
+    return pushed
+}
+
+# The config record of one slot of a side, or -1.
+local _bus_config_at(side: number, slot: number) number {
+    index: number = 0
+    while index < me.get_saved_list_size("bus_config") {
+        if me.get_saved_list_number("bus_config", index, "side") == side and me.get_saved_list_number("bus_config", index, "slot") == slot and me.get_saved_list_item("bus_config", index).has() {
+            return index
         }
         index = index + 1
     }
+    return -1
+}
+
+# Asks the network for as much of one configured item as the chest has room for. With a fuzzy card
+# every stored damage the mode matches is tried in the order the network lists them, which is
+# findFuzzy's loop.
+local _export_item(store: Store, side: number, grid: string, target: BlockEntity, item: Item, damage: number, send: number) bool {
+    fuzzy: number = me.get_saved_number(_saved("bus_fuzzy", side))
+    if fuzzy == 0 {
+        return _export_damage(store, side, grid, target, item, damage, send)
+    }
+    key: string = String.concat("inventory/", grid)
+    row: number = 0
+    while row < store.list_size(key) {
+        stored: Option[Item] = store.get_list_item(key, row, "item")
+        if stored.has() and equals(stored.unwrap(), item) {
+            have: number = store.get_list_number(key, row, "damage")
+            if _fuzzy_damage(item, have, damage, fuzzy) and _export_damage(store, side, grid, target, item, have, send) {
+                return true
+            }
+        }
+        row = row + 1
+    }
     return false
+}
+
+local _export_damage(store: Store, side: number, grid: string, target: BlockEntity, item: Item, damage: number, send: number) bool {
+    fits: number = _insert_into(target, item, damage, send, _opposite(side), false)
+    if fits <= 0 {
+        return false
+    }
+    _post_request(store, grid, side, item, damage, fits, 1, 2)
+    return true
 }
 
 # Records one open autocrafting request for the item, unless one is already open. The reference's
@@ -1758,7 +1837,7 @@ local _level_emitter(store: Store, node: number, side: number, grid: string) {
 
 # The amount a grid holds: every row of every installed cell and every visible slot of a readable
 # storage bus, the same handlers the root extracts from. A configured stack matches its item and, with
-# no fuzzy card, its damage; with a fuzzy card every damage of that item counts, which is IGNORE_ALL.
+# no fuzzy card, its damage; with a fuzzy card the damages its mode matches.
 local _net_count(store: Store, grid: string, cfg: Option[Item], damage: number, fuzzy: number) number {
     total: number = 0
     node: number = 0
@@ -1822,11 +1901,31 @@ local _le_matches(row: Option[Item], row_damage: number, cfg: Option[Item], dama
         if not equals(row.unwrap(), cfg.unwrap()) {
             return false
         }
-        if fuzzy == 0 and row_damage != damage {
+        if not _fuzzy_damage(row.unwrap(), row_damage, damage, fuzzy) {
             return false
         }
     }
     return true
+}
+
+# Whether a stored stack's damage passes a configured one. Without a fuzzy card the two are equal.
+# With one, `fuzzy` is 1 plus the reference's FuzzyMode: IGNORE_ALL takes every damage, PERCENT_99
+# splits the stacks used at most once from the rest, and PERCENT_75, 50 and 25 split them by the
+# share of durability left, as Platform.isSameItemFuzzy does. An item that cannot be damaged ignores
+# the damage.
+local _fuzzy_damage(item: Item, a: number, b: number, fuzzy: number) bool {
+    if fuzzy == 0 {
+        return a == b
+    }
+    max: number = item_max_damage(item)
+    if max <= 0 or fuzzy == 1 {
+        return true
+    }
+    if fuzzy == 2 {
+        return (a > 1) == (b > 1)
+    }
+    point: number = (fuzzy - 2) / 4
+    return (1 - a / max > point) == (1 - b / max > point)
 }
 
 # PartLevelEmitter's crafting card: on while the grid has an open autocrafting request for the stack,

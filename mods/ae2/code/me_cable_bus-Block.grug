@@ -357,11 +357,15 @@ local _load_part(entity: BlockEntity, side: number, type: number, bag: Store) {
 
 local _setting_count(type: number) number {
     if type == 6 {
-        return 3
-    } else if type == 7 or type == 21 {
+        return 4
+    } else if type == 8 {
+        return 4
+    } else if type == 21 {
         return 1
+    } else if type == 7 {
+        return 2
     }
-    return 2
+    return 3
 }
 
 # The saved numbers, without their side, that hold a part's priority and config manager settings.
@@ -371,26 +375,42 @@ local _setting(type: number, at: number) string {
             return "bus_priority"
         } else if at == 1 {
             return "bus_access"
+        } else if at == 2 {
+            return "fuzzy_mode"
         }
         return "bus_filter"
     }
-    if type == 7 or type == 8 {
+    if type == 7 {
         if at == 0 {
             return "bus_redstone_mode"
         }
-        return "bus_craft_only"
+        return "fuzzy_mode"
+    }
+    if type == 8 {
+        if at == 0 {
+            return "bus_redstone_mode"
+        } else if at == 1 {
+            return "bus_craft_only"
+        } else if at == 2 {
+            return "bus_scheduling"
+        }
+        return "fuzzy_mode"
     }
     if type == 9 {
         if at == 0 {
             return "le_mode"
+        } else if at == 1 {
+            return "le_level_type"
         }
-        return "le_level_type"
+        return "fuzzy_mode"
     }
     if type == 12 {
         if at == 0 {
             return "plane_priority"
+        } else if at == 1 {
+            return "plane_place"
         }
-        return "plane_place"
+        return "fuzzy_mode"
     }
     return "iface_priority"
 }
@@ -1366,8 +1386,14 @@ local _part_config(layout: GUI, entity: BlockEntity, side: number, type: number)
         upgrade = upgrade + 1
     }
     # A card put in by a press on its slot adds config slots, so the screen is drawn again then.
-    if type == 6 or type == 7 or type == 8 or type == 12 {
-        layout.add_ticker(_part_button(side, String.concat("cards", String.from_number(_installed(entity, side, item(resource_location("grug:me_capacity_card")))))), 1)
+    if type == 6 or type == 7 or type == 8 or type == 9 or type == 12 {
+        layout.add_ticker(_part_button(side, _card_state(entity, side)), 1)
+    }
+    if _installed(entity, side, item(resource_location("grug:me_fuzzy_card"))) > 0 and type != 21 {
+        layout.add_button(_part_button(side, "fuzzymode"), _fuzzy_label(entity, side), -18, _fuzzy_y(type), 16, 16)
+    }
+    if type == 8 and _installed(entity, side, item(resource_location("grug:me_capacity_card"))) > 0 {
+        layout.add_button(_part_button(side, "scheduling"), _scheduling_label(entity, side), -18, 68, 16, 16)
     }
     if type == 6 {
         layout.add_button(_part_button(side, "clear"), "C", -18, 8, 16, 16)
@@ -1393,6 +1419,52 @@ local _part_config(layout: GUI, entity: BlockEntity, side: number, type: number)
     } else if type == 12 {
         layout.add_button(_part_button(side, "place"), _flag_label(entity, "plane_place_", side, "P"), -18, 8, 16, 16)
     }
+}
+
+# The verb a ticker sends: it names the cards that change what the screen shows, so a press of it
+# after a card went in or out draws the screen again.
+local _card_state(entity: BlockEntity, side: number) string {
+    state: string = String.concat("cards", String.from_number(_installed(entity, side, item(resource_location("grug:me_capacity_card")))))
+    return String.concat(String.concat(state, "f"), String.from_number(_installed(entity, side, item(resource_location("grug:me_fuzzy_card")))))
+}
+
+local _fuzzy_y(type: number) number {
+    if type == 6 {
+        return 68
+    }
+    if type == 9 {
+        return 48
+    }
+    return 28
+}
+
+# The reference's icons stand for the modes: all, 99, 75, 50 and 25.
+local _fuzzy_label(entity: BlockEntity, side: number) string {
+    mode: number = entity.get_saved_number(_side_number("fuzzy_mode_", side))
+    if mode == 1 {
+        return "99"
+    }
+    if mode == 2 {
+        return "75"
+    }
+    if mode == 3 {
+        return "50"
+    }
+    if mode == 4 {
+        return "25"
+    }
+    return "*"
+}
+
+local _scheduling_label(entity: BlockEntity, side: number) string {
+    mode: number = entity.get_saved_number(_side_number("bus_scheduling_", side))
+    if mode == 1 {
+        return "RR"
+    }
+    if mode == 2 {
+        return "?"
+    }
+    return "D"
 }
 
 local _access_label(entity: BlockEntity, side: number) string {
@@ -1585,7 +1657,7 @@ local _config_record(entity: BlockEntity, list: string, side: number, slot: numb
 # keeps what the cursor holds.
 local _config_button(entity: BlockEntity, side: number, player: Player, type: number, verb: string, argument: string) bool {
     if String.index_of(verb, "cards") == 0 {
-        if verb == String.concat("cards", String.from_number(_installed(entity, side, item(resource_location("grug:me_capacity_card"))))) {
+        if verb == _card_state(entity, side) {
             return true
         }
     } else if verb == "cfg" {
@@ -1601,6 +1673,12 @@ local _config_button(entity: BlockEntity, side: number, player: Player, type: nu
     } else if verb == "access" {
         key: string = _side_number("bus_access_", side)
         entity.set_saved_number(key, Math.remainder(entity.get_saved_number(key), 3) + 1)
+    } else if verb == "fuzzymode" {
+        mode_key: string = _side_number("fuzzy_mode_", side)
+        entity.set_saved_number(mode_key, Math.remainder(entity.get_saved_number(mode_key) + 1, 5))
+    } else if verb == "scheduling" {
+        order: string = _side_number("bus_scheduling_", side)
+        entity.set_saved_number(order, Math.remainder(entity.get_saved_number(order) + 1, 3))
     } else if verb == "filter" {
         _toggle(entity, _side_number("bus_filter_", side))
     } else if verb == "craftonly" {
