@@ -49,7 +49,12 @@ public final class GrugRecipeTransferCalls {
                 || recipe >= adapter.recipeCount(category)) {
             return false;
         }
-        GrugRecipeTransfer.Info info = info(adapter, player, category);
+        // The handler is the one for the menu the slots come from, whatever screen a client
+        // still shows.
+        GrugRecipeTransfer.Info info =
+                GrugRecipeTransfer.info(
+                        adapter.containerMenuKind(player),
+                        adapter.recipeCategoryReference(category));
         GrugRecipeTransfer.Slots slots = adapter.containerSlots(player);
         if (info == null || slots == null) {
             return false;
@@ -59,6 +64,8 @@ public final class GrugRecipeTransferCalls {
         if (plan.state != GrugRecipeTransfer.AVAILABLE) {
             return false;
         }
+        // The slots are about to change and items may drop, so a settled answer is stale.
+        GrugWorldRevision.bump();
         return GrugRecipeTransfer.apply(plan.ops, slots, info, max);
     }
 

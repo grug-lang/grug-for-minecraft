@@ -1,10 +1,9 @@
-# A catalyst index past the category's own catalysts is reported rather than read: the toy crafting
-# category lists the crafting table alone, so 100 is past it. Only the smoketest's table is this
-# fixed list, so the test skips on a loader.
+# A catalyst index past the category's own catalysts is reported rather than read. Only the toy
+# host and 1.20.6-forge register catalysts, so the other loaders have no range to name.
 export tick(ctx: TestTickContext) {
-    if me.loader_name() != "smoketest" {
+    if me.loader_name() != "smoketest" and me.loader_name() != "1.20.6-forge" {
         return
     }
     ctx.expect_error("recipe_catalyst_item: The catalyst has to be a whole number from 0 to")
-    recipe_catalyst_item(0, 100)
+    recipe_catalyst_item(0, recipe_catalyst_count(0))
 }

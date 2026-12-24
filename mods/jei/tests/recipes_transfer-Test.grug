@@ -104,6 +104,8 @@ export tick(ctx: TestTickContext) {
     # 1.20.6-forge names a container screen kind, so only it opens one; a loader with no kind, the
     # toy host included, answers no area and the press opens nothing.
     if step == 0 {
+        # The search field holds the keyboard when the arrow is pressed, which gives it back.
+        ctx.click_screen(_field_x(ctx), _field_y(ctx), 0)
         ctx.click_screen(ctx.gui_left() + 100, ctx.gui_top() + 40, 0)
         step = 1
         ctx.not_done()
@@ -117,6 +119,7 @@ export tick(ctx: TestTickContext) {
             ctx.assert(ctx.press_screen_key(256, false, false, true), "Escape should close the recipe screen the arrow opened.")
             ctx.assert(ctx.screen_open(), "Closing the recipe screen should leave the container open.")
             ctx.assert(not _screen_open(ctx), "Escape should have closed the recipe screen.")
+            ctx.assert(not ctx.press_screen_key(66, false, false, true), "The press on the arrow should have released the search field's keyboard.")
             step = 2
             ctx.not_done()
             return
@@ -167,6 +170,11 @@ export tick(ctx: TestTickContext) {
             return
         }
         ctx.assert(_screen_open(ctx), "The arrow should have opened the recipe screen.")
+        # The first recipe's transfer button, which is greyed out with nothing to move, takes the
+        # press and keeps the screen.
+        ctx.assert(container_transfer_state(_reference_category("crafting"), 0) == 1, "The first crafting recipe should be missing its items.")
+        ctx.click_screen(Math.floor((ctx.screen_width() - 198) / 2) + 169, 134, 0)
+        ctx.assert(_screen_open(ctx), "A press on a greyed transfer button should keep the recipe screen open.")
         header.set(_header(ctx))
         waited = 0
         step = 4

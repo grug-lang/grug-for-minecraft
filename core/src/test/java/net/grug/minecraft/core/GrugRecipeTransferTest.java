@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Random;
 
 /**
  * Pins the reference's recipe transfer, its errors and its order, against a menu held in arrays:
@@ -209,6 +210,29 @@ class GrugRecipeTransferTest {
                         true);
 
         assertEquals(GrugRecipeTransfer.AVAILABLE, plan.state);
+    }
+
+    @Test
+    void groupingManyStacksSortsAgainstTheStacksAsTheyWere() {
+        // A sort whose comparator reads the list being sorted breaks its contract, which some
+        // of these inventories make the sort notice by throwing.
+        for (int seed = 0; seed < 200; seed++) {
+            Random random = new Random(seed);
+            Fake menu = new Fake(46);
+            for (int slot = 10; slot < 42; slot++) {
+                String item = new String[] {A, B, "other"}[random.nextInt(3)];
+                menu.put(slot, item, 1 + random.nextInt(64));
+            }
+
+            GrugRecipeTransfer.Plan plan =
+                    GrugRecipeTransfer.plan(
+                            crafting(accepts(A)),
+                            menu,
+                            GrugRecipeTransfer.info("crafting", "crafting"),
+                            true);
+
+            assertEquals(GrugRecipeTransfer.AVAILABLE, plan.state);
+        }
     }
 
     @Test

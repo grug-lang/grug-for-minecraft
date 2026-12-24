@@ -102,6 +102,11 @@ class GrugRecipeTransferCallsTest {
     /** The adapter's answer to the calls the two transfer halves make, and nothing else. */
     private static ModLoaderAdapter adapter(
             boolean possible, String screenKind, GrugRecipeTransfer.Slots slots) {
+        return adapter(possible, screenKind, "crafting", slots);
+    }
+
+    private static ModLoaderAdapter adapter(
+            boolean possible, String screenKind, String menuKind, GrugRecipeTransfer.Slots slots) {
         return (ModLoaderAdapter)
                 Proxy.newProxyInstance(
                         ModLoaderAdapter.class.getClassLoader(),
@@ -113,7 +118,7 @@ class GrugRecipeTransferCallsTest {
                                 case "containerScreenKind":
                                     return screenKind;
                                 case "containerMenuKind":
-                                    return "crafting";
+                                    return menuKind;
                                 case "containerSlots":
                                     return slots;
                                 case "recipeCategoryReference":
@@ -227,6 +232,23 @@ class GrugRecipeTransferCallsTest {
     }
 
     @Test
+    void theServerPicksTheHandlerByItsOwnMenuNotTheScreen() {
+        Menu menu = menuWithLog();
+        assertFalse(
+                GrugRecipeTransferCalls.performOnServer(
+                        adapter(true, "crafting", "furnace", menu), "player", 0, 0, false));
+        assertEquals(OAK_LOG, menu.items[10]);
+    }
+
+    @Test
+    void aMoveOutdatesASettledAnswer() {
+        long before = GrugWorldRevision.current();
+        GrugRecipeTransferCalls.performOnServer(
+                adapter(true, "crafting", menuWithLog()), "player", 0, 0, false);
+        assertTrue(GrugWorldRevision.current() > before);
+    }
+
+    @Test
     void theServerMovesNothingWithoutAMenu() {
         assertFalse(
                 GrugRecipeTransferCalls.performOnServer(
@@ -238,6 +260,6 @@ class GrugRecipeTransferCallsTest {
         Menu menu = menuWithLog();
         assertFalse(
                 GrugRecipeTransferCalls.performOnServer(
-                        adapter(true, "furnace", menu), "player", 0, 0, false));
+                        adapter(true, "crafting", "furnace", menu), "player", 0, 0, false));
     }
 }
