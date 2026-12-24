@@ -64,6 +64,9 @@ export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, 
     layout.add_slot_filter(0, item(resource_location("grug:me_128_cubed_spatial_storage_cell")), 64)
     layout.add_slot_filter(1, item(resource_location("grug:me_2_cubed_spatial_storage_cell")), 0)
     entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
+    if not _may(entity, player, 8) {
+        return
+    }
     layout.open(player, entity)
 }
 
@@ -88,4 +91,44 @@ local _tool_takes_click(ctx: BlockUseContext, player: Player) bool {
         return true
     }
     return not ctx.is_sneaking() and equals(held.unwrap(), item(resource_location("grug:me_network_tool")))
+}
+
+# SecurityCache.hasPermission, for GuiBridge's check before a screen opens: a network with exactly
+# one active security terminal lets a player do what the card with their name gives, else what the
+# card with no name gives. Any other network lets everyone.
+local _may(entity: BlockEntity, player: Player, bit: number) bool {
+    slot_plus_one: number = entity.get_saved_number("node_slot")
+    if slot_plus_one == 0 {
+        return true
+    }
+    store: Store = entity.get_store()
+    grid: string = store.get_list_text("nodes", slot_plus_one - 1, "grid")
+    terminals: number = 0
+    keeper: number = 0
+    index: number = 0
+    while index < store.list_size("nodes") {
+        if grid != "" and store.get_list_number("nodes", index, "security_key") != 0 and store.get_list_number("nodes", index, "active") != 0 and store.get_list_text("nodes", index, "grid") == grid {
+            terminals = terminals + 1
+            keeper = index
+        }
+        index = index + 1
+    }
+    if terminals != 1 {
+        return true
+    }
+    key: string = String.concat("security_perm/", String.from_number(keeper))
+    name: string = player.get_name()
+    mask: number = 0
+    row: number = 0
+    while row < store.list_size(key) {
+        holder: string = store.get_list_text(key, row, "player")
+        if holder == name {
+            return Math.remainder(Math.floor(store.get_list_number(key, row, "mask") / bit), 2) == 1
+        }
+        if holder == "" {
+            mask = store.get_list_number(key, row, "mask")
+        }
+        row = row + 1
+    }
+    return Math.remainder(Math.floor(mask / bit), 2) == 1
 }

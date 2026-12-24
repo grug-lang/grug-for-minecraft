@@ -720,6 +720,17 @@ local _open_part(ctx: BlockUseContext, world: Level, x: number, y: number, z: nu
 # never binds to an inventory, so only the machine screens of the blocks bind real slots.
 local _part_screen(entity: BlockEntity, side: number, player: Player) bool {
     type: number = _part_type(entity, side)
+    # GuiBridge asks for BUILD on a bus, plane, emitter and interface screen, for CRAFT on a
+    # crafting or pattern terminal and for nothing on a terminal.
+    bit: number = 0
+    if (type >= 6 and type <= 9) or type == 12 or type == 20 or type == 21 {
+        bit = 8
+    } else if type == 18 or type == 19 {
+        bit = 4
+    }
+    if bit != 0 and not _may(entity, player, bit) {
+        return true
+    }
     if type == 6 {
         layout: GUI = gui(r"assets/grug/textures/gui/storagebus.png")
         _part_frame(layout, "ME Storage Bus", 211, 251)
@@ -1035,6 +1046,10 @@ local _term_take(entity: BlockEntity, store: Store, node: number, side: number, 
     } else if button == "1" {
         count = Math.floor((count + 1) / 2)
     }
+    # NetworkInventoryHandler.testPermission: a player takes items only with EXTRACT.
+    if not _may(entity, player, 2) {
+        return
+    }
     _term_request(entity, store, node, side, item_opt.unwrap(), store.get_list_number(view, index, "damage"), count, 1, mode)
 }
 
@@ -1059,6 +1074,10 @@ local _term_deposit(entity: BlockEntity, store: Store, node: number, side: numbe
     }
     held: Option[ItemStack] = player.get_inventory_stack(from_opt.unwrap())
     if not held.has() or held.unwrap().get_data().list_size("rows") > 0 {
+        return
+    }
+    # A player puts items in only with INJECT, and keeps them otherwise.
+    if not _may(entity, player, 1) {
         return
     }
     item: Item = held.unwrap().item()
@@ -3791,4 +3810,44 @@ local _cable_colour(colour: number) string {
         return "black"
     }
     return "fluix"
+}
+
+# SecurityCache.hasPermission, for GuiBridge's check before a screen opens: a network with exactly
+# one active security terminal lets a player do what the card with their name gives, else what the
+# card with no name gives. Any other network lets everyone.
+local _may(entity: BlockEntity, player: Player, bit: number) bool {
+    slot_plus_one: number = entity.get_saved_number("node_slot")
+    if slot_plus_one == 0 {
+        return true
+    }
+    store: Store = entity.get_store()
+    grid: string = store.get_list_text("nodes", slot_plus_one - 1, "grid")
+    terminals: number = 0
+    keeper: number = 0
+    index: number = 0
+    while index < store.list_size("nodes") {
+        if grid != "" and store.get_list_number("nodes", index, "security_key") != 0 and store.get_list_number("nodes", index, "active") != 0 and store.get_list_text("nodes", index, "grid") == grid {
+            terminals = terminals + 1
+            keeper = index
+        }
+        index = index + 1
+    }
+    if terminals != 1 {
+        return true
+    }
+    key: string = String.concat("security_perm/", String.from_number(keeper))
+    name: string = player.get_name()
+    mask: number = 0
+    row: number = 0
+    while row < store.list_size(key) {
+        holder: string = store.get_list_text(key, row, "player")
+        if holder == name {
+            return Math.remainder(Math.floor(store.get_list_number(key, row, "mask") / bit), 2) == 1
+        }
+        if holder == "" {
+            mask = store.get_list_number(key, row, "mask")
+        }
+        row = row + 1
+    }
+    return Math.remainder(Math.floor(mask / bit), 2) == 1
 }

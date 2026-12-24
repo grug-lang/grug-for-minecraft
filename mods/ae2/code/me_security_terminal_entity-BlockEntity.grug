@@ -3,8 +3,8 @@
 # TileSecurity.readPermissions builds: every biometric card the terminal stores adds its owner with
 # the card's own permission bits, and the network owner is added with every permission. This port has
 # no player registry, so a player is the name a card's profile carries and the network owner is a
-# saved name on the terminal; the real owner is the placing player, which needs the player identity
-# entry that phase two adds. A stored card is an inventory slot here (slot 0 is the config card the
+# saved name on the terminal, set from the player who places it. A card with no name is the default
+# for every other player, as ToolBiometricCard registers it under the reference's ID -1. A stored card is an inventory slot here (slot 0 is the config card the
 # GUI edits, slots 1 to 9 are the stored cards) because a card's permissions live in its own item
 # data, which a saved list record cannot carry.
 # SecurityPermissions enum order is INJECT, EXTRACT, CRAFT, BUILD, SECURITY, and the card's item data
@@ -104,7 +104,7 @@ local _permissions(store: Store, slot: number) {
             if stack_opt.has() {
                 bag: Store = stack_opt.unwrap().get_data()
                 profile: string = _profile(bag)
-                if profile != "" and profile != owner and not _listed(store, key, profile) {
+                if (profile == "" or profile != owner) and not _listed(store, key, profile) {
                     at: number = store.list_append(key)
                     store.set_list_text(key, at, "player", profile)
                     store.set_list_number(key, at, "mask", _mask(bag))
@@ -113,6 +113,8 @@ local _permissions(store: Store, slot: number) {
         }
         index = index + 1
     }
+    # A terminal no player placed has no owner, the reference's ID -1, so everyone holds every
+    # permission: the last row with no name is the one read.
     at2: number = store.list_append(key)
     store.set_list_text(key, at2, "player", owner)
     store.set_list_number(key, at2, "mask", 31)
