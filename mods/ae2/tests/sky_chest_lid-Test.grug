@@ -1,0 +1,39 @@
+# TileSkyChest: the lid rises to half while the chest's screen is open and falls when it closes.
+step: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_sky_stone_chest")
+        level.place_block(x + 2, y, z, "grug:me_sky_stone_block_chest")
+        ctx.use_block(level, x, y, z)
+        step = 1
+        ctx.not_done()
+        return
+    }
+    chest: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    other: BlockEntity = level.get_block_entity(x + 2, y, z).unwrap()
+    if step == 1 {
+        if chest.get_saved_number("lid") < 0.5 {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(chest.get_viewer_count() == 1, "The open screen is one viewer.")
+        ctx.assert(other.get_viewer_count() == 0 and other.get_saved_number("lid") == 0.0, "The other chest stays shut.")
+        ctx.close_screen()
+        step = 2
+        ctx.not_done()
+        return
+    }
+    if chest.get_saved_number("lid") > 0.0 {
+        ctx.not_done()
+        return
+    }
+    ctx.assert(chest.get_viewer_count() == 0, "A closed screen is no viewer.")
+}

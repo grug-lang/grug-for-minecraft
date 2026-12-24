@@ -96,6 +96,14 @@ static union grug_value BE_get_forward(ARGS) {
     return num(read_orientation(a[0], "grug:forward", 3));
 }
 REGISTER("BlockEntity", "get_forward", BE_get_forward);
+// The one screen the fake client has open is over one block entity at most.
+static union grug_value BE_get_viewer_count(ARGS) {
+    UNUSED;
+    struct be* b = be_of(a[0]._id);
+    if (!b) return fail("BlockEntity.get_viewer_count: not a live block entity");
+    return num(screen_kind != SCREEN_NONE && be_of(screen_be) == b ? 1 : 0);
+}
+REGISTER("BlockEntity", "get_viewer_count", BE_get_viewer_count);
 static union grug_value BE_get_up(ARGS) {
     UNUSED;
     if (!oriented_be(a[0]._id)) return fail("BlockEntity.get_up: not a live grug block entity");

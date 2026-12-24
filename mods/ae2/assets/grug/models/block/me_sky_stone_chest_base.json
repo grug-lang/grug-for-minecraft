@@ -1,0 +1,77 @@
+{
+    "parent": "minecraft:block/block",
+    "textures": {
+        "particle": "grug:block/me_sky_stone_chest_model",
+        "t": "grug:block/me_sky_stone_chest_model"
+    },
+    "elements": [
+        {
+            "from": [
+                1,
+                0,
+                1
+            ],
+            "to": [
+                15,
+                10,
+                15
+            ],
+            "faces": {
+                "up": {
+                    "texture": "#t",
+                    "uv": [
+                        3.5,
+                        4.75,
+                        7.0,
+                        8.25
+                    ]
+                },
+                "down": {
+                    "texture": "#t",
+                    "uv": [
+                        7.0,
+                        4.75,
+                        10.5,
+                        8.25
+                    ]
+                },
+                "west": {
+                    "texture": "#t",
+                    "uv": [
+                        0.0,
+                        8.25,
+                        3.5,
+                        10.75
+                    ]
+                },
+                "south": {
+                    "texture": "#t",
+                    "uv": [
+                        3.5,
+                        8.25,
+                        7.0,
+                        10.75
+                    ]
+                },
+                "east": {
+                    "texture": "#t",
+                    "uv": [
+                        7.0,
+                        8.25,
+                        10.5,
+                        10.75
+                    ]
+                },
+                "north": {
+                    "texture": "#t",
+                    "uv": [
+                        10.5,
+                        8.25,
+                        14.0,
+                        10.75
+                    ]
+                }
+            }
+        }
+    ]
+}

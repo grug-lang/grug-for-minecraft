@@ -1,5 +1,53 @@
-# RenderBlockSkyChest: the vanilla chest model over its own texture. The port keeps no facing, so
-# the latch points south, and the lid does not open.
+# RenderBlockSkyChest: the vanilla chest model over its own texture. The lid is its own model,
+# written with its front to the east so one turn about the z axis lifts it whichever way it faces.
 export render(ctx: RenderContext) {
-    ctx.draw_oriented_model(r"assets/grug/models/block/me_sky_stone_chest_chest.json", me.get_forward(), me.get_up())
+    ctx.draw_oriented_model(r"assets/grug/models/block/me_sky_stone_chest_base.json", me.get_forward(), me.get_up())
+    if me.get_up() != 1 {
+        ctx.draw_oriented_model(r"assets/grug/models/block/me_sky_stone_chest_chest.json", me.get_forward(), me.get_up())
+    }
+}
+
+export render_frame(ctx: RenderFrameContext) {
+    if me.get_up() != 1 {
+        return
+    }
+    previous: number = me.get_saved_number("lid_before")
+    open: number = previous + (me.get_saved_number("lid") - previous) * ctx.partial_tick()
+    # The reference eases the angle with 1 - (1 - a)^3 and turns it a quarter for a whole.
+    rest: number = 1.0 - open
+    eased: number = 1.0 - rest * rest * rest
+    angle: number = eased * 90.0
+    radians: number = eased * Math.pi() / 2.0
+    # The hinge is 7/16 behind and 1/16 above the block's centre.
+    along: number = (-7.0 + 7.0 * Math.cos(radians) + Math.sin(radians)) / 16.0
+    rise: number = (1.0 + 7.0 * Math.sin(radians) - Math.cos(radians)) / 16.0
+    yaw: number = 90.0
+    if me.get_forward() == 5 {
+        yaw = 0.0
+    } else if me.get_forward() == 2 {
+        yaw = 270.0
+    } else if me.get_forward() == 4 {
+        yaw = 180.0
+    }
+    turn: number = yaw * Math.pi() / 180.0
+    ctx.draw_turned_model(r"assets/grug/models/block/me_sky_stone_chest_lid.json", 0.0, yaw, -angle, along * Math.cos(turn), rise, along * Math.sin(turn))
+}
+
+# TileSkyChest.getLidAngle: the lid rises to half while a player has the chest open and falls again.
+export tick() {
+    before: number = me.get_saved_number("lid")
+    lid: number = before - 0.05
+    if me.get_viewer_count() > 0 {
+        lid = before + 0.05
+    }
+    if lid > 0.5 {
+        lid = 0.5
+    }
+    if lid < 0.0 {
+        lid = 0.0
+    }
+    if lid != me.get_saved_number("lid_before") or lid != before {
+        me.set_saved_number("lid_before", before)
+        me.set_saved_number("lid", lid)
+    }
 }

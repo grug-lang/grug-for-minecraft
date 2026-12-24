@@ -67,6 +67,7 @@ export tick()
 .get_saved_string(name: string) Option[string]
 .get_store() Store
 .get_up() number
+.get_viewer_count() number
 .insert_item_into_inventory(item: Item, damage: number, amount: number, from_side: number, insert: bool) number
 .is_power_receiver() bool
 .is_slot_extractable(slot: number) bool
