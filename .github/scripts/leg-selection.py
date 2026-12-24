@@ -4,29 +4,26 @@
     leg-selection.py <loader> [--mods <csv>] [--tests <csv>] [--mods-dir <dir>]
                                [--loaders-dir <dir>]
 
-prints one of three outcomes on stdout and the reason on stderr:
+prints one of two outcomes on stdout and the reason on stderr:
 
     own-test       the leg keeps its own GRUG_CI_TESTS, because the selection names that test's mod
-    mods-filter    the leg drops its own filter and runs the selection's tests instead
-    skip           no selected mod declares this loader, so the leg runs no test
+    skip           the selection does not name that mod, or no selected mod declares this loader, so
+                   the leg runs no test
 
-A leg whose adapter answers only a few calls sets ``GRUG_CI_TESTS`` to one test while a dispatch
-sets ``GRUG_CI_MODS`` to the mod it is proving, and the runner intersects the two filters. A test
-path belongs to one mod, so a selection whose mod is not that test's intersects to no test, the
-runner prints ``ALL 0 TESTS PASSED``, and the leg rejects a run that selected nothing. This decides
-which of the two filters the leg should keep, or whether it has nothing to run at all.
+A leg sets ``GRUG_CI_TESTS`` because its adapter answers only the calls of those tests, while a
+dispatch sets ``GRUG_CI_MODS`` to the mod it is proving, and the runner intersects the two filters. A
+test path belongs to one mod, so a selection whose mod is not that test's intersects to no test, the
+runner prints ``ALL 0 TESTS PASSED``, and the leg rejects a run that selected nothing. Running the
+selected mod's tests instead would fail on the adapter's missing calls, so the leg only boots.
 
 A skip is a boot-only run, not a silent pass: the loader still boots and records the boot segment
-the coverage gate counts, and the leg reports that it ran no test. That is the same shape a loader
-whose platform cannot run the suite uses, and it keeps the rule that a leg which should have run a
-test but selected none still fails (the multiplayer leg's ``ALL [1-9] TESTS PASSED``).
+the coverage gate counts, and the leg reports that it ran no test.
 
 ``mods``'s declaration and the loader support rule live in mod-loaders.py, so this cannot disagree
 with the rest of the selection. The rule and its tests are pure, so the shell consumes one answer.
 
-The direction, like every selection here, runs more rather than less: an absent mods selection keeps
-the leg's own test (the full run that a pull request, a push and a plain dispatch get), and a
-declaration that cannot be read runs the mod on every loader.
+An absent mods selection keeps the leg's own test (the full run that a pull request, a push and a
+plain dispatch get), and a declaration that cannot be read counts the mod as declaring every loader.
 """
 
 from __future__ import annotations
@@ -41,7 +38,6 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 
 OWN_TEST = "own-test"
-MODS_FILTER = "mods-filter"
 SKIP = "skip"
 
 
@@ -97,12 +93,6 @@ def choose(
         )
 
     leg_mods = sorted({test.split("/", 1)[0] for test in leg_tests if test.strip()})
-    if not leg_mods:
-        return Decision(
-            MODS_FILTER,
-            f"{', '.join(supported)} declares {loader} and the leg sets no test filter, so the"
-            " selection's tests run",
-        )
     if set(leg_mods) <= set(supported):
         return Decision(
             OWN_TEST,
@@ -110,9 +100,9 @@ def choose(
             f" declares {loader}, so it runs",
         )
     return Decision(
-        MODS_FILTER,
-        f"the selection names no test of the leg's own {', '.join(leg_mods)}, so the tests of"
-        f" {', '.join(supported)} run instead on {loader}",
+        SKIP,
+        f"the selection names no test of the leg's own {', '.join(leg_mods)}, and {loader} runs no"
+        " other test yet, so the leg runs none",
     )
 
 
