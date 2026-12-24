@@ -149,6 +149,9 @@ public final class GrugBlocks {
         }
     }
 
+    private static final boolean HAS_FORGE =
+            GrugBlocks.class.getClassLoader().getResource("forge/MinecraftForge.class") != null;
+
     /**
      * Forge 1.2.5 asks for the tool class only of a block whose material needs a tool, such as
      * stone, so a declaration on any other material could not be honoured.
@@ -162,7 +165,11 @@ public final class GrugBlocks {
                             + " 1.2.5.");
             return;
         }
-        MinecraftForge.setBlockHarvestLevel(block, data.harvestTool, data.harvestLevel);
+        // The dedicated server this loader builds is vanilla with FML alone, so it has no tool
+        // classes to set and the material's own rule applies there (#2439).
+        if (HAS_FORGE) {
+            MinecraftForge.setBlockHarvestLevel(block, data.harvestTool, data.harvestLevel);
+        }
     }
 
     /** Forge 1.2.5 gates harvesting by tool class for the three classes its blocks name. */

@@ -13,6 +13,7 @@ import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.core.GrugTestRunner;
 import net.grug.minecraft.forge.block.GrugBakedModel;
 import net.grug.minecraft.forge.block.GrugBlock;
+import net.grug.minecraft.forge.block.GrugFacedBlock;
 import net.grug.minecraft.forge.block.GrugItemBakedModel;
 import net.grug.minecraft.forge.block.entity.GrugBlockEntity;
 import net.grug.minecraft.forge.block.entity.GrugBlockEntityRenderer;
@@ -65,6 +66,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ModelEvent;
@@ -447,21 +449,22 @@ public class GrugModLoader {
             var blockReg =
                     BLOCKS.register(
                             cleanName,
-                            () ->
-                                    new GrugBlock(
-                                            GrugBlock.lightProperties(
-                                                    customRenderProperties(
-                                                            GrugBlock.explosionResistanceProperties(
-                                                                    BlockBehaviour.Properties.of()
-                                                                            .mapColor(
-                                                                                    MapColor.STONE)
-                                                                            .strength(
-                                                                                    blockData
-                                                                                            .hardness),
-                                                                    blockData),
-                                                            blockData),
-                                                    blockData),
-                                            blockFileId));
+                            () -> {
+                                BlockBehaviour.Properties properties =
+                                        GrugBlock.lightProperties(
+                                                customRenderProperties(
+                                                        GrugBlock.explosionResistanceProperties(
+                                                                BlockBehaviour.Properties.of()
+                                                                        .mapColor(MapColor.STONE)
+                                                                        .strength(
+                                                                                blockData.hardness),
+                                                                blockData),
+                                                        blockData),
+                                                blockData);
+                                return blockData.faceMetadata
+                                        ? new GrugFacedBlock(properties, blockFileId)
+                                        : new GrugBlock(properties, blockFileId);
+                            });
             registeredGrugBlocks.add(blockReg);
 
             var itemReg =
@@ -583,11 +586,13 @@ public class GrugModLoader {
 
                 if (!block.drawsCustomGeometry()) continue;
 
-                ModelResourceLocation location =
-                        BlockModelShaper.stateToModelLocation(block.defaultBlockState());
-                BakedModel original = event.getModels().get(location);
-                if (original == null) continue;
-                event.getModels().put(location, new GrugBakedModel(original));
+                // A block with a property has a model location per state.
+                for (BlockState state : block.getStateDefinition().getPossibleStates()) {
+                    ModelResourceLocation location = BlockModelShaper.stateToModelLocation(state);
+                    BakedModel original = event.getModels().get(location);
+                    if (original == null) continue;
+                    event.getModels().put(location, new GrugBakedModel(original));
+                }
             }
         }
     }

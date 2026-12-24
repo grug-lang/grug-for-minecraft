@@ -51,6 +51,11 @@ public class GrugDeclaredItem extends Item {
         return new GrugDeclaredItem(properties, data);
     }
 
+    /** The tool class the item declared, or null. */
+    public String toolClass() {
+        return data.toolClass;
+    }
+
     /** The game's wood, stone, iron or diamond tool of a class. */
     private ItemStack vanilla(String toolClass) {
         Item[] tiers;

@@ -1,6 +1,7 @@
 package net.grug.minecraft.forge.block;
 
 import net.grug.minecraft.forge.block.entity.GrugBlockEntity;
+import net.grug.minecraft.forge.item.GrugDeclaredItem;
 import net.grug.minecraft.grug.ExportFns;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugBlockData;
@@ -11,6 +12,7 @@ import net.grug.minecraft.grug.GrugDisplayTicks;
 import net.grug.minecraft.grug.GrugEntities;
 import net.grug.minecraft.grug.GrugEntityType;
 import net.grug.minecraft.grug.GrugGenerated;
+import net.grug.minecraft.grug.GrugHarvest;
 import net.grug.minecraft.grug.GrugShape;
 import net.grug.minecraft.grug.GrugShapes;
 import net.minecraft.core.BlockPos;
@@ -18,10 +20,15 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.AxeItem;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.PickaxeItem;
+import net.minecraft.world.item.ShovelItem;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityTicker;
@@ -152,6 +159,38 @@ public class GrugBlock extends Block implements EntityBlock {
             return List.of();
         }
         return List.of(new ItemStack(this.asItem()));
+    }
+
+    /**
+     * A block that declared set_harvest_tool drops only for that tool class at that level, a tool's
+     * level being what the vanilla blocks it is correct for say it is.
+     */
+    @Override
+    public boolean canHarvestBlock(
+            BlockState state, BlockGetter level, BlockPos pos, Player player) {
+        GrugBlockData data = blockData();
+        if (data.harvestTool == null) return super.canHarvestBlock(state, level, pos, player);
+
+        ItemStack held = player.getMainHandItem();
+        return GrugHarvest.allows(
+                data,
+                toolClass(held.getItem()),
+                wanted ->
+                        wanted <= 3
+                                && held.isCorrectToolForDrops(
+                                        (wanted == 3
+                                                        ? Blocks.OBSIDIAN
+                                                        : wanted == 2
+                                                                ? Blocks.DIAMOND_ORE
+                                                                : Blocks.IRON_ORE)
+                                                .defaultBlockState()));
+    }
+
+    private static String toolClass(Item held) {
+        if (held instanceof PickaxeItem) return "pickaxe";
+        if (held instanceof AxeItem) return "axe";
+        if (held instanceof ShovelItem) return "shovel";
+        return held instanceof GrugDeclaredItem declared ? declared.toolClass() : null;
     }
 
     @Nullable

@@ -10,6 +10,7 @@
     "EntityFallMixin",
     "FlattenedChunkMixin",
     "FurnaceBlockEntityInvoker",
+    "PlayerHarvestMixin",
     "ResourcePackManagerMixin",
     "ShapedRecipeAccess",
     "ShapelessRecipeAccess",

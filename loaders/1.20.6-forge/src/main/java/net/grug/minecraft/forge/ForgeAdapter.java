@@ -157,6 +157,12 @@ public abstract class ForgeAdapter extends GrugRecipeBookAdapter implements ModL
      * classes.
      */
     @Override
+    public boolean appliesBlockDeclaration(String method) {
+        return method.equals("BlockInitContext.set_harvest_tool")
+                || method.equals("BlockInitContext.set_face_metadata");
+    }
+
+    @Override
     public abstract Object clientLevel();
 
     @Override

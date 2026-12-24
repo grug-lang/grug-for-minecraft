@@ -32,6 +32,11 @@ public class GrugItem extends TemplateItem {
         }
     }
 
+    /** The tool class the item declared, or null. */
+    public String toolClass() {
+        return data.toolClass;
+    }
+
     /** The game's wood, stone, iron or diamond tool of a class. */
     private Item vanilla(String toolClass) {
         Item[] tiers;
