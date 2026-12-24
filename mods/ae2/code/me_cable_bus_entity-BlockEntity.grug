@@ -2320,27 +2320,13 @@ local _draw_shown(ctx: RenderFrameContext, index: number) {
         return
     }
     side: number = me.get_saved_list_number("monitor_config", index, "side")
-    x: number = 0.5
-    y: number = 0.5
-    z: number = 0.5
-    if side == 0 {
-        y = -0.05
-    } else if side == 1 {
-        y = 1.05
-    } else if side == 2 {
-        z = -0.05
-    } else if side == 3 {
-        z = 1.05
-    } else if side == 4 {
-        x = -0.05
-    } else {
-        x = 1.05
-    }
-    ctx.draw_item(item_opt.unwrap(), me.get_saved_list_number("monitor_config", index, "damage"), 1, x, y - 0.1, z)
     v: number = 0.3
+    icon: number = 0.6
     if side < 2 {
         v = 0.7
+        icon = 0.4
     }
+    ctx.draw_flat_item(item_opt.unwrap(), me.get_saved_list_number("monitor_config", index, "damage"), side, 0.5, icon, 0.4)
     ctx.draw_text(_wide_form(shown - 1), side, 0.5, v, 8.0 / 62.0, Color.rgb(0, 0, 0))
 }
 

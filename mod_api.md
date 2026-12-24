@@ -546,6 +546,7 @@ Random.new_seeded(seed: number) Random
 ## RenderFrameContext
 .camera_yaw() number
 .draw_box(texture: resource, x1: number, y1: number, z1: number, x2: number, y2: number, z2: number)
+.draw_flat_item(item: Item, damage: number, face: number, u: number, v: number, size: number)
 .draw_item(item: Item, damage: number, count: number, x: number, y: number, z: number)
 .draw_liquid(liquid: string, x1: number, y1: number, z1: number, x2: number, y2: number, z2: number)
 .draw_model(model: resource, x: number, y: number, z: number, dx: number, dy: number, dz: number)

@@ -218,7 +218,7 @@ export render(ctx: RenderContext) {
 }
 
 # RenderBlockCraftingCPUMonitor: a busy CPU's monitor shows the job's output over the amount still
-# owed, on the screen's face. The item is drawn as a dropped one.
+# owed, flat on the screen's face.
 export render_frame(ctx: RenderFrameContext) {
     if me.get_saved_list_size("monitor_job") == 0 {
         return
@@ -227,26 +227,15 @@ export render_frame(ctx: RenderFrameContext) {
     if not item_opt.has() {
         return
     }
-    # 0.55 out from the middle of the screen face, a little below it on a wall.
     face: number = me.get_forward()
-    x: number = 0.5
-    y: number = 0.4
-    z: number = 0.5
-    if face == 0 {
-        y = -0.05
-    } else if face == 1 {
-        y = 1.05
-    } else if face == 2 {
-        z = -0.05
-    } else if face == 3 {
-        z = 1.05
-    } else if face == 4 {
-        x = -0.05
-    } else {
-        x = 1.05
+    v: number = 0.3
+    icon: number = 0.6
+    if face < 2 {
+        v = 0.7
+        icon = 0.4
     }
-    ctx.draw_item(item_opt.unwrap(), 0, 1, x, y, z)
-    ctx.draw_text(_wide_form(me.get_saved_number("monitor_count")), face, 0.5, 0.3, 8.0 / 62.0, Color.rgb(0, 0, 0))
+    ctx.draw_flat_item(item_opt.unwrap(), 0, face, 0.5, icon, 0.4)
+    ctx.draw_text(_wide_form(me.get_saved_number("monitor_count")), face, 0.5, v, 8.0 / 62.0, Color.rgb(0, 0, 0))
 }
 
 export tick() {

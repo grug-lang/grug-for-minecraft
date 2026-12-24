@@ -265,6 +265,26 @@ static union grug_value RFC_draw_item(ARGS) {
 }
 REGISTER("RenderFrameContext", "draw_item", RFC_draw_item);
 
+// RenderFrameContext.draw_flat_item: one stack's icon lying on a block face.
+static union grug_value RFC_draw_flat_item(ARGS) {
+    UNUSED;
+    if (!pass_ctx(a, K_FRAME_CTX, "RenderFrameContext.draw_flat_item", "render_frame")) return none();
+    struct obj* item = get_obj(a[1]._id, K_ITEM);
+    if (!item) return fail("RenderFrameContext.draw_flat_item: not an Item");  // SMOKETEST_EXCL_BRANCH@2026-12-24T00:00Z: grug type-checks the argument, so a test cannot pass anything but an Item
+    double damage = a[2]._number, face = a[3]._number;
+    if (!is_whole(damage) || damage < 0 || damage > 2147483647.0)
+        return fail("RenderFrameContext.draw_flat_item: The damage has to be a whole number from 0 to 2147483647, and %g is not one.", damage);
+    if (!is_whole(face) || face < 0 || face > 5)
+        return fail("RenderFrameContext.draw_flat_item: The face has to be a whole number from 0 to 5, and %g is not one.", face);
+    for (int i = 4; i <= 6; i++)
+        if (!isfinite(a[i]._number)) return fail("RenderFrameContext.draw_flat_item: The position and size have to be finite, and one was not.");
+    if (!(a[6]._number > 0)) return fail("RenderFrameContext.draw_flat_item: The size has to be above 0, and %g is not.", a[6]._number);
+    double v[6] = {damage, 1, a[4]._number, a[5]._number, face, a[6]._number};
+    draws_add(&frame_draws, DRAW_ITEM, item->str, v, 6);
+    return none();
+}
+REGISTER("RenderFrameContext", "draw_flat_item", RFC_draw_flat_item);
+
 // RenderFrameContext.draw_text: one line flat on a block face, recorded for the frame.
 static union grug_value RFC_draw_text(ARGS) {
     UNUSED;

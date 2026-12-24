@@ -7122,6 +7122,47 @@
 						}
 					]
 				},
+				"draw_flat_item": {
+					"description": "Draws one stack's inventory icon lying flat on one face of the block for this frame, centred on a point of that face, at full brightness, on the context render_frame() was passed. `face`, `u` and `v` are as draw_text takes them, and `size` is the icon's edge in blocks. A face that is not one of the six, a size that is not above 0, a damage that is not a whole number from 0 up or a number that is not finite is reported and nothing is drawn. Forge's equivalent is RenderItem.renderItemAndEffectIntoGUI behind a face transform in a TileEntitySpecialRenderer, Fabric's ItemRenderer.renderItem with the FIXED transform.",
+					"parameters": [
+						{
+							"name": "item",
+							"type": {
+								"name": "Item"
+							}
+						},
+						{
+							"name": "damage",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "face",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "u",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "v",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "size",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
 				"draw_item": {
 					"description": "Draws one stack the way the game draws a dropped item, on top of the chunk geometry, on the context render_frame() was passed, while that call is running. The position is block-local, from 0 to 1 measured from the block's minimum corner, the same as `draw_box`, and it is the item's own position: the lift below is added by this call. An item that is a block is drawn as the block's own inventory shape, a quarter of a block across, or half a block across for the few block shapes that fill an inventory slot where the version says so, lifted a quarter of a block and not turning with the camera. Every other item is drawn as one flat sprite half a block across and lifted a tenth of a block, turned every frame to face the player. Lighting is off, so the stack is drawn at full brightness, and the brightness is the block's own. A stack of more than 1 is drawn as 2 copies, more than 5 as 3 and more than 20 as 4, the extra copies scattered by the reference's own values: from a random re-seeded with 187 for every stack, so the copies land in the same places for every stack and every loader. A count of 0 or less draws nothing. The damage is the stack's damage, which is the block's metadata on the versions that have one. The damage and the count have to be whole numbers from 0 to 2147483647, and the position has to be finite, or the stack is reported and not drawn. Only legal on the context render_frame() was passed, while that call is running: a context saved for later is refused. What render() records is baked into the chunk's geometry once, and a stack drawn there could not turn to face the player.",
 					"parameters": [
