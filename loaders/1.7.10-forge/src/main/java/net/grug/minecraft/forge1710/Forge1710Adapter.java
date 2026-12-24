@@ -1,6 +1,7 @@
 package net.grug.minecraft.forge1710;
 
 import net.grug.minecraft.core.GrugBlockSync;
+import net.grug.minecraft.core.GrugEntityAccess;
 import net.grug.minecraft.core.GrugRenderSettle;
 import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.core.GrugSide;
@@ -53,6 +54,12 @@ import java.io.File;
 public class Forge1710Adapter implements ModLoaderAdapter {
     private final GrugStacks stacks = new GrugStacks1710();
     private final GrugWorldAccess worldAccess = new GrugWorldAccess1710(this);
+    private final GrugEntityAccess entityAccess = new GrugEntityAccess1710();
+
+    @Override
+    public GrugEntityAccess entityAccess() {
+        return entityAccess;
+    }
 
     @Override
     public boolean appliesBlockDeclaration(String method) {
@@ -202,10 +209,9 @@ public class Forge1710Adapter implements ModLoaderAdapter {
     }
 
     @Override
-    public Vec3 getEntityPosition(Object a0) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: getEntityPosition lands with the code that needs"
-                        + " it");
+    public Vec3 getEntityPosition(Object entityObj) {
+        Entity entity = (Entity) entityObj;
+        return new Vec3(entity.posX, entity.posY, entity.posZ);
     }
 
     @Override
@@ -490,22 +496,25 @@ public class Forge1710Adapter implements ModLoaderAdapter {
     }
 
     @Override
-    public Object getHeldItem(Object a0) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: getHeldItem lands with the code that needs it");
+    public Object getHeldItem(Object playerObj) {
+        ItemStack held = ((EntityPlayer) playerObj).inventory.getCurrentItem();
+        return held == null ? null : held.getItem();
     }
 
     @Override
-    public void setHeldItem(Object a0, Object a1) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: setHeldItem lands with the code that needs it");
+    public void setHeldItem(Object playerObj, Object itemObj) {
+        EntityPlayer player = (EntityPlayer) playerObj;
+        player.inventory.setInventorySlotContents(
+                player.inventory.currentItem,
+                itemObj == null ? null : new ItemStack((Item) itemObj));
     }
 
     @Override
-    public void setHeldItemCount(Object a0, int a1) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: setHeldItemCount lands with the code that needs"
-                        + " it");
+    public void setHeldItemCount(Object playerObj, int count) {
+        ItemStack held = ((EntityPlayer) playerObj).inventory.getCurrentItem();
+        if (held != null) {
+            held.stackSize = count;
+        }
     }
 
     @Override
