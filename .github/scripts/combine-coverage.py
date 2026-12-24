@@ -221,6 +221,7 @@ EXCLUDED_CLASSES = {
     # The b1.7.3 mixins of 12-bit block ids (#3196): mixins, so unmeasurable. The nibble
     # arithmetic they call is GrugExtendedIds, which core's tests measure.
     "AlphaChunkStorageExtendedIdsMixin",
+    "ArrowEntityExtendedIdsMixin",
     "BlockExtendedIdsMixin",
     "BlockUpdatePacketExtendedIdsMixin",
     "BlocksUpdatePacketExtendedIdsMixin",

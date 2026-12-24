@@ -5,6 +5,7 @@
   "compatibilityLevel": "JAVA_8",
   "mixins": [
     "AlphaChunkStorageExtendedIdsMixin",
+        "ArrowEntityExtendedIdsMixin",
     "BlockExtendedIdsMixin",
     "BlockUpdatePacketExtendedIdsMixin",
     "BlocksUpdatePacketExtendedIdsMixin",
