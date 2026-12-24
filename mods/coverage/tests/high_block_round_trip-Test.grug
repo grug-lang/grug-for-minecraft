@@ -3,6 +3,7 @@
 # hands out must come back through the save's 12-bit form, not out of a field. A loader whose
 # block ids never reach above 255 has no such id to round trip and answers -1. See #518.
 # 1.2.5-forge and b1.7.3-ornithe (#3196) do reach above 255, so -1 is a failure on the latter.
+# There the call also fails when an arrow stuck in such a block comes loose after a save and load.
 # The round trip is asked for several times so an ordering defect has more than one chance to
 # show itself instead of being hidden by one lucky read: 1.2.5's save reaches its region file on
 # the game's file IO thread after saveChunk has returned, and a load landing in that window once

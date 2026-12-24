@@ -75,6 +75,7 @@ import net.minecraft.entity.ItemEntity;
 import net.minecraft.entity.mob.MobCategory;
 import net.minecraft.entity.mob.MobEntity;
 import net.minecraft.entity.mob.player.PlayerEntity;
+import net.minecraft.entity.projectile.ArrowEntity;
 import net.minecraft.inventory.Inventory;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
@@ -1616,6 +1617,12 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
                                     + readBack
                                     + " after the chunk's save and load.");
                 }
+                if (!arrowStaysStuck(world, x + 3, y, z, highId)) {
+                    return roundTripError(
+                            "an arrow stuck in block id "
+                                    + highId
+                                    + " came loose after its save and load.");
+                }
                 return highId;
             } catch (IOException e) {
                 return roundTripError(e.toString());
@@ -1635,6 +1642,32 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
         Grug.hostFunctionErrorHappened(
                 Grug.statePtr, "TestTickContext.high_block_round_trip: " + why);
         return -1L;
+    }
+
+    /**
+     * Shoots an arrow down into the block at this cell, saves and loads it, and says whether the
+     * loaded arrow is still stuck after a tick. The arrow is never spawned into the level.
+     */
+    private static boolean arrowStaysStuck(
+            net.minecraft.world.World world, int x, int y, int z, int id) {
+        int before = world.getBlock(x, y, z);
+        int beforeMetadata = world.getBlockMetadata(x, y, z);
+        world.setBlock(x, y, z, id);
+        try {
+            ArrowEntity arrow = new ArrowEntity(world, x + 0.5, y + 1.5, z + 0.5);
+            arrow.velocityY = -1.0;
+            arrow.tick();
+            NbtCompound saved = new NbtCompound();
+            arrow.writeNbtWithoutId(saved);
+            ArrowEntity loaded = new ArrowEntity(world);
+            loaded.readNbt(saved);
+            loaded.tick();
+            NbtCompound after = new NbtCompound();
+            loaded.writeNbtWithoutId(after);
+            return saved.getByte("inGround") == 1 && after.getByte("inGround") == 1;
+        } finally {
+            world.setBlockWithMetadata(x, y, z, before, beforeMetadata);
+        }
     }
 
     /** The block id the game's own chunk save and load give back for this cell. */
