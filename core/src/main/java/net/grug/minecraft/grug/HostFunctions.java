@@ -8070,6 +8070,52 @@ public class HostFunctions extends PendingHostFunctions {
         block.hasShape = true;
     }
 
+    public static void BlockInitContext_set_harvest_tool(
+            long contextId, String toolClass, double harvestLevel) {
+        GrugBlockData block =
+                requireLoaderDeclaration("BlockInitContext.set_harvest_tool", contextId);
+        if (block == null) return;
+
+        if (!toolClass.equals("pickaxe")
+                && !toolClass.equals("axe")
+                && !toolClass.equals("shovel")) {
+            GrugModTreeDefect.report(
+                    block.id
+                            + ": set_harvest_tool() takes \"pickaxe\", \"axe\" or \"shovel\", and"
+                            + " the tool class was \""
+                            + toolClass
+                            + "\".");
+            return;
+        }
+
+        block.harvestTool = toolClass;
+        block.harvestLevel = (int) harvestLevel;
+    }
+
+    public static void BlockInitContext_set_face_metadata(long contextId) {
+        GrugBlockData block =
+                requireLoaderDeclaration("BlockInitContext.set_face_metadata", contextId);
+        if (block == null) return;
+
+        block.faceMetadata = true;
+    }
+
+    /**
+     * {@link #requireBlockInitContext} for a declaration that only some loaders apply so far: the
+     * others report it, so a block never silently loses what it declared (#2439).
+     */
+    private static GrugBlockData requireLoaderDeclaration(String method, long contextId) {
+        GrugBlockData block = requireBlockInitContext(method, contextId);
+        if (block == null) return null;
+
+        if (!GrugCore.getAdapter().appliesBlockDeclaration(method)) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr, method + " is not implemented on this loader yet (#2439).");
+            return null;
+        }
+        return block;
+    }
+
     /**
      * The block whose {@code init()} {@code contextId} was passed to, or null, after a report, when
      * that call is not the one running now.

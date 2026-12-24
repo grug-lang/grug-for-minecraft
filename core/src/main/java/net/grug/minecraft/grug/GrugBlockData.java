@@ -86,6 +86,21 @@ public class GrugBlockData {
      */
     public boolean dropsNothing = false;
 
+    /**
+     * The tool class a player needs for the block to drop, declared by set_harvest_tool, or null
+     * when the block never declared one and the game's own material rule applies.
+     */
+    public String harvestTool = null;
+
+    /** The lowest harvest level of {@link #harvestTool} that makes the block drop. */
+    public int harvestLevel = 0;
+
+    /**
+     * Whether a player's placement stores the clicked face in the block's metadata, declared by
+     * set_face_metadata.
+     */
+    public boolean faceMetadata = false;
+
     public GrugBlockData(String id) {
         this.id = id;
     }

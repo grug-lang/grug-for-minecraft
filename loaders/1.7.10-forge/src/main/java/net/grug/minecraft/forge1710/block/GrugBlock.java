@@ -25,7 +25,11 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.Item;
+import net.minecraft.item.ItemAxe;
+import net.minecraft.item.ItemPickaxe;
+import net.minecraft.item.ItemSpade;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.ItemTool;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.IIcon;
@@ -341,6 +345,52 @@ public class GrugBlock extends BlockContainer {
             return null;
         }
         return super.getItemDropped(metadata, random, fortune);
+    }
+
+    /**
+     * The drop after a player broke the block. The game calls this only when the block's material
+     * lets the player harvest it, and a block that declared set_harvest_tool also asks for that
+     * tool class at that level. Only the vanilla tool classes count: the jar this loader compiles
+     * against has none of Forge's tool class additions.
+     */
+    @Override
+    public void harvestBlock(World world, EntityPlayer player, int x, int y, int z, int metadata) {
+        GrugBlockData data = blockData();
+        if (data.harvestTool == null
+                || holdsTool(
+                        player.inventory.getCurrentItem(), data.harvestTool, data.harvestLevel)) {
+            super.harvestBlock(world, player, x, y, z, metadata);
+        }
+    }
+
+    private static boolean holdsTool(ItemStack held, String toolClass, int level) {
+        if (held == null) return false;
+
+        Item item = held.getItem();
+        boolean rightClass =
+                toolClass.equals("pickaxe")
+                        ? item instanceof ItemPickaxe
+                        : toolClass.equals("axe")
+                                ? item instanceof ItemAxe
+                                : item instanceof ItemSpade;
+        return rightClass && ((ItemTool) item).getToolMaterial().getHarvestLevel() >= level;
+    }
+
+    /** The metadata a player's placement starts with: the clicked face, if the block asked. */
+    @Override
+    public int onBlockPlaced(
+            World world,
+            int x,
+            int y,
+            int z,
+            int side,
+            float hitX,
+            float hitY,
+            float hitZ,
+            int metadata) {
+        return blockData().faceMetadata
+                ? side
+                : super.onBlockPlaced(world, x, y, z, side, hitX, hitY, hitZ, metadata);
     }
 
     /**

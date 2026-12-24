@@ -47,6 +47,12 @@ import java.io.File;
  * one lands with the port or the test that reads it.
  */
 public class Forge1710Adapter implements ModLoaderAdapter {
+    @Override
+    public boolean appliesBlockDeclaration(String method) {
+        return method.equals("BlockInitContext.set_harvest_tool")
+                || method.equals("BlockInitContext.set_face_metadata");
+    }
+
     private static final String LOADER_NAME = "1.7.10-forge";
 
     /**
