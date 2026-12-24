@@ -3,9 +3,8 @@
     "render_type": "minecraft:cutout",
     "textures": {
         "particle": "grug:block/me_cable_smart",
-        "rot": "grug:block/me_cable_smart_rot90",
-        "t2": "grug:block/me_cable_smart",
-        "t3": "grug:block/me_cable_smart"
+        "cable": "grug:block/me_cable_smart",
+        "rot": "grug:block/me_cable_smart_rot90"
     },
     "elements": [
         {
@@ -45,7 +44,7 @@
                         16,
                         16
                     ],
-                    "texture": "#t2"
+                    "texture": "#cable"
                 },
                 "south": {
                     "uv": [
@@ -54,7 +53,7 @@
                         16,
                         16
                     ],
-                    "texture": "#t3"
+                    "texture": "#cable"
                 },
                 "west": {
                     "uv": [

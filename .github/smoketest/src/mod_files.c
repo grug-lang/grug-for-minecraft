@@ -371,6 +371,21 @@ static union grug_value RFC_draw_model(ARGS) { UNUSED; return draw_model_entry(a
 REGISTER("RenderFrameContext", "draw_model", RFC_draw_model);
 static union grug_value RenderContext_draw_model(ARGS) { UNUSED; return draw_model_entry(a, K_RENDER_CTX, "RenderContext.draw_model", "render"); }
 REGISTER("RenderContext", "draw_model", RenderContext_draw_model);
+// RenderContext.set_model_texture: the host draws nothing, so it only refuses what a loader would:
+// a call outside render() and a texture the mod does not ship.
+static union grug_value RenderContext_set_model_texture(ARGS) {
+    UNUSED;
+    if (!pass_ctx(a, K_RENDER_CTX, "RenderContext.set_model_texture", "render")) return none();
+    const char* resource = a[2]._string;
+    const char* path = NULL;
+    const char* mod = asset_mod_path(resource, "textures/block/", &path);
+    if (!mod) return fail("RenderContext.set_model_texture: %s is not a PNG under the mod's textures/block.", resource);
+    const char* bytes = NULL;
+    if (read_asset(mod, path, "RenderContext.set_model_texture", &bytes) != TREE_FILE)
+        return fail("RenderContext.set_model_texture: the texture %s is not a file the mod ships.", resource);
+    return none();
+}
+REGISTER("RenderContext", "set_model_texture", RenderContext_set_model_texture);
 static union grug_value some_text(const char* text) {
     uint64_t v = new_obj(K_OPTION);
     objs[v - 1].has = true;

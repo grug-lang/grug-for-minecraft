@@ -6809,6 +6809,24 @@
 							}
 						}
 					]
+				},
+				"set_model_texture": {
+					"description": "Gives the models the same render pass draws after this call another texture for one of their texture variables: every face whose `texture` is `#key`, `key` without the `#`, takes `texture` instead of the one the model names, so one set of models is drawn in any number of skins. A later call for the same key replaces it, a key no model uses changes nothing, and nothing carries over to another pass. Only legal on the context render() was passed, while that call is running. Forge's equivalent is the override icon of a RenderBlocks, Fabric's a retextured baked model.",
+					"parameters": [
+						{
+							"name": "key",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "texture",
+							"type": {
+								"name": "resource",
+								"resource_extension": ".png"
+							}
+						}
+					]
 				}
 			}
 		},

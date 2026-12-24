@@ -531,6 +531,7 @@ Random.new_seeded(seed: number) Random
 .draw_box(x1: number, y1: number, z1: number, x2: number, y2: number, z2: number)
 .draw_decal(texture: resource, face: number, u: number, v: number, half: number, inset: number, color: Color, glowing: bool)
 .draw_model(model: resource, x: number, y: number, z: number, dx: number, dy: number, dz: number)
+.set_model_texture(key: string, texture: resource)
 
 ## RenderFrameContext
 .camera_yaw() number

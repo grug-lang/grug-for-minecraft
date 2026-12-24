@@ -3,12 +3,7 @@
     "render_type": "minecraft:cutout",
     "textures": {
         "particle": "grug:block/me_dense_cable_fluix",
-        "t0": "grug:block/me_dense_cable_fluix",
-        "t1": "grug:block/me_dense_cable_fluix",
-        "t2": "grug:block/me_dense_cable_fluix",
-        "t3": "grug:block/me_dense_cable_fluix",
-        "t4": "grug:block/me_dense_cable_fluix",
-        "t5": "grug:block/me_dense_cable_fluix"
+        "cable": "grug:block/me_dense_cable_fluix"
     },
     "elements": [
         {
@@ -30,7 +25,7 @@
                         13,
                         3
                     ],
-                    "texture": "#t0"
+                    "texture": "#cable"
                 },
                 "up": {
                     "uv": [
@@ -39,7 +34,7 @@
                         13,
                         13
                     ],
-                    "texture": "#t1"
+                    "texture": "#cable"
                 },
                 "north": {
                     "uv": [
@@ -48,7 +43,7 @@
                         13,
                         13
                     ],
-                    "texture": "#t2"
+                    "texture": "#cable"
                 },
                 "south": {
                     "uv": [
@@ -57,7 +52,7 @@
                         13,
                         13
                     ],
-                    "texture": "#t3"
+                    "texture": "#cable"
                 },
                 "west": {
                     "uv": [
@@ -66,7 +61,7 @@
                         13,
                         13
                     ],
-                    "texture": "#t4"
+                    "texture": "#cable"
                 },
                 "east": {
                     "uv": [
@@ -75,7 +70,7 @@
                         13,
                         13
                     ],
-                    "texture": "#t5"
+                    "texture": "#cable"
                 }
             }
         }

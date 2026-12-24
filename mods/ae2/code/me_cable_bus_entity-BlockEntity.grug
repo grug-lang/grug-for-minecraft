@@ -477,22 +477,21 @@ local _draw(ctx: RenderContext) {
 }
 
 # A glass cable's own core in its colour, or a covered, smart or dense cable's core at the size
-# PartCableCovered and PartDenseCable draw it.
+# PartCableCovered and PartDenseCable draw it. Every cable model names its texture `cable` (and `rot`
+# on a run that turns it), and each shape is drawn after binding the colour it shows.
 local _draw_core(ctx: RenderContext, type: number) {
+    colour: number = _part_colour(6)
     if type == 0 {
-        colour: number = _part_colour(6)
-        if colour == 15 {
-            ctx.draw_model(r"assets/grug/models/block/me_glass_core_black.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-        } else if colour == 0 {
-            ctx.draw_model(r"assets/grug/models/block/me_glass_core_white.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-        } else {
-            ctx.draw_model(r"assets/grug/models/block/me_glass_core_fluix.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-        }
+        _bind_glass(ctx, colour)
+        ctx.draw_model(r"assets/grug/models/block/me_glass_core.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
     } else if type == 1 {
-        ctx.draw_model(r"assets/grug/models/block/me_covered_core_fluix.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        _bind_covered(ctx, colour)
+        ctx.draw_model(r"assets/grug/models/block/me_heavy_core.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
     } else if type == 2 {
-        ctx.draw_model(r"assets/grug/models/block/me_smart_core_fluix.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        _bind_smart(ctx, colour)
+        ctx.draw_model(r"assets/grug/models/block/me_heavy_core.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
     } else {
+        _bind_dense(ctx, colour)
         ctx.draw_model(r"assets/grug/models/block/me_dense_core.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
     }
 }
@@ -522,27 +521,16 @@ local _glass_arm_own(ctx: RenderContext, side: number) {
 }
 
 local _glass_arm_colour(ctx: RenderContext, side: number, colour: number) {
-    if colour == 0 {
-        _glass_arm_white(ctx, side)
-    } else if colour == 15 {
-        _glass_arm_black(ctx, side)
-    } else {
-        _glass_arm_fluix(ctx, side)
-    }
+    _bind_glass(ctx, colour)
+    _glass_arm(ctx, side)
 }
 
 # The port's covered sleeve in the cable's own colour, which is the 5..11 box a machine connection
 # draws. The reference offsets the sleeve's texture by the cable colour, so a white cable's sleeve is
 # its white covered texture.
 local _glass_stub_own(ctx: RenderContext, side: number) {
-    colour: number = _part_colour(6)
-    if colour == 0 {
-        _glass_stub_white(ctx, side)
-    } else if colour == 15 {
-        _glass_stub_black(ctx, side)
-    } else {
-        _glass_stub_fluix(ctx, side)
-    }
+    _bind_covered(ctx, _part_colour(6))
+    _stub(ctx, side)
 }
 
 # A covered, smart or dense cable's connection. A covered cable draws its covered arm and a smart
@@ -603,36 +591,19 @@ local _draw_heavy_side(ctx: RenderContext, side: number, type: number) {
 # A straight run of two opposite glass connections, drawn as one bar across the block. A vertical
 # bar needs no rotation and an x or z one uses the model that runs along it.
 local _draw_glass_bar(ctx: RenderContext, axis: number) {
-    colour: number = _part_colour(6)
-    if colour == 15 {
-        if axis == 0 or axis == 1 {
-            ctx.draw_model(r"assets/grug/models/block/me_glass_bar_y_black.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-        } else if axis == 2 or axis == 3 {
-            ctx.draw_model(r"assets/grug/models/block/me_glass_bar_z_black.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-        } else {
-            ctx.draw_model(r"assets/grug/models/block/me_glass_bar_x_black.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-        }
-    } else if colour == 0 {
-        if axis == 0 or axis == 1 {
-            ctx.draw_model(r"assets/grug/models/block/me_glass_bar_y_white.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-        } else if axis == 2 or axis == 3 {
-            ctx.draw_model(r"assets/grug/models/block/me_glass_bar_z_white.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-        } else {
-            ctx.draw_model(r"assets/grug/models/block/me_glass_bar_x_white.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-        }
+    _bind_glass(ctx, _part_colour(6))
+    if axis == 0 or axis == 1 {
+        ctx.draw_model(r"assets/grug/models/block/me_glass_bar_y.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if axis == 2 or axis == 3 {
+        ctx.draw_model(r"assets/grug/models/block/me_glass_bar_z.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
     } else {
-        if axis == 0 or axis == 1 {
-            ctx.draw_model(r"assets/grug/models/block/me_glass_bar_y_fluix.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-        } else if axis == 2 or axis == 3 {
-            ctx.draw_model(r"assets/grug/models/block/me_glass_bar_z_fluix.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-        } else {
-            ctx.draw_model(r"assets/grug/models/block/me_glass_bar_x_fluix.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-        }
+        ctx.draw_model(r"assets/grug/models/block/me_glass_bar_x.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
     }
 }
 
 # A straight run of two opposite dense connections, drawn as one bar across the block.
 local _draw_dense_bar(ctx: RenderContext, axis: number) {
+    _bind_smart(ctx, _part_colour(6))
     if axis == 0 or axis == 1 {
         ctx.draw_model(r"assets/grug/models/block/me_dense_bar_y.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
     } else if axis == 2 or axis == 3 {
@@ -762,190 +733,291 @@ local _opposite(side: number) number {
     return 4
 }
 
-# The white glass arm the reference draws toward a white glass cable.
-local _glass_arm_white(ctx: RenderContext, side: number) {
-    if side == 0 {
-        ctx.draw_model(r"assets/grug/models/block/me_glass_arm_down_white.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    } else if side == 1 {
-        ctx.draw_model(r"assets/grug/models/block/me_glass_arm_up_white.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    } else if side == 2 {
-        ctx.draw_model(r"assets/grug/models/block/me_glass_arm_north_white.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    } else if side == 3 {
-        ctx.draw_model(r"assets/grug/models/block/me_glass_arm_south_white.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    } else if side == 4 {
-        ctx.draw_model(r"assets/grug/models/block/me_glass_arm_west_white.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    } else if side == 5 {
-        ctx.draw_model(r"assets/grug/models/block/me_glass_arm_east_white.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    }
-}
-
-# The black glass arm the reference draws toward a black glass cable.
-local _glass_arm_black(ctx: RenderContext, side: number) {
-    if side == 0 {
-        ctx.draw_model(r"assets/grug/models/block/me_glass_arm_down_black.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    } else if side == 1 {
-        ctx.draw_model(r"assets/grug/models/block/me_glass_arm_up_black.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    } else if side == 2 {
-        ctx.draw_model(r"assets/grug/models/block/me_glass_arm_north_black.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    } else if side == 3 {
-        ctx.draw_model(r"assets/grug/models/block/me_glass_arm_south_black.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    } else if side == 4 {
-        ctx.draw_model(r"assets/grug/models/block/me_glass_arm_west_black.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    } else if side == 5 {
-        ctx.draw_model(r"assets/grug/models/block/me_glass_arm_east_black.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    }
-}
-
-# The Fluix glass arm the reference draws toward a Fluix glass cable.
-local _glass_arm_fluix(ctx: RenderContext, side: number) {
-    if side == 0 {
-        ctx.draw_model(r"assets/grug/models/block/me_glass_arm_down_fluix.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    } else if side == 1 {
-        ctx.draw_model(r"assets/grug/models/block/me_glass_arm_up_fluix.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    } else if side == 2 {
-        ctx.draw_model(r"assets/grug/models/block/me_glass_arm_north_fluix.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    } else if side == 3 {
-        ctx.draw_model(r"assets/grug/models/block/me_glass_arm_south_fluix.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    } else if side == 4 {
-        ctx.draw_model(r"assets/grug/models/block/me_glass_arm_west_fluix.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    } else if side == 5 {
-        ctx.draw_model(r"assets/grug/models/block/me_glass_arm_east_fluix.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    }
-}
-
-# The dense arm a dense or covered cable draws toward a dense neighbour.
+# The dense arm a dense cable draws toward another dense cable or a controller.
 local _heavy_arm_dense(ctx: RenderContext, side: number) {
-    if side == 0 {
-        ctx.draw_model(r"assets/grug/models/block/me_dense_arm_down_dense.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    } else if side == 1 {
-        ctx.draw_model(r"assets/grug/models/block/me_dense_arm_up_dense.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    } else if side == 2 {
-        ctx.draw_model(r"assets/grug/models/block/me_dense_arm_north_dense.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    } else if side == 3 {
-        ctx.draw_model(r"assets/grug/models/block/me_dense_arm_south_dense.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    } else if side == 4 {
-        ctx.draw_model(r"assets/grug/models/block/me_dense_arm_west_dense.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    } else if side == 5 {
-        ctx.draw_model(r"assets/grug/models/block/me_dense_arm_east_dense.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    }
+    _bind_smart(ctx, _part_colour(6))
+    _dense_arm(ctx, side)
 }
 
-# The smart arm a dense or covered cable draws toward a smart neighbour.
+# The smart arm a dense, smart or covered cable draws toward a smart neighbour.
 local _heavy_arm_smart(ctx: RenderContext, side: number) {
-    if side == 0 {
-        ctx.draw_model(r"assets/grug/models/block/me_dense_arm_down_smart.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    } else if side == 1 {
-        ctx.draw_model(r"assets/grug/models/block/me_dense_arm_up_smart.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    } else if side == 2 {
-        ctx.draw_model(r"assets/grug/models/block/me_dense_arm_north_smart.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    } else if side == 3 {
-        ctx.draw_model(r"assets/grug/models/block/me_dense_arm_south_smart.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    } else if side == 4 {
-        ctx.draw_model(r"assets/grug/models/block/me_dense_arm_west_smart.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    } else if side == 5 {
-        ctx.draw_model(r"assets/grug/models/block/me_dense_arm_east_smart.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    }
+    _bind_smart(ctx, _part_colour(6))
+    _heavy_arm(ctx, side)
 }
 
-# The white covered sleeve a white glass cable draws over a machine connection.
-local _glass_stub_white(ctx: RenderContext, side: number) {
-    if side == 0 {
-        ctx.draw_model(r"assets/grug/models/block/me_glass_stub_down_white.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    } else if side == 1 {
-        ctx.draw_model(r"assets/grug/models/block/me_glass_stub_up_white.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    } else if side == 2 {
-        ctx.draw_model(r"assets/grug/models/block/me_glass_stub_north_white.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    } else if side == 3 {
-        ctx.draw_model(r"assets/grug/models/block/me_glass_stub_south_white.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    } else if side == 4 {
-        ctx.draw_model(r"assets/grug/models/block/me_glass_stub_west_white.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    } else if side == 5 {
-        ctx.draw_model(r"assets/grug/models/block/me_glass_stub_east_white.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    }
-}
-
-# The black covered sleeve a black glass cable draws over a machine connection.
-local _glass_stub_black(ctx: RenderContext, side: number) {
-    if side == 0 {
-        ctx.draw_model(r"assets/grug/models/block/me_glass_stub_down_black.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    } else if side == 1 {
-        ctx.draw_model(r"assets/grug/models/block/me_glass_stub_up_black.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    } else if side == 2 {
-        ctx.draw_model(r"assets/grug/models/block/me_glass_stub_north_black.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    } else if side == 3 {
-        ctx.draw_model(r"assets/grug/models/block/me_glass_stub_south_black.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    } else if side == 4 {
-        ctx.draw_model(r"assets/grug/models/block/me_glass_stub_west_black.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    } else if side == 5 {
-        ctx.draw_model(r"assets/grug/models/block/me_glass_stub_east_black.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    }
-}
-
-# The Fluix covered sleeve a Fluix glass cable draws over a machine connection.
-local _glass_stub_fluix(ctx: RenderContext, side: number) {
-    if side == 0 {
-        ctx.draw_model(r"assets/grug/models/block/me_glass_stub_down_fluix.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    } else if side == 1 {
-        ctx.draw_model(r"assets/grug/models/block/me_glass_stub_up_fluix.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    } else if side == 2 {
-        ctx.draw_model(r"assets/grug/models/block/me_glass_stub_north_fluix.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    } else if side == 3 {
-        ctx.draw_model(r"assets/grug/models/block/me_glass_stub_south_fluix.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    } else if side == 4 {
-        ctx.draw_model(r"assets/grug/models/block/me_glass_stub_west_fluix.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    } else if side == 5 {
-        ctx.draw_model(r"assets/grug/models/block/me_glass_stub_east_fluix.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    }
-}
-
-# The covered arm a dense or covered cable draws toward a covered neighbour.
+# The covered arm toward any other neighbour.
 local _heavy_arm_covered(ctx: RenderContext, side: number) {
-    if side == 0 {
-        ctx.draw_model(r"assets/grug/models/block/me_dense_arm_down_covered.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    } else if side == 1 {
-        ctx.draw_model(r"assets/grug/models/block/me_dense_arm_up_covered.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    } else if side == 2 {
-        ctx.draw_model(r"assets/grug/models/block/me_dense_arm_north_covered.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    } else if side == 3 {
-        ctx.draw_model(r"assets/grug/models/block/me_dense_arm_south_covered.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    } else if side == 4 {
-        ctx.draw_model(r"assets/grug/models/block/me_dense_arm_west_covered.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    } else if side == 5 {
-        ctx.draw_model(r"assets/grug/models/block/me_dense_arm_east_covered.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    }
+    _bind_covered(ctx, _part_colour(6))
+    _heavy_arm(ctx, side)
 }
 
 # The smart 5..11 sleeve a connection to a smart machine draws before its arm.
 local _heavy_stub_smart(ctx: RenderContext, side: number) {
-    if side == 0 {
-        ctx.draw_model(r"assets/grug/models/block/me_dense_stub_down_smart.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    } else if side == 1 {
-        ctx.draw_model(r"assets/grug/models/block/me_dense_stub_up_smart.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    } else if side == 2 {
-        ctx.draw_model(r"assets/grug/models/block/me_dense_stub_north_smart.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    } else if side == 3 {
-        ctx.draw_model(r"assets/grug/models/block/me_dense_stub_south_smart.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    } else if side == 4 {
-        ctx.draw_model(r"assets/grug/models/block/me_dense_stub_west_smart.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    } else if side == 5 {
-        ctx.draw_model(r"assets/grug/models/block/me_dense_stub_east_smart.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    }
+    _bind_smart(ctx, _part_colour(6))
+    _stub(ctx, side)
 }
 
 # The covered 5..11 sleeve a connection to a covered machine draws before its arm.
 local _heavy_stub_covered(ctx: RenderContext, side: number) {
+    _bind_covered(ctx, _part_colour(6))
+    _stub(ctx, side)
+}
+
+# The glass arm toward one side.
+local _glass_arm(ctx: RenderContext, side: number) {
     if side == 0 {
-        ctx.draw_model(r"assets/grug/models/block/me_dense_stub_down_covered.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        ctx.draw_model(r"assets/grug/models/block/me_glass_arm_down.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
     } else if side == 1 {
-        ctx.draw_model(r"assets/grug/models/block/me_dense_stub_up_covered.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        ctx.draw_model(r"assets/grug/models/block/me_glass_arm_up.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
     } else if side == 2 {
-        ctx.draw_model(r"assets/grug/models/block/me_dense_stub_north_covered.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        ctx.draw_model(r"assets/grug/models/block/me_glass_arm_north.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
     } else if side == 3 {
-        ctx.draw_model(r"assets/grug/models/block/me_dense_stub_south_covered.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        ctx.draw_model(r"assets/grug/models/block/me_glass_arm_south.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
     } else if side == 4 {
-        ctx.draw_model(r"assets/grug/models/block/me_dense_stub_west_covered.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        ctx.draw_model(r"assets/grug/models/block/me_glass_arm_west.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
     } else if side == 5 {
-        ctx.draw_model(r"assets/grug/models/block/me_dense_stub_east_covered.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        ctx.draw_model(r"assets/grug/models/block/me_glass_arm_east.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    }
+}
+
+# The 5..11 sleeve over a machine connection.
+local _stub(ctx: RenderContext, side: number) {
+    if side == 0 {
+        ctx.draw_model(r"assets/grug/models/block/me_stub_down.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 1 {
+        ctx.draw_model(r"assets/grug/models/block/me_stub_up.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 2 {
+        ctx.draw_model(r"assets/grug/models/block/me_stub_north.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 3 {
+        ctx.draw_model(r"assets/grug/models/block/me_stub_south.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 4 {
+        ctx.draw_model(r"assets/grug/models/block/me_stub_west.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 5 {
+        ctx.draw_model(r"assets/grug/models/block/me_stub_east.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    }
+}
+
+# The covered and smart arm toward one side.
+local _heavy_arm(ctx: RenderContext, side: number) {
+    if side == 0 {
+        ctx.draw_model(r"assets/grug/models/block/me_heavy_arm_down.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 1 {
+        ctx.draw_model(r"assets/grug/models/block/me_heavy_arm_up.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 2 {
+        ctx.draw_model(r"assets/grug/models/block/me_heavy_arm_north.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 3 {
+        ctx.draw_model(r"assets/grug/models/block/me_heavy_arm_south.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 4 {
+        ctx.draw_model(r"assets/grug/models/block/me_heavy_arm_west.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 5 {
+        ctx.draw_model(r"assets/grug/models/block/me_heavy_arm_east.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    }
+}
+
+# The dense arm toward one side.
+local _dense_arm(ctx: RenderContext, side: number) {
+    if side == 0 {
+        ctx.draw_model(r"assets/grug/models/block/me_dense_arm_down.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 1 {
+        ctx.draw_model(r"assets/grug/models/block/me_dense_arm_up.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 2 {
+        ctx.draw_model(r"assets/grug/models/block/me_dense_arm_north.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 3 {
+        ctx.draw_model(r"assets/grug/models/block/me_dense_arm_south.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 4 {
+        ctx.draw_model(r"assets/grug/models/block/me_dense_arm_west.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 5 {
+        ctx.draw_model(r"assets/grug/models/block/me_dense_arm_east.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    }
+}
+
+# PartCable.getGlassTexture: the glass texture of an AEColor, 16 being Fluix.
+local _bind_glass(ctx: RenderContext, colour: number) {
+    if colour == 0 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_cable_white.png")
+        ctx.set_model_texture("rot", r"assets/grug/textures/block/me_cable_white_rot90.png")
+    } else if colour == 1 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_cable_orange.png")
+        ctx.set_model_texture("rot", r"assets/grug/textures/block/me_cable_orange_rot90.png")
+    } else if colour == 2 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_cable_magenta.png")
+        ctx.set_model_texture("rot", r"assets/grug/textures/block/me_cable_magenta_rot90.png")
+    } else if colour == 3 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_cable_light_blue.png")
+        ctx.set_model_texture("rot", r"assets/grug/textures/block/me_cable_light_blue_rot90.png")
+    } else if colour == 4 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_cable_yellow.png")
+        ctx.set_model_texture("rot", r"assets/grug/textures/block/me_cable_yellow_rot90.png")
+    } else if colour == 5 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_cable_lime.png")
+        ctx.set_model_texture("rot", r"assets/grug/textures/block/me_cable_lime_rot90.png")
+    } else if colour == 6 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_cable_pink.png")
+        ctx.set_model_texture("rot", r"assets/grug/textures/block/me_cable_pink_rot90.png")
+    } else if colour == 7 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_cable_gray.png")
+        ctx.set_model_texture("rot", r"assets/grug/textures/block/me_cable_gray_rot90.png")
+    } else if colour == 8 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_cable_light_gray.png")
+        ctx.set_model_texture("rot", r"assets/grug/textures/block/me_cable_light_gray_rot90.png")
+    } else if colour == 9 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_cable_cyan.png")
+        ctx.set_model_texture("rot", r"assets/grug/textures/block/me_cable_cyan_rot90.png")
+    } else if colour == 10 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_cable_purple.png")
+        ctx.set_model_texture("rot", r"assets/grug/textures/block/me_cable_purple_rot90.png")
+    } else if colour == 11 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_cable_blue.png")
+        ctx.set_model_texture("rot", r"assets/grug/textures/block/me_cable_blue_rot90.png")
+    } else if colour == 12 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_cable_brown.png")
+        ctx.set_model_texture("rot", r"assets/grug/textures/block/me_cable_brown_rot90.png")
+    } else if colour == 13 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_cable_green.png")
+        ctx.set_model_texture("rot", r"assets/grug/textures/block/me_cable_green_rot90.png")
+    } else if colour == 14 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_cable_red.png")
+        ctx.set_model_texture("rot", r"assets/grug/textures/block/me_cable_red_rot90.png")
+    } else if colour == 15 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_cable_black.png")
+        ctx.set_model_texture("rot", r"assets/grug/textures/block/me_cable_black_rot90.png")
+    } else {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_cable_fluix.png")
+        ctx.set_model_texture("rot", r"assets/grug/textures/block/me_cable_fluix_rot90.png")
+    }
+}
+
+# PartCable.getCoveredTexture.
+local _bind_covered(ctx: RenderContext, colour: number) {
+    if colour == 0 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_covered_white.png")
+    } else if colour == 1 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_covered_orange.png")
+    } else if colour == 2 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_covered_magenta.png")
+    } else if colour == 3 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_covered_light_blue.png")
+    } else if colour == 4 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_covered_yellow.png")
+    } else if colour == 5 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_covered_lime.png")
+    } else if colour == 6 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_covered_pink.png")
+    } else if colour == 7 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_covered_gray.png")
+    } else if colour == 8 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_covered_light_gray.png")
+    } else if colour == 9 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_covered_cyan.png")
+    } else if colour == 10 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_covered_purple.png")
+    } else if colour == 11 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_covered_blue.png")
+    } else if colour == 12 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_covered_brown.png")
+    } else if colour == 13 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_covered_green.png")
+    } else if colour == 14 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_covered_red.png")
+    } else if colour == 15 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_covered_black.png")
+    } else {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_covered_fluix.png")
+    }
+}
+
+# PartCable.getSmartTexture.
+local _bind_smart(ctx: RenderContext, colour: number) {
+    if colour == 0 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_smart_white.png")
+        ctx.set_model_texture("rot", r"assets/grug/textures/block/me_smart_white_rot90.png")
+    } else if colour == 1 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_smart_orange.png")
+        ctx.set_model_texture("rot", r"assets/grug/textures/block/me_smart_orange_rot90.png")
+    } else if colour == 2 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_smart_magenta.png")
+        ctx.set_model_texture("rot", r"assets/grug/textures/block/me_smart_magenta_rot90.png")
+    } else if colour == 3 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_smart_light_blue.png")
+        ctx.set_model_texture("rot", r"assets/grug/textures/block/me_smart_light_blue_rot90.png")
+    } else if colour == 4 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_smart_yellow.png")
+        ctx.set_model_texture("rot", r"assets/grug/textures/block/me_smart_yellow_rot90.png")
+    } else if colour == 5 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_smart_lime.png")
+        ctx.set_model_texture("rot", r"assets/grug/textures/block/me_smart_lime_rot90.png")
+    } else if colour == 6 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_smart_pink.png")
+        ctx.set_model_texture("rot", r"assets/grug/textures/block/me_smart_pink_rot90.png")
+    } else if colour == 7 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_smart_gray.png")
+        ctx.set_model_texture("rot", r"assets/grug/textures/block/me_smart_gray_rot90.png")
+    } else if colour == 8 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_smart_light_gray.png")
+        ctx.set_model_texture("rot", r"assets/grug/textures/block/me_smart_light_gray_rot90.png")
+    } else if colour == 9 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_smart_cyan.png")
+        ctx.set_model_texture("rot", r"assets/grug/textures/block/me_smart_cyan_rot90.png")
+    } else if colour == 10 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_smart_purple.png")
+        ctx.set_model_texture("rot", r"assets/grug/textures/block/me_smart_purple_rot90.png")
+    } else if colour == 11 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_smart_blue.png")
+        ctx.set_model_texture("rot", r"assets/grug/textures/block/me_smart_blue_rot90.png")
+    } else if colour == 12 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_smart_brown.png")
+        ctx.set_model_texture("rot", r"assets/grug/textures/block/me_smart_brown_rot90.png")
+    } else if colour == 13 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_smart_green.png")
+        ctx.set_model_texture("rot", r"assets/grug/textures/block/me_smart_green_rot90.png")
+    } else if colour == 14 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_smart_red.png")
+        ctx.set_model_texture("rot", r"assets/grug/textures/block/me_smart_red_rot90.png")
+    } else if colour == 15 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_smart_black.png")
+        ctx.set_model_texture("rot", r"assets/grug/textures/block/me_smart_black_rot90.png")
+    } else {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_cable_smart.png")
+        ctx.set_model_texture("rot", r"assets/grug/textures/block/me_cable_smart_rot90.png")
+    }
+}
+
+# PartDenseCable.getDenseTexture, which only the dense core uses.
+local _bind_dense(ctx: RenderContext, colour: number) {
+    if colour == 0 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_dense_white.png")
+    } else if colour == 1 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_dense_orange.png")
+    } else if colour == 2 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_dense_magenta.png")
+    } else if colour == 3 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_dense_light_blue.png")
+    } else if colour == 4 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_dense_yellow.png")
+    } else if colour == 5 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_dense_lime.png")
+    } else if colour == 6 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_dense_pink.png")
+    } else if colour == 7 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_dense_gray.png")
+    } else if colour == 8 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_dense_light_gray.png")
+    } else if colour == 9 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_dense_cyan.png")
+    } else if colour == 10 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_dense_purple.png")
+    } else if colour == 11 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_dense_blue.png")
+    } else if colour == 12 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_dense_brown.png")
+    } else if colour == 13 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_dense_green.png")
+    } else if colour == 14 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_dense_red.png")
+    } else if colour == 15 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_dense_black.png")
+    } else {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_dense_cable_fluix.png")
     }
 }
 

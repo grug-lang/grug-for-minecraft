@@ -11,9 +11,9 @@
 # Deviations (#2439), each a host gap: the chest, security terminal and monitor keep their colour because their block
 # use opens their screen before the item is used; dyes are not accepted because the host has no ore
 # dictionary; build permissions and the mouse wheel are not modelled, so a colour that runs out passes
-# to the next one where the reference waits for the wheel; only white, black and Fluix cables have
-# textures, so another colour draws as Fluix; and the power bar, tooltip and name suffix are not
-# set.
+# to the next one where the reference waits for the wheel; only the white and black glass cables and the
+# Fluix cables have items, so a painted cable of another colour or kind drops as the Fluix one; and
+# the power bar, tooltip and name suffix are not set.
 export init(ctx: ItemInitContext) {
     ctx.set_max_stack(1)
 }
