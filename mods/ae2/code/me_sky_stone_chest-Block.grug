@@ -8,6 +8,8 @@ export init(ctx: BlockInitContext) {
     ctx.set_explosion_resistance(30.0)
     ctx.set_inventory_size(36)
     ctx.set_shape()
+    ctx.set_block_entity(e"me_sky_stone_chest_entity")
+    ctx.set_custom_render()
 }
 
 # AEBaseTileBlock.breakBlock drops a tile entity's inventory through AEBaseTile.getDrops before the

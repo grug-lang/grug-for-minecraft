@@ -1,0 +1,5 @@
+# RenderBlockSkyChest: the vanilla chest model over its own texture. The port keeps no facing, so
+# the latch points south, and the lid does not open.
+export render(ctx: RenderContext) {
+    ctx.draw_model(r"assets/grug/models/block/me_sky_stone_chest_chest.json", 0, 0, 0, 0, 0, 0)
+}
