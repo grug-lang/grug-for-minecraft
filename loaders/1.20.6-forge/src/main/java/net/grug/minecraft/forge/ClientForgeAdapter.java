@@ -752,8 +752,13 @@ public class ClientForgeAdapter extends ForgeAdapter {
         // change. The gate is here rather than in clientSettled because that method takes the
         // frames' answer as a value, and this is the one part of the frame read at the question.
         // The value is the one the client thread published at its last tick; see
-        // noteClientTickHand for why the ask cannot read the renderer itself.
-        if (handMovedInLastClientTick) {
+        // noteClientTickHand for why the ask cannot read the renderer itself. A change the client
+        // has not been told about moves no hand at all, so the item shown is compared with the one
+        // the simulated player holds (#3208). The shown item is read first, because the tick
+        // publishes it last.
+        Item shown = itemShownInLastClientTick;
+        if (GrugRenderSettle.handBusy(
+                handMovedInLastClientTick, shown, simulatedHeldItem(minecraft.player, shown))) {
             RENDER_SETTLE.noteBusy();
             GrugSettleReport.hand();
             GrugLightSync.roomSettledAnswer(false);
@@ -1078,9 +1083,26 @@ public class ClientForgeAdapter extends ForgeAdapter {
      */
     private static volatile boolean handMovedInLastClientTick;
 
-    /** Publishes whether the hand moved during the client tick that ended, for the settle ask. */
+    /** The item the main hand drew at the client tick that ended, published for the same ask. */
+    private static volatile Item itemShownInLastClientTick;
+
+    /** Publishes what the hand did during the client tick that ended, for the settle ask. */
     static void noteClientTickHand() {
-        handMovedInLastClientTick = handMoved(Minecraft.getInstance());
+        Minecraft minecraft = Minecraft.getInstance();
+        handMovedInLastClientTick = handMoved(minecraft);
+        itemShownInLastClientTick =
+                ((ItemInHandRendererAccessor) minecraft.gameRenderer.itemInHandRenderer)
+                        .grug$mainHandItem()
+                        .getItem();
+    }
+
+    /**
+     * The item the player holds on the side that is simulated: the server's player in singleplayer,
+     * and the client's own on a joined client, which has no other.
+     */
+    @GrugGenerated("the no-player arm: a settle ask is made in a world with a player")
+    private static Item simulatedHeldItem(Player player, Item shown) {
+        return player == null ? shown : serverSideOf(player).getMainHandItem().getItem();
     }
 
     /**
