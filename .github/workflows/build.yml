@@ -3252,7 +3252,9 @@ jobs:
             # records no per-test coverage of the loader; reconstruct skips a loader with none,
             # the way it skips a boot-only leg (#2477). The gate's own report is unchanged: this
             # layer's classes are excluded from it, and its core analysis reads the other runners.
-            if [ "$loader" = 1.7.10-forge ]; then
+            # FML 1.12.2 rewrites what its class loader defines too, core's classes included: every
+            # core id in its exec data differs from the file's (#3168).
+            if [ "$loader" = 1.7.10-forge ] || [ "$loader" = 1.12.2-forge ]; then
               loader_args+=(--rewritten-loader "$loader")
             fi
           done
