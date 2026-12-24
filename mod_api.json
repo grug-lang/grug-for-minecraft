@@ -1333,8 +1333,16 @@
 			"export_functions": [
 				{
 					"name": "init",
-					"description": "Called once at registration time to declare the item's assets.",
-					"engine_called": true
+					"description": "Called once at registration time to declare the item, through the context it is passed.",
+					"engine_called": true,
+					"parameters": [
+						{
+							"name": "ctx",
+							"type": {
+								"name": "ItemInitContext"
+							}
+						}
+					]
 				}
 			]
 		},
@@ -2562,6 +2570,22 @@
 					"parameters": [
 						{
 							"name": "ticks",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				}
+			}
+		},
+		"ItemInitContext": {
+			"description": "The context of an item's init(), passed to it. What an item declares about itself goes through it. A context is only valid while its init() call is running: saving it in a member variable and using it later is refused, because the declarations were read when init() returned.",
+			"methods": {
+				"set_max_stack": {
+					"description": "Declares the most items one stack of this item holds, which is what item_max_stack then answers; an item that never calls this stacks to 64. The value is a whole number from 1 to 64, and any other value is reported as a defect in the item, which keeps the size it had. Only legal on the context init() was passed, while that call is running: a context saved for later is refused.",
+					"parameters": [
+						{
+							"name": "size",
 							"type": {
 								"name": "number"
 							}

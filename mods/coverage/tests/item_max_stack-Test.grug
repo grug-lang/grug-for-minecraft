@@ -9,5 +9,7 @@ export tick(ctx: TestTickContext) {
         # room a slot has (#2039).
         ctx.assert(item_max_stack(item(resource_location("minecraft:water_bucket"))) == 1, "A water bucket should not stack.")
         ctx.assert(item_max_stack(item(resource_location("minecraft:lava_bucket"))) == 1, "A lava bucket should not stack.")
+        # A grug item stacks to what its init() declared.
+        ctx.assert(item_max_stack(item(resource_location("grug:coverage_item"))) == 16, "coverage_item should stack to 16.")
     }
 }

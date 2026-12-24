@@ -275,7 +275,37 @@ void build_toy_items(void) {
 // diamond sword and the two filled buckets, and inventory_insert-Test asks a water bucket through
 // insert_item_into_inventory). A name outside the table stacks to 64, and adding a 16-stack item
 // later is a row here rather than another branch at each caller (#865, #2039).
+static double declared_stack;
+static union grug_value IIC_set_max_stack(ARGS) {
+    UNUSED;
+    double size = a[1]._number;
+    if (!(size >= 1 && size <= 64 && size == floor(size))) return fail("ItemInitContext.set_max_stack: the size has to be a whole number from 1 to 64");  // SMOKETEST_EXCL@2026-12-24T12:00Z: a bad size fails the run at the declaration, and every committed item declares a legal one
+    declared_stack = size;
+    return none();
+}
+REGISTER("ItemInitContext", "set_max_stack", IIC_set_max_stack);
+
+// What a grug item's init() declares, run afresh for each question, or 64 for a name that is no
+// Item file (a grug block's item) or an item that declares nothing.
+static double grug_item_max_stack(const char* entity) {
+    declared_stack = 64;
+    for (size_t i = 0; i < toy_files->len; i++) {
+        struct grug_file_info* fi = &toy_files->ptr[i];
+        if (fi->file_id == UINT64_MAX  // SMOKETEST_EXCL_BRANCH@2026-12-24T12:00Z: every file the tree holds has an id, so none is UINT64_MAX
+            || !fi->entity_type) continue;  // SMOKETEST_EXCL_BRANCH@2026-12-24T12:00Z: every file the tree holds has an entity type, so none is NULL
+        if (strcmp(fi->entity_type, "Item") || strcmp(fi->entity_name, entity)) continue;
+        uint64_t init_fn = grug_get_on_fn_id(g_state, "Item", "init");
+        void* ent = grug_create_entity(g_state, fi->file_id);
+        union grug_value arg = id(new_obj(K_CTX));
+        call_contained(ent, init_fn, &arg, 1);
+        grug_deinit_entity(g_state, ent);
+        break;
+    }
+    return declared_stack;
+}
+
 double item_max_stack(const char* name) {
+    if (!strncmp(name, "grug:", 5)) return grug_item_max_stack(name + 5);
     static const struct { const char* name; double size; } sizes[] = {
         {"minecraft:bucket", 1},
         {"minecraft:water_bucket", 1},

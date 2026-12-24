@@ -475,21 +475,15 @@ public class GrugModLoader {
 
             GrugItemData itemData = new GrugItemData(MODID + ":" + cleanName);
 
-            long tempEntityHandle = Grug.createEntity(itemFileId);
-            long initFnId = Grug.getExportFnId("Item", "init");
-
-            if (tempEntityHandle != 0 && initFnId != Grug.INVALID_GRUG_EXPORT_FN_ID) {
-                Grug.callExportFn(tempEntityHandle, initFnId);
-            }
-
-            if (tempEntityHandle != 0) {
-                Grug.destroyEntity(tempEntityHandle);
-            }
+            GrugDeclarations.initializeItem(itemData, itemFileId);
 
             GrugDeclarations.declaredItems.put(itemData.id, itemData);
             GrugDeclarations.itemDataByFileId.put(itemFileId, itemData);
 
-            var itemReg = ITEMS.register(cleanName, () -> new Item(new Item.Properties()));
+            var itemReg =
+                    ITEMS.register(
+                            cleanName,
+                            () -> new Item(new Item.Properties().stacksTo(itemData.maxStack)));
             registeredGrugItems.add(itemReg);
         }
     }

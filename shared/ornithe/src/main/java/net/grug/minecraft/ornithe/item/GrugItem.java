@@ -12,4 +12,9 @@ public class GrugItem extends Item {
         super(id);
         this.itemFileId = itemFileId;
     }
+
+    /** Sets the most items one stack holds, which the item's {@code init()} declared. */
+    public void setStackSize(int size) {
+        maxStackSize = size;
+    }
 }

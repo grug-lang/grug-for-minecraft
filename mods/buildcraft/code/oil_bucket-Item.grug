@@ -1,3 +1,7 @@
 # BuildCraft 2.2.14's ItemBucketOil, "Oil Bucket", as a liquid container: the refinery, the tank and
 # the combustion engine empty it into themselves, and an empty bucket on a tank of oil fills it. It
 # has no recipe. Placing its oil in the world is not ported yet (#2429).
+export init(ctx: ItemInitContext) {
+    # A filled bucket does not stack: ItemBucketOil sets its maxStackSize to 1.
+    ctx.set_max_stack(1)
+}

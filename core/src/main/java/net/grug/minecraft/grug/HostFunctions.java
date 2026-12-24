@@ -8099,6 +8099,32 @@ public class HostFunctions {
      * The block whose {@code init()} {@code contextId} was passed to, or null, after a report, when
      * that call is not the one running now.
      */
+    /** Declares how many items one stack of this item holds. */
+    public static void ItemInitContext_set_max_stack(long contextId, double size) {
+        if (!requireContext(
+                "ItemInitContext.set_max_stack",
+                "init",
+                contextId,
+                GrugDeclarations.itemInitContext())) {
+            return;
+        }
+        GrugItemData item = GrugDeclarations.itemInitContext().item;
+
+        // NaN fails the comparisons too. A bounded defect: the item still loads with the size it
+        // had, and the report names it.
+        if (!(size >= 1 && size <= 64 && size == Math.floor(size))) {
+            GrugModTreeDefect.report(
+                    item.id
+                            + ": set_max_stack() has to be a whole number from 1 to 64, and the"
+                            + " value was "
+                            + size
+                            + ".");
+            return;
+        }
+
+        item.maxStack = (int) size;
+    }
+
     private static GrugBlockData requireBlockInitContext(String method, long contextId) {
         if (!requireContext(method, "init", contextId, GrugDeclarations.initContext())) {
             return null;
