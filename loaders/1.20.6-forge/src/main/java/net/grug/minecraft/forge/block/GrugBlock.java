@@ -294,7 +294,9 @@ public class GrugBlock extends Block implements EntityBlock {
      * model keeps the cube its model describes, which is what the game already culls against.
      */
     private GrugShape shapeAt(BlockGetter level, BlockPos pos) {
-        if (!(level instanceof Level)) {
+        // The game caches each state's collision shape by asking with an empty BlockGetter, and a
+        // cached full cube would suffocate a head inside a liquid. A liquid's shape needs no world.
+        if (!(level instanceof Level) && blockData().liquid == null) {
             return null;
         }
         return GrugShapes.shape(this.blockFileId, level, pos.getX(), pos.getY(), pos.getZ());

@@ -109,6 +109,12 @@ public class GrugBlock extends BlockWithBlockEntity {
         return data != null && data.seeThrough();
     }
 
+    /** Whether the block declared set_liquid, which the mixins answer as not solid. */
+    public boolean declaredLiquid() {
+        GrugBlockData data = GrugDeclarations.blockDataByFileId.get(this.blockFileId);
+        return data != null && data.liquid != null;
+    }
+
     /**
      * Whether the custom geometry is drawn flat, declared by set_flat_lighting: every face at the
      * light of the block's own position, with no per-side shade.

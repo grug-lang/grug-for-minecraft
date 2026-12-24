@@ -43,4 +43,13 @@ public class BlockFaceMixin {
             }
         }
     }
+
+    /** The world asks this to decide whether a head in the block suffocates. */
+    @Inject(method = "isSolid", at = @At("HEAD"), cancellable = true)
+    private void grug$liquidIsNotSolid(CallbackInfoReturnable<Boolean> cir) {
+        Object self = this;
+        if (self instanceof GrugBlock && ((GrugBlock) self).declaredLiquid()) {
+            cir.setReturnValue(false);
+        }
+    }
 }
