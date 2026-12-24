@@ -19,6 +19,7 @@ import net.minecraft.network.play.server.S35PacketUpdateTileEntity;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -78,10 +79,35 @@ class GrugBlockEntityPacketTest {
         GrugBlockEntity server = new GrugBlockEntity();
         GrugSavedStrings.replace(server, strings);
 
-        GrugBlockEntity client = new GrugBlockEntity();
-        GrugSavedDataSync.clientCopyCreated(client, true);
         List<S35PacketUpdateTileEntity> packets = server.savedDataPackets(false);
         assertTrue(packets.size() > 1);
+        assertClientCopyReceives(strings, packets);
+        // The game asks for one description packet, which cannot hold this.
+        assertNull(server.getDescriptionPacket());
+    }
+
+    /**
+     * The game also refuses to read more than 2 MiB of NBT from a packet, however well it packs.
+     */
+    @Test
+    void compressibleDataPastTheReadLimitStillReachesTheClientCopy() throws IOException {
+        char[] text = new char[60000];
+        Arrays.fill(text, 'a');
+        Map<String, String> strings = new HashMap<String, String>();
+        for (int i = 0; i < 20; i++) {
+            strings.put("text" + i, new String(text));
+        }
+        GrugBlockEntity server = new GrugBlockEntity();
+        GrugSavedStrings.replace(server, strings);
+
+        assertClientCopyReceives(strings, server.savedDataPackets(false));
+    }
+
+    private static void assertClientCopyReceives(
+            Map<String, String> strings, List<S35PacketUpdateTileEntity> packets)
+            throws IOException {
+        GrugBlockEntity client = new GrugBlockEntity();
+        GrugSavedDataSync.clientCopyCreated(client, true);
         for (S35PacketUpdateTileEntity packet : packets) {
             assertTrue(GrugSavedDataSync.awaitingFirstData(client));
             PacketBuffer wire = new PacketBuffer(Unpooled.buffer());
@@ -94,7 +120,5 @@ class GrugBlockEntityPacketTest {
 
         assertFalse(GrugSavedDataSync.awaitingFirstData(client));
         assertEquals(strings, GrugSavedStrings.snapshot(client));
-        // The game asks for one description packet, which cannot hold this.
-        assertNull(server.getDescriptionPacket());
     }
 }

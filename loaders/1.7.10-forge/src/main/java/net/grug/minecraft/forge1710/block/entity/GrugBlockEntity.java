@@ -63,6 +63,9 @@ public class GrugBlockEntity extends TileEntity
      */
     private static final int PACKET_LIMIT = Short.MAX_VALUE;
 
+    /** The most NBT the game reads from a packet, as its {@code NBTSizeTracker} counts it. */
+    private static final long NBT_READ_LIMIT = 2097152L;
+
     /** Leaves room under {@link #PACKET_LIMIT} for what wraps a part, which barely compresses. */
     private static final int PART_SIZE = 30000;
 
@@ -205,7 +208,7 @@ public class GrugBlockEntity extends TileEntity
         nbt.setBoolean(REDRAW_TAG, redraw);
         byte[] compressed = CompressedStreamTools.compress(nbt);
         List<S35PacketUpdateTileEntity> packets = new ArrayList<S35PacketUpdateTileEntity>();
-        if (compressed.length <= PACKET_LIMIT) {
+        if (compressed.length <= PACKET_LIMIT && readable(compressed)) {
             packets.add(packet(nbt));
             return packets;
         }
@@ -218,6 +221,21 @@ public class GrugBlockEntity extends TileEntity
             packets.add(packet(part));
         }
         return packets;
+    }
+
+    /**
+     * Whether the game's packet decoder accepts this compound, which compresses well enough to fit
+     * a packet while being larger than the decoder reads. Asking the game's own reader avoids
+     * repeating how it counts each tag.
+     */
+    @GrugGenerated("only a server with a joined client sends it, which no 1.7.10 leg has")
+    private static boolean readable(byte[] compressed) {
+        try {
+            CompressedStreamTools.decompress(compressed, new NBTSizeTracker(NBT_READ_LIMIT));
+            return true;
+        } catch (RuntimeException tooBig) {
+            return false;
+        }
     }
 
     @GrugGenerated("only a server with a joined client sends it, which no 1.7.10 leg has")
