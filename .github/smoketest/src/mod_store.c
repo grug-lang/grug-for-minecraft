@@ -126,6 +126,7 @@ static union grug_value ST_get_store(ARGS) {
 }
 REGISTER("TestTickContext", "get_store", ST_get_store);
 REGISTER("Server", "get_store", ST_get_store);
+REGISTER("Level", "get_store", ST_get_store);
 static union grug_value BE_get_store(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);

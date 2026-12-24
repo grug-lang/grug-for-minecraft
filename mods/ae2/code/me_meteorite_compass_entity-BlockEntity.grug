@@ -1,0 +1,74 @@
+# What the Meteorite Compass knows (CompassService and RenderBlockSkyCompass), from Applied
+# Energistics 2 rv3-beta-6: every three seconds, the reference's cache time, it looks for the nearest
+# chunk with natural sky stone, ring by ring up to 174 chunks. compass_state is 0 with none, 1 when its
+# own chunk has some, where the needle spins, and 2 when compass_rad is the needle's angle.
+export init(ctx: BlockEntityInitContext) {
+    _look()
+}
+
+export tick() {
+    wait: number = me.get_saved_number("compass_wait") + 1
+    if wait < 60 {
+        me.set_saved_number("compass_wait", wait)
+        return
+    }
+    me.set_saved_number("compass_wait", 0)
+    _look()
+}
+
+local _look() {
+    at: Vec3 = me.block_pos().center()
+    chunk_x: number = Math.floor(at.x() / 16)
+    chunk_z: number = Math.floor(at.z() / 16)
+    store: Store = me.get_store()
+    dim: string = me.level().dimension()
+    best_ring: number = 174
+    best_distance: number = 0
+    best_order: number = 0
+    best_x: number = 0
+    best_z: number = 0
+    row: number = 0
+    count: number = store.list_size("beacons")
+    while row < count {
+        if store.get_list_text("beacons", row, "dim") == dim {
+            dx: number = store.get_list_number("beacons", row, "x") - chunk_x
+            dz: number = store.get_list_number("beacons", row, "z") - chunk_z
+            ring: number = Math.max(Math.abs(dx), Math.abs(dz))
+            if ring == 0 {
+                me.set_saved_number("compass_state", 1)
+                return
+            }
+            distance: number = dx * dx + dz * dz
+            order: number = _order(dx, dz, ring)
+            if ring < best_ring or (ring == best_ring and (distance < best_distance or (distance == best_distance and order < best_order))) {
+                best_ring = ring
+                best_distance = distance
+                best_order = order
+                best_x = dx
+                best_z = dz
+            }
+        }
+        row = row + 1
+    }
+    if best_ring == 174 {
+        me.set_saved_number("compass_state", 0)
+        return
+    }
+    me.set_saved_number("compass_state", 2)
+    me.set_saved_number("compass_rad", Math.atan2(-best_z, best_x) - 3.141592653589793 / 2)
+}
+
+# The order the reference visits a ring in, which decides between equally near chunks: both side
+# columns a row at a time, then the top and bottom rows a column at a time.
+local _order(dx: number, dz: number, ring: number) number {
+    place: number = 2 * (2 * ring + 1) + (dx + ring - 1) * 2
+    side: number = dz
+    if Math.abs(dx) == ring {
+        place = (dz + ring) * 2
+        side = dx
+    }
+    if side > 0 {
+        return place + 1
+    }
+    return place
+}

@@ -2287,6 +2287,40 @@ local _place_meteorite(world: Level, store: Store, at: number, chunk_x: number, 
     if sky > 3 {
         _decay(world, x, y, z, size, under, chunk_x, chunk_z)
     }
+    _mark_beacons(world, store, x, y, z, chunk_x, chunk_z)
+}
+
+# MeteoriteWorldGen's CompassService.updateArea: the game's place hooks do not see generation, so
+# each section the sky stone of this chunk's part reaches gets its beacon here.
+local _mark_beacons(world: Level, store: Store, x: number, y: number, z: number, chunk_x: number, chunk_z: number) {
+    low: number = Math.max(y - 8, 0)
+    while low < y + 8 {
+        section: number = Math.floor(low / 32)
+        top: number = Math.min(y + 8, section * 32 + 32)
+        if _sky_stone_within(world, x, low, top, z, chunk_x, chunk_z) {
+            _beacon_set(store, world.dimension(), chunk_x, chunk_z, section, true)
+        }
+        low = top
+    }
+}
+
+local _sky_stone_within(world: Level, x: number, low: number, top: number, z: number, chunk_x: number, chunk_z: number) bool {
+    i: number = Math.max(x - 8, chunk_x * 16)
+    while i < Math.min(x + 8, chunk_x * 16 + 16) {
+        k: number = Math.max(z - 8, chunk_z * 16)
+        while k < Math.min(z + 8, chunk_z * 16 + 16) {
+            j: number = low
+            while j < top {
+                if world.get_block(i, j, k) == "grug:me_sky_stone" {
+                    return true
+                }
+                j = j + 1
+            }
+            k = k + 1
+        }
+        i = i + 1
+    }
+    return false
 }
 
 local _crater(world: Level, x: number, y: number, z: number, size: number, lava: bool, under: string, chunk_x: number, chunk_z: number) {
@@ -2344,6 +2378,32 @@ local _rock(world: Level, x: number, y: number, z: number, size: number, chunk_x
         }
         i = i + 1
     }
+}
+
+# The beacons of the Meteorite Compass, CompassService: a row for every 16 by 32 by 16 section that
+# holds natural sky stone.
+local _beacon_set(store: Store, dim: string, chunk_x: number, chunk_z: number, section: number, found: bool) {
+    row: number = _beacon_row(store, dim, chunk_x, chunk_z, section)
+    if found and row < 0 {
+        row = store.list_append("beacons")
+        store.set_list_text("beacons", row, "dim", dim)
+        store.set_list_number("beacons", row, "x", chunk_x)
+        store.set_list_number("beacons", row, "z", chunk_z)
+        store.set_list_number("beacons", row, "y", section)
+    } else if not found and row >= 0 {
+        store.list_remove("beacons", row)
+    }
+}
+
+local _beacon_row(store: Store, dim: string, chunk_x: number, chunk_z: number, section: number) number {
+    row: number = 0
+    while row < store.list_size("beacons") {
+        if store.get_list_number("beacons", row, "x") == chunk_x and store.get_list_number("beacons", row, "z") == chunk_z and store.get_list_number("beacons", row, "y") == section and store.get_list_text("beacons", row, "dim") == dim {
+            return row
+        }
+        row = row + 1
+    }
+    return -1
 }
 
 # The sky stone chest in the middle: one to three presses without a repeat (SpawnPressesInMeteorites;

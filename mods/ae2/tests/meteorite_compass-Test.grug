@@ -1,0 +1,64 @@
+# The Meteorite Compass (#2582), CompassService from Applied Energistics 2 rv3-beta-6: with no sky
+# stone near it has no direction, a meteorite sixty chunks east gives its angle, sky stone placed in
+# its own chunk makes the needle spin, and breaking that sky stone points it back at the meteorite.
+step: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_meteorite_compass")
+        ctx.assert(_state(level, x, y, z) == 0, "A compass with no sky stone near should have no direction.")
+        _fill(level, (Math.floor(x / 16) + 60) * 16, Math.floor(z / 16) * 16)
+        ctx.generate_chunk(Math.floor(x / 16) + 60, Math.floor(z / 16))
+        step = 1
+    } else if step == 1 {
+        if _state(level, x, y, z) == 2 {
+            angle: number = level.get_block_entity(x, y, z).unwrap().get_saved_number("compass_rad")
+            ctx.assert(angle == -3.141592653589793 / 2, "A meteorite due east should turn the needle a quarter.")
+            level.place_block(x, y, z + 1, "minecraft:stone")
+            ctx.set_held_item(player, item(resource_location("grug:me_sky_stone")))
+            ctx.use_block_face(level, x, y, z + 1, 1)
+            ctx.assert(level.get_block(x, y + 1, z + 1) == "grug:me_sky_stone", "The sky stone should be placed.")
+            step = 2
+        }
+    } else if step == 2 {
+        if _state(level, x, y, z) == 1 {
+            ctx.break_block(level, x, y + 1, z + 1)
+            step = 3
+        }
+    } else if _state(level, x, y, z) == 2 {
+        return
+    }
+    ctx.not_done()
+}
+
+local _state(level: Level, x: number, y: number, z: number) number {
+    return level.get_block_entity(x, y, z).unwrap().get_saved_number("compass_state")
+}
+
+# Stone where the meteorite can generate.
+local _fill(level: Level, west: number, north: number) {
+    x: number = west
+    while x < west + 16 {
+        z: number = north
+        while z < north + 16 {
+            y: number = 20
+            while y < 60 {
+                level.place_block(x, y, z, "minecraft:stone")
+                y = y + 1
+            }
+            z = z + 1
+        }
+        x = x + 1
+    }
+}

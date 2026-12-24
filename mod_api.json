@@ -4535,6 +4535,12 @@
 						}
 					]
 				},
+				"get_store": {
+					"description": "The mod's store, the one `Server.get_store` answers, so a block hook that has only the level, such as `placed` or `on_break` of a block with no block entity, can keep what it learns for the rest of the mod.",
+					"return_type": {
+						"name": "Store"
+					}
+				},
 				"get_time": {
 					"description": "The counter that keeps counting up, in ticks, which a machine reads to pace itself: on 1.20.6 it is the level's game time, which advances whether or not the daylight cycle is on, and on Alpha, Beta and Release 1.2.5 it is the one clock each of those versions has (the World.ticks field, World.getTime() and World.getWorldTime() respectively), which no rule stops. The day time the sky follows is a different counter on 1.20.6, and Level.set_time sets both. In a test, a TestTickContext.tick_level advance moves it by the number of ticks that ran, because those are the game's own ticks.",
 					"return_type": {

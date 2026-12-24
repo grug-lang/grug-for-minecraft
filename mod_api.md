@@ -330,6 +330,7 @@ File.open(root: resource) File
 .get_redstone_output(x: number, y: number, z: number, face: number) number
 .get_redstone_signal(x: number, y: number, z: number) number
 .get_sky_light(x: number, y: number, z: number) number
+.get_store() Store
 .get_time() number
 .has_mob_category(category: string) bool
 .has_neighbor_signal(x: number, y: number, z: number) bool
