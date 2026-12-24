@@ -3,8 +3,7 @@
 # EntityGrowingCrystal: the dropped seed grows while it lies in a liquid. Its progress_1000 rises by
 # the speed each tick and each 1000 past it advances the seed by one of the 600 steps, after which
 # the stack turns into the purified crystal. The speed is half of what the powered accelerators
-# around the block give, and at least 1. The reference's ItemCrystalSeed keeps one item per damage and
-# shows the growth in its icon; the icon stages wait for the graphics phase.
+# around the block give, and at least 1. The reference's ItemCrystalSeed keeps one item per damage.
 export entity_tick(level: Level, item_entity: ItemEntity) {
     # ItemCrystalSeed.getEntityLifespan: a seed never despawns.
     item_entity.set_unlimited_lifetime()
@@ -26,6 +25,22 @@ export entity_tick(level: Level, item_entity: ItemEntity) {
     }
     data.set_number("progress_1000", progress - 1000)
     _grow(item_entity)
+}
+
+# ItemCrystalSeed.getIconIndex: the icon changes at a third and at two thirds of the growth.
+export item_icon(ctx: ItemIconContext, stack: ItemStack) {
+    progress: number = stack.get_data().get_number("progress")
+    if progress >= 400 {
+        ctx.add_layer(r"assets/grug/textures/item/me_certus_quartz_seed_3.png", Color.rgb(255, 255, 255))
+    } else if progress >= 200 {
+        ctx.add_layer(r"assets/grug/textures/item/me_certus_quartz_seed_2.png", Color.rgb(255, 255, 255))
+    }
+}
+
+export tooltip(ctx: ItemTooltipContext, stack: ItemStack) {
+    ctx.add_line("This item won't de-spawn.")
+    percent: number = Math.floor(stack.get_data().get_number("progress") / 6)
+    ctx.add_line(String.concat(String.from_number(percent), ".0%"))
 }
 
 # The client's copy of EntityGrowingCrystal counts one a tick, and each time it reaches a length set

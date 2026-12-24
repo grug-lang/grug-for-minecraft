@@ -8,6 +8,7 @@ export tick(ctx: TestTickContext) {
     _applicator(ctx, player)
     _pattern(ctx, player)
     _cards(ctx, player)
+    _seed(ctx, player)
 }
 
 local _cell(ctx: TestTickContext, player: Player) {
@@ -83,4 +84,15 @@ local _cards(ctx: TestTickContext, player: Player) {
     at: number = memory.get_data().list_append("card")
     memory.get_data().set_list_text("card", at, "name", "grug:me_drive")
     ctx.assert(ctx.item_tooltip(memory) == "ME Drive", "A written memory card names its machine.")
+}
+
+local _seed(ctx: TestTickContext, player: Player) {
+    stack: ItemStack = _hold(ctx, player, item(resource_location("grug:me_fluix_seed")))
+    ctx.assert(ctx.item_icon(stack) == "", "A new seed keeps its model.")
+    ctx.assert(ctx.item_tooltip(stack) == "This item won't de-spawn.\n0.0%", "A new seed has grown nothing.")
+    stack.get_data().set_number("progress", 250)
+    ctx.assert(ctx.item_icon(stack) == "ae2/assets/grug/textures/item/me_fluix_seed_2.png#ffffff", "A third grown seed shows the second stage.")
+    ctx.assert(ctx.item_tooltip(stack) == "This item won't de-spawn.\n41.0%", "The tooltip should show the growth.")
+    stack.get_data().set_number("progress", 400)
+    ctx.assert(ctx.item_icon(stack) == "ae2/assets/grug/textures/item/me_fluix_seed_3.png#ffffff", "A two thirds grown seed shows the third stage.")
 }
