@@ -1,5 +1,6 @@
 package net.grug.minecraft.forge125;
 
+import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugStacks;
 import net.grug.minecraft.forge125.block.entity.GrugBlockEntity;
 import net.minecraft.src.EntityPlayer;
@@ -126,11 +127,19 @@ public class Grug125Stacks implements GrugStacks {
         return ((ItemStack) stack).copy();
     }
 
-    /** This version's furnace keeps no experience. */
+    /**
+     * This version's furnace keeps no experience. Forge's per-damage recipes exist on its client
+     * alone, so the dedicated server's furnace looks an input up by id, as Beta's does.
+     */
     @Override
     public void addSmeltingRecipe(Object item, int damage, Object output, float experience) {
-        FurnaceRecipes.smelting()
-                .addSmelting(((Item) item).shiftedIndex, damage, ((ItemStack) output).copy());
+        int id = ((Item) item).shiftedIndex;
+        ItemStack result = ((ItemStack) output).copy();
+        if (damage == 0 || GrugCore.getAdapter().getSide().isDedicatedServer()) {
+            FurnaceRecipes.smelting().addSmelting(id, result);
+        } else {
+            FurnaceRecipes.smelting().addSmelting(id, damage, result);
+        }
     }
 
     @Override
