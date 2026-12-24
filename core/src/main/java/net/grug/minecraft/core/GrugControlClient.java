@@ -227,6 +227,12 @@ public final class GrugControlClient {
         double reloadCount(String path, boolean loaderReloads);
 
         /**
+         * How many of the item of that name this client's own player holds, as a server-run {@code
+         * TestTickContext.count_inventory_item} asks, so it sees what a give left here (#3189).
+         */
+        double inventoryCount(String itemName);
+
+        /**
          * One of the normalization questions of {@code GrugControlWire.NORMALIZATION_*}, answered
          * by this client's own GL state, as the runner of a server asks while it runs a test whose
          * file name ends with {@code _forced_normalization} (#1040).
@@ -437,6 +443,16 @@ public final class GrugControlClient {
                 return loaderReloads
                         ? GrugModsWatcher.loaderReloadCount(path)
                         : GrugModsWatcher.reportedChangeCount(path);
+            }
+
+            @Override
+            public double inventoryCount(String itemName) {
+                ModLoaderAdapter game = adapter.get();
+                Object item = GrugGiveCalls.itemNamed(game, itemName);
+                if (item == null) {
+                    throw new IllegalArgumentException("no item is named " + itemName);
+                }
+                return game.countInventoryItem(game.testPlayer(), item);
             }
         };
     }
@@ -825,6 +841,10 @@ public final class GrugControlClient {
             } else if (message.call == GrugControlWire.CALL_NORMALIZATION) {
                 boolean answer = caller.normalization((int) message.volume);
                 link.send(GrugControlWire.answerValue(message.id, (byte) (answer ? 1 : 0)));
+            } else if (message.call == GrugControlWire.CALL_INVENTORY_COUNT) {
+                link.send(
+                        GrugControlWire.answerNumber(
+                                message.id, caller.inventoryCount(message.text)));
             } else if (message.call == GrugControlWire.CALL_RELOAD_COUNT) {
                 link.send(
                         GrugControlWire.answerNumber(

@@ -1225,6 +1225,16 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
         sendInventoryToPlayer((PlayerEntity) playerObj);
     }
 
+    /**
+     * A give is sent too, or the client would report its own inventory back without the item and
+     * delete it, which is how a bucket given beside a shrunk stack was lost (#3189).
+     */
+    @Override
+    public void giveItemCountToPlayer(Object playerObj, Object itemObj, int count) {
+        super.giveItemCountToPlayer(playerObj, itemObj, count);
+        sendInventoryToPlayer((PlayerEntity) playerObj);
+    }
+
     /** Sends the main inventory of {@code player} to its joined client, when it has one. */
     private static void sendInventoryToPlayer(PlayerEntity player) {
         // The connection writes the packet later on its own thread, so it gets its own array.

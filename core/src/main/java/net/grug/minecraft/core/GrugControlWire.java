@@ -367,6 +367,12 @@ public final class GrugControlWire {
      */
     public static final byte CALL_SAVED_DATA_APPLIED = 25;
 
+    /**
+     * How many of the item named by the call's name the client's own player holds in its whole
+     * inventory, so a test on a dedicated server sees whether a give reached the client (#3189).
+     */
+    public static final byte CALL_INVENTORY_COUNT = 26;
+
     /** The number of measurements a {@link #CALL_SCREEN_GEOMETRY} answers, in its one message. */
     public static final int GEOMETRY_COUNT = 5;
 
@@ -609,7 +615,7 @@ public final class GrugControlWire {
 
     /** Whether {@code call} is one of the calls this wire carries. */
     public static boolean isCall(byte call) {
-        return call >= CALL_HAS_SOUND && call <= CALL_SAVED_DATA_APPLIED;
+        return call >= CALL_HAS_SOUND && call <= CALL_INVENTORY_COUNT;
     }
 
     /**
