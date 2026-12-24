@@ -28,6 +28,17 @@ export init(ctx: BlockEntityInitContext) {
     _register()
 }
 
+# TileSpatialIOPort.isItemValidForSlot: a pipe puts a spatial storage cell into the empty input and
+# nothing else, and the input holds one cell.
+export add_item(item: Item, damage: number, count: number, from_side: number, add: bool, response: AddResponse) {
+    cell: bool = equals(item, item(resource_location("grug:me_2_cubed_spatial_storage_cell"))) or equals(item, item(resource_location("grug:me_16_cubed_spatial_storage_cell"))) or equals(item, item(resource_location("grug:me_128_cubed_spatial_storage_cell")))
+    if not cell or me.get_item_count_in_slot(0) > 0 or count != 1 {
+        response.refuse()
+        return
+    }
+    response.accept_into_slot(0)
+}
+
 export render(ctx: RenderContext) {
     ctx.draw_oriented_model(r"assets/grug/models/block/me_spatial_io_port.json", me.get_forward(), me.get_up())
 }
