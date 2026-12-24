@@ -13,6 +13,9 @@ export tick(ctx: TestTickContext) {
     level.place_block(x, y, z, "grug:coverage_mat_soil")
     level.place_block(x + 2, y, z, "grug:coverage_block")
 
+    # Declaring a block's name as a liquid's makes no liquid of the block.
+    declare_liquid("grug:coverage_block")
+
     liquid: Option[string] = level.get_liquid(x, y, z)
     ctx.assert(liquid.has(), "A block that declared set_liquid should hold a liquid.")
     ctx.assert(liquid.unwrap() == "grug:coverage_fluid", "get_liquid should answer the declared name.")
@@ -20,6 +23,7 @@ export tick(ctx: TestTickContext) {
     ctx.assert(not level.get_liquid(x + 2, y, z).has(), "A grug block that declared no liquid should hold none.")
     ctx.assert(not level.is_liquid_source(x + 2, y, z), "A grug block that declared no liquid should be no source.")
     ctx.assert(not ctx.block_ray_trace(level, x, y, z, 0.5, 0.01, 0.5, 0.5, 0.99, 0.5), "A ray through a block with an empty shape should miss it.")
+    ctx.assert(not ctx.block_ray_trace(level, x, y, z, 0.5, 0.5, -0.5, 0.5, 0.5, 1.5), "A ray crossing a block with an empty shape should miss it.")
     ctx.assert(not ctx.block_selection(level, x, y, z, 0.5, 0.5, 0.5), "A block with an empty shape should outline nothing.")
     ctx.assert(not ctx.block_collision(level, x, y, z, 0.1, 0.1, 0.1, 0.9, 0.9, 0.9), "A block with an empty shape should collide with nothing.")
 

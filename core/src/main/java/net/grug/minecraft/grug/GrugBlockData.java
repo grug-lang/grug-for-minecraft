@@ -59,6 +59,19 @@ public class GrugBlockData {
     }
 
     /**
+     * Cleared before a hot reload's init() so it declares from scratch: a script that dropped its
+     * set_block_entity, set_custom_render or set_liquid would otherwise keep what it declared.
+     */
+    public void forgetScriptDeclarations() {
+        blockEntityString = null;
+        customRender = false;
+        flatLighting = false;
+        hasShape = false;
+        hasDisplayTick = false;
+        liquid = null;
+    }
+
+    /**
      * Whether the chunk's geometry holds this block's shape, which a frame-only block has none of.
      */
     public boolean drawsChunkGeometry() {
