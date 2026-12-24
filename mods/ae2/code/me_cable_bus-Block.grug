@@ -2338,8 +2338,8 @@ local _spill(world: Level, x: number, y: number, z: number, entity: BlockEntity,
 }
 
 # CableBusContainer.getDrops gives every part back. A tunnel breaks into an ME P2P Tunnel whatever it
-# was attuned to, as PartP2PTunnel.getItemStack answers for Break. The port has no item for a painted
-# cable's colour, so it drops the fluix cable of its kind.
+# was attuned to, as PartP2PTunnel.getItemStack answers for Break. A painted cable drops as the item of
+# its kind and colour.
 local _drop_parts(world: Level, x: number, y: number, z: number, entity: BlockEntity) {
     index: number = 0
     while index < entity.get_saved_list_size("parts") {

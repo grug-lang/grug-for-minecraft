@@ -19,8 +19,7 @@
 #   network keeps neither an injection rate nor an average.
 # - Maximum power counts the energy cells only, not the controller's own 8000 AE buffer.
 # - Machines are listed in node order, not by name, in the host item view's 18 pixel columns, with no
-#   scroll bar position, Installed or Passive Drain tooltip and no power unit button. A cable painted
-#   a colour the port has no item for is listed as the fluix cable.
+#   scroll bar position, Installed or Passive Drain tooltip and no power unit button.
 export init(ctx: ItemInitContext) {
     ctx.set_max_stack(1)
 }
