@@ -174,6 +174,8 @@ enum kind {
     K_COLOR,
     K_GUI,
     K_DISPLAY_CTX,
+    K_TOOLTIP_CTX,
+    K_ICON_CTX,
     K_SHAPE_CTX,
     K_OVERLAY_RENDER,
     K_OVERLAY_CLICK,
@@ -920,6 +922,11 @@ extern size_t carried_data;
 
 // block_use.c
 extern uint64_t item_use_fn;
+// item_data.c
+extern uint64_t item_icon_fn, item_tooltip_fn;
+// mod_files.c
+bool mod_ships_texture(const char* resource, const char* who);
+const char* mod_item_name(const char* mod, const char* item);
 extern uint64_t block_gui_button_fn;
 extern uint64_t item_gui_button_fn;
 // The stack data bag of the item whose screen is open, or 0 when the open screen is a block's.

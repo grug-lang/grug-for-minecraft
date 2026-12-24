@@ -609,6 +609,8 @@ int main(int argc, char** argv) {
     block_harvest_fn = grug_get_on_fn_id(g_state, "Block", "harvest");
     item_hit_entity_fn = grug_get_on_fn_id(g_state, "Item", "hit_entity");
     item_init_fn = grug_get_on_fn_id(g_state, "Item", "init");
+    item_icon_fn = grug_get_on_fn_id(g_state, "Item", "item_icon");
+    item_tooltip_fn = grug_get_on_fn_id(g_state, "Item", "tooltip");
     block_shape_fn = grug_get_on_fn_id(g_state, "Block", "shape");
     block_display_tick_fn = grug_get_on_fn_id(g_state, "Block", "display_tick");
     G.be_init = grug_get_on_fn_id(g_state, "BlockEntity", "init");

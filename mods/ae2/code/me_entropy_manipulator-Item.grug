@@ -18,10 +18,7 @@
 # host does not have, so the port plays nothing there. Hitting a mob with the tool sets it on fire
 # for eight ticks for the same 1600 AE, and a dispenser holding the tool runs the same use; grug has
 # no item attack or dispenser export, so both are absent here and wait for the host. The reference's
-# powered tool is also unstackable, shows its charge as a tooltip line and a damage-style power bar,
-# and offers a fully charged stack in the creative tab; grug cannot set an item's stack size, damage
-# bar or tooltip lines at registration, so the port stacks the tool and shows none of those. Each is
-# in #2958.
+# powered tool also offers a fully charged stack in the creative tab, which the port does not (#2958).
 # The reference smelts a block whose drops all smelt, unless the result is that same block again,
 # which is why heating stone puts fire beside it rather than turning it into anything: its drop is
 # cobblestone and cobblestone smelts back to stone.
@@ -85,6 +82,10 @@ export hit_entity(level: Level, target: Entity, player: Player, stack: ItemStack
         _spend(stack)
         target.set_on_fire(8)
     }
+}
+
+export tooltip(ctx: ItemTooltipContext, stack: ItemStack) {
+    _power(ctx, stack.get_data(), 200000)
 }
 
 # BlockTinyTNT.startFuse: the block goes and a primed one takes its place for 80 ticks.
@@ -217,4 +218,14 @@ local _side_z(side: number) number {
         return 1.0
     }
     return 0.0
+}
+
+local _power(ctx: ItemTooltipContext, bag: Store, max: number) {
+    power: number = bag.get_number("internalCurrentPower")
+    percent: number = Math.floor(power / max * 10000 + 0.5) / 100
+    line: string = String.concat("Stored Energy: ", String.from_number(Math.floor(power + 0.5)))
+    line = String.concat(line, " AE - ")
+    line = String.concat(line, String.from_number(percent))
+    ctx.add_line(String.concat(line, "%"))
+    ctx.set_bar(Math.max(0, Math.min(1, power / max)))
 }

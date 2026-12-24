@@ -1,6 +1,7 @@
 # Encoded Pattern: ItemEncodedPattern. The pattern terminal writes its contents into the stack's data
 # (the cable bus's gui_button). Sneaking and right-clicking clears it back into a blank pattern
-# (ItemEncodedPattern.clearPattern); the reference's tooltip and face are graphics work.
+# (ItemEncodedPattern.clearPattern). The tooltip lists what it makes and from what, and while shift is
+# held the icon is the result (ItemEncodedPatternRenderer).
 export init(ctx: ItemInitContext) {
     ctx.set_max_stack(1)
 }
@@ -8,5 +9,59 @@ export init(ctx: ItemInitContext) {
 export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
     if ctx.is_sneaking() {
         ctx.replace_held_item(item(resource_location("grug:me_blank_pattern")))
+    }
+}
+
+export item_icon(ctx: ItemIconContext, stack: ItemStack) {
+    bag: Store = stack.get_data()
+    if not ctx.is_shift_down() or bag.list_size("out") == 0 {
+        return
+    }
+    made: Option[Item] = bag.get_list_item("out", 0, "item")
+    if made.has() {
+        ctx.add_item_layer(made.unwrap(), bag.get_list_number("out", 0, "damage"))
+    }
+}
+
+export tooltip(ctx: ItemTooltipContext, stack: ItemStack) {
+    bag: Store = stack.get_data()
+    if bag.list_size("in") == 0 and bag.list_size("out") == 0 {
+        return
+    }
+    if bag.list_size("out") == 0 {
+        ctx.add_line("Invalid Pattern")
+        return
+    }
+    crafting: bool = bag.get_number("crafting") != 0
+    if crafting {
+        _pattern_lines(ctx, bag, "out", "Crafts: ")
+    } else {
+        _pattern_lines(ctx, bag, "out", "Creates: ")
+    }
+    _pattern_lines(ctx, bag, "in", "with: ")
+    if crafting {
+        if bag.get_number("substitute") != 0 {
+            ctx.add_line("Using Substitutions: Yes")
+        } else {
+            ctx.add_line("Using Substitutions: No")
+        }
+    }
+}
+
+# One line per stack of a pattern's list, the first after the heading and the others after "and".
+local _pattern_lines(ctx: ItemTooltipContext, bag: Store, list: string, heading: string) {
+    prefix: string = heading
+    index: number = 0
+    count: number = bag.list_size(list)
+    while index < count {
+        entry: Option[Item] = bag.get_list_item(list, index, "item")
+        if entry.has() {
+            line: string = String.concat(prefix, String.from_number(bag.get_list_number(list, index, "count")))
+            line = String.concat(line, " ")
+            line = String.concat(line, ctx.get_item_name(entry.unwrap(), bag.get_list_number(list, index, "damage")))
+            ctx.add_line(line)
+            prefix = "and "
+        }
+        index = index + 1
     }
 }

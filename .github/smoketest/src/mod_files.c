@@ -400,6 +400,13 @@ static union grug_value RenderContext_set_full_bright(ARGS) {
     return none();
 }
 REGISTER("RenderContext", "set_full_bright", RenderContext_set_full_bright);
+// Whether the mod ships the resource as a PNG under textures, for the calls outside this file.
+bool mod_ships_texture(const char* resource, const char* who) {
+    const char* path = NULL;
+    const char* mod = asset_mod_path(resource, "textures/", &path);
+    const char* bytes = NULL;
+    return mod && read_asset(mod, path, who, &bytes) == TREE_FILE && png_header_ok(bytes);
+}
 // add_glow_particle: only drawn, so what a test can observe is the report for a texture the mod does
 // not ship and for a number that is not one.
 static union grug_value Level_add_glow_particle(ARGS) {
@@ -839,6 +846,20 @@ static const char* smoke_language_text(const char* mod, const char* key) {
         p++;
     }
     return NULL;
+}
+
+// The name a mod's own item or block has in its en_us file, and the id itself for anything else, whose
+// name the smoketest has no language file for.
+const char* mod_item_name(const char* mod, const char* item) {
+    static const char* const kinds[] = {"item", "block"};
+    if (mod && !strncmp(item, "grug:", 5))
+        for (size_t i = 0; i < 2; i++) {
+            char key[512];
+            snprintf(key, sizeof key, "%s.grug.%s", kinds[i], item + 5);
+            const char* text = smoke_language_text(mod, key);
+            if (text) return text;
+        }
+    return keep(xstrdup(item));
 }
 
 // The mod the smoketest is running a script of, or NULL outside a test. Every export a test drives

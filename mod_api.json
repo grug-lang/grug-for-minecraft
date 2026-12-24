@@ -1737,6 +1737,44 @@
 							}
 						}
 					]
+				},
+				{
+					"name": "item_icon",
+					"description": "Called by the game each time it draws the stack in an inventory slot or a hand, on the client, for an item whose icon depends on the stack's data. The layers the export adds are drawn in order in place of the item's model, and adding none keeps the model. It reads the stack and changes nothing. Forge's equivalent is Item.getIcon with render passes or an IItemRenderer, Fabric's a BuiltinItemRenderer or ColorProvider.",
+					"engine_called": true,
+					"parameters": [
+						{
+							"name": "ctx",
+							"type": {
+								"name": "ItemIconContext"
+							}
+						},
+						{
+							"name": "stack",
+							"type": {
+								"name": "ItemStack"
+							}
+						}
+					]
+				},
+				{
+					"name": "tooltip",
+					"description": "Called by the game on the client when it shows the stack's tooltip or name, or draws the bar under its icon, so that all three can depend on the stack's data. It reads the stack and changes nothing. Forge's equivalent is Item.addInformation, getItemStackDisplayName and getDurabilityForDisplay, Fabric's Item.appendTooltip, getName and getItemBarStep.",
+					"engine_called": true,
+					"parameters": [
+						{
+							"name": "ctx",
+							"type": {
+								"name": "ItemTooltipContext"
+							}
+						},
+						{
+							"name": "stack",
+							"type": {
+								"name": "ItemStack"
+							}
+						}
+					]
 				}
 			]
 		},
@@ -4054,6 +4092,52 @@
 				}
 			}
 		},
+		"ItemIconContext": {
+			"description": "The context of an item's item_icon() export. It is only valid while that call is running.",
+			"methods": {
+				"add_item_layer": {
+					"description": "Draws another item's inventory icon over the whole icon, above the layers added before it.",
+					"parameters": [
+						{
+							"name": "item",
+							"type": {
+								"name": "Item"
+							}
+						},
+						{
+							"name": "damage",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
+				"add_layer": {
+					"description": "Draws one of the mod's textures over the whole icon, tinted by a color, above the layers added before it. A texture the mod does not ship under textures is reported and the layer is not drawn.",
+					"parameters": [
+						{
+							"name": "texture",
+							"type": {
+								"name": "resource",
+								"resource_extension": ".png"
+							}
+						},
+						{
+							"name": "color",
+							"type": {
+								"name": "Color"
+							}
+						}
+					]
+				},
+				"is_shift_down": {
+					"description": "Whether the player looking holds shift.",
+					"return_type": {
+						"name": "bool"
+					}
+				}
+			}
+		},
 		"ItemInitContext": {
 			"description": "The context of an item's init(), passed to it. What an item declares about itself goes through it. A context is only valid while its init() call is running: saving it in a member variable and using it later is refused, because the declarations were read when init() returned.",
 			"methods": {
@@ -4179,6 +4263,64 @@
 					"parameters": [
 						{
 							"name": "amount",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				}
+			}
+		},
+		"ItemTooltipContext": {
+			"description": "The context of an item's tooltip() export. It is only valid while that call is running.",
+			"methods": {
+				"add_line": {
+					"description": "Adds one line under the item's name in its tooltip.",
+					"parameters": [
+						{
+							"name": "text",
+							"type": {
+								"name": "string"
+							}
+						}
+					]
+				},
+				"append_name": {
+					"description": "Appends text to the item's displayed name.",
+					"parameters": [
+						{
+							"name": "text",
+							"type": {
+								"name": "string"
+							}
+						}
+					]
+				},
+				"get_item_name": {
+					"description": "The name the game shows for that item and damage, in the player's language, for a line that names another item. Forge's equivalent is ItemStack.getDisplayName, Fabric's ItemStack.getName.",
+					"return_type": {
+						"name": "string"
+					},
+					"parameters": [
+						{
+							"name": "item",
+							"type": {
+								"name": "Item"
+							}
+						},
+						{
+							"name": "damage",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
+				"set_bar": {
+					"description": "Shows the bar under the item's icon filled to that fraction, from 0 to 1, colored from red when empty to green when full as the game colors durability. A fraction outside 0 to 1 is reported and no bar is shown.",
+					"parameters": [
+						{
+							"name": "fraction",
 							"type": {
 								"name": "number"
 							}
@@ -9542,6 +9684,20 @@
 						}
 					]
 				},
+				"item_bar": {
+					"description": "Test only: the bar fraction the stack's tooltip() export sets, or -1 when it sets none.",
+					"return_type": {
+						"name": "number"
+					},
+					"parameters": [
+						{
+							"name": "stack",
+							"type": {
+								"name": "ItemStack"
+							}
+						}
+					]
+				},
 				"item_entity_position": {
 					"description": "Test only: where an item entity's own origin is in the world. The level's item queries take the entity's bounding box, so a query of a point as little as 0.09 from the drop still finds it even when the drop's own position is a valid 0.1 away; this reads the position itself, which a drop test needs to show where the drop was placed. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
 					"parameters": [
@@ -9555,6 +9711,48 @@
 					"return_type": {
 						"name": "Vec3"
 					}
+				},
+				"item_icon": {
+					"description": "Test only: the layers the stack's item_icon() export adds, one line each as the texture or item name, a # and the tint or damage.",
+					"return_type": {
+						"name": "string"
+					},
+					"parameters": [
+						{
+							"name": "stack",
+							"type": {
+								"name": "ItemStack"
+							}
+						}
+					]
+				},
+				"item_name_suffix": {
+					"description": "Test only: what the stack's tooltip() export appends to its name.",
+					"return_type": {
+						"name": "string"
+					},
+					"parameters": [
+						{
+							"name": "stack",
+							"type": {
+								"name": "ItemStack"
+							}
+						}
+					]
+				},
+				"item_tooltip": {
+					"description": "Test only: the lines the stack's tooltip() export adds, joined by line feeds.",
+					"return_type": {
+						"name": "string"
+					},
+					"parameters": [
+						{
+							"name": "stack",
+							"type": {
+								"name": "ItemStack"
+							}
+						}
+					]
 				},
 				"light_applied": {
 					"description": "Test only: whether the client's copy of the world holds the same light in the section this position falls in as the world the test edits, which is the light the client's frame pass draws that section with: its block light, and its sky light too on the loaders whose server compares both, because a renderer there draws a position with the larger of the two. A light change reaches a 1.20.6 client in a packet after the block changes a capture settle counts, so two frames of a room drawn from the light it had before the change can agree with each other, and a capture taken then lands a light step away from the room's real light. A test that captures a room whose light a change of its own touched waits for this before it captures, which is deterministic where a frame count is not. The answer is false while the world's own light engine still has work in its own queues, so the copies are not compared before the change has been worked out; a check still waiting in the chunk sorter's queue is not visible to that gate. The section is compared as a 53-bit fingerprint of its light, not one position's light, because a client-only run reads the client's copy from the server thread and only the section is published for another thread to read. The position has to be finite, because a coordinate that is not finite names no section at all, so a call with one is reported and answers false. A dedicated server asks the joined client for its own copy, and a client-only run of the four older loaders shares one world, so its answer is true there. A position in a chunk column the client was never sent is false, because that client cannot hold the world's light there, however empty the world's own section still is. 1.2.5's incremental light is history-dependent, so its server cannot verify the room's client copy and answers true for those sections. See #1207 and #1240. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",

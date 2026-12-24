@@ -20,3 +20,17 @@ export hit_entity(level: Level, target: Entity, player: Player, stack: ItemStack
         }
     }
 }
+
+export tooltip(ctx: ItemTooltipContext, stack: ItemStack) {
+    _power(ctx, stack.get_data(), 8000)
+}
+
+local _power(ctx: ItemTooltipContext, bag: Store, max: number) {
+    power: number = bag.get_number("internalCurrentPower")
+    percent: number = Math.floor(power / max * 10000 + 0.5) / 100
+    line: string = String.concat("Stored Energy: ", String.from_number(Math.floor(power + 0.5)))
+    line = String.concat(line, " AE - ")
+    line = String.concat(line, String.from_number(percent))
+    ctx.add_line(String.concat(line, "%"))
+    ctx.set_bar(Math.max(0, Math.min(1, power / max)))
+}

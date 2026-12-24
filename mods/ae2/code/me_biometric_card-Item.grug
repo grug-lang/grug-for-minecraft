@@ -17,7 +17,7 @@ export init(ctx: ItemInitContext) {
 # already names this player, and this player's name saved otherwise. The reference's other encode path,
 # tapping a player with the card, needs an entity-interaction entry the API does not have yet, so it is
 # a deviation recorded in the port notes. The reference also puts the profile's name in the item's
-# display name and lists its permissions in its tooltip, which a grug item cannot change yet.
+# display name and lists its permissions in its tooltip.
 export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
     if not ctx.is_sneaking() {
         return
@@ -33,4 +33,30 @@ export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
         row: number = bag.list_append("profile")
         bag.set_list_text("profile", row, "name", name)
     }
+}
+
+export tooltip(ctx: ItemTooltipContext, stack: ItemStack) {
+    bag: Store = stack.get_data()
+    if bag.list_size("profile") > 0 {
+        ctx.append_name(String.concat(" - ", bag.get_list_text("profile", 0, "name")))
+    }
+    line: string = _permission(bag, "INJECT", "Deposit", "")
+    line = _permission(bag, "EXTRACT", "Withdraw", line)
+    line = _permission(bag, "CRAFT", "Craft", line)
+    line = _permission(bag, "BUILD", "Build", line)
+    line = _permission(bag, "SECURITY", "Security", line)
+    if line == "" {
+        line = "No Permissions Selected"
+    }
+    ctx.add_line(line)
+}
+
+local _permission(bag: Store, key: string, label: string, line: string) string {
+    if bag.get_number(key) == 0 {
+        return line
+    }
+    if line == "" {
+        return label
+    }
+    return String.concat(String.concat(line, ", "), label)
 }

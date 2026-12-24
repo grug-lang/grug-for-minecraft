@@ -40,6 +40,12 @@ export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
     }
 }
 
+export tooltip(ctx: ItemTooltipContext, stack: ItemStack) {
+    bag: Store = stack.get_data()
+    _power(ctx, bag, 200000)
+    _cell_lines(ctx, bag, 512, 8, 1)
+}
+
 # PacketMatterCannon: a dot every block along the view, one more than the squared distance to what
 # was hit (32 when nothing was) and none when that number does not fit a Java byte.
 local _trail(level: Level, player: Player) {
@@ -304,4 +310,68 @@ local _is_lumen(it: Item) bool {
 local _gold_nugget(held: Item) bool {
     nugget: Option[Item] = find_item(resource_location("minecraft:gold_nugget"))
     return nugget.has() and equals(held, nugget.unwrap())
+}
+
+local _power(ctx: ItemTooltipContext, bag: Store, max: number) {
+    power: number = bag.get_number("internalCurrentPower")
+    percent: number = Math.floor(power / max * 10000 + 0.5) / 100
+    line: string = String.concat("Stored Energy: ", String.from_number(Math.floor(power + 0.5)))
+    line = String.concat(line, " AE - ")
+    line = String.concat(line, String.from_number(percent))
+    ctx.add_line(String.concat(line, "%"))
+    ctx.set_bar(Math.max(0, Math.min(1, power / max)))
+}
+
+# CellInventory.getUsedBytes and getStoredItemTypes over the cell's own rows, as the reference's
+# tooltip shows them.
+local _cell_lines(ctx: ItemTooltipContext, bag: Store, bytes: number, per_type: number, max_types: number) {
+    types: number = 0
+    items: number = 0
+    index: number = 0
+    count: number = bag.list_size("rows")
+    while index < count {
+        stored: number = bag.get_list_number("rows", index, "count")
+        if stored > 0 {
+            types = types + 1
+            items = items + stored
+        }
+        index = index + 1
+    }
+    rest: number = items - Math.floor(items / 8) * 8
+    unused: number = 0
+    if rest > 0 {
+        unused = 8 - rest
+    }
+    used: number = types * per_type + Math.floor((items + unused) / 8)
+    line: string = String.concat(String.from_number(used), " of ")
+    line = String.concat(line, String.from_number(bytes))
+    ctx.add_line(String.concat(line, " Bytes Used"))
+    line = String.concat(String.from_number(types), " of ")
+    line = String.concat(line, String.from_number(max_types))
+    ctx.add_line(String.concat(line, " Types"))
+    if bag.list_size("config") > 0 {
+        _partition_line(ctx, bag)
+    }
+}
+
+local _partition_line(ctx: ItemTooltipContext, bag: Store) {
+    listed: string = "Included"
+    match: string = "Precise"
+    index: number = 0
+    count: number = bag.list_size("upgrades")
+    while index < count {
+        upgrade: Option[Item] = bag.get_list_item("upgrades", index, "item")
+        if upgrade.has() {
+            if equals(upgrade.unwrap(), item(resource_location("grug:me_inverter_card"))) {
+                listed = "Excluded"
+            }
+            if equals(upgrade.unwrap(), item(resource_location("grug:me_fuzzy_card"))) {
+                match = "Fuzzy"
+            }
+        }
+        index = index + 1
+    }
+    line: string = String.concat("Partitioned - ", listed)
+    line = String.concat(line, " ")
+    ctx.add_line(String.concat(line, match))
 }

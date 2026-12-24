@@ -11,8 +11,7 @@
 # Deviations (#2439), each a host gap: the chest, security terminal and monitor keep their colour
 # because their block use opens their screen before the item is used; only vanilla dyes are taken,
 # because the host has no ore dictionary; build permissions and the mouse wheel are not modelled, so a
-# colour that runs out passes to the next one where the reference waits for the wheel; and the power
-# bar, tooltip and name suffix are not set.
+# colour that runs out passes to the next one where the reference waits for the wheel.
 export init(ctx: ItemInitContext) {
     ctx.set_max_stack(1)
 }
@@ -25,6 +24,36 @@ export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
     if ctx.is_sneaking() {
         _cycle(bag)
     }
+}
+
+export item_icon(ctx: ItemIconContext, stack: ItemStack) {
+    bag: Store = stack.get_data()
+    if bag.list_size("rows") == 0 {
+        return
+    }
+    colour: number = _colour_of(bag, _selected(bag))
+    if colour < 0 {
+        return
+    }
+    ctx.add_layer(r"assets/grug/textures/item/me_color_applicator.png", Color.rgb(255, 255, 255))
+    ctx.add_layer(r"assets/grug/textures/item/me_color_applicator_tip_dark.png", _dark(colour))
+    ctx.add_layer(r"assets/grug/textures/item/me_color_applicator_tip_light.png", _light(colour))
+    ctx.add_layer(r"assets/grug/textures/item/me_color_applicator_tip_medium.png", _medium(colour))
+}
+
+export tooltip(ctx: ItemTooltipContext, stack: ItemStack) {
+    bag: Store = stack.get_data()
+    colour: number = -1
+    if bag.list_size("rows") > 0 {
+        colour = _colour_of(bag, _selected(bag))
+    }
+    if colour < 0 {
+        ctx.append_name(" - Empty")
+    } else {
+        ctx.append_name(String.concat(" - ", _colour_name(colour)))
+    }
+    _power(ctx, bag, 20000)
+    _cell_lines(ctx, bag, 512, 8, 27)
 }
 
 local _paint(ctx: ItemUseContext, bag: Store) bool {
@@ -319,4 +348,276 @@ local _dye_name(colour: number) string {
         return "minecraft:red_dye"
     }
     return "minecraft:black_dye"
+}
+
+local _power(ctx: ItemTooltipContext, bag: Store, max: number) {
+    power: number = bag.get_number("internalCurrentPower")
+    percent: number = Math.floor(power / max * 10000 + 0.5) / 100
+    line: string = String.concat("Stored Energy: ", String.from_number(Math.floor(power + 0.5)))
+    line = String.concat(line, " AE - ")
+    line = String.concat(line, String.from_number(percent))
+    ctx.add_line(String.concat(line, "%"))
+    ctx.set_bar(Math.max(0, Math.min(1, power / max)))
+}
+
+# CellInventory.getUsedBytes and getStoredItemTypes over the cell's own rows, as the reference's
+# tooltip shows them.
+local _cell_lines(ctx: ItemTooltipContext, bag: Store, bytes: number, per_type: number, max_types: number) {
+    types: number = 0
+    items: number = 0
+    index: number = 0
+    count: number = bag.list_size("rows")
+    while index < count {
+        stored: number = bag.get_list_number("rows", index, "count")
+        if stored > 0 {
+            types = types + 1
+            items = items + stored
+        }
+        index = index + 1
+    }
+    rest: number = items - Math.floor(items / 8) * 8
+    unused: number = 0
+    if rest > 0 {
+        unused = 8 - rest
+    }
+    used: number = types * per_type + Math.floor((items + unused) / 8)
+    line: string = String.concat(String.from_number(used), " of ")
+    line = String.concat(line, String.from_number(bytes))
+    ctx.add_line(String.concat(line, " Bytes Used"))
+    line = String.concat(String.from_number(types), " of ")
+    line = String.concat(line, String.from_number(max_types))
+    ctx.add_line(String.concat(line, " Types"))
+    if bag.list_size("config") > 0 {
+        _partition_line(ctx, bag)
+    }
+}
+
+local _partition_line(ctx: ItemTooltipContext, bag: Store) {
+    listed: string = "Included"
+    match: string = "Precise"
+    index: number = 0
+    count: number = bag.list_size("upgrades")
+    while index < count {
+        upgrade: Option[Item] = bag.get_list_item("upgrades", index, "item")
+        if upgrade.has() {
+            if equals(upgrade.unwrap(), item(resource_location("grug:me_inverter_card"))) {
+                listed = "Excluded"
+            }
+            if equals(upgrade.unwrap(), item(resource_location("grug:me_fuzzy_card"))) {
+                match = "Fuzzy"
+            }
+        }
+        index = index + 1
+    }
+    line: string = String.concat("Partitioned - ", listed)
+    line = String.concat(line, " ")
+    ctx.add_line(String.concat(line, match))
+}
+
+local _colour_name(colour: number) string {
+    if colour == 0 {
+        return "White"
+    }
+    if colour == 1 {
+        return "Orange"
+    }
+    if colour == 2 {
+        return "Magenta"
+    }
+    if colour == 3 {
+        return "Light Blue"
+    }
+    if colour == 4 {
+        return "Yellow"
+    }
+    if colour == 5 {
+        return "Lime"
+    }
+    if colour == 6 {
+        return "Pink"
+    }
+    if colour == 7 {
+        return "Gray"
+    }
+    if colour == 8 {
+        return "Light Gray"
+    }
+    if colour == 9 {
+        return "Cyan"
+    }
+    if colour == 10 {
+        return "Purple"
+    }
+    if colour == 11 {
+        return "Blue"
+    }
+    if colour == 12 {
+        return "Brown"
+    }
+    if colour == 13 {
+        return "Green"
+    }
+    if colour == 14 {
+        return "Red"
+    }
+    if colour == 15 {
+        return "Black"
+    }
+    return "Fluix"
+}
+
+local _dark(colour: number) Color {
+    if colour == 0 {
+        return Color.rgb(190, 190, 190)
+    }
+    if colour == 1 {
+        return Color.rgb(249, 151, 57)
+    }
+    if colour == 2 {
+        return Color.rgb(130, 30, 130)
+    }
+    if colour == 3 {
+        return Color.rgb(98, 141, 203)
+    }
+    if colour == 4 {
+        return Color.rgb(255, 247, 170)
+    }
+    if colour == 5 {
+        return Color.rgb(124, 255, 74)
+    }
+    if colour == 6 {
+        return Color.rgb(220, 141, 181)
+    }
+    if colour == 7 {
+        return Color.rgb(124, 124, 124)
+    }
+    if colour == 8 {
+        return Color.rgb(157, 157, 157)
+    }
+    if colour == 9 {
+        return Color.rgb(47, 155, 165)
+    }
+    if colour == 10 {
+        return Color.rgb(130, 48, 178)
+    }
+    if colour == 11 {
+        return Color.rgb(45, 41, 160)
+    }
+    if colour == 12 {
+        return Color.rgb(114, 78, 53)
+    }
+    if colour == 13 {
+        return Color.rgb(69, 160, 33)
+    }
+    if colour == 14 {
+        return Color.rgb(165, 0, 41)
+    }
+    if colour == 15 {
+        return Color.rgb(43, 43, 43)
+    }
+    return Color.rgb(27, 35, 68)
+}
+
+local _medium(colour: number) Color {
+    if colour == 0 {
+        return Color.rgb(219, 219, 219)
+    }
+    if colour == 1 {
+        return Color.rgb(250, 174, 68)
+    }
+    if colour == 2 {
+        return Color.rgb(184, 42, 184)
+    }
+    if colour == 3 {
+        return Color.rgb(130, 172, 231)
+    }
+    if colour == 4 {
+        return Color.rgb(248, 255, 74)
+    }
+    if colour == 5 {
+        return Color.rgb(187, 255, 81)
+    }
+    if colour == 6 {
+        return Color.rgb(248, 181, 215)
+    }
+    if colour == 7 {
+        return Color.rgb(160, 160, 160)
+    }
+    if colour == 8 {
+        return Color.rgb(205, 205, 205)
+    }
+    if colour == 9 {
+        return Color.rgb(81, 170, 198)
+    }
+    if colour == 10 {
+        return Color.rgb(164, 83, 206)
+    }
+    if colour == 11 {
+        return Color.rgb(81, 74, 255)
+    }
+    if colour == 12 {
+        return Color.rgb(183, 150, 127)
+    }
+    if colour == 13 {
+        return Color.rgb(96, 227, 46)
+    }
+    if colour == 14 {
+        return Color.rgb(255, 0, 60)
+    }
+    if colour == 15 {
+        return Color.rgb(86, 86, 86)
+    }
+    return Color.rgb(137, 92, 168)
+}
+
+local _light(colour: number) Color {
+    if colour == 0 {
+        return Color.rgb(250, 250, 250)
+    }
+    if colour == 1 {
+        return Color.rgb(244, 222, 195)
+    }
+    if colour == 2 {
+        return Color.rgb(197, 152, 200)
+    }
+    if colour == 3 {
+        return Color.rgb(216, 246, 255)
+    }
+    if colour == 4 {
+        return Color.rgb(255, 255, 232)
+    }
+    if colour == 5 {
+        return Color.rgb(231, 247, 215)
+    }
+    if colour == 6 {
+        return Color.rgb(247, 222, 235)
+    }
+    if colour == 7 {
+        return Color.rgb(201, 201, 201)
+    }
+    if colour == 8 {
+        return Color.rgb(239, 239, 239)
+    }
+    if colour == 9 {
+        return Color.rgb(174, 221, 244)
+    }
+    if colour == 10 {
+        return Color.rgb(199, 163, 204)
+    }
+    if colour == 11 {
+        return Color.rgb(221, 230, 255)
+    }
+    if colour == 12 {
+        return Color.rgb(224, 210, 200)
+    }
+    if colour == 13 {
+        return Color.rgb(227, 242, 227)
+    }
+    if colour == 14 {
+        return Color.rgb(255, 230, 237)
+    }
+    if colour == 15 {
+        return Color.rgb(132, 132, 132)
+    }
+    return Color.rgb(215, 187, 236)
 }

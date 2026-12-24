@@ -79,6 +79,16 @@ export gui_button(ctx: ItemUseContext, player: Player, stack: ItemStack, button:
     _view_publish(store, store, String.concat("inventory/", grid), _view_key(player), bag)
 }
 
+export tooltip(ctx: ItemTooltipContext, stack: ItemStack) {
+    bag: Store = stack.get_data()
+    _power(ctx, bag, 1600000)
+    if bag.list_size("text") > 0 and bag.get_list_text("text", 0, "encryptionKey") != "" {
+        ctx.add_line("Linked")
+    } else {
+        ctx.add_line("Unlinked")
+    }
+}
+
 local _open(ctx: ItemUseContext, player: Player, stack: ItemStack, grid: string) {
     store: Store = ctx.get_store()
     _view_publish(store, store, String.concat("inventory/", grid), _view_key(player), stack.get_data())
@@ -254,4 +264,14 @@ local _view_matches(held: Item, search: string) bool {
         return String.index_of(String.lowercase(item_mod_name(held)), String.substring(search, 1, String.length(search))) >= 0
     }
     return String.index_of(String.lowercase(item_name(held)), search) >= 0 or String.index_of(String.lowercase(item_tooltip(held)), search) >= 0
+}
+
+local _power(ctx: ItemTooltipContext, bag: Store, max: number) {
+    power: number = bag.get_number("internalCurrentPower")
+    percent: number = Math.floor(power / max * 10000 + 0.5) / 100
+    line: string = String.concat("Stored Energy: ", String.from_number(Math.floor(power + 0.5)))
+    line = String.concat(line, " AE - ")
+    line = String.concat(line, String.from_number(percent))
+    ctx.add_line(String.concat(line, "%"))
+    ctx.set_bar(Math.max(0, Math.min(1, power / max)))
 }

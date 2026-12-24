@@ -10,7 +10,7 @@
 # bus, which writes the same card. Upgrade cards are never copied, as in the reference.
 # Deviations: the settings of the Molecular Assembler and Security Terminal, the fuzzy and
 # scheduling modes and a terminal's view settings (which the port does not keep) are not copied; the Cell Workbench's config
-# slots are real slots here, so pasting them would copy items; the card stacks and has no tooltip; and
+# slots are real slots here, so pasting them would copy items; the card stacks; and
 # a sneaking click on an AE2 machine with no settings does nothing where the reference opens it.
 export init(ctx: ItemInitContext) {
     ctx.set_max_stack(1)
@@ -53,6 +53,16 @@ export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
     }
     _load(bag, name, entity_opt.unwrap())
     Chat.send("Successfully loaded settings.")
+}
+
+export tooltip(ctx: ItemTooltipContext, stack: ItemStack) {
+    bag: Store = stack.get_data()
+    name: string = _stored_name(bag)
+    if name == "" {
+        ctx.add_line("Blank")
+    } else {
+        ctx.add_line(String.translate(String.concat("block.grug.", String.substring(name, 5, String.length(name)))))
+    }
 }
 
 # The AE2 tile blocks, which are every block of this mod with a block entity but Tiny TNT.

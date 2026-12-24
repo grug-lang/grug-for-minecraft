@@ -103,6 +103,8 @@ export entity_tick(level: Level, item_entity: ItemEntity)
 export gui_button(ctx: ItemUseContext, player: Player, stack: ItemStack, button: string)
 export hit_entity(level: Level, target: Entity, player: Player, stack: ItemStack)
 export init(ctx: ItemInitContext)
+export item_icon(ctx: ItemIconContext, stack: ItemStack)
+export tooltip(ctx: ItemTooltipContext, stack: ItemStack)
 export use(ctx: ItemUseContext, player: Player, stack: ItemStack)
 
 ## Overlay
@@ -301,6 +303,11 @@ File.open(root: resource) File
 .set_unlimited_lifetime()
 .stack() ItemStack
 
+## ItemIconContext
+.add_item_layer(item: Item, damage: number)
+.add_layer(texture: resource, color: Color)
+.is_shift_down() bool
+
 ## ItemInitContext
 .set_attack_damage(damage: number)
 .set_durability(uses: number)
@@ -316,6 +323,12 @@ File.open(root: resource) File
 .item() Item
 .set_custom_name(name: string)
 .wear(amount: number) bool
+
+## ItemTooltipContext
+.add_line(text: string)
+.append_name(text: string)
+.get_item_name(item: Item, damage: number) string
+.set_bar(fraction: number)
 
 ## ItemUseContext
 .get_block_pos() Option[BlockPos]
@@ -689,7 +702,11 @@ String.trim(text: string) string
 .high_block_round_trip() number
 .hot_reload_count(relative_path: string) number
 .is_on_fire(target: Entity) bool
+.item_bar(stack: ItemStack) number
 .item_entity_position(item_entity: ItemEntity) Vec3
+.item_icon(stack: ItemStack) string
+.item_name_suffix(stack: ItemStack) string
+.item_tooltip(stack: ItemStack) string
 .light_applied(x: number, y: number, z: number) bool
 .list_row_error() string
 .load_nbt(block_entity: BlockEntity)
