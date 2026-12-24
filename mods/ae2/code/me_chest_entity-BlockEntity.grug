@@ -195,16 +195,15 @@ local _cell_kb(item: Item) number {
     return 0
 }
 
-# The tool cells' blacklists. The applicator takes paint balls that are not lumen and snowballs (the
-# reference also takes ore dictionary dyes, which the host has no dictionary for), the cannon takes
-# its ammunition, any paint ball and iron nuggets (gold nuggets are left out because the versions
-# before Beta 1.9 have no such item), and everything else takes anything.
+# The tool cells' blacklists. The applicator takes paint balls that are not lumen, snowballs and
+# vanilla dyes, the cannon takes its ammunition, any paint ball and iron and gold nuggets, and
+# everything else takes anything.
 local _accepts(cell: Item, held: Item) bool {
     if equals(cell, item(resource_location("grug:me_color_applicator"))) {
-        return _paint_ball(held) or equals(held, item(resource_location("minecraft:snowball")))
+        return _paint_ball(held) or equals(held, item(resource_location("minecraft:snowball"))) or _dye_colour(held, 0) >= 0
     }
     if equals(cell, item(resource_location("grug:me_matter_cannon"))) {
-        return _paint_ball(held) or _lumen_ball(held) or equals(held, item(resource_location("grug:me_iron_nugget")))
+        return _paint_ball(held) or _lumen_ball(held) or equals(held, item(resource_location("grug:me_iron_nugget"))) or _gold_nugget(held)
     }
     return true
 }
@@ -634,4 +633,77 @@ local _drain(kb: number) number {
         return 1.0
     }
     return 0.5
+}
+
+# AEColor's number of a vanilla dye, or -1: one item whose damage counts the other way up to 1.12,
+# and one item a colour afterwards.
+local _dye_colour(held: Item, damage: number) number {
+    legacy: Option[Item] = find_item(resource_location("minecraft:dye"))
+    if legacy.has() and equals(held, legacy.unwrap()) {
+        return 15 - damage
+    }
+    colour: number = 0
+    while colour < 16 {
+        dye: Option[Item] = find_item(resource_location(_dye_name(colour)))
+        if dye.has() and equals(held, dye.unwrap()) {
+            return colour
+        }
+        colour = colour + 1
+    }
+    return -1
+}
+
+local _dye_name(colour: number) string {
+    if colour == 0 {
+        return "minecraft:white_dye"
+    }
+    if colour == 1 {
+        return "minecraft:orange_dye"
+    }
+    if colour == 2 {
+        return "minecraft:magenta_dye"
+    }
+    if colour == 3 {
+        return "minecraft:light_blue_dye"
+    }
+    if colour == 4 {
+        return "minecraft:yellow_dye"
+    }
+    if colour == 5 {
+        return "minecraft:lime_dye"
+    }
+    if colour == 6 {
+        return "minecraft:pink_dye"
+    }
+    if colour == 7 {
+        return "minecraft:gray_dye"
+    }
+    if colour == 8 {
+        return "minecraft:light_gray_dye"
+    }
+    if colour == 9 {
+        return "minecraft:cyan_dye"
+    }
+    if colour == 10 {
+        return "minecraft:purple_dye"
+    }
+    if colour == 11 {
+        return "minecraft:blue_dye"
+    }
+    if colour == 12 {
+        return "minecraft:brown_dye"
+    }
+    if colour == 13 {
+        return "minecraft:green_dye"
+    }
+    if colour == 14 {
+        return "minecraft:red_dye"
+    }
+    return "minecraft:black_dye"
+}
+
+# Versions before Beta 1.9 have no gold nugget.
+local _gold_nugget(held: Item) bool {
+    nugget: Option[Item] = find_item(resource_location("minecraft:gold_nugget"))
+    return nugget.has() and equals(held, nugget.unwrap())
 }

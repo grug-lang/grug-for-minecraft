@@ -3,11 +3,11 @@
 # 1600 AE and ammunition fires 32 blocks along the view for 1600 AE and one piece of ammunition.
 # An iron nugget has the penetration of its atomic weight, 55.845: a living entity takes a twentieth
 # of it, rounded up, as damage, and a block whose hardness times nine is below it breaks with its
-# drops while the shot flies on with what is left. A paint ball dyes a sheep, or leaves paint against
+# drops while the shot flies on with what is left. A gold nugget, on the versions that have one,
+# does the same with gold's 196.96655. A paint ball dyes a sheep, or leaves paint against
 # the face it hits.
 # Deviations: the port's cannon takes no upgrade cards, so it fires one shot a click (the reference
-# fires one more for each speed card); gold nuggets are not ammunition, as the versions before Beta
-# 1.9 have none; a shot pushes no entity back and colours no player.
+# fires one more for each speed card); a shot pushes no entity back and colours no player.
 
 export init(ctx: ItemInitContext) {
     ctx.set_max_stack(1)
@@ -33,6 +33,8 @@ export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
     _trail(ctx.get_level(), player)
     if equals(ammunition, item(resource_location("grug:me_iron_nugget"))) {
         _shoot(ctx.get_level(), player, 55.845)
+    } else if _gold_nugget(ammunition) {
+        _shoot(ctx.get_level(), player, 196.96655)
     } else {
         _paint(ctx.get_level(), player, _colour_of(ammunition), _is_lumen(ammunition))
     }
@@ -297,4 +299,9 @@ local _is_lumen(it: Item) bool {
         return true
     }
     return false
+}
+
+local _gold_nugget(held: Item) bool {
+    nugget: Option[Item] = find_item(resource_location("minecraft:gold_nugget"))
+    return nugget.has() and equals(held, nugget.unwrap())
 }

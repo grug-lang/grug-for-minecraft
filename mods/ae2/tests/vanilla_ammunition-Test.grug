@@ -1,0 +1,29 @@
+# The tool cells take vanilla ammunition (#2439): the Color Applicator a dye, as
+# ToolColorApplicator does through the ore dictionary, and the Matter Cannon a gold nugget.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    level.place_block(x, y, z, "minecraft:wool")
+    ctx.set_held_item(player, item(resource_location("grug:me_color_applicator")))
+    _load(player, item(resource_location("minecraft:red_dye")))
+    ctx.use_block_face(level, x, y, z, 1)
+    ctx.assert(level.get_block_metadata(x, y, z) == 14, "A red dye should paint the wool red.")
+
+    ctx.set_held_item(player, item(resource_location("grug:me_matter_cannon")))
+    _load(player, item(resource_location("minecraft:gold_nugget")))
+    ctx.use_held_item(player)
+    ctx.assert(player.get_held_stack().unwrap().get_data().list_size("rows") == 0, "The cannon should fire the gold nugget.")
+}
+
+local _load(player: Player, ammunition: Item) {
+    bag: Store = player.get_held_stack().unwrap().get_data()
+    index: number = bag.list_append("rows")
+    bag.set_list_item("rows", index, "item", ammunition)
+    bag.set_list_number("rows", index, "count", 1)
+    bag.set_number("internalCurrentPower", 2000)
+}
