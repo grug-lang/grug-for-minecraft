@@ -2,7 +2,8 @@
 # block id search must spill above 255 once the pack uses up its low range, and the id it then
 # hands out must come back through the save's 12-bit form, not out of a field. A loader whose
 # block ids never reach above 255 has no such id to round trip and answers -1. See #518.
-# 1.2.5-forge and b1.7.3-ornithe (#3196) do reach above 255, so -1 is a failure on the latter.
+# 1.2.5-forge and b1.7.3-ornithe (#3196) do reach above 255, and every grug block on
+# b1.7.3-stationapi is above it, so -1 is a failure on the two b1.7.3 loaders (#3219).
 # There the call also fails when an arrow stuck in such a block comes loose after a save and load.
 # The round trip is asked for several times so an ordering defect has more than one chance to
 # show itself instead of being hidden by one lucky read: 1.2.5's save reaches its region file on
@@ -14,7 +15,7 @@ export tick(ctx: TestTickContext) {
     while rounds < 8 {
         id: number = ctx.high_block_round_trip()
         ctx.assert(id == -1 or id >= 256, "the round trip answered an id the block id search cannot hand out")
-        ctx.assert(id >= 256 or not (me.loader_name() == "b1.7.3-ornithe"), "b1.7.3-ornithe reaches above 255, so the round trip must answer an id")
+        ctx.assert(id >= 256 or not (me.loader_name() == "b1.7.3-ornithe" or me.loader_name() == "b1.7.3-stationapi"), "the b1.7.3 loaders reach above 255, so the round trip must answer an id")
         if id < 0 {
             return
         }
