@@ -83,6 +83,25 @@ class GrugStoreTest {
         store.setListText("l", 1, "name", "a");
         store.sortList("l", "name", false);
         assertEquals("1 3 2 0", ids(store));
+        store.sortList("l", "name", true);
+        assertEquals("0 2 1 3", ids(store));
+        // A record with the field sorts after the ones without, whichever side is asked first.
+        store.sortList("l", "name", false);
+        assertEquals("1 3 2 0", ids(store));
+    }
+
+    @Test
+    void aRecordWithoutTheTextSortsFirstFromEitherSide() {
+        GrugStore store = GrugStore.forMod("a");
+        for (int with = 0; with < 2; with++) {
+            store.remove("l");
+            store.listAppend("l");
+            store.listAppend("l");
+            store.setListText("l", with, "name", "a");
+            store.setListNumber("l", with, "id", 1);
+            store.sortList("l", "name", false);
+            assertEquals("0 1", ids(store));
+        }
     }
 
     private static String ids(GrugStore store) {
