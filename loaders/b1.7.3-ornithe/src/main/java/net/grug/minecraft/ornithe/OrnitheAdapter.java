@@ -108,6 +108,11 @@ import java.util.Map;
 
 public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAdapter {
 
+    @Override
+    public boolean appliesBlockDeclaration(String method) {
+        return method.equals("BlockInitContext.set_face_metadata");
+    }
+
     /**
      * This loader's directory under {@code loaders/}, which names the screenshot references it
      * produces.

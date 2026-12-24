@@ -203,6 +203,15 @@ public class GrugBlock extends BlockWithBlockEntity {
         }
     }
 
+    /** Stores the clicked face in the placed block, for a block that declared set_face_metadata. */
+    @Override
+    public void updateMetadataOnPlaced(World world, int x, int y, int z, int face) {
+        super.updateMetadataOnPlaced(world, x, y, z, face);
+        if (blockData().faceMetadata) {
+            world.setBlockMetadata(x, y, z, face);
+        }
+    }
+
     @Override
     public void onRemoved(World world, int x, int y, int z) {
         GrugStaleBlockEntity.duringRemoval(() -> removeGrugBlock(world, x, y, z));

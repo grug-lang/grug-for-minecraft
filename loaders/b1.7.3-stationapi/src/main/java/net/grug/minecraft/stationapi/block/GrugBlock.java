@@ -213,6 +213,15 @@ public class GrugBlock extends TemplateBlockWithEntity {
         return placer instanceof PlayerEntity;
     }
 
+    /** Stores the clicked face in the placed block, for a block that declared set_face_metadata. */
+    @Override
+    public void onPlaced(World world, int x, int y, int z, int side) {
+        super.onPlaced(world, x, y, z, side);
+        if (blockData().faceMetadata) {
+            world.setBlockMeta(x, y, z, side);
+        }
+    }
+
     @Override
     public void neighborUpdate(World world, int x, int y, int z, int side) {
         BlockEntity blockEntity = world.getBlockEntity(x, y, z);
