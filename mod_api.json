@@ -1896,6 +1896,31 @@
 					]
 				},
 				{
+					"name": "gui_closed",
+					"description": "Called when the screen an item opened with `GUI.open_item` goes away, not when the item opens it again. `stack` is the stack in the player's hand, which the screen belongs to. Forge's Container.onContainerClosed, Fabric's ScreenHandler.onClosed.",
+					"engine_called": true,
+					"parameters": [
+						{
+							"name": "ctx",
+							"type": {
+								"name": "ItemUseContext"
+							}
+						},
+						{
+							"name": "player",
+							"type": {
+								"name": "Player"
+							}
+						},
+						{
+							"name": "stack",
+							"type": {
+								"name": "ItemStack"
+							}
+						}
+					]
+				},
+				{
 					"name": "item_icon",
 					"description": "Called by the game each time it draws the stack in an inventory slot or a hand, on the client, for an item whose icon depends on the stack's data. The layers the export adds are drawn in order in place of the item's model, and adding none keeps the model. It reads the stack and changes nothing. Forge's equivalent is Item.getIcon with render passes or an IItemRenderer, Fabric's a BuiltinItemRenderer or ColorProvider.",
 					"engine_called": true,

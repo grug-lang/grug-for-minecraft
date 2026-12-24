@@ -569,6 +569,7 @@ static union grug_value TTC_close_screen(ARGS) {
         e->spawned = true;
     }
     bool container = screen_is_open;
+    if (container && screen_item_data) run_item_gui_closed();
     mod_screen_close_open();
     screen_is_open = false;
     screen_kind = SCREEN_NONE;

@@ -362,6 +362,21 @@ void run_item_gui_button(const char* button) {
     call_contained(ent, item_gui_button_fn, args, 4);
     grug_deinit_entity(g_state, ent);
 }
+// The close of a screen an item opened runs its gui_closed export while the hand still holds the stack
+// the screen belongs to (quartz_knife-Test).
+uint64_t item_gui_closed_fn;
+void run_item_gui_closed(void) {
+    struct grug_file_info* fi = inv[0].has && inv[0].data == screen_item_data ? item_file_of(objs[inv[0].item - 1].str) : NULL;
+    if (!fi) return;
+    void* ent = grug_create_entity(g_state, fi->file_id);
+    uint64_t c = new_obj(K_ITEM_USE_CTX);
+    objs[c - 1].has = false;
+    objs[c - 1].seed = (uint64_t)-1;
+    uint64_t player = id(new_obj(K_PLAYER))._id;
+    union grug_value args[3] = {id(c), id(player), id(held_stack_handle())};
+    call_contained(ent, item_gui_closed_fn, args, 3);
+    grug_deinit_entity(g_state, ent);
+}
 
 // =============================================================================================
 // SECTION: Block use

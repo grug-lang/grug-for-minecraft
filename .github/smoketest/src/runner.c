@@ -604,6 +604,7 @@ int main(int argc, char** argv) {
     block_gui_button_fn = grug_get_on_fn_id(g_state, "Block", "gui_button");
     item_use_fn = grug_get_on_fn_id(g_state, "Item", "use");
     item_gui_button_fn = grug_get_on_fn_id(g_state, "Item", "gui_button");
+    item_gui_closed_fn = grug_get_on_fn_id(g_state, "Item", "gui_closed");
     item_entity_tick_fn = grug_get_on_fn_id(g_state, "Item", "entity_tick");
     block_primed_tick_fn = grug_get_on_fn_id(g_state, "Block", "primed_tick");
     block_primed_expired_fn = grug_get_on_fn_id(g_state, "Block", "primed_expired");

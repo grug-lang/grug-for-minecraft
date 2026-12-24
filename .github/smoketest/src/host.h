@@ -940,9 +940,11 @@ bool mod_ships_texture(const char* resource, const char* who);
 const char* mod_item_name(const char* mod, const char* item);
 extern uint64_t block_gui_button_fn;
 extern uint64_t item_gui_button_fn;
+extern uint64_t item_gui_closed_fn;
 // The stack data bag of the item whose screen is open, or 0 when the open screen is a block's.
 extern size_t screen_item_data;
 void run_item_gui_button(const char* button);
+void run_item_gui_closed(void);
 void run_gui_button(long x, long y, long z, const char* button);
 
 // mobs.c
