@@ -99,6 +99,10 @@ static union grug_value Level_place_block(ARGS) {
     return none();
 }
 REGISTER("Level", "place_block", Level_place_block);
+// The context sits where place_block's level does. Every test starts in a fresh world here, so what
+// the block replaced needs no restoring.
+static union grug_value TTC_place_temporary_block(ARGS) { return Level_place_block(gst, a, g); }
+REGISTER("TestTickContext", "place_temporary_block", TTC_place_temporary_block);
 
 static union grug_value Level_explode(ARGS) {
     UNUSED;

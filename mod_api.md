@@ -499,6 +499,7 @@ String.trim(text: string) string
 .overlay_drawn() bool
 .overlay_first_frame_cleared() bool
 .particle_position(index: number) Vec3
+.place_temporary_block(x: number, y: number, z: number, block_name: string)
 .press_game_key(key: number)
 .press_screen_key(key: number, ctrl: bool, shift: bool, release: bool) bool
 .press_screen_key_altgr(key: number) bool
