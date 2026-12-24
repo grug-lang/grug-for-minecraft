@@ -44,7 +44,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
-public class HostFunctions {
+public class HostFunctions extends PendingHostFunctions {
 
     @GrugGenerated("utility class: never instantiated")
     private HostFunctions() {}
