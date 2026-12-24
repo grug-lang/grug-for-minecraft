@@ -165,6 +165,9 @@ export tick(ctx: TestTickContext) {
     if step == 3 {
         waited = waited + 1
         ctx.assert(waited < 100, "A frame with the recipe screen should be drawn.")
+        # The pointer rests on the catalyst before the first header is taken, so its tooltip is in
+        # every header and its appearing is never read as a press having landed.
+        ctx.set_mouse_position(_catalyst_x(ctx) * frame_scale, _catalyst_y() * frame_scale)
         if waited < 20 {
             ctx.not_done()
             return
