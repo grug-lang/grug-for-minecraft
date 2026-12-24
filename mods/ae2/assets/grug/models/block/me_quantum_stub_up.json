@@ -1,0 +1,41 @@
+{
+    "parent": "minecraft:block/block",
+    "textures": {
+        "particle": "grug:block/me_covered_fluix",
+        "t": "grug:block/me_covered_fluix"
+    },
+    "elements": [
+        {
+            "from": [
+                5,
+                14,
+                5
+            ],
+            "to": [
+                11,
+                16,
+                11
+            ],
+            "faces": {
+                "down": {
+                    "texture": "#t"
+                },
+                "up": {
+                    "texture": "#t"
+                },
+                "north": {
+                    "texture": "#t"
+                },
+                "south": {
+                    "texture": "#t"
+                },
+                "west": {
+                    "texture": "#t"
+                },
+                "east": {
+                    "texture": "#t"
+                }
+            }
+        }
+    ]
+}

@@ -1,0 +1,34 @@
+# TileInterface.setSide: a wrench points the interface away from the clicked face, a click on the
+# far side turns it round, a click across turns it a quarter and a click on the pointed face clears it.
+step: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x()) + 1
+    y: number = Math.floor(origin.y()) + 1
+    z: number = Math.floor(origin.z()) + 1
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_interface")
+        ctx.set_held_item(ctx.get_player(), item(resource_location("grug:me_certus_quartz_wrench")))
+        step = 1
+        ctx.not_done()
+        return
+    }
+    # A first click on the north face points the interface south.
+    ctx.use_block_face(level, x, y, z, 2)
+    _expect(ctx, level, x, y, z, 3)
+    # North is the far side now, so it turns round to point north.
+    ctx.use_block_face(level, x, y, z, 2)
+    _expect(ctx, level, x, y, z, 2)
+    # North turned a quarter about the up axis points west.
+    ctx.use_block_face(level, x, y, z, 1)
+    _expect(ctx, level, x, y, z, 4)
+    # A click on the pointed face clears it.
+    ctx.use_block_face(level, x, y, z, 4)
+    _expect(ctx, level, x, y, z, -1)
+}
+
+local _expect(ctx: TestTickContext, level: Level, x: number, y: number, z: number, point: number) {
+    ctx.assert(level.get_block_entity(x, y, z).unwrap().get_saved_number("iface_point") == point, "The wrench left the interface pointing the wrong way")
+}

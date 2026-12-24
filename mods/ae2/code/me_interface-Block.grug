@@ -37,6 +37,8 @@ export init(ctx: BlockInitContext) {
     ctx.set_material("iron")
     ctx.set_hardness(2.2)
     ctx.set_block_entity(e"me_interface_entity")
+    ctx.set_custom_render()
+    ctx.set_opaque_cube()
     # DualityInterface.NUMBER_OF_STORAGE_SLOTS, the inventory getInternalInventory returns, and its
     # nine pattern slots after it.
     ctx.set_inventory_size(18)
@@ -82,8 +84,62 @@ export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, 
             return
         }
     }
+    if held.has() and _is_wrench(held.unwrap()) {
+        if ctx.is_sneaking() {
+            ctx.decline_use()
+        } else {
+            _rotate(world.get_block_entity(x, y, z).unwrap(), ctx.get_face())
+        }
+        return
+    }
     entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
     _iface_panel(player, entity)
+}
+
+local _is_wrench(held: Item) bool {
+    return equals(held, item(resource_location("grug:me_certus_quartz_wrench"))) or equals(held, item(resource_location("grug:me_nether_quartz_wrench")))
+}
+
+# TileInterface.setSide: the far side's click turns the arrows round, the pointed side's clears them,
+# a first click points away from the clicked face, and any other turns a quarter about its axis.
+local _rotate(entity: BlockEntity, axis: number) {
+    point: number = entity.get_saved_number("iface_point")
+    opposite: number = axis + 1
+    if Math.remainder(axis, 2) == 1 {
+        opposite = axis - 1
+    }
+    if point == opposite {
+        entity.set_saved_number("iface_point", axis)
+    } else if point == axis {
+        entity.set_saved_number("iface_point", -1)
+    } else if point < 0 {
+        entity.set_saved_number("iface_point", opposite)
+    } else {
+        entity.set_saved_number("iface_point", _rotate_around(point * 6 + axis))
+    }
+}
+
+# Platform.rotateAround for a side and an axis across it, keyed side * 6 + axis.
+local _rotate_around(key: number) number {
+    if key == 16 or key == 23 or key == 33 or key == 26 {
+        return 0
+    }
+    if key == 17 or key == 22 or key == 32 or key == 27 {
+        return 1
+    }
+    if key == 5 or key == 10 or key == 31 or key == 24 {
+        return 2
+    }
+    if key == 4 or key == 11 or key == 30 or key == 25 {
+        return 3
+    }
+    if key == 3 or key == 8 or key == 13 or key == 18 {
+        return 4
+    }
+    if key == 2 or key == 9 or key == 12 or key == 19 {
+        return 5
+    }
+    return -1
 }
 
 local _iface_panel(player: Player, entity: BlockEntity) {

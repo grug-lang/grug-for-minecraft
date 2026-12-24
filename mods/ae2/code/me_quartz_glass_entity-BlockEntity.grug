@@ -1,6 +1,112 @@
-# Draws the full cube of both quartz glasses, which declare a custom render so that they let light
-# through as BlockQuartzGlass does (lightOpacity 0, isOpaque false). RenderQuartzGlass draws the
-# connected edges and culls the faces between two glasses, which is phase four's work.
+# RenderQuartzGlass: a face is drawn unless the block beyond it is either quartz glass, with a frame
+# strip along each of its edges that no glass continues. The reference also picks one of four
+# textures and shifts it by a table of random numbers, which is not reproduced.
 export render(ctx: RenderContext) {
-    ctx.draw_box(0, 0, 0, 1, 1, 1)
+    pos: BlockPos = me.block_pos()
+    x: number = pos.x()
+    y: number = pos.y()
+    z: number = pos.z()
+    down: bool = _is_glass(x, y - 1, z)
+    up: bool = _is_glass(x, y + 1, z)
+    north: bool = _is_glass(x, y, z - 1)
+    south: bool = _is_glass(x, y, z + 1)
+    west: bool = _is_glass(x - 1, y, z)
+    east: bool = _is_glass(x + 1, y, z)
+    ctx.set_model_texture("f", r"assets/grug/textures/block/block_quartz_glass.png")
+    ctx.set_model_texture("e", r"assets/grug/textures/block/me_quartz_glass_frame.png")
+    if not down {
+        ctx.draw_model(r"assets/grug/models/block/me_glass_face_down.json", 0, 0, 0, 0, 0, 0)
+        if not north {
+            ctx.draw_model(r"assets/grug/models/block/me_glass_edge_down_north.json", 0, 0, 0, 0, 0, 0)
+        }
+        if not south {
+            ctx.draw_model(r"assets/grug/models/block/me_glass_edge_down_south.json", 0, 0, 0, 0, 0, 0)
+        }
+        if not west {
+            ctx.draw_model(r"assets/grug/models/block/me_glass_edge_down_west.json", 0, 0, 0, 0, 0, 0)
+        }
+        if not east {
+            ctx.draw_model(r"assets/grug/models/block/me_glass_edge_down_east.json", 0, 0, 0, 0, 0, 0)
+        }
+    }
+    if not up {
+        ctx.draw_model(r"assets/grug/models/block/me_glass_face_up.json", 0, 0, 0, 0, 0, 0)
+        if not north {
+            ctx.draw_model(r"assets/grug/models/block/me_glass_edge_up_north.json", 0, 0, 0, 0, 0, 0)
+        }
+        if not south {
+            ctx.draw_model(r"assets/grug/models/block/me_glass_edge_up_south.json", 0, 0, 0, 0, 0, 0)
+        }
+        if not west {
+            ctx.draw_model(r"assets/grug/models/block/me_glass_edge_up_west.json", 0, 0, 0, 0, 0, 0)
+        }
+        if not east {
+            ctx.draw_model(r"assets/grug/models/block/me_glass_edge_up_east.json", 0, 0, 0, 0, 0, 0)
+        }
+    }
+    if not north {
+        ctx.draw_model(r"assets/grug/models/block/me_glass_face_north.json", 0, 0, 0, 0, 0, 0)
+        if not down {
+            ctx.draw_model(r"assets/grug/models/block/me_glass_edge_north_down.json", 0, 0, 0, 0, 0, 0)
+        }
+        if not up {
+            ctx.draw_model(r"assets/grug/models/block/me_glass_edge_north_up.json", 0, 0, 0, 0, 0, 0)
+        }
+        if not west {
+            ctx.draw_model(r"assets/grug/models/block/me_glass_edge_north_west.json", 0, 0, 0, 0, 0, 0)
+        }
+        if not east {
+            ctx.draw_model(r"assets/grug/models/block/me_glass_edge_north_east.json", 0, 0, 0, 0, 0, 0)
+        }
+    }
+    if not south {
+        ctx.draw_model(r"assets/grug/models/block/me_glass_face_south.json", 0, 0, 0, 0, 0, 0)
+        if not down {
+            ctx.draw_model(r"assets/grug/models/block/me_glass_edge_south_down.json", 0, 0, 0, 0, 0, 0)
+        }
+        if not up {
+            ctx.draw_model(r"assets/grug/models/block/me_glass_edge_south_up.json", 0, 0, 0, 0, 0, 0)
+        }
+        if not west {
+            ctx.draw_model(r"assets/grug/models/block/me_glass_edge_south_west.json", 0, 0, 0, 0, 0, 0)
+        }
+        if not east {
+            ctx.draw_model(r"assets/grug/models/block/me_glass_edge_south_east.json", 0, 0, 0, 0, 0, 0)
+        }
+    }
+    if not west {
+        ctx.draw_model(r"assets/grug/models/block/me_glass_face_west.json", 0, 0, 0, 0, 0, 0)
+        if not down {
+            ctx.draw_model(r"assets/grug/models/block/me_glass_edge_west_down.json", 0, 0, 0, 0, 0, 0)
+        }
+        if not up {
+            ctx.draw_model(r"assets/grug/models/block/me_glass_edge_west_up.json", 0, 0, 0, 0, 0, 0)
+        }
+        if not north {
+            ctx.draw_model(r"assets/grug/models/block/me_glass_edge_west_north.json", 0, 0, 0, 0, 0, 0)
+        }
+        if not south {
+            ctx.draw_model(r"assets/grug/models/block/me_glass_edge_west_south.json", 0, 0, 0, 0, 0, 0)
+        }
+    }
+    if not east {
+        ctx.draw_model(r"assets/grug/models/block/me_glass_face_east.json", 0, 0, 0, 0, 0, 0)
+        if not down {
+            ctx.draw_model(r"assets/grug/models/block/me_glass_edge_east_down.json", 0, 0, 0, 0, 0, 0)
+        }
+        if not up {
+            ctx.draw_model(r"assets/grug/models/block/me_glass_edge_east_up.json", 0, 0, 0, 0, 0, 0)
+        }
+        if not north {
+            ctx.draw_model(r"assets/grug/models/block/me_glass_edge_east_north.json", 0, 0, 0, 0, 0, 0)
+        }
+        if not south {
+            ctx.draw_model(r"assets/grug/models/block/me_glass_edge_east_south.json", 0, 0, 0, 0, 0, 0)
+        }
+    }
+}
+
+local _is_glass(x: number, y: number, z: number) bool {
+    block: string = me.level().get_block(x, y, z)
+    return block == "grug:me_quartz_glass" or block == "grug:me_vibrant_quartz_glass"
 }

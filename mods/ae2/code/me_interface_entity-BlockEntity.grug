@@ -22,7 +22,29 @@ export init(ctx: BlockEntityInitContext) {
     _register()
 }
 
+# RenderBlockInterface: the plain cube until a wrench points it, then the plain face toward pointAt,
+# the alternate one behind it and arrows on the four others that point at it.
+export render(ctx: RenderContext) {
+    point: number = me.get_saved_number("iface_point")
+    if point == 0 {
+        ctx.draw_model(r"assets/grug/models/block/me_interface_down.json", 0, 0, 0, 0, 0, 0)
+    } else if point == 1 {
+        ctx.draw_model(r"assets/grug/models/block/me_interface_up.json", 0, 0, 0, 0, 0, 0)
+    } else if point == 2 {
+        ctx.draw_model(r"assets/grug/models/block/me_interface_north.json", 0, 0, 0, 0, 0, 0)
+    } else if point == 3 {
+        ctx.draw_model(r"assets/grug/models/block/me_interface_south.json", 0, 0, 0, 0, 0, 0)
+    } else if point == 4 {
+        ctx.draw_model(r"assets/grug/models/block/me_interface_west.json", 0, 0, 0, 0, 0, 0)
+    } else if point == 5 {
+        ctx.draw_model(r"assets/grug/models/block/me_interface_east.json", 0, 0, 0, 0, 0, 0)
+    } else {
+        ctx.draw_model(r"assets/grug/models/block/me_interface.json", 0, 0, 0, 0, 0, 0)
+    }
+}
+
 export tick() {
+    _show_point()
     store: Store = me.get_store()
     slot: number = _node_ready(store)
     if slot < 0 {
@@ -266,6 +288,23 @@ local _bit(side: number) number {
         return 16
     }
     return 32
+}
+
+# A wrench turns the interface from a block's use, which can neither redraw it nor reach the node's
+# row, so the tick follows the saved side.
+local _show_point() {
+    point: number = me.get_saved_number("iface_point")
+    if me.get_saved_number("iface_drawn") == point + 2 {
+        return
+    }
+    me.set_saved_number("iface_drawn", point + 2)
+    slot: number = me.get_saved_number("node_slot") - 1
+    if slot >= 0 {
+        store: Store = me.get_store()
+        store.set_list_number("nodes", slot, "sides", _valid_sides())
+        store.set_number("dirty", 1)
+    }
+    me.redraw()
 }
 
 local _node_ready(store: Store) number {

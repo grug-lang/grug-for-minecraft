@@ -39,6 +39,8 @@ export init(ctx: BlockInitContext) {
     ctx.set_material("iron")
     ctx.set_hardness(2.2)
     ctx.set_block_entity(e"me_security_terminal_entity")
+    ctx.set_custom_render()
+    ctx.set_opaque_cube()
     # Slot 0 is the config card, slots 1 to 9 are the stored cards and slots 10 and 11 are the
     # wireless encoder's input and output.
     ctx.set_inventory_size(12)

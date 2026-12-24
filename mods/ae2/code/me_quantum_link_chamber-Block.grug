@@ -23,6 +23,7 @@ export init(ctx: BlockInitContext) {
     ctx.set_material("glass")
     ctx.set_hardness(2.2)
     ctx.set_block_entity(e"me_quantum_entity")
+    ctx.set_custom_render()
     ctx.set_inventory_size(1)
     ctx.set_shape()
     ctx.set_display_tick()

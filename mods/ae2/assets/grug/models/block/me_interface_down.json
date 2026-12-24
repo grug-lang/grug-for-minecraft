@@ -1,0 +1,49 @@
+{
+    "parent": "minecraft:block/block",
+    "textures": {
+        "particle": "grug:block/block_interface",
+        "d": "grug:block/block_interface",
+        "a": "grug:block/me_interface_alternate",
+        "down": "grug:block/me_interface_arrow_down"
+    },
+    "elements": [
+        {
+            "from": [
+                0,
+                0,
+                0
+            ],
+            "to": [
+                16,
+                16,
+                16
+            ],
+            "faces": {
+                "down": {
+                    "texture": "#d",
+                    "cullface": "down"
+                },
+                "up": {
+                    "texture": "#a",
+                    "cullface": "up"
+                },
+                "north": {
+                    "texture": "#down",
+                    "cullface": "north"
+                },
+                "south": {
+                    "texture": "#down",
+                    "cullface": "south"
+                },
+                "west": {
+                    "texture": "#down",
+                    "cullface": "west"
+                },
+                "east": {
+                    "texture": "#down",
+                    "cullface": "east"
+                }
+            }
+        }
+    ]
+}
