@@ -2,6 +2,8 @@ package net.grug.minecraft.forge125;
 
 import cpw.mods.fml.common.FMLCommonHandler;
 
+import net.grug.minecraft.core.GrugStacks;
+import net.grug.minecraft.core.GrugWorldAccess;
 import net.grug.minecraft.core.GrugBlockIdCache;
 import net.grug.minecraft.core.GrugBlockSync;
 import net.grug.minecraft.core.GrugColumnSky;
@@ -100,6 +102,31 @@ public abstract class Grug125Adapter extends GrugRecipeBookAdapter implements Mo
      * produces.
      */
     private static final String LOADER_NAME = "1.2.5-forge";
+
+    private final Grug125Stacks stacks = new Grug125Stacks();
+    private final Grug125WorldAccess worldAccess = new Grug125WorldAccess(this);
+
+    @Override
+    public GrugStacks stacks() {
+        return stacks;
+    }
+
+    @Override
+    public GrugWorldAccess worldAccess() {
+        return worldAccess;
+    }
+
+    /** The id swap_region writes for the name, 0 for air, or -1 for one that resolves nowhere. */
+    int swapBlockId(String name) {
+        GrugBlocks.init();
+        String path = localPath(name);
+        return path.equals("air") ? 0 : blockIdOf(name);
+    }
+
+    /** Records the block the client now owes, so a settle waits for it (#804). */
+    void oweBlock(World world, int x, int y, int z) {
+        blockSync.owe(x, y, z, blockName(world.getBlockId(x, y, z)));
+    }
 
     @Override
     public boolean appliesBlockDeclaration(String method) {
@@ -1949,7 +1976,7 @@ public abstract class Grug125Adapter extends GrugRecipeBookAdapter implements Mo
      * does not name are broken state rather than an answer a run reaches, so they carry the
      * annotation instead of a test.
      */
-    private static String blockName(int id) {
+    static String blockName(int id) {
         if (id == 0) {
             return "minecraft:air";
         }

@@ -18,6 +18,7 @@ import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.core.GrugScreenCalls;
 import net.grug.minecraft.core.GrugSettleState;
 import net.grug.minecraft.core.GrugSide;
+import net.grug.minecraft.core.GrugStacks;
 import net.grug.minecraft.core.GrugTestBox;
 import net.grug.minecraft.core.GrugTestCamera;
 import net.grug.minecraft.core.GrugTestOrigin;
@@ -73,6 +74,21 @@ import java.util.function.IntSupplier;
  * is the one a click is applied to.
  */
 public class Grug125ServerAdapter extends Grug125Adapter {
+
+    /** The server's stacks, which also tell the client when the cursor changes. */
+    private final GrugStacks serverStacks =
+            new Grug125Stacks() {
+                @Override
+                public void setCursorStack(Object player, Object stack) {
+                    super.setCursorStack(player, stack);
+                    ((EntityPlayerMP) player).updateHeldItem();
+                }
+            };
+
+    @Override
+    public GrugStacks stacks() {
+        return serverStacks;
+    }
 
     /**
      * The screen calls this server makes, which its joined client performs: a server has no screen
