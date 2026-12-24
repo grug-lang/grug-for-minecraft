@@ -47,6 +47,7 @@ public class ItemRendererMixin {
             CallbackInfo ci) {
         if (item >= 0
                 && item < Block.BY_ID.length
+                && Block.BY_ID[item] != null
                 && GrugModelRenderer.drawSpriteItemInGui(Block.BY_ID[item], x, y)) {
             ci.cancel();
         }
