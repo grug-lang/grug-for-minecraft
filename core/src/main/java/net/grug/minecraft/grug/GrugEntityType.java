@@ -47,7 +47,8 @@ public enum GrugEntityType {
     // Appended rather than sorted in, because an entity id embeds this ordinal (#2031).
     BlockDrop,
     RenderBoundsContext,
-    Store;
+    Store,
+    ItemInitContext;
 
     private static final GrugEntityType[] values = GrugEntityType.values();
 

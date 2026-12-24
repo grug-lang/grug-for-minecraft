@@ -7,7 +7,6 @@ import net.grug.minecraft.forge125.block.entity.GrugBlockEntity;
 import net.grug.minecraft.forge125.client.GrugClientSetup;
 import net.grug.minecraft.forge125.item.GrugItem;
 import net.grug.minecraft.forge125.mod_Grug;
-import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugBlockData;
 import net.grug.minecraft.grug.GrugBlockFaces;
 import net.grug.minecraft.grug.GrugDeclarations;
@@ -166,6 +165,12 @@ public final class GrugBlocks {
         MinecraftForge.setBlockHarvestLevel(block, data.harvestTool, data.harvestLevel);
     }
 
+    /** Forge 1.2.5 gates harvesting by tool class for the three classes its blocks name. */
+    private static boolean hasHarvestClass(GrugItemData data) {
+        String toolClass = data.toolClass;
+        return toolClass != null && !toolClass.equals("sword") && !toolClass.equals("hoe");
+    }
+
     private static void registerItems() {
         GrugIdPool ids =
                 GrugIdPool.of(
@@ -181,23 +186,17 @@ public final class GrugBlocks {
             String fullId = "grug:" + cleanName;
             GrugItemData itemData = new GrugItemData(fullId);
 
-            long tempEntityHandle = Grug.createEntity(itemFileId);
-            long initFnId = Grug.getExportFnId("Item", "init");
-
-            if (tempEntityHandle != 0 && initFnId != Grug.INVALID_GRUG_EXPORT_FN_ID) {
-                Grug.callExportFn(tempEntityHandle, initFnId);
-            }
-
-            if (tempEntityHandle != 0) {
-                Grug.destroyEntity(tempEntityHandle);
-            }
+            GrugDeclarations.initializeItem(itemData, itemFileId);
 
             GrugDeclarations.declaredItems.put(fullId, itemData);
             GrugDeclarations.itemDataByFileId.put(itemFileId, itemData);
 
             int itemId = ids.take();
             // Item shifts its id by 256 internally, so this lands at Item.itemsList[itemId].
-            GrugItem item = new GrugItem(itemId - 256, itemFileId);
+            GrugItem item = new GrugItem(itemId - 256, itemFileId, itemData);
+            if (hasHarvestClass(itemData)) {
+                MinecraftForge.setToolClass(item, itemData.toolClass, itemData.harvestLevel);
+            }
             item.setItemName(cleanName);
             mod_Grug.LOGGER.info("grug:" + cleanName + " got item id " + itemId);
 

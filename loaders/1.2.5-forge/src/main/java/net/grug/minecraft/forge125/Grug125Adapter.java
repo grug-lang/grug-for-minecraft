@@ -2405,7 +2405,9 @@ public abstract class Grug125Adapter extends GrugRecipeBookAdapter implements Mo
 
     /** Sets an item aside at a free low id, so the pool cannot hand that id out. */
     private static void addStandIn(int id, List<Integer> standIns) {
-        Item.itemsList[id] = new GrugItem(id - 256, Grug.INVALID_GRUG_FILE_ID);
+        Item.itemsList[id] =
+                new GrugItem(
+                        id - 256, Grug.INVALID_GRUG_FILE_ID, new GrugItemData("grug:stand_in"));
         standIns.add(id);
     }
 

@@ -214,22 +214,6 @@ class PendingHostFunctions {
         return 0L;
     }
 
-    public static void ItemInitContext_set_attack_damage(long a0, double a1) {
-        unsupported("ItemInitContext.set_attack_damage");
-    }
-
-    public static void ItemInitContext_set_durability(long a0, double a1) {
-        unsupported("ItemInitContext.set_durability");
-    }
-
-    public static void ItemInitContext_set_max_stack_size(long a0, double a1) {
-        unsupported("ItemInitContext.set_max_stack_size");
-    }
-
-    public static void ItemInitContext_set_tool(long a0, String a1, double a2, double a3) {
-        unsupported("ItemInitContext.set_tool");
-    }
-
     public static double ItemStack_count(long a0) {
         unsupported("ItemStack.count");
         return 0;

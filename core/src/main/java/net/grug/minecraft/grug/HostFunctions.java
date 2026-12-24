@@ -32,6 +32,7 @@ import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -8182,6 +8183,67 @@ public class HostFunctions extends PendingHostFunctions {
         if (block == null) return;
 
         block.stairs = true;
+    }
+
+    public static void ItemInitContext_set_max_stack_size(long contextId, double size) {
+        GrugItemData item = requireItemInitContext("ItemInitContext.set_max_stack_size", contextId);
+        if (item == null) return;
+
+        if (!(size >= 1 && size <= 64)) {
+            reportItemDefect(item, "set_max_stack_size", "the size has to be from 1 to 64", size);
+            return;
+        }
+        item.declaredStackSize = (int) size;
+    }
+
+    public static void ItemInitContext_set_durability(long contextId, double uses) {
+        GrugItemData item = requireItemInitContext("ItemInitContext.set_durability", contextId);
+        if (item == null) return;
+
+        if (!(uses >= 1)) {
+            reportItemDefect(item, "set_durability", "the uses have to be at least 1", uses);
+            return;
+        }
+        item.durability = (int) uses;
+    }
+
+    public static void ItemInitContext_set_tool(
+            long contextId, String toolClass, double harvestLevel, double speed) {
+        GrugItemData item = requireItemInitContext("ItemInitContext.set_tool", contextId);
+        if (item == null) return;
+
+        if (!TOOL_CLASSES.contains(toolClass)) {
+            GrugModTreeDefect.report(
+                    item.id + ": set_tool(): \"" + toolClass + "\" is not a tool class.");
+            return;
+        }
+        item.toolClass = toolClass;
+        item.harvestLevel = (int) harvestLevel;
+        item.toolSpeed = (float) speed;
+    }
+
+    public static void ItemInitContext_set_attack_damage(long contextId, double damage) {
+        GrugItemData item = requireItemInitContext("ItemInitContext.set_attack_damage", contextId);
+        if (item == null) return;
+
+        item.attackDamage = (int) damage;
+    }
+
+    private static final List<String> TOOL_CLASSES =
+            Arrays.asList("pickaxe", "axe", "shovel", "hoe", "sword");
+
+    private static void reportItemDefect(
+            GrugItemData item, String method, String rule, double value) {
+        GrugModTreeDefect.report(
+                item.id + ": " + method + "(): " + rule + ", and was " + value + ".");
+    }
+
+    /** {@link #requireBlockInitContext} for an item's {@code properties()}. */
+    private static GrugItemData requireItemInitContext(String method, long contextId) {
+        if (!requireContext(method, "properties", contextId, GrugDeclarations.itemContext())) {
+            return null;
+        }
+        return GrugDeclarations.itemContext().item;
     }
 
     /**

@@ -1,6 +1,5 @@
 package net.grug.minecraft.ornithe.block;
 
-import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugBlockData;
 import net.grug.minecraft.grug.GrugDeclarations;
 import net.grug.minecraft.grug.GrugGenerated;
@@ -10,6 +9,7 @@ import net.grug.minecraft.grug.GrugSpriteSharing;
 import net.grug.minecraft.grug.GrugSpriteSlots;
 import net.grug.minecraft.ornithe.GrugModLoader;
 import net.grug.minecraft.ornithe.block.entity.GrugBlockEntity;
+import net.grug.minecraft.ornithe.item.GrugDeclaredItem;
 import net.grug.minecraft.ornithe.item.GrugItem;
 import net.grug.minecraft.ornithe.mixin.BlockEntityAccess;
 import net.minecraft.block.Block;
@@ -190,22 +190,13 @@ public final class GrugBlocks {
             String fullId = "grug:" + cleanName;
             GrugItemData itemData = new GrugItemData(fullId);
 
-            long tempEntityHandle = Grug.createEntity(itemFileId);
-            long initFnId = Grug.getExportFnId("Item", "init");
-
-            if (tempEntityHandle != 0 && initFnId != Grug.INVALID_GRUG_EXPORT_FN_ID) {
-                Grug.callExportFn(tempEntityHandle, initFnId);
-            }
-
-            if (tempEntityHandle != 0) {
-                Grug.destroyEntity(tempEntityHandle);
-            }
+            GrugDeclarations.initializeItem(itemData, itemFileId);
 
             GrugDeclarations.declaredItems.put(fullId, itemData);
             GrugDeclarations.itemDataByFileId.put(itemFileId, itemData);
 
             int itemId = itemIds.take();
-            GrugItem item = new GrugItem(itemId - 256, itemFileId);
+            GrugItem item = new GrugDeclaredItem(itemId - 256, itemFileId, itemData);
 
             // Texture Registration
             GrugSpriteSharing.ItemSprite itemSprite = itemSprites.get(cleanName);

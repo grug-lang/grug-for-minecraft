@@ -263,21 +263,13 @@ public class InitListener {
 
             GrugItemData itemData = new GrugItemData(itemId.toString());
 
-            long tempEntityHandle = Grug.createEntity(itemFileId);
-            long initFnId = Grug.getExportFnId("Item", "init");
-
-            if (tempEntityHandle != 0 && initFnId != Grug.INVALID_GRUG_EXPORT_FN_ID) {
-                Grug.callExportFn(tempEntityHandle, initFnId);
-            }
-
-            if (tempEntityHandle != 0) {
-                Grug.destroyEntity(tempEntityHandle);
-            }
+            GrugDeclarations.initializeItem(itemData, itemFileId);
 
             GrugDeclarations.declaredItems.put(itemId.toString(), itemData);
             GrugDeclarations.itemDataByFileId.put(itemFileId, itemData);
 
-            new GrugItem(itemId, itemFileId).setTranslationKey(itemId.namespace, itemId.path);
+            new GrugItem(itemId, itemFileId, itemData)
+                    .setTranslationKey(itemId.namespace, itemId.path);
         }
     }
 

@@ -19,6 +19,7 @@ import net.grug.minecraft.forge.block.entity.GrugBlockEntityRenderer;
 import net.grug.minecraft.forge.block.entity.GrugBlockEntitySync;
 import net.grug.minecraft.forge.gui.GrugMenu;
 import net.grug.minecraft.forge.gui.GrugScreen;
+import net.grug.minecraft.forge.item.GrugDeclaredItem;
 import net.grug.minecraft.forge.resource.GrugPackResources;
 import net.grug.minecraft.grug.FileInfo;
 import net.grug.minecraft.grug.Grug;
@@ -475,21 +476,12 @@ public class GrugModLoader {
 
             GrugItemData itemData = new GrugItemData(MODID + ":" + cleanName);
 
-            long tempEntityHandle = Grug.createEntity(itemFileId);
-            long initFnId = Grug.getExportFnId("Item", "init");
-
-            if (tempEntityHandle != 0 && initFnId != Grug.INVALID_GRUG_EXPORT_FN_ID) {
-                Grug.callExportFn(tempEntityHandle, initFnId);
-            }
-
-            if (tempEntityHandle != 0) {
-                Grug.destroyEntity(tempEntityHandle);
-            }
+            GrugDeclarations.initializeItem(itemData, itemFileId);
 
             GrugDeclarations.declaredItems.put(itemData.id, itemData);
             GrugDeclarations.itemDataByFileId.put(itemFileId, itemData);
 
-            var itemReg = ITEMS.register(cleanName, () -> new Item(new Item.Properties()));
+            var itemReg = ITEMS.register(cleanName, () -> GrugDeclaredItem.create(itemData));
             registeredGrugItems.add(itemReg);
         }
     }
