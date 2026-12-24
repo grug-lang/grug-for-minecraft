@@ -1,0 +1,7 @@
+# Alpha 1.1.2_01's dedicated server has no crafting classes, so its recipe index is empty rather
+# than a failure to load them.
+export tick(ctx: TestTickContext) {
+    if me.on_dedicated_server() and me.loader_name() == "a1.1.2_01-ornithe" {
+        ctx.assert(recipe_category_count() == 0, "A server without a crafting manager should name no recipe category.")
+    }
+}
