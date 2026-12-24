@@ -1522,6 +1522,7 @@ public class Grug125ServerAdapter extends Grug125Adapter {
     public void giveItemCountToPlayer(Object playerObj, Object itemObj, int count) {
         super.giveItemCountToPlayer(playerObj, itemObj, count);
         EntityPlayerMP player = (EntityPlayerMP) playerObj;
-        player.sendContainerToPlayer(player.craftingInventory);
+        // MCP leaves sendContainerToPlayer unnamed in the server jar.
+        player.func_28017_a(player.craftingInventory);
     }
 }
