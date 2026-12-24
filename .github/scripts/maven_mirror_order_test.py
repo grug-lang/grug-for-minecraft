@@ -12,6 +12,8 @@ MIRROR_FILES = [
     REPO_ROOT / "core" / "build.gradle.kts",
     REPO_ROOT / "gradle" / "jacoco-loader.gradle",
     REPO_ROOT / "loaders" / "1.2.5-forge" / "build.gradle",
+    REPO_ROOT / "loaders" / "1.7.10-forge" / "build.gradle",
+    REPO_ROOT / "loaders" / "1.12.2-forge" / "build.gradle",
     REPO_ROOT / "loaders" / "1.20.6-forge" / "build.gradle",
     REPO_ROOT / "loaders" / "b1.7.3-stationapi" / "build.gradle.kts",
 ]
@@ -20,6 +22,8 @@ MIRROR_URL = "https://maven-central.storage-download.googleapis.com/maven2/"
 INCLUDE_GROUPS = (
     "org.jacoco",
     "org.ow2.asm",
+    # The parent POM of every ASM artifact and of asm-bom (#3236).
+    "org.ow2",
     "org.junit",
     "org.junit.jupiter",
     "org.junit.platform",
