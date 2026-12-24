@@ -4,7 +4,48 @@
 #include <string.h>
 #include "host.h"
 
-uint64_t item_icon_fn, item_tooltip_fn;
+uint64_t item_icon_fn, item_tooltip_fn, block_break_speed_fn;
+static double mining_speed;
+static union grug_value TTC_break_speed(ARGS) {
+    UNUSED;
+    long p[3];
+    union grug_value shifted[4] = {a[1], a[2], a[3], a[4]};
+    pos_arg(shifted, p);
+    mining_speed = a[5]._number;
+    struct block* b = find_block(p[0], p[1], p[2]);
+    struct grug_file_info* fi = b ? block_file_of(b->name) : NULL;
+    if (!fi) return num(mining_speed);
+    void* ent = grug_create_entity(g_state, fi->file_id);
+    union grug_value args[2] = {id(new_obj(K_BREAK_SPEED_CTX)), id(new_obj(K_PLAYER))};
+    char err[4096];
+    call_export(ent, block_break_speed_fn, args, 2, err);
+    grug_deinit_entity(g_state, ent);
+    if (err[0]) return fail("%s", err);
+    return num(mining_speed);
+}
+REGISTER("TestTickContext", "break_speed", TTC_break_speed);
+static union grug_value BSC_get_speed(ARGS) {
+    UNUSED;
+    if (!get_obj(a[0]._id, K_BREAK_SPEED_CTX)) return fail("BreakSpeedContext.get_speed: not a BreakSpeedContext");  // SMOKETEST_EXCL_BRANCH@2026-12-24T00:00Z: grug type-checks the context argument, so the refusal is untaken
+    return num(mining_speed);
+}
+REGISTER("BreakSpeedContext", "get_speed", BSC_get_speed);
+static union grug_value BSC_set_speed(ARGS) {
+    UNUSED;
+    if (!get_obj(a[0]._id, K_BREAK_SPEED_CTX)) return fail("BreakSpeedContext.set_speed: not a BreakSpeedContext");  // SMOKETEST_EXCL_BRANCH@2026-12-24T00:00Z: grug type-checks the context argument, so the refusal is untaken
+    if (!(a[1]._number >= 0)) return fail("BreakSpeedContext.set_speed: the speed has to be at least 0, and was %g.", a[1]._number);
+    mining_speed = a[1]._number;
+    return none();
+}
+REGISTER("BreakSpeedContext", "set_speed", BSC_set_speed);
+static union grug_value BSC_get_harvest_level(ARGS) {
+    UNUSED;
+    if (!get_obj(a[0]._id, K_BREAK_SPEED_CTX)) return fail("BreakSpeedContext.get_harvest_level: not a BreakSpeedContext");  // SMOKETEST_EXCL_BRANCH@2026-12-24T00:00Z: grug type-checks the context argument, so the refusal is untaken
+    if (!inv[0].has) return num(-1);
+    struct itemdef def = item_def(objs[inv[0].item - 1].str);
+    return num(strcmp(def.tool, "pickaxe") ? -1 : def.level);
+}
+REGISTER("BreakSpeedContext", "get_harvest_level", BSC_get_harvest_level);
 static char tooltip_lines[8192], name_suffix[512], icon_layers[4096];
 static double tooltip_bar = -1;
 

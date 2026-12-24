@@ -328,6 +328,25 @@
 							}
 						}
 					]
+				},
+				{
+					"name": "break_speed",
+					"description": "Called by the game on each side while a player mines this block, to let the block change how fast that goes. The export reads the speed the game worked out for the player and what they hold, and may set another. It changes nothing else. Forge's equivalent is PlayerEvent.BreakSpeed, Fabric's an override of Block.calcBlockBreakingDelta.",
+					"engine_called": true,
+					"parameters": [
+						{
+							"name": "ctx",
+							"type": {
+								"name": "BreakSpeedContext"
+							}
+						},
+						{
+							"name": "player",
+							"type": {
+								"name": "Player"
+							}
+						}
+					]
 				}
 			]
 		},
@@ -2521,6 +2540,34 @@
 				},
 				"take_held_item": {
 					"description": "Takes one of the item the block used up off the player's hand: a stack of several loses one and keeps its item, and the last one leaves an empty hand. This is what a block that places the held item consumes, the counterpart of `replace_held_item` for a block that leaves nothing in the hand. Only legal on the context use() was passed, while that call is running: a context saved for later is refused."
+				}
+			}
+		},
+		"BreakSpeedContext": {
+			"description": "The context of a block's break_speed() export. It is only valid while that call is running.",
+			"methods": {
+				"get_harvest_level": {
+					"description": "The harvest level of the held item as a pickaxe, or -1 when it is not a pickaxe or the hand is empty.",
+					"return_type": {
+						"name": "number"
+					}
+				},
+				"get_speed": {
+					"description": "The speed the game worked out for this player mining this block.",
+					"return_type": {
+						"name": "number"
+					}
+				},
+				"set_speed": {
+					"description": "Sets the speed the player mines this block at. A speed below 0 is reported and the game's own speed is kept.",
+					"parameters": [
+						{
+							"name": "speed",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
 				}
 			}
 		},
@@ -9167,6 +9214,44 @@
 						},
 						{
 							"name": "z",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
+				"break_speed": {
+					"description": "Test only: the speed the block's break_speed() export leaves a player mining at, when the game worked out the given speed and they hold what they hold now.",
+					"return_type": {
+						"name": "number"
+					},
+					"parameters": [
+						{
+							"name": "level",
+							"type": {
+								"name": "Level"
+							}
+						},
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "z",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "speed",
 							"type": {
 								"name": "number"
 							}

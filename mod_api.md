@@ -6,6 +6,7 @@ Generated from mod_api.json by mod_api_catalog.py; do not edit. Descriptions are
 export tick(ctx: TestTickContext)
 
 ## Block
+export break_speed(ctx: BreakSpeedContext, player: Player)
 export display_tick(ctx: DisplayTickContext, world: Level, x: number, y: number, z: number)
 export gui_button(world: Level, x: number, y: number, z: number, player: Player, button: string)
 export harvest(ctx: HarvestContext, world: Level, x: number, y: number, z: number)
@@ -201,6 +202,11 @@ export tick(ctx: TestTickContext)
 .is_sneaking() bool
 .replace_held_item(item: Item)
 .take_held_item()
+
+## BreakSpeedContext
+.get_harvest_level() number
+.get_speed() number
+.set_speed(speed: number)
 
 ## Chat
 Chat.send(text: string)
@@ -657,6 +663,7 @@ String.trim(text: string) string
 .block_ray_trace(level: Level, x: number, y: number, z: number, start_x: number, start_y: number, start_z: number, end_x: number, end_y: number, end_z: number) bool
 .block_selection(level: Level, x: number, y: number, z: number, point_x: number, point_y: number, point_z: number) bool
 .break_block(level: Level, x: number, y: number, z: number)
+.break_speed(level: Level, x: number, y: number, z: number, speed: number) number
 .camera() Vec3
 .chest_loot_max(chest: string, item: Item) number
 .chest_loot_min(chest: string, item: Item) number

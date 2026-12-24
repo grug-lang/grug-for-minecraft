@@ -176,6 +176,7 @@ enum kind {
     K_DISPLAY_CTX,
     K_TOOLTIP_CTX,
     K_ICON_CTX,
+    K_BREAK_SPEED_CTX,
     K_SHAPE_CTX,
     K_OVERLAY_RENDER,
     K_OVERLAY_CLICK,
@@ -923,7 +924,7 @@ extern size_t carried_data;
 // block_use.c
 extern uint64_t item_use_fn;
 // item_data.c
-extern uint64_t item_icon_fn, item_tooltip_fn;
+extern uint64_t item_icon_fn, item_tooltip_fn, block_break_speed_fn;
 // block_use.c
 bool item_block_form(const char* name);
 // mod_files.c

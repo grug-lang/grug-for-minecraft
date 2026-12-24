@@ -1,5 +1,5 @@
 # Sky Stone (BlockSkyStone metadata 0): only a pickaxe of harvest level 3 (diamond) harvests it.
-# Deviation: BlockSkyStone.breakFaster speeds such a pickaxe up further, which the host cannot express.
+# Such a pickaxe also mines it ten times as fast (BlockSkyStone.breakFaster).
 # Placing or breaking one updates the compass's beacons.
 export init(ctx: BlockInitContext) {
     ctx.set_material("stone")
@@ -18,6 +18,13 @@ export on_break(world: Level, x: number, y: number, z: number) {
 
 export placed(world: Level, x: number, y: number, z: number, placer: Player) {
     _beacon_set(world.get_store(), world.dimension(), Math.floor(x / 16), Math.floor(z / 16), Math.floor(y / 32), true)
+}
+
+# BlockSkyStone.breakFaster.
+export break_speed(ctx: BreakSpeedContext, player: Player) {
+    if ctx.get_harvest_level() >= 3 or ctx.get_speed() > 7 {
+        ctx.set_speed(ctx.get_speed() * 10)
+    }
 }
 
 # The beacons of the Meteorite Compass, CompassService: a row for every 16 by 32 by 16 section that

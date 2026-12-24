@@ -5,3 +5,8 @@ export init(ctx: BlockInitContext) {
     ctx.set_hardness(50.0)
     ctx.set_explosion_resistance(30.0)
 }
+
+# BlockSkyStone.breakFaster.
+export break_speed(ctx: BreakSpeedContext, player: Player) {
+    ctx.set_speed(ctx.get_speed() * 10)
+}

@@ -597,6 +597,7 @@ int main(int argc, char** argv) {
     build_toy_recipes();
     G.block_init = grug_get_on_fn_id(g_state, "Block", "init");
     block_use_fn = grug_get_on_fn_id(g_state, "Block", "use");
+    block_break_speed_fn = grug_get_on_fn_id(g_state, "Block", "break_speed");
     block_gui_button_fn = grug_get_on_fn_id(g_state, "Block", "gui_button");
     item_use_fn = grug_get_on_fn_id(g_state, "Item", "use");
     item_gui_button_fn = grug_get_on_fn_id(g_state, "Item", "gui_button");
