@@ -6205,7 +6205,7 @@
 					}
 				},
 				"high_block_round_trip": {
-					"description": "Test only: proves a block id above 255 survives the game's own chunk save and load. The loader's block-id search takes an id with every id in its low range taken by stand-ins, a block registers and is placed with it, and the chunk the tests run in is saved and read straight back through the game's own chunk loader. The answer is the id the loaded chunk holds, which the test checks is above 255, or -1 on a loader whose block ids never reach there: it has no such id to round trip, and -1 is a no-op rather than an err. See #518. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
+					"description": "Test only: proves a block id above 255 survives the game's own chunk save and load. The loader's block-id search takes an id with every id in its low range taken by stand-ins, a block registers and is placed with it, and the chunk the tests run in is saved and read straight back through the game's own chunk loader. The answer is the id the loaded chunk holds, which the test checks is above 255, or -1 on a loader whose block ids never reach there: it has no such id to round trip, and -1 is a no-op rather than an err. b1.7.3-stationapi numbers every grug block above 255, so there a registered one is placed without stand-ins. See #518. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
 					"return_type": {
 						"name": "number"
 					}
