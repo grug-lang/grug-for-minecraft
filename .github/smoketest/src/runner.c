@@ -610,6 +610,9 @@ int main(int argc, char** argv) {
     block_placed_fn = grug_get_on_fn_id(g_state, "Block", "placed");
     block_break_fn = grug_get_on_fn_id(g_state, "Block", "on_break");
     block_harvest_fn = grug_get_on_fn_id(g_state, "Block", "harvest");
+    block_exploded_fn = grug_get_on_fn_id(g_state, "Block", "exploded");
+    block_projectile_hit_fn = grug_get_on_fn_id(g_state, "Block", "projectile_hit");
+    block_dispensed_fn = grug_get_on_fn_id(g_state, "Block", "dispensed");
     item_hit_entity_fn = grug_get_on_fn_id(g_state, "Item", "hit_entity");
     item_init_fn = grug_get_on_fn_id(g_state, "Item", "init");
     item_icon_fn = grug_get_on_fn_id(g_state, "Item", "item_icon");

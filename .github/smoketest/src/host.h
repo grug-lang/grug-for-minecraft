@@ -607,7 +607,7 @@ extern struct grug_files_slice* toy_files;
 void build_toy_items(void);
 double item_max_stack(const char* name);
 // What an item's init() declared, and the defaults of a plain item.
-struct itemdef { const char* name; double max_stack, durability, level, speed, attack; char tool[10]; };
+struct itemdef { const char* name; double max_stack, durability, level, speed, attack; char tool[10]; bool dispenser_use; };
 struct itemdef item_def(const char* name);
 void clear_item_defs(void);
 // Wears the tool a slot holds, removing one of it when it breaks, and answers whether it did.
@@ -729,6 +729,8 @@ const struct recipe* match_recipe(const struct recipe* rs, size_t n, const char*
 const char* canonical_liquid(const char* name);
 const char* block_liquid(const char* name);
 extern bool raining;
+extern uint64_t block_exploded_fn, block_projectile_hit_fn, block_dispensed_fn;
+bool run_block_event(const char* name, uint64_t fn, const long p[3], int extra);
 extern size_t nsounds;
 bool block_replaceable(const char* name);
 bool block_untargetable(const char* name);

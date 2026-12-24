@@ -11,6 +11,7 @@
 
 export init(ctx: ItemInitContext) {
     ctx.set_max_stack(1)
+    ctx.set_dispenser_use()
 }
 
 export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {

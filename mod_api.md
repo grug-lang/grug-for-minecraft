@@ -7,7 +7,9 @@ export tick(ctx: TestTickContext)
 
 ## Block
 export break_speed(ctx: BreakSpeedContext, player: Player)
+export dispensed(world: Level, x: number, y: number, z: number)
 export display_tick(ctx: DisplayTickContext, world: Level, x: number, y: number, z: number)
+export exploded(world: Level, x: number, y: number, z: number)
 export gui_button(world: Level, x: number, y: number, z: number, player: Player, button: string)
 export harvest(ctx: HarvestContext, world: Level, x: number, y: number, z: number)
 export init(ctx: BlockInitContext)
@@ -15,6 +17,7 @@ export on_break(world: Level, x: number, y: number, z: number)
 export placed(world: Level, x: number, y: number, z: number, placer: Player)
 export primed_expired(world: Level, primed: PrimedBlock)
 export primed_tick(world: Level, primed: PrimedBlock)
+export projectile_hit(world: Level, x: number, y: number, z: number, burning: bool)
 export shape(ctx: ShapeContext, world: Level, x: number, y: number, z: number)
 export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player)
 
@@ -319,6 +322,7 @@ File.open(root: resource) File
 
 ## ItemInitContext
 .set_attack_damage(damage: number)
+.set_dispenser_use()
 .set_durability(uses: number)
 .set_max_stack(size: number)
 .set_tool(tool_class: string, harvest_level: number, speed: number)
@@ -686,6 +690,7 @@ String.trim(text: string) string
 .craft_item(player: Player, stack: ItemStack)
 .current_tick() number
 .declared_binding_key(mod: string, id: string) number
+.dispense(level: Level, x: number, y: number, z: number, face: number)
 .display_tick(level: Level, x: number, y: number, z: number, seed: number) number
 .dropped_experience(x: number, y: number, z: number, radius: number) number
 .elapsed_millis() number
@@ -773,6 +778,7 @@ String.trim(text: string) string
 .set_shift_down(shift: bool)
 .set_sneaking(player: Player, sneaking: bool)
 .sheep_color(target: Entity) number
+.shoot_arrow(level: Level, x: number, y: number, z: number, burning: bool)
 .spawn_mob(level: Level, id: string, x: number, y: number, z: number)
 .spawn_world_mob(level: Level, id: string, x: number, y: number, z: number)
 .stall(milliseconds: number)

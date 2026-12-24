@@ -153,7 +153,7 @@ static union grug_value Level_explode(ARGS) {
         set_block(hit[i].x, hit[i].y, hit[i].z, "minecraft:air");
         on_block_placed(hit[i].x, hit[i].y, hit[i].z, "minecraft:air");
         long at[3] = {hit[i].x, hit[i].y, hit[i].z};
-        run_harvest(name, at, 0, false);
+        if (!run_block_event(name, block_exploded_fn, at, -1)) run_harvest(name, at, 0, false);
     }
     if (n) world_written(2);  // the broken blocks are work the frames counted so far have not seen
     free(hit);

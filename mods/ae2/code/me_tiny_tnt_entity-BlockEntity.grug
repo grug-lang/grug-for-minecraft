@@ -26,4 +26,5 @@ local _prime_if_powered() {
     level.place_block(x, y, z, "minecraft:air")
     lit: PrimedBlock = primed_block(level, "grug:me_tiny_tnt", x + 0.5, y + 0.5, z + 0.5, 80)
     lit.spawn()
+    level.play_sound(x + 0.5, y + 0.5, z + 0.5, "minecraft:entity.tnt.primed", 1.0, 1.0)
 }

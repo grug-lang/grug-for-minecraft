@@ -347,6 +347,102 @@
 							}
 						}
 					]
+				},
+				{
+					"name": "exploded",
+					"description": "Called after an explosion destroyed the block, whose position is air by then. A block that exports this drops nothing from an explosion, so it drops or places what it wants itself. Forge's equivalent is Block.onBlockDestroyedByExplosion with canDropFromExplosion false, Fabric's Block.wasExploded.",
+					"parameters": [
+						{
+							"name": "world",
+							"type": {
+								"name": "Level"
+							}
+						},
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "z",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
+				{
+					"name": "projectile_hit",
+					"description": "Called on the server when an arrow or another projectile touches the block. burning says whether the projectile is on fire. Forge's equivalent is Block.onEntityCollidedWithBlock with an arrow, Fabric's Block.onProjectileHit.",
+					"parameters": [
+						{
+							"name": "world",
+							"type": {
+								"name": "Level"
+							}
+						},
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "z",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "burning",
+							"type": {
+								"name": "bool"
+							}
+						}
+					]
+				},
+				{
+					"name": "dispensed",
+					"description": "Called when a dispenser ejects this block's item: x, y and z are the cell in front of the dispenser. The dispenser uses one item up and drops nothing. A block without this export is dispensed as any item is. Forge's equivalent is BlockDispenser.dispenseBehaviorRegistry, Fabric's DispenserBlock.registerBehavior.",
+					"parameters": [
+						{
+							"name": "world",
+							"type": {
+								"name": "Level"
+							}
+						},
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "z",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
 				}
 			]
 		},
@@ -4257,6 +4353,9 @@
 							}
 						}
 					]
+				},
+				"set_dispenser_use": {
+					"description": "Makes a dispenser holding this item use it instead of ejecting it. It runs the item's use export for a stand-in player whose eyes are in the cell in front of the dispenser, looking the way the dispenser faces, with that cell as the clicked block and the dispenser's facing as the clicked face. Call it from init(). Forge's equivalent is BlockDispenser.dispenseBehaviorRegistry with a FakePlayer, Fabric's DispenserBlock.registerBehavior."
 				},
 				"set_durability": {
 					"description": "Makes the item wear out after this many uses: the stack's damage counts the wear and the stack is gone once it passes the durability. A tool declared with set_tool wears by itself, one point for each block with a hardness it breaks and two for each hit, and a sword the other way round, which is what the game's own tools do; anything else that uses the item up calls ItemStack.wear. An item with a durability stacks to 1. Only legal on the context init() was passed, while that call is running: a context saved for later is refused.",
@@ -9570,6 +9669,41 @@
 						"name": "number"
 					}
 				},
+				"dispense": {
+					"description": "Test only: does what a dispenser at x, y, z facing the given side does with the player's held stack.",
+					"parameters": [
+						{
+							"name": "level",
+							"type": {
+								"name": "Level"
+							}
+						},
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "z",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "face",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
 				"display_tick": {
 					"description": "Test only: runs the display tick of the block at that position as the game does for a block it samples around the player, with a random generator seeded by `seed`, and answers how many particles it spawned. It goes through the block's own random display tick rather than a grug call, so it answers for any block the loader knows. The particles spawned are kept for TestTickContext.particle_position until the next call. Whether they are drawn depends on the player's particle setting, which the screenshot runs set to minimal, and on Alpha and Beta, which have no such setting, the CI runs drop them. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
 					"return_type": {
@@ -10852,6 +10986,41 @@
 							"name": "target",
 							"type": {
 								"name": "Entity"
+							}
+						}
+					]
+				},
+				"shoot_arrow": {
+					"description": "Test only: hits the block at x, y, z with an arrow, burning or not.",
+					"parameters": [
+						{
+							"name": "level",
+							"type": {
+								"name": "Level"
+							}
+						},
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "z",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "burning",
+							"type": {
+								"name": "bool"
 							}
 						}
 					]

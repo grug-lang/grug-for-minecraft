@@ -1,7 +1,7 @@
 # Tiny TNT (BlockTinyTNT and EntityTinyTNTPrimed, #2942): a half-size block that flint and steel, a
 # redstone signal or a blast primes. The block goes at once and a primed block stands in its place
-# for an 80 tick fuse, then makes the reference's small blast. Deviations: a burning arrow, a
-# dispenser and a vanilla explosion do not prime it.
+# for an 80 tick fuse, then makes the reference's small blast. A burning arrow and a dispenser prime
+# it too, and a blast gives it a fuse of 10 to 29 ticks.
 export init(ctx: BlockInitContext) {
     ctx.set_material("tnt")
     ctx.set_hardness(0.0)
@@ -78,6 +78,24 @@ export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, 
     _prime(world, x, y, z, 80)
 }
 
+# BlockTinyTNT.onBlockDestroyedByExplosion: a blast primes it with a fuse of 10 to 29 ticks.
+export exploded(world: Level, x: number, y: number, z: number) {
+    _prime(world, x, y, z, world.random_int(20) + 10)
+}
+
+# BlockTinyTNT.onEntityCollidedWithBlock: a burning arrow starts the fuse.
+export projectile_hit(world: Level, x: number, y: number, z: number, burning: bool) {
+    if burning {
+        _prime(world, x, y, z, 80)
+    }
+}
+
+# DispenserBehaviorTinyTNT: a lit block stands in front of the dispenser.
+export dispensed(world: Level, x: number, y: number, z: number) {
+    lit: PrimedBlock = primed_block(world, "grug:me_tiny_tnt", x + 0.5, y + 0.5, z + 0.5, 80)
+    lit.spawn()
+}
+
 local _prime(world: Level, x: number, y: number, z: number, fuse: number) {
     world.place_block(x, y, z, "minecraft:air")
     lit: PrimedBlock = primed_block(world, "grug:me_tiny_tnt", x + 0.5, y + 0.5, z + 0.5, fuse)
@@ -95,7 +113,6 @@ local _blast(world: Level, x: number, y: number, z: number, distance_squared: nu
     }
     name: string = world.get_block(x, y, z)
     if name == "grug:me_tiny_tnt" {
-        # BlockTinyTNT.onBlockDestroyedByExplosion: a fuse of 10 to 29 ticks.
         _prime(world, x, y, z, world.random_int(20) + 10)
         return
     }

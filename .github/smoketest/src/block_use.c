@@ -270,6 +270,56 @@ static bool run_held_item_use(uint64_t player, bool have_block, long x, long y, 
     return ran;
 }
 
+uint64_t block_exploded_fn, block_projectile_hit_fn, block_dispensed_fn;
+// One of a block's exports that takes the level and a position, and a bool when extra is not
+// negative, on a fresh entity. False when the block has no script or no such export.
+bool run_block_event(const char* name, uint64_t fn, const long p[3], int extra) {
+    struct grug_file_info* fi = block_file_of(name);
+    if (!fi) return false;
+    void* ent = grug_create_entity(g_state, fi->file_id);
+    union grug_value args[5] = {id(new_obj(K_LEVEL)), num((double)p[0]), num((double)p[1]), num((double)p[2]), boolean(extra > 0)};
+    bool ran = call_export(ent, fn, args, extra < 0 ? 4 : 5, NULL);
+    grug_deinit_entity(g_state, ent);
+    return ran;
+}
+static union grug_value TTC_shoot_arrow(ARGS) {
+    UNUSED;
+    long p[3];
+    pos_arg(a + 1, p);
+    struct block* b = find_block(p[0], p[1], p[2]);
+    if (b) run_block_event(keep(xstrdup(b->name)), block_projectile_hit_fn, p, a[5]._bool);  // SMOKETEST_EXCL_BRANCH@2026-12-25T00:00Z: every committed arrow is shot at a block
+    return none();
+}
+REGISTER("TestTickContext", "shoot_arrow", TTC_shoot_arrow);
+// A dispenser facing `face` with the player's held stack (dispense-Test): an item that declared
+// set_dispenser_use is used by a stand-in whose eyes are in the cell in front, looking that way, and
+// a block that exports dispensed places or primes itself there.
+static void face_step(int face, long x, long y, long z, long out[3]);
+static union grug_value TTC_dispense(ARGS) {
+    UNUSED;
+    long p[3], at[3];
+    pos_arg(a + 1, p);
+    int face = (int)a[5]._number;
+    face_step(face, p[0], p[1], p[2], at);
+    if (!inv[0].has) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-25T00:00Z: every committed dispense holds a stack
+    const char* held = keep(xstrdup(objs[inv[0].item - 1].str));
+    if (item_file_of(held) && item_def(held).dispenser_use) {
+        static const double yaws[6] = {0, 0, 180, 0, 90, -90}, pitches[6] = {90, -90, 0, 0, 0, 0};
+        double x = player_x, y = player_y, z = player_z, yaw = player_yaw, pitch = player_pitch;
+        player_x = at[0] + 0.5; player_y = at[1] + 0.5 - (double)1.62F; player_z = at[2] + 0.5;
+        player_yaw = yaws[face]; player_pitch = pitches[face];
+        run_held_item_use(new_obj(K_PLAYER), true, at[0], at[1], at[2], face);
+        player_x = x; player_y = y; player_z = z; player_yaw = yaw; player_pitch = pitch;
+    } else if (run_block_event(held, block_dispensed_fn, at, -1)) {
+        inv[0].count--;
+        if (inv[0].count <= 0) inv[0].has = false;
+    } else {
+        stubbed = true;  // SMOKETEST_EXCL@2026-12-25T00:00Z: ejecting a plain item is the game's own, and no committed test dispenses one
+    }
+    return none();
+}
+REGISTER("TestTickContext", "dispense", TTC_dispense);
+
 uint64_t item_entity_tick_fn, item_entity_exploded_fn;
 // One export of a dropped stack's own Item script, on a fresh entity as a click is run.
 static void run_item_entity_export(size_t index, uint64_t fn) {
