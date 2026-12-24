@@ -18,6 +18,7 @@ import net.grug.minecraft.core.GrugRunWindow;
 import net.grug.minecraft.core.GrugScreenCalls;
 import net.grug.minecraft.core.GrugSettleReport;
 import net.grug.minecraft.core.GrugSoundArgs;
+import net.grug.minecraft.core.GrugTemporaryBlocks;
 import net.grug.minecraft.core.GrugTestRunner;
 import net.grug.minecraft.core.GrugWorldRevision;
 import net.grug.minecraft.core.ModLoaderAdapter;
@@ -92,6 +93,28 @@ public class HostFunctions {
     public static long TestTickContext_get_client_level(long contextId) {
         if (!requireTickContext("TestTickContext.get_client_level", contextId)) return 0;
         return addLevel("TestTickContext.get_client_level", GrugCore.getAdapter().getLevel());
+    }
+
+    /**
+     * Test only: {@code Level.place_block} in the test's level, undone when the test ends. See
+     * {@link GrugTemporaryBlocks}.
+     */
+    public static void TestTickContext_place_temporary_block(
+            long contextId, double x, double y, double z, String blockName) {
+        if (!requireTickContext("TestTickContext.place_temporary_block", contextId)) return;
+        ModLoaderAdapter adapter = GrugCore.getAdapter();
+        // The restore runs after the runner has brought the player back to the overworld, so a
+        // block
+        // placed in another dimension would be put back into the wrong one.
+        if (!"overworld".equals(adapter.testPlayerDimension())) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "TestTickContext.place_temporary_block: Only the overworld's blocks can be put"
+                            + " back.");
+            return;
+        }
+        worldChanged();
+        GrugTemporaryBlocks.place(adapter, x, y, z, blockName);
     }
 
     private static long addLevel(String method, Object level) {

@@ -6333,6 +6333,35 @@
 						}
 					]
 				},
+				"place_temporary_block": {
+					"description": "Test only: places a block as Level.place_block does, in the level get_client_level answers, and puts back the block that was there when the test ends, whether it passed or failed, the last placement first. It is for a block outside the area the next room build clears, which a failed test would otherwise leave in the world. Only the block's name is put back, so it is not for a cell whose metadata or block entity has to survive. The block is put back in the dimension the test started in, so a call while the test player is outside the overworld is an err that places nothing. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
+					"parameters": [
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "z",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "block_name",
+							"type": {
+								"name": "string"
+							}
+						}
+					]
+				},
 				"press_game_key": {
 					"description": "Presses and releases a key through the client's own key handling, the same path a physical press takes, so a binding the game itself polls sees it, which press_world_key does not reach. One call is one press and its release, so nothing stays held. The key is the upper case character code of a letter or a digit, the same number press_world_key takes, and this loader translates it to the key code its own game uses: a GLFW key code on 1.20.6, and an LWJGL2 Keyboard code before it. A port run does not need this entry: press_world_key reaches the port's own grug binding. Any other number is reported and not pressed. On a dedicated server there is no client to press it on, so it is reported. Test only. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
 					"parameters": [

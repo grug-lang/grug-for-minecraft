@@ -196,6 +196,34 @@ class HostFunctionsOnADedicatedServerWithNothingJoinedTest {
     }
 
     @Test
+    void aTemporaryBlockOutsideTheOverworldIsRefusedAndNothingIsPlaced() throws Exception {
+        // The stand-in fails on any call beyond the dimension, so a placement would be seen.
+        installAnAdapter(GrugSide.DEDICATED_SERVER, new Object(), "the_nether");
+
+        HostFunctions.TestTickContext_place_temporary_block(
+                GrugTestContexts.tick(), 1, 2, 3, "minecraft:stone");
+
+        assertEquals(
+                List.of(
+                        "TestTickContext.place_temporary_block: Only the overworld's blocks can be"
+                                + " put back."),
+                reported);
+    }
+
+    @Test
+    void aTemporaryBlockThroughASavedContextPlacesNothing() throws Exception {
+        installAnEmptyDedicatedServer();
+
+        HostFunctions.TestTickContext_place_temporary_block(
+                GrugTestContexts.tick() + 1, 1, 2, 3, "minecraft:stone");
+
+        assertEquals(1, reported.size(), reported.toString());
+        assertTrue(
+                reported.get(0).startsWith("TestTickContext.place_temporary_block:"),
+                reported.get(0));
+    }
+
+    @Test
     void thereIsNoOriginToMeasureYetAndTheReportSaysWhichSideAndFunction() throws Exception {
         installAnEmptyDedicatedServer();
 
