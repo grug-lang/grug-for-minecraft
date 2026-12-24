@@ -8,7 +8,6 @@ import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugResourceIndex;
 import net.minecraft.src.RenderEngine;
 
-import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.util.ArrayList;
@@ -111,9 +110,8 @@ public final class GrugTextures {
             int x = tile % SHEET_COLUMNS * TILE;
             int y = tile / SHEET_COLUMNS * TILE;
             BufferedImage image = GrugStaticTexture.readImage(requireTextureFile(sprite.getKey()));
-            Graphics2D graphics = sheets.get(sheet).createGraphics();
-            graphics.drawImage(image, x, y, TILE, TILE, null);
-            graphics.dispose();
+            sheets.get(sheet)
+                    .setRGB(x, y, TILE, TILE, GrugStaticTexture.tilePixels(image, TILE), 0, TILE);
         }
         for (int sheet = 0; sheet < sheets.size(); sheet++) {
             int id = sheetEngine.getTexture(GrugBlocks.itemSheetName(sheet));
