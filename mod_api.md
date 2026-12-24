@@ -763,6 +763,7 @@ container_transfer_state(category: number, recipe: number) number
 declare_liquid(name: string)
 drop_inventory(level: Level, x: number, y: number, z: number)
 equals(a: $Type, b: $Type) bool
+find_item(resource_location: ResourceLocation) Option[Item]
 give_item(item: Item)
 give_item_stack(item: Item)
 gui(texture_path: resource) GUI

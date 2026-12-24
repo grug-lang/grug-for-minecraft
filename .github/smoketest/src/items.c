@@ -31,6 +31,22 @@ static union grug_value hf_item(ARGS) {
     return id(item_named(rl->str));
 }
 REGISTER(NULL, "item", hf_item);
+// No item table is kept, so only a namespace neither the game nor a grug mod has names no item.
+static union grug_value hf_find_item(ARGS) {
+    UNUSED;
+    struct obj* rl = get_obj(a[0]._id, K_RL);
+    if (!rl) return fail("find_item: not a ResourceLocation");  // SMOKETEST_EXCL_BRANCH@2026-12-24T18:30Z: find_item() is only called with a ResourceLocation the host made, so the not-a-ResourceLocation refusal cannot be taken
+    const char* name = rl->str;  // before new_obj, which may move the object table
+    uint64_t found = 0;
+    if (!strncmp(name, "minecraft:", 10) || !strncmp(name, "grug:", 5)) found = item_named(name);
+    uint64_t o = new_obj(K_OPTION);
+    if (found) {
+        objs[o - 1].has = true;
+        objs[o - 1].val = id(found);
+    }
+    return id(o);
+}
+REGISTER(NULL, "find_item", hf_find_item);
 
 // BlockDrop (Level.get_block_drop): one item, a whole count of at least 1 and a whole damage of at
 // least 0. The item name is kept in the arena (made by Level_get_block_drop below), so item_named

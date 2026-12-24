@@ -116,18 +116,23 @@ export init() {
     grinder: number = add_recipe_category("stonecutting", String.translate("block.grug.me_quartz_grindstone"))
     _show_grind(grinder, item(resource_location("minecraft:iron_ore")), item_stack(item(resource_location("grug:me_iron_dust")), 0, 1))
     _show_grind(grinder, item(resource_location("minecraft:gold_ore")), item_stack(item(resource_location("grug:me_gold_dust")), 0, 1))
-    _show_grind(grinder, item(resource_location("minecraft:quartz_ore")), item_stack(item(resource_location("grug:me_nether_quartz_dust")), 0, 1))
+    _show_grind_if_found(grinder, find_item(resource_location("minecraft:quartz_ore")), item_stack(item(resource_location("grug:me_nether_quartz_dust")), 0, 1))
     _show_grind(grinder, item(resource_location("grug:me_certus_quartz_ore")), item_stack(item(resource_location("grug:me_certus_quartz_dust")), 0, 1))
     _show_grind(grinder, item(resource_location("minecraft:iron_ingot")), item_stack(item(resource_location("grug:me_iron_dust")), 0, 1))
     _show_grind(grinder, item(resource_location("minecraft:gold_ingot")), item_stack(item(resource_location("grug:me_gold_dust")), 0, 1))
-    _show_grind(grinder, item(resource_location("minecraft:quartz")), item_stack(item(resource_location("grug:me_nether_quartz_dust")), 0, 1))
+    _show_grind_if_found(grinder, find_item(resource_location("minecraft:quartz")), item_stack(item(resource_location("grug:me_nether_quartz_dust")), 0, 1))
     _show_grind(grinder, item(resource_location("grug:me_certus_quartz_crystal")), item_stack(item(resource_location("grug:me_certus_quartz_dust")), 0, 1))
     _show_grind(grinder, item(resource_location("grug:me_fluix_crystal")), item_stack(item(resource_location("grug:me_fluix_dust")), 0, 1))
-    _show_grind(grinder, item(resource_location("minecraft:ender_pearl")), item_stack(item(resource_location("grug:me_ender_dust")), 0, 1))
+    _show_grind_if_found(grinder, find_item(resource_location("minecraft:ender_pearl")), item_stack(item(resource_location("grug:me_ender_dust")), 0, 1))
     _show_grind(grinder, item(resource_location("minecraft:wheat")), item_stack(item(resource_location("grug:me_flour")), 0, 1))
     _show_grind(grinder, item(resource_location("grug:me_sky_stone")), item_stack(item(resource_location("grug:me_sky_stone_dust")), 0, 1))
     _show_grind(grinder, item(resource_location("minecraft:gravel")), item_stack(item(resource_location("minecraft:flint")), 0, 1))
-    _show_grind(grinder, item(resource_location("minecraft:bone")), item_stack(item(resource_location("minecraft:dye")), 15, 4))
+    # Alpha has neither bones nor dyes.
+    bone: Option[Item] = find_item(resource_location("minecraft:bone"))
+    dye: Option[Item] = find_item(resource_location("minecraft:dye"))
+    if bone.has() and dye.has() {
+        _show_grind(grinder, bone.unwrap(), item_stack(dye.unwrap(), 15, 4))
+    }
     inscriber: number = add_recipe_category("crafting", String.translate("block.grug.me_inscriber"))
     recipe: number = 0
     recipe = add_category_recipe(inscriber)
@@ -2236,6 +2241,13 @@ local _apply_key(node: number, slot: number) string {
     key: string = String.concat("cell_apply/", String.from_number(node))
     key = String.concat(key, "/")
     return String.concat(key, String.from_number(slot))
+}
+
+# A row whose input only some versions have, such as Nether quartz.
+local _show_grind_if_found(category: number, input: Option[Item], output: ItemStack) {
+    if input.has() {
+        _show_grind(category, input.unwrap(), output)
+    }
 }
 
 local _show_grind(category: number, input: Item, output: ItemStack) {

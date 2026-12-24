@@ -4383,6 +4383,16 @@ public class HostFunctions extends PendingHostFunctions {
                 "");
     }
 
+    public static long find_item(long resourceLocationId) {
+        return withEntity(
+                "find_item",
+                "resource location",
+                resourceLocationId,
+                resourceLocation ->
+                        itemOption(GrugCore.getAdapter().getItemFromRegistry(resourceLocation)),
+                0L);
+    }
+
     public static long item(long resourceLocationId) {
         return withEntity(
                 "item",
