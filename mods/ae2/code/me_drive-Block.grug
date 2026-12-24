@@ -130,6 +130,8 @@ local _priority_panel(player: Player, entity: BlockEntity, value: number) {
     layout.add_button("minus100", "-100", 82, 69, 32, 20)
     layout.add_button("minus1000", "-1000", 120, 69, 38, 20)
     layout.add_button("back", "", 154, 0, 22, 22)
+    # GuiPriority's back tab shows the block it returns to.
+    layout.add_item(item(resource_location("grug:me_drive")), 0, 157, 3, "ME Drive")
     layout.open(player, entity)
 }
 
