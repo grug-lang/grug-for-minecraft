@@ -3954,6 +3954,54 @@
 						}
 					]
 				},
+				"add_texture": {
+					"description": "Draws the (u, v, width, height) rectangle of another 256 by 256 texture at the given GUI position, over the background and the buttons, so a button can carry an icon from an icon sheet. Forge's Gui.drawTexturedModalRect after binding the sheet, Fabric's DrawContext.drawTexture.",
+					"parameters": [
+						{
+							"name": "texture_path",
+							"type": {
+								"name": "resource",
+								"resource_extension": ".png"
+							}
+						},
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "u",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "v",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "width",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "height",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
 				"add_ticker": {
 					"description": "While the screen stays open, calls the block's gui_button export with name and a colon every ticks game ticks, so the block can open the screen again with fresh contents. A GUI has one ticker.",
 					"parameters": [

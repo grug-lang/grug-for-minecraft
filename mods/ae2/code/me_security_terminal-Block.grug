@@ -8,9 +8,8 @@
 # biometric card editor and widens its standard 185 to 241 for the encoder, so its panel is
 # 115 + rows * 18 + 33 tall. The stored cards are the item view; the config card slot and the five
 # permission toggles sit on the panel's bottom edge, which is why the slot and the buttons use a
-# negative y. The reference draws the toggles as state icons from states.png; the host has no icon
-# button, so each toggle carries the permission's first letter and + or - for its state, a deviation
-# the port notes record.
+# negative y. The reference draws the toggles as state icons from states.png, which the screen
+# draws over an unlabelled button.
 export gui_button(world: Level, x: number, y: number, z: number, player: Player, button: string) {
     entity_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
     if not entity_opt.has() {
@@ -112,11 +111,16 @@ local _open_screen(player: Player, entity: BlockEntity) {
     layout.add_slot(0, 37, -116)
     layout.add_slot(10, 212, 10)
     layout.add_slot(11, 212, 68)
-    layout.add_button("toggle:INJECT", _toggle_label("I", mask, 1), 56, -116, 16, 16)
-    layout.add_button("toggle:EXTRACT", _toggle_label("E", mask, 2), 74, -116, 16, 16)
-    layout.add_button("toggle:CRAFT", _toggle_label("C", mask, 4), 92, -116, 16, 16)
-    layout.add_button("toggle:BUILD", _toggle_label("B", mask, 8), 110, -116, 16, 16)
-    layout.add_button("toggle:SECURITY", _toggle_label("S", mask, 16), 128, -116, 16, 16)
+    layout.add_button("toggle:INJECT", "", 56, -116, 16, 16)
+    _toggle_icon(layout, mask, 1, 0, 56)
+    layout.add_button("toggle:EXTRACT", "", 74, -116, 16, 16)
+    _toggle_icon(layout, mask, 2, 1, 74)
+    layout.add_button("toggle:CRAFT", "", 92, -116, 16, 16)
+    _toggle_icon(layout, mask, 4, 2, 92)
+    layout.add_button("toggle:BUILD", "", 110, -116, 16, 16)
+    _toggle_icon(layout, mask, 8, 3, 110)
+    layout.add_button("toggle:SECURITY", "", 128, -116, 16, 16)
+    _toggle_icon(layout, mask, 16, 4, 128)
     layout.open(player, entity)
 }
 
@@ -167,11 +171,15 @@ local _config_mask(entity: BlockEntity) number {
     return mask
 }
 
-local _toggle_label(letter: string, mask: number, bit: number) string {
+# GuiToggleButton draws the states.png button plate and the permission's icon over it, from the
+# sheet's row 11 while the card holds the permission and row 12 while it does not.
+local _toggle_icon(layout: GUI, mask: number, bit: number, column: number, x: number) {
+    row: number = 12
     if _bit_set(mask, bit) {
-        return String.concat(letter, "+")
+        row = 11
     }
-    return String.concat(letter, "-")
+    layout.add_texture(r"assets/grug/textures/gui/states.png", x, -116, 240, 240, 16, 16)
+    layout.add_texture(r"assets/grug/textures/gui/states.png", x, -116, column * 16, row * 16, 16, 16)
 }
 
 local _bit_set(mask: number, bit: number) bool {

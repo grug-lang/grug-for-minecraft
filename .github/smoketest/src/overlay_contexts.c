@@ -468,6 +468,15 @@ static union grug_value GUI_add_image(ARGS) {
     return none();
 }
 REGISTER("GUI", "add_image", GUI_add_image);
+// add_texture: an image from another sheet, counted with the images the screen draws.
+static union grug_value GUI_add_texture(ARGS) {
+    UNUSED;
+    struct gui* gu = gui_of(a[0]._id, "GUI.add_texture");
+    if (!gu || gui_full(gu->nimages, "GUI.add_texture", "images")) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-25T00:30Z: grug type-checks a GUI and the security screen's ten icons are the most a committed mod adds, so no test takes either refusal
+    gu->nimages++;
+    return none();
+}
+REGISTER("GUI", "add_texture", GUI_add_texture);
 static union grug_value GUI_add_slot(ARGS) {
     UNUSED;
     struct gui* gu = gui_of(a[0]._id, "GUI.add_slot");
