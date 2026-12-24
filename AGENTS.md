@@ -737,10 +737,10 @@ CI exercises the client and server split on every loader whose suite runs. The `
 suite from its tick, and a client joins it through quick play, so a regression in the split fails
 the build. A client-only call is forwarded to the joined client of the player who started the
 run, `GUI.open` included. Every loader has such a leg (`.github/scripts/dedicated-needed.py`
-lists all six, though 1.7.10-forge's is boot-only until its adapter lands), which is what #36
-closed on. The per-loader table that stood here, with 1.20.6
-and the GUI calls marked unsupported, had gone stale, so it is gone: which loader does what is
-stated in the issue that changes it.
+lists all seven, though 1.7.10-forge's and 1.12.2-forge's are boot-only until their adapters land),
+which is what #36 closed on. The per-loader table that stood here, with 1.20.6 and the GUI calls
+marked unsupported, had gone stale, so it is gone: which loader does what is stated in the issue
+that changes it.
 
 ## Writing tests
 

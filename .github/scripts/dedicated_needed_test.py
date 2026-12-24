@@ -42,6 +42,7 @@ BASE = {
     "loaders/1.20.6-forge/src/main/java/GrugServerRun.java": "class S {}\n",
 }
 ALL = [
+    "1.12.2-forge",
     "1.2.5-forge",
     "1.20.6-forge",
     "1.7.10-forge",

@@ -392,6 +392,20 @@ class RepresentativesTest(unittest.TestCase):
             {"fabric": "y-ornithe", "forge": "1.20.6-forge"},
         )
 
+    def test_a_skeleton_represents_a_mechanism_only_when_it_is_alone(self):
+        games = [
+            GAME("old", "fml-asm5", "1.7.10", {}, "1.7.10-forge"),
+            GAME("new", "fml-asm5", "1.12.2", {}, "1.12.2-forge"),
+        ]
+        self.assertEqual(
+            affected_loaders.representatives(["1.12.2-forge", "1.7.10-forge"], games),
+            {"fml-asm5": "1.7.10-forge"},
+        )
+        self.assertEqual(
+            affected_loaders.representatives(["1.12.2-forge"], games),
+            {"fml-asm5": "1.12.2-forge"},
+        )
+
     def test_a_mechanism_prefers_the_loader_no_other_shares_code_with(self):
         games = [
             GAME("a", "fabric", "1.0.0-beta.7.3", {}, "a-ornithe"),

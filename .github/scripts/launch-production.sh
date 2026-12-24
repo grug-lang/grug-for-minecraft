@@ -197,6 +197,12 @@ EOF
     start "${LEGACY_LIBRARIES[@]}" --jvm-policy mojang --exclude-lib 'org.ow2.asm:*:7.0' "$profile"
     ;;
 
+  1.12.2-forge)
+    portablemc --version >/dev/null
+    # Mojang's Java 8 runtime, the one a player's launcher gives 1.12.2.
+    start --jvm-policy mojang "forge::$(property minecraft_version)-$(property forge_version)"
+    ;;
+
   1.2.5-forge)
     # No launcher installs Forge 1.2.5, which is a jar mod, so this boots the loader's own pack-style
     # runtime with only the game's libraries on the classpath. Gradle starts the game itself, so

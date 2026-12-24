@@ -277,6 +277,10 @@ EXCLUDED_CLASSES = {
     # each one lands, like every other loader's adapter, once the byte rewrite is measured too:
     # it names Minecraft types, so it needs the classdumpdir data that #2438 records.
     "Forge1710Adapter",
+    # 1.12.2 Forge's adapter is the skeleton that lands with #3168: only what a boot reads is
+    # implemented and every other method throws. It joins the measured set with the port that calls
+    # them.
+    "Forge1122Adapter",
     # The 1.7.10 block layer's registry, the same registration glue as GrugBlocks above: it runs
     # only inside the game's boot, which a headless CI cannot drive, and the name and material
     # tables it reads are core's.

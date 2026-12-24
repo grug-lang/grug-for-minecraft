@@ -16,7 +16,7 @@ import java.util.List;
 class GrugVanillaBlocksTest {
 
     /** Six loader columns, so a test table has the width {@link GrugVanillaBlocks} insists on. */
-    private static final String SIX_COLUMNS = " stone stone stone stone stone stone";
+    private static final String SEVEN_COLUMNS = " stone stone stone stone stone stone stone";
 
     @Test
     void everyCanonicalNameRoundTripsThroughEveryLoader() {
@@ -174,12 +174,12 @@ class GrugVanillaBlocksTest {
     @Test
     void theTableInTheJarHasAColumnForEveryLoader() {
         // Guards the packaging rather than the parsing: the file has to be a core resource, because
-        // that is the only place all six loaders can find it.
+        // that is the only place all seven loaders can find it.
         assertNotNull(
                 GrugVanillaBlocks.class.getResourceAsStream("/vanilla_blocks.txt"),
                 "vanilla_blocks.txt is not a core resource");
         assertEquals(
-                GrugVanillaBlocks.loaderIds().size(), 6, "the table has one column per loader");
+                GrugVanillaBlocks.loaderIds().size(), 7, "the table has one column per loader");
         assertTrue(GrugVanillaBlocks.canonicalNames().size() > 0, "the table is empty");
     }
 
@@ -199,7 +199,7 @@ class GrugVanillaBlocksTest {
     @Test
     void commentsAndBlankLinesAreNotRows() throws IOException {
         GrugVanillaBlocks.Table table =
-                parse("# a comment\n\nminecraft:stone" + SIX_COLUMNS + "\n");
+                parse("# a comment\n\nminecraft:stone" + SEVEN_COLUMNS + "\n");
         assertEquals(1, table.canonicalNames().size());
     }
 
@@ -210,7 +210,8 @@ class GrugVanillaBlocksTest {
         // to and the name goes to that loader's resolver as a mod wrote it. The other columns of
         // the
         // row are unaffected.
-        GrugVanillaBlocks.Table table = parse("minecraft:stone stone - stone stone stone stone\n");
+        GrugVanillaBlocks.Table table =
+                parse("minecraft:stone stone stone - stone stone stone stone\n");
         assertEquals("stone", table.loader("1.2.5-forge").localName("minecraft:stone"));
         assertEquals("stone", table.loader("1.20.6-forge").localName("minecraft:stone"));
         assertEquals("stone", table.loader("b1.7.3-ornithe").localName("minecraft:stone"));

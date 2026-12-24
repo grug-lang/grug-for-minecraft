@@ -127,6 +127,7 @@ JOINED_CLIENT_CALLS = (
 )
 # Every loader with a dedicated server, which a dispatch runs and a doubt falls back to.
 DISPATCH_LOADERS = (
+    "1.12.2-forge",
     "1.2.5-forge",
     "1.20.6-forge",
     "1.7.10-forge",

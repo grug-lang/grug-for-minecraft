@@ -37,10 +37,17 @@ public final class GrugForgeLayers {
     static final String FML_LOADER = "net.minecraftforge.fml.loading.FMLLoader";
 
     /**
-     * FML's loader class before 1.17, which holds the Minecraft version as a constant. FML 1.7.10
-     * to 1.12.2 have it; 1.13 replaced it, which is why {@link #FML_LOADER} answers nothing there.
+     * FML 1.7.10's loader class, which holds the Minecraft version as a constant. FML 1.13 replaced
+     * its successors, which is why {@link #FML_LOADER} answers nothing before that.
      */
     static final String FML_LOADER_LEGACY = "cpw.mods.fml.common.Loader";
+
+    /** {@link #FML_LOADER_LEGACY} where FML 1.8 to 1.12.2 moved it. */
+    static final String FML_LOADER_1_8 = "net.minecraftforge.fml.common.Loader";
+
+    /** {@link #FML_LAUNCH_HANDLER_LEGACY} where FML 1.8 to 1.12.2 moved it. */
+    static final String FML_LAUNCH_HANDLER_1_8 =
+            "net.minecraftforge.fml.relauncher.FMLLaunchHandler";
 
     /**
      * FML's launch handler before 1.17, whose static {@code side()} is the side the game was
@@ -170,7 +177,22 @@ public final class GrugForgeLayers {
      * and every other loader has neither class.
      */
     static Game legacyGame() {
-        return legacyGame(FML_LOADER_LEGACY, FML_LAUNCH_HANDLER_LEGACY);
+        return legacyGame(
+                new String[][] {
+                    {FML_LOADER_LEGACY, FML_LAUNCH_HANDLER_LEGACY},
+                    {FML_LOADER_1_8, FML_LAUNCH_HANDLER_1_8}
+                });
+    }
+
+    /** The first of these loader and launch handler class name pairs that answers. */
+    static Game legacyGame(String[][] names) {
+        for (String[] pair : names) {
+            Game game = legacyGame(pair[0], pair[1]);
+            if (game != null) {
+                return game;
+            }
+        }
+        return null;
     }
 
     static Game legacyGame(String loader, String launchHandler) {

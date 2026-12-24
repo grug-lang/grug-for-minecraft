@@ -521,7 +521,7 @@ jobs:
           # read runs every loader's leg, like every doubt.
           needed=$(python3 .github/scripts/dedicated-needed.py --event "$EVENT" --ref "$REF" "$BASE" HEAD) || needed=true
           loaders=$(python3 .github/scripts/dedicated-needed.py --event "$EVENT" --ref "$REF" --loaders "$BASE" HEAD) \
-            || loaders='["1.2.5-forge","1.20.6-forge","1.7.10-forge","a1.1.2_01-ornithe","b1.7.3-ornithe","b1.7.3-stationapi"]'
+            || loaders='["1.12.2-forge","1.2.5-forge","1.20.6-forge","1.7.10-forge","a1.1.2_01-ornithe","b1.7.3-ornithe","b1.7.3-stationapi"]'
           if [ "$EVENT" = pull_request ] || [ "$EVENT" = push ]; then
             # The carried server exec data is analysed against the head's class bytes, and JaCoCo
             # drops a class whose id no longer matches, so a loader whose code changed after its
@@ -539,7 +539,7 @@ jobs:
               fi
             done <<< "$commits"
             loaders=$(python3 .github/scripts/server-exec-needed.py --repo . --already "$loaders" "${bases[@]}" HEAD) \
-              || loaders='["1.2.5-forge","1.20.6-forge","1.7.10-forge","a1.1.2_01-ornithe","b1.7.3-ornithe","b1.7.3-stationapi"]'
+              || loaders='["1.12.2-forge","1.2.5-forge","1.20.6-forge","1.7.10-forge","a1.1.2_01-ornithe","b1.7.3-ornithe","b1.7.3-stationapi"]'
             [ "$loaders" = '[]' ] || needed=true
           else
             echo "Not consulting the carried-over server exec data: a $EVENT run carries none."
@@ -1039,7 +1039,7 @@ jobs:
       # alongside it and hand its path to the loader through GRUG_JAVA8. JAVA_HOME goes back to 21
       # afterwards so the Gradle 9 wrapper the standalone loaders use can still run.
       - name: Set up JDK 8 (Java 8 games only)
-        if: matrix.dir == '1.2.5-forge' || matrix.dir == '1.7.10-forge'
+        if: matrix.dir == '1.12.2-forge' || matrix.dir == '1.2.5-forge' || matrix.dir == '1.7.10-forge'
         id: java8
         uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
         with:
@@ -1047,7 +1047,7 @@ jobs:
           java-version: 8
 
       - name: Restore JDK 21 for Gradle (Java 8 games only)
-        if: matrix.dir == '1.2.5-forge' || matrix.dir == '1.7.10-forge'
+        if: matrix.dir == '1.12.2-forge' || matrix.dir == '1.2.5-forge' || matrix.dir == '1.7.10-forge'
         run: echo "JAVA_HOME=${{ steps.setup.outputs.java21-path }}" >> "$GITHUB_ENV"
 
       # Pinned to ubuntu-24.04 (not ubuntu-latest): a later goal compares
@@ -1089,6 +1089,8 @@ jobs:
           # Empty for every loader except 1.2.5-forge and 1.7.10-forge; their game JVMs use this
           # Java 8.
           GRUG_JAVA8: ${{ steps.java8.outputs.path }}
+          # 1.12.2-forge's adapter is a skeleton, so this leg only proves that grug loads (#3168).
+          GRUG_CI_BOOT_ONLY: ${{ matrix.dir == '1.12.2-forge' && '1' || '' }}
           # 1.7.10-forge's client adapter answers the GUI and capture tests, the block layer test
           # and the model and frame render tests below, so the leg sets those rather than the whole
           # suite the adapter cannot reach yet. The selection grows with the adapter (#3039, #3085), and
@@ -1227,7 +1229,7 @@ jobs:
       # 1.7.10-forge is excluded because its client leg runs inventory_reset rather than the selected
       # mods' tests, so its launch never reaches buildguide's state file.
       - name: "Restart proof (${{ matrix.dir }}): first launch writes the state file"
-        if: matrix.dir != '1.7.10-forge' && inputs.rejoin-proof != true && ((inputs.repeats || vars.GRUG_CI_REPEATS || '1') == '1') && inputs.accept != true && ((matrix.mods || inputs.mods) == '' || contains(format(',{0},', matrix.mods || inputs.mods), ',buildguide,'))
+        if: matrix.dir != '1.7.10-forge' && matrix.dir != '1.12.2-forge' && inputs.rejoin-proof != true && ((inputs.repeats || vars.GRUG_CI_REPEATS || '1') == '1') && inputs.accept != true && ((matrix.mods || inputs.mods) == '' || contains(format(',{0},', matrix.mods || inputs.mods), ',buildguide,'))
         run: |
           store="loaders/${{ matrix.dir }}/run/grug_mod_files/buildguide/files"
           rm -rf "loaders/${{ matrix.dir }}/run/grug_mod_files"
@@ -1265,7 +1267,7 @@ jobs:
           GRUG_CI_RUN_TIMEOUT: '600'
 
       - name: "Restart proof (${{ matrix.dir }}): second launch loads it"
-        if: matrix.dir != '1.7.10-forge' && inputs.rejoin-proof != true && ((inputs.repeats || vars.GRUG_CI_REPEATS || '1') == '1') && inputs.accept != true && ((matrix.mods || inputs.mods) == '' || contains(format(',{0},', matrix.mods || inputs.mods), ',buildguide,'))
+        if: matrix.dir != '1.7.10-forge' && matrix.dir != '1.12.2-forge' && inputs.rejoin-proof != true && ((inputs.repeats || vars.GRUG_CI_REPEATS || '1') == '1') && inputs.accept != true && ((matrix.mods || inputs.mods) == '' || contains(format(',{0},', matrix.mods || inputs.mods), ',buildguide,'))
         run: |
           xvfb-run -a -s "-screen 0 1280x720x24 +extension RANDR +extension GLX" .github/scripts/run-loader.sh "${{ matrix.dir }}" run
           store="loaders/${{ matrix.dir }}/run/grug_mod_files/buildguide/files"
@@ -1297,7 +1299,7 @@ jobs:
         # The selection is matched as a substring, because the expression language has no replace
         # to trim a comma list: "coverage, buildguide" must still run the proof, and no mod name
         # contains "buildguide" besides the mod itself, so a false match costs one extra launch.
-        if: matrix.dir != '1.7.10-forge' && inputs.rejoin-proof == true && inputs.accept != true && ((matrix.mods || inputs.mods) == '' || contains(matrix.mods || inputs.mods, 'buildguide'))
+        if: matrix.dir != '1.7.10-forge' && matrix.dir != '1.12.2-forge' && inputs.rejoin-proof == true && inputs.accept != true && ((matrix.mods || inputs.mods) == '' || contains(matrix.mods || inputs.mods, 'buildguide'))
         run: |
           store="loaders/${{ matrix.dir }}/run/grug_mod_files/buildguide/files"
           rm -rf "loaders/${{ matrix.dir }}/run/grug_mod_files"
@@ -1455,7 +1457,7 @@ jobs:
 
       # The 1.2.5 and 1.7.10 server and client both boot on Java 8, as the loader jobs do (#166).
       - name: Set up JDK 8 (Java 8 games only)
-        if: matrix.loader == '1.2.5-forge' || matrix.loader == '1.7.10-forge'
+        if: matrix.loader == '1.12.2-forge' || matrix.loader == '1.2.5-forge' || matrix.loader == '1.7.10-forge'
         uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
         id: java8
         with:
@@ -1463,7 +1465,7 @@ jobs:
           java-version: 8
 
       - name: Restore JDK 21 for Gradle (Java 8 games only)
-        if: matrix.loader == '1.2.5-forge' || matrix.loader == '1.7.10-forge'
+        if: matrix.loader == '1.12.2-forge' || matrix.loader == '1.2.5-forge' || matrix.loader == '1.7.10-forge'
         run: echo "JAVA_HOME=${{ steps.setup.outputs.java21-path }}" >> "$GITHUB_ENV"
 
       - name: Install dependencies
@@ -1523,6 +1525,8 @@ jobs:
           # this, and run-multiplayer.sh prints which mode the leg is in.
           GRUG_UPDATE_GOLDENS: ${{ inputs.update-goldens && '1' || '' }}
           GRUG_CI_STARTER_LEAVES: ${{ inputs.starter-leaves && matrix.loader == '1.20.6-forge' && '1' || '' }}
+          # 1.12.2-forge's adapter is a skeleton, so this leg only proves that grug loads (#3168).
+          GRUG_CI_BOOT_ONLY: ${{ matrix.loader == '1.12.2-forge' && '1' || '' }}
           # 1.7.10-forge's multiplayer leg runs the one test that needs no client calls,
           # level_get_time, with no joined client (#2438). Its client half is proved by the build
           # job's client leg, which runs the GUI and capture test instead (#3039). The selection
@@ -2040,7 +2044,7 @@ jobs:
       # 1.2.5 and 1.7.10 boot their game on Java 8 through GRUG_JAVA8, as in the Linux jobs, and
       # JAVA_HOME goes back to 21 for the Gradle 9 wrapper.
       - name: Set up JDK 8 (Java 8 games only)
-        if: matrix.dir == '1.2.5-forge' || matrix.dir == '1.7.10-forge'
+        if: matrix.dir == '1.12.2-forge' || matrix.dir == '1.2.5-forge' || matrix.dir == '1.7.10-forge'
         id: java8
         uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
         with:
@@ -2048,7 +2052,7 @@ jobs:
           java-version: 8
 
       - name: Restore JDK 21 for Gradle (Java 8 games only)
-        if: matrix.dir == '1.2.5-forge' || matrix.dir == '1.7.10-forge'
+        if: matrix.dir == '1.12.2-forge' || matrix.dir == '1.2.5-forge' || matrix.dir == '1.7.10-forge'
         shell: bash
         run: echo "JAVA_HOME=${{ steps.java21.outputs.path }}" >> "$GITHUB_ENV"
 
@@ -2119,7 +2123,7 @@ jobs:
       # choice 1), because LWJGL asks GDI, which goes to the registered driver. Pinned like every
       # other version here.
       - name: Install software OpenGL (loaders that open a window first)
-        if: matrix.dir == '1.20.6-forge' || matrix.dir == '1.2.5-forge' || matrix.dir == '1.7.10-forge'
+        if: matrix.dir == '1.12.2-forge' || matrix.dir == '1.20.6-forge' || matrix.dir == '1.2.5-forge' || matrix.dir == '1.7.10-forge'
         shell: pwsh
         env:
           MESA_VERSION: 26.2.4
@@ -2282,7 +2286,7 @@ jobs:
       # OpenGL driver with its own system-wide deploy script (unattended mode, choice 1), because
       # LWJGL asks GDI, which goes to the registered driver. Pinned like every other version here.
       - name: Install software OpenGL (loaders that open a window first)
-        if: matrix.dir == '1.20.6-forge' || matrix.dir == '1.2.5-forge' || matrix.dir == '1.7.10-forge'
+        if: matrix.dir == '1.12.2-forge' || matrix.dir == '1.20.6-forge' || matrix.dir == '1.2.5-forge' || matrix.dir == '1.7.10-forge'
         shell: pwsh
         env:
           MESA_VERSION: 26.2.4
@@ -2680,6 +2684,8 @@ jobs:
           GRUG_UNIVERSAL_JAR: ${{ github.workspace }}/universal/grug.jar
           # The mods this run's suite is (#909): the matrix entry's selection, empty for every mod.
           GRUG_CI_MODS: ${{ matrix.mods }}
+          # 1.12.2-forge's adapter is a skeleton, so this leg only proves that grug loads (#3168).
+          GRUG_CI_BOOT_ONLY: ${{ matrix.dir == '1.12.2-forge' && '1' || '' }}
           # 1.7.10-forge's installed game runs the tests its client adapter answers, so a golden
           # this loader accepts is compared by an installed launch too (#3039, #3085). The
           # other loaders run the suite as usual, and run-loader.sh keeps these tests or follows
