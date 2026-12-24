@@ -38,8 +38,7 @@ public class BlockFaceMixin {
         Block neighbour = Block.BY_ID[world.getBlock(x, y, z)];
         if (neighbour instanceof GrugBlock) {
             GrugBlock grugNeighbour = (GrugBlock) neighbour;
-            if (grugNeighbour.drawsCustomGeometryOnceDeclared()
-                    && !grugNeighbour.declaresOpaqueCube()) {
+            if (grugNeighbour.declaredSeeThrough()) {
                 cir.setReturnValue(true);
             }
         }

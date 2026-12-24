@@ -1871,6 +1871,9 @@ public abstract class Grug125Adapter extends GrugRecipeBookAdapter implements Mo
         if (block == null) {
             return null;
         }
+        if (block instanceof GrugBlock) {
+            return GrugDeclarations.liquidOf(((GrugBlock) block).blockFileId);
+        }
         Material material = block.blockMaterial;
         if (material == Material.water) {
             return "minecraft:water";
@@ -1902,6 +1905,9 @@ public abstract class Grug125Adapter extends GrugRecipeBookAdapter implements Mo
         Block block = GrugLinkArms.tableEntry(Block.blocksList, world.getBlockId(posX, posY, posZ));
         if (block == null) {
             return false;
+        }
+        if (block instanceof GrugBlock) {
+            return GrugDeclarations.liquidOf(((GrugBlock) block).blockFileId) != null;
         }
         Material material = block.blockMaterial;
         if (material != Material.water && material != Material.lava) {

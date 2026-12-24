@@ -30,7 +30,7 @@ static union grug_value Level_get_liquid(ARGS) {
     long p[3];
     pos_arg(a, p);
     struct block* b = find_block(p[0], p[1], p[2]);
-    const char* name = b ? canonical_liquid(b->name) : NULL;
+    const char* name = b ? block_liquid(b->name) : NULL;
     uint64_t o = new_obj(K_OPTION);
     if (name) {
         objs[o - 1].has = true;

@@ -7841,6 +7841,28 @@ public class HostFunctions {
     }
 
     /**
+     * Declares that the block is a still source of {@code liquid}, so {@code Level.get_liquid}
+     * names it and {@code Level.is_liquid_source} answers true for it. The name is declared a
+     * liquid as {@code declare_liquid} declares it.
+     */
+    public static void BlockInitContext_set_liquid(long contextId, String liquid) {
+        GrugBlockData block = requireBlockInitContext("BlockInitContext.set_liquid", contextId);
+        if (block == null) return;
+
+        if (!GrugRecipeTree.isResourceId(liquid)) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "BlockInitContext.set_liquid: "
+                            + liquid
+                            + " is not a resource id. A liquid name is a namespace, a colon and a"
+                            + " path, such as buildcraft:oil.");
+            return;
+        }
+        GrugLiquids.declare(liquid);
+        block.liquid = GrugLiquids.canonical(liquid);
+    }
+
+    /**
      * Declares that the block is a full, opaque cube even though it draws its own geometry: it
      * blocks light and hides the faces of the blocks beside it, the way a block with a model does.
      *

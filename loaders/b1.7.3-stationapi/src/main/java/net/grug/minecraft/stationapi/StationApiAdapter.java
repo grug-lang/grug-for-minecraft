@@ -31,6 +31,7 @@ import net.grug.minecraft.grug.BlockDrop;
 import net.grug.minecraft.grug.BlockPos;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugBlockEntityNbt;
+import net.grug.minecraft.grug.GrugDeclarations;
 import net.grug.minecraft.grug.GrugDisplayTicks;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugInsertSlots;
@@ -1637,6 +1638,9 @@ public class StationApiAdapter extends GrugRecipeBookAdapter implements ModLoade
         if (block == null) {
             return null;
         }
+        if (block instanceof GrugBlock) {
+            return GrugDeclarations.liquidOf(((GrugBlock) block).blockFileId);
+        }
         Material material = block.material;
         if (material == Material.WATER) {
             return "minecraft:water";
@@ -1668,6 +1672,9 @@ public class StationApiAdapter extends GrugRecipeBookAdapter implements ModLoade
         Block block = GrugLinkArms.tableEntry(Block.BLOCKS, world.getBlockId(posX, posY, posZ));
         if (block == null) {
             return false;
+        }
+        if (block instanceof GrugBlock) {
+            return GrugDeclarations.liquidOf(((GrugBlock) block).blockFileId) != null;
         }
         Material material = block.material;
         if (material != Material.WATER && material != Material.LAVA) {

@@ -1138,6 +1138,9 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
         if (block == null) {
             return null;
         }
+        if (block instanceof GrugBlock) {
+            return GrugDeclarations.liquidOf(((GrugBlock) block).blockFileId);
+        }
         Material material = block.material;
         if (material == Material.WATER) {
             return "minecraft:water";
@@ -1171,6 +1174,9 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
                         Block.BY_ID, GrugWorldAccess.blockId(world, posX, posY, posZ));
         if (block == null) {
             return false;
+        }
+        if (block instanceof GrugBlock) {
+            return GrugDeclarations.liquidOf(((GrugBlock) block).blockFileId) != null;
         }
         Material material = block.material;
         if (material != Material.WATER && material != Material.LAVA) {

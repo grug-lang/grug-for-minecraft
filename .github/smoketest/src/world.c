@@ -89,10 +89,10 @@ bool toy_solid(const char* name) {
     if (!strcmp(name, "minecraft:flowing_lava")) return false;
     if (!strcmp(name, "minecraft:water")) return false;
     if (!strcmp(name, "minecraft:flowing_water")) return false;
-    return true;
+    return !block_liquid(name);
 }
 static bool toy_liquid(const char* name) {
-    return name && canonical_liquid(name) != NULL;
+    return name && block_liquid(name) != NULL;
 }
 // Whether a liquid cell is a source rather than a liquid that only flows (#2035). The four loaders
 // before 1.20.6 answer from the block's metadata and not its block id: TilePump.isPumpableLiquid's
