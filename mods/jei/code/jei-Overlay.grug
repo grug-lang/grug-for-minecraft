@@ -197,6 +197,10 @@ recipe_area_height: number = 0
 # The transfer button sits at the right of the recipe layout, so its press needs this width, and it
 # is the last frame's, like the title's own measured width.
 recipe_category_width: number = 0
+# The category the last frame's transfer buttons and catalyst column were drawn for, since a press
+# or key can follow a category change before the next frame.
+recipe_width_category: number = -1
+catalyst_category: number = -1
 # The catalyst column the last frame drew, which a press is tested against, and the position of the
 # catalyst the pointer is over, which the recipe and uses keys read, or -1 over none.
 catalyst_left: number = 0
@@ -347,6 +351,7 @@ export click(ctx: OverlayClickContext) {
         if String.length(area) > 0 {
             category: number = _click_area_category(area)
             if category >= 0 {
+                _set_focused(false)
                 _open_category(category)
                 _play_click()
                 ctx.take()
@@ -1341,6 +1346,7 @@ local _draw_recipes(ctx: OverlayRenderContext) {
     kind: string = recipe_category_kind(category)
     width: number = _category_width(ctx, kind)
     recipe_category_width = width
+    recipe_width_category = category
     height: number = _category_height(kind)
     title: string = _strip_styling(_category_name(category))
     if ctx.text_width(title) > recipe_title_width {
@@ -1435,6 +1441,7 @@ local _draw_transfer_button(ctx: OverlayRenderContext, category: number, recipe:
 local _draw_catalysts(ctx: OverlayRenderContext, category: number, gui_left: number, gui_top: number, area_height: number, mouse_x: number, mouse_y: number) {
     size: number = recipe_catalyst_count(category)
     catalyst_size = size
+    catalyst_category = category
     catalyst_hover = -1
     if size <= 0 {
         return
@@ -1476,6 +1483,9 @@ local _draw_catalysts(ctx: OverlayRenderContext, category: number, gui_left: num
 
 # The position of the drawn catalyst under the pointer, or -1 over none.
 local _catalyst_at(mouse_x: number, mouse_y: number) number {
+    if catalyst_category != _category_global() {
+        return -1
+    }
     index: number = 0
     while index < catalyst_size {
         slot_x: number = catalyst_left + 6 + _idiv(index, catalyst_per_column) * 16
@@ -1544,7 +1554,7 @@ local _recipe_key(ctx: OverlayKeyContext) {
         ctx.take()
         return
     }
-    if (key == key_recipe or key == key_uses) and not ctx.ctrl() and not ctx.shift() and catalyst_hover >= 0 and catalyst_hover < recipe_catalyst_count(_category_global()) {
+    if (key == key_recipe or key == key_uses) and not ctx.ctrl() and not ctx.shift() and catalyst_hover >= 0 and catalyst_category == _category_global() {
         _open_catalyst(catalyst_hover, key == key_uses)
     }
     ctx.take()
@@ -1571,12 +1581,17 @@ local _recipe_click(ctx: OverlayClickContext) {
         # closes the screen, as the reference's onClose does, and clears the history with it.
         recipe: number = _transfer_button_at(mouse_x, mouse_y, gui_left, gui_top)
         if recipe >= 0 {
-            if container_transfer(_category_global(), recipe, ctx.shift()) {
-                recipes_open = false
-                recipe_hover_item = -1
-                _publish_recipes_open()
-                _rhistory_clear()
-                _play_click()
+            # A button that is greyed out, or hidden for having no handler, takes the press
+            # and does nothing. In singleplayer container_transfer answers once the move is
+            # queued, so it cannot refuse one by itself.
+            if container_transfer_state(_category_global(), recipe) == 0 {
+                if container_transfer(_category_global(), recipe, ctx.shift()) {
+                    recipes_open = false
+                    recipe_hover_item = -1
+                    _publish_recipes_open()
+                    _rhistory_clear()
+                    _play_click()
+                }
             }
             ctx.take()
             return
@@ -1643,7 +1658,7 @@ local _open_catalyst(position: number, uses: bool) {
 # measured from the font and a click cannot.
 local _transfer_button_at(mouse_x: number, mouse_y: number, gui_left: number, gui_top: number) number {
     category: number = _category_global()
-    if recipe_category_width <= 0 {
+    if recipe_category_width <= 0 or recipe_width_category != category {
         return -1
     }
     kind: string = recipe_category_kind(category)

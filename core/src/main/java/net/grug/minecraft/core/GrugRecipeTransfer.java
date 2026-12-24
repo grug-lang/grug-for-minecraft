@@ -291,7 +291,8 @@ public final class GrugRecipeTransfer {
      * to break a tie, then the slots themselves by count and index.
      */
     private static void order(List<Available> available) {
-        final List<Available> all = available;
+        // A copy, because the sort rearranges the list while the comparator totals it.
+        final List<Available> all = new ArrayList<Available>(available);
         available.sort(
                 (left, right) -> {
                     int leftTotal = total(all, left.item);
