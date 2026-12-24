@@ -117,7 +117,8 @@ public class ClientForgeAdapter extends ForgeAdapter {
     /** The creative screen's menu is the client's own and has no type to name. */
     @Override
     public String containerMenuKind(Object playerObj) {
-        return menuPlayer(playerObj).containerMenu instanceof CreativeModeInventoryScreen.ItemPickerMenu
+        return menuPlayer(playerObj).containerMenu
+                        instanceof CreativeModeInventoryScreen.ItemPickerMenu
                 ? null
                 : super.containerMenuKind(playerObj);
     }
