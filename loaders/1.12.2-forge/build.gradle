@@ -91,18 +91,18 @@ tasks.withType(JavaCompile).configureEach {
     }
 }
 
+// ForgeGradle swaps these directories on the runs' classpath for the jar below Minecraft 1.13. That
+// jar is missing until something builds it, and layerJar's reobfJar renames it to SRG in place, which
+// a development run cannot load.
+legacy {
+    fixClasspath = false
+}
+
 // FML 1.12.2 reads a development mod's classes and resources from one directory.
 sourceSets.each {
     def dir = layout.buildDirectory.dir("sourcesSets/$it.name")
     it.output.resourcesDir = dir
     it.java.destinationDirectory = dir
-}
-
-// The runs' classpath holds this loader as its jar, not as the directory above, and a run task does
-// not build it by itself. Without this a run in a fresh checkout has no GrugModLoader to construct,
-// unless an earlier task happened to leave the jar behind.
-tasks.withType(JavaExec).matching { it.name in ['runClient', 'runServer'] }.configureEach {
-    dependsOn 'jar'
 }
 
 // This loader's layer of the universal jar, at the path universal_jar.py and run-loader.sh expect

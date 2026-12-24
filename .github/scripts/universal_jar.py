@@ -142,6 +142,11 @@ LAYERS = {
 }
 
 
+# Layers that only boot: they report grug's unsupported-game error to a player, so the jar's list
+# of the games grug runs on leaves them out (#3168).
+SKELETONS = frozenset({"1.12.2-forge"})
+
+
 class AssemblyError(Exception):
     pass
 
@@ -262,7 +267,9 @@ def root_mods_toml(version):
 
 
 def supported_games():
-    return "".join(f"{game.name}\n" for game in GAMES if game.expect).encode()
+    return "".join(
+        f"{game.name}\n" for game in GAMES if game.expect and game.expect not in SKELETONS
+    ).encode()
 
 
 def files_of(archive):
