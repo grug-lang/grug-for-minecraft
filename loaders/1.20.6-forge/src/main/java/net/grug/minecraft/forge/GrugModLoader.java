@@ -1333,8 +1333,6 @@ public class GrugModLoader {
      */
     private static BlockBehaviour.Properties customRenderProperties(
             BlockBehaviour.Properties properties, GrugBlockData blockData) {
-        return blockData.customRender && !blockData.opaqueCube
-                ? properties.noOcclusion()
-                : properties;
+        return blockData.seeThrough() ? properties.noOcclusion() : properties;
     }
 }

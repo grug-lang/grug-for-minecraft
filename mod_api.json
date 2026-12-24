@@ -2285,6 +2285,17 @@
 						}
 					]
 				},
+				"set_liquid": {
+					"description": "Declares that this block is a still source of a liquid, such as buildcraft:oil, so Level.get_liquid names it and Level.is_liquid_source answers true for it. The name is declared a liquid as declare_liquid declares it, and one that is not a resource id is reported. As a liquid block it has nothing to collide with or target, so it needs no set_shape, and it is not a full opaque cube: nothing suffocates inside it and it hides no neighbour's face. It has no flowing form and cannot be swum in. Only legal on the context init() was passed, while that call is running: a context saved for later is refused.",
+					"parameters": [
+						{
+							"name": "liquid",
+							"type": {
+								"name": "string"
+							}
+						}
+					]
+				},
 				"set_material": {
 					"description": "Sets the material of the block (e.g., 'wood', 'stone'). Only legal on the context init() was passed, while that call is running: a context saved for later is refused.",
 					"parameters": [
@@ -9121,6 +9132,35 @@
 							"name": "stack",
 							"type": {
 								"name": "ItemStack"
+							}
+						}
+					]
+				},
+				"place_temporary_block": {
+					"description": "Test only: places a block as Level.place_block does, in the level get_client_level answers, and puts back the block that was there when the test ends, whether it passed or failed, the last placement first. It is for a block outside the area the next room build clears, which a failed test would otherwise leave in the world. Only the block's name is put back, so it is not for a cell whose metadata or block entity has to survive. The block is put back in the dimension the test started in, so a call while the test player is outside the overworld is an err that places nothing. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",
+					"parameters": [
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "z",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "block_name",
+							"type": {
+								"name": "string"
 							}
 						}
 					]

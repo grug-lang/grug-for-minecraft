@@ -38,7 +38,7 @@ static union grug_value Level_get_liquid(ARGS) {
     long p[3];
     pos_arg(a, p);
     struct block* b = find_block(p[0], p[1], p[2]);
-    const char* name = b ? canonical_liquid(b->name) : NULL;
+    const char* name = b ? block_liquid(b->name) : NULL;
     uint64_t o = new_obj(K_OPTION);
     if (name) {
         objs[o - 1].has = true;
@@ -107,6 +107,10 @@ static union grug_value Level_place_block(ARGS) {
     return none();
 }
 REGISTER("Level", "place_block", Level_place_block);
+// The context sits where place_block's level does. Every test starts in a fresh world here, so what
+// the block replaced needs no restoring.
+static union grug_value TTC_place_temporary_block(ARGS) { return Level_place_block(gst, a, g); }
+REGISTER("TestTickContext", "place_temporary_block", TTC_place_temporary_block);
 
 static union grug_value Level_explode(ARGS) {
     UNUSED;

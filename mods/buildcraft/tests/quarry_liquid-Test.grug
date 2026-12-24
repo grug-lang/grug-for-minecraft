@@ -16,6 +16,8 @@
 # step there. Kinds of waterlogged block the test does not reach, because place_block places a
 # block's default state and those default states are not waterlogged: a waterlogged stair, slab or
 # fence. They fail the same way, since get_liquid reads the block and not its fluid state.
+# Oil is soft as water is, so an oil block on an interior cell stays and one on a frame cell gets a
+# frame over it, with no step spent on clearing either.
 # The quarry faces south (metadata 3), so its box is the 11 by 5 by 11 area that starts 5 blocks to
 # its west and 11 to its north, from its own height up. The world's clock is set by hand so every tick
 # of the quarry is a work step: the work needs 25 energy and 20 ticks of the world's clock since the
@@ -51,6 +53,8 @@ export tick(ctx: TestTickContext) {
     level.place_block(box_x, y + 2, box_z, "minecraft:water")
     level.place_block(box_x + 10, y + 2, box_z + 10, "minecraft:lava")
     level.place_block(box_x + 5, y, box_z + 6, "minecraft:stone")
+    level.place_block(box_x + 4, y, box_z + 4, "grug:oil_still")
+    level.place_block(box_x + 10, y + 2, box_z, "grug:oil_still")
 
     # The step the seagrass clear adds on 1.20.6, where the block exists.
     expected_steps: number = 92
@@ -117,6 +121,9 @@ export tick(ctx: TestTickContext) {
     ctx.assert(level.get_liquid(box_x + 2, y, box_z + 2).has(), "The quarry should leave the water in the box alone.")
     ctx.assert(level.get_liquid(box_x + 3, y, box_z + 3).has(), "The quarry should leave the lava in the box alone.")
     ctx.assert(level.get_liquid(box_x + 10, y + 2, box_z + 10).has(), "The quarry should leave the lava on the frame cell alone.")
+
+    ctx.assert(level.get_liquid(box_x + 4, y, box_z + 4).has(), "The quarry should leave the oil in the box alone.")
+    ctx.assert(level.get_block(box_x + 10, y + 2, box_z) == "grug:frame", "A frame should go over the oil on a frame cell.")
 
     # Soft water is not cleared before the frame goes in, and unbreakable lava gets no frame.
     ctx.assert(level.get_block(box_x, y + 2, box_z) == "grug:frame", "A frame should go over the water on a frame cell.")

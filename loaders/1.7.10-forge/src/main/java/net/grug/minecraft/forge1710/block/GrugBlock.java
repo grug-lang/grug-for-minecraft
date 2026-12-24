@@ -98,7 +98,7 @@ public class GrugBlock extends BlockContainer {
         // is reachable through blockFileId. A block that draws its own geometry is not a full cube,
         // unless it declared set_opaque_cube, in which case the cube it draws blocks light as a
         // model does.
-        if (data.customRender && !data.opaqueCube) {
+        if (data.seeThrough()) {
             this.fullBlock = false;
             this.setLightOpacity(0);
         }
@@ -184,8 +184,7 @@ public class GrugBlock extends BlockContainer {
     public boolean isOpaqueCube() {
         if (!constructed) return true;
         GrugBlockData data = GrugDeclarations.blockDataByFileId.get(this.blockFileId);
-        return data == null
-                || (!data.slab && !data.stairs && (!data.customRender || data.opaqueCube));
+        return data == null || (!data.slab && !data.stairs && !data.seeThrough());
     }
 
     /**
@@ -197,8 +196,7 @@ public class GrugBlock extends BlockContainer {
     public boolean renderAsNormalBlock() {
         if (!constructed) return true;
         GrugBlockData data = GrugDeclarations.blockDataByFileId.get(this.blockFileId);
-        return data == null
-                || (!data.slab && !data.stairs && (!data.customRender || data.opaqueCube));
+        return data == null || (!data.slab && !data.stairs && !data.seeThrough());
     }
 
     /** Whether the block draws its own geometry, declared by set_custom_render. */

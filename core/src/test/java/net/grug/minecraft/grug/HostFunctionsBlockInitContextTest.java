@@ -92,6 +92,40 @@ class HostFunctionsBlockInitContextTest {
      * without this test the arm was reached by the 1.20.6 game run alone (#3090).
      */
     @Test
+    void aLiquidBlockDeclaresItsLiquid() {
+        GrugBlockData block = new GrugBlockData(BLOCK);
+
+        HostFunctions.BlockInitContext_set_liquid(contextId(block), "grug:declared_liquid");
+
+        assertEquals("grug:declared_liquid", block.liquid);
+        assertTrue(block.seeThrough(), "A liquid is no opaque cube.");
+        assertEquals("grug:declared_liquid", GrugLiquids.canonical("grug:declared_liquid"));
+        assertTrue(drain().isEmpty(), "A legal call reports nothing.");
+    }
+
+    @Test
+    void aLiquidNameThatIsNoResourceIdIsReported() {
+        GrugBlockData block = new GrugBlockData(BLOCK);
+
+        HostFunctions.BlockInitContext_set_liquid(contextId(block), "Not A Liquid");
+
+        assertEquals(null, block.liquid);
+        assertEquals(1, drain().size(), "The bad name is reported once.");
+    }
+
+    @Test
+    void aLiquidDeclaredOnASavedContextIsReported() {
+        GrugBlockData block = new GrugBlockData(BLOCK);
+        long context = contextId(block);
+        GrugDeclarations.closeInitContext();
+
+        HostFunctions.BlockInitContext_set_liquid(context, "grug:declared_liquid");
+
+        assertEquals(null, block.liquid);
+        assertEquals(1, drain().size(), "The stale context is reported once.");
+    }
+
+    @Test
     void aPlainBlockDrawsItsGeometryFromTheGamesModel() {
         GrugBlockData block = new GrugBlockData(BLOCK);
 

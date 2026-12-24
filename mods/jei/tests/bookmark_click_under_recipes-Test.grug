@@ -8,7 +8,7 @@
 # The test bookmarks the item under the pointer, opens the recipe view on it, and then presses where
 # the view is not: on the bookmark list's first cell, which holds that bookmark, with another stack
 # on the cursor, which a left click would delete; with a right click on the same cell, which would
-# give the bookmark; and on the list's button, which would hide the list. Every click has to be taken
+# give the bookmark, as a middle click would give a stack of it; and on the list's button, which would hide the list. Every click has to be taken
 # by the recipe view and change nothing. The bookmark key over the cell then removes the bookmark with
 # the view still open, as the reference's does, which also proves the list is still shown.
 
@@ -192,7 +192,7 @@ export tick(ctx: TestTickContext) {
     # from happening. A give is queued to the integrated server on 1.20.6 and lands a tick or more
     # later, so the hand is read again after the time such a give would need.
     if step == 7 {
-        ctx.assert(ctx.click_screen(_cell_centre_x(0), _cell_centre_y(), 2), "The open recipe view should take a right click over the bookmark list.")
+        ctx.assert(ctx.click_screen(_cell_centre_x(0), _cell_centre_y(), 1), "The open recipe view should take a right click over the bookmark list.")
         retry_at = ctx.current_tick() + 40
         step = 8
         ctx.not_done()
@@ -210,21 +210,41 @@ export tick(ctx: TestTickContext) {
         return
     }
 
+    # A middle click would give a full stack, which the view has to keep from happening as well.
+    if step == 9 {
+        ctx.assert(ctx.click_screen(_cell_centre_x(0), _cell_centre_y(), 2), "The open recipe view should take a middle click over the bookmark list.")
+        retry_at = ctx.current_tick() + 40
+        step = 10
+        ctx.not_done()
+        return
+    }
+    if step == 10 {
+        if ctx.current_tick() < retry_at {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(ctx.get_held_count(ctx.get_player()) == 0, "A middle click the recipe view took should give no bookmark.")
+        ctx.assert(_file_text() == file_before, "A middle click the recipe view took should not change the bookmarks.")
+        step = 11
+        ctx.not_done()
+        return
+    }
+
     # The list's own show/hide button, with the list non-empty, would toggle the list off. The view
     # takes the press instead.
-    if step == 9 {
+    if step == 11 {
         ctx.assert(ctx.click_screen(_button_x(), _button_y(ctx), 0), "The open recipe view should take a press on the bookmark list's button.")
         ctx.assert(_screen_open(ctx), "The recipe view should still be open after the presses.")
         _park(ctx, _cell_centre_x(0), _cell_centre_y())
         retry_at = ctx.current_tick()
-        step = 10
+        step = 12
         ctx.not_done()
         return
     }
 
     # The bookmark key over the cell removes the bookmark with the view open. A list the button had
     # hidden would leave the press to the view and keep its bookmark.
-    if step == 10 {
+    if step == 12 {
         if ctx.current_tick() < retry_at + _frame_ticks() {
             ctx.not_done()
             return

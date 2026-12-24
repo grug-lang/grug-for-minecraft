@@ -2017,6 +2017,7 @@ public class GrugTestRunner {
         GrugTestState.testOrigin = null;
         GrugTestState.movedEye = null;
         GrugTestState.maxTestTicks = DEFAULT_MAX_TEST_TICKS;
+        GrugTemporaryBlocks.forget();
         // A number a mod reported for a test is that test's, so this one starts with none and a
         // read of one cannot answer with what an earlier test's world pass published (#1957).
         GrugReportedNumbers.clear();
@@ -2391,6 +2392,8 @@ public class GrugTestRunner {
         // dimension is travelled back through the loader's own path before the position is put
         // back (#2302). See #393, #408 and #609.
         boxBuilder.restorePlayer();
+        // After the player, whose restore travels back to the dimension these were placed in.
+        GrugTemporaryBlocks.restore();
     }
 
     /**

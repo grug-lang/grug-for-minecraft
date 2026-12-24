@@ -13,7 +13,7 @@ export init(ctx: BlockInitContext) {
     ctx.set_block_entity(e"tank_entity")
     ctx.set_custom_render()
     ctx.set_shape()
-    # An oil or fuel bucket fills the tank, and neither liquid has a block (see refinery-Block).
+    # An oil or fuel bucket fills the tank, so both names are declared (see refinery-Block).
     declare_liquid("buildcraft:oil")
     declare_liquid("buildcraft:fuel")
 }

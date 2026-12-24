@@ -18,6 +18,7 @@ import net.grug.minecraft.core.GrugRunWindow;
 import net.grug.minecraft.core.GrugScreenCalls;
 import net.grug.minecraft.core.GrugSettleReport;
 import net.grug.minecraft.core.GrugSoundArgs;
+import net.grug.minecraft.core.GrugTemporaryBlocks;
 import net.grug.minecraft.core.GrugTestRunner;
 import net.grug.minecraft.core.GrugWorldRevision;
 import net.grug.minecraft.core.ModLoaderAdapter;
@@ -93,6 +94,28 @@ public class HostFunctions extends PendingHostFunctions {
     public static long TestTickContext_get_client_level(long contextId) {
         if (!requireTickContext("TestTickContext.get_client_level", contextId)) return 0;
         return addLevel("TestTickContext.get_client_level", GrugCore.getAdapter().getLevel());
+    }
+
+    /**
+     * Test only: {@code Level.place_block} in the test's level, undone when the test ends. See
+     * {@link GrugTemporaryBlocks}.
+     */
+    public static void TestTickContext_place_temporary_block(
+            long contextId, double x, double y, double z, String blockName) {
+        if (!requireTickContext("TestTickContext.place_temporary_block", contextId)) return;
+        ModLoaderAdapter adapter = GrugCore.getAdapter();
+        // The restore runs after the runner has brought the player back to the overworld, so a
+        // block
+        // placed in another dimension would be put back into the wrong one.
+        if (!"overworld".equals(adapter.testPlayerDimension())) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "TestTickContext.place_temporary_block: Only the overworld's blocks can be put"
+                            + " back.");
+            return;
+        }
+        worldChanged();
+        GrugTemporaryBlocks.place(adapter, x, y, z, blockName);
     }
 
     private static long addLevel(String method, Object level) {
@@ -8079,6 +8102,28 @@ public class HostFunctions extends PendingHostFunctions {
         if (block == null) return;
 
         block.material = materialName;
+    }
+
+    /**
+     * Declares that the block is a still source of {@code liquid}, so {@code Level.get_liquid}
+     * names it and {@code Level.is_liquid_source} answers true for it. The name is declared a
+     * liquid as {@code declare_liquid} declares it.
+     */
+    public static void BlockInitContext_set_liquid(long contextId, String liquid) {
+        GrugBlockData block = requireBlockInitContext("BlockInitContext.set_liquid", contextId);
+        if (block == null) return;
+
+        if (!GrugRecipeTree.isResourceId(liquid)) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "BlockInitContext.set_liquid: "
+                            + liquid
+                            + " is not a resource id. A liquid name is a namespace, a colon and a"
+                            + " path, such as buildcraft:oil.");
+            return;
+        }
+        GrugLiquids.declare(liquid);
+        block.liquid = GrugLiquids.canonical(liquid);
     }
 
     /**

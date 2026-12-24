@@ -99,25 +99,20 @@ public class GrugBlock extends BlockWithBlockEntity {
     }
 
     /**
-     * Like {@link #drawsCustomGeometry}, but for the {@code Block} constructor, which asks about
-     * the block's solidity before {@code blockFileId} is set, when there is no data to read yet. A
-     * missing entry answers false, so the block is an ordinary cube until it is declared.
+     * Whether the block declared that it is not a full opaque cube ({@link
+     * GrugBlockData#seeThrough}), for the {@code Block} constructor, which asks about the block's
+     * solidity before {@code blockFileId} is set, when there is no data to read yet. A missing
+     * entry answers false, so the block is an ordinary cube until it is declared.
      */
-    public boolean drawsCustomGeometryOnceDeclared() {
+    public boolean declaredSeeThrough() {
         GrugBlockData data = GrugDeclarations.blockDataByFileId.get(this.blockFileId);
-        return data != null && data.customRender;
+        return data != null && data.seeThrough();
     }
 
-    /**
-     * Whether the block declared set_opaque_cube, so the cube it draws is a full, opaque one that
-     * hides its neighbours' faces and blocks light like a model does.
-     *
-     * <p>Like {@link #drawsCustomGeometryOnceDeclared}, this is readable while the {@code Block}
-     * constructor runs, before {@code blockFileId} is set: a missing entry answers false.
-     */
-    public boolean declaresOpaqueCube() {
+    /** Whether the block declared set_liquid, which the mixins answer as not solid. */
+    public boolean declaredLiquid() {
         GrugBlockData data = GrugDeclarations.blockDataByFileId.get(this.blockFileId);
-        return data != null && data.opaqueCube;
+        return data != null && data.liquid != null;
     }
 
     /**
@@ -366,6 +361,10 @@ public class GrugBlock extends BlockWithBlockEntity {
         // This version keeps one shape on the shared Block instance, so it goes back to the full
         // cube afterwards or the next block of this type is ray traced against this one's box.
         Box box = union(x, y, z, shape.selection());
+        // A shape with no selection box, such as a liquid's, is targeted by nothing.
+        if (box == null) {
+            return null;
+        }
         this.setShape(
                 (float) (box.minX - x),
                 (float) (box.minY - y),

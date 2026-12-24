@@ -65,7 +65,7 @@ public class GrugBlock extends BlockContainer {
         // data is not reachable yet. A block that draws its own geometry is not a full cube, unless
         // it declared set_opaque_cube, in which case the cube it draws blocks light as a model
         // does.
-        if (drawsCustomGeometry() && !blockData().opaqueCube) {
+        if (blockData().seeThrough()) {
             opaqueCubeLookup[id] = false;
             lightOpacity[id] = 0;
         }
@@ -90,7 +90,7 @@ public class GrugBlock extends BlockContainer {
     @Override
     public boolean isOpaqueCube() {
         GrugBlockData data = GrugDeclarations.blockDataByFileId.get(this.blockFileId);
-        return data == null || !data.customRender || data.opaqueCube;
+        return data == null || !data.seeThrough();
     }
 
     /**
@@ -109,7 +109,7 @@ public class GrugBlock extends BlockContainer {
     @Override
     public boolean renderAsNormalBlock() {
         GrugBlockData data = GrugDeclarations.blockDataByFileId.get(this.blockFileId);
-        return data == null || !data.customRender || data.opaqueCube;
+        return data == null || !data.seeThrough();
     }
 
     public long getEntityFileId() {
@@ -383,6 +383,10 @@ public class GrugBlock extends BlockContainer {
         // This version keeps one shape on the shared Block instance, so it goes back to the full
         // cube afterwards or the next block of this type is ray traced against this one's box.
         AxisAlignedBB box = union(x, y, z, shape.selection());
+        // A shape with no selection box, such as a liquid's, is targeted by nothing.
+        if (box == null) {
+            return null;
+        }
         this.setBlockBounds(
                 (float) (box.minX - x),
                 (float) (box.minY - y),

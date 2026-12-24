@@ -1,0 +1,10 @@
+# BuildCraft 2.2.14's BlockOilStill, "Oil": a still source of buildcraft:oil, which the pump takes
+# like any other liquid. It has hardness 100 and leaves no item, and like every liquid block it has no
+# collision, cannot be targeted and suffocates nobody. Flowing oil, the seeps and placing it with the bucket are not
+# ported yet (#2429).
+export init(ctx: BlockInitContext) {
+    ctx.set_hardness(100.0)
+    ctx.set_material("stone")
+    ctx.set_liquid("buildcraft:oil")
+    ctx.set_drops_nothing()
+}

@@ -24,6 +24,7 @@ import net.grug.minecraft.core.GrugTickLockstep;
 import net.grug.minecraft.core.GrugWorldReady;
 import net.grug.minecraft.core.GrugWorldRevision;
 import net.grug.minecraft.core.ModLoaderAdapter;
+import net.grug.minecraft.forge.block.GrugBlock;
 import net.grug.minecraft.forge.block.entity.GrugBlockEntity;
 import net.grug.minecraft.forge.gui.GrugMenu;
 import net.grug.minecraft.forge.mixin.LayerLightSectionStorageAccessor;
@@ -33,6 +34,7 @@ import net.grug.minecraft.grug.BlockPos;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugBlockEntityNbt;
 import net.grug.minecraft.grug.GrugBlockUse;
+import net.grug.minecraft.grug.GrugDeclarations;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugInsertSlots;
 import net.grug.minecraft.grug.GrugLevelKey;
@@ -1858,6 +1860,9 @@ public abstract class ForgeAdapter extends GrugRecipeBookAdapter implements ModL
     public String getLiquid(Object levelObj, double x, double y, double z) {
         Level world = (Level) levelObj;
         net.minecraft.core.BlockPos pos = blockPosOf(x, y, z);
+        if (world.getBlockState(pos).getBlock() instanceof GrugBlock grugBlock) {
+            return GrugDeclarations.liquidOf(grugBlock.blockFileId);
+        }
         // A waterlogged block, kelp, seagrass and a bubble column all have a non-empty water fluid
         // state, but 2.2.14's API.softBlock tests the block's material, so a liquid is a liquid
         // block here too: still or flowing water, and either lava (#1943).
@@ -1888,6 +1893,9 @@ public abstract class ForgeAdapter extends GrugRecipeBookAdapter implements ModL
     public boolean isLiquidSource(Object levelObj, double x, double y, double z) {
         Level world = (Level) levelObj;
         net.minecraft.core.BlockPos pos = blockPosOf(x, y, z);
+        if (world.getBlockState(pos).getBlock() instanceof GrugBlock grugBlock) {
+            return GrugDeclarations.liquidOf(grugBlock.blockFileId) != null;
+        }
         if (!(world.getBlockState(pos).getBlock() instanceof LiquidBlock)) {
             return false;
         }

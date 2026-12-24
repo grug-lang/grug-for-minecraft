@@ -377,7 +377,7 @@ struct files_ref {
 // The host stores hardness, resistance and light as a float (HostFunctions.BlockInitContext_set_*),
 // and every loader computes the light level from that float, so the model keeps the same width: a
 // double 0.33333333 times 15 truncates to 4 where the game's float times 15 gives 5 (#2130).
-struct blockdef { const char* name; long be_file; long slots; bool shape; bool drops_nothing; bool custom_render; bool opaque_cube; bool display_tick; bool frame_render_bounds; float resistance; float light; bool slab; bool stairs; bool face_meta; float hardness; bool needs_pickaxe; char harvest_tool[10]; double harvest_level; };
+struct blockdef { const char* name; long be_file; long slots; bool shape; bool drops_nothing; bool custom_render; bool opaque_cube; bool display_tick; bool frame_render_bounds; float resistance; float light; bool slab; bool stairs; bool face_meta; float hardness; bool needs_pickaxe; char harvest_tool[10]; double harvest_level; const char* liquid; };
 enum { BLOCK_UNRESOLVED = -2, BLOCK_NO_ENTITY = -1 };  // anything else is the BlockEntity file's index
 // LiquidResponse's three answers (the liquidity rules in mods/coverage/tests). r->x holds an
 // amount and r->str a liquid name; r->z is the answer's kind.
@@ -721,6 +721,8 @@ const struct recipe* match_recipe(const struct recipe* rs, size_t n, const char*
 
 // liquids.c
 const char* canonical_liquid(const char* name);
+const char* block_liquid(const char* name);
+const char* declare_liquid_name(const char* caller, const char* name);
 extern struct declared_liquid* declared_liquids;
 const char* declared_liquid(const char* name);
 const char* flowing_liquid(const char* name);
