@@ -8945,6 +8945,10 @@ public class HostFunctions extends PendingHostFunctions {
     }
 
     public static long BlockEntity_get_store(long blockEntityId) {
+        if (!GrugSavedNumbers.isHolder(HostFunctionHelpers.resolveBlockEntity(blockEntityId))) {
+            Grug.hostFunctionErrorHappened(Grug.statePtr, "Only a grug block entity has a store");
+            return 0;
+        }
         return runningModStore("BlockEntity.get_store");
     }
 
