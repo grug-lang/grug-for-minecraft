@@ -106,7 +106,8 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
 
     @Override
     public boolean appliesBlockDeclaration(String method) {
-        return method.equals("BlockInitContext.set_face_metadata");
+        return method.equals("BlockInitContext.set_harvest_tool")
+                || method.equals("BlockInitContext.set_face_metadata");
     }
 
     /**
