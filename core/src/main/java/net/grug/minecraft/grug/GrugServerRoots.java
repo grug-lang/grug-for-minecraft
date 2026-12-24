@@ -20,6 +20,9 @@ public final class GrugServerRoots {
 
         void call(long entityHandle, String function, List<GrugObject> owner);
 
+        /** Calls an export that takes two entities, such as {@code item_crafted}. */
+        void call(long entityHandle, String function, long first, long second);
+
         void destroy(long entityHandle);
     }
 
@@ -36,6 +39,13 @@ public final class GrugServerRoots {
                 public void call(long entityHandle, String function, List<GrugObject> owner) {
                     GrugEntities.callExportFnWithOwner(
                             entityHandle, Grug.getExportFnId("Server", function), owner, null);
+                }
+
+                @Override
+                @GrugGenerated("the call into the VM: a unit test cannot make a grug entity")
+                public void call(long entityHandle, String function, long first, long second) {
+                    Grug.callExportFn(
+                            entityHandle, Grug.getExportFnId("Server", function), first, second);
                 }
 
                 @Override
@@ -131,6 +141,20 @@ public final class GrugServerRoots {
             entities.call(root.handle, "init", root.owner);
         }
         return new ArrayList<>(roots.values());
+    }
+
+    /**
+     * Tells {@code mod}'s instance what a player did with a stack, through one of its exports. A
+     * mod with no instance hears nothing.
+     */
+    static void tell(String mod, String function, long playerId, long stackId) {
+        GrugStateLock.lock();
+        try {
+            Root root = roots.get(mod);
+            if (root != null) entities.call(root.handle, function, playerId, stackId);
+        } finally {
+            GrugStateLock.unlock();
+        }
     }
 
     /**

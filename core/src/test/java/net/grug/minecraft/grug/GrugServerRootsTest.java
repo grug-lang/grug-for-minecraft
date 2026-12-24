@@ -55,6 +55,11 @@ class GrugServerRootsTest {
                     }
 
                     @Override
+                    public void call(long handle, String function, long first, long second) {
+                        calls.add(function + " " + handle + " " + first + " " + second);
+                    }
+
+                    @Override
                     public void destroy(long handle) {
                         calls.add("destroy " + handle);
                     }
@@ -123,6 +128,16 @@ class GrugServerRootsTest {
                         "create 1",
                         "init 10"),
                 calls);
+    }
+
+    @Test
+    void tellsOnlyTheNamedModsInstance() {
+        GrugServerRoots.register(file("a/code/main-Server.grug", 1));
+        GrugServerRoots.tick("world");
+        calls.clear();
+        GrugServerRoots.tell("a", "item_crafted", 5, 6);
+        GrugServerRoots.tell("b", "item_crafted", 5, 6);
+        assertEquals(List.of("item_crafted 10 5 6"), calls);
     }
 
     @Test

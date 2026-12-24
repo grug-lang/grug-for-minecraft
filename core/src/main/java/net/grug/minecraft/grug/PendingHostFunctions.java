@@ -162,10 +162,6 @@ class PendingHostFunctions {
         return 0;
     }
 
-    public static void TestTickContext_craft_item(long a0, long a1, long a2) {
-        unsupported("TestTickContext.craft_item");
-    }
-
     public static double TestTickContext_dropped_experience(
             long a0, double a1, double a2, double a3, double a4) {
         unsupported("TestTickContext.dropped_experience");
@@ -211,10 +207,6 @@ class PendingHostFunctions {
         unsupported("TestTickContext.mine_block");
     }
 
-    public static void TestTickContext_pick_up_item(long a0, long a1, long a2) {
-        unsupported("TestTickContext.pick_up_item");
-    }
-
     public static double TestTickContext_screen_height(long a0) {
         unsupported("TestTickContext.screen_height");
         return 0;
@@ -235,11 +227,6 @@ class PendingHostFunctions {
     public static double TestTickContext_sheep_color(long a0, long a1) {
         unsupported("TestTickContext.sheep_color");
         return 0;
-    }
-
-    public static void TestTickContext_use_block_face(
-            long a0, long a1, double a2, double a3, double a4, double a5) {
-        unsupported("TestTickContext.use_block_face");
     }
 
     public static void TestTickContext_use_held_item(long a0, long a1) {

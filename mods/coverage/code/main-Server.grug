@@ -17,6 +17,15 @@ export tick() {
     store.set_number("server_ticks", tick_count)
 }
 
+# What a player crafted and picked up, which server_events-Test reads back (#2894).
+export item_crafted(player: Player, stack: ItemStack) {
+    me.get_store().set_number("crafted", stack.count())
+}
+
+export item_picked_up(player: Player, stack: ItemStack) {
+    me.get_store().set_number("picked_up", stack.count())
+}
+
 # craft_result_context-Test: a lone bone in the middle of a grid makes as much coal of its damage.
 export craft_result(ctx: CraftingContext) {
     middle: Option[Item] = ctx.get_item(4)

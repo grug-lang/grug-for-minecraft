@@ -25,6 +25,7 @@ import net.grug.minecraft.core.GrugSoundArgs;
 import net.grug.minecraft.core.GrugStacks;
 import net.grug.minecraft.core.GrugTemporaryBlocks;
 import net.grug.minecraft.core.GrugTestRunner;
+import net.grug.minecraft.core.GrugUseBlockFace;
 import net.grug.minecraft.core.GrugWorldAccess;
 import net.grug.minecraft.core.GrugWorldRevision;
 import net.grug.minecraft.core.ModLoaderAdapter;
@@ -8957,6 +8958,43 @@ public class HostFunctions extends PendingHostFunctions {
 
     public static long Server_get_store(long serverId) {
         return runningModStore("Server.get_store");
+    }
+
+    /** Test only: what taking {@code stack} out of a crafting result tells the mod's instance. */
+    public static void TestTickContext_craft_item(long contextId, long playerId, long stackId) {
+        if (!requireTickContext("TestTickContext.craft_item", contextId)) return;
+        GrugServerRoots.tell(GrugTestState.currentTestMod, "item_crafted", playerId, stackId);
+    }
+
+    /** Test only: what picking {@code stack} up tells the mod's instance. */
+    public static void TestTickContext_pick_up_item(long contextId, long playerId, long stackId) {
+        if (!requireTickContext("TestTickContext.pick_up_item", contextId)) return;
+        GrugServerRoots.tell(GrugTestState.currentTestMod, "item_picked_up", playerId, stackId);
+    }
+
+    /** Test only: {@code use_block} on the face the test names rather than the one the eye sees. */
+    public static void TestTickContext_use_block_face(
+            long contextId, long levelId, double x, double y, double z, double face) {
+        if (!requireTickContext("TestTickContext.use_block_face", contextId)) return;
+        if (face != Math.floor(face) || !(face >= 0 && face <= 5)) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "TestTickContext.use_block_face: A face is a whole number from 0 to 5, not "
+                            + face
+                            + ".");
+            return;
+        }
+        worldChanged();
+        GrugUseBlockFace.force((int) face);
+        try {
+            withEntity(
+                    "TestTickContext.use_block_face",
+                    "level",
+                    levelId,
+                    level -> GrugCore.getAdapter().useBlockForTest(level, x, y, z));
+        } finally {
+            GrugUseBlockFace.force(-1);
+        }
     }
 
     /** Test only: the running test's own mod's rows. */

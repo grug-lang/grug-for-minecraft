@@ -217,6 +217,32 @@ public final class Grug {
         return result;
     }
 
+    /** Calls an export that takes two entity arguments, as {@code item_crafted} does. */
+    public static boolean callExportFn(
+            long entityHandle, long exportFnId, long firstArgId, long secondArgId) {
+        boolean result;
+        int outerDepth = beginGrugCall();
+        try {
+            GrugStateLock.lock();
+            try {
+                String previousMod = GrugScriptDispatch.beginForEntity(entityHandle);
+                try {
+                    result =
+                            GrugNative.nativeCallExportFnWithIds(
+                                    statePtr, entityHandle, exportFnId, firstArgId, secondArgId);
+                } finally {
+                    GrugScriptDispatch.end(previousMod);
+                }
+            } finally {
+                GrugStateLock.unlock();
+            }
+        } finally {
+            endGrugCall(outerDepth);
+        }
+        GrugErrors.throwPendingFatal();
+        return result;
+    }
+
     /**
      * For invariants that must never be broken. Use as {@code throw Grug.fatal("...")}. This
      * crashes the game, even when thrown inside a game function that a script called.

@@ -42,7 +42,15 @@ public final class GrugUseBlockFace {
     /** The block's {@code +x} face. */
     public static final int EAST = 5;
 
+    /** The face a test named for the click it is running, or -1 while the eye decides it. */
+    private static volatile int forced = -1;
+
     private GrugUseBlockFace() {}
+
+    /** Names the face of the clicks to come; -1 hands the choice back to the eye. */
+    public static void force(int face) {
+        forced = face;
+    }
 
     /**
      * The face a ray from {@code eye} to the centre of the block at the given position enters.
@@ -52,6 +60,7 @@ public final class GrugUseBlockFace {
      * outward normal points back along the axis the ray travels furthest on.
      */
     public static int face(Vec3 eye, int blockX, int blockY, int blockZ) {
+        if (forced >= 0) return forced;
         double dx = blockX + 0.5 - eye.x();
         double dy = blockY + 0.5 - eye.y();
         double dz = blockZ + 0.5 - eye.z();
