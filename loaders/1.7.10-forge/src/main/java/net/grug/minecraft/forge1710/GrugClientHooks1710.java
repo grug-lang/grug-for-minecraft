@@ -20,6 +20,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiDownloadTerrain;
 import net.minecraft.client.gui.GuiIngameMenu;
 import net.minecraft.client.gui.GuiMainMenu;
+import net.minecraft.client.renderer.EntityRenderer;
 import net.minecraft.client.renderer.RenderGlobal;
 import net.minecraft.client.renderer.tileentity.TileEntityChestRenderer;
 import net.minecraft.client.renderer.tileentity.TileEntityRendererDispatcher;
@@ -371,6 +372,7 @@ public final class GrugClientHooks1710 {
         // radius.
         if (testRunner != null) {
             forceChunkCompiles(minecraft);
+            pinLight(minecraft);
         }
 
         ordinaryChestsInARun(testRunner != null);
@@ -458,6 +460,36 @@ public final class GrugClientHooks1710 {
             }
         }
         throw Grug.fatal("TileEntityChestRenderer carries no Christmas flag");
+    }
+
+    /**
+     * Pins the two light values that would otherwise make a capture depend on when it landed: the
+     * lightmap's torch flicker, which the game walks at random every tick, and the vignette's
+     * strength, which it walks one percent of the way to its target on every frame drawn. Called
+     * before the frame draws, as on 1.2.5 (#253, #308).
+     */
+    private static void pinLight(Minecraft minecraft) {
+        minecraft.ingameGUI.prevVignetteBrightness = 0.0F;
+        setFloat(minecraft.entityRenderer, "torchFlickerX", "field_78514_e", 0.0F);
+        setFloat(minecraft.entityRenderer, "torchFlickerY", "field_78512_g", 0.0F);
+    }
+
+    /** Writes a package-private renderer field, under its MCP name or the launched game's. */
+    private static void setFloat(
+            EntityRenderer renderer, String mcpName, String srgName, float value) {
+        for (String name : new String[] {mcpName, srgName}) {
+            try {
+                Field field = EntityRenderer.class.getDeclaredField(name);
+                field.setAccessible(true);
+                field.setFloat(renderer, value);
+                return;
+            } catch (NoSuchFieldException missing) {
+                // The other name is the one this launch carries.
+            } catch (IllegalAccessException refused) {
+                throw Grug.fatal("could not write EntityRenderer." + name + ": " + refused);
+            }
+        }
+        throw Grug.fatal("EntityRenderer carries neither " + mcpName + " nor " + srgName);
     }
 
     /**
