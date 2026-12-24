@@ -174,6 +174,7 @@ EXCLUDED_CLASSES = {
     "GrugMixin",
     # Keeps a run's chests in their ordinary textures (#3190). A mixin, so unmeasurable for the
     # reason above.
+    "ChestRendererChristmasMixin",
     "ChestRendererMixin",
     "GuiMixin",
     "GameGuiMixin",

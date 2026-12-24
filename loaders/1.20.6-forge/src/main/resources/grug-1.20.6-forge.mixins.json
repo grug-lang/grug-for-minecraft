@@ -9,6 +9,7 @@
     "grug": {
         "client": [
             "AbstractContainerScreenMixin",
+            "ChestRendererChristmasMixin",
             "ChestRendererMixin",
             "FogRendererMixin",
             "GameRendererMixin",
