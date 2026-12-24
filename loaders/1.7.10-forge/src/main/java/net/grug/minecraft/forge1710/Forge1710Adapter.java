@@ -4,6 +4,7 @@ import net.grug.minecraft.core.GrugBlockSync;
 import net.grug.minecraft.core.GrugRenderSettle;
 import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.core.GrugSide;
+import net.grug.minecraft.core.GrugStacks;
 import net.grug.minecraft.core.GrugTestBox;
 import net.grug.minecraft.core.GrugTestOrigin;
 import net.grug.minecraft.core.GrugWorldReady;
@@ -23,10 +24,12 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLiving;
 import net.minecraft.entity.item.EntityItem;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.inventory.IInventory;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.tileentity.TileEntity;
+import net.minecraft.tileentity.TileEntityFurnace;
 import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.world.ChunkPosition;
@@ -47,6 +50,8 @@ import java.io.File;
  * one lands with the port or the test that reads it.
  */
 public class Forge1710Adapter implements ModLoaderAdapter {
+    private final GrugStacks stacks = new GrugStacks1710();
+
     @Override
     public boolean appliesBlockDeclaration(String method) {
         return method.equals("BlockInitContext.set_harvest_tool")
@@ -248,10 +253,8 @@ public class Forge1710Adapter implements ModLoaderAdapter {
     }
 
     @Override
-    public double getInventorySize(Object a0) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: getInventorySize lands with the code that needs"
-                        + " it");
+    public double getInventorySize(Object blockEntityObj) {
+        return ((IInventory) blockEntityObj).getSizeInventory();
     }
 
     @Override
@@ -333,6 +336,16 @@ public class Forge1710Adapter implements ModLoaderAdapter {
         throw new UnsupportedOperationException(
                 "the 1.7.10 adapter is a skeleton: createItemEntity lands with the code that needs"
                         + " it");
+    }
+
+    @Override
+    public GrugStacks stacks() {
+        return stacks;
+    }
+
+    @Override
+    public int getItemBurnTime(Object itemObj, int damage) {
+        return TileEntityFurnace.getItemBurnTime(new ItemStack((Item) itemObj, 1, damage));
     }
 
     @Override

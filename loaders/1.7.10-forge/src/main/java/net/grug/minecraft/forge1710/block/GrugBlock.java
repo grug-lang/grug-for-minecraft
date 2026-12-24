@@ -468,6 +468,10 @@ public class GrugBlock extends BlockContainer {
             world.setBlockMetadataWithNotify(
                     x, y, z, upsideDown | GrugSlabStairs.stairFacing(placer.rotationYaw), 2);
         }
+        TileEntity tile = world.getTileEntity(x, y, z);
+        if (stack.hasDisplayName() && tile instanceof GrugBlockEntity) {
+            ((GrugBlockEntity) tile).setCustomName(stack.getDisplayName());
+        }
         if (world.isRemote || !(placer instanceof EntityPlayer)) {
             return;
         }

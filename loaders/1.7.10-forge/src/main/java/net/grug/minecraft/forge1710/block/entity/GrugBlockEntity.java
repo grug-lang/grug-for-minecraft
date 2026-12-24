@@ -92,6 +92,10 @@ public class GrugBlockEntity extends TileEntity
     public final List<GrugObject> childEntities = new ArrayList<GrugObject>();
 
     private ItemStack[] stacks = new ItemStack[0];
+
+    /** The name of a block placed from a renamed item, or null. */
+    private String customName;
+
     private boolean sized = false;
 
     private void ensureSized() {
@@ -576,6 +580,15 @@ public class GrugBlockEntity extends TileEntity
         return stack;
     }
 
+    public String getCustomName() {
+        return customName;
+    }
+
+    public void setCustomName(String name) {
+        customName = name;
+        markDirty();
+    }
+
     @Override
     public String getInventoryName() {
         return "Grug Inventory";
@@ -634,6 +647,7 @@ public class GrugBlockEntity extends TileEntity
     public void readFromNBT(NBTTagCompound nbt) {
         super.readFromNBT(nbt);
         readSavedData(nbt);
+        customName = nbt.hasKey("GrugCustomName") ? nbt.getString("GrugCustomName") : null;
 
         // Recover the size from NBT before loading items, so a load does not depend on the world
         // being present (it is not, during a test's NBT round trip).
@@ -659,6 +673,9 @@ public class GrugBlockEntity extends TileEntity
         super.writeToNBT(nbt);
         writeSavedData(nbt);
         ensureSized();
+        if (customName != null) {
+            nbt.setString("GrugCustomName", customName);
+        }
 
         // Save the size so readFromNBT does not need the world object.
         nbt.setInteger("GrugInvSize", stacks.length);

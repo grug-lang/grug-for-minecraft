@@ -42,10 +42,20 @@ public final class GrugStore {
 
     private static final Map<String, GrugStore> BY_MOD = new HashMap<>();
 
+    private static final Map<String, GrugStore> BY_BAG = new HashMap<>();
+
     private final Map<String, Row> rows = new HashMap<>();
 
     static synchronized GrugStore forMod(String mod) {
         return BY_MOD.computeIfAbsent(mod, name -> new GrugStore());
+    }
+
+    /**
+     * The data of the item stacks that carry {@code id} (#2439). A save keeps the id on the stack,
+     * and the rows themselves are held in memory, as a mod's are.
+     */
+    static synchronized GrugStore forBag(String id) {
+        return BY_BAG.computeIfAbsent(id, name -> new GrugStore());
     }
 
     /** Drops every mod's rows, so a test starts from none, as a fresh save does. */
@@ -53,6 +63,7 @@ public final class GrugStore {
         for (GrugStore store : BY_MOD.values()) {
             store.rows.clear();
         }
+        BY_BAG.clear();
     }
 
     double getNumber(String key) {

@@ -18,11 +18,6 @@ class PendingHostFunctions {
         return false;
     }
 
-    public static long item_smelt_result(long a0, double a1) {
-        unsupported("item_smelt_result");
-        return 0L;
-    }
-
     public static void register_achievement(String a0, long a1, double a2, double a3, String a4) {
         unsupported("register_achievement");
     }
@@ -214,45 +209,6 @@ class PendingHostFunctions {
         return 0L;
     }
 
-    public static double ItemStack_count(long a0) {
-        unsupported("ItemStack.count");
-        return 0;
-    }
-
-    public static double ItemStack_damage(long a0) {
-        unsupported("ItemStack.damage");
-        return 0;
-    }
-
-    public static double ItemStack_get_burn_time(long a0) {
-        unsupported("ItemStack.get_burn_time");
-        return 0;
-    }
-
-    public static long ItemStack_get_custom_name(long a0) {
-        unsupported("ItemStack.get_custom_name");
-        return 0L;
-    }
-
-    public static long ItemStack_get_data(long a0) {
-        unsupported("ItemStack.get_data");
-        return 0L;
-    }
-
-    public static long ItemStack_item(long a0) {
-        unsupported("ItemStack.item");
-        return 0L;
-    }
-
-    public static void ItemStack_set_custom_name(long a0, String a1) {
-        unsupported("ItemStack.set_custom_name");
-    }
-
-    public static boolean ItemStack_wear(long a0, double a1) {
-        unsupported("ItemStack.wear");
-        return false;
-    }
-
     public static long ItemUseContext_get_block_pos(long a0) {
         unsupported("ItemUseContext.get_block_pos");
         return 0L;
@@ -363,37 +319,13 @@ class PendingHostFunctions {
         unsupported("Player.award_achievement");
     }
 
-    public static void Player_clear_cursor_stack(long a0) {
-        unsupported("Player.clear_cursor_stack");
-    }
-
     public static void Player_close_screen(long a0) {
         unsupported("Player.close_screen");
-    }
-
-    public static long Player_get_cursor_stack(long a0) {
-        unsupported("Player.get_cursor_stack");
-        return 0L;
-    }
-
-    public static long Player_get_held_stack(long a0) {
-        unsupported("Player.get_held_stack");
-        return 0L;
-    }
-
-    public static long Player_get_inventory_stack(long a0, double a1) {
-        unsupported("Player.get_inventory_stack");
-        return 0L;
     }
 
     public static String Player_get_name(long a0) {
         unsupported("Player.get_name");
         return "";
-    }
-
-    public static double Player_give_stack(long a0, long a1) {
-        unsupported("Player.give_stack");
-        return 0;
     }
 
     public static boolean Player_has_achievement(long a0, String a1) {
@@ -409,15 +341,6 @@ class PendingHostFunctions {
     public static long Player_ray_trace(long a0, double a1) {
         unsupported("Player.ray_trace");
         return 0L;
-    }
-
-    public static void Player_set_cursor_stack(long a0, long a1) {
-        unsupported("Player.set_cursor_stack");
-    }
-
-    public static double Player_take_inventory_items(long a0, double a1, double a2) {
-        unsupported("Player.take_inventory_items");
-        return 0;
     }
 
     public static long RayHit_block_pos(long a0) {
@@ -567,33 +490,9 @@ class PendingHostFunctions {
         return 0;
     }
 
-    public static double BlockEntity_get_crafting_result_count(long a0) {
-        unsupported("BlockEntity.get_crafting_result_count");
-        return 0;
-    }
-
-    public static long BlockEntity_get_crafting_result_stack(long a0) {
-        unsupported("BlockEntity.get_crafting_result_stack");
-        return 0L;
-    }
-
-    public static long BlockEntity_get_custom_name(long a0) {
-        unsupported("BlockEntity.get_custom_name");
-        return 0L;
-    }
-
-    public static long BlockEntity_get_item_stack_in_slot(long a0, double a1) {
-        unsupported("BlockEntity.get_item_stack_in_slot");
-        return 0L;
-    }
-
     public static long BlockEntity_get_store(long a0) {
         unsupported("BlockEntity.get_store");
         return 0L;
-    }
-
-    public static void BlockEntity_set_item_stack_in_slot(long a0, double a1, long a2) {
-        unsupported("BlockEntity.set_item_stack_in_slot");
     }
 
     public static void BlockEntity_set_light(long a0, double a1) {

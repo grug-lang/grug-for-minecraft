@@ -18,6 +18,7 @@ import net.grug.minecraft.core.GrugRunWindow;
 import net.grug.minecraft.core.GrugScreenCalls;
 import net.grug.minecraft.core.GrugSettleReport;
 import net.grug.minecraft.core.GrugSoundArgs;
+import net.grug.minecraft.core.GrugStacks;
 import net.grug.minecraft.core.GrugTemporaryBlocks;
 import net.grug.minecraft.core.GrugTestRunner;
 import net.grug.minecraft.core.GrugWorldRevision;
@@ -40,6 +41,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.OptionalInt;
 import java.util.Random;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
@@ -5241,6 +5243,295 @@ public class HostFunctions extends PendingHostFunctions {
                             GrugCore.getAdapter().createItemStack(item, damage, count));
                 },
                 0L);
+    }
+
+    // Stacks and slots (#2439). What the adapter already reads of a stack is used on every loader,
+    // and the rest goes through the loader's GrugStacks, whose absence is reported by name.
+
+    private static GrugStacks stacks(String method) {
+        GrugStacks stacks = GrugCore.getAdapter().stacks();
+        if (stacks == null) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr, method + " is not implemented on this loader yet (#2439).");
+        }
+        return stacks;
+    }
+
+    /** Runs {@code use} with the object the id names and the loader's stack operations. */
+    private static <T> T withStacks(
+            String method, String kind, long id, BiFunction<GrugStacks, Object, T> use, T missing) {
+        return withEntity(
+                method,
+                kind,
+                id,
+                object -> {
+                    GrugStacks stacks = stacks(method);
+                    return stacks == null ? missing : use.apply(stacks, object);
+                },
+                missing);
+    }
+
+    /** The stack as an {@code Option[ItemStack]}, empty for none and for a stack of nothing. */
+    private static long stackOption(Object stack) {
+        boolean some = stack != null && GrugCore.getAdapter().getStackCount(stack) > 0;
+        Object handle = some ? GrugEntities.addEntity(GrugEntityType.ItemStack, stack) : null;
+        return GrugEntities.addEntity(GrugEntityType.Option, new GrugOption(handle));
+    }
+
+    private static <T> T withStack(
+            String method, long stackId, Function<Object, T> use, T missing) {
+        return withEntity(method, "item stack", stackId, use, missing);
+    }
+
+    public static double ItemStack_count(long stackId) {
+        return withStack("ItemStack.count", stackId, GrugCore.getAdapter()::getStackCount, 0.0);
+    }
+
+    public static double ItemStack_damage(long stackId) {
+        return withStack("ItemStack.damage", stackId, GrugCore.getAdapter()::getStackDamage, 0.0);
+    }
+
+    public static long ItemStack_item(long stackId) {
+        return withStack(
+                "ItemStack.item",
+                stackId,
+                stack ->
+                        GrugEntities.addEntity(
+                                GrugEntityType.Item, GrugCore.getAdapter().getStackItem(stack)),
+                0L);
+    }
+
+    public static double ItemStack_get_burn_time(long stackId) {
+        return withStack(
+                "ItemStack.get_burn_time",
+                stackId,
+                stack -> {
+                    ModLoaderAdapter adapter = GrugCore.getAdapter();
+                    return (double)
+                            adapter.getItemBurnTime(
+                                    adapter.getStackItem(stack),
+                                    (int) adapter.getStackDamage(stack));
+                },
+                0.0);
+    }
+
+    public static long ItemStack_get_data(long stackId) {
+        return withStacks(
+                "ItemStack.get_data",
+                "item stack",
+                stackId,
+                (stacks, stack) -> {
+                    String id = stacks.dataId(stack);
+                    if (id == null) {
+                        id = UUID.randomUUID().toString();
+                        stacks.setDataId(stack, id);
+                    }
+                    return GrugEntities.addEntity(GrugEntityType.Store, GrugStore.forBag(id));
+                },
+                0L);
+    }
+
+    public static long ItemStack_get_custom_name(long stackId) {
+        return withStacks(
+                "ItemStack.get_custom_name",
+                "item stack",
+                stackId,
+                (stacks, stack) -> stringOption(stacks.customName(stack)),
+                0L);
+    }
+
+    public static void ItemStack_set_custom_name(long stackId, String name) {
+        worldChanged();
+        withStacks(
+                "ItemStack.set_custom_name",
+                "item stack",
+                stackId,
+                (stacks, stack) -> {
+                    stacks.setCustomName(stack, name);
+                    return null;
+                },
+                null);
+    }
+
+    public static boolean ItemStack_wear(long stackId, double amount) {
+        worldChanged();
+        return withStacks(
+                "ItemStack.wear",
+                "item stack",
+                stackId,
+                (stacks, stack) -> stacks.wear(stack, (int) amount),
+                false);
+    }
+
+    public static long item_smelt_result(long itemId, double damage) {
+        return withStacks(
+                "item_smelt_result",
+                "item",
+                itemId,
+                (stacks, item) -> stackOption(stacks.smeltResult(item, (int) damage)),
+                0L);
+    }
+
+    public static long Player_get_held_stack(long playerId) {
+        return withStacks(
+                "Player.get_held_stack",
+                "player",
+                playerId,
+                (stacks, player) -> stackOption(stacks.heldStack(player)),
+                0L);
+    }
+
+    public static long Player_get_cursor_stack(long playerId) {
+        return withStacks(
+                "Player.get_cursor_stack",
+                "player",
+                playerId,
+                (stacks, player) -> stackOption(stacks.cursorStack(player)),
+                0L);
+    }
+
+    public static void Player_set_cursor_stack(long playerId, long stackId) {
+        worldChanged();
+        withStacks(
+                "Player.set_cursor_stack",
+                "player",
+                playerId,
+                (stacks, player) ->
+                        withStack(
+                                "Player.set_cursor_stack",
+                                stackId,
+                                stack -> {
+                                    stacks.setCursorStack(player, stack);
+                                    return null;
+                                },
+                                null),
+                null);
+    }
+
+    public static void Player_clear_cursor_stack(long playerId) {
+        worldChanged();
+        withStacks(
+                "Player.clear_cursor_stack",
+                "player",
+                playerId,
+                (stacks, player) -> {
+                    stacks.setCursorStack(player, null);
+                    return null;
+                },
+                null);
+    }
+
+    /** Whether {@code slot} is one of the player's 36 inventory slots, reporting it when not. */
+    private static boolean inventorySlot(String method, double slot) {
+        if (slot >= 0 && slot <= 35 && slot == Math.floor(slot)) return true;
+        Grug.hostFunctionErrorHappened(
+                Grug.statePtr,
+                method + ": The slot has to be a whole number from 0 to 35, and was " + slot + ".");
+        return false;
+    }
+
+    public static long Player_get_inventory_stack(long playerId, double slot) {
+        return withStacks(
+                "Player.get_inventory_stack",
+                "player",
+                playerId,
+                (stacks, player) ->
+                        inventorySlot("Player.get_inventory_stack", slot)
+                                ? stackOption(stacks.inventoryStack(player, (int) slot))
+                                : 0L,
+                0L);
+    }
+
+    public static double Player_give_stack(long playerId, long stackId) {
+        worldChanged();
+        return withStacks(
+                "Player.give_stack",
+                "player",
+                playerId,
+                (stacks, player) ->
+                        withStack(
+                                "Player.give_stack",
+                                stackId,
+                                stack -> (double) stacks.giveStack(player, stack),
+                                0.0),
+                0.0);
+    }
+
+    public static double Player_take_inventory_items(long playerId, double slot, double count) {
+        worldChanged();
+        return withStacks(
+                "Player.take_inventory_items",
+                "player",
+                playerId,
+                (stacks, player) ->
+                        inventorySlot("Player.take_inventory_items", slot)
+                                ? (double)
+                                        stacks.takeInventoryItems(
+                                                player, (int) slot, Math.max(0, (int) count))
+                                : 0.0,
+                0.0);
+    }
+
+    /** Whether the block entity has the slot, reporting it when not. */
+    private static boolean blockSlot(String method, Object blockEntity, double slot) {
+        double size = GrugCore.getAdapter().getInventorySize(blockEntity);
+        if (slot >= 0 && slot < size && slot == Math.floor(slot)) return true;
+        Grug.hostFunctionErrorHappened(
+                Grug.statePtr,
+                method
+                        + ": The block entity has no slot "
+                        + slot
+                        + " among its "
+                        + (int) size
+                        + ".");
+        return false;
+    }
+
+    public static long BlockEntity_get_item_stack_in_slot(long blockEntityId, double slot) {
+        String method = "BlockEntity.get_item_stack_in_slot";
+        GrugStacks stacks = stacks(method);
+        if (stacks == null) return 0L;
+        Object blockEntity = HostFunctionHelpers.resolveBlockEntity(blockEntityId);
+        if (!blockSlot(method, blockEntity, slot)) return 0L;
+        return stackOption(stacks.stackInSlot(blockEntity, (int) slot));
+    }
+
+    public static void BlockEntity_set_item_stack_in_slot(
+            long blockEntityId, double slot, long stackId) {
+        String method = "BlockEntity.set_item_stack_in_slot";
+        worldChanged();
+        GrugStacks stacks = stacks(method);
+        if (stacks == null) return;
+        Object blockEntity = HostFunctionHelpers.resolveBlockEntity(blockEntityId);
+        if (!blockSlot(method, blockEntity, slot)) return;
+        withStack(
+                method,
+                stackId,
+                stack -> {
+                    stacks.setStackInSlot(blockEntity, (int) slot, stack);
+                    return null;
+                },
+                null);
+    }
+
+    public static double BlockEntity_get_crafting_result_count(long blockEntityId) {
+        Object stack =
+                GrugCore.getAdapter()
+                        .getResultStack(HostFunctionHelpers.resolveBlockEntity(blockEntityId));
+        return stack != null ? GrugCore.getAdapter().getStackCount(stack) : 0;
+    }
+
+    public static long BlockEntity_get_crafting_result_stack(long blockEntityId) {
+        return stackOption(
+                GrugCore.getAdapter()
+                        .getResultStack(HostFunctionHelpers.resolveBlockEntity(blockEntityId)));
+    }
+
+    public static long BlockEntity_get_custom_name(long blockEntityId) {
+        GrugStacks stacks = stacks("BlockEntity.get_custom_name");
+        if (stacks == null) return 0L;
+        return stringOption(
+                stacks.blockCustomName(HostFunctionHelpers.resolveBlockEntity(blockEntityId)));
     }
 
     public static <T> void print(T a) {
