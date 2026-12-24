@@ -18,9 +18,11 @@ import net.grug.minecraft.core.GrugRecipeBookCache;
 import net.grug.minecraft.core.GrugRenderSettle;
 import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.core.GrugSettleReport;
+import net.grug.minecraft.core.GrugStacks;
 import net.grug.minecraft.core.GrugTestBox;
 import net.grug.minecraft.core.GrugTestRunner;
 import net.grug.minecraft.core.GrugTickLockstep;
+import net.grug.minecraft.core.GrugWorldAccess;
 import net.grug.minecraft.core.GrugWorldReady;
 import net.grug.minecraft.core.GrugWorldRevision;
 import net.grug.minecraft.core.ModLoaderAdapter;
@@ -386,6 +388,33 @@ public abstract class ForgeAdapter extends GrugRecipeBookAdapter implements ModL
         Container inv = (Container) blockEntityObj;
         ItemStack removed = inv.removeItem((int) slot, (int) amount);
         return !removed.isEmpty() ? removed.getCount() : 0;
+    }
+
+    private final GrugStacks stacks = new ForgeStacks(this);
+
+    private final GrugWorldAccess worldAccess = new ForgeWorldAccess(this);
+
+    @Override
+    public GrugStacks stacks() {
+        return stacks;
+    }
+
+    @Override
+    public GrugWorldAccess worldAccess() {
+        return worldAccess;
+    }
+
+    /** The block BlockEntity.swap_in_block names, or null for a name nothing answers. */
+    Block swapBlock(String name) {
+        ResourceLocation id = new ResourceLocation(name.contains(":") ? name : "minecraft:" + name);
+        return id.getPath().equals("air") ? Blocks.AIR : resolveBlock(id);
+    }
+
+    /** Owes the joined clients a change this server made to a block. */
+    void oweBlock(Level level, net.minecraft.core.BlockPos pos) {
+        if (clientHasChunk(pos.getX(), pos.getZ())) {
+            BLOCK_SYNC.owe(pos.getX(), pos.getY(), pos.getZ(), blockNameAt(level, pos));
+        }
     }
 
     @Override

@@ -16,6 +16,9 @@ import net.grug.minecraft.grug.GrugHarvest;
 import net.grug.minecraft.grug.GrugShape;
 import net.grug.minecraft.grug.GrugShapes;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.LivingEntity;
@@ -27,6 +30,7 @@ import net.minecraft.world.item.PickaxeItem;
 import net.minecraft.world.item.ShovelItem;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.SignalGetter;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.EntityBlock;
@@ -236,6 +240,7 @@ public class GrugBlock extends Block implements EntityBlock {
             ItemStack stack) {
         super.setPlacedBy(level, pos, state, placer, stack);
         if (!level.isClientSide() && isPlayer(placer)) {
+            nameFrom(level.getBlockEntity(pos), stack);
             long blockHandle = Grug.createEntity(this.blockFileId);
             if (blockHandle != 0) {
                 long worldId = GrugEntities.addEntity(GrugEntityType.Level, level);
@@ -245,6 +250,44 @@ public class GrugBlock extends Block implements EntityBlock {
                 Grug.destroyEntity(blockHandle);
             }
         }
+    }
+
+    private static void nameFrom(BlockEntity placed, ItemStack held) {
+        Component name = held.get(DataComponents.CUSTOM_NAME);
+        if (name != null && placed instanceof GrugBlockEntity grug) {
+            grug.outputs().setCustomName(name.getString());
+        }
+    }
+
+    @Override
+    public int getLightEmission(BlockState state, BlockGetter level, BlockPos pos) {
+        return Math.max(
+                super.getLightEmission(state, level, pos), GrugBlockEntity.lightAt(level, pos));
+    }
+
+    @Override
+    public int getSignal(BlockState state, BlockGetter level, BlockPos pos, Direction side) {
+        // The side runs from the asker to this block, so the face asked is the opposite one.
+        return level.getBlockEntity(pos) instanceof GrugBlockEntity grug
+                ? grug.outputs().redstone(side.getOpposite().get3DDataValue())
+                : 0;
+    }
+
+    @Override
+    public boolean canConnectRedstone(
+            BlockState state, BlockGetter level, BlockPos pos, Direction side) {
+        return emitsAt(level, pos);
+    }
+
+    /** A block with a signal of its own is read directly, even when it is a full cube. */
+    @Override
+    public boolean shouldCheckWeakPower(
+            BlockState state, SignalGetter level, BlockPos pos, Direction side) {
+        return !emitsAt(level, pos) && super.shouldCheckWeakPower(state, level, pos, side);
+    }
+
+    private static boolean emitsAt(BlockGetter level, BlockPos pos) {
+        return level.getBlockEntity(pos) instanceof GrugBlockEntity grug && grug.outputs().emits();
     }
 
     @GrugGenerated("a dispenser places a block with no player, which no test drives")
