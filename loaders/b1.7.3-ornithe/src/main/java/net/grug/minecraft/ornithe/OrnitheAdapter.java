@@ -4,6 +4,7 @@ import net.fabricmc.api.EnvType;
 import net.fabricmc.loader.api.FabricLoader;
 import net.grug.minecraft.core.GrugBlockIdCache;
 import net.grug.minecraft.core.GrugBlockSync;
+import net.grug.minecraft.core.GrugEntityAccess;
 import net.grug.minecraft.core.GrugForcedNormalization;
 import net.grug.minecraft.core.GrugGameKeyQueue;
 import net.grug.minecraft.core.GrugLightBatch;
@@ -153,6 +154,18 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
     private final GrugStacks stacks = new OrnitheStacksImpl(this);
 
     private final OrnitheWorldAccessImpl worldAccess = new OrnitheWorldAccessImpl(this);
+
+    private final GrugEntityAccess entityAccess = new OrnitheEntityAccessImpl(this);
+
+    @Override
+    public GrugEntityAccess entityAccess() {
+        return entityAccess;
+    }
+
+    /** Closes a player's screen: this client's own. The dedicated server overrides it. */
+    protected void closeScreenOf(Object player) {
+        MinecraftInstance.get().openScreen(null);
+    }
 
     @Override
     public GrugStacks stacks() {

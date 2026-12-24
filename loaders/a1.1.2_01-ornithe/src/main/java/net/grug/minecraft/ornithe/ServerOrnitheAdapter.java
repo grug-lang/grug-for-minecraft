@@ -1379,4 +1379,8 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
             GrugPlayerManagerAccess.untrack(mob);
         }
     }
+
+    /** This server has no menus for a player to hold open. */
+    @Override
+    protected void closeScreenOf(Object player) {}
 }

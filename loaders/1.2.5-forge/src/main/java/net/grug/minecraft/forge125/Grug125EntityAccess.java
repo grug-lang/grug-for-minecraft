@@ -93,8 +93,9 @@ public class Grug125EntityAccess implements GrugEntityAccess {
         EntityPlayer player = (EntityPlayer) playerObj;
         World world = player.worldObj;
         Vec3D look = player.getLookVec();
-        // posY is the eye on this version.
-        Vec3D eye = Vec3D.createVector(player.posX, player.posY, player.posZ);
+        // The bottom of the box is the feet on a client and on a server, where posY is not.
+        double eyeY = player.boundingBox.minY + 1.62;
+        Vec3D eye = Vec3D.createVector(player.posX, eyeY, player.posZ);
         Vec3D end = eye.addVector(look.xCoord * reach, look.yCoord * reach, look.zCoord * reach);
         // The block trace moves the vector it starts from, so it gets its own.
         MovingObjectPosition block =

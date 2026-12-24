@@ -1541,4 +1541,9 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
     protected void removeEntity(World world, net.minecraft.entity.Entity entity) {
         world.removeEntityNow(entity);
     }
+
+    @Override
+    protected void closeScreenOf(Object player) {
+        ((ServerPlayerEntity) player).closeMenu();
+    }
 }

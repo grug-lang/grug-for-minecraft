@@ -89,8 +89,8 @@ final class GrugEntityAccess1710 implements GrugEntityAccess {
     public RayHit rayTrace(Object playerObj, double reach) {
         EntityPlayer player = (EntityPlayer) playerObj;
         World world = player.worldObj;
-        // A client keeps the eye in posY, a server the feet, as the game's own item trace reads.
-        double eyeY = player.posY + (world.isRemote ? 0 : player.getEyeHeight());
+        // The bottom of the box is the feet on a client and on a server, where posY is not.
+        double eyeY = player.boundingBox.minY + 1.62;
         Vec3 look = player.getLookVec();
         Vec3 eye = Vec3.createVectorHelper(player.posX, eyeY, player.posZ);
         Vec3 end = eye.addVector(look.xCoord * reach, look.yCoord * reach, look.zCoord * reach);
