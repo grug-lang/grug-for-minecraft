@@ -8,6 +8,7 @@ export init(ctx: BlockInitContext) {
     ctx.set_material("iron")
     ctx.set_hardness(2.2)
     ctx.set_block_entity(e"me_molecular_assembler_entity")
+    ctx.set_custom_render()
     # TileMolecularAssembler.getInternalInventory is 9 + 2, and ContainerMAC adds five upgrade slots,
     # which the port keeps as slots 11 to 15.
     ctx.set_inventory_size(16)

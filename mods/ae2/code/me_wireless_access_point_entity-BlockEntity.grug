@@ -12,6 +12,30 @@ export init(ctx: BlockEntityInitContext) {
     _register()
 }
 
+# RenderBlockWireless: the back plate, the antenna's arms, the crossed torch planes and the status
+# lights, which show the channel colour while the node is active. The port keeps no placement facing,
+# so the antenna always points south, and it does not tell power without a channel apart.
+export render(ctx: RenderContext) {
+    if me.get_saved_number("lit") != 0 {
+        ctx.set_model_texture("u", r"assets/grug/textures/block/me_wireless_up_on.png")
+        ctx.set_model_texture("d", r"assets/grug/textures/block/me_wireless_down_on.png")
+        ctx.set_model_texture("e", r"assets/grug/textures/block/me_wireless_east_on.png")
+        ctx.set_model_texture("w", r"assets/grug/textures/block/me_wireless_west_on.png")
+        ctx.set_model_texture("t", r"assets/grug/textures/block/me_wireless_tip_on.png")
+        ctx.set_model_texture("l", r"assets/grug/textures/block/me_wireless_lights_on.png")
+    } else {
+        ctx.set_model_texture("u", r"assets/grug/textures/block/me_wireless_up_off.png")
+        ctx.set_model_texture("d", r"assets/grug/textures/block/me_wireless_down_off.png")
+        ctx.set_model_texture("e", r"assets/grug/textures/block/me_wireless_east_off.png")
+        ctx.set_model_texture("w", r"assets/grug/textures/block/me_wireless_west_off.png")
+        ctx.set_model_texture("t", r"assets/grug/textures/block/me_wireless_tip_off.png")
+        ctx.set_model_texture("l", r"assets/grug/textures/block/me_wireless_lights_off.png")
+    }
+    ctx.draw_model(r"assets/grug/models/block/me_wireless_body.json", 0, 0, 0, 0, 0, 0)
+    ctx.draw_model(r"assets/grug/models/block/me_wireless_torch.json", 0, 0, 0, 0, 0, 0)
+    ctx.draw_model(r"assets/grug/models/block/me_wireless_lights.json", 0, 0, 0, 0, 0, 0)
+}
+
 export tick() {
     store: Store = me.get_store()
     slot: number = _node_ready(store)
@@ -30,6 +54,11 @@ export tick() {
     }
     store.set_number(_idle_key(slot), drain)
     store.set_number(_range_key(slot), range)
+    active: number = store.get_list_number("nodes", slot, "active")
+    if me.get_saved_number("lit") != active {
+        me.set_saved_number("lit", active)
+        me.redraw()
+    }
 }
 
 # The node joins the store's node table on its first init, as every machine does. It needs a channel
