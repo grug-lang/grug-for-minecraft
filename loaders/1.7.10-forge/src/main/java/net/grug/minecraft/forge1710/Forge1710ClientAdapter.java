@@ -474,6 +474,24 @@ public class Forge1710ClientAdapter extends Forge1710Adapter {
         player.motionZ = 0.0;
     }
 
+    /**
+     * Levels the held player's view, at the tail of the client tick. The hold zeroes the velocity
+     * at the head of the tick and the physics then applies gravity, so the player ends the tick
+     * airborne and the game tilts the camera toward {@code atan(-velocityY * 0.2) * 15}, 0.235
+     * degrees, which draws the world 2 px off the level view (#2415).
+     */
+    public static void levelHeldPlayer(EntityPlayer player) {
+        if (!GrugTestPlayerPin.levelsTilt(false, player != null)) {
+            return;
+        }
+        player.cameraPitch = 0.0F;
+        player.prevCameraPitch = 0.0F;
+        player.cameraYaw = 0.0F;
+        player.prevCameraYaw = 0.0F;
+        player.distanceWalkedModified = 0.0F;
+        player.prevDistanceWalkedModified = 0.0F;
+    }
+
     // --- Captures ---
 
     @Override

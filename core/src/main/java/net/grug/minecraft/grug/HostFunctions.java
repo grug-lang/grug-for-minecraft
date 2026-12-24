@@ -7,6 +7,7 @@ import net.grug.minecraft.core.GrugClientTestCalls;
 import net.grug.minecraft.core.GrugControlServer;
 import net.grug.minecraft.core.GrugControlWire;
 import net.grug.minecraft.core.GrugCore;
+import net.grug.minecraft.core.GrugEnderTeleports;
 import net.grug.minecraft.core.GrugForcedNormalization;
 import net.grug.minecraft.core.GrugFrameRequest;
 import net.grug.minecraft.core.GrugGiveCalls;
@@ -649,6 +650,15 @@ public class HostFunctions extends PendingHostFunctions {
     public static double TestTickContext_client_day_time(long contextId) {
         if (!requireTickContext("TestTickContext.client_day_time", contextId)) return -1;
         return GrugCore.getAdapter().clientDayTime();
+    }
+
+    /**
+     * Test only: how many enderman teleports the run has refused since the game started, so a test
+     * can wait until a refusal happened. See {@link GrugEnderTeleports} and #3091.
+     */
+    public static double TestTickContext_held_ender_teleports(long contextId) {
+        if (!requireTickContext("TestTickContext.held_ender_teleports", contextId)) return 0;
+        return GrugEnderTeleports.held();
     }
 
     /**

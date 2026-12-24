@@ -1099,6 +1099,10 @@ static union grug_value TTC_set_daylight_cycle(ARGS) {
     return boolean(true);
 }
 REGISTER("TestTickContext", "set_daylight_cycle", TTC_set_daylight_cycle);
+// The toy world's mobs never move, so the run has no enderman teleport to refuse and the count stays
+// 0 (ender_teleport_held-Test reads it before its loader guard, and only the game loaders go on).
+static union grug_value TTC_held_ender_teleports(ARGS) { UNUSED; return num(0); }
+REGISTER("TestTickContext", "held_ender_teleports", TTC_held_ender_teleports);
 // A block id above 255 surviving the game's own chunk save and load (high_block_round_trip-Test, #518).
 // The toy world hands blocks out as names with no numeric id and saves no chunk, so it has no such id
 // to round trip; -1 is the API's no-op answer for a loader whose block ids never reach there.
