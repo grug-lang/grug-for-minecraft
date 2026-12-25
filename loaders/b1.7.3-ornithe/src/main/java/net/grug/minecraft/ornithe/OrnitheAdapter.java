@@ -1636,6 +1636,12 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
                                     + highId
                                     + " came loose after its save and load.");
                 }
+                world.setBlockWithMetadata(x, y, z, before, beforeMetadata);
+                if (savedChunk(world, x, y, z).contains("Add")) {
+                    return roundTripError(
+                            "the chunk still saves high bits after its only block above 255 was"
+                                    + " replaced.");
+                }
                 return highId;
             } catch (IOException e) {
                 return roundTripError(e.toString());
@@ -1685,13 +1691,18 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
         }
     }
 
+    /** The NBT the game's own chunk save writes for the chunk of this cell. */
+    private static NbtCompound savedChunk(net.minecraft.world.World world, int x, int y, int z) {
+        NbtCompound saved = new NbtCompound();
+        AlphaChunkStorage.saveChunkToNbt(world.getChunkAt(x >> 4, z >> 4), world, saved);
+        return saved;
+    }
+
     /** The block id the game's own chunk save and load give back for this cell. */
     private static int saveAndLoadBlock(net.minecraft.world.World world, int x, int y, int z)
             throws IOException {
-        NbtCompound saved = new NbtCompound();
-        AlphaChunkStorage.saveChunkToNbt(world.getChunkAt(x >> 4, z >> 4), world, saved);
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        NbtIo.writeCompressed(saved, bytes);
+        NbtIo.writeCompressed(savedChunk(world, x, y, z), bytes);
         WorldChunk loaded =
                 AlphaChunkStorage.loadChunkFromNbt(
                         world, NbtIo.readCompressed(new ByteArrayInputStream(bytes.toByteArray())));
