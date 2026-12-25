@@ -3685,7 +3685,7 @@ class GrugTestRunnerTest {
      * A room builder whose clock logs every speed it is asked for, answers as told, and runs at
      * most {@code maxSpeed} times real time.
      */
-    private static final class ClockLog implements GrugTestRunner.TestBoxBuilder {
+    private static class ClockLog implements GrugTestRunner.TestBoxBuilder {
         final List<String> log;
         final boolean supported;
         final double maxSpeed;
@@ -3735,6 +3735,46 @@ class GrugTestRunnerTest {
                 Set.of(),
                 max,
                 Set.of());
+    }
+
+    @Test
+    void aRunThatLosesItsWorldIsAbandonedAndGivesBackWhatItHeld() {
+        FakeOps ops = new FakeOps();
+        ops.onCall = () -> GrugTestState.testNotDone = true;
+        List<String> log = new ArrayList<>();
+        boolean[] reloading = {false};
+        ClockLog clock =
+                new ClockLog(log, true, 10) {
+                    @Override
+                    public boolean levelReloadPending() {
+                        return reloading[0];
+                    }
+                };
+        GrugTestRunner runner =
+                clockRunner(
+                        ops,
+                        Map.of("mymod/code/a-Test.grug", 1L),
+                        clock,
+                        GrugTestRunner.MAX_GAME_SPEED);
+        GrugTestState.runStarting(false);
+        runner.tick(null);
+        runner.tick(null);
+        GrugTestState.testExpectedError = "left by the test";
+
+        assertFalse(runner.abandonOnLostWorld(true), "a run with a world keeps running");
+        reloading[0] = true;
+        assertFalse(runner.abandonOnLostWorld(false), "a requested reload keeps the run");
+        assertFalse(runner.isFinished());
+        assertTrue(GrugTestState.testRunActive);
+        reloading[0] = false;
+        String printed = capture(() -> assertTrue(runner.abandonOnLostWorld(false)));
+
+        assertTrue(printed.contains("The world is gone"), printed);
+        assertTrue(runner.isFinished());
+        assertFalse(GrugTestState.testRunActive, "the next world's sprites animate again");
+        assertNull(GrugTestState.testExpectedError);
+        assertEquals("speed 1", log.get(log.size() - 1), "the next world runs at real time");
+        assertFalse(runner.abandonOnLostWorld(false), "an ended run is not abandoned twice");
     }
 
     /** Ticks the runner until it finishes or has been ticked {@code limit} times. */
