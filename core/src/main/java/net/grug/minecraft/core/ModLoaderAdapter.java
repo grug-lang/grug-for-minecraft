@@ -2245,6 +2245,11 @@ public interface ModLoaderAdapter {
             double endY,
             double endZ);
 
+    /** Redstone dust of this colour, given as 0xRRGGBB. Plain dust where a loader has no colour. */
+    default void addColoredDust(Object level, double x, double y, double z, int rgb) {
+        addRedstoneDust(level, x, y, z);
+    }
+
     /**
      * Spawns one redstone dust particle in the client world, as the game's own {@code
      * world.addParticle} does. The game's red is the one a port wants, whatever motion the script

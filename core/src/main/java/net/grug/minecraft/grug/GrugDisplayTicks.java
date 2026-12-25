@@ -67,6 +67,12 @@ public final class GrugDisplayTicks {
             return random.getAsDouble();
         }
 
+        /** Spawns one redstone dust particle of this colour, given as 0xRRGGBB. */
+        public void dust(double x, double y, double z, int rgb) {
+            record("reddust", x, y, z, 0, 0, 0);
+            GrugCore.getAdapter().addColoredDust(world, x, y, z, rgb);
+        }
+
         /** Spawns one particle in the world and records it for a test that asked. */
         public void spawn(
                 String name, double x, double y, double z, double vx, double vy, double vz) {

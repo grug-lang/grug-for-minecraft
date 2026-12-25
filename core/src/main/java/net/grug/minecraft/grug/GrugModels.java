@@ -30,8 +30,8 @@ import java.util.Set;
  * five.
  *
  * <p>What the model format has and this does not is refused rather than approximated: an element
- * rotated by anything but 0 degrees, and a face rotation. Drawing one unrotated would be a shape
- * the author did not write.
+ * rotated by anything but 0 degrees, and a face rotation that is not a quarter turn. Drawing one
+ * unrotated would be a shape the author did not write.
  */
 public final class GrugModels {
 
@@ -414,12 +414,14 @@ public final class GrugModels {
             Map<String, String> textures)
             throws Defect {
         JsonElement faceRotation = face.get("rotation");
-        if (faceRotation != null && number(name, faceRotation, "face rotation") != 0.0) {
+        double turn =
+                faceRotation == null ? 0.0 : number(name, faceRotation, "face rotation") / 90.0;
+        if (turn != 0.0 && turn != 1.0 && turn != 2.0 && turn != 3.0) {
             throw new Defect(
                     "The model "
                             + name
-                            + " rotates a face's texture, and draw_model only draws unrotated"
-                            + " faces.");
+                            + " rotates a face's texture by something other than 0, 90, 180 or 270"
+                            + " degrees.");
         }
 
         String texture = texture(name, face, textures);
@@ -447,10 +449,12 @@ public final class GrugModels {
                 double[] bound = CORNERS[side][corner * 3 + axis] == 0 ? from : to;
                 positions[corner * 3 + axis] = bound[axis] / 16.0;
             }
-            // The baker's BlockFaceUV.getU and getV for an unrotated face: the first two corners
-            // take the first u and the last two the second, and the middle two take the second v.
-            uvs[corner * 2] = (corner < 2 ? uv[0] : uv[2]) / 16.0;
-            uvs[corner * 2 + 1] = (corner == 1 || corner == 2 ? uv[3] : uv[1]) / 16.0;
+            // The baker's BlockFaceUV.getU and getV: the first two corners take the first u and the
+            // last two the second, and the middle two take the second v. A face rotation moves
+            // every corner that many quarter turns along the same order.
+            int turned = (corner + (int) turn) % 4;
+            uvs[corner * 2] = (turned < 2 ? uv[0] : uv[2]) / 16.0;
+            uvs[corner * 2 + 1] = (turned == 1 || turned == 2 ? uv[3] : uv[1]) / 16.0;
         }
         return new GrugQuad(texture, side, cullSide, positions, uvs);
     }

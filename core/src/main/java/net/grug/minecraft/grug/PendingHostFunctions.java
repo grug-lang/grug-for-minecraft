@@ -275,11 +275,6 @@ class PendingHostFunctions {
         unsupported("BreakSpeedContext.set_speed");
     }
 
-    public static void DisplayTickContext_add_dust(
-            long a0, double a1, double a2, double a3, long a4) {
-        unsupported("DisplayTickContext.add_dust");
-    }
-
     public static void GUI_add_cycle_button(
             long a0, String a1, String a2, double a3, double a4, double a5, double a6) {
         unsupported("GUI.add_cycle_button");
@@ -432,11 +427,6 @@ class PendingHostFunctions {
 
     public static void PrimedBlock_spawn(long a0) {
         unsupported("PrimedBlock.spawn");
-    }
-
-    public static double Random_next_int32(long a0) {
-        unsupported("Random.next_int32");
-        return 0;
     }
 
     public static long RayHit_position(long a0) {

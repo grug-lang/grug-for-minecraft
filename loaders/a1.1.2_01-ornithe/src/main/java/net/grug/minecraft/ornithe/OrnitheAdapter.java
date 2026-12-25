@@ -48,6 +48,7 @@ import net.grug.minecraft.ornithe.block.GrugBlock;
 import net.grug.minecraft.ornithe.block.GrugBlockEntityNbtAccess;
 import net.grug.minecraft.ornithe.block.GrugBoxRenderer;
 import net.grug.minecraft.ornithe.block.entity.GrugBlockEntity;
+import net.grug.minecraft.ornithe.client.GrugDustParticle;
 import net.grug.minecraft.ornithe.client.GrugClientPlayer;
 import net.grug.minecraft.ornithe.client.GrugGuiScale;
 import net.grug.minecraft.ornithe.client.GrugOverlayHost;
@@ -3138,6 +3139,13 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
         if (!"true".equals(System.getenv("GRUG_CI"))) {
             world.addParticle("reddust", x, y, z, 0, 0, 0);
         }
+    }
+
+    @Override
+    @GrugGenerated("a dedicated server draws nothing and a CI client drops the particle")
+    public void addColoredDust(Object levelObj, double x, double y, double z, int rgb) {
+        if (getSide() != GrugSide.CLIENT || "true".equals(System.getenv("GRUG_CI"))) return;
+        GrugDustParticle.spawn((World) levelObj, x, y, z, rgb);
     }
 
     @Override

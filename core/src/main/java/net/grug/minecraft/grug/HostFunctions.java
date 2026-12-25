@@ -267,6 +267,24 @@ public class HostFunctions extends PendingHostFunctions {
         GrugDisplayTicks.context().spawn(name, x, y, z, vx, vy, vz);
     }
 
+    public static void DisplayTickContext_add_dust(
+            long contextId, double x, double y, double z, long colorId) {
+        String method = "DisplayTickContext.add_dust";
+        if (!requireDisplayTickContext(method, contextId)) return;
+
+        String problem = GrugDisplayTicks.particleProblem("reddust", x, y, z, 0, 0, 0);
+        if (problem != null) {
+            Grug.hostFunctionErrorHappened(Grug.statePtr, method + ": " + problem);
+            return;
+        }
+
+        withEntity(
+                method,
+                "color",
+                colorId,
+                color -> GrugDisplayTicks.context().dust(x, y, z, ((Color) color).getRGB()));
+    }
+
     public static long Player_position(long playerId) {
         return withEntity(
                 "Player.position",
@@ -3779,6 +3797,15 @@ public class HostFunctions extends PendingHostFunctions {
                 "random",
                 randomId,
                 random -> ((GrugRandom) random).nextFloat(),
+                0.0);
+    }
+
+    public static double Random_next_int32(long randomId) {
+        return withEntity(
+                "Random.next_int32",
+                "random",
+                randomId,
+                random -> (double) ((GrugRandom) random).nextInt32(),
                 0.0);
     }
 

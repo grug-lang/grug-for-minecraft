@@ -70,7 +70,7 @@ static union grug_value BE_set_orientation(ARGS) {
     UNUSED;
     if (!oriented_be(a[0]._id)) return fail("BlockEntity.set_orientation: not a live grug block entity");
     if (!valid_orientation(a[1]._number, a[2]._number))
-        return fail("BlockEntity.set_orientation: forward and up have to be directions from 0 to 5 on different axes.");
+        return fail("BlockEntity.set_orientation: forward and up have to be two directions from 0 to 5 on different axes.");
     save_orientation(a[0], a[1]._number, a[2]._number);
     return none();
 }

@@ -949,7 +949,7 @@ static void oriented_angles(int forward, int up, double angles[3]) {
 static union grug_value RenderContext_draw_oriented_model(ARGS) {
     UNUSED;
     if (!valid_orientation(a[2]._number, a[3]._number))
-        return fail("RenderContext.draw_oriented_model: forward and up have to be directions from 0 to 5 on different axes.");
+        return fail("RenderContext.draw_oriented_model: forward and up have to be two directions from 0 to 5 on different axes.");
     double angles[3];
     oriented_angles((int)a[2]._number, (int)a[3]._number, angles);
     union grug_value turned[8] = {a[0], a[1], num(angles[0]), num(angles[1]), num(angles[2]), num(0), num(0), num(0)};
@@ -961,7 +961,7 @@ REGISTER("RenderContext", "draw_oriented_model", RenderContext_draw_oriented_mod
 static union grug_value RFC_draw_oriented_model(ARGS) {
     UNUSED;
     if (!valid_orientation(a[2]._number, a[3]._number))
-        return fail("RenderFrameContext.draw_oriented_model: forward and up have to be directions from 0 to 5 on different axes.");
+        return fail("RenderFrameContext.draw_oriented_model: forward and up have to be two directions from 0 to 5 on different axes.");
     double angles[3];
     oriented_angles((int)a[2]._number, (int)a[3]._number, angles);
     union grug_value turned[8] = {a[0], a[1], num(angles[0]), a[4], num(angles[2]), num(0), num(0), num(0)};
