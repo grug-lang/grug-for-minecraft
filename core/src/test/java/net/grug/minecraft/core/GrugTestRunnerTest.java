@@ -1860,6 +1860,35 @@ class GrugTestRunnerTest {
                 printed);
     }
 
+    @Test
+    void aDedicatedServerSendsTheClientItsFloorAfterTheRoomIsBuilt() {
+        // The snap's teleport can overtake the room's blocks on the way to the joined client, so
+        // the floor goes to it again once the room is built, before the test's first call (#3260).
+        FakeOps ops = new FakeOps();
+        Map<String, Long> files = threeMods();
+        ops.pathsAre(files);
+        List<String> log = new ArrayList<>();
+        GrugTestRunner runner =
+                new GrugTestRunner(
+                        files,
+                        List.of(),
+                        ops,
+                        System::nanoTime,
+                        new SweepLog(log),
+                        1,
+                        new CoverageLog(),
+                        Set.of(),
+                        GrugTestRunner.MAX_GAME_SPEED,
+                        Set.of(),
+                        Set.of(),
+                        true);
+
+        capture(() -> runner.tick(null));
+
+        assertEquals(
+                List.of("snap", "build", "floor"), log.subList(log.indexOf("snap"), log.size()));
+    }
+
     private GrugTestRunner forwardedRunner(
             FakeOps ops, boolean dedicatedServer, boolean forwardsClientCalls) {
         return forwardedRunner(ops, dedicatedServer, forwardsClientCalls, 1);
@@ -3663,6 +3692,11 @@ class GrugTestRunnerTest {
         @Override
         public void snapPlayer() {
             log.add("snap");
+        }
+
+        @Override
+        public void sendFloorToClient() {
+            log.add("floor");
         }
 
         @Override

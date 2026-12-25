@@ -124,6 +124,15 @@ public class GrugTestRunner {
         default void snapPlayer() {}
 
         /**
+         * Gives a dedicated server's joined client the block the test player stands on, ahead of
+         * the player's position, once the room is built. See {@link
+         * ModLoaderAdapter#sendTestFloorToClient} and #3260.
+         */
+        default void sendFloorToClient() {
+            GrugCore.getAdapter().sendTestFloorToClient();
+        }
+
+        /**
          * Puts the player back where {@link #snapPlayer} found them, and in the dimension they were
          * in, when the test ends. Called whether the test passed, failed or aborted, so a test that
          * left the player moved or in another dimension leaves neither behind for the next one. A
@@ -556,6 +565,11 @@ public class GrugTestRunner {
             public void snapPlayer() {
                 dimension.snap(adapter);
                 adapter.snapPlayerForTest();
+            }
+
+            @Override
+            public void sendFloorToClient() {
+                adapter.sendTestFloorToClient();
             }
 
             @Override
@@ -1391,6 +1405,9 @@ public class GrugTestRunner {
         // the client. A singleplayer world is one copy, so its clear and fixture land in it at once
         // and no tick is needed.
         if (justStarted && dedicatedServer) {
+            // The snap moved the player before the room was built, so the client can be told to
+            // stand on a block it does not have yet (#3260).
+            boxBuilder.sendFloorToClient();
             staleWaitStartNanos = clock.getAsLong();
             roomBuiltThisTick = true;
             return;

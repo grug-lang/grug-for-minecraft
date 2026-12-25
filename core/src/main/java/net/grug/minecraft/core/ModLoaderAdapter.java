@@ -1486,6 +1486,17 @@ public interface ModLoaderAdapter {
     default void snapPlayerForTestOnServer() {}
 
     /**
+     * Sends the joined client the block the server's test player stands on and then the player's
+     * position, in that order, after a dedicated server built a test's room (#3260).
+     *
+     * <p>A beta game's connection holds block changes back in a second, slower queue, so the snap's
+     * teleport reaches the client before the floor the room put under it. A client that has no
+     * floor there falls, and when the block arrives around it the game pushes it sideways off the
+     * single block it was to stand on. A loader whose connection keeps one order leaves this empty.
+     */
+    default void sendTestFloorToClient() {}
+
+    /**
      * Empties the test player's inventory and puts their selected slot back on the first, so a test
      * starts with the hotbar the previous one did not touch, as it starts with a test area the
      * previous one did not touch. Without it an item one test (or one pass of {@code

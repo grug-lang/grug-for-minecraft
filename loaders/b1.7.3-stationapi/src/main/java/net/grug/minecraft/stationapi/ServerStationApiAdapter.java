@@ -485,6 +485,11 @@ public class ServerStationApiAdapter extends StationApiAdapter {
      * one the server run's floor hold uses, so the joined client's camera and view follow it.
      */
     @Override
+    public void sendTestFloorToClient() {
+        GrugServerRun.sendFloor((PlayerEntity) testPlayer());
+    }
+
+    @Override
     public void snapPlayerForTestOnServer() {
         PlayerEntity player = (PlayerEntity) testPlayer();
         armServerTeleport(player);
