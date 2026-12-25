@@ -1,0 +1,50 @@
+# The runner's restore after a test that travelled waits for the joined client to reach the saved
+# position, while the server holds the player still. This test travels away and back, then removes
+# the floor under the position it started at, so the client the restore teleports there falls (#3239).
+# The wait times out unless it is for the height the client comes to rest at.
+
+# The blocks go back after the restore, which is what place_temporary_block is for.
+# Alpha 1.1.2_01 ships only the overworld, so there is no travel and the test skips there.
+step: number = 0
+x: number = 0
+y: number = 0
+z: number = 0
+
+export init(ctx: TestInitContext) {
+    if me.loader_name() != "a1.1.2_01-ornithe" {
+        # Two travels and the worlds they arrive in need more than the default 200 ticks.
+        ctx.set_max_ticks(2400)
+    }
+}
+
+export tick(ctx: TestTickContext) {
+    if me.loader_name() == "a1.1.2_01-ornithe" {
+        return
+    }
+    if step == 0 {
+        start: Vec3 = ctx.get_player().position()
+        x = Math.floor(start.x())
+        # Feet on a whole block can read a hair under it.
+        y = Math.floor(start.y() + 0.1)
+        z = Math.floor(start.z())
+        ctx.assert(ctx.set_dimension("the_nether"), "The travel to the nether answers true.")
+        step = 1
+        ctx.not_done()
+        return
+    }
+    if not ctx.world_settled() {
+        ctx.not_done()
+        return
+    }
+    if step == 1 {
+        ctx.assert(ctx.set_dimension("overworld"), "The travel back to the overworld answers true.")
+        step = 2
+        ctx.not_done()
+        return
+    }
+    # The room's stand block is the one below the feet. The two below it are cleared as well, so the
+    # drop stays more than the block the wait tolerates whatever the travel left there.
+    ctx.place_temporary_block(x, y - 1, z, "minecraft:air")
+    ctx.place_temporary_block(x, y - 2, z, "minecraft:air")
+    ctx.place_temporary_block(x, y - 3, z, "minecraft:air")
+}
