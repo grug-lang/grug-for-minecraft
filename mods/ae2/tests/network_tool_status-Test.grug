@@ -71,6 +71,29 @@ export tick(ctx: TestTickContext) {
         _expect(ctx, player, "grug:me_dense_energy_cell", 1)
         _expect(ctx, player, "grug:me_drive", 2)
         _expect(ctx, player, "grug:me_energy_cell", 0)
+        _expect_sorted(ctx, player)
+        # A machine placed while the screen is open is listed on its next refresh.
+        level.place_block(x + 1, y, z + 1, "grug:me_drive")
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        rows: number = ctx.get_store().list_size(String.concat("networkstatus/", player.get_name()))
+        drives: number = 0
+        index: number = 0
+        while index < rows {
+            listed: Option[Item] = ctx.gui_item_view_item(0, index)
+            if listed.has() and equals(listed.unwrap(), item(resource_location("grug:me_drive"))) {
+                drives = ctx.gui_item_view_count(0, index)
+            }
+            index = index + 1
+        }
+        if drives != 3 {
+            ctx.not_done()
+            return
+        }
         ctx.close_screen()
 
         # The lone cell's network lists the cell alone.
@@ -118,6 +141,17 @@ local _expect(ctx: TestTickContext, player: Player, name: string, expected: numb
         index = index + 1
     }
     ctx.assert(listed == expected, String.concat("The status screen lists the wrong count of ", name))
+}
+
+local _expect_sorted(ctx: TestTickContext, player: Player) {
+    rows: number = ctx.get_store().list_size(String.concat("networkstatus/", player.get_name()))
+    index: number = 1
+    while index < rows {
+        before: string = String.lowercase(item_name(ctx.gui_item_view_item(0, index - 1).unwrap()))
+        after: string = String.lowercase(item_name(ctx.gui_item_view_item(0, index).unwrap()))
+        ctx.assert(String.compare(before, after) < 0, "The machines should be listed by name.")
+        index = index + 1
+    }
 }
 
 local _slot(store: Store, level: Level, x: number, y: number, z: number) number {

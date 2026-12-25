@@ -12,9 +12,8 @@
 # - A click on a part with a screen opens that screen instead of the status, since the cable bus's
 #   own use runs first (the reference's onItemUseFirst runs before it).
 # - The clicked face stands in for the reference's hit vector when it looks for a monitor.
-# - The status is a snapshot taken on the click; the reference refreshes it while it is open.
-# - Machines are listed in node order, not by name, in the host item view's 18 pixel columns, with no
-#   scroll bar position, Installed or Passive Drain tooltip and no power unit button.
+# - Machines are listed in the host item view's 18 pixel columns, with no Installed or Passive Drain
+#   tooltip and no power unit button.
 export init(ctx: ItemInitContext) {
     ctx.set_max_stack(1)
 }
@@ -51,13 +50,32 @@ export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
     if grid == "" {
         return
     }
+    # The open screen follows the node that was clicked, whatever grid it is in by then.
+    stack.get_data().set_number("status_node", plus_one)
     _open_status(level, store, player, stack, grid)
 }
 
 export gui_button(ctx: ItemUseContext, player: Player, stack: ItemStack, button: string) {
     bag: Store = stack.get_data()
+    if String.index_of(button, "status_live") == 0 {
+        _refresh_status(ctx, player, stack)
+        return
+    }
     bag.set_number("hideFacades", 1 - bag.get_number("hideFacades"))
     _open_tool(player, stack)
+}
+
+# ContainerNetworkStatus sends the machines and power again every 16 ticks.
+local _refresh_status(ctx: ItemUseContext, player: Player, stack: ItemStack) {
+    store: Store = ctx.get_store()
+    slot: number = stack.get_data().get_number("status_node") - 1
+    if slot < 0 or store.get_list_number("nodes", slot, "alive") == 0 {
+        return
+    }
+    grid: string = store.get_list_text("nodes", slot, "grid")
+    if grid != "" {
+        _open_status(ctx.get_level(), store, player, stack, grid)
+    }
 }
 
 local _open_tool(player: Player, stack: ItemStack) {
@@ -95,6 +113,8 @@ local _open_tool(player: Player, stack: ItemStack) {
 local _open_status(level: Level, store: Store, player: Player, stack: ItemStack, grid: string) {
     list: string = String.concat("networkstatus/", player.get_name())
     store.remove(list)
+    found: string = String.concat("networkstatus_found/", player.get_name())
+    store.remove(found)
     maximum: number = 0
     index: number = 0
     count: number = store.list_size("nodes")
@@ -106,13 +126,14 @@ local _open_status(level: Level, store: Store, player: Player, stack: ItemStack,
             block: string = level.get_block(x, y, z)
             maximum = maximum + _capacity(block)
             if block == "grug:me_cable_bus" {
-                _add_parts(level, store, list, x, y, z)
+                _add_parts(level, store, found, x, y, z)
             } else {
-                _add_block(level, store, list, x, y, z)
+                _add_block(level, store, found, x, y, z)
             }
         }
         index = index + 1
     }
+    _sort_by_name(store, found, list)
     row: string = String.concat("grid/", grid)
     layout: GUI = gui(r"assets/grug/textures/gui/networkstatus.png")
     layout.set_terminal_size(195, 81, 0, 4)
@@ -125,7 +146,40 @@ local _open_status(level: Level, store: Store, player: Player, stack: ItemStack,
     generated: string = String.concat("Energy Generation: ", _power(store.get_list_number(row, 0, "average_injection")))
     layout.add_text(String.concat(generated, "/t"), 13, 133, ink)
     layout.add_item_view(list, 24, 42, 5)
+    layout.add_ticker("status_live", 16)
     layout.open_item(player, stack)
+}
+
+# GuiNetworkStatus's ItemRepo lists the machines by name, ascending.
+local _sort_by_name(store: Store, found: string, list: string) {
+    best: number = _next_row(store, found)
+    while best >= 0 {
+        store.set_list_number(found, best, "used", 1)
+        at: number = store.list_append(list)
+        store.set_list_item(list, at, "item", store.get_list_item(found, best, "item").unwrap())
+        store.set_list_number(list, at, "damage", store.get_list_number(found, best, "damage"))
+        store.set_list_number(list, at, "count", store.get_list_number(found, best, "count"))
+        best = _next_row(store, found)
+    }
+    store.remove(found)
+}
+
+local _next_row(store: Store, found: string) number {
+    best: number = -1
+    index: number = 0
+    while index < store.list_size(found) {
+        if store.get_list_number(found, index, "used") == 0 {
+            if best < 0 or String.compare(_row_name(store, found, index), _row_name(store, found, best)) < 0 {
+                best = index
+            }
+        }
+        index = index + 1
+    }
+    return best
+}
+
+local _row_name(store: Store, found: string, index: number) string {
+    return String.lowercase(item_name(store.get_list_item(found, index, "item").unwrap()))
 }
 
 # Platform.formatPowerLong in AE: the value cut to hundredths, divided down by thousands, then
