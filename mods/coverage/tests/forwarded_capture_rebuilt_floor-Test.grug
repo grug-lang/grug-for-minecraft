@@ -1,0 +1,21 @@
+# A joined client stands on the floor of a room that was rebuilt under it (#3260).
+# forwarded_capture_pinned_eye, which runs right before this test, leaves the block under the
+# player removed, so this test's room is rebuilt with the player already snapped above it. A beta
+# connection writes block changes after its ordinary queue, so the snap's teleport reaches the client
+# before the floor does: the client falls, the block arrives around it and the game pushes it
+# sideways off the single block. The stall leaves the client's own physics to run while the server
+# cannot correct it, so a client without its floor is seen low or aside.
+# Only b1.7.3-ornithe's pinned_eye removes the floor on a leg this can read, and a run that filters
+# out that test passes this one without having proved anything.
+
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "b1.7.3-ornithe" {
+        return
+    }
+    ctx.stall(1000)
+    camera: Vec3 = ctx.camera()
+    origin: Vec3 = ctx.get_origin()
+    ctx.assert(camera.y() > origin.y() - 4.0, "The joined client should stand on the rebuilt floor, not have fallen below it.")
+    ctx.assert(Math.abs(camera.x() - origin.x()) < 0.1, "The joined client should stand in the middle of the rebuilt floor's block, not have been pushed off it.")
+    ctx.assert(Math.abs(camera.z() - origin.z()) < 0.1, "The joined client should stand in the middle of the rebuilt floor's block, not have been pushed off it.")
+}

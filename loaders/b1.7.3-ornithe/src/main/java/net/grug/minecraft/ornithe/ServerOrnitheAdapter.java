@@ -1440,6 +1440,11 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
      * the move tolerance is armed first in case the client still has moves in flight (#2407).
      */
     @Override
+    public void sendTestFloorToClient() {
+        GrugServerRun.sendFloor((PlayerEntity) testPlayer());
+    }
+
+    @Override
     public void snapPlayerForTestOnServer() {
         PlayerEntity player = (PlayerEntity) testPlayer();
         armServerTeleport(player);
