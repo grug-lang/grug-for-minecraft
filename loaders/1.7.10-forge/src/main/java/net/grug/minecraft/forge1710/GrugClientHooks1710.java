@@ -294,6 +294,8 @@ public final class GrugClientHooks1710 {
         // reload between passes leaves the world without a player for a moment, and a tick with no
         // player is not a test's tick: the runner holds its own boundary until the world is back.
         if (testRunner != null) {
+            // Quitting to the title screen ends the run, which the end below then cleans up.
+            testRunner.abandonOnLostWorld(minecraft.theWorld != null);
             if (minecraft.thePlayer != null) {
                 testRunner.tick(minecraft.thePlayer);
             } else {

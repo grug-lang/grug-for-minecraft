@@ -236,7 +236,8 @@ public class GrugClientHooks implements ITickHandler {
         savedRenderDistance = -1;
         restoreParticlesAfterRun(minecraft);
         System.clearProperty(FOG_PROPERTY);
-        if (minecraft.renderGlobal != null) {
+        // A run abandoned on the title screen has no world to rebuild the renderers for.
+        if (minecraft.renderGlobal != null && minecraft.theWorld != null) {
             minecraft.renderGlobal.loadRenderers();
         }
     }
@@ -474,6 +475,8 @@ public class GrugClientHooks implements ITickHandler {
         // between passes leaves the world without a player for a moment, and a tick with no player
         // is not a test's tick: the runner holds its own boundary until the world is back (#2145).
         if (testRunner != null) {
+            // Quitting to the title screen ends the run, which the end below then cleans up.
+            testRunner.abandonOnLostWorld(minecraft.theWorld != null);
             if (minecraft.thePlayer != null) {
                 testRunner.tick(minecraft.thePlayer);
             } else {
