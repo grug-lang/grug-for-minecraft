@@ -1,8 +1,9 @@
 # count_inventory_item counts every slot, the worn armor's included (#3230). The only way a test can
 # put an item on is the way a player does: the player's own inventory screen, with the helmet on the
 # cursor, and a press on the helmet slot, whose centre is 16 pixels right of and below the panel's
-# corner. An emptied cursor and a count of one then mean the helmet is in that slot and was counted
-# there. 1.20.6 sits this out: its test player is in creative, whose inventory screen opens on the
+# corner. The count never includes the cursor, so a count of one means the helmet is in that slot
+# and was counted there. The cursor is cleared afterwards rather than waited on, because an Alpha
+# dedicated server's copy of it never hears of the click its client made on its own inventory. 1.20.6 sits this out: its test player is in creative, whose inventory screen opens on the
 # item tabs with no armor slot under that point, and its count asks the whole inventory in one call.
 step: number = 0
 waited: number = 0
@@ -35,16 +36,17 @@ export tick(ctx: TestTickContext) {
         return
     }
 
-    if ctx.get_carried_item().has() or ctx.count_inventory_item(ctx.get_player(), helmet) != 1 {
+    if ctx.count_inventory_item(ctx.get_player(), helmet) != 1 {
         _wait(ctx)
         return
     }
+    ctx.clear_carried_item()
     ctx.close_screen()
 }
 
 # The budget ends a press that never put the helmet on, or a count that never saw it.
 local _wait(ctx: TestTickContext) {
     waited = waited + 1
-    ctx.assert(waited < 200, "The worn helmet should leave the cursor and be counted.")
+    ctx.assert(waited < 200, "The worn helmet should be counted.")
     ctx.not_done()
 }
