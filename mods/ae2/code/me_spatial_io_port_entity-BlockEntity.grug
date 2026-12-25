@@ -261,9 +261,8 @@ local _on_boundary(store: Store, index: number, min_x: number, min_y: number, mi
 
 # TileSpatialIOPort.call: a cell in slot 0, slot 1 empty, a valid region, a box the cell is big
 # enough for and a stored size that is empty or the same, then StorageHelper.swapRegions with the
-# cell's own data as the storage dimension. The power is paid before the swap; a grid that cannot
-# pay it all this tick gets a draw for the rest and the trigger stays set, which is the port's
-# deviation from the reference's all-or-nothing check.
+# cell's own data as the storage dimension. The power is paid before the swap; a grid that does
+# not hold it all refuses the move, and one that does pays it over the next ticks.
 local _attempt(store: Store, grid: string) number {
     cache: string = _cache_key(grid)
     if not store.has(cache) {
@@ -318,6 +317,11 @@ local _attempt(store: Store, grid: string) number {
     required: number = store.get_list_number(cache, 0, "required")
     buffer: number = me.get_saved_number("buffer")
     if buffer < required {
+        # The reference refuses a move the grid cannot pay in one draw.
+        if buffer <= 0.0 and store.get_list_number(_grid_key(grid), 0, "stored_power") < required * 0.999 {
+            _refuse(store, grid)
+            return 0.0
+        }
         return required - buffer
     }
     ok: bool = me.level().swap_region(bag, size_x, size_y, size_z, store.get_list_number(cache, 0, "min_x") + 1.0, store.get_list_number(cache, 0, "min_y") + 1.0, store.get_list_number(cache, 0, "min_z") + 1.0)

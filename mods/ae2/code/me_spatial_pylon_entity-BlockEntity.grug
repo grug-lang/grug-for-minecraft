@@ -386,6 +386,12 @@ local _refresh(store: Store, slot: number) {
     }
     strand: number = _strand_active(store, slot, active)
     display: number = _display(store, row, valid, strand, powered)
+    # TileSpatialPylon gives off light 8 while the cluster is both enabled and powered.
+    light: number = 0
+    if display >= 48 {
+        light = 8
+    }
+    me.set_light(light)
     if store.get_list_text("spatial_pylons", row, "grid") != grid {
         store.set_list_text("spatial_pylons", row, "grid", grid)
     }
@@ -430,9 +436,8 @@ local _strand_active(store: Store, slot: number, active: number) number {
 # end and 3 for a middle block; the axis bits are 4, 8 and 12 for X, Y and Z. The enabled bit needs
 # both the cache's validity and the line's channel, because the reference asks the cluster's
 # isValid, which the cache sets, and the proxy's isActive, and the powered bit is the grid's
-# isNetworkPowered. The reference also raises the block's light to 8 while the enabled and powered
-# bits are both set, which the host has no dynamic light call for; the frame renderer of wave seven
-# draws the glow instead.
+# isNetworkPowered. _refresh raises the block's light to 8 while the enabled and powered
+# bits are both set.
 local _display(store: Store, row: number, valid: number, strand: number, powered: number) number {
     axis: number = store.get_list_number("spatial_pylons", row, "axis")
     if axis < 0 {
