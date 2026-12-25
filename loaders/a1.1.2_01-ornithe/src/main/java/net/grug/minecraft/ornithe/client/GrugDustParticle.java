@@ -1,9 +1,9 @@
 package net.grug.minecraft.ornithe.client;
 
 import net.grug.minecraft.grug.GrugGenerated;
-import net.ornithemc.osl.lifecycle.api.client.MinecraftInstance;
 import net.minecraft.client.entity.particle.RedstoneParticle;
 import net.minecraft.world.World;
+import net.ornithemc.osl.lifecycle.api.client.MinecraftInstance;
 
 /** Redstone dust of a mod's own colour, which the game's "reddust" name cannot ask for. */
 @GrugGenerated("a CI client drops the particle, so no test reaches it")

@@ -6699,7 +6699,8 @@ public class HostFunctions extends PendingHostFunctions {
             return;
         }
         String reference = GrugModels.textureReference(texture);
-        File file = GrugResourceIndex.assetsPath(GrugCore.getAdapter().getGrugModsDirectory(), texture);
+        File file =
+                GrugResourceIndex.assetsPath(GrugCore.getAdapter().getGrugModsDirectory(), texture);
         if (reference == null || file == null || !file.isFile()) {
             Grug.hostFunctionErrorHappened(
                     Grug.statePtr, method + ": There is no texture at " + texture + ".");

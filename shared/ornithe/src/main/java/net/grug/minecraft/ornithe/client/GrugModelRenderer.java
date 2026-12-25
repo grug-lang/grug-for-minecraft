@@ -181,8 +181,7 @@ public final class GrugModelRenderer {
                     continue;
                 }
                 boolean bright = quad.bright();
-                float[][] lit =
-                        flat || bright ? null : litCorners(renderer, block, x, y, z, quad);
+                float[][] lit = flat || bright ? null : litCorners(renderer, block, x, y, z, quad);
                 if (lit == null) {
                     float light =
                             bright

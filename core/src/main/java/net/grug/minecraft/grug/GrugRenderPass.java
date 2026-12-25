@@ -506,9 +506,9 @@ public final class GrugRenderPass {
                 turned.add(
                         quad.dressed(MODEL_TEXTURES, fullBright)
                                 .turned(
-                                (int) (xDegrees / 90),
-                                (int) (yDegrees / 90),
-                                (int) (zDegrees / 90)));
+                                        (int) (xDegrees / 90),
+                                        (int) (yDegrees / 90),
+                                        (int) (zDegrees / 90)));
             }
             FRAME_DRAWS.add(new GrugModelDraw(turned, dx, dy, dz));
             return null;
@@ -542,7 +542,8 @@ public final class GrugRenderPass {
             for (GrugQuad quad : GrugModels.loadFrame(modsDir, modelPath)) {
                 turned.add(
                         quad.dressed(MODEL_TEXTURES, fullBright)
-                                .rotated(2, zDegrees).rotated(1, yDegrees)
+                                .rotated(2, zDegrees)
+                                .rotated(1, yDegrees)
                                 .rotated(0, xDegrees));
             }
             FRAME_DRAWS.add(new GrugModelDraw(turned, dx, dy, dz));

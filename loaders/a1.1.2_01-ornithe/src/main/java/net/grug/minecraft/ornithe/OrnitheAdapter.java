@@ -48,8 +48,8 @@ import net.grug.minecraft.ornithe.block.GrugBlock;
 import net.grug.minecraft.ornithe.block.GrugBlockEntityNbtAccess;
 import net.grug.minecraft.ornithe.block.GrugBoxRenderer;
 import net.grug.minecraft.ornithe.block.entity.GrugBlockEntity;
-import net.grug.minecraft.ornithe.client.GrugDustParticle;
 import net.grug.minecraft.ornithe.client.GrugClientPlayer;
+import net.grug.minecraft.ornithe.client.GrugDustParticle;
 import net.grug.minecraft.ornithe.client.GrugGuiScale;
 import net.grug.minecraft.ornithe.client.GrugOverlayHost;
 import net.grug.minecraft.ornithe.client.GrugScreen;
@@ -277,10 +277,17 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
         }
     }
 
+    /** The item of {@code itemObj}, which is a block where the name resolved to one. */
+    private static Item asItem(Object itemObj) {
+        return itemObj instanceof Block
+                ? new ItemStack((Block) itemObj, 1).getItem()
+                : (Item) itemObj;
+    }
+
     @Override
     public double countItemInInventory(Object blockEntityObj, Object itemObj, double damage) {
         Inventory inv = (Inventory) blockEntityObj;
-        Item item = (Item) itemObj;
+        Item item = asItem(itemObj);
         int total = 0;
         for (int i = 0; i < inv.getSize(); i++) {
             ItemStack stack = inv.getItem(i);
@@ -309,7 +316,7 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
     public double extractItemFromInventory(
             Object blockEntityObj, Object itemObj, double damage, double amount) {
         Inventory inv = (Inventory) blockEntityObj;
-        Item item = (Item) itemObj;
+        Item item = asItem(itemObj);
         int remainingToExtract = (int) amount;
         for (int i = 0; i < inv.getSize() && remainingToExtract > 0; i++) {
             if (!GrugSlotAccess.isExtractable(blockEntityObj, i)) continue;
@@ -339,7 +346,7 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
             return 0;
         }
         Inventory inv = (Inventory) blockEntityObj;
-        Item item = (Item) itemObj;
+        Item item = asItem(itemObj);
         int meta = (int) damage;
         int maxSize = new ItemStack(item, 1).getMaxSize();
         int remaining = (int) amount;
