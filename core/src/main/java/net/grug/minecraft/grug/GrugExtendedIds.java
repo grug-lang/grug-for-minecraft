@@ -22,6 +22,19 @@ public final class GrugExtendedIds {
     private static final int LAST_BYTE_ID = 255;
 
     /**
+     * Whether a test arrow shot into a block of {@code id} stayed stuck in it through a save and
+     * load. A refused placement leaves another block in the cell, which an arrow sticks in just as
+     * well, so the cell has to hold the id too (#3233).
+     *
+     * @param cell the id the cell read back after the placement
+     * @param saved the arrow's saved {@code inGround} before the load
+     * @param loaded the loaded arrow's saved {@code inGround} after a tick
+     */
+    public static boolean arrowStayedStuck(int cell, int id, byte saved, byte loaded) {
+        return cell == id && saved == 1 && loaded == 1;
+    }
+
+    /**
      * Where the game's rule "ids below {@code vanilla} are blocks" ends for this id: a block above
      * 255 is one too, while the ids of items stay items.
      *
