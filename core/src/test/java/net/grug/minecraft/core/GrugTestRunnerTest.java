@@ -3777,6 +3777,22 @@ class GrugTestRunnerTest {
         assertFalse(runner.abandonOnLostWorld(false), "an ended run is not abandoned twice");
     }
 
+    @Test
+    void anAbandonedRunReleasesThePlayerAndDestroysItsTestEntity() {
+        FakeOps ops = new FakeOps();
+        ops.onCall = () -> GrugTestState.testNotDone = true;
+        GrugTestRunner runner = runner(ops, Map.of("mymod/code/a-Test.grug", 1L));
+        runner.tick(null);
+        runner.tick(null);
+        GrugTestPlayerPin.hold(1, 2, 3);
+        assertEquals(0, ops.destroyed, "the test is still running");
+
+        runner.abandon();
+
+        assertNull(GrugTestPlayerPin.target(), "the next world's player is not held");
+        assertEquals(1, ops.destroyed, "the running test's entity is destroyed");
+    }
+
     /** Ticks the runner until it finishes or has been ticked {@code limit} times. */
     private void runFor(GrugTestRunner runner, int limit) {
         for (int i = 0; i < limit && !runner.isFinished(); i++) {
