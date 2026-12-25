@@ -84,6 +84,11 @@ public final class GrugControlClientForge {
      */
     private static boolean started;
 
+    /** Whether a capture the server asked for is still waiting for its frame. */
+    static boolean capturePending() {
+        return pendingCapture;
+    }
+
     /** A message from the server, on the network thread. */
     static void onServerMessage(byte[] bytes, CustomPayloadEvent.Context ctx) {
         ctx.enqueueWork(() -> client().onMessage(bytes));
