@@ -1090,13 +1090,13 @@ jobs:
           # Java 8.
           GRUG_JAVA8: ${{ steps.java8.outputs.path }}
           # 1.12.2-forge's adapter is a skeleton, so this leg runs the tests it answers,
-          # level_get_time and inventory_reset (#3168).
+          # level_get_time, inventory_reset and block_layer (#3168).
           # 1.7.10-forge's client adapter answers the GUI and capture tests, the block layer test
           # and the model and frame render tests below, so the leg sets those rather than the whole
           # suite the adapter cannot reach yet. The selection grows with the adapter (#3039, #3085), and
           # .github/scripts/leg-selection.py keeps these tests, or only boots the game when a
           # dispatch narrows the selection to other mods (#3059).
-          GRUG_CI_TESTS: ${{ matrix.dir == '1.12.2-forge' && 'coverage/tests/level_get_time-Test.grug,coverage/tests/inventory_reset-Test.grug' || matrix.dir == '1.7.10-forge' && 'coverage/tests/inventory_reset-Test.grug,coverage/tests/block_layer-Test.grug,coverage/tests/item_model-Test.grug,coverage/tests/coverage_frame-Test.grug' || '' }}
+          GRUG_CI_TESTS: ${{ matrix.dir == '1.12.2-forge' && 'coverage/tests/level_get_time-Test.grug,coverage/tests/inventory_reset-Test.grug,coverage/tests/block_layer-Test.grug' || matrix.dir == '1.7.10-forge' && 'coverage/tests/inventory_reset-Test.grug,coverage/tests/block_layer-Test.grug,coverage/tests/item_model-Test.grug,coverage/tests/coverage_frame-Test.grug' || '' }}
           GRUG_PREBUILT_GRUG_RS: ${{ github.workspace }}/.grug-ci/libgruggers.a
           # How many times the suite runs in one test run. A dispatch input wins, then the
           # repository variable GRUG_CI_REPEATS, then 1, which is what pull request runs use
@@ -2688,7 +2688,7 @@ jobs:
           # other loaders run the suite as usual, and run-loader.sh keeps these tests, or only
           # boots the game when the selection names other mods (#3059).
           # 1.12.2-forge's installed game runs what its development client leg runs (#3168).
-          GRUG_CI_TESTS: ${{ matrix.dir == '1.12.2-forge' && 'coverage/tests/level_get_time-Test.grug,coverage/tests/inventory_reset-Test.grug' || matrix.dir == '1.7.10-forge' && 'coverage/tests/inventory_reset-Test.grug,coverage/tests/block_layer-Test.grug,coverage/tests/item_model-Test.grug,coverage/tests/coverage_frame-Test.grug' || '' }}
+          GRUG_CI_TESTS: ${{ matrix.dir == '1.12.2-forge' && 'coverage/tests/level_get_time-Test.grug,coverage/tests/inventory_reset-Test.grug,coverage/tests/block_layer-Test.grug' || matrix.dir == '1.7.10-forge' && 'coverage/tests/inventory_reset-Test.grug,coverage/tests/block_layer-Test.grug,coverage/tests/item_model-Test.grug,coverage/tests/coverage_frame-Test.grug' || '' }}
           # The game's own limit. The launcher's install has its own, GRUG_CI_INSTALL_TIMEOUT (600 s
           # by default), so a slow download there cannot spend this time (#725). This run executes
           # the same suite as the development client job, so it takes the same cap, 2700 s, which

@@ -3,12 +3,15 @@ package net.grug.minecraft.forge1122;
 import net.grug.minecraft.bootstrap.GrugUnsupportedGameException;
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.ModLoaderAdapter;
+import net.grug.minecraft.forge1122.block.GrugBlocks1122;
 import net.grug.minecraft.grug.FileInfo;
 import net.grug.minecraft.grug.Grug;
+import net.grug.minecraft.grug.GrugEntities;
 import net.grug.minecraft.grug.GrugFileIndex;
 import net.grug.minecraft.grug.GrugModsDirectory;
 import net.grug.minecraft.grug.GrugModsWatcher;
 import net.minecraft.launchwrapper.Launch;
+import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.common.FMLCommonHandler;
 import net.minecraftforge.fml.common.Loader;
 
@@ -23,9 +26,10 @@ import java.io.File;
  *
  * <p>Grug reads its mods directory, initializes the VM and compiles every grug file, which a
  * boot-only CI run proves. A CI run then runs tests, from {@link GrugServerRun1122} on a dedicated
- * server and from {@link GrugClientHooks1122} on a client. The blocks, items and rendering land
- * with the adapter methods, each with the port or the test that needs it. Until then a run outside
- * CI reports grug's unsupported-game error.
+ * server and from {@link GrugClientHooks1122} on a client. Grug blocks and their block entities are
+ * registered. Items, rendering and the rest of a block's behaviour land with the adapter methods,
+ * each with the port or the test that needs it. Until then a run outside CI reports grug's
+ * unsupported-game error.
  */
 public class GrugModLoader {
     static final Logger LOGGER = LogManager.getLogger("grug");
@@ -52,8 +56,16 @@ public class GrugModLoader {
         if (bootOnly == null || bootOnly.isEmpty()) {
             // The runner reads this file map, and compiling alone does not fill it.
             for (GrugFileIndex.Entry entry : GrugFileIndex.classify(files)) {
-                GrugModsWatcher.fileIds.put(entry.file().path(), entry.file().fileId());
+                FileInfo file = entry.file();
+                GrugModsWatcher.fileIds.put(file.path(), file.fileId());
+                if ("Block".equals(entry.entityType())) {
+                    GrugBlocks1122.blockFiles.put(entry.cleanName(), file.fileId());
+                } else if ("BlockEntity".equals(entry.entityType())) {
+                    GrugEntities.entityFileIdsByName.put(entry.cleanName(), file.fileId());
+                }
             }
+            // Construction comes before the registry events, so the blocks are in time for them.
+            MinecraftForge.EVENT_BUS.register(GrugBlocks1122.class);
             if (dedicated) {
                 GrugServerRun1122.install();
             } else {
