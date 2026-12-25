@@ -26,13 +26,13 @@ import java.awt.image.BufferedImage;
 import java.io.File;
 
 /**
- * The 1.12.2 Forge adapter (#3168). What a boot and a dedicated server's run of one test need is
- * implemented: the level and its clock, the fixed start the room is built around, the block reads
- * and writes of the room, the entity sweeps and the server-side defaults. Every other call throws,
- * because the loader does not render or accept a client yet and a guess at the game-facing
+ * The 1.12.2 Forge adapter (#3168), and the base of {@link Forge1122ClientAdapter}. What a boot and
+ * a run of one test need is implemented: the level and its clock, the fixed start the room is built
+ * around, the block reads and writes of the room, the entity sweeps and the server-side defaults.
+ * Every other call throws, because the loader does not render yet and a guess at the game-facing
  * behaviour would be untested. Each one lands with the port or the test that reads it.
  */
-public final class Forge1122Adapter implements ModLoaderAdapter {
+public class Forge1122Adapter implements ModLoaderAdapter {
     private static final String LOADER_NAME = "1.12.2-forge";
 
     /** The block names this loader's column of the canonical table holds. */

@@ -573,11 +573,26 @@ public final class GrugControlServer {
     }
 
     /**
+     * Reports a start that does not get the run. When another player owns it, the sender is sent
+     * the end of the run: its client began one before asking, and a client left holding it keeps
+     * levelling its own player's view every frame, which turned the second player of the 1.20.6 leg
+     * away from the camera or not depending on that client's frame rate (#3226).
+     */
+    private void ignoreStart(Object sender) {
+        System.out.println("[GRUG CONTROL] " + sender + " sent a start, which was ignored");
+        Object owner = starter.get();
+        if (owner != null && !owner.equals(sender)) {
+            link.sendToStarter(sender, GrugControlWire.runEnd());
+        }
+    }
+
+    /**
      * Judges each start still queued, on the server thread (#37). The first start of a player who
-     * is an operator owns the run, as a start always has; a later one is ignored (#1027), and a
-     * start of a player who is not an operator is refused: the player is told so in chat, and the
-     * client is sent the end of the run so it puts back what its start changed, rather than the
-     * start being a silent no-op. A refused start leaves the run free for the next player's.
+     * is an operator owns the run, as a start always has; a later one is ignored and its run ended
+     * (#1027, #3226), and a start of a player who is not an operator is refused: the player is told
+     * so in chat, and the client is sent the end of the run so it puts back what its start changed,
+     * rather than the start being a silent no-op. A refused start leaves the run free for the next
+     * player's.
      */
     private void judgeStarts() {
         Object candidate;
@@ -587,8 +602,7 @@ public final class GrugControlServer {
                 // client's, is ignored rather than moving the run to it (#1027). The client says it
                 // sent its start either way, so this line is what run-multiplayer.sh reads to know
                 // that two real starts reached the server and only one was accepted.
-                System.out.println(
-                        "[GRUG CONTROL] " + candidate + " sent a start, which was ignored");
+                ignoreStart(candidate);
                 continue;
             }
             Object player = link.playerOfSender(candidate);
@@ -732,7 +746,7 @@ public final class GrugControlServer {
             } else if (may && starter.compareAndSet(null, sender)) {
                 System.out.println("[GRUG CONTROL] " + sender + " started the run");
             } else {
-                System.out.println("[GRUG CONTROL] " + sender + " sent a start, which was ignored");
+                ignoreStart(sender);
             }
             return;
         }

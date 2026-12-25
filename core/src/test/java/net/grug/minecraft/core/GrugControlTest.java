@@ -51,9 +51,16 @@ class GrugControlTest {
          */
         final List<String> order = new ArrayList<>();
 
+        /** What was sent to a player other than {@link #PLAYER}, as "player type". */
+        final List<String> others = new ArrayList<>();
+
         @Override
         public boolean sendToStarter(Object starter, byte[] message) {
             if (!connected) return false;
+            if (!PLAYER.equals(starter)) {
+                others.add(starter + " " + GrugControlWire.decode(message).type);
+                return true;
+            }
             order.add("ask");
             toClient.add(message);
             client.onMessage(message);
@@ -1279,6 +1286,12 @@ class GrugControlTest {
                 capture(() -> loop.server.onMessage("mallory", GrugControlWire.runStart()));
         assertEquals("[GRUG CONTROL] mallory sent a start, which was ignored\n", ignored);
         assertEquals(PLAYER, loop.server.starter());
+        // Its client began a run before asking, so it is told to end it (#3226).
+        assertEquals(List.of("mallory " + GrugControlWire.RUN_END), loop.others);
+        // The starter's own repeated start must not end the run it owns.
+        capture(() -> loop.server.onMessage(PLAYER, GrugControlWire.runStart()));
+        assertEquals(1, loop.others.size());
+        assertTrue(loop.client.runActive(), "the starter's run is still on");
     }
 
     @Test
@@ -5445,6 +5458,7 @@ class GrugControlTest {
         assertEquals("bob", loop.server.starter());
         assertEquals(List.of("bob"), loop.runStarts);
         assertTrue(loop.told.isEmpty(), "an ignored start is not a refusal");
+        assertEquals(List.of("carol"), loop.ended, "but its client is told to end its run");
     }
 
     @Test

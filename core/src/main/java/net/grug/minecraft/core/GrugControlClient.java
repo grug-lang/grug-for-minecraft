@@ -671,6 +671,7 @@ public final class GrugControlClient {
             return;
         }
         if (message.type == GrugControlWire.RUN_END) {
+            System.out.println("[GRUG CONTROL] the server ended this client's run");
             endRun();
             return;
         }

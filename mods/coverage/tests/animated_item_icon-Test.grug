@@ -1,0 +1,44 @@
+# An animated item texture on the grug sheets of Alpha and Beta (#3064). The texture's .png.mcmeta
+# lists its frames as [1, 0], and a test run holds the first listed frame, so the icon is the
+# image's lower half: green beside blue. The red upper half means the file was not read. The
+# playing order and the timing are pinned by GrugSheetAnimatorTest, because a test run holds the sprite.
+
+export tick(ctx: TestTickContext) {
+    if ctx.current_tick() == 0 {
+        _setup(ctx)
+        ctx.not_done()
+    } else if not ctx.screen_open() {
+        # On a server the screen is opened by a packet from the server, so it is not open when
+        # use_block returns and a settled world does not say the packet arrived: the world can
+        # answer settled from its first tick. Wait for the screen itself rather than counting
+        # settled answers. #418, #421.
+        ctx.not_done()
+    } else if not ctx.world_settled() {
+        # The panel is only on screen once a frame holding it has been drawn, as in the other GUI tests.
+        ctx.not_done()
+    } else {
+        # Only Alpha and Beta draw this sprite from a grug sheet, so only they have goldens here.
+        if me.loader_name() == "a1.1.2_01-ornithe" or me.loader_name() == "b1.7.3-ornithe" {
+            ctx.screenshot().equals(r"screenshots/animated_item_icon", 466, 162, 514, 210)
+        }
+        ctx.close_screen()
+    }
+}
+
+local _setup(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y()
+    z: number = origin.z()
+
+    level.place_block(x, y, z, "grug:coverage_block")
+    block_opt: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    ctx.assert(block_opt.has(), "coverage_block has no block entity after being placed.")
+    block: BlockEntity = block_opt.unwrap()
+
+    icon: Item = item(resource_location("grug:zz_coverage_animated"))
+    block.set_item_in_slot(0, icon, 1)
+
+    ctx.use_block(level, x, y, z)
+}

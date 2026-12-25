@@ -401,9 +401,9 @@ end a batch, after the lock is released, with `flock -n ~/agent-workspaces/local
   `Pre-commit` on the same sha says nothing about the build, and reading it as the branch's verdict
   cost a red pump branch a whole turn (46858054857 is Pre-commit, 46858054480 is its red Build). Read
   a job's whole log with
-  `gh api repos/grug-lang/grug-for-minecraft/actions/jobs/<id>/logs`. Pushing freely to check a
-  pipeline is fine; a push that shows no CI run usually means a conflict (`gh pr view <n> --json
-  mergeable`).
+  `gh api repos/grug-lang/grug-for-minecraft/actions/jobs/<id>/logs --allow-escape-sequences`.
+  Pushing freely to check a pipeline is fine; a push that shows no CI run usually means a conflict
+  (`gh pr view <n> --json mergeable`).
 - `python3 .github/scripts/ci_timing.py <run-id>` shows where a run's time went, with queue time.
 - Any time saving is welcome, but the smaller it is, the more firmly it has to be proven: a job
   varies by up to a minute between runs, so run the control and the variant interleaved on

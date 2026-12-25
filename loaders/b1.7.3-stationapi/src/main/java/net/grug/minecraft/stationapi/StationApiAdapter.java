@@ -33,6 +33,7 @@ import net.grug.minecraft.core.ModLoaderAdapter;
 import net.grug.minecraft.grug.BlockDrop;
 import net.grug.minecraft.grug.BlockPos;
 import net.grug.minecraft.grug.Grug;
+import net.grug.minecraft.grug.GrugBlockData;
 import net.grug.minecraft.grug.GrugBlockEntityNbt;
 import net.grug.minecraft.grug.GrugDeclarations;
 import net.grug.minecraft.grug.GrugDisplayTicks;
@@ -76,9 +77,12 @@ import net.minecraft.entity.ItemEntity;
 import net.minecraft.entity.MobEntity;
 import net.minecraft.entity.SpawnGroup;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.entity.projectile.ArrowEntity;
 import net.minecraft.inventory.Inventory;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtIo;
 import net.minecraft.recipe.CraftingRecipeManager;
 import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.Box;
@@ -94,13 +98,18 @@ import net.modificationstation.stationapi.api.registry.BlockRegistry;
 import net.modificationstation.stationapi.api.registry.ItemRegistry;
 import net.modificationstation.stationapi.api.util.Identifier;
 import net.modificationstation.stationapi.api.world.HeightLimitView;
+import net.modificationstation.stationapi.impl.world.FlattenedWorldManager;
+import net.modificationstation.stationapi.impl.world.chunk.FlattenedChunk;
 
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
 
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.IOException;
 import java.lang.reflect.Field;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
@@ -549,6 +558,118 @@ public class StationApiAdapter extends GrugRecipeBookAdapter implements ModLoade
         net.minecraft.client.Minecraft mc =
                 (net.minecraft.client.Minecraft) FabricLoader.getInstance().getGameInstance();
         return mc.world;
+    }
+
+    /**
+     * StationAPI numbers every grug block from 256 up, so no search has to be pushed above 255: the
+     * registered block with the highest id is placed, saved and loaded through StationAPI's
+     * flattened chunk format, and hit with an arrow (#3219).
+     */
+    @Override
+    @GrugGenerated(
+            "the round trip's error answers need a missing level or player, a pack with no plain"
+                + " grug block or a corrupted read-back, none of which a run can force; the grug"
+                + " test asserts the id it answers")
+    public long highBlockRoundTrip() {
+        World world = (World) getLevel();
+        Vec3 origin = getTestOrigin();
+        if (world == null || origin == null) {
+            return roundTripError("There is no level and test player to test with yet.");
+        }
+        int x = (int) Math.floor(origin.x());
+        int y = (int) Math.floor(origin.y());
+        int z = (int) Math.floor(origin.z());
+        int highId = highestCubeBlockId();
+        if (highId < 256) {
+            return roundTripError("there is no plain grug block above id 255.");
+        }
+        int before = world.getBlockId(x, y, z);
+        int beforeMetadata = world.getBlockMeta(x, y, z);
+        try {
+            world.setBlock(x, y, z, highId);
+            int placed = world.getBlockId(x, y, z);
+            int readBack = saveAndLoadBlock(world, x, y, z);
+            if (placed != highId || readBack != highId) {
+                return roundTripError(
+                        "block id "
+                                + highId
+                                + " was placed as "
+                                + placed
+                                + " and came back "
+                                + readBack
+                                + " after the chunk's save and load.");
+            }
+            if (!arrowStaysStuck(world, x + 3, y, z, highId)) {
+                return roundTripError(
+                        "an arrow stuck in block id "
+                                + highId
+                                + " came loose after its save and load.");
+            }
+            return highId;
+        } catch (IOException e) {
+            return roundTripError(e.toString());
+        } finally {
+            world.setBlock(x, y, z, before, beforeMetadata);
+        }
+    }
+
+    /** The highest id of a grug block that is a full cube with no block entity, or 0. */
+    private static int highestCubeBlockId() {
+        int highest = 0;
+        for (GrugBlock block : InitListener.getGrugBlocks()) {
+            GrugBlockData data = GrugDeclarations.blockDataByFileId.get(block.blockFileId);
+            if (data.blockEntityString == null && !data.seeThrough()) {
+                highest = Math.max(highest, block.id);
+            }
+        }
+        return highest;
+    }
+
+    @GrugGenerated("only reached when the round trip fails, which a passing run cannot force")
+    private static long roundTripError(String why) {
+        Grug.hostFunctionErrorHappened(
+                Grug.statePtr, "TestTickContext.high_block_round_trip: " + why);
+        return -1L;
+    }
+
+    /**
+     * Shoots an arrow down into the block at this cell, saves and loads it, and says whether the
+     * loaded arrow is still stuck after a tick. The arrow is never spawned into the level.
+     */
+    @GrugGenerated(
+            "its false answers need a broken arrow save or load, which a passing run cannot force")
+    private static boolean arrowStaysStuck(World world, int x, int y, int z, int id) {
+        int before = world.getBlockId(x, y, z);
+        int beforeMetadata = world.getBlockMeta(x, y, z);
+        world.setBlock(x, y, z, id);
+        try {
+            ArrowEntity arrow = new ArrowEntity(world, x + 0.5, y + 1.5, z + 0.5);
+            arrow.velocityY = -1.0;
+            arrow.tick();
+            NbtCompound saved = new NbtCompound();
+            arrow.write(saved);
+            ArrowEntity loaded = new ArrowEntity(world);
+            loaded.read(saved);
+            loaded.tick();
+            NbtCompound after = new NbtCompound();
+            loaded.write(after);
+            return saved.getByte("inGround") == 1 && after.getByte("inGround") == 1;
+        } finally {
+            world.setBlock(x, y, z, before, beforeMetadata);
+        }
+    }
+
+    /** The block id the game's own chunk save and load give back for this cell. */
+    private static int saveAndLoadBlock(World world, int x, int y, int z) throws IOException {
+        NbtCompound saved = new NbtCompound();
+        FlattenedWorldManager.saveChunk(
+                (FlattenedChunk) world.getChunk(x >> 4, z >> 4), world, saved);
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        NbtIo.writeCompressed(saved, bytes);
+        Chunk loaded =
+                FlattenedWorldManager.loadChunk(
+                        world, NbtIo.readCompressed(new ByteArrayInputStream(bytes.toByteArray())));
+        return loaded.getBlockId(x & 15, y, z & 15);
     }
 
     /**

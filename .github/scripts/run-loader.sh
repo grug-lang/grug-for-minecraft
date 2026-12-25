@@ -274,9 +274,8 @@ PYTHON=python3
 # GRUG_CI_MODS to the mod it is proving. The runner intersects the two, and a test path belongs to
 # one mod, so a selection that names another mod intersects to no test and prints `ALL 0 TESTS
 # PASSED`, which the multiplayer leg rejects and this run would accept as an empty pass. The
-# decision has one home, .github/scripts/leg-selection.py (#3059): keep the leg's own test, drop it
-# and run the selection, or run no test because no selected mod declares this loader. The last is a
-# boot-only run, so the loader still boots and records the boot segment the coverage gate counts,
+# decision has one home, .github/scripts/leg-selection.py (#3059): keep the leg's own test, or run
+# no test because the selection does not name its mod. That is a boot-only run, so the loader still boots and records the boot segment the coverage gate counts,
 # and the job's coverage upload still has its exec.
 GRUG_CI_TESTS="${GRUG_CI_TESTS:-}"
 if [ -n "${GRUG_CI_TESTS//[[:space:]]/}" ]; then
@@ -284,9 +283,6 @@ if [ -n "${GRUG_CI_TESTS//[[:space:]]/}" ]; then
     --mods "${GRUG_CI_MODS:-}" --tests "$GRUG_CI_TESTS" --mods-dir "$MODS_DIR")
   case "$leg_outcome" in
     own-test) ;;
-    mods-filter)
-      GRUG_CI_TESTS=""
-      ;;
     skip)
       # No selected mod's tests run here, so the game stops once grug has loaded. The candidate
       # list is emptied so the mods rule below does not report that it will run the one that just

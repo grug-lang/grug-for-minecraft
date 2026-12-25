@@ -143,6 +143,8 @@ UNMASKED_DESCRIPTOR = b"GrugGeneratxd;"
 #   GrugSheetTile, GrugSpriteSlots, GrugSpriteSharing and GrugItemTextures) which stay measured.
 EXCLUDED_CLASSES = {
     "GenericHostFunctions",
+    # Keeps a stuck arrow's high block id on b1.7.3-stationapi (#3219). A mixin, so unmeasurable.
+    "ArrowEntityMixin",
     "MinecraftMixin",
     # Holds the joined client's connection timeout at zero while a control run owns it (#2395). A
     # mixin, so unmeasurable for the reason above: its method is copied into Connection and never
@@ -313,6 +315,10 @@ EXCLUDED_CLASSES = {
     # The 1.12.2 dedicated server's run driver (#3168): the tick subscription and the shutdown
     # around core's measured GrugServerTick and GrugServerRunArms, as GrugServerRun1710 below.
     "GrugServerRun1122",
+    # The 1.12.2 client's half (#3168): the adapter names client classes and the hooks are the tick
+    # glue FML calls, for the same reasons as the two above.
+    "Forge1122ClientAdapter",
+    "GrugClientHooks1122",
     # The 1.7.10 block layer's registry, the same registration glue as GrugBlocks above: it runs
     # only inside the game's boot, which a headless CI cannot drive, and the name and material
     # tables it reads are core's.

@@ -321,6 +321,9 @@ if [ "${PWD##*/}" = "run-second" ]; then
   fi
   if [ "${FAKE_RUN_PASSES:-0}" = "1" ]; then
     printf '[GRUG CONTROL] this client started a run, and sent the start\\n'
+    if [ "${FAKE_SECOND_KEEPS_RUN:-0}" != "1" ]; then
+      printf "[GRUG CONTROL] the server ended this client's run\\n"
+    fi
   fi
 else
   if [ "${FAKE_RUN_PASSES:-0}" = "1" ]; then
@@ -795,6 +798,20 @@ class SecondPlayerTest(TwoClientLegFixture):
             "Two real clients: exactly one starter, its answers, and both connections survived",
             result.stdout,
         )
+
+    def test_a_second_client_left_holding_its_refused_run_fails_the_run(self):
+        # A held run levels the second player's view on a frame's timing (#3226).
+        lines_file = self.tmp / "server-lines.log"
+        lines_file.write_text(self.passing_server_lines())
+        result = self.run_script(
+            FAKE_RUN_PASSES="1",
+            FAKE_SECOND_KEEPS_RUN="1",
+            FAKE_SERVER_LINES_FILE=str(lines_file),
+            GRUG_CI_RUN_TIMEOUT="60",
+        )
+
+        self.assertEqual(1, result.returncode, result.stdout)
+        self.assertIn("==> The second client's refused start was never ended", result.stderr)
 
     def test_a_leg_that_skips_an_unlisted_test_fails_the_run(self):
         # A suite that passed can still leave a test #1390, #1425 or #1430 unlisted, so a leg that

@@ -99,10 +99,11 @@ public class ClientGrugModLoader implements ClientModInitializer {
                             String name = entry.getKey();
                             GrugSpriteSlots.Slot slot = entry.getValue();
                             if (GrugSpriteSharing.isSharedFallback(slot, blockFallback)) continue;
-                            try (InputStream is = findTexture(manager, "block", name)) {
-                                if (is != null) {
-                                    GrugSheets.blocks().put(slot, is);
-                                }
+                            String path = findTexture(manager, "block", name);
+                            if (path == null) continue;
+                            try (InputStream is = manager.getResource(path);
+                                    InputStream mcmeta = findAnimation(manager, path)) {
+                                GrugSheets.blocks().put(slot, is, mcmeta);
                             } catch (java.io.IOException e) {
                                 throw Grug.fatal("Failed to read the block texture " + name, e);
                             }
@@ -113,9 +114,10 @@ public class ClientGrugModLoader implements ClientModInitializer {
                                 GrugBlocks.BLOCK_SPRITE_PATHS.entrySet()) {
                             GrugSpriteSlots.Slot slot = entry.getKey();
                             String path = entry.getValue();
-                            try (InputStream is = manager.getResource(path)) {
+                            try (InputStream is = manager.getResource(path);
+                                    InputStream mcmeta = findAnimation(manager, path)) {
                                 if (is != null) {
-                                    GrugSheets.blocks().put(slot, is);
+                                    GrugSheets.blocks().put(slot, is, mcmeta);
                                 }
                             } catch (java.io.FileNotFoundException missing) {
                                 // The model named this texture, so a mod shipped the reference and
@@ -142,10 +144,11 @@ public class ClientGrugModLoader implements ClientModInitializer {
                             String name = entry.getKey();
                             GrugSpriteSlots.Slot slot = entry.getValue();
                             if (GrugSpriteSharing.isSharedFallback(slot, itemFallback)) continue;
-                            try (InputStream is = findTexture(manager, "item", name)) {
-                                if (is != null) {
-                                    GrugSheets.items().put(slot, is);
-                                }
+                            String path = findTexture(manager, "item", name);
+                            if (path == null) continue;
+                            try (InputStream is = manager.getResource(path);
+                                    InputStream mcmeta = findAnimation(manager, path)) {
+                                GrugSheets.items().put(slot, is, mcmeta);
                             } catch (java.io.IOException e) {
                                 throw Grug.fatal("Failed to read the item texture " + name, e);
                             }
@@ -162,11 +165,12 @@ public class ClientGrugModLoader implements ClientModInitializer {
                                             + " has no texture: no mod ships "
                                             + path
                                             + ".";
-                            try (InputStream is = manager.getResource(path)) {
+                            try (InputStream is = manager.getResource(path);
+                                    InputStream mcmeta = findAnimation(manager, path)) {
                                 if (is == null) {
                                     GrugModTreeDefect.report(problem);
                                 } else {
-                                    GrugSheets.items().put(slot, is);
+                                    GrugSheets.items().put(slot, is, mcmeta);
                                 }
                             } catch (java.io.FileNotFoundException missing) {
                                 GrugModTreeDefect.report(problem);
@@ -185,8 +189,20 @@ public class ClientGrugModLoader implements ClientModInitializer {
                 });
     }
 
+    /** The texture's {@code .png.mcmeta}, or null when the mod ships none beside it. */
+    private InputStream findAnimation(ResourceManager manager, String path) {
+        try {
+            return manager.getResource(path + ".mcmeta");
+        } catch (java.io.FileNotFoundException missing) {
+            return null;
+        } catch (Exception e) {
+            throw Grug.fatal("Failed to read " + path + ".mcmeta", e);
+        }
+    }
+
     /**
-     * The texture a block or item with no model resolves to, or null when it ships none.
+     * The path of the texture a block or item with no model resolves to, or null when it ships
+     * none.
      *
      * <p>A grug mod's assets are flat: {@code assets/grug/textures/<type>/<name>.png}, or one of
      * the {@code _top}, {@code _side} and {@code _front} variants beside it. Looking for those is a
@@ -196,12 +212,13 @@ public class ClientGrugModLoader implements ClientModInitializer {
      * swallowed is a failure that is not "not there", because a name no mod ships and a resource
      * manager that cannot answer are different things.
      */
-    private InputStream findTexture(ResourceManager manager, String type, String name) {
+    private String findTexture(ResourceManager manager, String type, String name) {
         for (String path : GrugSpriteSharing.ownTexturePaths(type, name)) {
             try {
                 InputStream is = manager.getResource(path);
                 if (is != null) {
-                    return is;
+                    is.close();
+                    return path;
                 }
             } catch (java.io.FileNotFoundException missing) {
                 // The next name beside it may be the one this block ships.
