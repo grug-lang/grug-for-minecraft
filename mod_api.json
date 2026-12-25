@@ -3994,6 +3994,52 @@
 						}
 					]
 				},
+				"add_stack_filter": {
+					"description": "Names one item the screen's add_stack_slot slots take; with none named they take any item. Forge's equivalent is Slot.isItemValid, Fabric's is Slot.canInsert.",
+					"parameters": [
+						{
+							"name": "item",
+							"type": {
+								"name": "Item"
+							}
+						}
+					]
+				},
+				"add_stack_slot": {
+					"description": "Adds a slot kept in another stack's data, such as a tool the player carries, to a screen `open` or `open_item` shows: record `record` of the list `key` in `stack`'s data holds the item, damage and count, as for add_item_slot. It takes one item a slot, limited to what add_stack_filter names. Forge's equivalent is a Slot over an IInventory read from the stack's NBT, Fabric's is a Slot over an Inventory read from its components.",
+					"parameters": [
+						{
+							"name": "stack",
+							"type": {
+								"name": "ItemStack"
+							}
+						},
+						{
+							"name": "key",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "record",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
 				"add_text": {
 					"description": "Adds text to the GUI. A negative `y` counts from the panel's bottom edge, which is how a terminal whose height the window decides puts its title or its inventory label above its item list.",
 					"parameters": [

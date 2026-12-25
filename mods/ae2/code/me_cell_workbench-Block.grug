@@ -96,6 +96,7 @@ local _panel(player: Player, entity: BlockEntity) {
     layout.add_button("clear", "X", -18, 8, 16, 16)
     layout.add_button("partition", "P", -18, 28, 16, 16)
     layout.add_button("copy", copy, -18, 48, 16, 16)
+    _toolbox(layout, player, 169)
     layout.open(player, entity)
 }
 
@@ -199,4 +200,33 @@ local _tool_takes_click(ctx: BlockUseContext, player: Player) bool {
         return true
     }
     return not ctx.is_sneaking() and equals(held.unwrap(), item(resource_location("grug:me_network_tool")))
+}
+
+# ContainerUpgradeable.hasToolbox: a player who carries a network tool sees its 3 by 3 of upgrade
+# slots beside the screen, at the bottom right.
+local _toolbox(layout: GUI, player: Player, top: number) {
+    tool: Item = item(resource_location("grug:me_network_tool"))
+    slot: number = 0
+    while slot < 36 {
+        held: Option[ItemStack] = player.get_inventory_stack(slot)
+        if held.has() and equals(held.unwrap().item(), tool) {
+            _toolbox_slots(layout, held.unwrap(), top)
+            return
+        }
+        slot = slot + 1
+    }
+}
+
+local _toolbox_slots(layout: GUI, stack: ItemStack, top: number) {
+    record: number = 0
+    while record < 9 {
+        layout.add_stack_slot(stack, "upgrades", record, 186 + Math.remainder(record, 3) * 18, top + Math.floor(record / 3) * 18)
+        record = record + 1
+    }
+    layout.add_stack_filter(item(resource_location("grug:me_capacity_card")))
+    layout.add_stack_filter(item(resource_location("grug:me_acceleration_card")))
+    layout.add_stack_filter(item(resource_location("grug:me_redstone_card")))
+    layout.add_stack_filter(item(resource_location("grug:me_fuzzy_card")))
+    layout.add_stack_filter(item(resource_location("grug:me_inverter_card")))
+    layout.add_stack_filter(item(resource_location("grug:me_crafting_card")))
 }

@@ -511,7 +511,7 @@ static union grug_value GUI_add_item_slot(ARGS) {
     double index = a[2]._number;
     if (!is_whole(index) || index < 0 || index >= GUI_MAX_SLOTS) return fail("GUI.add_item_slot: The slot has to be a whole number from 0 to %d, and was %g.", GUI_MAX_SLOTS - 1, index);
     for (size_t s = 0; s < gu->nslots; s++)
-        if (gu->slot_key[s] && gu->slot_index[s] == (int32_t)index) return fail("GUI.add_item_slot: the screen already has an item slot %g.", index);
+        if (gu->slot_key[s] && !gu->slot_seed[s] && gu->slot_index[s] == (int32_t)index) return fail("GUI.add_item_slot: the screen already has an item slot %g.", index);
     gu->slot_key[gu->nslots] = keep(xstrdup(a[1]._string));
     gu->slot_index[gu->nslots] = (int32_t)index;
     gu->slot_x[gu->nslots] = java_int(a[3]._number);
@@ -520,17 +520,50 @@ static union grug_value GUI_add_item_slot(ARGS) {
     return none();
 }
 REGISTER("GUI", "add_item_slot", GUI_add_item_slot);
+// GUI.add_stack_slot and add_stack_filter (toolbox_slots-Test): a slot of any screen whose contents
+// are kept in another stack's data, such as a tool the player carries.
+static union grug_value GUI_add_stack_slot(ARGS) {
+    UNUSED;
+    struct gui* gu = gui_of(a[0]._id, "GUI.add_stack_slot");
+    if (!gu) return none();  // SMOKETEST_EXCL@2026-12-25T00:00Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
+    if (gu->nslots >= GUI_MAX_SLOTS) return fail("GUI.add_stack_slot: A GUI holds at most %d slots, so this one is not added.", GUI_MAX_SLOTS);  // SMOKETEST_EXCL@2026-12-25T00:00Z: the toolbox binds nine beside at most 66, so no test reaches 128
+    double index = a[3]._number;
+    if (!is_whole(index) || index < 0 || index >= GUI_MAX_SLOTS) return fail("GUI.add_stack_slot: The slot has to be a whole number from 0 to %d, and was %g.", GUI_MAX_SLOTS - 1, index);  // SMOKETEST_EXCL@2026-12-25T00:00Z: a bad record fails the run at the call, and every committed screen passes a legal one
+    gu->slot_seed[gu->nslots] = stack_data_seed(a[1]._id);
+    gu->slot_key[gu->nslots] = keep(xstrdup(a[2]._string));
+    gu->slot_index[gu->nslots] = (int32_t)index;
+    gu->slot_x[gu->nslots] = java_int(a[4]._number);
+    gu->slot_y[gu->nslots] = java_int(a[5]._number);
+    gu->nslots++;
+    return none();
+}
+REGISTER("GUI", "add_stack_slot", GUI_add_stack_slot);
+static union grug_value GUI_add_stack_filter(ARGS) {
+    UNUSED;
+    struct gui* gu = gui_of(a[0]._id, "GUI.add_stack_filter");
+    if (!gu) return none();  // SMOKETEST_EXCL@2026-12-25T00:00Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
+    if (gu->nstack_filters >= 16) return fail("GUI.add_stack_filter: A GUI holds at most 16 stack slot filters.");  // SMOKETEST_EXCL@2026-12-25T00:00Z: the toolbox lists six cards, so no test reaches 16
+    gu->stack_filter[gu->nstack_filters++] = a[1]._id;
+    return none();
+}
+REGISTER("GUI", "add_stack_filter", GUI_add_stack_filter);
+// Whether a stack slot takes the carried item: with no stack filter any item, else a named one.
+static bool stack_filter_takes(const struct gui* gu, uint64_t item) {
+    for (size_t f = 0; f < gu->nstack_filters; f++)
+        if (gu->stack_filter[f] == item) return true;
+    return gu->nstack_filters == 0;
+}
 // What a screen's own slot `s` holds: a block entity's inventory slot, or for an item slot a copy of
 // its record, which the caller writes back.
 static struct slot* gui_own_slot(const struct gui* gu, struct be* b, size_t s, struct slot* copy) {
     if (!gu->slot_key[s]) return slot_of(b, (double)gu->slot_index[s]);
-    data_slot_read(screen_item_data, gu->slot_key[s], gu->slot_index[s], copy);
+    data_slot_read(gu->slot_seed[s] ? gu->slot_seed[s] : screen_item_data, gu->slot_key[s], gu->slot_index[s], copy);
     return copy;
 }
 // The index among a GUI's own slots of the one add_slot added for a block entity slot, or -1.
 static int own_slot(const struct gui* gu, int32_t slot) {
     for (size_t s = 0; s < gu->nslots; s++)
-        if (!gu->slot_owner[s] && gu->slot_index[s] == slot) return (int)s;
+        if (!gu->slot_owner[s] && !gu->slot_seed[s] && gu->slot_index[s] == slot) return (int)s;
     return -1;
 }
 static union grug_value GUI_add_slot_filter(ARGS) {
@@ -568,7 +601,7 @@ static bool slot_filter_takes(const struct gui* gu, struct be* b, int32_t slot, 
         double held = 0;
         for (size_t s = 0; s < gu->nslots; s++) {
             bool counted = false;
-            for (size_t g = 0; g < gu->nfilters && !counted; g++) counted = !gu->slot_owner[s] && gu->filter_slot[g] == gu->slot_index[s];
+            for (size_t g = 0; g < gu->nfilters && !counted; g++) counted = !gu->slot_owner[s] && !gu->slot_seed[s] && gu->filter_slot[g] == gu->slot_index[s];
             struct slot copy;
             struct slot* other = counted ? gui_own_slot(gu, b, s, &copy) : NULL;
             if (other && other->has && other->item == item) held += other->count;
@@ -663,9 +696,9 @@ static union grug_value GUI_open(ARGS) {
                 return fail("GUI.open: The GUI uses slot %ld, but the block entity only has %zu inventory slots.", slot, b->nslots);
         }
     for (size_t i = 0; i < gu->nslots; i++)
-        if (gu->slot_key[i]) return fail("GUI.open: add_item_slot keeps its slot in an item stack, so only open_item shows it.");
+        if (gu->slot_key[i] && !gu->slot_seed[i]) return fail("GUI.open: add_item_slot keeps its slot in an item stack, so only open_item shows it.");
     for (size_t i = 0; i < gu->nslots; i++)
-        if (!gu->slot_owner[i] && (gu->slot_index[i] < 0 || gu->slot_index[i] >= (int32_t)b->nslots))
+        if (!gu->slot_owner[i] && !gu->slot_seed[i] && (gu->slot_index[i] < 0 || gu->slot_index[i] >= (int32_t)b->nslots))
             return fail("GUI.open: The GUI uses slot %d, but the block entity only has %zu inventory slots.", gu->slot_index[i], b->nslots);
     return gui_present(gu, a[2]._id);
 }
@@ -996,6 +1029,7 @@ static union grug_value TTC_click_screen(ARGS) {
     long kept_index = 0;
     uint64_t accepts = 0;  // the only item a filtered slot takes, 0 for a slot that takes any
     int32_t limit = 0;  // the most set_slot_limit lets the pressed slot take, 0 for no limit
+    size_t kept_seed = 0;  // the data a stack slot is kept in, 0 for any other slot
     if (screen_kind == SCREEN_CHEST) {
         // A chest's 27 slots start 8 pixels in and 18 down, one 18-pixel cell per slot, the layout
         // every version's container menu adds them in (ContainerChest / ChestMenu). The cell is
@@ -1057,7 +1091,13 @@ static union grug_value TTC_click_screen(ARGS) {
             hit = gui_own_slot(gu, b, s, &kept);
             kept_key = gu->slot_key[s];
             kept_index = gu->slot_index[s];
-            if (!gu->slot_owner[s] && carried_has && a[3]._number == 0) {
+            kept_seed = gu->slot_seed[s];
+            if (kept_seed && carried_has && a[3]._number == 0) {
+                // A stack slot holds one of what its filters name.
+                if (!stack_filter_takes(gu, carried_item)) return boolean(false);
+                limit = 1;
+            }
+            if (!gu->slot_owner[s] && !kept_seed && carried_has && a[3]._number == 0) {
                 if (!slot_filter_takes(gu, b, gu->slot_index[s], carried_item)) return boolean(false);
                 limit = gu->slot_limit[s];
             }
@@ -1082,7 +1122,7 @@ static union grug_value TTC_click_screen(ARGS) {
             carried_has = carried_count > 0;
         } else stubbed = true;
     }
-    if (kept_key) data_slot_write(screen_item_data, kept_key, kept_index, hit);
+    if (kept_key) data_slot_write(kept_seed ? kept_seed : screen_item_data, kept_key, kept_index, hit);
     if (b && b->item_inserted) stubbed = true;
     return boolean(false);
 }

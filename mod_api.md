@@ -289,6 +289,8 @@ File.open(root: resource) File
 .add_search_field(name: string, text: string, x: number, y: number, width: number, height: number)
 .add_slot(slot: number, x: number, y: number)
 .add_slot_filter(slot: number, item: Item, max: number)
+.add_stack_filter(item: Item)
+.add_stack_slot(stack: ItemStack, key: string, record: number, x: number, y: number)
 .add_text(text: string, x: number, y: number, color: Color)
 .add_text_field(name: string, text: string, x: number, y: number, width: number, height: number)
 .add_texture(texture_path: resource, x: number, y: number, u: number, v: number, width: number, height: number)

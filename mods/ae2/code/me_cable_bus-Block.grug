@@ -843,27 +843,32 @@ local _part_screen(entity: BlockEntity, side: number, player: Player) bool {
         _part_frame(layout, "ME Storage Bus", 211, 251)
         layout.add_button(_part_button(side, "priority"), "", 154, 0, 22, 22)
         _part_config(layout, entity, side, 6)
+        _toolbox(layout, player, 169)
         layout.open(player, entity)
     } else if type == 7 {
         layout7: GUI = gui(r"assets/grug/textures/gui/bus.png")
         _part_frame(layout7, "ME Import Bus", 211, 184)
         _part_config(layout7, entity, side, 7)
+        _toolbox(layout7, player, 102)
         layout7.open(player, entity)
     } else if type == 8 {
         layout8: GUI = gui(r"assets/grug/textures/gui/bus.png")
         _part_frame(layout8, "ME Export Bus", 211, 184)
         _part_config(layout8, entity, side, 8)
+        _toolbox(layout8, player, 102)
         layout8.open(player, entity)
     } else if type == 9 {
         layout9: GUI = gui(r"assets/grug/textures/gui/lvlemitter.png")
         _part_frame(layout9, "ME Level Emitter", 211, 184)
         _part_config(layout9, entity, side, 9)
+        _toolbox(layout9, player, 102)
         layout9.open(player, entity)
     } else if type == 12 {
         layout12: GUI = gui(r"assets/grug/textures/gui/storagebus.png")
         _part_frame(layout12, "Formation Plane", 211, 251)
         layout12.add_button(_part_button(side, "priority"), "", 154, 0, 22, 22)
         _part_config(layout12, entity, side, 12)
+        _toolbox(layout12, player, 169)
         layout12.open(player, entity)
     } else if type == 5 or type == 18 or type == 19 {
         # A terminal shows the item monitor of its grid. A terminal is an IViewCellStorage in the
@@ -954,6 +959,7 @@ local _part_screen(entity: BlockEntity, side: number, player: Player) bool {
             slot = slot + 1
         }
         _part_config(layout21, entity, side, 21)
+        _toolbox(layout21, player, 129)
         layout21.open(player, entity)
     } else {
         return false
@@ -4022,4 +4028,33 @@ local _may(entity: BlockEntity, player: Player, bit: number) bool {
         row = row + 1
     }
     return Math.remainder(Math.floor(mask / bit), 2) == 1
+}
+
+# ContainerUpgradeable.hasToolbox: a player who carries a network tool sees its 3 by 3 of upgrade
+# slots beside the screen, at the bottom right.
+local _toolbox(layout: GUI, player: Player, top: number) {
+    tool: Item = item(resource_location("grug:me_network_tool"))
+    slot: number = 0
+    while slot < 36 {
+        held: Option[ItemStack] = player.get_inventory_stack(slot)
+        if held.has() and equals(held.unwrap().item(), tool) {
+            _toolbox_slots(layout, held.unwrap(), top)
+            return
+        }
+        slot = slot + 1
+    }
+}
+
+local _toolbox_slots(layout: GUI, stack: ItemStack, top: number) {
+    record: number = 0
+    while record < 9 {
+        layout.add_stack_slot(stack, "upgrades", record, 186 + Math.remainder(record, 3) * 18, top + Math.floor(record / 3) * 18)
+        record = record + 1
+    }
+    layout.add_stack_filter(item(resource_location("grug:me_capacity_card")))
+    layout.add_stack_filter(item(resource_location("grug:me_acceleration_card")))
+    layout.add_stack_filter(item(resource_location("grug:me_redstone_card")))
+    layout.add_stack_filter(item(resource_location("grug:me_fuzzy_card")))
+    layout.add_stack_filter(item(resource_location("grug:me_inverter_card")))
+    layout.add_stack_filter(item(resource_location("grug:me_crafting_card")))
 }
