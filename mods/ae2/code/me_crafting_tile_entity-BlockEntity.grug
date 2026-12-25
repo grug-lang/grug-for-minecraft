@@ -11,7 +11,7 @@
 # onNeighborBlockChange calls updateMultiBlock), and when the box is valid it writes the formed flag
 # and the box onto every tile in it, as updateTiles does, so one recompute forms the whole CPU. The
 # CPU's total bytes, co-processors and monitors go in a store row keyed by the box's low corner for
-# the job scheduler a later wave adds; the monitor shows no job yet.
+# the job scheduler, and a monitor shows the job of its CPU.
 # The node claims a slot in the store's node table on its first init, writes its facts to that record
 # and marks the graph dirty, so the root rebuilds the component the tile joined. The slot is a saved
 # number on the block entity, so a chunk load rewrites the same record instead of taking a second
