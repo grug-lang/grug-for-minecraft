@@ -1,8 +1,9 @@
 # count_inventory_item counts every slot, the worn armor's included (#3230). The only way a test can
 # put an item on is the way a player does: the player's own inventory screen, with the helmet on the
 # cursor, and a press on the helmet slot, whose centre is 16 pixels right of and below the panel's
-# corner on every version. The release after the press is what 1.20.6 places a carried stack on. An
-# emptied cursor and a count of one then mean the helmet is in that slot and was counted there.
+# corner. An emptied cursor and a count of one then mean the helmet is in that slot and was counted
+# there. 1.20.6 sits this out: its test player is in creative, whose inventory screen opens on the
+# item tabs with no armor slot under that point, and its count asks the whole inventory in one call.
 step: number = 0
 waited: number = 0
 
@@ -10,7 +11,7 @@ export tick(ctx: TestTickContext) {
     helmet: Item = item(resource_location("minecraft:diamond_helmet"))
 
     if step == 0 {
-        if not me.overlay_supported() {
+        if not me.overlay_supported() or me.loader_name() == "1.20.6-forge" {
             return
         }
         ctx.open_inventory(ctx.get_player())
@@ -29,7 +30,6 @@ export tick(ctx: TestTickContext) {
         x: number = ctx.gui_left() + 16
         y: number = ctx.gui_top() + 16
         ctx.click_screen(x, y, 0)
-        ctx.release_screen(x, y, 0)
         step = 2
         ctx.not_done()
         return
