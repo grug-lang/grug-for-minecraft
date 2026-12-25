@@ -1516,6 +1516,19 @@ public class ClientForgeAdapter extends ForgeAdapter {
         player.setDeltaMovement(0.0, 0.0, 0.0);
     }
 
+    /**
+     * Zeroes the walk bob of a held player at the end of a client tick. A joined client's player
+     * has walked, so its view bob decays from a small nonzero amount that moves a texel edge by a
+     * hair from one capture to the next (#3216); a client-only run's player has never moved.
+     */
+    public static void levelViewAfterTick(Player player, boolean capturePending) {
+        if (!GrugTestPlayerPin.levelsTilt(capturePending, player != null)) return;
+        player.bob = 0.0F;
+        player.oBob = 0.0F;
+        player.walkDist = 0.0F;
+        player.walkDistO = 0.0F;
+    }
+
     @Override
     @GrugGenerated("screenshot/GL integration: failure paths a healthy run cannot enter")
     public void restorePlayerAfterTest() {

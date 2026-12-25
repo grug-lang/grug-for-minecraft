@@ -168,14 +168,21 @@ public final class GrugControlBetaClient {
      * which draws the world 2 px lower than the golden's grounded player (#1213, measured field by
      * field on the joined and client-only legs). A joined capture and a client-only test's pin both
      * hold a player, and {@link GrugTestPlayerPin#levelsTilt} is the one decision for both, so an
-     * ordinary player is never touched. The tilt is written back to zero so the frame the next
-     * tick's capture reads is drawn level (#2415).
+     * ordinary player is never touched. The tilt and the walk bob are written back to zero so the
+     * frame the next tick's capture reads is drawn level (#2415, #3216).
      */
     public static void afterClientTick(Minecraft mc) {
         PlayerEntity player = GrugClientPlayer.of(mc);
         if (!GrugTestPlayerPin.levelsTilt(pending && eye != null, player != null)) return;
         player.tilt = 0.0F;
         player.lastTilt = 0.0F;
+        // A joined client's player has walked, so its view bob decays from a small nonzero amount
+        // that moves a texel edge by a hair from one capture to the next (#3216). A client-only
+        // run's player has never moved and bobs by exactly zero.
+        player.bob = 0.0F;
+        player.lastBob = 0.0F;
+        player.walkDistance = 0.0F;
+        player.lastWalkDistance = 0.0F;
     }
 
     /**
