@@ -1,0 +1,83 @@
+# A screen's clicks move stacks between the player's inventory and cursor, and a mod reads and moves
+# them: GUI.add_press_area, GUI.set_shift_click_button and the Player's cursor and inventory calls.
+opened: bool = false
+waited: number = 0
+started: bool = false
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y()
+    z: number = origin.z()
+
+    if not started {
+        started = true
+        ctx.close_screen()
+        ctx.clear_inventory()
+        level.place_block(x, y, z, "grug:coverage_button")
+        ctx.set_held_item(ctx.get_player(), item(resource_location("minecraft:flint")))
+        ctx.use_block(level, x, y, z)
+        ctx.not_done()
+        return
+    }
+    if not opened {
+        waited = waited + 1
+        ctx.assert(waited < 200, "The cursor screen should open.")
+        if not ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        opened = true
+    }
+
+    entity: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    stone: Item = item(resource_location("minecraft:stone"))
+    dirt: Item = item(resource_location("minecraft:dirt"))
+    ctx.clear_inventory()
+    give_item_stack(stone)
+    left: number = ctx.gui_left()
+    top: number = ctx.gui_top()
+
+    # Half of the hotbar stack is picked up, and one of it goes into the next slot.
+    ctx.click_screen(left + 16, top + 88, 1)
+    ctx.assert(equals(ctx.get_carried_item().unwrap(), stone), "A right press should pick up half.")
+    ctx.click_screen(left + 34, top + 88, 1)
+
+    # The press area reads the carried 31 and gives them back to the inventory.
+    ctx.click_screen(left + 68, top + 114, 0)
+    ctx.assert(entity.get_saved_number("cursor_count") == 100, "The area should see the carried stone.")
+    ctx.assert(entity.get_saved_number("cursor_left") == 0, "All of them should fit.")
+    # One of the half stack was put into the next slot.
+    ctx.assert(entity.get_saved_number("cursor_size") == 31, "The stack should answer how many it holds.")
+    ctx.assert(not ctx.get_carried_item().has(), "The cursor should be empty.")
+    ctx.click_screen(left + 68, top + 114, 0)
+    ctx.assert(entity.get_saved_number("cursor_count") == 0, "An empty cursor should answer none.")
+
+    ctx.click_screen(left + 68, top + 114, 1)
+    ctx.assert(entity.get_saved_number("cursor_taken") == 10, "Ten should be taken from the slot.")
+    ctx.assert(equals(ctx.get_carried_item().unwrap(), stone), "The mod should set the cursor.")
+
+    # A left press merges the carried stone into the single stone, then swaps with dirt.
+    ctx.click_screen(left + 34, top + 88, 0)
+    ctx.assert(not ctx.get_carried_item().has(), "The stacks of one item should merge.")
+    give_item(dirt)
+    ctx.click_screen(left + 16, top + 88, 0)
+    ctx.click_screen(left + 52, top + 88, 0)
+    ctx.assert(equals(ctx.get_carried_item().unwrap(), dirt), "A press on another item should swap.")
+    ctx.click_screen(left + 16, top + 28, 0)
+    ctx.assert(not ctx.get_carried_item().has(), "A press on an empty slot should place all.")
+
+    ctx.set_shift_down(true)
+    ctx.click_screen(left + 16, top + 28, 0)
+    ctx.set_shift_down(false)
+    ctx.assert(entity.get_saved_string("cursor_shift").unwrap() == "cursor_shift:9", "A shift press should name the slot.")
+    ctx.assert(entity.get_saved_number("cursor_empty_take") == 0, "An empty slot gives nothing.")
+
+    ctx.close_screen()
+    ctx.clear_inventory()
+}

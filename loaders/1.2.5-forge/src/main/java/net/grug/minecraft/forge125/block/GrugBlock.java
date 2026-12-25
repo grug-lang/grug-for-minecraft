@@ -1,5 +1,6 @@
 package net.grug.minecraft.forge125.block;
 
+import net.grug.minecraft.core.GrugBlockOutputs;
 import net.grug.minecraft.forge125.block.entity.GrugBlockEntity;
 import net.grug.minecraft.forge125.mod_Grug;
 import net.grug.minecraft.grug.ExportFns;
@@ -18,6 +19,8 @@ import net.minecraft.src.AxisAlignedBB;
 import net.minecraft.src.BlockContainer;
 import net.minecraft.src.EntityLiving;
 import net.minecraft.src.EntityPlayer;
+import net.minecraft.src.IBlockAccess;
+import net.minecraft.src.ItemStack;
 import net.minecraft.src.Material;
 import net.minecraft.src.MovingObjectPosition;
 import net.minecraft.src.TileEntity;
@@ -110,6 +113,34 @@ public class GrugBlock extends BlockContainer {
     public boolean renderAsNormalBlock() {
         GrugBlockData data = GrugDeclarations.blockDataByFileId.get(this.blockFileId);
         return data == null || !data.seeThrough();
+    }
+
+    /** The light, signals and name of the block entity here, or null when there is none. */
+    private static GrugBlockOutputs outputsAt(IBlockAccess world, int x, int y, int z) {
+        TileEntity tile = world.getBlockTileEntity(x, y, z);
+        return tile instanceof GrugBlockEntity ? ((GrugBlockEntity) tile).outputs() : null;
+    }
+
+    /** The declared light, or the larger one BlockEntity.set_light gave the block. */
+    @Override
+    public int getLightValue(IBlockAccess world, int x, int y, int z) {
+        GrugBlockOutputs outputs = outputsAt(world, x, y, z);
+        return Math.max(lightValue[blockID], outputs == null ? 0 : outputs.light());
+    }
+
+    /** A block with a signal of its own is read directly, even when it is a full cube. */
+    @Override
+    public boolean isBlockNormalCube(World world, int x, int y, int z) {
+        GrugBlockOutputs outputs = outputsAt(world, x, y, z);
+        return (outputs == null || !outputs.emits()) && super.isBlockNormalCube(world, x, y, z);
+    }
+
+    @Override
+    public boolean isPoweringTo(IBlockAccess world, int x, int y, int z, int side) {
+        GrugBlockOutputs outputs = outputsAt(world, x, y, z);
+        // The side runs from the asker to this block, so the face asked is the opposite one. The
+        // game's redstone is on or off, so any strength above 0 powers.
+        return outputs != null && outputs.redstone(side ^ 1) > 0;
     }
 
     public long getEntityFileId() {
@@ -224,6 +255,15 @@ public class GrugBlock extends BlockContainer {
         super.onBlockRemoval(world, x, y, z);
     }
 
+    /** Stores the clicked face in the placed block, for a block that declared set_face_metadata. */
+    @Override
+    public void onBlockPlaced(World world, int x, int y, int z, int side) {
+        super.onBlockPlaced(world, x, y, z, side);
+        if (blockData().faceMetadata) {
+            world.setBlockMetadataWithNotify(x, y, z, side);
+        }
+    }
+
     /**
      * Calls the block's {@code placed} export after a player placed it. The item's placement calls
      * this once the block, its metadata and its tile are in the world, so the export reads a
@@ -233,6 +273,13 @@ public class GrugBlock extends BlockContainer {
     @Override
     public void onBlockPlacedBy(World world, int x, int y, int z, EntityLiving placer) {
         super.onBlockPlacedBy(world, x, y, z, placer);
+        TileEntity tile = world.getBlockTileEntity(x, y, z);
+        if (placer instanceof EntityPlayer && tile instanceof GrugBlockEntity) {
+            ItemStack held = ((EntityPlayer) placer).getCurrentEquippedItem();
+            if (held != null && held.hasTagCompound() && held.getTagCompound().hasKey("GrugName")) {
+                ((GrugBlockEntity) tile).setCustomName(held.getTagCompound().getString("GrugName"));
+            }
+        }
         if (world.isRemote || !isPlayer(placer)) {
             return;
         }

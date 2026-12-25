@@ -45,6 +45,8 @@ public class ServerGrugModLoader implements DedicatedServerModInitializer {
                             GrugModLoader.getActiveGrugModsDir());
                 });
 
+        MinecraftServerEvents.TICK_END.register(
+                server -> net.grug.minecraft.grug.GrugServerRoots.tick(server));
         MinecraftServerEvents.TICK_END.register(GrugServerRun::onServerTick);
     }
 }

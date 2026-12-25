@@ -1,0 +1,7 @@
+# A screen refuses a slot filter or limit it cannot apply.
+export tick(ctx: TestTickContext) {
+    layout: GUI = gui(r"assets/grug/textures/gui/crafting.png")
+    layout.add_slot(0, 8, 20)
+    ctx.expect_error("GUI.set_slot_limit: The limit has to be at least 1")
+    layout.set_slot_limit(0, 0)
+}

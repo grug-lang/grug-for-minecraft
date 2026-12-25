@@ -1,0 +1,87 @@
+# BlockVibrationChamber (#2439): Material.iron, hardness 4.2, one fuel slot and its block entity,
+# which is the grid node. The reference draws the burning face from RenderVibrationChamber; the
+# renderer is a later wave, so this block keeps the default cube for now.
+export init(ctx: BlockInitContext) {
+    ctx.set_material("iron")
+    ctx.set_hardness(4.2)
+    ctx.set_block_entity(e"me_vibration_chamber_entity")
+    # TileVibrationChamber.getSizeInventory is 1.
+    ctx.set_inventory_size(1)
+    ctx.set_custom_render()
+    ctx.set_opaque_cube()
+}
+
+# A broken node leaves the network at once rather than at the next scan. The game breaks the block
+# while its block entity still exists, so the saved slot and the store rows it wrote are readable
+# here: the slot is marked dead, its position row is removed and the graph is marked dirty, and the
+# root rebuilds the components a split leaves behind.
+export on_break(world: Level, x: number, y: number, z: number) {
+    entity_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if not entity_opt.has() {
+        return
+    }
+    entity: BlockEntity = entity_opt.unwrap()
+    # AEBaseTileBlock.breakBlock drops what TileEntity.getDrops names: everything the block holds.
+    drop_inventory(world, x, y, z)
+    slot_plus_one: number = entity.get_saved_number("node_slot")
+    if slot_plus_one == 0 {
+        return
+    }
+    store: Store = entity.get_store()
+    slot: number = slot_plus_one - 1
+    store.set_list_number("nodes", slot, "alive", 0)
+    store.set_list_number("nodes", slot, "channels", 0)
+    store.set_list_number("nodes", slot, "active", 0)
+    store.set_list_text("nodes", slot, "grid", "")
+    store.remove(_at_key(world.dimension(), x, y, z))
+    store.set_number("dirty", 1)
+}
+
+# AEBaseItemBlock.placeBlockAt: the machine faces the player who placed it.
+export placed(world: Level, x: number, y: number, z: number, placer: Player) {
+    world.get_block_entity(x, y, z).unwrap().orient_to(placer)
+}
+
+# BlockVibrationChamber.onActivated opens GUI_VIBRATION_CHAMBER: a 176 by 166 screen titled
+# "Vibration Chamber" with the player's inventory at 8, 84. Its one fuel slot is inventory slot 0 at
+# (80, 37), as ContainerVibrationChamber binds it. Its burn speed bar is the
+# GuiProgressBar at (99, 36).
+export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
+    if _tool_takes_click(ctx, player) {
+        ctx.decline_use()
+        return
+    }
+    layout: GUI = gui(r"assets/grug/textures/gui/vibchamber.png")
+    ink: Color = Color.rgb(64, 64, 64)
+    layout.add_text("Vibration Chamber", 8, 6, ink)
+    layout.add_text("Inventory", 8, 73, ink)
+    layout.add_player_inventory(8, 84, 8, 142)
+    layout.add_slot(0, 80, 37)
+    entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
+    layout.add_progress_bar("bar", 99, 36, 6, 18, 176, 14)
+    layout.open(player, entity)
+}
+
+local _at_key(dim: string, x: number, y: number, z: number) string {
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return key
+}
+
+# The reference's wrench and network tool act before the block does (onItemUseFirst), so the block
+# leaves their click to them. A sneaking network tool is handed to the block.
+local _tool_takes_click(ctx: BlockUseContext, player: Player) bool {
+    held: Option[Item] = player.get_held_item()
+    if not held.has() {
+        return false
+    }
+    if equals(held.unwrap(), item(resource_location("grug:me_certus_quartz_wrench"))) or equals(held.unwrap(), item(resource_location("grug:me_nether_quartz_wrench"))) {
+        return true
+    }
+    return not ctx.is_sneaking() and equals(held.unwrap(), item(resource_location("grug:me_network_tool")))
+}

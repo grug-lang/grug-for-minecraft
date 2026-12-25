@@ -3,7 +3,9 @@ package net.grug.minecraft.grug;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * The one block entity's geometry being built right now, and the boxes the draw_box host function
@@ -70,6 +72,10 @@ public final class GrugRenderPass {
     private static final List<GrugBox> BOXES = new ArrayList<>();
     private static final List<GrugQuad> QUADS = new ArrayList<>();
     private static final List<GrugFrameDraw> FRAME_DRAWS = new ArrayList<>();
+    // What set_model_texture and set_full_bright asked for in the open pass.
+    private static final Map<String, String> MODEL_TEXTURES = new HashMap<>();
+    private static boolean fullBright = false;
+
     private static boolean open = false;
     private static boolean frame = false;
     private static boolean bounds = false;
@@ -180,6 +186,9 @@ public final class GrugRenderPass {
         BOXES.clear();
         QUADS.clear();
         FRAME_DRAWS.clear();
+        MODEL_TEXTURES.clear();
+        fullBright = false;
+        viewerAsked = false;
         frameCubes = 0;
         frame = isFrame;
         bounds = false;
@@ -416,6 +425,28 @@ public final class GrugRenderPass {
         open = false;
     }
 
+    /** Gives the models the open pass draws from now on another texture for a variable. */
+    private static boolean viewerAsked;
+
+    /** Records that the open pass's export asked who is looking. */
+    public static void askViewer() {
+        viewerAsked = true;
+    }
+
+    /** Whether the last pass asked who is looking, so its block is redrawn when that changes. */
+    public static boolean viewerAsked() {
+        return viewerAsked;
+    }
+
+    public static void setModelTexture(String key, String textureRef) {
+        MODEL_TEXTURES.put(key, textureRef);
+    }
+
+    /** Draws the models the open pass draws from now on at full brightness, or stops. */
+    public static void setFullBright(boolean full) {
+        fullBright = full;
+    }
+
     /**
      * Reads the model at {@code modelPath} and records its faces turned about the block's centre,
      * about z first, then y, then x, clockwise seen from the positive end of each axis, and moved
@@ -444,7 +475,8 @@ public final class GrugRenderPass {
         try {
             for (GrugQuad quad : GrugModels.load(modsDir, modelPath)) {
                 QUADS.add(
-                        quad.turned(
+                        quad.dressed(MODEL_TEXTURES, fullBright)
+                                .turned(
                                         (int) (xDegrees / 90),
                                         (int) (yDegrees / 90),
                                         (int) (zDegrees / 90))
@@ -485,12 +517,73 @@ public final class GrugRenderPass {
             List<GrugQuad> turned = new ArrayList<>();
             for (GrugQuad quad : GrugModels.loadFrame(modsDir, modelPath)) {
                 turned.add(
-                        quad.turned(
-                                (int) (xDegrees / 90),
-                                (int) (yDegrees / 90),
-                                (int) (zDegrees / 90)));
+                        quad.dressed(MODEL_TEXTURES, fullBright)
+                                .turned(
+                                        (int) (xDegrees / 90),
+                                        (int) (yDegrees / 90),
+                                        (int) (zDegrees / 90)));
             }
             FRAME_DRAWS.add(new GrugModelDraw(turned, dx, dy, dz));
+            return null;
+        } catch (GrugModels.Defect defect) {
+            return defect.getMessage();
+        }
+    }
+
+    /**
+     * {@link #recordFrameModel} for any finite turns, which the frame pass can draw because it
+     * lights nothing by the face's side.
+     */
+    static String recordTurnedFrameModel(
+            File modsDir,
+            String modelPath,
+            double xDegrees,
+            double yDegrees,
+            double zDegrees,
+            double dx,
+            double dy,
+            double dz) {
+        if (!isFrame()) {
+            return "It can only be called while a block entity's render_frame() is drawing.";
+        }
+        if (!(Double.isFinite(xDegrees) && Double.isFinite(yDegrees) && Double.isFinite(zDegrees))
+                || !(Double.isFinite(dx) && Double.isFinite(dy) && Double.isFinite(dz))) {
+            return "The angles and offsets have to be finite numbers.";
+        }
+        try {
+            List<GrugQuad> turned = new ArrayList<>();
+            for (GrugQuad quad : GrugModels.loadFrame(modsDir, modelPath)) {
+                turned.add(
+                        quad.dressed(MODEL_TEXTURES, fullBright)
+                                .rotated(2, zDegrees)
+                                .rotated(1, yDegrees)
+                                .rotated(0, xDegrees));
+            }
+            FRAME_DRAWS.add(new GrugModelDraw(turned, dx, dy, dz));
+            return null;
+        } catch (GrugModels.Defect defect) {
+            return defect.getMessage();
+        }
+    }
+
+    /** A model spun about its vertical axis and then turned by whole quarter turns. */
+    static String recordOrientedFrameModel(
+            File modsDir, String modelPath, double spin, int[] turns) {
+        if (!isFrame()) {
+            return "It can only be called while a block entity's render_frame() is drawing.";
+        }
+        if (!Double.isFinite(spin)) {
+            return "The spin has to be a finite number, but it was " + spin + ".";
+        }
+        try {
+            List<GrugQuad> turned = new ArrayList<>();
+            for (GrugQuad quad : GrugModels.loadFrame(modsDir, modelPath)) {
+                turned.add(
+                        quad.dressed(MODEL_TEXTURES, fullBright)
+                                .rotated(1, spin)
+                                .turned(turns[0], turns[1], turns[2]));
+            }
+            FRAME_DRAWS.add(new GrugModelDraw(turned, 0, 0, 0));
             return null;
         } catch (GrugModels.Defect defect) {
             return defect.getMessage();
@@ -570,6 +663,11 @@ public final class GrugRenderPass {
 
         FRAME_DRAWS.add(new GrugItemDraw(item, damage, count, x, y, z));
         return true;
+    }
+
+    /** Records an icon or a line of text on a block face for the frame pass. */
+    static void recordFace(GrugFaceDraw draw) {
+        FRAME_DRAWS.add(draw);
     }
 
     /**

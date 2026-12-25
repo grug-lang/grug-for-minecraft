@@ -1,0 +1,6 @@
+{
+    "parent": "item/generated",
+    "textures": {
+        "layer0": "grug:item/me_16k_me_storage_component"
+    }
+}

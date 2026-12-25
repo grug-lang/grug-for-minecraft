@@ -5,16 +5,20 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
 import net.grug.minecraft.grug.Grug;
+import net.grug.minecraft.grug.GrugAchievements;
 import net.grug.minecraft.grug.GrugConfig;
 import net.grug.minecraft.grug.GrugEntities;
 import net.grug.minecraft.grug.GrugErrors;
 import net.grug.minecraft.grug.GrugFileIndex;
 import net.grug.minecraft.grug.GrugGenerated;
+import net.grug.minecraft.grug.GrugHeard;
 import net.grug.minecraft.grug.GrugModsWatcher;
 import net.grug.minecraft.grug.GrugReference;
 import net.grug.minecraft.grug.GrugReportedNumbers;
 import net.grug.minecraft.grug.GrugScreenshots;
 import net.grug.minecraft.grug.GrugScriptDispatch;
+import net.grug.minecraft.grug.GrugServerRoots;
+import net.grug.minecraft.grug.GrugStore;
 import net.grug.minecraft.grug.GrugTestState;
 import net.grug.minecraft.grug.GrugUnloadedBlockEntities;
 
@@ -1416,6 +1420,12 @@ public class GrugTestRunner {
             // Cleared for every test, so the test after a marked one reads the state it has rather
             // than the one the marked test asked for. See TestTickContext.normalization_forced.
             GrugTestState.forcedNormalization = false;
+            // Every test starts from a store with no rows, as a fresh save has.
+            GrugStore.clearAll();
+            GrugAchievements.clearHeld();
+            GrugHeard.clear();
+            GrugTestState.forcedSneaking = null;
+            GrugServerRoots.restart();
             // A skip that is only known once the first tick has been tried (a forwarded_ test on a
             // run that does not forward) settles the force's restore in skipForwarded, so a false
             // answer fails the run rather than outliving it.
@@ -2043,6 +2053,8 @@ public class GrugTestRunner {
         // A press the previous test queued but the game never delivered would land in this test's
         // first tick, which then sees a key it never pressed. See #1926.
         boxBuilder.forgetQueuedGameKeysForTest();
+        // Shift a test held for its screen presses is let up with the test.
+        net.grug.minecraft.gui.GrugShiftKey.heldByTest = false;
         // A line the previous test printed, or an error it raised, is still drawn while its
         // background fades over 200 ticks, and the alpha on the capture's frame decides those
         // pixels, so the frame rate moves them between runs. See #1940.

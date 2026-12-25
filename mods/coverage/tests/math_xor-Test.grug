@@ -1,0 +1,10 @@
+# Covers Math.xor (#2617): Java's int ^, on negative and out of range numbers too.
+export tick(ctx: TestTickContext) {
+    ctx.assert(Math.xor(6, 3) == 5, "6 xor 3 should be 5.")
+    ctx.assert(Math.xor(-1, 0) == -1, "A negative number should keep its bits.")
+    ctx.assert(Math.xor(-256, 5) == -251, "The low bits of a negative number should flip.")
+    ctx.assert(Math.xor(4294967296, 1) == 1, "Only the low 32 bits should count.")
+    ctx.assert(Math.xor(2147483648, 0) == -2147483648, "Bit 31 should be the sign.")
+    ctx.assert(Math.xor(2.9, 0) == 2, "A fraction should be cut off.")
+    ctx.assert(Math.xor(Math.sqrt(-1), 7) == 7, "NaN should count as 0.")
+}

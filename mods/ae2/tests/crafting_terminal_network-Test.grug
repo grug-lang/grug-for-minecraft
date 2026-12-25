@@ -1,0 +1,255 @@
+# The crafting terminal's craft from the network, SlotCraftingTerm in Applied Energistics 2
+# rv3-beta-6: each take consumes one of every grid slot and refills an emptied slot with the same item
+# from the grid's storage, so the grid is a template while the network holds stock. A full grid of
+# nine diamonds crafts a diamond block. A view cell limits what the refill may take.
+step: number = 0
+node: number = 0
+waited: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+    diamond: Item = item(resource_location("minecraft:diamond"))
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_controller")
+        level.place_block(x + 1, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x + 1, y, z)
+        level.place_block(x + 1, y + 1, z, "grug:me_drive")
+        drive: BlockEntity = level.get_block_entity(x + 1, y + 1, z).unwrap()
+        drive.set_item_in_slot(0, item(resource_location("grug:me_storage_cell_1k")), 1)
+        _fill(drive, 0, 12)
+        _part(ctx, player, level, x + 1, y, z, 3, "grug:me_crafting_terminal")
+        ctx.clear_held_item(player)
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        node = _slot(store, level, x + 1, y, z)
+        if store.get_list_number("nodes", node, "active") == 0 {
+            ctx.not_done()
+            return
+        }
+        if _stock(store, node) != 12 {
+            ctx.not_done()
+            return
+        }
+        bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+        slot: number = 57
+        while slot < 66 {
+            bus.set_item_in_slot(slot, diamond, 1)
+            slot = slot + 1
+        }
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+
+    if step == 2 {
+        bus.update_recipe_output(57)
+        if not bus.get_crafting_result_item().has() {
+            ctx.not_done()
+            return
+        }
+        bus.set_saved_number("taking_side", 3)
+        bus.update_recipe_output(57)
+        ctx.assert(bus.take_crafting_result(1) == 1, "A full grid of diamonds should craft one diamond block.")
+        ctx.assert(_filled(bus) == 0, "The take should consume every slot before the network answers.")
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        bus.update_recipe_output(57)
+        if _filled(bus) != 9 or _stock(store, node) != 3 or not bus.get_crafting_result_item().has() {
+            ctx.not_done()
+            return
+        }
+        # The next take finds three diamonds in the network, so three slots refill.
+        bus.set_saved_number("taking_side", 3)
+        bus.update_recipe_output(57)
+        ctx.assert(bus.take_crafting_result(1) == 1, "The refilled grid should craft again.")
+        step = 4
+        ctx.not_done()
+        return
+    }
+
+    if step == 4 {
+        if _filled(bus) != 3 or _stock(store, node) != 0 {
+            ctx.not_done()
+            return
+        }
+        bus.update_recipe_output(57)
+        ctx.assert(not bus.get_crafting_result_item().has(), "Three diamonds in a row make no diamond block.")
+        ctx.assert(bus.get_saved_list_size("bus_pending") == 0, "Every answered refill should be forgotten.")
+        # A slot the player fills before the answer keeps its stack, and the diamond goes back.
+        drive: BlockEntity = level.get_block_entity(x + 1, y + 1, z).unwrap()
+        _fill(drive, 0, 20)
+        slot: number = 57
+        while slot < 66 {
+            bus.set_item_in_slot(slot, diamond, 1)
+            slot = slot + 1
+        }
+        step = 5
+        ctx.not_done()
+        return
+    }
+
+    if step == 5 {
+        bus.update_recipe_output(57)
+        if _stock(store, node) != 20 or not bus.get_crafting_result_item().has() {
+            ctx.not_done()
+            return
+        }
+        bus.set_saved_number("taking_side", 3)
+        bus.update_recipe_output(57)
+        bus.take_crafting_result(1)
+        bus.set_item_in_slot(57, item(resource_location("minecraft:stone")), 1)
+        step = 6
+        ctx.not_done()
+        return
+    }
+
+    if step == 6 {
+        if bus.get_saved_list_size("bus_pending") != 0 or _stock(store, node) != 12 {
+            ctx.not_done()
+            return
+        }
+        kept: Item = bus.get_item_in_slot(57).unwrap()
+        ctx.assert(equals(kept, item(resource_location("minecraft:stone"))), "A slot filled before the answer should keep its stack.")
+        ctx.assert(bus.get_item_count_in_slot(58) == 1, "The other emptied slots should still refill.")
+        # A view cell that lists only stone keeps the refill from taking diamonds.
+        bus.set_item_in_slot(57, diamond, 1)
+        bus.set_item_in_slot(15, item(resource_location("grug:me_view_cell")), 1)
+        bag: Store = bus.get_item_stack_in_slot(15).unwrap().get_data()
+        at: number = bag.list_append("config")
+        bag.set_list_item("config", at, "item", item(resource_location("minecraft:stone")))
+        bag.set_list_number("config", at, "damage", 0)
+        step = 7
+        ctx.not_done()
+        return
+    }
+
+    if step == 7 {
+        bus.update_recipe_output(57)
+        if not bus.get_crafting_result_item().has() {
+            ctx.not_done()
+            return
+        }
+        bus.set_saved_number("taking_side", 3)
+        bus.update_recipe_output(57)
+        bus.take_crafting_result(1)
+        ctx.assert(bus.get_saved_list_size("bus_pending") == 0, "A view cell that does not list diamonds should keep the refill from asking.")
+        ctx.assert(_filled(bus) == 0, "The grid should empty.")
+        # A grid of diamonds with data refills with the network's diamonds of that data.
+        bus.set_item_in_slot(15, diamond, 0)
+        marked: ItemStack = item_stack(diamond, 0, 1)
+        marked.get_data().set_number("charge", 7)
+        drive: BlockEntity = level.get_block_entity(x + 1, y + 1, z).unwrap()
+        # A stack with data has a row of its own, holding the stack and no item.
+        bag: Store = drive.get_item_stack_in_slot(0).unwrap().get_data()
+        bag.remove("rows")
+        row: number = bag.list_append("rows")
+        bag.set_list_stack("rows", row, "stack", marked)
+        bag.set_list_number("rows", row, "count", 9)
+        slot: number = 57
+        while slot < 66 {
+            bus.set_item_stack_in_slot(slot, marked)
+            slot = slot + 1
+        }
+        step = 8
+        ctx.not_done()
+        return
+    }
+
+    if step == 8 {
+        bus.update_recipe_output(57)
+        if _stock(store, node) != 9 or not bus.get_crafting_result_item().has() {
+            ctx.not_done()
+            return
+        }
+        bus.set_saved_number("taking_side", 3)
+        bus.update_recipe_output(57)
+        bus.take_crafting_result(1)
+        step = 9
+        ctx.not_done()
+        return
+    }
+
+    if step == 9 {
+        if _filled(bus) != 9 or bus.get_saved_list_size("bus_pending") != 0 {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(bus.get_item_stack_in_slot(57).unwrap().get_data().get_number("charge") == 7, "The refilled diamonds should keep their data.")
+        ctx.assert(_stock(store, node) == 0, "The network should have given its nine diamonds.")
+        return
+    }
+    ctx.not_done()
+}
+
+local _filled(bus: BlockEntity) number {
+    filled: number = 0
+    slot: number = 57
+    while slot < 66 {
+        if bus.get_item_count_in_slot(slot) > 0 {
+            filled = filled + 1
+        }
+        slot = slot + 1
+    }
+    return filled
+}
+
+# The diamonds the drive's cell holds.
+local _stock(store: Store, n: number) number {
+    key: string = String.concat("inventory/", store.get_list_text("nodes", n, "grid"))
+    total: number = 0
+    index: number = 0
+    while index < store.list_size(key) {
+        total = total + store.get_list_number(key, index, "count")
+        index = index + 1
+    }
+    return total
+}
+
+# Gives the cell in that inventory slot that many diamonds.
+local _fill(entity: BlockEntity, slot: number, count: number) {
+    bag: Store = entity.get_item_stack_in_slot(slot).unwrap().get_data()
+    bag.remove("rows")
+    row: number = bag.list_append("rows")
+    bag.set_list_item("rows", row, "item", item(resource_location("minecraft:diamond")))
+    bag.set_list_number("rows", row, "damage", 0)
+    bag.set_list_number("rows", row, "count", count)
+}
+
+local _part(ctx: TestTickContext, player: Player, level: Level, x: number, y: number, z: number, side: number, name: string) {
+    ctx.set_held_item(player, item(resource_location(name)))
+    ctx.use_block_face(level, x, y, z, side)
+}
+
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    dim: string = level.dimension()
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_number(key) - 1
+}

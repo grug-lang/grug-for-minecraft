@@ -1,0 +1,29 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "pattern": [
+        "aba",
+        "cde",
+        "aba"
+    ],
+    "key": {
+        "a": {
+            "item": "minecraft:iron_ingot"
+        },
+        "b": {
+            "item": "grug:me_quartz_glass"
+        },
+        "c": {
+            "item": "grug:me_annihilation_core"
+        },
+        "d": {
+            "item": "minecraft:crafting_table"
+        },
+        "e": {
+            "item": "grug:me_formation_core"
+        }
+    },
+    "result": {
+        "id": "grug:me_molecular_assembler",
+        "count": 1
+    }
+}

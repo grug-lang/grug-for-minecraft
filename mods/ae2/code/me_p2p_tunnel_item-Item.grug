@@ -1,0 +1,5 @@
+# P2P Tunnel: PartType.P2PTunnelItems (damage 462). Placed, paired and run by the cable bus (#2735).
+
+export init(ctx: ItemInitContext) {
+    ctx.set_part_host("grug:me_cable_bus")
+}

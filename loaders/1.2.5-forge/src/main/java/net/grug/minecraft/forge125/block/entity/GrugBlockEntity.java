@@ -1,5 +1,6 @@
 package net.grug.minecraft.forge125.block.entity;
 
+import net.grug.minecraft.core.GrugBlockOutputs;
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.forge125.block.GrugBlock;
@@ -15,6 +16,7 @@ import net.grug.minecraft.grug.GrugSavedNumbers;
 import net.grug.minecraft.grug.GrugSavedStrings;
 import net.minecraft.src.Block;
 import net.minecraft.src.EntityPlayer;
+import net.minecraft.src.EnumSkyBlock;
 import net.minecraft.src.IInventory;
 import net.minecraft.src.InventoryBasic;
 import net.minecraft.src.ItemStack;
@@ -59,6 +61,7 @@ public class GrugBlockEntity extends TileEntity
     public final List<GrugObject> childEntities = new ArrayList<>();
 
     private ItemStack[] stacks = new ItemStack[0];
+    private final GrugBlockOutputs outputs = new GrugBlockOutputs();
     private boolean sized = false;
 
     /**
@@ -67,6 +70,40 @@ public class GrugBlockEntity extends TileEntity
      * it, the GUI result slot renders it, and taking from either path removes from this same slot.
      */
     private final InventoryBasic resultInventory = new InventoryBasic("Crafting Result", 1);
+
+    /** The light, signals and name set on this block (#2439). */
+    public GrugBlockOutputs outputs() {
+        return outputs;
+    }
+
+    public void setLight(int value) {
+        if (outputs.setLight(value)) {
+            relight();
+            GrugSavedDataSync.changed(this);
+        }
+    }
+
+    private void relight() {
+        if (worldObj != null) {
+            worldObj.updateLightByType(EnumSkyBlock.Block, xCoord, yCoord, zCoord);
+            worldObj.markBlockNeedsUpdate(xCoord, yCoord, zCoord);
+        }
+    }
+
+    public void setRedstoneOutput(int face, int strength) {
+        if (outputs.setRedstone(face, strength) && worldObj != null) {
+            worldObj.notifyBlocksOfNeighborChange(
+                    xCoord, yCoord, zCoord, worldObj.getBlockId(xCoord, yCoord, zCoord));
+        }
+    }
+
+    public String getCustomName() {
+        return outputs.customName();
+    }
+
+    public void setCustomName(String name) {
+        outputs.setCustomName(name);
+    }
 
     private void ensureSized() {
         if (sized) return;
@@ -496,6 +533,7 @@ public class GrugBlockEntity extends TileEntity
         writeSavedLists(nbt);
         writeSavedStrings(nbt);
         nbt.setDouble("GrugEnergy", GrugPower.stored(this));
+        nbt.setByte("GrugLight", (byte) outputs.light());
     }
 
     /** Applies what {@link #writeSavedData} wrote to this block entity. */
@@ -504,6 +542,9 @@ public class GrugBlockEntity extends TileEntity
         readSavedLists(nbt);
         readSavedStrings(nbt);
         GrugPower.load(this, nbt.getDouble("GrugEnergy"));
+        if (outputs.setLight(nbt.getByte("GrugLight"))) {
+            relight();
+        }
         // This is the first data a joined client's copy may be waiting for; it may draw now.
         GrugSavedDataSync.clientCopyReceived(this);
     }
@@ -511,6 +552,8 @@ public class GrugBlockEntity extends TileEntity
     @Override
     public void readFromNBT(NBTTagCompound nbt) {
         super.readFromNBT(nbt);
+        outputs.setCustomName(
+                nbt.hasKey("GrugCustomName") ? nbt.getString("GrugCustomName") : null);
         readSavedNumbers(nbt);
         readSavedLists(nbt);
         readSavedStrings(nbt);
@@ -546,6 +589,9 @@ public class GrugBlockEntity extends TileEntity
     @Override
     public void writeToNBT(NBTTagCompound nbt) {
         super.writeToNBT(nbt);
+        if (outputs.customName() != null) {
+            nbt.setString("GrugCustomName", outputs.customName());
+        }
         writeSavedNumbers(nbt);
         writeSavedLists(nbt);
         writeSavedStrings(nbt);

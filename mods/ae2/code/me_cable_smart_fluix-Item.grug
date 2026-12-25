@@ -1,0 +1,6 @@
+# The Fluix ME smart cable part (#2439): PartCableSmart, AECableType.SMART and AEColor Transparent.
+# It carries 8 channels and renders as the channel-bearing 5..11 cable.
+
+export init(ctx: ItemInitContext) {
+    ctx.set_part_host("grug:me_cable_bus")
+}

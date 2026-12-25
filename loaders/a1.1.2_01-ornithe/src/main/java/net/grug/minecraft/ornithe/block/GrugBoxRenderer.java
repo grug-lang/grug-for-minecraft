@@ -7,8 +7,10 @@ import net.grug.minecraft.grug.GrugBox;
 import net.grug.minecraft.grug.GrugDeclarations;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugGeometry;
+import net.grug.minecraft.grug.GrugRenderPass;
 import net.grug.minecraft.ornithe.block.entity.GrugBlockEntity;
 import net.grug.minecraft.ornithe.client.GrugModelRenderer;
+import net.grug.minecraft.ornithe.client.GrugViewerRedraw;
 import net.minecraft.block.Block;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.client.render.block.BlockRenderer;
@@ -76,6 +78,17 @@ public final class GrugBoxRenderer {
             boolean overlay) {
         if (!(block instanceof GrugBlock)) return false;
         GrugBlock grugBlock = (GrugBlock) block;
+        if (grugBlock.isSlabOrStairs()) {
+            try {
+                for (GrugBox box : grugBlock.slabOrStairsBoxes(world, x, y, z)) {
+                    setShape(block, box);
+                    renderer.tesselateBlock(block, x, y, z);
+                }
+            } finally {
+                block.setShape(0.0F, 0.0F, 0.0F, 1.0F, 1.0F, 1.0F);
+            }
+            return true;
+        }
         if (!grugBlock.drawsCustomGeometry()) return false;
 
         // A block that declared set_frame_render draws all of its geometry per frame, so its chunk
@@ -95,6 +108,9 @@ public final class GrugBoxRenderer {
         }
 
         GrugGeometry geometry = drawGeometry(grugBlock, grugBlockEntity, x, y, z);
+        if (GrugRenderPass.viewerAsked()) {
+            GrugViewerRedraw.asked(x, y, z);
+        }
 
         // The shape has to be back to a full cube before this returns. Alpha keeps min/max on the
         // shared Block instance rather than per position, so leaving a box behind would reshape

@@ -1,0 +1,131 @@
+# ME Wireless Access Point (BlockWireless): Material.glass with AEBaseBlock's default hardness 2.2,
+# and its block entity, which is the grid node a wireless terminal links through. The reference
+# draws the point's antenna and its powered LEDs from RenderBlockWireless; that geometry is a later
+# wave, so the block keeps the default cube for now. Its one slot holds wireless boosters.
+export init(ctx: BlockInitContext) {
+    ctx.set_material("glass")
+    ctx.set_hardness(2.2)
+    ctx.set_block_entity(e"me_wireless_access_point_entity")
+    ctx.set_custom_render()
+    ctx.set_inventory_size(1)
+    ctx.set_face_metadata()
+}
+
+# A broken node leaves the network at once rather than at the next scan. The game breaks the block
+# while its block entity still exists, so the saved slot and the store rows it wrote are readable
+# here: the slot is marked dead, its position row is removed and the graph is marked dirty.
+export on_break(world: Level, x: number, y: number, z: number) {
+    entity_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if not entity_opt.has() {
+        return
+    }
+    entity: BlockEntity = entity_opt.unwrap()
+    # AEBaseTileBlock.breakBlock drops what TileEntity.getDrops names: everything the block holds.
+    drop_inventory(world, x, y, z)
+    slot_plus_one: number = entity.get_saved_number("node_slot")
+    if slot_plus_one == 0 {
+        return
+    }
+    store: Store = entity.get_store()
+    slot: number = slot_plus_one - 1
+    store.set_list_number("nodes", slot, "alive", 0)
+    store.set_list_number("nodes", slot, "channels", 0)
+    store.set_list_number("nodes", slot, "active", 0)
+    store.set_list_text("nodes", slot, "grid", "")
+    store.remove(_at_key(world.dimension(), x, y, z))
+    store.set_number("dirty", 1)
+}
+
+# BlockWireless: the antenna points away from the clicked face.
+export placed(world: Level, x: number, y: number, z: number, placer: Player) {
+    face: number = world.get_block_metadata(x, y, z)
+    other: number = 1
+    if face < 2 {
+        other = 3
+    }
+    world.get_block_entity(x, y, z).unwrap().set_orientation(face, other)
+}
+
+# BlockWireless.onActivated opens GUI_WIRELESS: a 176 by 166 screen titled "Wireless Access
+# Point" with the player's inventory at 8, 84. Its one range-booster slot is inventory slot 0 at
+# (80, 47), as ContainerWireless binds it for the terminal it also serves.
+export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
+    if _tool_takes_click(ctx, player) {
+        ctx.decline_use()
+        return
+    }
+    layout: GUI = gui(r"assets/grug/textures/gui/wireless.png")
+    ink: Color = Color.rgb(64, 64, 64)
+    layout.add_text("Wireless Access Point", 8, 6, ink)
+    layout.add_text("Inventory", 8, 73, ink)
+    layout.add_player_inventory(8, 84, 8, 142)
+    layout.add_slot(0, 80, 47)
+    entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
+    if not _may(entity, player, 8) {
+        return
+    }
+    layout.open(player, entity)
+}
+
+local _at_key(dim: string, x: number, y: number, z: number) string {
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(z))
+}
+
+# The reference's wrench and network tool act before the block does (onItemUseFirst), so the block
+# leaves their click to them. A sneaking network tool is handed to the block.
+local _tool_takes_click(ctx: BlockUseContext, player: Player) bool {
+    held: Option[Item] = player.get_held_item()
+    if not held.has() {
+        return false
+    }
+    if equals(held.unwrap(), item(resource_location("grug:me_certus_quartz_wrench"))) or equals(held.unwrap(), item(resource_location("grug:me_nether_quartz_wrench"))) {
+        return true
+    }
+    return not ctx.is_sneaking() and equals(held.unwrap(), item(resource_location("grug:me_network_tool")))
+}
+
+# SecurityCache.hasPermission, for GuiBridge's check before a screen opens: a network with exactly
+# one active security terminal lets a player do what the card with their name gives, else what the
+# card with no name gives. Any other network lets everyone.
+local _may(entity: BlockEntity, player: Player, bit: number) bool {
+    slot_plus_one: number = entity.get_saved_number("node_slot")
+    if slot_plus_one == 0 {
+        return true
+    }
+    store: Store = entity.get_store()
+    grid: string = store.get_list_text("nodes", slot_plus_one - 1, "grid")
+    terminals: number = 0
+    keeper: number = 0
+    index: number = 0
+    while index < store.list_size("nodes") {
+        if grid != "" and store.get_list_number("nodes", index, "security_key") != 0 and store.get_list_number("nodes", index, "active") != 0 and store.get_list_text("nodes", index, "grid") == grid {
+            terminals = terminals + 1
+            keeper = index
+        }
+        index = index + 1
+    }
+    if terminals != 1 {
+        return true
+    }
+    key: string = String.concat("security_perm/", String.from_number(keeper))
+    name: string = player.get_name()
+    mask: number = 0
+    row: number = 0
+    while row < store.list_size(key) {
+        holder: string = store.get_list_text(key, row, "player")
+        if holder == name {
+            return Math.remainder(Math.floor(store.get_list_number(key, row, "mask") / bit), 2) == 1
+        }
+        if holder == "" {
+            mask = store.get_list_number(key, row, "mask")
+        }
+        row = row + 1
+    }
+    return Math.remainder(Math.floor(mask / bit), 2) == 1
+}

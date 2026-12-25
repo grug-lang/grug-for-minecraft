@@ -9,6 +9,7 @@ import net.grug.minecraft.grug.GrugSpriteSharing;
 import net.grug.minecraft.grug.GrugSpriteSlots;
 import net.grug.minecraft.ornithe.GrugModLoader;
 import net.grug.minecraft.ornithe.block.entity.GrugBlockEntity;
+import net.grug.minecraft.ornithe.item.GrugDeclaredItem;
 import net.grug.minecraft.ornithe.item.GrugItem;
 import net.grug.minecraft.ornithe.mixin.BlockEntityAccess;
 import net.minecraft.block.Block;
@@ -127,7 +128,7 @@ public final class GrugBlocks {
             int blockId = blockIds.take();
             Material mat = stringToMaterial(blockData.material);
             GrugBlock block = new GrugBlock(blockId, blockFileId, mat, blockData.hardness);
-            if (blockData.seeThrough()) {
+            if (blockData.seeThrough() || blockData.slab || blockData.stairs) {
                 // A block that draws its own geometry, or holds a liquid, is not a full opaque
                 // cube:
                 // it lets light through and does not hide its neighbours' faces. One that declared
@@ -197,8 +198,7 @@ public final class GrugBlocks {
             GrugDeclarations.itemDataByFileId.put(itemFileId, itemData);
 
             int itemId = itemIds.take();
-            GrugItem item = new GrugItem(itemId - 256, itemFileId);
-            item.setStackSize(itemData.maxStack);
+            GrugItem item = new GrugDeclaredItem(itemId - 256, itemFileId, itemData);
 
             // Texture Registration
             GrugSpriteSharing.ItemSprite itemSprite = itemSprites.get(cleanName);

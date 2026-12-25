@@ -1,0 +1,235 @@
+# Two ME networks side by side stay separate (#2514), from Applied Energistics 2 rv3-beta-6 (#2439).
+# Each grid has its own controller, two cables, a drive, a chest and an energy cell, so each has six
+# nodes, two requiring channels, ten channels by blocks and a boot of its own. Only one grid is given
+# power, so the two read different power states and different stored power. The drive and the chest
+# hold different cells, so each grid's item list is its own, and an insertion into the left grid lands
+# in its chest's cell and in no cell of the right grid. Unloading the right grid's lower cable splits
+# only that grid and leaves the left one whole, and loading it again rejoins the right grid without
+# merging the two.
+step: number = 0
+left: string = ""
+right: string = ""
+left_chest: number = 0
+right_chest: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        _build(ctx, level, x, y, z, player)
+        _build(ctx, level, x + 7, y, z, player)
+        _cell(level, x + 2, y + 1, z, 0, "minecraft:cobblestone", 10)
+        _cell(level, x + 1, y, z + 1, 1, "minecraft:dirt", 20)
+        level.get_block_entity(x + 1, y, z + 1).unwrap().set_saved_number("priority", 10)
+        _cell(level, x + 9, y + 1, z, 0, "minecraft:iron_ingot", 7)
+        _cell(level, x + 8, y, z + 1, 1, "minecraft:dirt", 30)
+        level.get_block_entity(x, y, z + 1).unwrap().set_saved_number("internalCurrentPower", 5000.0)
+        level.get_block_entity(x + 7, y, z + 1).unwrap().set_saved_number("internalCurrentPower", 0.0)
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        left = _grid(store, level, x + 2, y + 1, z)
+        right = _grid(store, level, x + 9, y + 1, z)
+        ctx.assert(String.length(left) > 0 and String.length(right) > 0, "Each complete grid should have an id.")
+        ctx.assert(left != right, "The two grids should not share a grid id.")
+        left_chest = _slot(store, level, x + 1, y, z + 1)
+        right_chest = _slot(store, level, x + 8, y, z + 1)
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        if not _booted(store, left) or not _booted(store, right) {
+            ctx.not_done()
+            return
+        }
+        _six(ctx, store, left)
+        _six(ctx, store, right)
+        ctx.assert(store.get_list_number(String.concat("grid/", left), 0, "channel_power_usage") == 0.078125, "The left grid should cost 10 / 128 channel power.")
+        ctx.assert(store.get_list_number(String.concat("grid/", right), 0, "channel_power_usage") == 0.078125, "The right grid should cost 10 / 128 channel power.")
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        if store.get_list_number(String.concat("grid/", left), 0, "public_power") != 1 {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(store.get_list_number(String.concat("grid/", left), 0, "has_power") == 1, "The powered grid should have power.")
+        ctx.assert(store.get_list_number(String.concat("grid/", right), 0, "has_power") == 0, "The unpowered grid should have no power.")
+        ctx.assert(store.get_list_number(String.concat("grid/", right), 0, "public_power") == 0, "The unpowered grid should publish no power.")
+        _holds(ctx, store, left, "minecraft:cobblestone", 10)
+        _holds(ctx, store, left, "minecraft:dirt", 20)
+        _holds(ctx, store, left, "minecraft:iron_ingot", 0)
+        _holds(ctx, store, right, "minecraft:iron_ingot", 7)
+        _holds(ctx, store, right, "minecraft:dirt", 30)
+        _holds(ctx, store, right, "minecraft:cobblestone", 0)
+        _request(store, left, "minecraft:sand", 5)
+        step = 4
+        ctx.not_done()
+        return
+    }
+
+    if step == 4 {
+        ctx.assert(store.get_list_number("request_result", 0, "inserted") == 5, "The left grid should take the inserted sand.")
+        _holds(ctx, store, left, "minecraft:sand", 5)
+        _holds(ctx, store, right, "minecraft:sand", 0)
+        _row(ctx, store, _cell_key(left_chest, 0), "minecraft:sand", 5)
+        _row(ctx, store, _cell_key(right_chest, 0), "minecraft:sand", 0)
+        # The right grid keeps its own contents, which the insertion never touched.
+        _holds(ctx, store, right, "minecraft:iron_ingot", 7)
+        _holds(ctx, store, right, "minecraft:dirt", 30)
+        ctx.set_block_entity_unloaded(level, x + 8, y, z, true)
+        step = 5
+        ctx.not_done()
+        return
+    }
+
+    if step == 5 {
+        if _grid(store, level, x + 9, y + 1, z) == _grid(store, level, x + 7, y, z) {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(_grid(store, level, x + 2, y + 1, z) == left, "Unloading the right grid should leave the left grid's id alone.")
+        _six(ctx, store, left)
+        _holds(ctx, store, left, "minecraft:sand", 5)
+        ctx.set_block_entity_unloaded(level, x + 8, y, z, false)
+        step = 6
+        ctx.not_done()
+        return
+    }
+
+    if step == 6 {
+        rejoined: string = _grid(store, level, x + 9, y + 1, z)
+        if rejoined != _grid(store, level, x + 7, y, z) or store.get_list_number(String.concat("grid/", rejoined), 0, "nodes") != 6 {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(rejoined != left, "A rejoined right grid should not merge with the left grid.")
+        ctx.assert(_grid(store, level, x + 2, y + 1, z) == left, "The left grid should keep its id while the right one rejoins.")
+        _six(ctx, store, left)
+        _six(ctx, store, rejoined)
+        _holds(ctx, store, left, "minecraft:sand", 5)
+        _holds(ctx, store, rejoined, "minecraft:sand", 0)
+        _holds(ctx, store, rejoined, "minecraft:iron_ingot", 7)
+        _holds(ctx, store, rejoined, "minecraft:dirt", 30)
+    }
+}
+
+# One six-node grid: a controller, two cables, a drive, a chest and an energy cell.
+local _build(ctx: TestTickContext, level: Level, x: number, y: number, z: number, player: Player) {
+    level.place_block(x, y, z, "grug:me_controller")
+    level.place_block(x + 1, y, z, "grug:me_cable_bus")
+    ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_white")))
+    ctx.use_block(level, x + 1, y, z)
+    level.place_block(x + 1, y + 1, z, "grug:me_cable_bus")
+    ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_white")))
+    ctx.use_block(level, x + 1, y + 1, z)
+    level.place_block(x + 2, y + 1, z, "grug:me_drive")
+    level.place_block(x + 1, y, z + 1, "grug:me_chest")
+    level.place_block(x, y, z + 1, "grug:me_energy_cell")
+}
+
+# The six node facts both grids share: six nodes, two requiring channels, an online controller and
+# two channels in use.
+local _six(ctx: TestTickContext, store: Store, grid: string) {
+    key: string = String.concat("grid/", grid)
+    ctx.assert(store.get_list_number(key, 0, "nodes") == 6, "A grid of a controller, two cables, a drive, a chest and a cell should hold six nodes.")
+    ctx.assert(store.get_list_number(key, 0, "required_channels") == 2, "The drive and the chest should require two channels.")
+    ctx.assert(store.get_list_number(key, 0, "controller_state") == 1, "Each grid's own controller should be online.")
+    ctx.assert(store.get_list_number(key, 0, "channels_in_use") == 2, "Each grid should use its own two channels.")
+    ctx.assert(store.get_list_number(key, 0, "channels_by_blocks") == 10, "A route of three hops and one of two should count ten blocks.")
+}
+
+local _booted(store: Store, grid: string) bool {
+    key: string = String.concat("grid/", grid)
+    if not store.has(key) {
+        return false
+    }
+    return store.get_list_number(key, 0, "ticks_until_ready") == 0
+}
+
+# Gives the cell in that inventory slot one type of that many items.
+local _cell(level: Level, x: number, y: number, z: number, slot: number, name: string, count: number) {
+    entity: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    entity.set_item_in_slot(slot, item(resource_location("grug:me_storage_cell_1k")), 1)
+    bag: Store = entity.get_item_stack_in_slot(slot).unwrap().get_data()
+    bag.remove("rows")
+    row: number = bag.list_append("rows")
+    bag.set_list_item("rows", row, "item", item(resource_location(name)))
+    bag.set_list_number("rows", row, "damage", 0)
+    bag.set_list_number("rows", row, "count", count)
+}
+
+# Posts one insertion request for the root to answer on its next tick.
+local _request(store: Store, id: string, name: string, count: number) {
+    at: number = store.list_append("request")
+    store.set_list_text("request", at, "grid", id)
+    store.set_list_item("request", at, "item", item(resource_location(name)))
+    store.set_list_number("request", at, "damage", 0)
+    store.set_list_number("request", at, "count", count)
+    store.set_list_number("request", at, "extract", 0)
+    store.set_list_number("request", at, "tag", 1)
+}
+
+local _holds(ctx: TestTickContext, store: Store, grid: string, name: string, count: number) {
+    _row(ctx, store, String.concat("inventory/", grid), name, count)
+}
+
+local _row(ctx: TestTickContext, store: Store, key: string, name: string, count: number) {
+    got: number = _count(store, key, name)
+    message: string = String.concat("The list should hold ", String.from_number(count))
+    message = String.concat(message, " of ")
+    message = String.concat(message, name)
+    message = String.concat(message, " and held ")
+    message = String.concat(message, String.from_number(got))
+    ctx.assert(got == count, message)
+}
+
+# How many of one item a row list holds, summing the rows of that item and damage 0.
+local _count(store: Store, key: string, name: string) number {
+    total: number = 0
+    index: number = 0
+    rows: number = store.list_size(key)
+    while index < rows {
+        item_opt: Option[Item] = store.get_list_item(key, index, "item")
+        if item_opt.has() and equals(item_opt.unwrap(), item(resource_location(name))) {
+            total = total + store.get_list_number(key, index, "count")
+        }
+        index = index + 1
+    }
+    return total
+}
+
+local _cell_key(node: number, slot: number) string {
+    key: string = String.concat("cell/", String.from_number(node))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(slot))
+}
+
+local _grid(store: Store, level: Level, x: number, y: number, z: number) string {
+    return store.get_list_text("nodes", _slot(store, level, x, y, z), "grid")
+}
+
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    key: string = String.concat("node/", level.dimension())
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_number(key) - 1
+}

@@ -1,0 +1,459 @@
+# 16k Crafting Storage (BlockCraftingStorage damage 2) (#2439): Material.iron with AEBaseBlock's
+# default hardness 2.2, and the shared crafting tile block entity, which is the grid node. It adds
+# 16384 bytes to the CPU and is what makes a box a valid CPU. Its block entity draws the formed and
+# unformed faces as RenderBlockCraftingCPU does.
+
+# The rows' scrollbar and ticker, and Cancel: ContainerCraftingCPU.cancelCrafting, which the CPU's
+# tile takes on its next tick.
+export gui_button(world: Level, x: number, y: number, z: number, player: Player, button: string) {
+    entity_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if not entity_opt.has() {
+        return
+    }
+    entity: BlockEntity = entity_opt.unwrap()
+    colon: number = String.index_of(button, ":")
+    if colon < 0 {
+        return
+    }
+    verb: string = String.substring(button, 0, colon)
+    if verb == "cpu_row" {
+        row: Option[number] = String.to_integer(String.substring(button, colon + 1, String.length(button)))
+        if row.has() {
+            entity.set_saved_number("cpu_scroll", row.unwrap())
+        }
+    } else if verb == "cpu_cancel" {
+        at: string = _at_key(world.dimension(), entity.get_saved_number("box_min_x"), entity.get_saved_number("box_min_y"), entity.get_saved_number("box_min_z"))
+        cpu: string = String.concat("cpu", String.substring(at, 4, String.length(at)))
+        store: Store = entity.get_store()
+        if store.list_size(cpu) != 0 {
+            store.set_list_number(cpu, 0, "cancel", 1)
+        }
+    }
+    _cpu_screen(entity, player)
+}
+
+export init(ctx: BlockInitContext) {
+    ctx.set_material("iron")
+    ctx.set_hardness(2.2)
+    ctx.set_block_entity(e"me_crafting_tile_entity")
+    ctx.set_custom_render()
+    ctx.set_opaque_cube()
+}
+
+# A broken node leaves the network at once rather than at the next scan. The game breaks the block
+# while its block entity still exists, so the saved slot and the store rows it wrote are readable
+# here: the slot is marked dead, its position row is removed and the graph is marked dirty, and the
+# root rebuilds the components a split leaves behind.
+export on_break(world: Level, x: number, y: number, z: number) {
+    entity_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if not entity_opt.has() {
+        return
+    }
+    entity: BlockEntity = entity_opt.unwrap()
+    slot_plus_one: number = entity.get_saved_number("node_slot")
+    if slot_plus_one == 0 {
+        return
+    }
+    store: Store = entity.get_store()
+    slot: number = slot_plus_one - 1
+    if _is_whole_cpu(entity, x, y, z) {
+        _cancel_cpu(world, x, y, z, store, _has_neighbour(world.dimension(), x, y, z, store))
+    }
+    store.set_list_number("nodes", slot, "alive", 0)
+    store.set_list_number("nodes", slot, "channels", 0)
+    store.set_list_number("nodes", slot, "active", 0)
+    store.set_list_text("nodes", slot, "grid", "")
+    store.remove(_at_key(world.dimension(), x, y, z))
+    store.set_number("dirty", 1)
+}
+
+# BlockCraftingUnit.onActivated opens GUI_CRAFTING_CPU on a formed, active CPU: a 238 by 184
+# screen titled "Crafting Status" with no player inventory, because the screen shows the job a CPU is
+# running rather than slots a player fills.
+export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
+    if _tool_takes_click(ctx, player) {
+        ctx.decline_use()
+        return
+    }
+    entity_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if not entity_opt.has() {
+        ctx.decline_use()
+        return
+    }
+    entity: BlockEntity = entity_opt.unwrap()
+    if entity.get_saved_number("formed") != 1 {
+        ctx.decline_use()
+        return
+    }
+    slot: number = entity.get_saved_number("node_slot") - 1
+    if slot >= 0 and entity.get_store().get_list_number("nodes", slot, "active") == 0 {
+        ctx.decline_use()
+        return
+    }
+    if not _may(entity, player, 4) {
+        return
+    }
+    _cpu_screen(entity, player)
+}
+
+# TileCraftingTile.breakCluster (rv3-beta-6) cancels the job and hands back what the CPU holds. A CPU
+# of more tiles is cancelled by a surviving tile's next tick, but a CPU that is this one tile has none
+# left, so it is cancelled here. The extracted inputs go back to the network, which the root serves
+# before its rebuild renames the grids, and drop at the block when nothing is beside it.
+local _is_whole_cpu(entity: BlockEntity, x: number, y: number, z: number) bool {
+    if entity.get_saved_number("has_box") == 0 {
+        return false
+    }
+    low: bool = entity.get_saved_number("box_min_x") == x and entity.get_saved_number("box_min_y") == y and entity.get_saved_number("box_min_z") == z
+    return low and entity.get_saved_number("box_max_x") == x and entity.get_saved_number("box_max_y") == y and entity.get_saved_number("box_max_z") == z
+}
+
+local _has_neighbour(dim: string, x: number, y: number, z: number, store: Store) bool {
+    if store.has(_at_key(dim, x - 1, y, z)) {
+        return true
+    }
+    if store.has(_at_key(dim, x + 1, y, z)) {
+        return true
+    }
+    if store.has(_at_key(dim, x, y - 1, z)) {
+        return true
+    }
+    if store.has(_at_key(dim, x, y + 1, z)) {
+        return true
+    }
+    if store.has(_at_key(dim, x, y, z - 1)) {
+        return true
+    }
+    if store.has(_at_key(dim, x, y, z + 1)) {
+        return true
+    }
+    return false
+}
+
+local _cancel_cpu(world: Level, x: number, y: number, z: number, store: Store, linked: bool) {
+    at: string = _at_key(world.dimension(), x, y, z)
+    key: string = String.concat("cpu", String.substring(at, 4, String.length(at)))
+    if store.list_size(key) == 0 {
+        return
+    }
+    ops: string = String.concat("cpu_ops/", key)
+    op: number = 0
+    while op < store.list_size(ops) {
+        _abort_op(world, x, y, z, store, key, op, linked)
+        op = op + 1
+    }
+    store.remove(ops)
+    store.remove(String.concat("cpu_in/", key))
+    store.remove(String.concat("cpu_cells/", key))
+    store.remove(String.concat("cpu_out/", key))
+    row: number = store.list_size("waiting") - 1
+    while row >= 0 {
+        if store.get_list_text("waiting", row, "cpu") == key {
+            store.list_remove("waiting", row)
+        }
+        row = row - 1
+    }
+    store.remove(key)
+}
+
+local _abort_op(world: Level, x: number, y: number, z: number, store: Store, key: string, op: number, linked: bool) {
+    ops: string = String.concat("cpu_ops/", key)
+    tag: number = store.get_list_number(ops, op, "tag")
+    reqs: string = String.concat("cpu_req/", key)
+    reqs = String.concat(reqs, "/")
+    reqs = String.concat(reqs, String.from_number(tag))
+    if store.get_list_number(ops, op, "stage") == 0 {
+        index: number = 0
+        while index < store.list_size(reqs) {
+            _withdraw("request", store, store.get_list_number(reqs, index, "tag"))
+            index = index + 1
+        }
+        _put_back(world, x, y, z, store, key, reqs, linked)
+    } else if store.get_number(String.concat("push_done/", String.from_number(tag))) != 1 {
+        queue: string = store.get_list_text(ops, op, "queue")
+        _withdraw(queue, store, tag)
+        store.remove(String.concat("push_in/", String.from_number(tag)))
+        store.remove(String.concat("push_out/", String.from_number(tag)))
+        _put_back(world, x, y, z, store, key, reqs, linked)
+    }
+    store.remove(reqs)
+}
+
+local _withdraw(queue: string, store: Store, tag: number) {
+    row: number = store.list_size(queue) - 1
+    while row >= 0 {
+        if store.get_list_number(queue, row, "tag") == tag {
+            store.list_remove(queue, row)
+        }
+        row = row - 1
+    }
+}
+
+local _put_back(world: Level, x: number, y: number, z: number, store: Store, key: string, reqs: string, linked: bool) {
+    index: number = 0
+    while index < store.list_size(reqs) {
+        request: number = store.get_list_number(reqs, index, "tag")
+        got: number = store.get_number(String.concat("res_ext/", String.from_number(request)))
+        item_opt: Option[Item] = store.get_list_item(reqs, index, "item")
+        if got > 0 and item_opt.has() {
+            damage: number = store.get_list_number(reqs, index, "damage")
+            if linked {
+                tag: number = store.get_number("next_tag") + 1
+                store.set_number("next_tag", tag)
+                at: number = store.list_append("request")
+                store.set_list_text("request", at, "grid", store.get_list_text(key, 0, "job_grid"))
+                store.set_list_item("request", at, "item", item_opt.unwrap())
+                store.set_list_number("request", at, "damage", damage)
+                store.set_list_number("request", at, "count", got)
+                store.set_list_number("request", at, "extract", 0)
+                store.set_list_number("request", at, "tag", tag)
+                store.set_list_number("request", at, "internal", 1)
+                store.set_list_number("request", at, "returned", 1)
+                store.set_list_number("request", at, "x", x)
+                store.set_list_number("request", at, "y", y)
+                store.set_list_number("request", at, "z", z)
+                store.set_list_text("request", at, "dimension", world.dimension())
+                store.set_number("returns", 1)
+            } else {
+                dropped: ItemEntity = item_entity(world, x + 0.5, y + 0.5, z + 0.5, item_stack(item_opt.unwrap(), damage, got))
+                dropped.set_pickup_delay(10)
+                dropped.entity().spawn(world)
+            }
+        }
+        index = index + 1
+    }
+}
+
+local _at_key(dim: string, x: number, y: number, z: number) string {
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return key
+}
+
+# The reference's wrench and network tool act before the block does (onItemUseFirst), so the block
+# leaves their click to them. A sneaking network tool is handed to the block.
+local _tool_takes_click(ctx: BlockUseContext, player: Player) bool {
+    held: Option[Item] = player.get_held_item()
+    if not held.has() {
+        return false
+    }
+    if equals(held.unwrap(), item(resource_location("grug:me_certus_quartz_wrench"))) or equals(held.unwrap(), item(resource_location("grug:me_nether_quartz_wrench"))) {
+        return true
+    }
+    return not ctx.is_sneaking() and equals(held.unwrap(), item(resource_location("grug:me_network_tool")))
+}
+
+# GuiCraftingCPU: 238 by 184, the CPU's rows of three with a scrollbar and Cancel at (163, 159).
+# The screen opens again every tick, so it follows the job.
+local _cpu_screen(entity: BlockEntity, player: Player) {
+    at: string = _at_key(entity.level().dimension(), entity.get_saved_number("box_min_x"), entity.get_saved_number("box_min_y"), entity.get_saved_number("box_min_z"))
+    cpu: string = String.concat("cpu", String.substring(at, 4, String.length(at)))
+    store: Store = entity.get_store()
+    if store.list_size(cpu) == 0 or store.get_list_number(cpu, 0, "busy") == 0 {
+        cpu = ""
+    }
+    layout: GUI = gui(r"assets/grug/textures/gui/craftingcpu.png")
+    ink: Color = Color.rgb(64, 64, 64)
+    layout.set_size(238, 184)
+    layout.add_text(_status_title(store, cpu), 8, 7, ink)
+    rows: string = _status_rows(store, cpu)
+    size: number = store.list_size(rows)
+    last: number = Math.max(Math.ceil(size / 3) - 6, 0)
+    scroll: number = Math.min(entity.get_saved_number("cpu_scroll"), last)
+    layout.add_scrollbar("cpu_row", 218, 19, 137, last, scroll, 1)
+    index: number = scroll * 3
+    while index < size and index < scroll * 3 + 18 {
+        _status_cell(layout, store, rows, index, index - scroll * 3, ink)
+        index = index + 1
+    }
+    layout.add_ticker("cpu_live", 1)
+    layout.add_button("cpu_cancel:", "Cancel", 163, 159, 50, 20)
+    layout.open(player, entity)
+}
+
+# GuiCraftingCPU's title: the time the job has left, from the time its finished crafts took, as
+# ContainerCraftingCPU estimates it, at 20 ticks a second and formatted HH:mm:ss.
+local _status_title(store: Store, cpu: string) string {
+    title: string = "Crafting Status"
+    if cpu == "" {
+        return title
+    }
+    done: number = store.get_list_number(cpu, 0, "job_done")
+    left: number = store.get_list_number(cpu, 0, "job_crafts") - done
+    elapsed: number = store.get_number("tick_no") - store.get_list_number(cpu, 0, "job_tick")
+    seconds: number = Math.floor(elapsed / Math.max(done, 1) * left / 20)
+    if seconds <= 0 {
+        return title
+    }
+    title = String.concat(title, " - ")
+    title = String.concat(title, _two(Math.floor(seconds / 3600)))
+    title = String.concat(title, ":")
+    title = String.concat(title, _two(Math.remainder(Math.floor(seconds / 60), 60)))
+    title = String.concat(title, ":")
+    return String.concat(title, _two(Math.remainder(seconds, 60)))
+}
+
+local _two(value: number) string {
+    if value < 10 {
+        return String.concat("0", String.from_number(value))
+    }
+    return String.from_number(value)
+}
+
+# ContainerCraftingCPU's three lists for one CPU: what it holds (the inputs extracted for crafts not
+# yet pushed), what it is crafting (outputs pushed patterns still owe) and what is scheduled (the
+# outputs of crafts not started).
+local _status_rows(store: Store, cpu: string) string {
+    rows: string = String.concat("cpu_view/", cpu)
+    store.remove(rows)
+    if cpu == "" {
+        return rows
+    }
+    ops: string = String.concat("cpu_ops/", cpu)
+    op: number = 0
+    while op < store.list_size(ops) {
+        if store.get_list_number(ops, op, "stage") == 0 {
+            prefix: string = String.concat("cpu_req/", cpu)
+            prefix = String.concat(prefix, "/")
+            reqs: string = String.concat(prefix, String.from_number(store.get_list_number(ops, op, "tag")))
+            index: number = 0
+            while index < store.list_size(reqs) {
+                got_key: string = String.concat("res_ext/", String.from_number(store.get_list_number(reqs, index, "tag")))
+                _status_add(store, rows, reqs, index, "stored", store.get_number(got_key))
+                index = index + 1
+            }
+        }
+        op = op + 1
+    }
+    waiting: number = 0
+    while waiting < store.list_size("waiting") {
+        if store.get_list_text("waiting", waiting, "cpu") == cpu {
+            _status_add(store, rows, "waiting", waiting, "crafting", store.get_list_number("waiting", waiting, "count"))
+        }
+        waiting = waiting + 1
+    }
+    left: number = store.get_list_number(cpu, 0, "job_crafts") - store.get_list_number(cpu, 0, "job_started")
+    outputs: string = String.concat("cpu_out/", cpu)
+    out: number = 0
+    while out < store.list_size(outputs) {
+        _status_add(store, rows, outputs, out, "scheduled", left * store.get_list_number(outputs, out, "count"))
+        out = out + 1
+    }
+    return rows
+}
+
+local _status_add(store: Store, rows: string, source: string, at_source: number, field: string, amount: number) {
+    item_opt: Option[Item] = store.get_list_item(source, at_source, "item")
+    if not item_opt.has() or amount <= 0 {
+        return
+    }
+    damage: number = store.get_list_number(source, at_source, "damage")
+    index: number = 0
+    while index < store.list_size(rows) {
+        found: Option[Item] = store.get_list_item(rows, index, "item")
+        if equals(found.unwrap(), item_opt.unwrap()) and store.get_list_number(rows, index, "damage") == damage {
+            store.set_list_number(rows, index, field, store.get_list_number(rows, index, field) + amount)
+            return
+        }
+        index = index + 1
+    }
+    at: number = store.list_append(rows)
+    store.set_list_item(rows, at, "item", item_opt.unwrap())
+    store.set_list_number(rows, at, "damage", damage)
+    store.set_list_number(rows, at, field, amount)
+}
+
+local _status_cell(layout: GUI, store: Store, rows: string, index: number, cell: number, ink: Color) {
+    column: number = Math.remainder(cell, 3)
+    row: number = Math.floor(cell / 3)
+    left: number = column * 68 + 9
+    top: number = row * 23 + 22
+    stored: number = store.get_list_number(rows, index, "stored")
+    crafting: number = store.get_list_number(rows, index, "crafting")
+    scheduled: number = store.get_list_number(rows, index, "scheduled")
+    lines: number = Math.min(stored, 1) + Math.min(crafting, 1) + Math.min(scheduled, 1)
+    at: number = top + 6 - Math.floor((lines - 1) * 5 / 2)
+    item_opt: Option[Item] = store.get_list_item(rows, index, "item")
+    tooltip: string = item_name(item_opt.unwrap())
+    if crafting > 0 {
+        layout.add_rect(left, top - 3, 67, 22, Color.rgba(69, 160, 33, 90))
+    } else if scheduled > 0 {
+        layout.add_rect(left, top - 3, 67, 22, Color.rgba(255, 247, 170, 90))
+    }
+    if stored > 0 {
+        layout.add_aligned_text(String.concat("Stored: ", _short(stored)), left + 46, at, ink, 1, 0.5)
+        tooltip = _tooltip_line(tooltip, "Stored: ", stored)
+        at = at + 5
+    }
+    if crafting > 0 {
+        layout.add_aligned_text(String.concat("Crafting: ", _short(crafting)), left + 46, at, ink, 1, 0.5)
+        tooltip = _tooltip_line(tooltip, "Crafting: ", crafting)
+        at = at + 5
+    }
+    if scheduled > 0 {
+        layout.add_aligned_text(String.concat("Scheduled: ", _short(scheduled)), left + 46, at, ink, 1, 0.5)
+        tooltip = _tooltip_line(tooltip, "Scheduled: ", scheduled)
+    }
+    layout.add_item(item_opt.unwrap(), store.get_list_number(rows, index, "damage"), left + 48, top, tooltip)
+}
+
+local _short(value: number) string {
+    if value >= 10000000 {
+        return String.concat(String.from_number(Math.floor(value / 1000000)), "m")
+    }
+    if value >= 10000 {
+        return String.concat(String.from_number(Math.floor(value / 1000)), "k")
+    }
+    return String.from_number(value)
+}
+
+local _tooltip_line(tooltip: string, label: string, value: number) string {
+    line: string = String.concat(tooltip, "|")
+    line = String.concat(line, label)
+    return String.concat(line, String.from_number(value))
+}
+
+# SecurityCache.hasPermission, for GuiBridge's check before a screen opens: a network with exactly
+# one active security terminal lets a player do what the card with their name gives, else what the
+# card with no name gives. Any other network lets everyone.
+local _may(entity: BlockEntity, player: Player, bit: number) bool {
+    slot_plus_one: number = entity.get_saved_number("node_slot")
+    if slot_plus_one == 0 {
+        return true
+    }
+    store: Store = entity.get_store()
+    grid: string = store.get_list_text("nodes", slot_plus_one - 1, "grid")
+    terminals: number = 0
+    keeper: number = 0
+    index: number = 0
+    while index < store.list_size("nodes") {
+        if grid != "" and store.get_list_number("nodes", index, "security_key") != 0 and store.get_list_number("nodes", index, "active") != 0 and store.get_list_text("nodes", index, "grid") == grid {
+            terminals = terminals + 1
+            keeper = index
+        }
+        index = index + 1
+    }
+    if terminals != 1 {
+        return true
+    }
+    key: string = String.concat("security_perm/", String.from_number(keeper))
+    name: string = player.get_name()
+    mask: number = 0
+    row: number = 0
+    while row < store.list_size(key) {
+        holder: string = store.get_list_text(key, row, "player")
+        if holder == name {
+            return Math.remainder(Math.floor(store.get_list_number(key, row, "mask") / bit), 2) == 1
+        }
+        if holder == "" {
+            mask = store.get_list_number(key, row, "mask")
+        }
+        row = row + 1
+    }
+    return Math.remainder(Math.floor(mask / bit), 2) == 1
+}

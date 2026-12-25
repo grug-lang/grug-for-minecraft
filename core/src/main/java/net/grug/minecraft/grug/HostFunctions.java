@@ -9,6 +9,7 @@ import net.grug.minecraft.core.GrugControlServer;
 import net.grug.minecraft.core.GrugControlWire;
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugEnderTeleports;
+import net.grug.minecraft.core.GrugEntityAccess;
 import net.grug.minecraft.core.GrugForcedNormalization;
 import net.grug.minecraft.core.GrugFrameRequest;
 import net.grug.minecraft.core.GrugGiveCalls;
@@ -21,12 +22,18 @@ import net.grug.minecraft.core.GrugRunWindow;
 import net.grug.minecraft.core.GrugScreenCalls;
 import net.grug.minecraft.core.GrugSettleReport;
 import net.grug.minecraft.core.GrugSoundArgs;
+import net.grug.minecraft.core.GrugStacks;
 import net.grug.minecraft.core.GrugTemporaryBlocks;
 import net.grug.minecraft.core.GrugTestRunner;
+import net.grug.minecraft.core.GrugUseBlockFace;
+import net.grug.minecraft.core.GrugWorldAccess;
 import net.grug.minecraft.core.GrugWorldRevision;
 import net.grug.minecraft.core.ModLoaderAdapter;
 import net.grug.minecraft.gui.GrugGuiBuilder;
 import net.grug.minecraft.gui.GrugGuiLayoutCodec;
+import net.grug.minecraft.gui.GrugGuiWidgets;
+import net.grug.minecraft.gui.GrugShiftKey;
+import net.grug.minecraft.gui.GrugTextField;
 
 import java.awt.image.BufferedImage;
 import java.io.File;
@@ -36,12 +43,15 @@ import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.OptionalInt;
 import java.util.Random;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
@@ -49,7 +59,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
-public class HostFunctions {
+public class HostFunctions extends PendingHostFunctions {
 
     @GrugGenerated("utility class: never instantiated")
     private HostFunctions() {}
@@ -159,24 +169,23 @@ public class HostFunctions {
             return;
         }
         worldChanged();
-        Object player = GrugBlockUse.context().player();
-        if (player == null) {
-            Grug.hostFunctionErrorHappened(
-                    Grug.statePtr,
-                    "BlockUseContext.replace_held_item: The click's player no longer resolves, so"
-                            + " no hand was changed.");
-            return;
-        }
+        Object player = clicker("BlockUseContext.replace_held_item");
+        if (player == null) return;
+        replaceHeld("BlockUseContext.replace_held_item", player, itemId);
+    }
+
+    private static void replaceHeld(String method, Object player, long itemId) {
         withEntity(
-                "BlockUseContext.replace_held_item",
+                method,
                 "item",
                 itemId,
                 item -> {
                     if (item == null) {
                         Grug.hostFunctionErrorHappened(
                                 Grug.statePtr,
-                                "BlockUseContext.replace_held_item: No item has that name, so the"
-                                        + " player's hand is unchanged.");
+                                method
+                                        + ": No item has that name, so the player's hand is"
+                                        + " unchanged.");
                         return;
                     }
                     ModLoaderAdapter adapter = GrugCore.getAdapter();
@@ -261,6 +270,24 @@ public class HostFunctions {
         GrugDisplayTicks.context().spawn(name, x, y, z, vx, vy, vz);
     }
 
+    public static void DisplayTickContext_add_dust(
+            long contextId, double x, double y, double z, long colorId) {
+        String method = "DisplayTickContext.add_dust";
+        if (!requireDisplayTickContext(method, contextId)) return;
+
+        String problem = GrugDisplayTicks.particleProblem("reddust", x, y, z, 0, 0, 0);
+        if (problem != null) {
+            Grug.hostFunctionErrorHappened(Grug.statePtr, method + ": " + problem);
+            return;
+        }
+
+        withEntity(
+                method,
+                "color",
+                colorId,
+                color -> GrugDisplayTicks.context().dust(x, y, z, ((Color) color).getRGB()));
+    }
+
     public static long Player_position(long playerId) {
         return withEntity(
                 "Player.position",
@@ -270,6 +297,15 @@ public class HostFunctions {
                         GrugEntities.addEntity(
                                 GrugEntityType.Vec3, GrugCore.getAdapter().playerPosition(player)),
                 0L);
+    }
+
+    public static double Player_yaw(long playerId) {
+        return withEntity("Player.yaw", "player", playerId, GrugCore.getAdapter()::playerYaw, 0.0);
+    }
+
+    public static double Player_pitch(long playerId) {
+        return withEntity(
+                "Player.pitch", "player", playerId, GrugCore.getAdapter()::playerPitch, 0.0);
     }
 
     public static long Player_get_held_item(long playerId) {
@@ -2590,6 +2626,33 @@ public class HostFunctions {
                 0L);
     }
 
+    public static double BlockPos_x(long blockPosId) {
+        return withEntity(
+                "BlockPos.x",
+                "block position",
+                blockPosId,
+                position -> (double) ((BlockPos) position).x(),
+                0.0);
+    }
+
+    public static double BlockPos_y(long blockPosId) {
+        return withEntity(
+                "BlockPos.y",
+                "block position",
+                blockPosId,
+                position -> (double) ((BlockPos) position).y(),
+                0.0);
+    }
+
+    public static double BlockPos_z(long blockPosId) {
+        return withEntity(
+                "BlockPos.z",
+                "block position",
+                blockPosId,
+                position -> (double) ((BlockPos) position).z(),
+                0.0);
+    }
+
     public static long BlockPos_center(long blockPosId) {
         return withEntity(
                 "BlockPos.center",
@@ -2926,6 +2989,641 @@ public class HostFunctions {
                                 }));
     }
 
+    public static void GUI_add_button(
+            long guiId, String name, String label, double x, double y, double w, double h) {
+        addButton("GUI.add_button", guiId, name, label, x, y, w, h, false, false, false);
+    }
+
+    public static void GUI_add_top_button(
+            long guiId, String name, String label, double x, double y, double w, double h) {
+        addButton("GUI.add_top_button", guiId, name, label, x, y, w, h, true, false, false);
+    }
+
+    public static void GUI_add_cycle_button(
+            long guiId, String name, String label, double x, double y, double w, double h) {
+        addButton("GUI.add_cycle_button", guiId, name, label, x, y, w, h, false, true, false);
+    }
+
+    public static void GUI_add_item_view(
+            long guiId, String list, double x, double y, double columns) {
+        String method = "GUI.add_item_view";
+        withEntity(
+                method,
+                "GUI",
+                guiId,
+                gui -> {
+                    GrugGuiWidgets widgets = ((GrugGuiBuilder) gui).widgets;
+                    if (widgets.views.size() >= GrugItemView.MAX_VIEWS
+                            || !layoutTextFits(method, list)
+                            || !wholeInRange(method, "x", x, -4096, 4096)
+                            || !wholeInRange(method, "y", y, -4096, 4096)
+                            || !wholeInRange(method, "column count", columns, 1, 9)) {
+                        if (widgets.views.size() >= GrugItemView.MAX_VIEWS) {
+                            Grug.hostFunctionErrorHappened(
+                                    Grug.statePtr, method + ": A GUI holds at most 8 item views.");
+                        }
+                        return;
+                    }
+                    widgets.views.add(
+                            new GrugItemView(
+                                    GrugStore.forMod(GrugScriptDispatch.runningMod()),
+                                    list,
+                                    (int) x,
+                                    (int) y,
+                                    (int) columns));
+                });
+    }
+
+    public static void GUI_set_item_view_button(long guiId, String name) {
+        String method = "GUI.set_item_view_button";
+        withEntity(
+                method,
+                "GUI",
+                guiId,
+                gui -> {
+                    if (layoutTextFits(method, name)) {
+                        ((GrugGuiBuilder) gui).widgets.viewButton = name;
+                    }
+                });
+    }
+
+    @GrugGenerated("asks the adapter about the game's own screen: a unit test has no game")
+    public static double TestTickContext_gui_item_view_count(
+            long contextId, double view, double cell) {
+        String method = "TestTickContext.gui_item_view_count";
+        if (!requireTickContext(method, contextId)) return 0.0;
+        GrugItemView.Row row = itemViewRow(method, view, cell);
+        return row == null ? 0.0 : row.count;
+    }
+
+    @GrugGenerated("asks the adapter about the game's own screen: a unit test has no game")
+    public static long TestTickContext_gui_item_view_item(
+            long contextId, double view, double cell) {
+        String method = "TestTickContext.gui_item_view_item";
+        if (!requireTickContext(method, contextId)) return 0;
+        GrugItemView.Row row = itemViewRow(method, view, cell);
+        Object item = row == null ? null : GrugCore.getAdapter().itemByName(row.itemName);
+        if (item == null) {
+            return GrugEntities.addEntity(GrugEntityType.Option, new GrugOption(null));
+        }
+        return GrugEntities.addEntity(
+                GrugEntityType.Option,
+                new GrugOption(GrugEntities.addEntity(GrugEntityType.Item, item)));
+    }
+
+    @GrugGenerated("asks the adapter about the game's own screen: a unit test has no game")
+    private static GrugItemView.Row itemViewRow(String method, double view, double cell) {
+        List<GrugItemView> views = GrugCore.getAdapter().openItemViews();
+        if (view < 0 || view >= views.size() || view != Math.floor(view)) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr, method + ": The open screen has no item view " + view + ".");
+            return null;
+        }
+        return views.get((int) view).rowAt((int) cell);
+    }
+
+    @GrugGenerated("asks the adapter about the game's own screen: a unit test has no game")
+    public static double TestTickContext_gui_terminal_rows(long contextId) {
+        if (!requireTickContext("TestTickContext.gui_terminal_rows", contextId)) return 0.0;
+        return GrugScreenCalls.read(GrugCore.getAdapter(), GrugScreenCalls.TERMINAL_ROWS);
+    }
+
+    @GrugGenerated("asks the adapter about the game's own screen: a unit test has no game")
+    public static double TestTickContext_screen_height(long contextId) {
+        if (!requireTickContext("TestTickContext.screen_height", contextId)) return 0.0;
+        double height = GrugScreenCalls.read(GrugCore.getAdapter(), GrugScreenCalls.SCREEN_HEIGHT);
+        if (height == 0.0) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "TestTickContext.screen_height: There is no screen this loader can measure.");
+        }
+        return height;
+    }
+
+    public static void GUI_add_press_area(
+            long guiId, String name, double x, double y, double w, double h) {
+        addButton("GUI.add_press_area", guiId, name, "", x, y, w, h, false, true, true);
+    }
+
+    private static void addButton(
+            String method,
+            long guiId,
+            String name,
+            String label,
+            double x,
+            double y,
+            double width,
+            double height,
+            boolean top,
+            boolean any,
+            boolean area) {
+        withEntity(
+                method,
+                "GUI",
+                guiId,
+                gui -> {
+                    GrugGuiWidgets widgets = ((GrugGuiBuilder) gui).widgets;
+                    if (!layoutRecordFits(method, widgets.buttons.size(), "buttons")
+                            || !layoutTextFits(method, name)
+                            || !layoutTextFits(method, label)) {
+                        return;
+                    }
+                    if (Double.isNaN(x)
+                            || Double.isInfinite(x)
+                            || Double.isNaN(y)
+                            || Double.isInfinite(y)) {
+                        Grug.hostFunctionErrorHappened(
+                                Grug.statePtr,
+                                method + ": The position has to be finite in both directions.");
+                        return;
+                    }
+                    if (!wholeInRange(method, "width", width, 1, 4096)
+                            || !wholeInRange(method, "height", height, 1, 4096)) {
+                        return;
+                    }
+                    widgets.buttons.add(
+                            new GrugGuiWidgets.Button(
+                                    name,
+                                    label,
+                                    (int) x,
+                                    (int) y,
+                                    (int) width,
+                                    (int) height,
+                                    top,
+                                    any,
+                                    area));
+                });
+    }
+
+    private static boolean wholeInRange(
+            String method, String what, double value, int least, int most) {
+        if (value >= least && value <= most && value == Math.floor(value)) {
+            return true;
+        }
+        Grug.hostFunctionErrorHappened(
+                Grug.statePtr,
+                method
+                        + ": The "
+                        + what
+                        + " has to be a whole number from "
+                        + least
+                        + " to "
+                        + most
+                        + ", and was "
+                        + String_from_number(value)
+                        + ".");
+        return false;
+    }
+
+    public static void GUI_add_press_grid(
+            long guiId, String name, double x, double y, double columns, double rows) {
+        withEntity(
+                "GUI.add_press_grid",
+                "GUI",
+                guiId,
+                gui -> {
+                    GrugGuiWidgets widgets = ((GrugGuiBuilder) gui).widgets;
+                    if (widgets.pressGrids.size() >= GrugGuiWidgets.MAX_PRESS_GRIDS) {
+                        Grug.hostFunctionErrorHappened(
+                                Grug.statePtr,
+                                "GUI.add_press_grid: A GUI holds at most 4 press grids, so this one"
+                                        + " is not added.");
+                        return;
+                    }
+                    if (!layoutTextFits("GUI.add_press_grid", name)) {
+                        return;
+                    }
+                    widgets.pressGrids.add(
+                            new GrugGuiWidgets.PressGrid(
+                                    name, (int) x, (int) y, (int) columns, (int) rows));
+                });
+    }
+
+    public static void GUI_add_scrollbar(
+            long guiId,
+            String name,
+            double x,
+            double y,
+            double height,
+            double last,
+            double value,
+            double step) {
+        String method = "GUI.add_scrollbar";
+        withEntity(
+                method,
+                "GUI",
+                guiId,
+                gui -> {
+                    GrugGuiWidgets widgets = ((GrugGuiBuilder) gui).widgets;
+                    if (widgets.scrollbar != null) {
+                        Grug.hostFunctionErrorHappened(
+                                Grug.statePtr, method + ": A GUI holds one scrollbar.");
+                        return;
+                    }
+                    if (!layoutTextFits(method, name)
+                            || !wholeInRange(method, "x", x, -4096, 4096)
+                            || !wholeInRange(method, "y", y, -4096, 4096)
+                            || !wholeInRange(method, "height", height, 15, 4096)
+                            || !wholeInRange(method, "last row", last, 0, 1000000)
+                            || !wholeInRange(method, "value", value, 0, (int) last)
+                            || !wholeInRange(method, "step", step, 1, 1000000)) {
+                        return;
+                    }
+                    widgets.scrollbar =
+                            new GrugGuiWidgets.Scrollbar(
+                                    name,
+                                    (int) x,
+                                    (int) y,
+                                    (int) height,
+                                    (int) last,
+                                    (int) value,
+                                    (int) step);
+                });
+    }
+
+    public static void GUI_add_ticker(long guiId, String name, double ticks) {
+        withEntity(
+                "GUI.add_ticker",
+                "GUI",
+                guiId,
+                gui -> {
+                    if (!(ticks >= 1) || ticks != Math.floor(ticks)) {
+                        Grug.hostFunctionErrorHappened(
+                                Grug.statePtr,
+                                "GUI.add_ticker: the ticks have to be a whole number of at least"
+                                        + " 1, and were "
+                                        + String_from_number(ticks)
+                                        + ".");
+                        return;
+                    }
+                    if (!layoutTextFits("GUI.add_ticker", name)) {
+                        return;
+                    }
+                    GrugGuiWidgets widgets = ((GrugGuiBuilder) gui).widgets;
+                    widgets.tickerName = name;
+                    widgets.tickerTicks = (int) ticks;
+                });
+    }
+
+    public static void GUI_set_shift_click_button(long guiId, String name) {
+        withEntity(
+                "GUI.set_shift_click_button",
+                "GUI",
+                guiId,
+                gui -> {
+                    if (layoutTextFits("GUI.set_shift_click_button", name)) {
+                        ((GrugGuiBuilder) gui).widgets.shiftClickButton = name;
+                    }
+                });
+    }
+
+    public static void GUI_add_slot_filter(long guiId, double slot, long itemId, double max) {
+        withEntity(
+                "GUI.add_slot_filter",
+                "GUI",
+                guiId,
+                gui ->
+                        withEntity(
+                                "GUI.add_slot_filter",
+                                "item",
+                                itemId,
+                                item -> {
+                                    GrugGuiBuilder builder = (GrugGuiBuilder) gui;
+                                    if (hasSlot("GUI.add_slot_filter", builder, slot)) {
+                                        builder.widgets.filters.add(
+                                                new GrugGuiWidgets.Filter(
+                                                        (int) slot, item, (int) max));
+                                    }
+                                }));
+    }
+
+    public static void GUI_set_slot_limit(long guiId, double slot, double limit) {
+        withEntity(
+                "GUI.set_slot_limit",
+                "GUI",
+                guiId,
+                gui -> {
+                    GrugGuiBuilder builder = (GrugGuiBuilder) gui;
+                    if (!hasSlot("GUI.set_slot_limit", builder, slot)) {
+                        return;
+                    }
+                    if (!(limit >= 1)) {
+                        Grug.hostFunctionErrorHappened(
+                                Grug.statePtr,
+                                "GUI.set_slot_limit: The limit has to be at least 1, and was "
+                                        + String_from_number(limit)
+                                        + ".");
+                        return;
+                    }
+                    builder.widgets.limits.add(new int[] {(int) slot, (int) limit});
+                });
+    }
+
+    private static boolean hasSlot(String method, GrugGuiBuilder builder, double slot) {
+        for (GrugGuiBuilder.SlotDef def : builder.slots) {
+            if (def.slot() == (int) slot) {
+                return true;
+            }
+        }
+        Grug.hostFunctionErrorHappened(
+                Grug.statePtr,
+                method + ": add_slot has added no slot " + String_from_number(slot) + ".");
+        return false;
+    }
+
+    public static void GUI_set_terminal_size(
+            long guiId, double width, double base, double reserved, double maxRows) {
+        withEntity(
+                "GUI.set_terminal_size",
+                "GUI",
+                guiId,
+                gui -> {
+                    String method = "GUI.set_terminal_size";
+                    if (!wholeInRange(method, "width", width, 1, 4096)
+                            || !wholeInRange(method, "base height", base, 0, 4096)
+                            || !wholeInRange(method, "reserved space", reserved, 0, 4096)
+                            || !wholeInRange(method, "row cap", maxRows, 3, 64)) {
+                        return;
+                    }
+                    GrugGuiBuilder builder = (GrugGuiBuilder) gui;
+                    builder.width = (int) width;
+                    builder.widgets.fit = true;
+                    builder.widgets.fitBase = (int) base;
+                    builder.widgets.fitReserved = (int) reserved;
+                    builder.widgets.fitMaxRows = (int) maxRows;
+                });
+    }
+
+    public static boolean Player_is_shift_down(long playerId) {
+        return GrugShiftKey.down();
+    }
+
+    public static void TestTickContext_set_shift_down(long ctxId, boolean shift) {
+        if (!requireTickContext("TestTickContext.set_shift_down", ctxId)) return;
+        GrugShiftKey.heldByTest = shift;
+    }
+
+    public static void GUI_add_item(
+            long guiId, long itemId, double damage, double x, double y, String tooltip) {
+        withEntity(
+                "GUI.add_item",
+                "GUI",
+                guiId,
+                gui ->
+                        withEntity(
+                                "GUI.add_item",
+                                "item",
+                                itemId,
+                                item -> {
+                                    GrugGuiBuilder builder = (GrugGuiBuilder) gui;
+                                    if (!layoutRecordFits(
+                                            "GUI.add_item",
+                                            builder.widgets.icons.size(),
+                                            "items")) {
+                                        return;
+                                    }
+                                    String name = GrugCore.getAdapter().itemName(item);
+                                    builder.widgets.icons.add(
+                                            new GrugGuiWidgets.Icon(
+                                                    item,
+                                                    name == null ? "" : name,
+                                                    (int) x,
+                                                    (int) y,
+                                                    tooltip));
+                                }));
+    }
+
+    public static void GUI_set_size(long guiId, double width, double height) {
+        withEntity(
+                "GUI.set_size",
+                "GUI",
+                guiId,
+                gui -> {
+                    if (!panelEdge("width", width) || !panelEdge("height", height)) {
+                        return;
+                    }
+                    GrugGuiBuilder builder = (GrugGuiBuilder) gui;
+                    builder.width = (int) width;
+                    builder.height = (int) height;
+                    builder.widgets.fit = false;
+                });
+    }
+
+    private static boolean panelEdge(String edge, double value) {
+        if (value >= 1 && value <= 4096 && value == Math.floor(value)) {
+            return true;
+        }
+        Grug.hostFunctionErrorHappened(
+                Grug.statePtr,
+                "GUI.set_size: The "
+                        + edge
+                        + " has to be a whole number from 1 to 4096, and was "
+                        + String_from_number(value)
+                        + ".");
+        return false;
+    }
+
+    public static void GUI_add_rect(
+            long guiId, double x, double y, double width, double height, long colorId) {
+        withEntity(
+                "GUI.add_rect",
+                "GUI",
+                guiId,
+                gui ->
+                        withEntity(
+                                "GUI.add_rect",
+                                "color",
+                                colorId,
+                                color -> {
+                                    GrugGuiBuilder builder = (GrugGuiBuilder) gui;
+                                    if (!layoutRecordFits(
+                                            "GUI.add_rect", builder.rects.size(), "rectangles")) {
+                                        return;
+                                    }
+                                    builder.rects.add(
+                                            new GrugGuiBuilder.RectDef(
+                                                    (int) x,
+                                                    (int) y,
+                                                    (int) width,
+                                                    (int) height,
+                                                    ((Color) color).getRGB()));
+                                }));
+    }
+
+    public static void GUI_add_overlay_rect(
+            long guiId, double x, double y, double width, double height, long colorId) {
+        String method = "GUI.add_overlay_rect";
+        withEntity(
+                method,
+                "GUI",
+                guiId,
+                gui ->
+                        withEntity(
+                                method,
+                                "color",
+                                colorId,
+                                color -> {
+                                    GrugGuiWidgets widgets = ((GrugGuiBuilder) gui).widgets;
+                                    if (!layoutRecordFits(
+                                            method,
+                                            widgets.overlayRects.size(),
+                                            "overlay rectangles")) {
+                                        return;
+                                    }
+                                    widgets.overlayRects.add(
+                                            new GrugGuiBuilder.RectDef(
+                                                    (int) x,
+                                                    (int) y,
+                                                    (int) width,
+                                                    (int) height,
+                                                    ((Color) color).getRGB()));
+                                }));
+    }
+
+    public static void GUI_add_texture(
+            long guiId,
+            String path,
+            double x,
+            double y,
+            double u,
+            double v,
+            double width,
+            double height) {
+        String method = "GUI.add_texture";
+        withEntity(
+                method,
+                "GUI",
+                guiId,
+                gui -> {
+                    GrugGuiWidgets widgets = ((GrugGuiBuilder) gui).widgets;
+                    if (!layoutRecordFits(method, widgets.sheets.size(), "textures")
+                            || !layoutTextFits(method, path)) {
+                        return;
+                    }
+                    widgets.sheets.add(
+                            new GrugGuiWidgets.Sheet(
+                                    path,
+                                    (int) x,
+                                    (int) y,
+                                    (int) u,
+                                    (int) v,
+                                    (int) width,
+                                    (int) height));
+                });
+    }
+
+    public static void GUI_add_text_field(
+            long guiId, String name, String text, double x, double y, double w, double h) {
+        addField("GUI.add_text_field", guiId, name, text, x, y, w, h, false);
+    }
+
+    public static void GUI_add_search_field(
+            long guiId, String name, String text, double x, double y, double w, double h) {
+        addField("GUI.add_search_field", guiId, name, text, x, y, w, h, true);
+    }
+
+    private static void addField(
+            String method,
+            long guiId,
+            String name,
+            String text,
+            double x,
+            double y,
+            double width,
+            double height,
+            boolean search) {
+        withEntity(
+                method,
+                "GUI",
+                guiId,
+                gui -> {
+                    GrugGuiWidgets widgets = ((GrugGuiBuilder) gui).widgets;
+                    if (widgets.textField != null) {
+                        Grug.hostFunctionErrorHappened(
+                                Grug.statePtr, method + ": A GUI holds one text field.");
+                        return;
+                    }
+                    if (!layoutTextFits(method, name)
+                            || !layoutTextFits(method, text)
+                            || !wholeInRange(method, "x", x, -4096, 4096)
+                            || !wholeInRange(method, "y", y, -4096, 4096)
+                            || !wholeInRange(method, "width", width, 1, 4096)
+                            || !wholeInRange(method, "height", height, 1, 4096)) {
+                        return;
+                    }
+                    widgets.textField =
+                            new GrugTextField(
+                                    name,
+                                    text,
+                                    (int) x,
+                                    (int) y,
+                                    (int) width,
+                                    (int) height,
+                                    search);
+                });
+    }
+
+    public static void GUI_add_aligned_text(
+            long guiId, String text, double x, double y, long colorId, double align, double scale) {
+        if (Double.isNaN(align) || Double.isInfinite(align)) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr, "GUI.add_aligned_text: The alignment has to be finite.");
+            return;
+        }
+        if (!(scale > 0) || Double.isInfinite(scale)) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "GUI.add_aligned_text: The scale has to be a finite number above 0, and was "
+                            + String_from_number(scale)
+                            + ".");
+            return;
+        }
+        addLabel("GUI.add_aligned_text", guiId, text, x, y, colorId, align, scale, 0);
+    }
+
+    public static void GUI_add_trimmed_text(
+            long guiId, String text, double x, double y, long colorId, double width) {
+        addLabel("GUI.add_trimmed_text", guiId, text, x, y, colorId, 0, 1, (int) width);
+    }
+
+    private static void addLabel(
+            String method,
+            long guiId,
+            String text,
+            double x,
+            double y,
+            long colorId,
+            double align,
+            double scale,
+            int maxWidth) {
+        withEntity(
+                method,
+                "GUI",
+                guiId,
+                gui ->
+                        withEntity(
+                                method,
+                                "color",
+                                colorId,
+                                color -> {
+                                    GrugGuiBuilder builder = (GrugGuiBuilder) gui;
+                                    if (!layoutRecordFits(
+                                                    method, builder.labels.size(), "aligned texts")
+                                            || !layoutTextFits(method, text)) {
+                                        return;
+                                    }
+                                    builder.labels.add(
+                                            new GrugGuiBuilder.LabelDef(
+                                                    text,
+                                                    (int) x,
+                                                    (int) y,
+                                                    ((Color) color).getRGB(),
+                                                    (float) align,
+                                                    (float) scale,
+                                                    maxWidth));
+                                }));
+    }
+
     public static void GUI_open(long guiId, long playerId, long blockEntityId) {
         withEntities(
                 "GUI.open",
@@ -2951,6 +3649,17 @@ public class HostFunctions {
                         return;
                     }
 
+                    if (!builder.widgets.views.isEmpty() && !builder.widgets.fit) {
+                        Grug.hostFunctionErrorHappened(
+                                Grug.statePtr,
+                                "GUI.open: An item view needs a GUI sized with set_terminal_size.");
+                        return;
+                    }
+
+                    // A fitted panel's height is the client's window's, so the client resolves it.
+                    if (!builder.widgets.fit) {
+                        builder.resolveBottomEdge();
+                    }
                     GrugCore.getAdapter().openGui(player, be, builder);
                 });
     }
@@ -3318,6 +4027,23 @@ public class HostFunctions {
         }
     }
 
+    public static void TestTickContext_set_player_rotation(
+            long contextId, double yaw, double pitch) {
+        if (!requireTickContext("TestTickContext.set_player_rotation", contextId)) return;
+        if (!Double.isFinite(yaw) || !Double.isFinite(pitch)) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "TestTickContext.set_player_rotation: The angles have to be finite, and were "
+                            + yaw
+                            + ", "
+                            + pitch
+                            + ".");
+            return;
+        }
+        worldChanged();
+        GrugCore.getAdapter().setPlayerRotationForTest(yaw, pitch);
+    }
+
     /**
      * Test only: moves the test player into the named dimension, the key {@code Level.dimension}
      * answers, so a test can prove what a mod keeps per dimension (#2158). True when the player is
@@ -3600,6 +4326,15 @@ public class HostFunctions {
                 "random",
                 randomId,
                 random -> ((GrugRandom) random).nextFloat(),
+                0.0);
+    }
+
+    public static double Random_next_int32(long randomId) {
+        return withEntity(
+                "Random.next_int32",
+                "random",
+                randomId,
+                random -> (double) ((GrugRandom) random).nextInt32(),
                 0.0);
     }
 
@@ -4038,7 +4773,9 @@ public class HostFunctions {
             GrugObject objA = GrugEntities.entityData.get(idA);
             GrugObject objB = GrugEntities.entityData.get(idB);
             if (objA != null && objB != null) {
-                return java.util.Objects.equals(objA.object, objB.object);
+                ModLoaderAdapter adapter = GrugCore.getAdapter();
+                return java.util.Objects.equals(
+                        adapter.canonicalItem(objA.object), adapter.canonicalItem(objB.object));
             }
         }
         return java.util.Objects.equals(a, b);
@@ -4321,6 +5058,16 @@ public class HostFunctions {
                 levelId,
                 level -> GrugCore.getAdapter().levelDimension(level),
                 "");
+    }
+
+    public static long find_item(long resourceLocationId) {
+        return withEntity(
+                "find_item",
+                "resource location",
+                resourceLocationId,
+                resourceLocation ->
+                        itemOption(GrugCore.getAdapter().getItemFromRegistry(resourceLocation)),
+                0L);
     }
 
     public static long item(long resourceLocationId) {
@@ -4624,25 +5371,100 @@ public class HostFunctions {
                 -1.0);
     }
 
+    public static double add_recipe_category(String kind, String name) {
+        int category = GrugModRecipes.addCategory(kind, name);
+        if (category < 0) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "add_recipe_category: A mod's category is crafting, stonecutting, anvil or"
+                            + " information, and not "
+                            + kind
+                            + ".");
+            return 0.0;
+        }
+        return category;
+    }
+
+    public static double add_category_recipe(double category) {
+        String problem = GrugModRecipes.writeProblem(category);
+        if (problem != null) {
+            Grug.hostFunctionErrorHappened(Grug.statePtr, "add_category_recipe: " + problem);
+            return 0.0;
+        }
+        return GrugModRecipes.addRecipe((int) category);
+    }
+
+    public static void set_category_recipe_slot(
+            double category, double recipe, double slot, long stackId) {
+        String method = "set_category_recipe_slot";
+        String problem = modRecipeProblem(category, recipe);
+        if (problem == null) {
+            int slots = GrugModRecipes.slotCount((int) category, (int) recipe);
+            problem = indexIntoProblem(slot, slots, "slot");
+        }
+        if (problem != null) {
+            Grug.hostFunctionErrorHappened(Grug.statePtr, method + ": " + problem);
+            return;
+        }
+        withEntity(
+                method,
+                "item stack",
+                stackId,
+                stack -> {
+                    ModLoaderAdapter adapter = GrugCore.getAdapter();
+                    GrugModRecipes.setSlot(
+                            (int) category,
+                            (int) recipe,
+                            (int) slot,
+                            adapter.getStackItem(stack),
+                            (int) adapter.getStackCount(stack));
+                });
+    }
+
+    public static void set_category_recipe_text(double category, double recipe, String text) {
+        String problem = modRecipeProblem(category, recipe);
+        if (problem != null) {
+            Grug.hostFunctionErrorHappened(Grug.statePtr, "set_category_recipe_text: " + problem);
+            return;
+        }
+        GrugModRecipes.setText((int) category, (int) recipe, text);
+    }
+
+    public static String recipe_text(double category, double recipe) {
+        int categories = GrugModRecipes.categoryCount();
+        String problem =
+                recipeProblem(category, recipe, categories, recipeCountOf(category, categories));
+        if (problem != null) {
+            Grug.hostFunctionErrorHappened(Grug.statePtr, "recipe_text: " + problem);
+            return "";
+        }
+        return GrugModRecipes.text((int) category, (int) recipe);
+    }
+
+    /** Why a mod cannot write to this recipe, or null when it names one of a mod's category. */
+    private static String modRecipeProblem(double category, double recipe) {
+        String problem = GrugModRecipes.writeProblem(category);
+        if (problem != null) return problem;
+        return indexIntoProblem(recipe, GrugModRecipes.count((int) category), "recipe");
+    }
+
     /**
      * How many recipe categories the host names, for the recipe screen's tabs, or 0 when this
      * loader has no recipe list.
      */
-    @GrugGenerated("reads the adapter's recipe index: a unit test has no game")
     public static double recipe_category_count() {
-        return GrugCore.getAdapter().recipeCategoryCount();
+        return GrugModRecipes.categoryCount();
     }
 
     /**
      * The layout kind of a category, as the port names it, which decides how its recipes are drawn.
      */
-    @GrugGenerated("reads the adapter's recipe index: a unit test has no game")
     public static String recipe_category_kind(double category) {
-        int categories = GrugCore.getAdapter().recipeCategoryCount();
+        int categories = GrugModRecipes.categoryCount();
         String problem = indexIntoProblem(category, categories, "category");
         String answer = null;
         if (problem == null) {
-            answer = GrugCore.getAdapter().recipeCategoryKind((int) category);
+            answer = GrugModRecipes.kind((int) category);
             problem = recipeCategoryAnswerProblem(answer, category, categories, "layout");
         }
         if (problem != null) {
@@ -4653,13 +5475,12 @@ public class HostFunctions {
     }
 
     /** The title of a category in the language the game runs in. */
-    @GrugGenerated("reads the adapter's recipe index: a unit test has no game")
     public static String recipe_category_name(double category) {
-        int categories = GrugCore.getAdapter().recipeCategoryCount();
+        int categories = GrugModRecipes.categoryCount();
         String problem = indexIntoProblem(category, categories, "category");
         String answer = null;
         if (problem == null) {
-            answer = GrugCore.getAdapter().recipeCategoryName((int) category);
+            answer = GrugModRecipes.name((int) category);
             problem = recipeCategoryAnswerProblem(answer, category, categories, "name");
         }
         if (problem != null) {
@@ -4670,15 +5491,14 @@ public class HostFunctions {
     }
 
     /** How many recipes a category holds. */
-    @GrugGenerated("reads the adapter's recipe index: a unit test has no game")
     public static double recipe_count(double category) {
-        int categories = GrugCore.getAdapter().recipeCategoryCount();
+        int categories = GrugModRecipes.categoryCount();
         String problem = indexIntoProblem(category, categories, "category");
         if (problem != null) {
             Grug.hostFunctionErrorHappened(Grug.statePtr, "recipe_count: " + problem);
             return 0.0;
         }
-        return GrugCore.getAdapter().recipeCount((int) category);
+        return GrugModRecipes.count((int) category);
     }
 
     /** How many of a category's recipes produce the item, or take it when {@code uses}. */
@@ -4701,10 +5521,9 @@ public class HostFunctions {
      *
      * @param index the position to name, or null for the count
      */
-    @GrugGenerated("reads the adapter's recipe index: a unit test has no game")
     private static double recipeCounting(
             double category, long itemId, boolean uses, String method, Double index) {
-        int categories = GrugCore.getAdapter().recipeCategoryCount();
+        int categories = GrugModRecipes.categoryCount();
         String problem = indexIntoProblem(category, categories, "category");
         if (problem != null) {
             Grug.hostFunctionErrorHappened(Grug.statePtr, method + ": " + problem);
@@ -4715,7 +5534,7 @@ public class HostFunctions {
                 "item",
                 itemId,
                 item -> {
-                    int count = GrugCore.getAdapter().recipeCountFor((int) category, item, uses);
+                    int count = GrugModRecipes.countFor((int) category, item, uses);
                     if (index == null) {
                         return (double) count;
                     }
@@ -4726,63 +5545,55 @@ public class HostFunctions {
                         return -1.0;
                     }
                     return (double)
-                            GrugCore.getAdapter()
-                                    .recipeIndexFor((int) category, item, index.intValue(), uses);
+                            GrugModRecipes.indexFor((int) category, item, index.intValue(), uses);
                 },
                 index == null ? 0.0 : -1.0);
     }
 
     /** How many ingredient slots a recipe has. */
-    @GrugGenerated("reads the adapter's recipe index: a unit test has no game")
     public static double recipe_slot_count(double category, double recipe) {
-        int categories = GrugCore.getAdapter().recipeCategoryCount();
+        int categories = GrugModRecipes.categoryCount();
         String problem = indexIntoProblem(category, categories, "category");
         if (problem == null) {
-            problem =
-                    indexIntoProblem(
-                            recipe, GrugCore.getAdapter().recipeCount((int) category), "recipe");
+            problem = indexIntoProblem(recipe, GrugModRecipes.count((int) category), "recipe");
         }
         if (problem != null) {
             Grug.hostFunctionErrorHappened(Grug.statePtr, "recipe_slot_count: " + problem);
             return 0.0;
         }
-        return GrugCore.getAdapter().recipeSlotCount((int) category, (int) recipe);
+        return GrugModRecipes.slotCount((int) category, (int) recipe);
     }
 
     /** How many items fit one slot of a recipe. */
-    @GrugGenerated("reads the adapter's recipe index: a unit test has no game")
     public static double recipe_slot_item_count(double category, double recipe, double slot) {
-        int categories = GrugCore.getAdapter().recipeCategoryCount();
+        int categories = GrugModRecipes.categoryCount();
         int recipes = recipeCountOf(category, categories);
         String problem = recipeProblem(category, recipe, categories, recipes);
         int slots = 0;
         if (problem == null) {
-            slots = GrugCore.getAdapter().recipeSlotCount((int) category, (int) recipe);
+            slots = GrugModRecipes.slotCount((int) category, (int) recipe);
             problem = indexIntoProblem(slot, slots, "slot");
         }
         if (problem != null) {
             Grug.hostFunctionErrorHappened(Grug.statePtr, "recipe_slot_item_count: " + problem);
             return 0.0;
         }
-        return GrugCore.getAdapter().recipeSlotItemCount((int) category, (int) recipe, (int) slot);
+        return GrugModRecipes.slotItemCount((int) category, (int) recipe, (int) slot);
     }
 
     /** The item at one alternative among the items a recipe's slot accepts. */
-    @GrugGenerated("reads the adapter's recipe index: a unit test has no game")
     public static long recipe_slot_item(
             double category, double recipe, double slot, double alternative) {
-        int categories = GrugCore.getAdapter().recipeCategoryCount();
+        int categories = GrugModRecipes.categoryCount();
         int recipes = recipeCountOf(category, categories);
         int slots = 0;
         if (recipeProblem(category, recipe, categories, recipes) == null) {
-            slots = GrugCore.getAdapter().recipeSlotCount((int) category, (int) recipe);
+            slots = GrugModRecipes.slotCount((int) category, (int) recipe);
         }
         String problem = recipeSlotProblem(category, recipe, slot, categories, recipes, slots);
         int items = 0;
         if (problem == null) {
-            items =
-                    GrugCore.getAdapter()
-                            .recipeSlotItemCount((int) category, (int) recipe, (int) slot);
+            items = GrugModRecipes.slotItemCount((int) category, (int) recipe, (int) slot);
             problem = indexIntoProblem(alternative, items, "alternative");
         }
         if (problem != null) {
@@ -4790,9 +5601,8 @@ public class HostFunctions {
             return 0;
         }
         Object item =
-                GrugCore.getAdapter()
-                        .recipeSlotItem(
-                                (int) category, (int) recipe, (int) slot, (int) alternative);
+                GrugModRecipes.slotItem(
+                        (int) category, (int) recipe, (int) slot, (int) alternative);
         if (item == null) {
             Grug.hostFunctionErrorHappened(
                     Grug.statePtr,
@@ -4807,26 +5617,24 @@ public class HostFunctions {
     }
 
     /** How many of a slot's item one icon shows. */
-    @GrugGenerated("reads the adapter's recipe index: a unit test has no game")
     public static double recipe_slot_amount(double category, double recipe, double slot) {
-        int categories = GrugCore.getAdapter().recipeCategoryCount();
+        int categories = GrugModRecipes.categoryCount();
         int recipes = recipeCountOf(category, categories);
         int slots = 0;
         if (recipeProblem(category, recipe, categories, recipes) == null) {
-            slots = GrugCore.getAdapter().recipeSlotCount((int) category, (int) recipe);
+            slots = GrugModRecipes.slotCount((int) category, (int) recipe);
         }
         String problem = recipeSlotProblem(category, recipe, slot, categories, recipes, slots);
         if (problem != null) {
             Grug.hostFunctionErrorHappened(Grug.statePtr, "recipe_slot_amount: " + problem);
             return 0.0;
         }
-        return GrugCore.getAdapter().recipeSlotAmount((int) category, (int) recipe, (int) slot);
+        return GrugModRecipes.slotAmount((int) category, (int) recipe, (int) slot);
     }
 
     /** A number that describes a recipe, named by what it is, such as its experience. */
-    @GrugGenerated("reads the adapter's recipe index: a unit test has no game")
     public static double recipe_value(double category, double recipe, String name) {
-        int categories = GrugCore.getAdapter().recipeCategoryCount();
+        int categories = GrugModRecipes.categoryCount();
         int recipes = recipeCountOf(category, categories);
         String problem = recipeProblem(category, recipe, categories, recipes);
         if (problem == null) {
@@ -4836,7 +5644,7 @@ public class HostFunctions {
             Grug.hostFunctionErrorHappened(Grug.statePtr, "recipe_value: " + problem);
             return 0.0;
         }
-        return GrugCore.getAdapter().recipeValue((int) category, (int) recipe, name);
+        return GrugModRecipes.value((int) category, (int) recipe, name);
     }
 
     /**
@@ -4950,12 +5758,11 @@ public class HostFunctions {
      * How many recipes the category at {@code category} holds, or 0 when the category index names
      * none, so a loader is never asked about a category it did not count.
      */
-    @GrugGenerated("reads the adapter's recipe index: a unit test has no game")
     private static int recipeCountOf(double category, int categories) {
         if (indexIntoProblem(category, categories, "category") != null) {
             return 0;
         }
-        return GrugCore.getAdapter().recipeCount((int) category);
+        return GrugModRecipes.count((int) category);
     }
 
     /** The recipe values the screen draws, which a name has to be one of. */
@@ -5277,6 +6084,1141 @@ public class HostFunctions {
                 0L);
     }
 
+    // Stacks and slots (#2439). What the adapter already reads of a stack is used on every loader,
+    // and the rest goes through the loader's GrugStacks, whose absence is reported by name.
+
+    private static GrugStacks stacks(String method) {
+        GrugStacks stacks = GrugCore.getAdapter().stacks();
+        if (stacks == null) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr, method + " is not implemented on this loader yet (#2439).");
+        }
+        return stacks;
+    }
+
+    /** Runs {@code use} with the object the id names and the loader's stack operations. */
+    private static <T> T withStacks(
+            String method, String kind, long id, BiFunction<GrugStacks, Object, T> use, T missing) {
+        return withEntity(
+                method,
+                kind,
+                id,
+                object -> {
+                    GrugStacks stacks = stacks(method);
+                    return stacks == null ? missing : use.apply(stacks, object);
+                },
+                missing);
+    }
+
+    /** The stack as an {@code Option[ItemStack]}, empty for none and for a stack of nothing. */
+    private static long stackOption(Object stack) {
+        boolean some = stack != null && GrugCore.getAdapter().getStackCount(stack) > 0;
+        Object handle = some ? GrugEntities.addEntity(GrugEntityType.ItemStack, stack) : null;
+        return GrugEntities.addEntity(GrugEntityType.Option, new GrugOption(handle));
+    }
+
+    private static <T> T withStack(
+            String method, long stackId, Function<Object, T> use, T missing) {
+        return withEntity(method, "item stack", stackId, use, missing);
+    }
+
+    public static boolean Level_place_item(
+            long levelId, double x, double y, double z, double face, long stackId) {
+        String method = "Level.place_item";
+        return withEntity(
+                method,
+                "level",
+                levelId,
+                level ->
+                        withStack(
+                                method,
+                                stackId,
+                                stack -> {
+                                    if (!wholeInRange(method, "face", face, 0, 5)) {
+                                        return false;
+                                    }
+                                    return GrugCore.getAdapter()
+                                            .placeItem(level, x, y, z, (int) face, stack);
+                                },
+                                false),
+                false);
+    }
+
+    public static void Level_add_bolt(
+            long levelId,
+            double x,
+            double y,
+            double z,
+            double toX,
+            double toY,
+            double toZ,
+            long colorId) {
+        String method = "Level.add_bolt";
+        if (!finite(method, x, y, z, toX, toY, toZ)) return;
+        withEntities(
+                method,
+                "level",
+                levelId,
+                "color",
+                colorId,
+                (level, color) ->
+                        GrugCore.getAdapter()
+                                .addBolt(
+                                        level,
+                                        new double[] {x, y, z},
+                                        new double[] {toX, toY, toZ},
+                                        ((Color) color).getRGB()));
+    }
+
+    public static void Level_add_glow_particle(
+            long levelId,
+            String texture,
+            double x,
+            double y,
+            double z,
+            double velocityX,
+            double velocityY,
+            double velocityZ,
+            long colorId,
+            double size,
+            double endSize,
+            double ticks) {
+        String method = "Level.add_glow_particle";
+        if (!finite(method, x, y, z, velocityX, velocityY, velocityZ, size, endSize)
+                || !wholeInRange(method, "tick count", ticks, 1, 1200)) {
+            return;
+        }
+        withEntities(
+                method,
+                "level",
+                levelId,
+                "color",
+                colorId,
+                (level, color) ->
+                        GrugCore.getAdapter()
+                                .addGlowParticle(
+                                        level,
+                                        texture,
+                                        new double[] {x, y, z},
+                                        new double[] {velocityX, velocityY, velocityZ},
+                                        ((Color) color).getRGB(),
+                                        (float) size,
+                                        (float) endSize,
+                                        (int) ticks));
+    }
+
+    private static boolean finite(String method, double... values) {
+        for (double value : values) {
+            if (Double.isNaN(value) || Double.isInfinite(value)) {
+                Grug.hostFunctionErrorHappened(
+                        Grug.statePtr, method + ": Every number has to be finite.");
+                return false;
+            }
+        }
+        return true;
+    }
+
+    public static double ItemStack_count(long stackId) {
+        return withStack("ItemStack.count", stackId, GrugCore.getAdapter()::getStackCount, 0.0);
+    }
+
+    public static double ItemStack_damage(long stackId) {
+        return withStack("ItemStack.damage", stackId, GrugCore.getAdapter()::getStackDamage, 0.0);
+    }
+
+    public static long ItemStack_item(long stackId) {
+        return withStack(
+                "ItemStack.item",
+                stackId,
+                stack ->
+                        GrugEntities.addEntity(
+                                GrugEntityType.Item, GrugCore.getAdapter().getStackItem(stack)),
+                0L);
+    }
+
+    public static double ItemStack_get_burn_time(long stackId) {
+        return withStack(
+                "ItemStack.get_burn_time",
+                stackId,
+                stack -> {
+                    ModLoaderAdapter adapter = GrugCore.getAdapter();
+                    return (double)
+                            adapter.getItemBurnTime(
+                                    adapter.getStackItem(stack),
+                                    (int) adapter.getStackDamage(stack));
+                },
+                0.0);
+    }
+
+    /** One of the extra stacks an item or block listed in init(), or empty past the last. */
+    public static long TestTickContext_get_listed_stack(long contextId, long itemId, double index) {
+        String method = "TestTickContext.get_listed_stack";
+        if (!requireTickContext(method, contextId)) return stackOption(null);
+        return withStacks(
+                method,
+                "item",
+                itemId,
+                (stacks, item) -> {
+                    String name = GrugCore.getAdapter().itemName(item);
+                    GrugItemData items = GrugDeclarations.declaredItems.get(name);
+                    GrugBlockData blocks = GrugDeclarations.declaredBlocks.get(name);
+                    List<GrugStore> listed =
+                            items != null && !items.listedStacks.isEmpty()
+                                    ? items.listedStacks
+                                    : blocks != null ? blocks.listedStacks : null;
+                    if (listed == null
+                            || index < 0
+                            || index >= listed.size()
+                            || index != Math.floor(index)) {
+                        return stackOption(null);
+                    }
+                    Object stack = GrugCore.getAdapter().createItemStack(item, 0, 1);
+                    stacks.setDataId(stack, GrugStore.newBag(listed.get((int) index)));
+                    return stackOption(stack);
+                },
+                0L);
+    }
+
+    public static void TestTickContext_set_custom_name(
+            long contextId, long blockEntityId, String name) {
+        String method = "TestTickContext.set_custom_name";
+        if (!requireTickContext(method, contextId)) return;
+        worldChanged();
+        withStacks(
+                method,
+                "block entity",
+                blockEntityId,
+                (stacks, blockEntity) -> {
+                    stacks.setBlockCustomName(blockEntity, name);
+                    return null;
+                },
+                null);
+    }
+
+    public static long ItemStack_get_data(long stackId) {
+        return withStacks(
+                "ItemStack.get_data",
+                "item stack",
+                stackId,
+                (stacks, stack) -> {
+                    String id = stacks.dataId(stack);
+                    if (id == null) {
+                        id = UUID.randomUUID().toString();
+                        stacks.setDataId(stack, id);
+                    }
+                    return GrugEntities.addEntity(GrugEntityType.Store, GrugStore.forBag(id));
+                },
+                0L);
+    }
+
+    public static long ItemStack_get_custom_name(long stackId) {
+        return withStacks(
+                "ItemStack.get_custom_name",
+                "item stack",
+                stackId,
+                (stacks, stack) -> stringOption(stacks.customName(stack)),
+                0L);
+    }
+
+    public static void ItemStack_set_custom_name(long stackId, String name) {
+        worldChanged();
+        withStacks(
+                "ItemStack.set_custom_name",
+                "item stack",
+                stackId,
+                (stacks, stack) -> {
+                    stacks.setCustomName(stack, name);
+                    return null;
+                },
+                null);
+    }
+
+    public static boolean ItemStack_wear(long stackId, double amount) {
+        worldChanged();
+        return withStacks(
+                "ItemStack.wear",
+                "item stack",
+                stackId,
+                (stacks, stack) -> stacks.wear(stack, (int) amount),
+                false);
+    }
+
+    public static long item_smelt_result(long itemId, double damage) {
+        return withStacks(
+                "item_smelt_result",
+                "item",
+                itemId,
+                (stacks, item) -> {
+                    int input = (int) damage;
+                    if (!GrugSmelting.has(item)) {
+                        return stackOption(stacks.smeltResult(item, input));
+                    }
+                    Object added = GrugSmelting.result(item, input);
+                    return stackOption(added == null ? null : stacks.copyStack(added));
+                },
+                0L);
+    }
+
+    public static void add_smelting_recipe(
+            long inputId, double damage, long outputId, double experience) {
+        if (!(experience >= 0)) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "add_smelting_recipe: The experience " + experience + " is below 0.");
+            return;
+        }
+        withStacks(
+                "add_smelting_recipe",
+                "item",
+                inputId,
+                (stacks, item) ->
+                        withStack(
+                                "add_smelting_recipe",
+                                outputId,
+                                stack -> {
+                                    Object output = stacks.copyStack(stack);
+                                    GrugSmelting.add(item, (int) damage, output);
+                                    stacks.addSmeltingRecipe(
+                                            item, (int) damage, output, (float) experience);
+                                    return null;
+                                },
+                                null),
+                null);
+    }
+
+    public static long Player_get_held_stack(long playerId) {
+        return withStacks(
+                "Player.get_held_stack",
+                "player",
+                playerId,
+                (stacks, player) -> stackOption(stacks.heldStack(player)),
+                0L);
+    }
+
+    public static long Player_get_cursor_stack(long playerId) {
+        return withStacks(
+                "Player.get_cursor_stack",
+                "player",
+                playerId,
+                (stacks, player) -> stackOption(stacks.cursorStack(player)),
+                0L);
+    }
+
+    public static void Player_set_cursor_stack(long playerId, long stackId) {
+        worldChanged();
+        withStacks(
+                "Player.set_cursor_stack",
+                "player",
+                playerId,
+                (stacks, player) ->
+                        withStack(
+                                "Player.set_cursor_stack",
+                                stackId,
+                                stack -> {
+                                    stacks.setCursorStack(player, stack);
+                                    return null;
+                                },
+                                null),
+                null);
+    }
+
+    public static void Player_clear_cursor_stack(long playerId) {
+        worldChanged();
+        withStacks(
+                "Player.clear_cursor_stack",
+                "player",
+                playerId,
+                (stacks, player) -> {
+                    stacks.setCursorStack(player, null);
+                    return null;
+                },
+                null);
+    }
+
+    /** Whether {@code slot} is one of the player's 36 inventory slots, reporting it when not. */
+    private static boolean inventorySlot(String method, double slot) {
+        if (slot >= 0 && slot <= 35 && slot == Math.floor(slot)) return true;
+        Grug.hostFunctionErrorHappened(
+                Grug.statePtr,
+                method + ": The slot has to be a whole number from 0 to 35, and was " + slot + ".");
+        return false;
+    }
+
+    public static long Player_get_inventory_stack(long playerId, double slot) {
+        return withStacks(
+                "Player.get_inventory_stack",
+                "player",
+                playerId,
+                (stacks, player) ->
+                        inventorySlot("Player.get_inventory_stack", slot)
+                                ? stackOption(stacks.inventoryStack(player, (int) slot))
+                                : 0L,
+                0L);
+    }
+
+    public static double Player_give_stack(long playerId, long stackId) {
+        worldChanged();
+        return withStacks(
+                "Player.give_stack",
+                "player",
+                playerId,
+                (stacks, player) ->
+                        withStack(
+                                "Player.give_stack",
+                                stackId,
+                                stack -> (double) stacks.giveStack(player, stack),
+                                0.0),
+                0.0);
+    }
+
+    public static double Player_take_inventory_items(long playerId, double slot, double count) {
+        worldChanged();
+        return withStacks(
+                "Player.take_inventory_items",
+                "player",
+                playerId,
+                (stacks, player) ->
+                        inventorySlot("Player.take_inventory_items", slot)
+                                ? (double)
+                                        stacks.takeInventoryItems(
+                                                player, (int) slot, Math.max(0, (int) count))
+                                : 0.0,
+                0.0);
+    }
+
+    /** Whether the block entity has the slot, reporting it when not. */
+    private static boolean blockSlot(String method, Object blockEntity, double slot) {
+        double size = GrugCore.getAdapter().getInventorySize(blockEntity);
+        if (slot >= 0 && slot < size && slot == Math.floor(slot)) return true;
+        Grug.hostFunctionErrorHappened(
+                Grug.statePtr,
+                method
+                        + ": The block entity has no slot "
+                        + slot
+                        + " among its "
+                        + (int) size
+                        + ".");
+        return false;
+    }
+
+    public static long BlockEntity_get_item_stack_in_slot(long blockEntityId, double slot) {
+        String method = "BlockEntity.get_item_stack_in_slot";
+        GrugStacks stacks = stacks(method);
+        if (stacks == null) return 0L;
+        Object blockEntity = HostFunctionHelpers.resolveBlockEntity(blockEntityId);
+        if (!blockSlot(method, blockEntity, slot)) return 0L;
+        return stackOption(stacks.stackInSlot(blockEntity, (int) slot));
+    }
+
+    public static void BlockEntity_set_item_stack_in_slot(
+            long blockEntityId, double slot, long stackId) {
+        String method = "BlockEntity.set_item_stack_in_slot";
+        worldChanged();
+        GrugStacks stacks = stacks(method);
+        if (stacks == null) return;
+        Object blockEntity = HostFunctionHelpers.resolveBlockEntity(blockEntityId);
+        if (!blockSlot(method, blockEntity, slot)) return;
+        withStack(
+                method,
+                stackId,
+                stack -> {
+                    stacks.setStackInSlot(blockEntity, (int) slot, stack);
+                    return null;
+                },
+                null);
+    }
+
+    public static double BlockEntity_get_crafting_result_count(long blockEntityId) {
+        Object stack =
+                GrugCore.getAdapter()
+                        .getResultStack(HostFunctionHelpers.resolveBlockEntity(blockEntityId));
+        return stack != null ? GrugCore.getAdapter().getStackCount(stack) : 0;
+    }
+
+    public static long BlockEntity_get_crafting_result_stack(long blockEntityId) {
+        return stackOption(
+                GrugCore.getAdapter()
+                        .getResultStack(HostFunctionHelpers.resolveBlockEntity(blockEntityId)));
+    }
+
+    public static long BlockEntity_get_custom_name(long blockEntityId) {
+        GrugStacks stacks = stacks("BlockEntity.get_custom_name");
+        if (stacks == null) return 0L;
+        return stringOption(
+                stacks.blockCustomName(HostFunctionHelpers.resolveBlockEntity(blockEntityId)));
+    }
+
+    /** The object as an {@code Option} of the given entity type, empty for null. */
+    private static long entityOption(GrugEntityType type, Object object) {
+        Object handle = object != null ? GrugEntities.addEntity(type, object) : null;
+        return GrugEntities.addEntity(GrugEntityType.Option, new GrugOption(handle));
+    }
+
+    // Players, entities, dropped items and use contexts (#2439), through the loader's
+    // GrugEntityAccess, whose absence is reported by name.
+
+    private static GrugEntityAccess entityAccess(String method) {
+        GrugEntityAccess access = GrugCore.getAdapter().entityAccess();
+        if (access == null) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr, method + " is not implemented on this loader yet (#2439).");
+        }
+        return access;
+    }
+
+    private static <T> T withAccess(
+            String method,
+            String kind,
+            long id,
+            BiFunction<GrugEntityAccess, Object, T> use,
+            T missing) {
+        return withEntity(
+                method,
+                kind,
+                id,
+                object -> {
+                    GrugEntityAccess access = entityAccess(method);
+                    return access == null ? missing : use.apply(access, object);
+                },
+                missing);
+    }
+
+    private static void changeAccess(
+            String method, String kind, long id, BiConsumer<GrugEntityAccess, Object> change) {
+        worldChanged();
+        withAccess(
+                method,
+                kind,
+                id,
+                (access, object) -> {
+                    change.accept(access, object);
+                    return null;
+                },
+                null);
+    }
+
+    private static boolean requireUseContext(String method, long contextId) {
+        return requireContext(method, "use", contextId, GrugBlockUse.context());
+    }
+
+    private static boolean requireItemContext(String method, long contextId) {
+        return requireContext(method, "use", contextId, GrugItemUse.context());
+    }
+
+    /** The player of the open block click, reporting one that no longer resolves. */
+    private static Object clicker(String method) {
+        Object player = GrugBlockUse.context().player();
+        if (player == null) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr, method + ": The click's player no longer resolves.");
+        }
+        return player;
+    }
+
+    public static double BlockUseContext_get_face(long contextId) {
+        String method = "BlockUseContext.get_face";
+        if (!requireUseContext(method, contextId)) return -1;
+        if (GrugBlockUse.forcedFace() >= 0) return GrugBlockUse.forcedFace();
+        // A test names the face it clicks, since it has no camera to aim.
+        if (GrugUseBlockFace.forced() >= 0) return GrugUseBlockFace.forced();
+        Object player = clicker(method);
+        GrugEntityAccess access = entityAccess(method);
+        if (player == null || access == null) return -1;
+        GrugEntityAccess.RayHit hit = access.rayTrace(player, 8);
+        BlockPos clicked = GrugBlockUse.context().pos();
+        return hit != null && hit.block != null && hit.block.equals(clicked) ? hit.face : -1;
+    }
+
+    /** Whether the player sneaks, with a test's held or lifted key taking the place of theirs. */
+    private static boolean sneaking(GrugEntityAccess access, Object player) {
+        Boolean forced = GrugTestState.forcedSneaking;
+        return forced != null ? forced : access.isSneaking(player);
+    }
+
+    public static boolean BlockUseContext_is_sneaking(long contextId) {
+        String method = "BlockUseContext.is_sneaking";
+        if (!requireUseContext(method, contextId)) return false;
+        Object player = clicker(method);
+        GrugEntityAccess access = entityAccess(method);
+        return player != null && access != null && sneaking(access, player);
+    }
+
+    public static void BlockUseContext_take_held_item(long contextId) {
+        String method = "BlockUseContext.take_held_item";
+        if (!requireUseContext(method, contextId)) return;
+        worldChanged();
+        Object player = clicker(method);
+        GrugEntityAccess access = entityAccess(method);
+        if (player != null && access != null) access.takeHeldItem(player);
+    }
+
+    public static long ItemUseContext_get_block_pos(long contextId) {
+        BlockPos pos =
+                requireItemContext("ItemUseContext.get_block_pos", contextId)
+                        ? GrugItemUse.context().pos()
+                        : null;
+        Object handle = pos != null ? GrugEntities.addEntity(GrugEntityType.BlockPos, pos) : null;
+        return GrugEntities.addEntity(GrugEntityType.Option, new GrugOption(handle));
+    }
+
+    public static double ItemUseContext_get_face(long contextId) {
+        if (!requireItemContext("ItemUseContext.get_face", contextId)) return -1;
+        return GrugItemUse.context().face();
+    }
+
+    public static long ItemUseContext_get_level(long contextId) {
+        if (!requireItemContext("ItemUseContext.get_level", contextId)) return 0L;
+        return GrugEntities.addEntity(GrugEntityType.Level, GrugItemUse.context().level());
+    }
+
+    public static boolean ItemUseContext_is_sneaking(long contextId) {
+        String method = "ItemUseContext.is_sneaking";
+        if (!requireItemContext(method, contextId)) return false;
+        GrugEntityAccess access = entityAccess(method);
+        return access != null && sneaking(access, GrugItemUse.context().player());
+    }
+
+    public static void ItemUseContext_replace_held_item(long contextId, long itemId) {
+        String method = "ItemUseContext.replace_held_item";
+        if (!requireItemContext(method, contextId)) return;
+        worldChanged();
+        replaceHeld(method, GrugItemUse.context().player(), itemId);
+    }
+
+    public static void Entity_damage(long entityId, double amount) {
+        changeAccess(
+                "Entity.damage",
+                "entity",
+                entityId,
+                (access, entity) -> access.damage(entity, amount));
+    }
+
+    public static double Entity_health(long entityId) {
+        return withAccess("Entity.health", "entity", entityId, GrugEntityAccess::health, 0.0);
+    }
+
+    public static boolean TestTickContext_is_on_fire(long contextId, long entityId) {
+        String method = "TestTickContext.is_on_fire";
+        if (!requireTickContext(method, contextId)) return false;
+        return withAccess(method, "entity", entityId, GrugEntityAccess::isOnFire, false);
+    }
+
+    public static void Entity_set_on_fire(long entityId, double seconds) {
+        changeAccess(
+                "Entity.set_on_fire",
+                "entity",
+                entityId,
+                (access, entity) -> access.setOnFire(entity, (int) seconds));
+    }
+
+    public static void Entity_set_sheep_color(long entityId, double color) {
+        if (!wholeUpTo("Entity.set_sheep_color", "colour", color, 15)) return;
+        changeAccess(
+                "Entity.set_sheep_color",
+                "entity",
+                entityId,
+                (access, entity) -> access.setSheepColor(entity, (int) color));
+    }
+
+    public static void ItemEntity_discard(long entityId) {
+        changeAccess("ItemEntity.discard", "item entity", entityId, GrugEntityAccess::discard);
+        GrugEntities.removeEntity(entityId);
+    }
+
+    public static long ItemEntity_get_data(long entityId) {
+        return withEntity(
+                "ItemEntity.get_data",
+                "item entity",
+                entityId,
+                entity -> GrugEntities.addEntity(GrugEntityType.Store, GrugStore.forEntity(entity)),
+                0L);
+    }
+
+    public static long ItemEntity_position(long entityId) {
+        return withEntity(
+                "ItemEntity.position",
+                "item entity",
+                entityId,
+                entity ->
+                        GrugEntities.addEntity(
+                                GrugEntityType.Vec3,
+                                GrugCore.getAdapter().getEntityPosition(entity)),
+                0L);
+    }
+
+    public static void ItemEntity_set_stack(long entityId, long stackId) {
+        changeAccess(
+                "ItemEntity.set_stack",
+                "item entity",
+                entityId,
+                (access, entity) ->
+                        withStack(
+                                "ItemEntity.set_stack",
+                                stackId,
+                                stack -> {
+                                    access.setEntityStack(entity, stack);
+                                    return null;
+                                },
+                                null));
+    }
+
+    public static void ItemEntity_set_unlimited_lifetime(long entityId) {
+        changeAccess(
+                "ItemEntity.set_unlimited_lifetime",
+                "item entity",
+                entityId,
+                GrugEntityAccess::keepForever);
+    }
+
+    public static long ItemEntity_stack(long entityId) {
+        return withAccess(
+                "ItemEntity.stack",
+                "item entity",
+                entityId,
+                (access, entity) ->
+                        GrugEntities.addEntity(
+                                GrugEntityType.ItemStack, access.entityStack(entity)),
+                0L);
+    }
+
+    public static String Player_get_name(long playerId) {
+        return withAccess("Player.get_name", "player", playerId, GrugEntityAccess::playerName, "");
+    }
+
+    public static void Player_close_screen(long playerId) {
+        changeAccess("Player.close_screen", "player", playerId, GrugEntityAccess::closeScreen);
+    }
+
+    public static void register_achievement(
+            String id, long iconId, double column, double row, String parent) {
+        if (!GrugAchievements.register(id, parent)) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "register_achievement: The parent "
+                            + parent
+                            + " is not a registered achievement.");
+        }
+    }
+
+    /** Runs {@code use} with the player's name for an achievement that was declared. */
+    private static <T> T withAchievement(
+            String method, long playerId, String id, Function<String, T> use, T missing) {
+        if (!GrugAchievements.isRegistered(id)) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr, method + ": " + id + " is not a registered achievement.");
+            return missing;
+        }
+        return withAccess(
+                method,
+                "player",
+                playerId,
+                (access, player) -> use.apply(access.playerName(player)),
+                missing);
+    }
+
+    public static void Player_award_achievement(long playerId, String id) {
+        worldChanged();
+        withAchievement(
+                "Player.award_achievement",
+                playerId,
+                id,
+                name -> {
+                    GrugAchievements.award(name, id);
+                    return null;
+                },
+                null);
+    }
+
+    public static boolean Player_has_achievement(long playerId, String id) {
+        return withAchievement(
+                "Player.has_achievement",
+                playerId,
+                id,
+                name -> GrugAchievements.has(name, id),
+                false);
+    }
+
+    public static long Player_ray_trace(long playerId, double reach) {
+        GrugEntityAccess.RayHit hit =
+                withAccess(
+                        "Player.ray_trace",
+                        "player",
+                        playerId,
+                        (access, player) -> access.rayTrace(player, reach),
+                        null);
+        Object handle = hit != null ? GrugEntities.addEntity(GrugEntityType.RayHit, hit) : null;
+        return GrugEntities.addEntity(GrugEntityType.Option, new GrugOption(handle));
+    }
+
+    public static long RayHit_block_pos(long hitId) {
+        return withEntity(
+                "RayHit.block_pos",
+                "ray hit",
+                hitId,
+                object -> {
+                    BlockPos pos = ((GrugEntityAccess.RayHit) object).block;
+                    Object handle =
+                            pos != null
+                                    ? GrugEntities.addEntity(GrugEntityType.BlockPos, pos)
+                                    : null;
+                    return GrugEntities.addEntity(GrugEntityType.Option, new GrugOption(handle));
+                },
+                0L);
+    }
+
+    public static long RayHit_entity(long hitId) {
+        return withEntity(
+                "RayHit.entity",
+                "ray hit",
+                hitId,
+                object ->
+                        entityOption(
+                                GrugEntityType.Entity, ((GrugEntityAccess.RayHit) object).entity),
+                0L);
+    }
+
+    public static long RayHit_position(long hitId) {
+        return withEntity(
+                "RayHit.position",
+                "ray hit",
+                hitId,
+                object ->
+                        GrugEntities.addEntity(
+                                GrugEntityType.Vec3, ((GrugEntityAccess.RayHit) object).position),
+                0L);
+    }
+
+    public static double RayHit_face(long hitId) {
+        return withEntity(
+                "RayHit.face",
+                "ray hit",
+                hitId,
+                object -> (double) ((GrugEntityAccess.RayHit) object).face,
+                -1.0);
+    }
+
+    // World reads and writes (#2439), through the loader's GrugWorldAccess, whose absence is
+    // reported by name.
+
+    private static GrugWorldAccess worldAccess(String method) {
+        GrugWorldAccess access = GrugCore.getAdapter().worldAccess();
+        if (access == null) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr, method + " is not implemented on this loader yet (#2439).");
+        }
+        return access;
+    }
+
+    private static <T> T withWorld(
+            String method,
+            String kind,
+            long id,
+            BiFunction<GrugWorldAccess, Object, T> use,
+            T missing) {
+        return withEntity(
+                method,
+                kind,
+                id,
+                object -> {
+                    GrugWorldAccess access = worldAccess(method);
+                    return access == null ? missing : use.apply(access, object);
+                },
+                missing);
+    }
+
+    private static void changeWorld(
+            String method, String kind, long id, BiConsumer<GrugWorldAccess, Object> change) {
+        worldChanged();
+        withWorld(
+                method,
+                kind,
+                id,
+                (access, object) -> {
+                    change.accept(access, object);
+                    return null;
+                },
+                null);
+    }
+
+    /** Whether {@code value} is a whole number from 0 to {@code max}, reporting it when not. */
+    private static boolean wholeUpTo(String method, String what, double value, int max) {
+        if (value >= 0 && value <= max && value == Math.floor(value)) return true;
+        Grug.hostFunctionErrorHappened(
+                Grug.statePtr,
+                method
+                        + ": The "
+                        + what
+                        + " has to be a whole number from 0 to "
+                        + max
+                        + ", and was "
+                        + value
+                        + ".");
+        return false;
+    }
+
+    public static boolean is_plain_opaque_block(long itemId) {
+        return withWorld(
+                "is_plain_opaque_block",
+                "item",
+                itemId,
+                GrugWorldAccess::isPlainOpaqueBlock,
+                false);
+    }
+
+    public static String Level_item_block(long levelId, long itemId, double damage) {
+        return withWorld(
+                "Level.item_block",
+                "item",
+                itemId,
+                (access, item) -> access.itemBlock(item, (int) damage),
+                "");
+    }
+
+    public static void Level_break_block(long levelId, double x, double y, double z) {
+        changeWorld(
+                "Level.break_block",
+                "level",
+                levelId,
+                (access, level) -> access.breakBlock(level, x, y, z));
+    }
+
+    public static double Level_get_block_hardness(long levelId, double x, double y, double z) {
+        return withWorld(
+                "Level.get_block_hardness",
+                "level",
+                levelId,
+                (access, level) -> access.blockHardness(level, x, y, z),
+                0.0);
+    }
+
+    public static double Level_get_explosion_resistance(
+            long levelId, double x, double y, double z) {
+        return withWorld(
+                "Level.get_explosion_resistance",
+                "level",
+                levelId,
+                (access, level) -> access.explosionResistance(level, x, y, z),
+                0.0);
+    }
+
+    public static double Level_get_block_metadata(long levelId, double x, double y, double z) {
+        return withWorld(
+                "Level.get_block_metadata",
+                "level",
+                levelId,
+                (access, level) -> (double) access.blockMetadata(level, x, y, z),
+                0.0);
+    }
+
+    public static void Level_set_block_metadata(
+            long levelId, double x, double y, double z, double value) {
+        if (!wholeUpTo("Level.set_block_metadata", "value", value, 15)) return;
+        changeWorld(
+                "Level.set_block_metadata",
+                "level",
+                levelId,
+                (access, level) -> access.setBlockMetadata(level, x, y, z, (int) value));
+    }
+
+    public static double Level_get_ground_level(long levelId) {
+        return withWorld(
+                "Level.get_ground_level",
+                "level",
+                levelId,
+                (access, level) -> (double) access.groundLevel(level),
+                0.0);
+    }
+
+    public static double Level_get_height(long levelId, double x, double z) {
+        return withWorld(
+                "Level.get_height",
+                "level",
+                levelId,
+                (access, level) -> (double) access.height(level, x, z),
+                0.0);
+    }
+
+    public static long Level_get_item_entity(
+            long levelId, double x, double y, double z, double radius, double index) {
+        return withWorld(
+                "Level.get_item_entity",
+                "level",
+                levelId,
+                (access, level) -> {
+                    Object entity =
+                            index >= 0 && index == Math.floor(index)
+                                    ? access.itemEntityAt(level, x, y, z, radius, (int) index)
+                                    : null;
+                    return entityOption(GrugEntityType.ItemEntity, entity);
+                },
+                0L);
+    }
+
+    public static long Level_get_player(long levelId, String name) {
+        return withWorld(
+                "Level.get_player",
+                "level",
+                levelId,
+                (access, level) -> entityOption(GrugEntityType.Player, access.player(level, name)),
+                0L);
+    }
+
+    public static double Level_get_redstone_output(
+            long levelId, double x, double y, double z, double face) {
+        if (!wholeUpTo("Level.get_redstone_output", "face", face, 5)) return 0;
+        return withWorld(
+                "Level.get_redstone_output",
+                "level",
+                levelId,
+                (access, level) -> (double) access.redstoneOutput(level, x, y, z, (int) face),
+                0.0);
+    }
+
+    public static double Level_get_redstone_signal(long levelId, double x, double y, double z) {
+        return withWorld(
+                "Level.get_redstone_signal",
+                "level",
+                levelId,
+                (access, level) -> (double) access.redstoneSignal(level, x, y, z),
+                0.0);
+    }
+
+    public static boolean Level_is_side_solid(
+            long levelId, double x, double y, double z, double face) {
+        if (!wholeUpTo("Level.is_side_solid", "face", face, 5)) return false;
+        return withWorld(
+                "Level.is_side_solid",
+                "level",
+                levelId,
+                (access, level) -> access.isSideSolid(level, x, y, z, (int) face),
+                false);
+    }
+
+    public static void BlockEntity_set_light(long blockEntityId, double value) {
+        String method = "BlockEntity.set_light";
+        if (!wholeUpTo(method, "value", value, 15)) return;
+        worldChanged();
+        GrugWorldAccess access = worldAccess(method);
+        if (access == null) return;
+        access.setLight(HostFunctionHelpers.resolveBlockEntity(blockEntityId), (int) value);
+    }
+
+    public static void BlockEntity_set_redstone_output(
+            long blockEntityId, double face, double strength) {
+        String method = "BlockEntity.set_redstone_output";
+        if (!wholeUpTo(method, "face", face, 5) || !wholeUpTo(method, "strength", strength, 15)) {
+            return;
+        }
+        worldChanged();
+        GrugWorldAccess access = worldAccess(method);
+        if (access == null) return;
+        access.setRedstoneOutput(
+                HostFunctionHelpers.resolveBlockEntity(blockEntityId), (int) face, (int) strength);
+    }
+
+    public static boolean Level_swap_region(
+            long levelId,
+            long storeId,
+            double sizeX,
+            double sizeY,
+            double sizeZ,
+            double x,
+            double y,
+            double z) {
+        String method = "Level.swap_region";
+        for (double size : new double[] {sizeX, sizeY, sizeZ}) {
+            if (!(size >= 1 && size == Math.floor(size))) {
+                Grug.hostFunctionErrorHappened(
+                        Grug.statePtr,
+                        method
+                                + ": Each size has to be a whole number of at least 1, and one was "
+                                + size
+                                + ".");
+                return false;
+            }
+        }
+        worldChanged();
+        return withWorld(
+                method,
+                "level",
+                levelId,
+                (access, level) ->
+                        withStore(
+                                method,
+                                storeId,
+                                store ->
+                                        swapRegion(
+                                                access,
+                                                level,
+                                                store,
+                                                new int[] {(int) sizeX, (int) sizeY, (int) sizeZ},
+                                                new double[] {x, y, z}),
+                                false),
+                false);
+    }
+
+    /**
+     * Trades the level's cuboid for the region the store holds, or for air when it holds none. The
+     * blocks are the records of "blocks" in x, then y, then z order.
+     */
+    private static boolean swapRegion(
+            GrugWorldAccess access, Object level, GrugStore store, int[] size, double[] from) {
+        double[] stored = {
+            store.getNumber("size_x"), store.getNumber("size_y"), store.getNumber("size_z")
+        };
+        boolean empty = stored[0] == 0 && stored[1] == 0 && stored[2] == 0;
+        if (!empty && (stored[0] != size[0] || stored[1] != size[1] || stored[2] != size[2])) {
+            return false;
+        }
+        int volume = size[0] * size[1] * size[2];
+        if (!empty && store.listSize("blocks") != volume) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "Level.swap_region: The store holds "
+                            + (int) store.listSize("blocks")
+                            + " blocks and its size needs "
+                            + volume
+                            + ".");
+            return false;
+        }
+        String[] incoming = new String[volume];
+        for (int i = 0; i < volume; i++) {
+            incoming[i] = empty ? "minecraft:air" : store.getListText("blocks", i, "block");
+        }
+        String[] outgoing = new String[volume];
+        for (int i = 0; i < volume; i++) {
+            double[] at = cell(size, from, i);
+            outgoing[i] = GrugCore.getAdapter().getBlock(level, at[0], at[1], at[2]);
+        }
+        for (int i = 0; i < volume; i++) {
+            double[] at = cell(size, from, i);
+            if (!access.swapInBlock(level, at[0], at[1], at[2], incoming[i])) {
+                Grug.hostFunctionErrorHappened(
+                        Grug.statePtr, "Level.swap_region: Could not resolve block " + incoming[i]);
+            }
+        }
+        store.remove("blocks");
+        for (int i = 0; i < volume; i++) {
+            store.listAppend("blocks");
+            store.setListNumber("blocks", i, "ox", i / (size[1] * size[2]));
+            store.setListNumber("blocks", i, "oy", i / size[2] % size[1]);
+            store.setListNumber("blocks", i, "oz", i % size[2]);
+            store.setListText("blocks", i, "block", outgoing[i]);
+        }
+        store.setNumber("size_x", size[0]);
+        store.setNumber("size_y", size[1]);
+        store.setNumber("size_z", size[2]);
+        return true;
+    }
+
+    private static double[] cell(int[] size, double[] from, int index) {
+        return new double[] {
+            from[0] + index / (size[1] * size[2]),
+            from[1] + index / size[2] % size[1],
+            from[2] + index % size[2]
+        };
+    }
+
     public static <T> void print(T a) {
         synchronized (GrugErrors.printQueue) {
             GrugErrors.printQueue.add(HostFunctionHelpers.prettyFormat(a));
@@ -5437,6 +7379,32 @@ public class HostFunctions {
                         + " no greater than the second, so draw_box(0, 0, 0, 1, 1, 1) and not"
                         + " draw_box(1, 0, 0, 0, 1, 1).");
         }
+    }
+
+    public static void RenderContext_set_model_texture(long contextId, String key, String texture) {
+        String method = "RenderContext.set_model_texture";
+        if (!requireContext(method, contextId)) return;
+        // A resource string arrives with its mod's directory in front of assets/.
+        int assets = texture.startsWith("assets/") ? 0 : texture.indexOf("/assets/") + 1;
+        if (!texture.startsWith("assets/", assets) || !texture.endsWith(".png")) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr, method + ": " + texture + " is not a PNG under assets/.");
+            return;
+        }
+        String reference = GrugModels.textureReference(texture.substring(assets));
+        File file =
+                GrugResourceIndex.assetsPath(GrugCore.getAdapter().getGrugModsDirectory(), texture);
+        if (reference == null || file == null || !file.isFile()) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr, method + ": There is no texture at " + texture + ".");
+            return;
+        }
+        GrugRenderPass.setModelTexture(key, reference);
+    }
+
+    public static void RenderContext_set_full_bright(long contextId, boolean full) {
+        if (!requireContext("RenderContext.set_full_bright", contextId)) return;
+        GrugRenderPass.setFullBright(full);
     }
 
     /**
@@ -7842,6 +9810,201 @@ public class HostFunctions {
         return GrugEntities.addEntity(GrugEntityType.Option, new GrugOption(handle));
     }
 
+    /**
+     * The store of the mod whose script is running, which every block entity, level, server
+     * instance and item context of that mod shares.
+     */
+    private static long runningModStore(String method) {
+        String mod = GrugScriptDispatch.runningMod();
+        if (mod == null) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr, method + ": No mod's script is running, so there is no store.");
+            return 0;
+        }
+        return GrugEntities.addEntity(GrugEntityType.Store, GrugStore.forMod(mod));
+    }
+
+    public static long BlockEntity_get_store(long blockEntityId) {
+        if (!GrugSavedNumbers.isHolder(HostFunctionHelpers.resolveBlockEntity(blockEntityId))) {
+            Grug.hostFunctionErrorHappened(Grug.statePtr, "Only a grug block entity has a store");
+            return 0;
+        }
+        return runningModStore("BlockEntity.get_store");
+    }
+
+    public static long ItemUseContext_get_store(long contextId) {
+        return runningModStore("ItemUseContext.get_store");
+    }
+
+    public static long Level_get_store(long levelId) {
+        return runningModStore("Level.get_store");
+    }
+
+    public static long Server_get_store(long serverId) {
+        return runningModStore("Server.get_store");
+    }
+
+    /** Test only: what taking {@code stack} out of a crafting result tells the mod's instance. */
+    public static void TestTickContext_craft_item(long contextId, long playerId, long stackId) {
+        if (!requireTickContext("TestTickContext.craft_item", contextId)) return;
+        GrugServerRoots.tell(GrugTestState.currentTestMod, "item_crafted", playerId, stackId);
+    }
+
+    /** Test only: what picking {@code stack} up tells the mod's instance. */
+    public static void TestTickContext_pick_up_item(long contextId, long playerId, long stackId) {
+        if (!requireTickContext("TestTickContext.pick_up_item", contextId)) return;
+        GrugServerRoots.tell(GrugTestState.currentTestMod, "item_picked_up", playerId, stackId);
+    }
+
+    /** Test only: {@code use_block} on the face the test names rather than the one the eye sees. */
+    public static void TestTickContext_use_block_face(
+            long contextId, long levelId, double x, double y, double z, double face) {
+        if (!requireTickContext("TestTickContext.use_block_face", contextId)) return;
+        if (face != Math.floor(face) || !(face >= 0 && face <= 5)) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "TestTickContext.use_block_face: A face is a whole number from 0 to 5, not "
+                            + face
+                            + ".");
+            return;
+        }
+        worldChanged();
+        GrugUseBlockFace.force((int) face);
+        try {
+            withEntity(
+                    "TestTickContext.use_block_face",
+                    "level",
+                    levelId,
+                    level -> GrugCore.getAdapter().useBlockForTest(level, x, y, z));
+        } finally {
+            GrugUseBlockFace.force(-1);
+        }
+    }
+
+    /** Test only: the running test's own mod's rows. */
+    public static long TestTickContext_get_store(long contextId) {
+        if (!requireTickContext("TestTickContext.get_store", contextId)) return 0;
+        String mod = GrugTestState.currentTestMod;
+        if (mod == null) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "get_store: The running test is not one of a mod, so it has no store.");
+            return 0;
+        }
+        return GrugEntities.addEntity(GrugEntityType.Store, GrugStore.forMod(mod));
+    }
+
+    private static <T> T withStore(
+            String method, long storeId, Function<GrugStore, T> use, T missing) {
+        return withEntity(
+                method,
+                "store",
+                storeId,
+                store -> {
+                    try {
+                        return use.apply((GrugStore) store);
+                    } catch (GrugStore.Problem problem) {
+                        Grug.hostFunctionErrorHappened(Grug.statePtr, problem.getMessage());
+                        return missing;
+                    }
+                },
+                missing);
+    }
+
+    private static void changeStore(String method, long storeId, Consumer<GrugStore> change) {
+        withStore(
+                method,
+                storeId,
+                store -> {
+                    change.accept(store);
+                    return null;
+                },
+                null);
+    }
+
+    public static double Store_get_number(long storeId, String key) {
+        return withStore("Store.get_number", storeId, store -> store.getNumber(key), 0.0);
+    }
+
+    public static void Store_set_number(long storeId, String key, double value) {
+        changeStore("Store.set_number", storeId, store -> store.setNumber(key, value));
+    }
+
+    public static boolean Store_has(long storeId, String key) {
+        return withStore("Store.has", storeId, store -> store.has(key), false);
+    }
+
+    public static void Store_remove(long storeId, String key) {
+        changeStore("Store.remove", storeId, store -> store.remove(key));
+    }
+
+    public static double Store_list_size(long storeId, String key) {
+        return withStore("Store.list_size", storeId, store -> store.listSize(key), 0.0);
+    }
+
+    public static double Store_list_append(long storeId, String key) {
+        return withStore("Store.list_append", storeId, store -> store.listAppend(key), 0.0);
+    }
+
+    public static void Store_list_remove(long storeId, String key, double index) {
+        changeStore("Store.list_remove", storeId, store -> store.listRemove(key, index));
+    }
+
+    public static double Store_get_list_number(
+            long storeId, String key, double index, String field) {
+        return withStore(
+                "Store.get_list_number",
+                storeId,
+                store -> store.getListNumber(key, index, field),
+                0.0);
+    }
+
+    public static void Store_set_list_number(
+            long storeId, String key, double index, String field, double value) {
+        changeStore(
+                "Store.set_list_number",
+                storeId,
+                store -> store.setListNumber(key, index, field, value));
+    }
+
+    public static String Store_get_list_text(long storeId, String key, double index, String field) {
+        return withStore(
+                "Store.get_list_text", storeId, store -> store.getListText(key, index, field), "");
+    }
+
+    public static void Store_set_list_text(
+            long storeId, String key, double index, String field, String text) {
+        changeStore(
+                "Store.set_list_text",
+                storeId,
+                store -> store.setListText(key, index, field, text));
+    }
+
+    public static void Store_sort_list(long storeId, String key, String field, boolean descending) {
+        changeStore("Store.sort_list", storeId, store -> store.sortList(key, field, descending));
+    }
+
+    public static long Store_get_list_item(long storeId, String key, double index, String field) {
+        return withStore(
+                "Store.get_list_item",
+                storeId,
+                store -> itemOption(store.getListItem(key, index, field)),
+                0L);
+    }
+
+    public static void Store_set_list_item(
+            long storeId, String key, double index, String field, long itemId) {
+        withEntity(
+                "Store.set_list_item",
+                "item",
+                itemId,
+                item ->
+                        changeStore(
+                                "Store.set_list_item",
+                                storeId,
+                                store -> store.setListItem(key, index, field, item)));
+    }
+
     public static void BlockInitContext_set_custom_render(long contextId) {
         GrugBlockData block =
                 requireBlockInitContext("BlockInitContext.set_custom_render", contextId);
@@ -8093,10 +10256,111 @@ public class HostFunctions {
         block.hasShape = true;
     }
 
-    /**
-     * The block whose {@code init()} {@code contextId} was passed to, or null, after a report, when
-     * that call is not the one running now.
-     */
+    public static void BlockInitContext_set_harvest_tool(
+            long contextId, String toolClass, double harvestLevel) {
+        GrugBlockData block =
+                requireLoaderDeclaration("BlockInitContext.set_harvest_tool", contextId);
+        if (block == null) return;
+
+        if (!toolClass.equals("pickaxe")
+                && !toolClass.equals("axe")
+                && !toolClass.equals("shovel")) {
+            GrugModTreeDefect.report(
+                    block.id
+                            + ": set_harvest_tool() takes \"pickaxe\", \"axe\" or \"shovel\", and"
+                            + " the tool class was \""
+                            + toolClass
+                            + "\".");
+            return;
+        }
+
+        block.harvestTool = toolClass;
+        block.harvestLevel = (int) harvestLevel;
+    }
+
+    public static void BlockInitContext_set_face_metadata(long contextId) {
+        GrugBlockData block =
+                requireLoaderDeclaration("BlockInitContext.set_face_metadata", contextId);
+        if (block == null) return;
+
+        block.faceMetadata = true;
+    }
+
+    public static void BlockInitContext_set_slab(long contextId) {
+        GrugBlockData block = requireLoaderDeclaration("BlockInitContext.set_slab", contextId);
+        if (block == null) return;
+
+        block.slab = true;
+    }
+
+    public static void BlockInitContext_set_stairs(long contextId) {
+        GrugBlockData block = requireLoaderDeclaration("BlockInitContext.set_stairs", contextId);
+        if (block == null) return;
+
+        block.stairs = true;
+    }
+
+    public static void ItemInitContext_set_part_host(long contextId, String block) {
+        GrugItemData item = requireItemDeclaration("ItemInitContext.set_part_host", contextId);
+        if (item == null) return;
+
+        item.partHost = block;
+    }
+
+    public static void ItemInitContext_set_dispenser_use(long contextId) {
+        GrugItemData item = requireItemDeclaration("ItemInitContext.set_dispenser_use", contextId);
+        if (item == null) return;
+
+        item.dispenserUse = true;
+    }
+
+    public static long ItemInitContext_add_listed_stack(long contextId) {
+        GrugItemData item = requireItemDeclaration("ItemInitContext.add_listed_stack", contextId);
+        if (item == null) return 0L;
+
+        GrugStore bag = new GrugStore();
+        item.listedStacks.add(bag);
+        return GrugEntities.addEntity(GrugEntityType.Store, bag);
+    }
+
+    public static long BlockInitContext_add_listed_stack(long contextId) {
+        GrugBlockData block =
+                requireLoaderDeclaration("BlockInitContext.add_listed_stack", contextId);
+        if (block == null) return 0L;
+
+        GrugStore bag = new GrugStore();
+        block.listedStacks.add(bag);
+        return GrugEntities.addEntity(GrugEntityType.Store, bag);
+    }
+
+    public static void BlockInitContext_set_replaceable(long contextId) {
+        GrugBlockData block =
+                requireLoaderDeclaration("BlockInitContext.set_replaceable", contextId);
+        if (block == null) return;
+
+        block.replaceable = true;
+    }
+
+    public static void BlockInitContext_set_untargetable(long contextId) {
+        GrugBlockData block =
+                requireLoaderDeclaration("BlockInitContext.set_untargetable", contextId);
+        if (block == null) return;
+
+        block.untargetable = true;
+    }
+
+    private static GrugItemData requireItemDeclaration(String method, long contextId) {
+        GrugItemData item = requireItemInitContext(method, contextId);
+        if (item == null) return null;
+
+        if (!GrugCore.getAdapter().appliesItemDeclaration(method)) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr, method + " is not implemented on this loader yet (#2439).");
+            return null;
+        }
+        return item;
+    }
+
     /** Declares how many items one stack of this item holds. */
     public static void ItemInitContext_set_max_stack(long contextId, double size) {
         if (!requireContext(
@@ -8123,6 +10387,76 @@ public class HostFunctions {
         item.maxStack = (int) size;
     }
 
+    public static void ItemInitContext_set_durability(long contextId, double uses) {
+        GrugItemData item = requireItemInitContext("ItemInitContext.set_durability", contextId);
+        if (item == null) return;
+
+        if (!(uses >= 1)) {
+            reportItemDefect(item, "set_durability", "the uses have to be at least 1", uses);
+            return;
+        }
+        item.durability = (int) uses;
+    }
+
+    public static void ItemInitContext_set_tool(
+            long contextId, String toolClass, double harvestLevel, double speed) {
+        GrugItemData item = requireItemInitContext("ItemInitContext.set_tool", contextId);
+        if (item == null) return;
+
+        if (!TOOL_CLASSES.contains(toolClass)) {
+            GrugModTreeDefect.report(
+                    item.id + ": set_tool(): \"" + toolClass + "\" is not a tool class.");
+            return;
+        }
+        item.toolClass = toolClass;
+        item.harvestLevel = (int) harvestLevel;
+        item.toolSpeed = (float) speed;
+    }
+
+    public static void ItemInitContext_set_attack_damage(long contextId, double damage) {
+        GrugItemData item = requireItemInitContext("ItemInitContext.set_attack_damage", contextId);
+        if (item == null) return;
+
+        item.attackDamage = (int) damage;
+    }
+
+    private static final List<String> TOOL_CLASSES =
+            Arrays.asList("pickaxe", "axe", "shovel", "hoe", "sword");
+
+    private static void reportItemDefect(
+            GrugItemData item, String method, String rule, double value) {
+        GrugModTreeDefect.report(
+                item.id + ": " + method + "(): " + rule + ", and was " + value + ".");
+    }
+
+    /** {@link #requireBlockInitContext} for an item's {@code init()}. */
+    private static GrugItemData requireItemInitContext(String method, long contextId) {
+        if (!requireContext(method, "init", contextId, GrugDeclarations.itemInitContext())) {
+            return null;
+        }
+        return GrugDeclarations.itemInitContext().item;
+    }
+
+    /**
+     * {@link #requireBlockInitContext} for a declaration that only some loaders apply so far: the
+     * others report it, so a block never silently loses what it declared (#2439).
+     */
+    private static GrugBlockData requireLoaderDeclaration(String method, long contextId) {
+        GrugBlockData block = requireBlockInitContext(method, contextId);
+        if (block == null) return null;
+
+        if (!GrugCore.getAdapter().appliesBlockDeclaration(method)) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr, method + " is not implemented on this loader yet (#2439).");
+            return null;
+        }
+        return block;
+    }
+
+    /**
+     * The block whose {@code init()} {@code contextId} was passed to, or null, after a report, when
+     * that call is not the one running now.
+     */
     private static GrugBlockData requireBlockInitContext(String method, long contextId) {
         if (!requireContext(method, "init", contextId, GrugDeclarations.initContext())) {
             return null;
@@ -8178,6 +10512,24 @@ public class HostFunctions {
     /** The smaller of two numbers, NaN propagating and -0.0 winning against 0.0, as in Java. */
     public static double Math_min(double a, double b) {
         return Math.min(a, b);
+    }
+
+    /** A number raised to a power, from {@code StrictMath} so every platform agrees. */
+    public static double Math_pow(double base, double exponent) {
+        return StrictMath.pow(base, exponent);
+    }
+
+    /**
+     * Java's {@code int ^}: each number is cut to a whole number and its low 32 bits, and NaN and
+     * the infinities count as 0.
+     */
+    public static double Math_xor(double first, double second) {
+        return lowBits(first) ^ lowBits(second);
+    }
+
+    private static int lowBits(double value) {
+        // The remainder of NaN or an infinity is NaN, which casts to 0.
+        return (int) (long) (value % 4294967296.0);
     }
 
     /**
@@ -8255,6 +10607,15 @@ public class HostFunctions {
             return new java.math.BigDecimal(value).toBigInteger().toString();
         }
         return GrugJavaNumbers.doubleText(value);
+    }
+
+    /** The sign of Java's {@code String.compareTo}: -1, 0 or 1. */
+    public static double String_compare(String first, String second) {
+        return Integer.signum(first.compareTo(second));
+    }
+
+    public static String String_lowercase(String text) {
+        return text.toLowerCase(Locale.ROOT);
     }
 
     /** The two texts joined, the first then the second. */
@@ -8684,5 +11045,566 @@ public class HostFunctions {
                     + ".";
         }
         return null;
+    }
+
+    // Orientation (#2439), saved with the block entity.
+
+    private static Object orientedEntity(String method, long blockEntityId) {
+        Object blockEntity = HostFunctionHelpers.resolveBlockEntity(blockEntityId);
+        if (!GrugSavedNumbers.isHolder(blockEntity)) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "BlockEntity." + method + ": Only a grug block entity has an orientation.");
+            return null;
+        }
+        return blockEntity;
+    }
+
+    private static void saveOrientation(Object blockEntity, double saved) {
+        worldChanged();
+        GrugSavedNumbers.set(blockEntity, GrugOrientation.KEY, saved);
+        GrugCore.getAdapter().redraw(blockEntity);
+    }
+
+    public static double BlockEntity_get_forward(long blockEntityId) {
+        Object blockEntity = orientedEntity("get_forward", blockEntityId);
+        return blockEntity == null
+                ? 0
+                : GrugOrientation.forward(GrugSavedNumbers.get(blockEntity, GrugOrientation.KEY));
+    }
+
+    public static double BlockEntity_get_up(long blockEntityId) {
+        Object blockEntity = orientedEntity("get_up", blockEntityId);
+        return blockEntity == null
+                ? 0
+                : GrugOrientation.up(GrugSavedNumbers.get(blockEntity, GrugOrientation.KEY));
+    }
+
+    public static void BlockEntity_set_orientation(long blockEntityId, double forward, double up) {
+        String problem = GrugOrientation.problem(forward, up);
+        if (problem != null) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr, "BlockEntity.set_orientation: " + problem);
+            return;
+        }
+        Object blockEntity = orientedEntity("set_orientation", blockEntityId);
+        if (blockEntity != null) {
+            saveOrientation(blockEntity, GrugOrientation.pack((int) forward, (int) up));
+        }
+    }
+
+    public static void BlockEntity_orient_to(long blockEntityId, long playerId) {
+        Object blockEntity = orientedEntity("orient_to", blockEntityId);
+        if (blockEntity == null) return;
+        withEntity(
+                "BlockEntity.orient_to",
+                "player",
+                playerId,
+                player -> {
+                    ModLoaderAdapter adapter = GrugCore.getAdapter();
+                    saveOrientation(
+                            blockEntity,
+                            GrugOrientation.facingPlayer(
+                                    adapter.playerYaw(player), adapter.playerPitch(player)));
+                });
+    }
+
+    public static void BlockEntity_turn(long blockEntityId, double axis) {
+        if (!GrugOrientation.isDirection(axis)) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "BlockEntity.turn: The axis is a direction from 0 to 5, not " + axis + ".");
+            return;
+        }
+        Object blockEntity = orientedEntity("turn", blockEntityId);
+        if (blockEntity == null) return;
+        double saved = GrugSavedNumbers.get(blockEntity, GrugOrientation.KEY);
+        saveOrientation(
+                blockEntity,
+                GrugOrientation.pack(
+                        GrugOrientation.turned(GrugOrientation.forward(saved), (int) axis),
+                        GrugOrientation.turned(GrugOrientation.up(saved), (int) axis)));
+    }
+
+    public static void RenderContext_draw_oriented_model(
+            long contextId, String modelPath, double forward, double up) {
+        String problem = GrugOrientation.problem(forward, up);
+        if (problem != null) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr, "RenderContext.draw_oriented_model: " + problem);
+            return;
+        }
+        int[] turns = GrugOrientation.quarterTurns((int) forward, (int) up);
+        RenderContext_draw_model(
+                contextId, modelPath, turns[0] * 90, turns[1] * 90, turns[2] * 90, 0, 0, 0);
+    }
+
+    public static void RenderFrameContext_draw_oriented_model(
+            long contextId, String modelPath, double forward, double up, double spin) {
+        String method = "RenderFrameContext.draw_oriented_model";
+        if (!requireContext(method, contextId)) return;
+        String problem = GrugOrientation.problem(forward, up);
+        if (problem == null) {
+            problem =
+                    GrugRenderPass.recordOrientedFrameModel(
+                            GrugCore.getAdapter().getGrugModsDirectory(),
+                            modelPath,
+                            spin,
+                            GrugOrientation.quarterTurns((int) forward, (int) up));
+        }
+        if (problem != null) {
+            Grug.hostFunctionErrorHappened(Grug.statePtr, method + ": " + problem);
+        }
+    }
+
+    public static void RenderFrameContext_draw_turned_model(
+            long contextId,
+            String modelPath,
+            double xDegrees,
+            double yDegrees,
+            double zDegrees,
+            double dx,
+            double dy,
+            double dz) {
+        String method = "RenderFrameContext.draw_turned_model";
+        if (!requireContext(method, contextId)) return;
+        String problem =
+                GrugRenderPass.recordTurnedFrameModel(
+                        GrugCore.getAdapter().getGrugModsDirectory(),
+                        modelPath,
+                        xDegrees,
+                        yDegrees,
+                        zDegrees,
+                        dx,
+                        dy,
+                        dz);
+        if (problem != null) {
+            Grug.hostFunctionErrorHappened(Grug.statePtr, method + ": " + problem);
+        }
+    }
+
+    // What the players are told (#2439).
+
+    public static void Level_play_sound(
+            long levelId, double x, double y, double z, String sound, double volume, double pitch) {
+        String problem = soundNameProblem(sound);
+        if (problem == null && !(Double.isFinite(volume) && Double.isFinite(pitch))) {
+            problem = "The volume and pitch have to be finite.";
+        }
+        if (problem != null) {
+            Grug.hostFunctionErrorHappened(Grug.statePtr, "Level.play_sound: " + problem);
+            return;
+        }
+        GrugHeard.sound(sound);
+        withWorld(
+                "Level.play_sound",
+                "level",
+                levelId,
+                (access, level) -> {
+                    if (!access.playSound(
+                            level,
+                            x,
+                            y,
+                            z,
+                            sound.substring(sound.indexOf(':') + 1),
+                            (float) volume,
+                            (float) pitch)) {
+                        Grug.hostFunctionErrorHappened(
+                                Grug.statePtr,
+                                "Level.play_sound is not implemented on this loader yet (#2439).");
+                    }
+                    return null;
+                },
+                null);
+    }
+
+    public static void Player_send_message(long playerId, String text) {
+        GrugHeard.chat(text);
+        withAccess(
+                "Player.send_message",
+                "player",
+                playerId,
+                (access, player) -> {
+                    if (!access.sendMessage(player, text)) {
+                        Grug.hostFunctionErrorHappened(
+                                Grug.statePtr,
+                                "Player.send_message is not implemented on this loader yet"
+                                        + " (#2439).");
+                    }
+                    return null;
+                },
+                null);
+    }
+
+    public static double TestTickContext_heard_sounds(long contextId, String name) {
+        if (!requireTickContext("TestTickContext.heard_sounds", contextId)) return 0;
+        return GrugHeard.sounds(name);
+    }
+
+    public static double TestTickContext_heard_chat(long contextId, String line) {
+        if (!requireTickContext("TestTickContext.heard_chat", contextId)) return 0;
+        return GrugHeard.chats(line);
+    }
+
+    public static void TestTickContext_set_sneaking(
+            long contextId, long playerId, boolean sneaking) {
+        if (!requireTickContext("TestTickContext.set_sneaking", contextId)) return;
+        withEntity(
+                "TestTickContext.set_sneaking",
+                "player",
+                playerId,
+                player -> GrugTestState.forcedSneaking = sneaking);
+    }
+
+    public static void TestTickContext_use_held_item(long contextId, long playerId) {
+        if (!requireTickContext("TestTickContext.use_held_item", contextId)) return;
+        worldChanged();
+        withAccess(
+                "TestTickContext.use_held_item",
+                "player",
+                playerId,
+                (access, player) -> {
+                    if (!access.useHeldItem(player)) {
+                        Grug.hostFunctionErrorHappened(
+                                Grug.statePtr,
+                                "TestTickContext.use_held_item: The held item has no use to run.");
+                    }
+                    return null;
+                },
+                null);
+    }
+
+    // Stacks in records and copies (#2439).
+
+    public static boolean ItemStack_matches(long stackId, long otherId) {
+        return withStacks(
+                "ItemStack.matches",
+                "item stack",
+                stackId,
+                (stacks, stack) ->
+                        withStack(
+                                "ItemStack.matches",
+                                otherId,
+                                other -> sameStack(stacks, stack, other),
+                                false),
+                false);
+    }
+
+    private static boolean sameStack(GrugStacks stacks, Object stack, Object other) {
+        ModLoaderAdapter adapter = GrugCore.getAdapter();
+        return adapter.getStackItem(stack) == adapter.getStackItem(other)
+                && adapter.getStackDamage(stack) == adapter.getStackDamage(other)
+                && Objects.equals(stacks.customName(stack), stacks.customName(other))
+                && GrugStore.sameData(stacks.dataId(stack), stacks.dataId(other));
+    }
+
+    public static long ItemStack_with_count(long stackId, double count) {
+        if (!(count >= 1 && count <= Integer.MAX_VALUE && count == Math.floor(count))) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "ItemStack.with_count: The count has to be a whole number from 1, and was "
+                            + count
+                            + ".");
+            return 0;
+        }
+        return withStacks(
+                "ItemStack.with_count",
+                "item stack",
+                stackId,
+                (stacks, stack) -> {
+                    Object copy = stacks.withCount(stack, (int) count);
+                    if (copy == null) {
+                        Grug.hostFunctionErrorHappened(
+                                Grug.statePtr,
+                                "ItemStack.with_count is not implemented on this loader yet"
+                                        + " (#2439).");
+                        return 0L;
+                    }
+                    return GrugEntities.addEntity(GrugEntityType.ItemStack, copy);
+                },
+                0L);
+    }
+
+    public static long Store_get_list_stack(long storeId, String key, double index, String field) {
+        return withStore(
+                "Store.get_list_stack",
+                storeId,
+                store -> {
+                    Object stack = store.getListStack(key, index, field);
+                    GrugStacks stacks = stacks("Store.get_list_stack");
+                    return stackOption(
+                            stack == null || stacks == null ? null : stacks.copyStack(stack));
+                },
+                0L);
+    }
+
+    public static void Store_set_list_stack(
+            long storeId, String key, double index, String field, long stackId) {
+        withStacks(
+                "Store.set_list_stack",
+                "item stack",
+                stackId,
+                (stacks, stack) -> {
+                    changeStore(
+                            "Store.set_list_stack",
+                            storeId,
+                            store ->
+                                    store.setListStack(key, index, field, stacks.copyStack(stack)));
+                    return null;
+                },
+                null);
+    }
+
+    public static double Level_get_light(long levelId, double x, double y, double z) {
+        return withWorld(
+                "Level.get_light",
+                "level",
+                levelId,
+                (access, level) -> (double) access.light(level, x, y, z),
+                0.0);
+    }
+
+    public static double Level_get_light_opacity(long levelId, double x, double y, double z) {
+        return withWorld(
+                "Level.get_light_opacity",
+                "level",
+                levelId,
+                (access, level) -> (double) access.lightOpacity(level, x, y, z),
+                0.0);
+    }
+
+    public static boolean Level_is_raining_at(long levelId, double x, double y, double z) {
+        return withWorld(
+                "Level.is_raining_at",
+                "level",
+                levelId,
+                (access, level) -> access.rainingAt(level, x, y, z),
+                false);
+    }
+
+    public static double Level_count_entities_in_chunk(long levelId, double x, double z) {
+        return withWorld(
+                "Level.count_entities_in_chunk",
+                "level",
+                levelId,
+                (access, level) -> (double) access.entityCountInChunk(level, x, z),
+                0.0);
+    }
+
+    public static void Level_damage_entities(
+            long levelId, double x, double y, double z, double radius, double amount) {
+        changeWorld(
+                "Level.damage_entities",
+                "level",
+                levelId,
+                (access, level) -> access.damageEntities(level, x, y, z, radius, amount));
+    }
+
+    public static void Level_prime_tnt(long levelId, double x, double y, double z, double fuse) {
+        changeWorld(
+                "Level.prime_tnt",
+                "level",
+                levelId,
+                (access, level) -> {
+                    if (!access.primeTnt(level, x, y, z, (int) fuse)) {
+                        Grug.hostFunctionErrorHappened(
+                                Grug.statePtr, "Level.prime_tnt: the block is not minecraft:tnt");
+                    }
+                });
+    }
+
+    public static long Server_get_level(long serverId, String dimension) {
+        ModLoaderAdapter adapter = GrugCore.getAdapter();
+        Object level = adapter.getLevel();
+        boolean loaded = level != null && dimension.equals(adapter.levelDimension(level));
+        Object handle = loaded ? GrugEntities.addEntity(GrugEntityType.Level, level) : null;
+        return GrugEntities.addEntity(GrugEntityType.Option, new GrugOption(handle));
+    }
+
+    public static double Player_get_held_slot(long playerId) {
+        return withStacks(
+                "Player.get_held_slot",
+                "player",
+                playerId,
+                (stacks, player) -> (double) stacks.heldSlot(player),
+                0.0);
+    }
+
+    public static void Player_set_inventory_stack(long playerId, double slot, long stackId) {
+        worldChanged();
+        withStacks(
+                "Player.set_inventory_stack",
+                "player",
+                playerId,
+                (stacks, player) ->
+                        withStack(
+                                "Player.set_inventory_stack",
+                                stackId,
+                                stack -> {
+                                    if (inventorySlot("Player.set_inventory_stack", slot)) {
+                                        stacks.setInventoryStack(player, (int) slot, stack);
+                                    }
+                                    return null;
+                                },
+                                null),
+                null);
+    }
+
+    public static String item_block(long itemId, double damage) {
+        return withWorld(
+                "item_block",
+                "item",
+                itemId,
+                (access, item) -> access.itemBlock(item, (int) damage),
+                "");
+    }
+
+    public static double item_max_damage(long itemId) {
+        return withStacks(
+                "item_max_damage",
+                "item",
+                itemId,
+                (stacks, item) -> (double) stacks.maxDamage(item),
+                0.0);
+    }
+
+    /** No ore dictionary before Forge's: an item matches itself at its damage alone. */
+    public static boolean ore_matches(
+            long itemId, double damage, long otherId, double otherDamage) {
+        return withEntity(
+                "ore_matches",
+                "item",
+                itemId,
+                item ->
+                        withEntity(
+                                "ore_matches",
+                                "item",
+                                otherId,
+                                other -> item == other && damage == otherDamage,
+                                false),
+                false);
+    }
+
+    public static void ItemStack_clear_custom_name(long stackId) {
+        worldChanged();
+        withStacks(
+                "ItemStack.clear_custom_name",
+                "item stack",
+                stackId,
+                (stacks, stack) -> {
+                    stacks.setCustomName(stack, null);
+                    return null;
+                },
+                null);
+    }
+
+    public static long BlockEntity_get_saved_list_stack(
+            long blockEntityId, String name, double index) {
+        return withSavedRecord(
+                "get_saved_list_stack",
+                blockEntityId,
+                name,
+                index,
+                (blockEntity, record) -> {
+                    GrugStacks stacks = stacks("BlockEntity.get_saved_list_stack");
+                    Object stack = record.stack();
+                    return stackOption(
+                            stack == null || stacks == null ? null : stacks.copyStack(stack));
+                },
+                () -> stackOption(null));
+    }
+
+    public static void BlockEntity_set_saved_list_stack(
+            long blockEntityId, String name, double index, long stackId) {
+        worldChanged();
+        withSavedRecord(
+                "set_saved_list_stack",
+                blockEntityId,
+                name,
+                index,
+                (blockEntity, record) ->
+                        withStacks(
+                                "BlockEntity.set_saved_list_stack",
+                                "item stack",
+                                stackId,
+                                (stacks, stack) -> {
+                                    GrugSavedLists.setStack(
+                                            blockEntity, record, stacks.copyStack(stack));
+                                    return null;
+                                },
+                                null),
+                NO_RESULT);
+    }
+
+    public static double BlockEntity_get_viewer_count(long blockEntityId) {
+        return (double)
+                GrugCore.getAdapter()
+                        .viewerCount(HostFunctionHelpers.resolveBlockEntity(blockEntityId));
+    }
+
+    public static long RenderContext_get_viewer(long contextId) {
+        if (!requireContext("RenderContext.get_viewer", contextId)) return 0;
+        GrugRenderPass.askViewer();
+        return entityOption(GrugEntityType.Player, GrugCore.getAdapter().meshViewer());
+    }
+
+    public static void RenderFrameContext_draw_flat_item(
+            long contextId,
+            long itemId,
+            double damage,
+            double face,
+            double u,
+            double v,
+            double size) {
+        String method = "RenderFrameContext.draw_flat_item";
+        if (!requireFaceDraw(method, contextId, face, u, v, size)) return;
+        if (!(damage >= 0 && damage <= Integer.MAX_VALUE && damage == Math.floor(damage))) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr, method + ": The damage has to be a whole number from 0 up.");
+            return;
+        }
+        withEntity(
+                method,
+                "item",
+                itemId,
+                item ->
+                        GrugRenderPass.recordFace(
+                                GrugFaceDraw.icon(item, (int) damage, (int) face, u, v, size)));
+    }
+
+    public static void RenderFrameContext_draw_text(
+            long contextId,
+            String text,
+            double face,
+            double u,
+            double v,
+            double height,
+            long colorId) {
+        String method = "RenderFrameContext.draw_text";
+        if (!requireFaceDraw(method, contextId, face, u, v, height)) return;
+        withEntity(
+                method,
+                "color",
+                colorId,
+                color ->
+                        GrugRenderPass.recordFace(
+                                GrugFaceDraw.line(
+                                        text, ((Color) color).getRGB(), (int) face, u, v, height)));
+    }
+
+    private static boolean requireFaceDraw(
+            String method, long contextId, double face, double u, double v, double size) {
+        if (!requireContext(method, contextId)) return false;
+        if (!GrugCore.getAdapter().drawsFaceOverlays()) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr, method + " is not implemented on this loader yet (#2439).");
+            return false;
+        }
+        String problem = GrugFaceDraw.problem(face, u, v, size);
+        if (problem != null) {
+            Grug.hostFunctionErrorHappened(Grug.statePtr, method + ": " + problem);
+            return false;
+        }
+        return true;
     }
 }

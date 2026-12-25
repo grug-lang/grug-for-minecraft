@@ -1,0 +1,77 @@
+# GridSplitDetector and Grid.remove, from Applied Energistics 2 rv3-beta-6 (#2439): removing the
+# middle cable of a three node line leaves the drive and the chest unreachable from each other, so
+# each reports a grid of its own. The old id is a split of one id and both pieces draw a fresh id
+# (#1836), and the old grid row leaves the store.
+step: number = 0
+old_id: string = ""
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_drive")
+        level.place_block(x + 1, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_white")))
+        ctx.use_block(level, x + 1, y, z)
+        level.place_block(x + 2, y, z, "grug:me_chest")
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        drive: number = _slot(ctx, store, level, x, y, z)
+        cable: number = _slot(ctx, store, level, x + 1, y, z)
+        chest: number = _slot(ctx, store, level, x + 2, y, z)
+        old_id = store.get_list_text("nodes", drive, "grid")
+        ctx.assert(store.get_list_text("nodes", cable, "grid") == old_id, "The cable should start in the drive's grid.")
+        ctx.assert(store.get_list_text("nodes", chest, "grid") == old_id, "The chest should start in the drive's grid.")
+        ctx.assert(store.get_list_number(String.concat("grid/", old_id), 0, "nodes") == 3, "The grid should start with three nodes.")
+        ctx.break_block(level, x + 1, y, z)
+        step = 2
+        ctx.not_done()
+    } else {
+        drive: number = _slot(ctx, store, level, x, y, z)
+        chest: number = _slot(ctx, store, level, x + 2, y, z)
+        drive_id: string = store.get_list_text("nodes", drive, "grid")
+        chest_id: string = store.get_list_text("nodes", chest, "grid")
+        ctx.assert(drive_id != chest_id, "Removing the cable should leave the drive and the chest in different grids.")
+        ctx.assert(drive_id != old_id, "A split should give the drive's piece a fresh grid id.")
+        ctx.assert(chest_id != old_id, "A split should give the chest's piece a fresh grid id.")
+        ctx.assert(store.get_list_number(String.concat("grid/", drive_id), 0, "nodes") == 1, "The drive's grid should hold one node.")
+        ctx.assert(store.get_list_number(String.concat("grid/", chest_id), 0, "nodes") == 1, "The chest's grid should hold one node.")
+        ctx.assert(not store.has(String.concat("grid/", old_id)), "The old grid row should leave the store.")
+        ctx.assert(not _listed(store, old_id), "The grids list should no longer name the old grid.")
+    }
+}
+
+# The node slot at a position: the position row holds the slot plus one, which is how the root finds
+# a neighbour, so a test reads the same row the network does.
+local _slot(ctx: TestTickContext, store: Store, level: Level, x: number, y: number, z: number) number {
+    key: string = String.concat("node/", level.dimension())
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    slot: number = store.get_number(key) - 1
+    ctx.assert(slot >= 0, "A placed node should have a slot.")
+    return slot
+}
+
+# Whether the grids list names an id, which a removed grid row must not.
+local _listed(store: Store, id: string) bool {
+    index: number = 0
+    count: number = store.list_size("grids")
+    while index < count {
+        if store.get_list_text("grids", index, "id") == id {
+            return true
+        }
+        index = index + 1
+    }
+    return false
+}

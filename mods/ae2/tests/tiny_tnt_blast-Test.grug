@@ -1,0 +1,73 @@
+# EntityTinyTNTPrimed.explode (#2942). A lit Tiny TNT becomes a primed block at once. Stone under and
+# beside it is destroyed and drops cobblestone, while stone above the raised blast centre, stone two
+# away and obsidian beside survive, a sheep beside is hurt, and a Tiny TNT beside is primed with the
+# short fuse rather than dropped.
+step: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(400)
+}
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 3
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        level.place_block(x, y - 1, z, "minecraft:stone")
+        level.place_block(x + 1, y, z, "minecraft:stone")
+        level.place_block(x, y + 1, z, "minecraft:stone")
+        level.place_block(x, y, z + 1, "minecraft:obsidian")
+        level.place_block(x + 2, y, z, "minecraft:stone")
+        level.place_block(x - 1, y - 1, z, "minecraft:obsidian")
+        level.place_block(x - 1, y, z, "grug:me_tiny_tnt")
+        level.place_block(x, y, z, "grug:me_tiny_tnt")
+        ctx.remove_entities(level, "item")
+        ctx.set_held_item(player, item(resource_location("minecraft:flint_and_steel")))
+        ctx.use_block(level, x, y, z)
+        step = 1
+        ctx.not_done()
+        return
+    }
+    if step == 1 {
+        if not level.is_air(x, y, z) {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(ctx.primed_block_count(level, "grug:me_tiny_tnt", x, y, z, 2) == 1, "A lit Tiny TNT should be a primed block.")
+        ctx.assert(level.get_block(x, y - 1, z) == "minecraft:stone", "The fuse should be running.")
+        step = 2
+        ctx.not_done()
+        return
+    }
+    if step == 2 {
+        if not level.is_air(x, y - 1, z) {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(level.is_air(x + 1, y, z), "The stone beside the blast should be destroyed.")
+        ctx.assert(level.get_block(x, y + 1, z) == "minecraft:stone", "The stone above the blast should survive.")
+        ctx.assert(level.get_block(x, y, z + 1) == "minecraft:obsidian", "Obsidian should survive.")
+        ctx.assert(level.get_block(x + 2, y, z) == "minecraft:stone", "Stone two away should survive.")
+        cobblestone: Item = item(resource_location("minecraft:cobblestone"))
+        ctx.assert(level.count_item_entities_of(x, y, z, 3, cobblestone) == 2, "Each destroyed stone should drop one cobblestone.")
+        ctx.assert(level.is_air(x - 1, y, z), "A Tiny TNT the blast reaches should be primed.")
+        ctx.assert(ctx.primed_block_count(level, "grug:me_tiny_tnt", x, y, z, 3) == 1, "The chained Tiny TNT should be a primed block.")
+        tnt: Item = item(resource_location("grug:me_tiny_tnt"))
+        ctx.assert(level.count_item_entities_of(x, y, z, 3, tnt) == 0, "A chained Tiny TNT should drop nothing.")
+        step = 3
+        ctx.not_done()
+        return
+    }
+    if step == 3 {
+        if ctx.primed_block_count(level, "grug:me_tiny_tnt", x, y, z, 6) > 0 {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(ctx.heard_sounds("minecraft:entity.tnt.primed") == 2, "Each primed Tiny TNT should be heard.")
+        ctx.assert(ctx.heard_sounds("minecraft:entity.generic.explode") == 2, "Each blast should be heard.")
+    }
+}

@@ -1,0 +1,108 @@
+# The tooltips, name suffixes, bars and data-dependent icons of the items whose reference draws them
+# from the stack's data: ItemBasicStorageCell, AERootPoweredItem, ToolColorApplicator,
+# ItemEncodedPattern with its renderer, ToolBiometricCard, ToolMemoryCard and ToolWirelessTerminal.
+export tick(ctx: TestTickContext) {
+    player: Player = ctx.get_player()
+    _cell(ctx, player)
+    _partition(ctx, player)
+    _applicator(ctx, player)
+    _pattern(ctx, player)
+    _cards(ctx, player)
+    _seed(ctx, player)
+    _spatial(ctx, player)
+}
+
+local _cell(ctx: TestTickContext, player: Player) {
+    stack: ItemStack = _hold(ctx, player, item(resource_location("grug:me_storage_cell_4k")))
+    ctx.assert(ctx.item_tooltip(stack) == "0 of 4096 Bytes Used\n0 of 63 Types", "An empty 4k cell should show no use.")
+    _row(stack.get_data(), "rows", item(resource_location("minecraft:cobblestone")), 9)
+    ctx.assert(ctx.item_tooltip(stack) == "34 of 4096 Bytes Used\n1 of 63 Types", "One type and 9 items take 32 + 2 bytes.")
+}
+
+local _hold(ctx: TestTickContext, player: Player, it: Item) ItemStack {
+    ctx.set_held_item(player, it)
+    return player.get_held_stack().unwrap()
+}
+
+local _row(bag: Store, list: string, it: Item, count: number) {
+    row: number = bag.list_append(list)
+    bag.set_list_item(list, row, "item", it)
+    bag.set_list_number(list, row, "damage", 0)
+    bag.set_list_number(list, row, "count", count)
+}
+
+local _partition(ctx: TestTickContext, player: Player) {
+    stack: ItemStack = _hold(ctx, player, item(resource_location("grug:me_storage_cell_1k")))
+    bag: Store = stack.get_data()
+    _row(bag, "config", item(resource_location("minecraft:cobblestone")), 1)
+    ctx.assert(ctx.item_tooltip(stack) == "0 of 1024 Bytes Used\n0 of 63 Types\nPartitioned - Included Precise", "A partitioned cell should say how it is filtered.")
+    _row(bag, "upgrades", item(resource_location("grug:me_inverter_card")), 1)
+    _row(bag, "upgrades", item(resource_location("grug:me_fuzzy_card")), 1)
+    ctx.assert(ctx.item_tooltip(stack) == "0 of 1024 Bytes Used\n0 of 63 Types\nPartitioned - Excluded Fuzzy", "The inverter and fuzzy cards should change the line.")
+}
+
+local _applicator(ctx: TestTickContext, player: Player) {
+    stack: ItemStack = _hold(ctx, player, item(resource_location("grug:me_color_applicator")))
+    bag: Store = stack.get_data()
+    ctx.assert(ctx.item_name_suffix(stack) == " - Empty", "An empty applicator should say so.")
+    ctx.assert(ctx.item_icon(stack) == "", "An empty applicator should keep its model.")
+    bag.set_number("internalCurrentPower", 5000)
+    ctx.assert(ctx.item_bar(stack) == 0.25, "A quarter of the battery should be a quarter bar.")
+    _row(bag, "rows", item(resource_location("grug:me_paint_ball_red")), 8)
+    ctx.assert(ctx.item_name_suffix(stack) == " - Red", "The name should carry the selected colour.")
+    ctx.assert(ctx.item_tooltip(stack) == "Stored Energy: 5000 AE - 25%\n9 of 512 Bytes Used\n1 of 27 Types", "The applicator should show its charge and its cell.")
+    ctx.assert(ctx.item_icon(stack) == "ae2/assets/grug/textures/item/me_color_applicator.png#ffffff\nae2/assets/grug/textures/item/me_color_applicator_tip_dark.png#a50029\nae2/assets/grug/textures/item/me_color_applicator_tip_light.png#ffe6ed\nae2/assets/grug/textures/item/me_color_applicator_tip_medium.png#ff003c", "The tip should be tinted by the selected colour.")
+}
+
+local _pattern(ctx: TestTickContext, player: Player) {
+    stack: ItemStack = _hold(ctx, player, item(resource_location("grug:me_encoded_pattern")))
+    bag: Store = stack.get_data()
+    _row(bag, "in", item(resource_location("grug:me_silicon")), 2)
+    ctx.assert(ctx.item_tooltip(stack) == "Invalid Pattern", "A pattern with no result is invalid.")
+    _row(bag, "out", item(resource_location("grug:me_logic_processor")), 1)
+    bag.set_number("crafting", 1)
+    bag.set_number("substitute", 1)
+    ctx.assert(ctx.item_tooltip(stack) == "Crafts: 1 Logic Processor\nwith: 2 Silicon\nUsing Substitutions: Yes", "A crafting pattern should list its result and ingredients.")
+    ctx.assert(ctx.item_icon(stack) == "", "Without shift the pattern keeps its model.")
+    ctx.set_sneaking(player, true)
+    ctx.assert(ctx.item_icon(stack) == "grug:me_logic_processor#0", "With shift the pattern shows its result.")
+    ctx.set_sneaking(player, false)
+}
+
+local _cards(ctx: TestTickContext, player: Player) {
+    card: ItemStack = _hold(ctx, player, item(resource_location("grug:me_biometric_card")))
+    ctx.assert(ctx.item_tooltip(card) == "No Permissions Selected", "A new card has no permissions.")
+    ctx.assert(ctx.item_name_suffix(card) == "", "A new card has no profile.")
+    bag: Store = card.get_data()
+    bag.set_number("INJECT", 1)
+    bag.set_number("BUILD", 1)
+    row: number = bag.list_append("profile")
+    bag.set_list_text("profile", row, "name", "somebody")
+    ctx.assert(ctx.item_tooltip(card) == "Deposit, Build", "The card should list its permissions.")
+    ctx.assert(ctx.item_name_suffix(card) == " - somebody", "The card should be named after its profile.")
+    memory: ItemStack = _hold(ctx, player, item(resource_location("grug:me_memory_card")))
+    ctx.assert(ctx.item_tooltip(memory) == "Blank", "A new memory card is blank.")
+    at: number = memory.get_data().list_append("card")
+    memory.get_data().set_list_text("card", at, "name", "grug:me_drive")
+    ctx.assert(ctx.item_tooltip(memory) == "ME Drive", "A written memory card names its machine.")
+}
+
+local _seed(ctx: TestTickContext, player: Player) {
+    stack: ItemStack = _hold(ctx, player, item(resource_location("grug:me_fluix_seed")))
+    ctx.assert(ctx.item_icon(stack) == "", "A new seed keeps its model.")
+    ctx.assert(ctx.item_tooltip(stack) == "This item won't de-spawn.\n0.0%", "A new seed has grown nothing.")
+    stack.get_data().set_number("progress", 250)
+    ctx.assert(ctx.item_icon(stack) == "ae2/assets/grug/textures/item/me_fluix_seed_2.png#ffffff", "A third grown seed shows the second stage.")
+    ctx.assert(ctx.item_tooltip(stack) == "This item won't de-spawn.\n41.0%", "The tooltip should show the growth.")
+    stack.get_data().set_number("progress", 400)
+    ctx.assert(ctx.item_icon(stack) == "ae2/assets/grug/textures/item/me_fluix_seed_3.png#ffffff", "A two thirds grown seed shows the third stage.")
+}
+
+local _spatial(ctx: TestTickContext, player: Player) {
+    stack: ItemStack = _hold(ctx, player, item(resource_location("grug:me_2_cubed_spatial_storage_cell")))
+    bag: Store = stack.get_data()
+    bag.set_number("size_x", 2)
+    bag.set_number("size_y", 1)
+    bag.set_number("size_z", 2)
+    ctx.assert(ctx.item_tooltip(stack) == "Stored Size: 2 x 1 x 2", "A full cell should say the size it holds.")
+}

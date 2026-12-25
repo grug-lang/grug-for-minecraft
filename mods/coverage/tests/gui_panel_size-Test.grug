@@ -1,0 +1,29 @@
+# GUI.set_size sets the panel a screen opens with, a negative slot y counts from its bottom edge,
+# and GUI.add_rect, GUI.add_aligned_text and GUI.add_trimmed_text draw on it.
+opened: bool = false
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 20
+    z: number = origin.z()
+    if not opened {
+        opened = true
+        level.place_block(x, y, z, "minecraft:chest")
+        layout: GUI = gui(r"assets/grug/textures/gui/crafting.png")
+        layout.set_size(200, 190)
+        layout.add_slot(0, 8, -20)
+        layout.add_rect(8, 20, 40, 10, Color.rgba(255, 0, 0, 128))
+        layout.add_aligned_text("Stored", 100, -40, Color.rgb(64, 64, 64), 0.5, 0.5)
+        layout.add_trimmed_text("A name much too long for its width", 8, 40, Color.rgb(64, 64, 64), 50)
+        layout.open(ctx.get_player(), level.get_block_entity(x, y, z).unwrap())
+    }
+    if not ctx.screen_open() {
+        ctx.not_done()
+        return
+    }
+    ctx.assert(ctx.gui_width() == 200, "The panel should be as wide as set_size made it.")
+    ctx.assert(ctx.gui_height() == 190, "The panel should be as tall as set_size made it.")
+    ctx.close_screen()
+}

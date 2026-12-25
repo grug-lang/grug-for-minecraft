@@ -1,0 +1,35 @@
+# AEBaseStairBlock: a stair faces the way the player looks (0 east, 1 west, 2 south, 3 north), is
+# upside down when placed under a ceiling, and has the shape of a stair.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    _floor(ctx, level, player, x, y, z, 0, 2)
+    _floor(ctx, level, player, x + 2, y, z, 90, 1)
+    _floor(ctx, level, player, x + 4, y, z, 180, 3)
+    _floor(ctx, level, player, x + 6, y, z, -90, 0)
+
+    ctx.assert(ctx.block_collision(level, x, y + 1, z, 0.1, 0.6, 0.6, 0.4, 0.9, 0.9), "The south stair is high in the south half.")
+    ctx.assert(not ctx.block_collision(level, x, y + 1, z, 0.1, 0.6, 0.1, 0.4, 0.9, 0.4), "The south stair is low in the north half.")
+    ctx.assert(ctx.block_collision(level, x, y + 1, z, 0.1, 0.1, 0.1, 0.4, 0.4, 0.4), "The lower half is whole.")
+
+    level.place_block(x + 8, y + 2, z, "minecraft:stone")
+    ctx.set_player_rotation(0, 0)
+    ctx.set_held_item(player, item(resource_location("grug:me_fluix_stairs")))
+    ctx.use_block_face(level, x + 8, y + 2, z, 0)
+    ctx.assert(level.get_block_metadata(x + 8, y + 1, z) == 6, "A stair under a ceiling is upside down.")
+    ctx.assert(ctx.block_collision(level, x + 8, y + 1, z, 0.1, 0.6, 0.1, 0.4, 0.9, 0.4), "The upper half of an upside down stair is whole.")
+    ctx.assert(not ctx.block_collision(level, x + 8, y + 1, z, 0.1, 0.1, 0.1, 0.4, 0.4, 0.4), "Its lower north half is open.")
+}
+
+local _floor(ctx: TestTickContext, level: Level, player: Player, x: number, y: number, z: number, yaw: number, facing: number) {
+    level.place_block(x, y, z, "minecraft:stone")
+    ctx.set_player_rotation(yaw, 0)
+    ctx.set_held_item(player, item(resource_location("grug:me_fluix_stairs")))
+    ctx.use_block_face(level, x, y, z, 1)
+    ctx.assert(level.get_block_metadata(x, y + 1, z) == facing, "The stair faces the way the player looks.")
+}

@@ -1,0 +1,20 @@
+# BlockSkyStone.breakFaster: the other sky stone blocks mine ten times as fast, and natural sky stone
+# does so only for a pickaxe of harvest level 3 or a player already mining it faster than 7.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+    level.place_block(x, y, z, "grug:me_sky_stone")
+    ctx.assert(ctx.break_speed(level, x, y, z, 2) == 2, "A bare hand mines sky stone at its own speed.")
+    ctx.assert(ctx.break_speed(level, x, y, z, 8) == 80, "A fast enough miner gets the boost.")
+    ctx.set_held_item(player, item(resource_location("minecraft:iron_pickaxe")))
+    ctx.assert(ctx.break_speed(level, x, y, z, 6) == 6, "An iron pickaxe gets no boost.")
+    ctx.set_held_item(player, item(resource_location("minecraft:diamond_pickaxe")))
+    ctx.assert(ctx.break_speed(level, x, y, z, 6) == 60, "A diamond pickaxe mines sky stone ten times as fast.")
+    ctx.set_held_item(player, item(resource_location("minecraft:dirt")))
+    level.place_block(x, y, z, "grug:me_sky_stone_brick")
+    ctx.assert(ctx.break_speed(level, x, y, z, 1) == 10, "Sky stone brick is boosted for anything.")
+}

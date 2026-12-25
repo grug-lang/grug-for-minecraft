@@ -4,7 +4,8 @@
   "package": "net.grug.minecraft.ornithe.mixin",
   "compatibilityLevel": "JAVA_8",
   "mixins": [
-    "BlockDropInvoker"
+    "BlockDropInvoker",
+    "PlayerHarvestMixin"
   ],
   "injectors": {
     "defaultRequire": 1

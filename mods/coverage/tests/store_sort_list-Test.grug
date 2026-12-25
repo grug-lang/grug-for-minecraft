@@ -1,0 +1,49 @@
+# Store.sort_list reorders a list's records by one field: numbers by value and texts as
+# String.compare orders them, either way round, keeping the order of equal ones. A record without the
+# field counts as 0 among numbers and as an empty text among texts.
+export tick(ctx: TestTickContext) {
+    store: Store = ctx.get_store()
+
+    store.sort_list("never", "n", false)
+    ctx.assert(store.list_size("never") == 0, "Sorting a key never written should leave it empty.")
+
+    store.remove("sorted")
+    _add(store, "b", 2)
+    _add(store, "a", 3)
+    _add(store, "c", -1)
+    _add(store, "d", 2)
+    row: number = store.list_append("sorted")
+    store.set_list_text("sorted", row, "id", "e")
+
+    store.sort_list("sorted", "n", false)
+    _order(ctx, store, "c", "e", "b", "d", "a", "Numbers should sort by value, keeping equals in order.")
+    store.sort_list("sorted", "n", true)
+    _order(ctx, store, "a", "b", "d", "e", "c", "A descending sort should keep equals in order too.")
+    store.sort_list("sorted", "id", false)
+    _order(ctx, store, "a", "b", "c", "d", "e", "Texts should sort as String.compare orders them.")
+    store.sort_list("sorted", "id", true)
+    _order(ctx, store, "e", "d", "c", "b", "a", "A descending text sort should reverse them.")
+    store.sort_list("sorted", "absent", false)
+    _order(ctx, store, "e", "d", "c", "b", "a", "A field no record has should leave the order alone.")
+
+    # A record without a text field sorts as the empty text.
+    row = store.list_append("sorted")
+    store.set_list_number("sorted", row, "n", 9)
+    store.sort_list("sorted", "id", false)
+    ctx.assert(store.get_list_number("sorted", 0, "n") == 9, "A record without the text should come first.")
+    store.remove("sorted")
+}
+
+local _add(store: Store, id: string, n: number) {
+    row: number = store.list_append("sorted")
+    store.set_list_text("sorted", row, "id", id)
+    store.set_list_number("sorted", row, "n", n)
+}
+
+local _order(ctx: TestTickContext, store: Store, a: string, b: string, c: string, d: string, e: string, message: string) {
+    ctx.assert(_at(store, 0, a) and _at(store, 1, b) and _at(store, 2, c) and _at(store, 3, d) and _at(store, 4, e), message)
+}
+
+local _at(store: Store, index: number, id: string) bool {
+    return store.get_list_text("sorted", index, "id") == id
+}

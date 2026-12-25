@@ -75,7 +75,7 @@ REGISTER("BlockEntity", "get_inventory_size", BE_get_inventory_size);
 // expect_response_add_slot_negative-Test's; a fractional slot names no slot here, which
 // inventory_slot_edges-Test reads, and the answer marks the run stubbed because the loaders truncate
 // the slot to a whole one instead.
-static bool slot_in_range(const struct be* b, double s) {
+bool slot_in_range(const struct be* b, double s) {
     if (s >= 0 && s < (double)b->nslots && is_whole(s)) return true;
     if (!is_whole(s)) stubbed = true;
     return false;
@@ -112,6 +112,9 @@ static union grug_value BE_set_item_in_slot(ARGS) {
     // stack rather than clearing, as setItem does in every version.
     // The 1.2.5 adapter writes `new ItemStack(item, count)`, so the stack starts undamaged.
     sl->has = true; sl->item = a[2]._id; sl->count = count; sl->damage = 0;
+    // A new stack is a different item from the one the slot held, so it brings its own data, which
+    // is none until something writes it (ItemStack.get_data).
+    sl->data = 0;
     // block_entity_me-Test: the block entity's item_inserted runs at once, once per write. Its amount is
     // the clamped count the game passes, which no committed test reads.
     if (b->entity) {
@@ -121,6 +124,29 @@ static union grug_value BE_set_item_in_slot(ARGS) {
     return none();
 }
 REGISTER("BlockEntity", "set_item_in_slot", BE_set_item_in_slot);
+// set_item_stack_in_slot moves a whole stack, its data included: the slot takes the handle's item,
+// damage, count and the bag index in its seed, which is what makes a spatial cell keep the region it
+// holds when the IO port moves it from its input slot to its output. The count is the stack's, so it
+// is already the clamp a read answered; the item_inserted hook runs as set_item_in_slot's does.
+static union grug_value BE_set_item_stack_in_slot(ARGS) {
+    UNUSED;
+    struct be* b = be_of(a[0]._id);
+    if (!b) return fail("BlockEntity.set_item_stack_in_slot: not a live block entity");  // SMOKETEST_EXCL_BRANCH@2026-12-08T15:18Z: grug never hands out a released block entity, so no committed test can pass one
+    if (!slot_in_range(b, a[1]._number)) return fail("BlockEntity.set_item_stack_in_slot: there is no slot %g, the inventory has %zu", a[1]._number, b->nslots);
+    struct slot* sl = &b->slots[(size_t)a[1]._number];
+    struct obj* st = get_obj(a[2]._id, K_ITEM_STACK);
+    sl->has = true;
+    sl->item = st->val._id;
+    sl->damage = st->x;
+    sl->count = st->y;
+    sl->data = (size_t)st->seed;
+    if (b->entity) {
+        union grug_value args[2] = {num(a[1]._number), num(sl->count)};
+        call_contained(b->entity, be_inserted_fn, args, 2);
+    }
+    return none();
+}
+REGISTER("BlockEntity", "set_item_stack_in_slot", BE_set_item_stack_in_slot);
 // The other slot calls inventory_ops-Test asserts: an empty slot reads as no item and no damage, a
 // write to a slot that does not exist or to an empty one is ignored, a count of 0 empties the slot,
 // and taking more than is there removes what is there.
@@ -517,6 +543,38 @@ static void notify_output_taken(struct be* b, double amount) {
     union grug_value arg = num(amount);
     call_contained(b->entity, be_output_taken_fn, &arg, 1);
 }
+// The grid a server root's craft_result reads and the answer it sets (Server.craft_result), for a
+// recipe whose result the mod computes.
+static struct { const struct slot* cells[9]; bool set; const char* item; double count, damage; size_t data; } asked;
+static const struct slot* asked_cell(double slot, const char* fn) {
+    if (!is_whole(slot) || slot < 0 || slot > 8) { fail("CraftingContext.%s: The slot has to be a whole number from 0 to 8, and was %g.", fn, slot); return NULL; }
+    return asked.cells[(size_t)slot];
+}
+static union grug_value CC_get_item(ARGS) {
+    UNUSED;
+    const struct slot* sl = asked_cell(a[1]._number, "get_item");
+    uint64_t o = new_obj(K_OPTION);
+    if (sl) { objs[o - 1].has = true; objs[o - 1].val = id(sl->item); }
+    return id(o);
+}
+REGISTER("CraftingContext", "get_item", CC_get_item);
+static union grug_value CC_get_damage(ARGS) {
+    UNUSED;
+    const struct slot* sl = asked_cell(a[1]._number, "get_damage");
+    return num(sl ? sl->damage : 0);
+}
+REGISTER("CraftingContext", "get_damage", CC_get_damage);
+static union grug_value CC_set_result(ARGS) {
+    UNUSED;
+    struct obj* st = get_obj(a[1]._id, K_ITEM_STACK);
+    asked.set = true;
+    asked.item = get_obj(st->val._id, K_ITEM)->str;
+    asked.damage = st->x;
+    asked.count = st->y;
+    asked.data = (size_t)st->seed;
+    return none();
+}
+REGISTER("CraftingContext", "set_result", CC_set_result);
 static union grug_value BE_update_recipe_output(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
@@ -531,6 +589,7 @@ static union grug_value BE_update_recipe_output(ARGS) {
     for (int c = 0; c < 9; c++) {
         double slot = a[1]._number + c;
         struct slot* sl = slot >= 0 && slot < (double)b->nslots ? &b->slots[(size_t)slot] : NULL;
+        asked.cells[c] = sl && sl->has && sl->count > 0 ? sl : NULL;
         grid[c] = sl && sl->has && sl->count > 0 ? objs[sl->item - 1].str : NULL;
     }
     // The mod's own recipes first, then the game's. The table holds every vanilla recipe a committed
@@ -541,7 +600,19 @@ static union grug_value BE_update_recipe_output(ARGS) {
     const struct recipe* rc = match_recipe(mod_recipes, sizeof mod_recipes / sizeof *mod_recipes, grid);
     if (!rc) rc = match_recipe(vanilla_recipes, sizeof vanilla_recipes / sizeof *vanilla_recipes, grid);
     b->has_result = rc != NULL;
-    if (rc) { b->res_name = rc->result; b->res_count = rc->count; b->res_damage = 0; }
+    b->res_data = 0;
+    if (rc) { b->res_name = rc->result; b->res_count = rc->count; b->res_damage = 0; return none(); }
+    uint64_t self = a[0]._id;
+    asked.set = false;
+    root_craft_result(id(new_obj(K_CRAFTING)));
+    b = be_of(self);
+    if (b && asked.set) {
+        b->has_result = true;
+        b->res_name = asked.item;
+        b->res_count = asked.count;
+        b->res_damage = asked.damage;
+        b->res_data = asked.data;
+    }
     return none();
 }
 REGISTER("BlockEntity", "update_recipe_output", BE_update_recipe_output);
@@ -555,6 +626,31 @@ static union grug_value BE_get_crafting_result_item(ARGS) {
     return id(o);
 }
 REGISTER("BlockEntity", "get_crafting_result_item", BE_get_crafting_result_item);
+static union grug_value BE_get_crafting_result_stack(ARGS) {
+    UNUSED;
+    struct be* b = be_of(a[0]._id);
+    if (!b) return fail("BlockEntity.get_crafting_result_stack: not a live block entity");  // SMOKETEST_EXCL_BRANCH@2026-12-24T12:00Z: grug never hands out a released block entity, so no committed test can pass one
+    uint64_t o = new_obj(K_OPTION);
+    if (b->has_result) {
+        uint64_t item = item_named(b->res_name);
+        uint64_t st = new_obj(K_ITEM_STACK);
+        objs[st - 1].val = id(item);
+        objs[st - 1].x = b->res_damage;
+        objs[st - 1].y = b->res_count;
+        objs[st - 1].seed = b->res_data;
+        objs[o - 1].has = true;
+        objs[o - 1].val = id(st);
+    }
+    return id(o);
+}
+REGISTER("BlockEntity", "get_crafting_result_stack", BE_get_crafting_result_stack);
+static union grug_value BE_get_crafting_result_count(ARGS) {
+    UNUSED;
+    struct be* b = be_of(a[0]._id);
+    if (!b) return fail("BlockEntity.get_crafting_result_count: not a live block entity");  // SMOKETEST_EXCL_BRANCH@2026-12-23T16:00Z: grug never hands out a released block entity, so no committed test can pass one
+    return num(b->has_result ? b->res_count : 0);
+}
+REGISTER("BlockEntity", "get_crafting_result_count", BE_get_crafting_result_count);
 static union grug_value BE_get_crafting_result_damage(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);

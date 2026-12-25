@@ -1,0 +1,41 @@
+{
+    "parent": "minecraft:block/block",
+    "textures": {
+        "particle": "grug:block/me_molecular_assembler_lights",
+        "l": "grug:block/me_molecular_assembler_lights"
+    },
+    "elements": [
+        {
+            "from": [
+                1,
+                1,
+                1
+            ],
+            "to": [
+                15,
+                15,
+                15
+            ],
+            "faces": {
+                "down": {
+                    "texture": "#l"
+                },
+                "up": {
+                    "texture": "#l"
+                },
+                "north": {
+                    "texture": "#l"
+                },
+                "south": {
+                    "texture": "#l"
+                },
+                "west": {
+                    "texture": "#l"
+                },
+                "east": {
+                    "texture": "#l"
+                }
+            }
+        }
+    ]
+}

@@ -1,0 +1,304 @@
+package net.grug.minecraft.grug;
+
+/**
+ * The AE2 port's host functions that have a smoketest implementation and no Java one yet (#2439).
+ * The native adapter looks every {@code mod_api.json} function up on {@link HostFunctions} at boot,
+ * so each one has to exist for a loader to start at all. A call reports that the function is not
+ * implemented, which fails the running test and leaves the game up. A function moves to {@link
+ * HostFunctions} when it is implemented, and this class goes with the last of them.
+ */
+@GrugGenerated("not implemented yet: each method moves to HostFunctions with its tests (#2439)")
+class PendingHostFunctions {
+    public static void ChestLootContext_add(long a0, long a1, double a2, double a3, double a4) {
+        unsupported("ChestLootContext.add");
+    }
+
+    public static double CraftingContext_get_damage(long a0, double a1) {
+        unsupported("CraftingContext.get_damage");
+        return 0;
+    }
+
+    public static long CraftingContext_get_item(long a0, double a1) {
+        unsupported("CraftingContext.get_item");
+        return 0L;
+    }
+
+    public static void CraftingContext_set_result(long a0, long a1) {
+        unsupported("CraftingContext.set_result");
+    }
+
+    public static void GUI_add_filtered_block_slot(
+            long a0, long a1, double a2, double a3, double a4, long a5) {
+        unsupported("GUI.add_filtered_block_slot");
+    }
+
+    public static void GUI_add_item_slot(long a0, String a1, double a2, double a3, double a4) {
+        unsupported("GUI.add_item_slot");
+    }
+
+    public static void GUI_open_item(long a0, long a1, long a2) {
+        unsupported("GUI.open_item");
+    }
+
+    public static void HarvestContext_drop(long a0, long a1) {
+        unsupported("HarvestContext.drop");
+    }
+
+    public static void HarvestContext_drop_experience(long a0, double a1) {
+        unsupported("HarvestContext.drop_experience");
+    }
+
+    public static double HarvestContext_fortune(long a0) {
+        unsupported("HarvestContext.fortune");
+        return 0;
+    }
+
+    public static boolean HarvestContext_silk_touch(long a0) {
+        unsupported("HarvestContext.silk_touch");
+        return false;
+    }
+
+    public static void TestTickContext_attack_entity(long a0, long a1, long a2) {
+        unsupported("TestTickContext.attack_entity");
+    }
+
+    public static double TestTickContext_chest_loot_max(long a0, String a1, long a2) {
+        unsupported("TestTickContext.chest_loot_max");
+        return 0;
+    }
+
+    public static double TestTickContext_chest_loot_min(long a0, String a1, long a2) {
+        unsupported("TestTickContext.chest_loot_min");
+        return 0;
+    }
+
+    public static double TestTickContext_chest_loot_weight(long a0, String a1, long a2) {
+        unsupported("TestTickContext.chest_loot_weight");
+        return 0;
+    }
+
+    public static double TestTickContext_dropped_experience(
+            long a0, double a1, double a2, double a3, double a4) {
+        unsupported("TestTickContext.dropped_experience");
+        return 0;
+    }
+
+    public static void TestTickContext_enchant_held_item(long a0, long a1, String a2, double a3) {
+        unsupported("TestTickContext.enchant_held_item");
+    }
+
+    public static long TestTickContext_find_mob(
+            long a0, long a1, double a2, double a3, double a4, double a5) {
+        unsupported("TestTickContext.find_mob");
+        return 0L;
+    }
+
+    public static void TestTickContext_generate_chunk(long a0, double a1, double a2) {
+        unsupported("TestTickContext.generate_chunk");
+    }
+
+    public static void TestTickContext_mine_block(
+            long a0, long a1, double a2, double a3, double a4) {
+        unsupported("TestTickContext.mine_block");
+    }
+
+    public static double TestTickContext_sheep_color(long a0, long a1) {
+        unsupported("TestTickContext.sheep_color");
+        return 0;
+    }
+
+    public static long TestTickContext_villager_trade_buy(long a0, double a1, double a2) {
+        unsupported("TestTickContext.villager_trade_buy");
+        return 0L;
+    }
+
+    public static double TestTickContext_villager_trade_count(long a0, double a1) {
+        unsupported("TestTickContext.villager_trade_count");
+        return 0;
+    }
+
+    public static long TestTickContext_villager_trade_sell(long a0, double a1, double a2) {
+        unsupported("TestTickContext.villager_trade_sell");
+        return 0L;
+    }
+
+    public static void VillagerTradeContext_add_trade(long a0, long a1, long a2) {
+        unsupported("VillagerTradeContext.add_trade");
+    }
+
+    public static double VillagerTradeContext_random_float(long a0) {
+        unsupported("VillagerTradeContext.random_float");
+        return 0;
+    }
+
+    public static double VillagerTradeContext_random_int(long a0, double a1) {
+        unsupported("VillagerTradeContext.random_int");
+        return 0;
+    }
+
+    public static long primed_block(
+            long a0, String a1, double a2, double a3, double a4, double a5) {
+        unsupported("primed_block");
+        return 0L;
+    }
+
+    public static void BlockPlaceContext_refuse(long a0) {
+        unsupported("BlockPlaceContext.refuse");
+    }
+
+    public static double BreakSpeedContext_get_harvest_level(long a0) {
+        unsupported("BreakSpeedContext.get_harvest_level");
+        return 0;
+    }
+
+    public static double BreakSpeedContext_get_speed(long a0) {
+        unsupported("BreakSpeedContext.get_speed");
+        return 0;
+    }
+
+    public static void BreakSpeedContext_set_speed(long a0, double a1) {
+        unsupported("BreakSpeedContext.set_speed");
+    }
+
+    public static void GUI_add_stack_filter(long a0, long a1) {
+        unsupported("GUI.add_stack_filter");
+    }
+
+    public static void GUI_add_stack_slot(
+            long a0, long a1, String a2, double a3, double a4, double a5) {
+        unsupported("GUI.add_stack_slot");
+    }
+
+    public static void ItemIconContext_add_block_box(
+            long a0,
+            long a1,
+            double a2,
+            double a3,
+            double a4,
+            double a5,
+            double a6,
+            double a7,
+            double a8) {
+        unsupported("ItemIconContext.add_block_box");
+    }
+
+    public static void ItemIconContext_add_item_layer(long a0, long a1, double a2) {
+        unsupported("ItemIconContext.add_item_layer");
+    }
+
+    public static void ItemIconContext_add_layer(long a0, String a1, long a2) {
+        unsupported("ItemIconContext.add_layer");
+    }
+
+    public static boolean ItemIconContext_is_shift_down(long a0) {
+        unsupported("ItemIconContext.is_shift_down");
+        return false;
+    }
+
+    public static void ItemTooltipContext_add_line(long a0, String a1) {
+        unsupported("ItemTooltipContext.add_line");
+    }
+
+    public static void ItemTooltipContext_append_name(long a0, String a1) {
+        unsupported("ItemTooltipContext.append_name");
+    }
+
+    public static String ItemTooltipContext_get_item_name(long a0, long a1, double a2) {
+        unsupported("ItemTooltipContext.get_item_name");
+        return "";
+    }
+
+    public static void ItemTooltipContext_set_bar(long a0, double a1) {
+        unsupported("ItemTooltipContext.set_bar");
+    }
+
+    public static void PrimedBlock_discard(long a0) {
+        unsupported("PrimedBlock.discard");
+    }
+
+    public static long PrimedBlock_position(long a0) {
+        unsupported("PrimedBlock.position");
+        return 0L;
+    }
+
+    public static void PrimedBlock_spawn(long a0) {
+        unsupported("PrimedBlock.spawn");
+    }
+
+    public static void RenderContext_draw_block_box(
+            long a0,
+            long a1,
+            double a2,
+            double a3,
+            double a4,
+            double a5,
+            double a6,
+            double a7,
+            double a8) {
+        unsupported("RenderContext.draw_block_box");
+    }
+
+    public static void RenderContext_draw_decal(
+            long a0,
+            String a1,
+            double a2,
+            double a3,
+            double a4,
+            double a5,
+            double a6,
+            long a7,
+            boolean a8) {
+        unsupported("RenderContext.draw_decal");
+    }
+
+    public static double TestTickContext_break_speed(
+            long a0, long a1, double a2, double a3, double a4, double a5) {
+        unsupported("TestTickContext.break_speed");
+        return 0;
+    }
+
+    public static void TestTickContext_dispense(
+            long a0, long a1, double a2, double a3, double a4, double a5) {
+        unsupported("TestTickContext.dispense");
+    }
+
+    public static double TestTickContext_item_bar(long a0, long a1) {
+        unsupported("TestTickContext.item_bar");
+        return 0;
+    }
+
+    public static String TestTickContext_item_icon(long a0, long a1) {
+        unsupported("TestTickContext.item_icon");
+        return "";
+    }
+
+    public static String TestTickContext_item_name_suffix(long a0, long a1) {
+        unsupported("TestTickContext.item_name_suffix");
+        return "";
+    }
+
+    public static String TestTickContext_item_tooltip(long a0, long a1) {
+        unsupported("TestTickContext.item_tooltip");
+        return "";
+    }
+
+    public static double TestTickContext_primed_block_count(
+            long a0, long a1, String a2, double a3, double a4, double a5, double a6) {
+        unsupported("TestTickContext.primed_block_count");
+        return 0;
+    }
+
+    public static void TestTickContext_set_raining(long a0, long a1, boolean a2) {
+        unsupported("TestTickContext.set_raining");
+    }
+
+    public static void TestTickContext_shoot_arrow(
+            long a0, long a1, double a2, double a3, double a4, boolean a5) {
+        unsupported("TestTickContext.shoot_arrow");
+    }
+
+    private static void unsupported(String name) {
+        Grug.hostFunctionErrorHappened(
+                Grug.statePtr, name + " is not implemented on any loader yet (#2439).");
+    }
+}

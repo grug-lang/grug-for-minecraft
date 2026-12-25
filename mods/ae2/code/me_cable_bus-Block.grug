@@ -1,0 +1,4267 @@
+# BlockCableBus (#2439): the block a cable part and the parts on its six sides live in, as the
+# reference's BlockCableBus and CableBusContainer do. AEGlassMaterial with AEBaseBlock's default
+# hardness 2.2, and the block entity below. The reference draws every part from the bus's renderer,
+# so the block declares a custom render and its blockstate model is not drawn in the world.
+# A part is placed by right-clicking the bus while holding it: the block's use export reads the
+# item, checks the placement against CableBusContainer.canAddPart and appends the part to the block
+# entity's saved list. It marks the block entity for a re-registration rather than writing the node
+# itself, because the node's facts (its side mask, its channel count and the cable's colour) come
+# from the parts, and the block entity's tick owns that record. Every part this port registers can
+# be placed under a cable, so a cable only has to find the centre empty and a side part only its
+# own side, which is what canAddPart narrows to.
+# The block has no item of its own: every part item names this block with set_part_host, so a part
+# clicked onto another block's face places the bus there and reaches this use export, as the
+# reference's PartPlacement does.
+# A press on a button of the open part screen. The part a press belongs to is in the button's name,
+# after the colon, because one bus holds up to six parts and each priority screen is that part's:
+# `priority:3` is the priority tab of the part on side 3. A storage bus and a formation plane are
+# the two parts with a priority screen, GuiStorageBus and GuiFormationPlane both switching to
+# GUI_PRIORITY, so a press on any other part's button changes nothing. The amount buttons move the
+# saved priority the root orders that part's handler by, the back tab returns to the part's own
+# screen, and a part that is gone by the time the press arrives has no screen to rebuild.
+export gui_button(world: Level, x: number, y: number, z: number, player: Player, button: string) {
+    entity_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if not entity_opt.has() {
+        return
+    }
+    entity: BlockEntity = entity_opt.unwrap()
+    colon: number = String.index_of(button, ":")
+    if colon < 0 {
+        return
+    }
+    verb: string = String.substring(button, 0, colon)
+    # A name is verb:side, and the widgets add what was pressed or typed after a second colon.
+    rest: string = String.substring(button, colon + 1, String.length(button))
+    argument: string = ""
+    second: number = String.index_of(rest, ":")
+    if second >= 0 {
+        argument = String.substring(rest, second + 1, String.length(rest))
+        rest = String.substring(rest, 0, second)
+    }
+    side_opt: Option[number] = String.to_integer(rest)
+    if not side_opt.has() {
+        return
+    }
+    side: number = side_opt.unwrap()
+    type: number = _part_type(entity, side)
+    if type == 5 or type == 18 or type == 19 {
+        if _term_button(entity, side, player, verb, argument) {
+            return
+        }
+        if _craft_button(entity, side, player, verb, argument) {
+            return
+        }
+    }
+    if type == 20 {
+        _ifterm_button(entity, side, player, verb, argument)
+        return
+    }
+    if type == 19 {
+        _pattern_button(entity, side, player, verb, argument)
+        return
+    }
+    if type == 6 or type == 7 or type == 8 or type == 9 or type == 12 or type == 21 {
+        if _config_button(entity, side, player, type, verb, argument) {
+            return
+        }
+    }
+    if type != 6 and type != 12 and type != 21 {
+        return
+    }
+    if verb == "priority" {
+        _part_priority_panel(entity, side, type, player, entity.get_saved_number(_part_priority_key(type, side)))
+        return
+    }
+    if verb == "back" {
+        _part_screen(entity, side, player)
+        return
+    }
+    if verb == "type" {
+        _type_priority(entity, side, type, player, argument)
+        return
+    }
+    value: number = _priority_next(entity.get_saved_number(_part_priority_key(type, side)), verb)
+    entity.set_saved_number(_part_priority_key(type, side), value)
+    _part_priority_panel(entity, side, type, player, value)
+}
+
+export init(ctx: BlockInitContext) {
+    ctx.set_material("glass")
+    ctx.set_hardness(2.2)
+    ctx.set_block_entity(e"me_cable_bus_entity")
+    ctx.set_custom_render()
+    ctx.set_drops_nothing()
+    # A terminal is a part of this block, not a block entity of its own, so the block entity stands
+    # in for every side's part inventories, each side with its own slots: five view cells (0 to 29),
+    # a crafting terminal's 3x3 grid (30 to 83), a pattern terminal's fourteen slots (84 to 167: the
+    # grid, three processing outputs, the blank and the encoded pattern), an interface's nine pattern
+    # slots (168 to 221), an item P2P tunnel input's buffer (222 to 227) and five upgrade cards (228
+    # to 257).
+    ctx.set_inventory_size(258)
+}
+
+# A broken bus leaves the network at once rather than at the next scan. The game breaks the block
+# while its block entity still exists, so the saved slot and the store rows it wrote are readable
+# here: the slot is marked dead, its position row is removed and the graph is marked dirty, and the
+# root rebuilds the components a split leaves behind. A bus whose parts never made a cable has no
+# node and writes nothing.
+export on_break(world: Level, x: number, y: number, z: number) {
+    entity_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if not entity_opt.has() {
+        return
+    }
+    entity: BlockEntity = entity_opt.unwrap()
+    _drop_parts(world, x, y, z, entity)
+    _drop_facades(world, x, y, z, entity)
+    # What the parts' slots hold: view cells, the crafting and pattern grids, patterns and the
+    # tunnels' buffers. The pattern terminal's grid and outputs are ghost copies, so they are
+    # emptied first and drop nothing.
+    ghost_side: number = 0
+    while ghost_side < 6 {
+        _clear_pattern(entity, ghost_side)
+        ghost_side = ghost_side + 1
+    }
+    drop_inventory(world, x, y, z)
+    slot_plus_one: number = entity.get_saved_number("node_slot")
+    if slot_plus_one == 0 {
+        return
+    }
+    store: Store = entity.get_store()
+    slot: number = slot_plus_one - 1
+    _spill(world, x, y, z, entity, store, slot)
+    _drop_tunnels(entity, store)
+    store.set_list_number("nodes", slot, "alive", 0)
+    store.set_list_number("nodes", slot, "channels", 0)
+    store.set_list_number("nodes", slot, "active", 0)
+    store.set_list_text("nodes", slot, "grid", "")
+    store.remove(_at_key(world.dimension(), x, y, z))
+    store.set_number("dirty", 1)
+}
+
+# A right-click with a part adds it on the clicked side, or as the centre cable. A click with
+# anything else is passed to the part on the clicked side, as PartCableBusContainer.onActivate
+# forwards it, and that part's screen opens when it has one the host can build. A click that would
+# put a part where one already sits is consumed and changes nothing, as canAddPart refuses the
+# placement and the reference's item returns without placing anything.
+export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
+    if ctx.is_sneaking() and _is_wrench(player.get_held_item()) {
+        _dismantle(world, x, y, z, ctx.get_face())
+        return
+    }
+    if _monitor_click(ctx, world, x, y, z, player) {
+        return
+    }
+    if _tunnel_click(ctx, world, x, y, z, player) {
+        return
+    }
+    if _facade_click(ctx, world, x, y, z, player) {
+        return
+    }
+    held: Option[Item] = player.get_held_item()
+    code: number = _held_part(held)
+    if code < 0 {
+        _open_part(ctx, world, x, y, z, player)
+        return
+    }
+    entity_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if not entity_opt.has() {
+        ctx.decline_use()
+        return
+    }
+    entity: BlockEntity = entity_opt.unwrap()
+    type: number = Math.floor(code / 32.0)
+    colour: number = code - type * 32.0
+    side: number = 6
+    if type >= 4 {
+        side = ctx.get_face()
+    }
+    if _has_part(entity, side) {
+        return
+    }
+    index: number = entity.append_saved_list_record("parts")
+    entity.set_saved_list_number("parts", index, "side", side)
+    entity.set_saved_list_number("parts", index, "type", type)
+    entity.set_saved_list_number("parts", index, "colour", colour)
+    if type >= 6 and type < 24 {
+        _bus_defaults(entity, type, side)
+    }
+    _keep_part_name(entity, side, player)
+    if type == 6 {
+        _recursion(world, x, y, z, side, player)
+    }
+    entity.set_saved_number("recheck", 1)
+    entity.redraw()
+    # PartPlacement plays the bus block's placing sound.
+    world.play_sound(x + 0.5, y + 0.5, z + 0.5, "minecraft:block.stone.place", 1.0, 0.8)
+    ctx.take_held_item()
+}
+
+# PartPlacement's sneaking wrench takes off the one thing the click hit: a facade on that face,
+# else the part on it, else the cable. The part drops with what its slots and the root's rows hold,
+# and the bus goes with its last part.
+local _dismantle(world: Level, x: number, y: number, z: number, face: number) {
+    entity_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if not entity_opt.has() {
+        return
+    }
+    entity: BlockEntity = entity_opt.unwrap()
+    facade: number = _facade_at(entity, face)
+    if facade >= 0 {
+        _drop_facade(world, x, y, z, entity, facade)
+        entity.remove_saved_list_record("facades", facade)
+    } else if _has_part(entity, face) {
+        _remove_part(world, x, y, z, entity, face)
+    } else if _has_part(entity, 6) {
+        _remove_part(world, x, y, z, entity, 6)
+    } else {
+        return
+    }
+    if entity.get_saved_list_size("parts") == 0 and entity.get_saved_list_size("facades") == 0 {
+        world.place_block(x, y, z, "minecraft:air")
+        return
+    }
+    entity.set_saved_number("recheck", 1)
+    entity.redraw()
+}
+
+local _remove_part(world: Level, x: number, y: number, z: number, entity: BlockEntity, side: number) {
+    index: number = entity.get_saved_list_size("parts") - 1
+    type: number = -1
+    while index >= 0 {
+        if entity.get_saved_list_number("parts", index, "side") == side {
+            type = entity.get_saved_list_number("parts", index, "type")
+            _drop_part(world, x, y, z, entity, index)
+            entity.remove_saved_list_record("parts", index)
+        }
+        index = index - 1
+    }
+    if side == 6 {
+        _leave_network(world, x, y, z, entity)
+        return
+    }
+    _forget_side(entity, "le_config", side)
+    _forget_side(entity, "bus_config", side)
+    _forget_side(entity, "plane_config", side)
+    _forget_side(entity, "iface_config", side)
+    _forget_side(entity, "monitor_config", side)
+    _drop_craft(entity, side)
+    _spill_side_slots(world, x, y, z, entity, side)
+    _drop_tunnel(entity, side)
+    node: number = entity.get_saved_number("node_slot") - 1
+    if node < 0 {
+        return
+    }
+    store: Store = entity.get_store()
+    _spill_side_rows(world, x, y, z, store, node, side)
+    record: number = entity.get_saved_list_size("bus_pending") - 1
+    while record >= 0 {
+        if entity.get_saved_list_number("bus_pending", record, "side") == side {
+            _spill_pending(world, x, y, z, entity, store, record)
+            entity.remove_saved_list_record("bus_pending", record)
+        }
+        record = record - 1
+    }
+    if type == 21 {
+        _spill_iface_send(world, x, y, z, entity)
+    }
+}
+
+local _forget_side(entity: BlockEntity, list: string, side: number) {
+    index: number = entity.get_saved_list_size(list) - 1
+    while index >= 0 {
+        if entity.get_saved_list_number(list, index, "side") == side {
+            entity.remove_saved_list_record(list, index)
+        }
+        index = index - 1
+    }
+}
+
+local _spill_side_slots(world: Level, x: number, y: number, z: number, entity: BlockEntity, side: number) {
+    _spill_slots(world, x, y, z, entity, side * 5, 5)
+    _spill_slots(world, x, y, z, entity, 30 + side * 9, 9)
+    _clear_pattern(entity, side)
+    _spill_slots(world, x, y, z, entity, 84 + side * 14, 14)
+    _spill_slots(world, x, y, z, entity, 168 + side * 9, 9)
+    _spill_slots(world, x, y, z, entity, 222 + side, 1)
+    _spill_slots(world, x, y, z, entity, 228 + side * 5, 5)
+}
+
+local _spill_slots(world: Level, x: number, y: number, z: number, entity: BlockEntity, first: number, count: number) {
+    slot: number = first
+    while slot < first + count {
+        stack: Option[ItemStack] = entity.get_item_stack_in_slot(slot)
+        if stack.has() {
+            _drop(world, x, y, z, stack.unwrap())
+            entity.set_item_count_in_slot(slot, 0)
+        }
+        slot = slot + 1
+    }
+}
+
+# AbstractPartMonitor.onPartActivate and PartConversionMonitor.onPartShiftActivate, which take a
+# click before the held part is placed, as PartPlacement activates the part first. False hands the
+# click on: the part is no monitor, its node is inactive, or it is a sneaking click that a storage
+# monitor or a wrench does not take. A wrench click toggles the lock, an unlocked monitor takes the
+# held stack (an empty hand clears it) and a locked conversion monitor extracts.
+local _monitor_click(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) bool {
+    entity_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if not entity_opt.has() {
+        return false
+    }
+    entity: BlockEntity = entity_opt.unwrap()
+    side: number = ctx.get_face()
+    type: number = _part_type(entity, side)
+    node: number = entity.get_saved_number("node_slot") - 1
+    if (type != 13 and type != 14) or node < 0 {
+        return false
+    }
+    store: Store = entity.get_store()
+    if store.get_list_number("nodes", node, "active") == 0 {
+        return false
+    }
+    held: Option[Item] = player.get_held_item()
+    wrench: bool = _is_wrench(held)
+    if ctx.is_sneaking() {
+        if type != 14 or wrench {
+            return false
+        }
+        _monitor_insert(ctx, player, entity, store, node, side)
+        return true
+    }
+    index: number = _monitor_record(entity, side)
+    locked: number = entity.get_saved_list_number("monitor_config", index, "locked")
+    if wrench {
+        entity.set_saved_list_number("monitor_config", index, "locked", 1 - locked)
+        if locked == 0 {
+            Chat.send("Monitor is now Locked.")
+        } else {
+            Chat.send("Monitor is now Unlocked.")
+        }
+    } else if locked == 0 {
+        _monitor_configure(entity, side, index, player)
+    } else if type == 14 {
+        _monitor_extract(entity, store, node, side, index, player)
+    }
+    return true
+}
+
+# PartP2PTunnel.onPartActivate and onPartShiftActivate. With a memory card a sneaking click makes
+# this tunnel an input and writes its type and frequency to the card, taking a new frequency when it
+# was an output or had none; a plain click turns it into the card's type as an output of the card's
+# frequency. An item of another tunnel type converts it, keeping its end and frequency
+# (P2PTunnelRegistry). False leaves the click to the rest of use.
+local _tunnel_click(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) bool {
+    entity_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if not entity_opt.has() {
+        return false
+    }
+    entity: BlockEntity = entity_opt.unwrap()
+    side: number = ctx.get_face()
+    type: number = _part_type(entity, side)
+    held: Option[Item] = player.get_held_item()
+    if not held.has() {
+        return false
+    }
+    tunnel: bool = (type >= 24 and type <= 26) or type == 28 or type == 29
+    if equals(held.unwrap(), item(resource_location("grug:me_memory_card"))) {
+        if not tunnel and _settings_name(type) == "" {
+            return false
+        }
+        bag: Store = player.get_held_stack().unwrap().get_data()
+        if tunnel and ctx.is_sneaking() {
+            _save_tunnel(entity, side, type, bag)
+        } else if tunnel {
+            _load_tunnel(entity, side, bag)
+        } else if ctx.is_sneaking() {
+            _save_part(entity, side, type, bag)
+        } else {
+            _load_part(entity, side, type, bag)
+        }
+        return true
+    }
+    if not tunnel {
+        return false
+    }
+    attuned: number = _attuned(held.unwrap(), held)
+    if ctx.is_sneaking() or attuned < 0 or attuned == type {
+        return false
+    }
+    _set_part_type(entity, side, attuned)
+    return true
+}
+
+# The parts whose settings a memory card keeps (AEBasePart.useMemoryCard), named for their items; ""
+# for a part with none. A P2P tunnel is copied on its own above.
+local _settings_name(type: number) string {
+    if type == 6 {
+        return "grug:me_storage_bus"
+    } else if type == 7 {
+        return "grug:me_import_bus"
+    } else if type == 8 {
+        return "grug:me_export_bus"
+    } else if type == 9 {
+        return "grug:me_level_emitter"
+    } else if type == 12 {
+        return "grug:me_formation_plane"
+    } else if type == 21 {
+        return "grug:me_interface_part"
+    } else if type == 5 {
+        return "grug:me_terminal"
+    } else if type == 18 {
+        return "grug:me_crafting_terminal"
+    } else if type == 19 {
+        return "grug:me_pattern_terminal"
+    }
+    return ""
+}
+
+# AEBasePart.downloadSettings: the config manager's settings, the priority and the config slots. The
+# level emitter's number is none of those, so it stays behind.
+local _save_part(entity: BlockEntity, side: number, type: number, bag: Store) {
+    bag.remove("card")
+    bag.remove("config")
+    row: number = bag.list_append("card")
+    bag.set_list_text("card", row, "name", _settings_name(type))
+    at: number = 0
+    while at < _setting_count(type) {
+        bag.set_number(_setting(type, at), entity.get_saved_number(_side_number(String.concat(_setting(type, at), "_"), side)))
+        at = at + 1
+    }
+    list: string = _config_list(type)
+    index: number = 0
+    while _has_config(type) and index < entity.get_saved_list_size(list) {
+        item_opt: Option[Item] = entity.get_saved_list_item(list, index)
+        if item_opt.has() and entity.get_saved_list_number(list, index, "side") == side {
+            config: number = bag.list_append("config")
+            bag.set_list_item("config", config, "item", item_opt.unwrap())
+            bag.set_list_number("config", config, "slot", entity.get_saved_list_number(list, index, "slot"))
+            bag.set_list_number("config", config, "count", entity.get_saved_list_number(list, index, "count"))
+            bag.set_list_number("config", config, "damage", entity.get_saved_list_number(list, index, "damage"))
+            kept: Option[ItemStack] = entity.get_saved_list_stack(list, index)
+            if kept.has() {
+                bag.set_list_stack("config", config, "stack", kept.unwrap())
+            }
+        }
+        index = index + 1
+    }
+    Chat.send("Successfully saved settings.")
+}
+
+local _load_part(entity: BlockEntity, side: number, type: number, bag: Store) {
+    if bag.list_size("card") == 0 or bag.get_list_text("card", 0, "name") != _settings_name(type) {
+        Chat.send("Invalid Machine.")
+        return
+    }
+    at: number = 0
+    while at < _setting_count(type) {
+        entity.set_saved_number(_side_number(String.concat(_setting(type, at), "_"), side), bag.get_number(_setting(type, at)))
+        at = at + 1
+    }
+    list: string = _config_list(type)
+    slot: number = 0
+    while _has_config(type) and slot < 63 {
+        _config_clear(entity, list, side, slot)
+        slot = slot + 1
+    }
+    row: number = 0
+    while row < bag.list_size("config") {
+        item_opt: Option[Item] = bag.get_list_item("config", row, "item")
+        stack: ItemStack = item_stack(item_opt.unwrap(), bag.get_list_number("config", row, "damage"), 1)
+        marked: Option[ItemStack] = bag.get_list_stack("config", row, "stack")
+        if marked.has() {
+            stack = marked.unwrap()
+        }
+        _config_set(entity, list, side, bag.get_list_number("config", row, "slot"), stack, bag.get_list_number("config", row, "count"))
+        row = row + 1
+    }
+    Chat.send("Successfully loaded settings.")
+}
+
+local _setting_count(type: number) number {
+    if type == 6 {
+        return 4
+    } else if type == 8 {
+        return 4
+    } else if type == 21 {
+        return 1
+    } else if type == 7 {
+        return 2
+    }
+    return 3
+}
+
+# A terminal keeps settings and no config slots.
+local _has_config(type: number) bool {
+    return type != 5 and type != 18 and type != 19
+}
+
+# The saved numbers, without their side, that hold a part's priority and config manager settings.
+local _setting(type: number, at: number) string {
+    # AbstractPartTerminal's config manager: the sort, the view mode and the sort direction.
+    if type == 5 or type == 18 or type == 19 {
+        if at == 0 {
+            return "term_sort"
+        } else if at == 1 {
+            return "term_view"
+        }
+        return "term_dir"
+    }
+    if type == 6 {
+        if at == 0 {
+            return "bus_priority"
+        } else if at == 1 {
+            return "bus_access"
+        } else if at == 2 {
+            return "fuzzy_mode"
+        }
+        return "bus_filter"
+    }
+    if type == 7 {
+        if at == 0 {
+            return "bus_redstone_mode"
+        }
+        return "fuzzy_mode"
+    }
+    if type == 8 {
+        if at == 0 {
+            return "bus_redstone_mode"
+        } else if at == 1 {
+            return "bus_craft_only"
+        } else if at == 2 {
+            return "bus_scheduling"
+        }
+        return "fuzzy_mode"
+    }
+    if type == 9 {
+        if at == 0 {
+            return "le_mode"
+        } else if at == 1 {
+            return "le_level_type"
+        }
+        return "fuzzy_mode"
+    }
+    if type == 12 {
+        if at == 0 {
+            return "plane_priority"
+        } else if at == 1 {
+            return "plane_place"
+        }
+        return "fuzzy_mode"
+    }
+    return "iface_priority"
+}
+
+local _save_tunnel(entity: BlockEntity, side: number, type: number, bag: Store) {
+    suffix: string = String.from_number(side)
+    freq_key: string = String.concat("p2p_freq_", suffix)
+    out_key: string = String.concat("p2p_out_", suffix)
+    freq: number = entity.get_saved_number(freq_key)
+    if entity.get_saved_number(out_key) != 0 or freq == 0 {
+        store: Store = entity.get_store()
+        freq = store.get_number("next_freq") + 1
+        store.set_number("next_freq", freq)
+    }
+    entity.set_saved_number(freq_key, freq)
+    entity.set_saved_number(out_key, 0)
+    bag.remove("card")
+    bag.remove("config")
+    row: number = bag.list_append("card")
+    bag.set_list_text("card", row, "name", _tunnel_name(type))
+    bag.set_number("freq", freq)
+    Chat.send("Successfully saved settings.")
+}
+
+local _load_tunnel(entity: BlockEntity, side: number, bag: Store) {
+    type: number = 0
+    if bag.list_size("card") > 0 {
+        name: string = bag.get_list_text("card", 0, "name")
+        kind: number = 24
+        while kind <= 29 {
+            if kind != 27 and name == _tunnel_name(kind) {
+                type = kind
+            }
+            kind = kind + 1
+        }
+    }
+    if type == 0 {
+        Chat.send("Invalid Machine.")
+        return
+    }
+    suffix: string = String.from_number(side)
+    entity.set_saved_number(String.concat("p2p_freq_", suffix), bag.get_number("freq"))
+    entity.set_saved_number(String.concat("p2p_out_", suffix), 1)
+    _set_part_type(entity, side, type)
+    Chat.send("Successfully loaded settings.")
+}
+
+local _tunnel_name(type: number) string {
+    if type == 24 {
+        return "grug:me_p2p_tunnel_item"
+    } else if type == 25 {
+        return "grug:me_p2p_tunnel_fluid"
+    } else if type == 28 {
+        return "grug:me_p2p_tunnel_redstone"
+    } else if type == 29 {
+        return "grug:me_p2p_tunnel_light"
+    }
+    return "grug:me_p2p_tunnel_me"
+}
+
+# The tunnel type an item attunes to, or -1: the interface and the storage, import and export buses
+# and chests for items, buckets for fluids and cables for ME.
+local _attuned(it: Item, held: Option[Item]) number {
+    code: number = _held_part(held)
+    if code >= 0 {
+        type: number = Math.floor(code / 32.0)
+        if type <= 3 {
+            return 26
+        }
+        if (type >= 6 and type <= 8) or type == 21 {
+            return 24
+        }
+        return -1
+    }
+    if equals(it, item(resource_location("grug:me_interface"))) or _is(it, "minecraft:chest") {
+        return 24
+    }
+    # BuildCraftTransport.registerItemP2P, for the item pipes the BuildCraft port has. Its power pipes
+    # and engines attune to the RF tunnel, which waits on the RedstoneFlux integration (#2995).
+    if equals(it, item(resource_location("grug:wooden_pipe"))) or equals(it, item(resource_location("grug:cobblestone_pipe"))) or equals(it, item(resource_location("grug:stone_pipe"))) or equals(it, item(resource_location("grug:iron_pipe"))) or equals(it, item(resource_location("grug:golden_pipe"))) {
+        return 24
+    }
+    if _is(it, "minecraft:bucket") or _is(it, "minecraft:water_bucket") or _is(it, "minecraft:lava_bucket") {
+        return 25
+    }
+    if _is(it, "minecraft:torch") or _is(it, "minecraft:glowstone") {
+        return 29
+    }
+    if _is(it, "minecraft:redstone") or _is(it, "minecraft:repeater") or _is(it, "minecraft:redstone_lamp") {
+        return 28
+    }
+    if _is(it, "minecraft:comparator") or _is(it, "minecraft:daylight_detector") or _is(it, "minecraft:redstone_block") or _is(it, "minecraft:lever") {
+        return 28
+    }
+    return -1
+}
+
+local _set_part_type(entity: BlockEntity, side: number, type: number) {
+    index: number = 0
+    while index < entity.get_saved_list_size("parts") {
+        if entity.get_saved_list_number("parts", index, "side") == side {
+            entity.set_saved_list_number("parts", index, "type", type)
+        }
+        index = index + 1
+    }
+    entity.set_saved_number("recheck", 1)
+    entity.redraw()
+}
+
+# PartPlacement's facade arm: a held facade covers the clicked side of a bus that has a centre cable
+# and no facade there, whatever part sits on that side. A facade is no part of the network, so
+# nothing is registered again. A refused facade changes nothing. The covered block and its metadata travel in the item's data, and an
+# item with none covers with glass, as ItemFacade.getBlock answers.
+local _facade_click(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) bool {
+    held: Option[Item] = player.get_held_item()
+    if not held.has() or not equals(held.unwrap(), item(resource_location("grug:me_cable_facade"))) {
+        return false
+    }
+    entity_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if not entity_opt.has() {
+        return false
+    }
+    entity: BlockEntity = entity_opt.unwrap()
+    side: number = ctx.get_face()
+    if not _has_part(entity, 6) or _facade_at(entity, side) >= 0 {
+        return true
+    }
+    bag: Store = player.get_held_stack().unwrap().get_data()
+    block: Item = item(resource_location("minecraft:glass"))
+    meta: number = 0
+    if bag.list_size("facade") > 0 {
+        block = bag.get_list_item("facade", 0, "item").unwrap()
+        meta = bag.get_list_number("facade", 0, "meta")
+    }
+    index: number = entity.append_saved_list_record("facades")
+    entity.set_saved_list_number("facades", index, "side", side)
+    entity.set_saved_list_item("facades", index, block)
+    entity.set_saved_list_number("facades", index, "meta", meta)
+    entity.redraw()
+    ctx.take_held_item()
+    return true
+}
+
+local _facade_at(entity: BlockEntity, side: number) number {
+    index: number = 0
+    while index < entity.get_saved_list_size("facades") {
+        if entity.get_saved_list_number("facades", index, "side") == side {
+            return index
+        }
+        index = index + 1
+    }
+    return -1
+}
+
+local _is_wrench(held: Option[Item]) bool {
+    if not held.has() {
+        return false
+    }
+    it: Item = held.unwrap()
+    return equals(it, item(resource_location("grug:me_certus_quartz_wrench"))) or equals(it, item(resource_location("grug:me_nether_quartz_wrench")))
+}
+
+local _monitor_record(entity: BlockEntity, side: number) number {
+    index: number = 0
+    while index < entity.get_saved_list_size("monitor_config") {
+        if entity.get_saved_list_number("monitor_config", index, "side") == side {
+            return index
+        }
+        index = index + 1
+    }
+    return -1
+}
+
+# A record keeps its item until it is replaced, so the old one goes and a new one takes the held
+# stack's item and damage, or none for an empty hand.
+local _monitor_configure(entity: BlockEntity, side: number, index: number, player: Player) {
+    entity.remove_saved_list_record("monitor_config", index)
+    record: number = entity.append_saved_list_record("monitor_config")
+    entity.set_saved_list_number("monitor_config", record, "side", side)
+    entity.set_saved_list_number("monitor_config", record, "locked", 0)
+    stack: Option[ItemStack] = player.get_held_stack()
+    if stack.has() {
+        entity.set_saved_list_item("monitor_config", record, stack.unwrap().item())
+        entity.set_saved_list_number("monitor_config", record, "damage", stack.unwrap().damage())
+        entity.set_saved_list_stack("monitor_config", record, stack.unwrap().with_count(1))
+    }
+    entity.redraw()
+}
+
+# extractItem asks the network for a full stack of the shown item. The part's tick gives the player
+# what it gets and drops what does not fit.
+local _monitor_extract(entity: BlockEntity, store: Store, node: number, side: number, index: number, player: Player) {
+    item_opt: Option[Item] = entity.get_saved_list_item("monitor_config", index)
+    if not item_opt.has() {
+        return
+    }
+    damage: number = entity.get_saved_list_number("monitor_config", index, "damage")
+    _monitor_request(entity, store, node, side, item_opt.unwrap(), damage, item_max_stack(item_opt.unwrap()), 1, 6, player)
+    wanted: ItemStack = _monitor_stack(entity, index)
+    if _carries_data(wanted) {
+        _monitor_keep(store, wanted)
+    }
+}
+
+# The held stack goes into the network, one take at a time because a stack's size cannot be read. A
+# storage cell that holds items stays in the hand, since a filled cell is not nested. An empty hand
+# inserts every stack of the shown item from the player's inventory.
+local _monitor_insert(ctx: BlockUseContext, player: Player, entity: BlockEntity, store: Store, node: number, side: number) {
+    stack_opt: Option[ItemStack] = player.get_held_stack()
+    if not stack_opt.has() {
+        _monitor_insert_all(entity, store, node, side, player)
+        return
+    }
+    stack: ItemStack = stack_opt.unwrap()
+    if stack.get_data().list_size("rows") > 0 {
+        return
+    }
+    it: Item = stack.item()
+    kept: ItemStack = stack.with_count(1)
+    damage: number = stack.damage()
+    count: number = 0
+    while count < 64 {
+        held: Option[ItemStack] = player.get_held_stack()
+        if not held.has() or not held.unwrap().matches(kept) {
+            break
+        }
+        ctx.take_held_item()
+        count = count + 1
+    }
+    who: string = String.concat("monitor_who/", String.from_number(store.get_number("next_tag") + 1))
+    store.remove(who)
+    store.list_append(who)
+    store.set_list_number(who, 0, String.concat("slot", String.from_number(player.get_held_slot())), count)
+    _monitor_request(entity, store, node, side, it, damage, count, 0, 7, player)
+    if _carries_data(kept) {
+        _monitor_keep(store, kept.with_count(count))
+    }
+}
+
+# The stack the monitor shows, data and all.
+local _monitor_stack(entity: BlockEntity, index: number) ItemStack {
+    kept: Option[ItemStack] = entity.get_saved_list_stack("monitor_config", index)
+    if kept.has() {
+        return kept.unwrap()
+    }
+    return item_stack(entity.get_saved_list_item("monitor_config", index).unwrap(), entity.get_saved_list_number("monitor_config", index, "damage"), 1)
+}
+
+# The request just posted carries the stack, and the answer's handing over reads it back from
+# "held_stack/<tag>".
+local _monitor_keep(store: Store, stack: ItemStack) {
+    store.set_list_stack("request", store.list_size("request") - 1, "stack", stack)
+    held: string = _tag_key("held_stack", store.get_number("next_tag"))
+    store.remove(held)
+    store.list_append(held)
+    store.set_list_stack(held, 0, "stack", stack)
+}
+
+local _monitor_insert_all(entity: BlockEntity, store: Store, node: number, side: number, player: Player) {
+    index: number = _monitor_record(entity, side)
+    item_opt: Option[Item] = entity.get_saved_list_item("monitor_config", index)
+    if not item_opt.has() {
+        return
+    }
+    damage: number = entity.get_saved_list_number("monitor_config", index, "damage")
+    wanted: ItemStack = _monitor_stack(entity, index)
+    count: number = 0
+    who: string = String.concat("monitor_who/", String.from_number(store.get_number("next_tag") + 1))
+    store.remove(who)
+    store.list_append(who)
+    slot: number = 0
+    while slot < 36 {
+        stack_opt: Option[ItemStack] = player.get_inventory_stack(slot)
+        if stack_opt.has() {
+            stack: ItemStack = stack_opt.unwrap()
+            if stack.matches(wanted) and stack.get_data().list_size("rows") == 0 {
+                taken: number = player.take_inventory_items(slot, stack.count())
+                store.set_list_number(who, 0, String.concat("slot", String.from_number(slot)), taken)
+                count = count + taken
+            }
+        }
+        slot = slot + 1
+    }
+    if count > 0 {
+        _monitor_request(entity, store, node, side, item_opt.unwrap(), damage, count, 0, 7, player)
+        if _carries_data(wanted) {
+            _monitor_keep(store, wanted.with_count(count))
+        }
+    }
+}
+
+# One request for the root, with the pending record the part's tick finishes.
+local _monitor_request(entity: BlockEntity, store: Store, node: number, side: number, it: Item, damage: number, count: number, extract: number, mode: number, player: Player) {
+    tag: number = store.get_number("next_tag") + 1
+    store.set_number("next_tag", tag)
+    who: string = String.concat("monitor_who/", String.from_number(tag))
+    if store.list_size(who) == 0 {
+        store.list_append(who)
+    }
+    store.set_list_text(who, 0, "name", player.get_name())
+    at: number = store.list_append("request")
+    store.set_list_text("request", at, "grid", store.get_list_text("nodes", node, "grid"))
+    store.set_list_item("request", at, "item", it)
+    store.set_list_number("request", at, "damage", damage)
+    store.set_list_number("request", at, "count", count)
+    store.set_list_number("request", at, "extract", extract)
+    store.set_list_number("request", at, "tag", tag)
+    record: number = entity.append_saved_list_record("bus_pending")
+    entity.set_saved_list_number("bus_pending", record, "side", side)
+    entity.set_saved_list_number("bus_pending", record, "tag", tag)
+    entity.set_saved_list_number("bus_pending", record, "mode", mode)
+    entity.set_saved_list_item("bus_pending", record, it)
+    entity.set_saved_list_number("bus_pending", record, "damage", damage)
+}
+
+# The screen of the part on the clicked side, if that part has one the host can build. A click on a
+# part with no screen is declined, so the game's own use handles it.
+local _open_part(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
+    entity_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if not entity_opt.has() {
+        ctx.decline_use()
+        return
+    }
+    # A stack craft still waiting for the network ends with the screen it was made on.
+    _drop_craft(entity_opt.unwrap(), ctx.get_face())
+    if not _part_screen(entity_opt.unwrap(), ctx.get_face(), player) {
+        ctx.decline_use()
+    }
+}
+
+# The screen of the part on a side, or false when the part has none. A cable, a monitor or a panel
+# has no screen. A terminal opens the reference's panel, whose rows of item view the window decides
+# and whose list is the grid's published inventory. Every other screen gets its reference texture,
+# its reference panel size, its title at (8, 6) and the player's inventory at the reference's own
+# offsets. A storage bus and a formation plane also get the priority tab GuiStorageBus and
+# GuiFormationPlane add at (154, 0), whose name carries the side so a press knows which part it
+# belongs to. A bus, a plane and the level emitter keep their config in fake slots the reference
+# never binds to an inventory, so only the machine screens of the blocks bind real slots.
+local _part_screen(entity: BlockEntity, side: number, player: Player) bool {
+    type: number = _part_type(entity, side)
+    # GuiBridge asks for BUILD on a bus, plane, emitter and interface screen, for CRAFT on a
+    # crafting or pattern terminal and for nothing on a terminal.
+    bit: number = 0
+    if (type >= 6 and type <= 9) or type == 12 or type == 20 or type == 21 {
+        bit = 8
+    } else if type == 18 or type == 19 {
+        bit = 4
+    }
+    if bit != 0 and not _may(entity, player, bit) {
+        return true
+    }
+    if type == 6 {
+        layout: GUI = gui(r"assets/grug/textures/gui/storagebus.png")
+        _part_frame(layout, "ME Storage Bus", 211, 251)
+        layout.add_button(_part_button(side, "priority"), "", 154, 0, 22, 22)
+        _part_config(layout, entity, side, 6)
+        _toolbox(layout, player, 169)
+        layout.open(player, entity)
+    } else if type == 7 {
+        layout7: GUI = gui(r"assets/grug/textures/gui/bus.png")
+        _part_frame(layout7, "ME Import Bus", 211, 184)
+        _part_config(layout7, entity, side, 7)
+        _toolbox(layout7, player, 102)
+        layout7.open(player, entity)
+    } else if type == 8 {
+        layout8: GUI = gui(r"assets/grug/textures/gui/bus.png")
+        _part_frame(layout8, "ME Export Bus", 211, 184)
+        _part_config(layout8, entity, side, 8)
+        _toolbox(layout8, player, 102)
+        layout8.open(player, entity)
+    } else if type == 9 {
+        layout9: GUI = gui(r"assets/grug/textures/gui/lvlemitter.png")
+        _part_frame(layout9, "ME Level Emitter", 211, 184)
+        _part_config(layout9, entity, side, 9)
+        _toolbox(layout9, player, 102)
+        layout9.open(player, entity)
+    } else if type == 12 {
+        layout12: GUI = gui(r"assets/grug/textures/gui/storagebus.png")
+        _part_frame(layout12, "Formation Plane", 211, 251)
+        layout12.add_button(_part_button(side, "priority"), "", 154, 0, 22, 22)
+        _part_config(layout12, entity, side, 12)
+        _toolbox(layout12, player, 169)
+        layout12.open(player, entity)
+    } else if type == 5 or type == 18 or type == 19 {
+        # A terminal shows the item monitor of its grid. A terminal is an IViewCellStorage in the
+        # reference, so its panel is 33 pixels wider than the 185 of the base monitor and holds five
+        # view-cell slots at 206, 8 + 18i. The block entity publishes the grid's rows filtered
+        # through those slots each tick as "terminalview/<node>/<side>", so the view follows a cell
+        # put in or taken out while the screen is open, as ItemRepo.setViewCell does. The crafting
+        # terminal's own 3x3 grid sits at 37, ySize - 155 and its result at 131, ySize - 137, the
+        # reference's ContainerCraftingTerm slots after GuiMEMonitorable repositions them. The pattern terminal's slots follow ContainerPatternTerm:
+        # the grid at 18, ySize - 157, the processing outputs beside it, and the blank and encoded
+        # pattern slots at 147. The grid and outputs are the reference's fakes: their slots hold
+        # copies that only the press areas write.
+        node: number = entity.get_saved_number("node_slot") - 1
+        items: string = ""
+        if node >= 0 {
+            items = String.concat("terminalview/", String.from_number(node))
+            items = String.concat(items, "/")
+            items = String.concat(items, String.from_number(side))
+        }
+        ink: Color = Color.rgb(64, 64, 64)
+        if type == 5 {
+            layout5: GUI = gui(r"assets/grug/textures/gui/terminal.png")
+            layout5.set_terminal_size(218, 115, 0, 6)
+            layout5.add_text("Terminal", 8, 6, ink)
+            layout5.add_text("Inventory", 8, -93, ink)
+            layout5.add_player_inventory(8, -83, 8, -25)
+            layout5.add_item_view(items, 9, 18, 9)
+            _term_widgets(layout5, entity, side)
+            _term_settings(layout5, entity, side)
+            _view_slots(layout5, side)
+            _craft_tabs(layout5, side)
+            layout5.open(player, entity)
+        } else if type == 18 {
+            layout18: GUI = gui(r"assets/grug/textures/gui/craftingterminal.png")
+            layout18.set_terminal_size(218, 115, 73, 6)
+            layout18.add_text("Crafting Terminal", 8, 6, ink)
+            layout18.add_text("Crafting Terminal", 8, -168, ink)
+            layout18.add_text("Inventory", 8, -93, ink)
+            layout18.add_player_inventory(8, -83, 8, -25)
+            layout18.add_item_view(items, 9, 18, 9)
+            layout18.add_crafting_grid(30 + side * 9, 37, -155)
+            _craft_result(layout18, entity, side)
+            layout18.add_button(_part_button(side, "gridclear"), "", 92, -156, 8, 8)
+            _term_widgets(layout18, entity, side)
+            _term_settings(layout18, entity, side)
+            _view_slots(layout18, side)
+            _craft_tabs(layout18, side)
+            layout18.open(player, entity)
+        } else {
+            processing: bool = entity.get_saved_number(_side_number("pattern_processing_", side)) != 0
+            layout19: GUI = gui(r"assets/grug/textures/gui/pattern.png")
+            if processing {
+                layout19 = gui(r"assets/grug/textures/gui/pattern2.png")
+            }
+            layout19.set_terminal_size(218, 115, 81, 6)
+            layout19.add_text("Pattern Terminal", 8, 6, ink)
+            layout19.add_text("Pattern Terminal", 8, -175, ink)
+            layout19.add_text("Inventory", 8, -93, ink)
+            layout19.add_player_inventory(8, -83, 8, -25)
+            layout19.add_item_view(items, 9, 18, 9)
+            _view_slots(layout19, side)
+            _pattern_slots(layout19, entity, side, processing)
+            # After the pattern's ticker, which it replaces while the network owes an answer.
+            _term_widgets(layout19, entity, side)
+            _term_settings(layout19, entity, side)
+            _craft_tabs(layout19, side)
+            layout19.open(player, entity)
+        }
+    } else if type == 20 {
+        layout20: GUI = gui(r"assets/grug/textures/gui/interfaceterminal.png")
+        _part_frame(layout20, "Interface Terminal", 195, 222)
+        _interface_terminal(layout20, entity, side)
+        layout20.open(player, entity)
+    } else if type == 21 {
+        layout21: GUI = gui(r"assets/grug/textures/gui/interface.png")
+        ink: Color = Color.rgb(64, 64, 64)
+        layout21.set_size(211, 211)
+        layout21.add_button(_part_button(side, "priority"), "", 154, 0, 22, 22)
+        layout21.add_text("ME Interface", 8, 6, ink)
+        layout21.add_text("Config", 18, 24, ink)
+        layout21.add_text("Stored Items", 18, 73, ink)
+        layout21.add_text("Patterns", 8, 86, ink)
+        layout21.add_text("Inventory", 8, 118, ink)
+        layout21.add_player_inventory(8, 129, 8, 187)
+        slot: number = 0
+        while slot < 9 {
+            layout21.add_slot(168 + side * 9 + slot, 8 + slot * 18, 97)
+            slot = slot + 1
+        }
+        _part_config(layout21, entity, side, 21)
+        _toolbox(layout21, player, 129)
+        layout21.open(player, entity)
+    } else {
+        return false
+    }
+    return true
+}
+
+# A terminal's clicks on the player's own slots and, while the network still owes this side an
+# answer, the ticker that collects it.
+local _term_widgets(layout: GUI, entity: BlockEntity, side: number) {
+    layout.set_shift_click_button(_part_button(side, "deposit"))
+    index: number = 0
+    while index < entity.get_saved_list_size("term_pending") {
+        if entity.get_saved_list_number("term_pending", index, "side") == side {
+            layout.add_ticker(_part_button(side, "await"), 1)
+            return
+        }
+        index = index + 1
+    }
+}
+
+# GuiMEMonitorable's search box at (80, 4) and the sort order, view mode and sort direction buttons
+# left of the panel. A terminal keeps its own settings.
+local _term_settings(layout: GUI, entity: BlockEntity, side: number) {
+    search: string = ""
+    saved: Option[string] = entity.get_saved_string(_side_number("term_search_", side))
+    if saved.has() {
+        search = saved.unwrap()
+    }
+    layout.add_search_field(_part_button(side, "termsearch"), search, 80, 4, 90, 12)
+    order: number = entity.get_saved_number(_side_number("term_sort_", side))
+    label: string = "Name"
+    if order == 1 {
+        label = "Amt"
+    } else if order == 2 {
+        label = "Mod"
+    }
+    layout.add_cycle_button(_part_button(side, "sortby"), label, -18, 8, 16, 16)
+    mode: number = entity.get_saved_number(_side_number("term_view_", side))
+    shown: string = "All"
+    if mode == 1 {
+        shown = "Sto"
+    } else if mode == 2 {
+        shown = "Cra"
+    }
+    layout.add_cycle_button(_part_button(side, "viewmode"), shown, -18, 28, 16, 16)
+    arrow: string = "^"
+    if entity.get_saved_number(_side_number("term_dir_", side)) != 0 {
+        arrow = "v"
+    }
+    layout.add_cycle_button(_part_button(side, "sortdir"), arrow, -18, 48, 16, 16)
+}
+
+# The crafting terminal's output, SlotCraftingTerm: the cached result's icon under a press area, and a
+# ticker that draws the screen again once the grid makes something else.
+local _craft_result(layout: GUI, entity: BlockEntity, side: number) {
+    layout.add_press_area(_part_button(side, "result"), 131, -137, 16, 16)
+    entity.set_saved_number(_side_number("shown_count_", side), 0)
+    entity.set_saved_number(_side_number("shown_damage_", side), 0)
+    entity.update_recipe_output(30 + side * 9)
+    item_opt: Option[Item] = entity.get_crafting_result_item()
+    if item_opt.has() {
+        count: number = entity.get_crafting_result_count()
+        entity.set_saved_number(_side_number("shown_count_", side), count)
+        entity.set_saved_number(_side_number("shown_damage_", side), entity.get_crafting_result_damage())
+        layout.add_item(item_opt.unwrap(), entity.get_crafting_result_damage(), 131, -137, "")
+        if count > 1 {
+            layout.add_text(String.from_number(count), 139, -128, Color.rgb(255, 255, 255))
+        }
+    }
+    layout.add_ticker(_part_button(side, "watch"), 1)
+}
+
+# The terminal's clicks: on the item view, the player's slots, the output and the clear button.
+local _term_button(entity: BlockEntity, side: number, player: Player, verb: string, argument: string) bool {
+    node: number = entity.get_saved_number("node_slot") - 1
+    if node < 0 {
+        return false
+    }
+    # Any other press ends a stack craft still waiting for the network.
+    if verb != "watch" and verb != "await" {
+        _drop_craft(entity, side)
+    }
+    store: Store = entity.get_store()
+    if verb == "pick" {
+        held: Option[ItemStack] = player.get_cursor_stack()
+        if held.has() {
+            _term_insert(entity, store, node, side, player, held.unwrap(), argument)
+        } else if _pick_item(entity, store, node, side, argument) {
+            return false
+        } else {
+            _term_take(entity, store, node, side, player, argument)
+        }
+    } else if verb == "deposit" {
+        _term_deposit(entity, store, node, side, player, argument)
+    } else if verb == "await" {
+        if not _term_collect(entity, store, side, player) {
+            return true
+        }
+    } else if verb == "watch" {
+        _craft_continue(entity, side, player)
+        entity.update_recipe_output(30 + side * 9)
+        count: number = 0
+        damage: number = 0
+        if entity.get_crafting_result_item().has() {
+            count = entity.get_crafting_result_count()
+            damage = entity.get_crafting_result_damage()
+        }
+        if count == entity.get_saved_number(_side_number("shown_count_", side)) and damage == entity.get_saved_number(_side_number("shown_damage_", side)) {
+            return true
+        }
+    } else if verb == "result" {
+        _take_result(entity, side, player, argument)
+    } else if verb == "gridclear" {
+        _grid_clear(entity, store, node, side)
+    } else if not _term_setting(entity, side, verb, argument) {
+        return false
+    }
+    _part_screen(entity, side, player)
+    return true
+}
+
+# A search or a setting button of the terminal's screen, saved on the part.
+local _term_setting(entity: BlockEntity, side: number, verb: string, argument: string) bool {
+    if verb == "termsearch" {
+        # A space typed into an empty box is dropped, which redrawing the saved text does.
+        if argument != " " {
+            entity.set_saved_string(_side_number("term_search_", side), String.substring(argument, 0, Math.min(String.length(argument), 25)))
+        }
+    } else if verb == "sortby" {
+        _cycle(entity, _side_number("term_sort_", side), 3, argument)
+    } else if verb == "viewmode" {
+        _cycle(entity, _side_number("term_view_", side), 3, argument)
+    } else if verb == "sortdir" {
+        _cycle(entity, _side_number("term_dir_", side), 2, argument)
+    } else {
+        return false
+    }
+    return true
+}
+
+# GuiImgButton steps a setting forwards on a left press and backwards on a right one.
+local _cycle(entity: BlockEntity, key: string, count: number, argument: string) {
+    step: number = 1
+    if argument == "1" {
+        step = count - 1
+    }
+    entity.set_saved_number(key, Math.remainder(entity.get_saved_number(key) + step, count))
+}
+
+# A carried stack clicked on the view goes into the network: all of it on the left button and one on
+# the right. What the network refuses comes back when it has answered.
+local _term_insert(entity: BlockEntity, store: Store, node: number, side: number, player: Player, held: ItemStack, argument: string) {
+    button: string = String.substring(argument, 0, String.index_of(argument, ":"))
+    count: number = held.count()
+    if button == "1" {
+        count = 1
+    } else if button != "0" {
+        return
+    }
+    # A storage cell that holds items is not nested.
+    if held.get_data().list_size("rows") > 0 {
+        return
+    }
+    rest: number = held.count() - count
+    item: Item = held.item()
+    damage: number = held.damage()
+    player.clear_cursor_stack()
+    if rest > 0 {
+        player.set_cursor_stack(held.with_count(rest))
+    }
+    if _carries_data(held) {
+        _term_request_stack(entity, store, node, side, held, count, 0, 2)
+    } else {
+        _term_request(entity, store, node, side, item, damage, count, 0, 2)
+    }
+}
+
+# An empty cursor on a stored item: a stack to the cursor on the left button, half of it on the right,
+# and with shift a stack to the inventory, or one to the cursor on the right button.
+local _term_take(entity: BlockEntity, store: Store, node: number, side: number, player: Player, argument: string) {
+    colon: number = String.index_of(argument, ":")
+    button: string = String.substring(argument, 0, colon)
+    index_opt: Option[number] = String.to_integer(String.substring(argument, colon + 1, String.length(argument)))
+    view: string = _screen_key("terminalview", node, side)
+    if not index_opt.has() or index_opt.unwrap() >= store.list_size(view) or button == "2" {
+        return
+    }
+    index: number = index_opt.unwrap()
+    item_opt: Option[Item] = store.get_list_item(view, index, "item")
+    if not item_opt.has() {
+        return
+    }
+    # The view is published on the terminal's tick, so the amount is read from the network's list.
+    wanted: Option[ItemStack] = store.get_list_stack(view, index, "stack")
+    stored: number = 0
+    if wanted.has() {
+        stored = _network_stack_count(store, store.get_list_text("nodes", node, "grid"), wanted.unwrap())
+    } else {
+        stored = _network_count(store, store.get_list_text("nodes", node, "grid"), item_opt.unwrap(), store.get_list_number(view, index, "damage"))
+    }
+    if stored <= 0 {
+        return
+    }
+    count: number = Math.min(stored, item_max_stack(item_opt.unwrap()))
+    mode: number = 0
+    if player.is_shift_down() {
+        mode = 1
+        if button == "1" {
+            count = 1
+            mode = 0
+        }
+    } else if button == "1" {
+        count = Math.floor((count + 1) / 2)
+    }
+    # NetworkInventoryHandler.testPermission: a player takes items only with EXTRACT.
+    if not _may(entity, player, 2) {
+        return
+    }
+    if wanted.has() {
+        _term_request_stack(entity, store, node, side, wanted.unwrap(), count, 1, mode)
+    } else {
+        _term_request(entity, store, node, side, item_opt.unwrap(), store.get_list_number(view, index, "damage"), count, 1, mode)
+    }
+}
+
+local _network_count(store: Store, grid: string, item: Item, damage: number) number {
+    key: string = String.concat("inventory/", grid)
+    total: number = 0
+    index: number = 0
+    while index < store.list_size(key) {
+        item_opt: Option[Item] = store.get_list_item(key, index, "item")
+        if item_opt.has() and equals(item_opt.unwrap(), item) and store.get_list_number(key, index, "damage") == damage {
+            total = total + store.get_list_number(key, index, "count")
+        }
+        index = index + 1
+    }
+    return total
+}
+
+local _network_stack_count(store: Store, grid: string, wanted: ItemStack) number {
+    key: string = String.concat("inventory/", grid)
+    total: number = 0
+    index: number = 0
+    while index < store.list_size(key) {
+        stored: Option[ItemStack] = store.get_list_stack(key, index, "stack")
+        if stored.has() and stored.unwrap().matches(wanted) {
+            total = total + store.get_list_number(key, index, "count")
+        }
+        index = index + 1
+    }
+    return total
+}
+
+local _term_deposit(entity: BlockEntity, store: Store, node: number, side: number, player: Player, argument: string) {
+    from_opt: Option[number] = String.to_integer(argument)
+    if not from_opt.has() {
+        return
+    }
+    held: Option[ItemStack] = player.get_inventory_stack(from_opt.unwrap())
+    if not held.has() or held.unwrap().get_data().list_size("rows") > 0 {
+        return
+    }
+    # A player puts items in only with INJECT, and keeps them otherwise.
+    if not _may(entity, player, 1) {
+        return
+    }
+    item: Item = held.unwrap().item()
+    damage: number = held.unwrap().damage()
+    count: number = player.take_inventory_items(from_opt.unwrap(), held.unwrap().count())
+    if _carries_data(held.unwrap()) {
+        _term_request_stack(entity, store, node, side, held.unwrap(), count, 0, 2)
+    } else {
+        _term_request(entity, store, node, side, item, damage, count, 0, 2)
+    }
+}
+
+# Posts a request to the root and remembers what to do with the answer: an extraction for the cursor
+# (mode 0) or the inventory (mode 1), or an insertion whose remainder comes back (mode 2).
+local _term_request(entity: BlockEntity, store: Store, node: number, side: number, item: Item, damage: number, count: number, extract: number, mode: number) {
+    tag: number = store.get_number("next_tag") + 1
+    store.set_number("next_tag", tag)
+    at: number = store.list_append("request")
+    store.set_list_text("request", at, "grid", store.get_list_text("nodes", node, "grid"))
+    store.set_list_item("request", at, "item", item)
+    store.set_list_number("request", at, "damage", damage)
+    store.set_list_number("request", at, "count", count)
+    store.set_list_number("request", at, "extract", extract)
+    store.set_list_number("request", at, "tag", tag)
+    record: number = entity.append_saved_list_record("term_pending")
+    entity.set_saved_list_number("term_pending", record, "side", side)
+    entity.set_saved_list_number("term_pending", record, "tag", tag)
+    entity.set_saved_list_number("term_pending", record, "mode", mode)
+    entity.set_saved_list_item("term_pending", record, item)
+    entity.set_saved_list_number("term_pending", record, "damage", damage)
+}
+
+# Whether a stack is more than its item and damage, and so has to travel as a whole stack.
+local _carries_data(stack: ItemStack) bool {
+    return not stack.matches(item_stack(stack.item(), stack.damage(), 1))
+}
+
+# The same request for a stack with data, which the root moves between cells only. The answer's
+# handing over reads the stack back from "held_stack/<tag>", because a block entity saves items and
+# not stacks.
+local _term_request_stack(entity: BlockEntity, store: Store, node: number, side: number, stack: ItemStack, count: number, extract: number, mode: number) {
+    _term_request(entity, store, node, side, stack.item(), stack.damage(), count, extract, mode)
+    store.set_list_stack("request", store.list_size("request") - 1, "stack", stack)
+    held: string = _tag_key("held_stack", store.get_number("next_tag"))
+    store.remove(held)
+    store.list_append(held)
+    store.set_list_stack(held, 0, "stack", stack)
+}
+
+# Hands over every answer that has arrived for this side. False when none had.
+local _term_collect(entity: BlockEntity, store: Store, side: number, player: Player) bool {
+    any: bool = false
+    index: number = entity.get_saved_list_size("term_pending") - 1
+    while index >= 0 {
+        tag: number = entity.get_saved_list_number("term_pending", index, "tag")
+        if entity.get_saved_list_number("term_pending", index, "side") == side and store.get_number(_tag_key("res_done", tag)) != 0 {
+            mode: number = entity.get_saved_list_number("term_pending", index, "mode")
+            got: number = store.get_number(_tag_key("res_ext", tag))
+            if mode == 2 {
+                got = store.get_number(_tag_key("res_rem", tag))
+            }
+            item_opt: Option[Item] = entity.get_saved_list_item("term_pending", index)
+            damage: number = entity.get_saved_list_number("term_pending", index, "damage")
+            entity.remove_saved_list_record("term_pending", index)
+            held: string = _tag_key("held_stack", tag)
+            stack: Option[ItemStack] = Option.new()
+            if store.list_size(held) > 0 {
+                stack = store.get_list_stack(held, 0, "stack")
+                store.remove(held)
+            }
+            if got > 0 and stack.has() {
+                _hand_over_stack(entity, side, player, stack.unwrap(), got, mode)
+            } else if got > 0 and item_opt.has() {
+                _hand_over(entity, side, player, item_opt.unwrap(), damage, got, mode)
+            }
+            any = true
+        }
+        index = index - 1
+    }
+    return any
+}
+
+# Gives a stack to the cursor, or to the inventory when it is meant for that or the cursor holds
+# something else.
+local _hand_over(entity: BlockEntity, side: number, player: Player, item: Item, damage: number, count: number, mode: number) {
+    left: number = count
+    if mode != 1 {
+        held: Option[ItemStack] = player.get_cursor_stack()
+        have: number = 0
+        fits: bool = true
+        if held.has() {
+            have = held.unwrap().count()
+            fits = equals(held.unwrap().item(), item) and held.unwrap().damage() == damage
+        }
+        if fits {
+            moved: number = Math.min(left, item_max_stack(item) - have)
+            if moved > 0 {
+                player.set_cursor_stack(item_stack(item, damage, have + moved))
+                left = left - moved
+            }
+        }
+    }
+    if left > 0 {
+        left = player.give_stack(item_stack(item, damage, left))
+    }
+    if left > 0 {
+        # Neither takes it, so it goes back to the network, which holds it until there is room.
+        store: Store = entity.get_store()
+        _term_request(entity, store, entity.get_saved_number("node_slot") - 1, side, item, damage, left, 0, 2)
+    }
+}
+
+# _hand_over for a stack with data: the cursor takes more only of an equal stack.
+local _hand_over_stack(entity: BlockEntity, side: number, player: Player, stack: ItemStack, count: number, mode: number) {
+    left: number = count
+    if mode != 1 {
+        carried: Option[ItemStack] = player.get_cursor_stack()
+        have: number = 0
+        fits: bool = true
+        if carried.has() {
+            have = carried.unwrap().count()
+            fits = carried.unwrap().matches(stack)
+        }
+        if fits {
+            moved: number = Math.min(left, item_max_stack(stack.item()) - have)
+            if moved > 0 {
+                player.set_cursor_stack(stack.with_count(have + moved))
+                left = left - moved
+            }
+        }
+    }
+    if left > 0 {
+        left = player.give_stack(stack.with_count(left))
+    }
+    if left > 0 {
+        store: Store = entity.get_store()
+        _term_request_stack(entity, store, entity.get_saved_number("node_slot") - 1, side, stack, left, 0, 2)
+    }
+}
+
+# SlotCraftingTerm: the left button crafts once to the cursor, the right one crafts a stack to it, and
+# shift crafts a stack's worth into the inventory. Each craft stops when the grid no longer makes the
+# same thing.
+local _take_result(entity: BlockEntity, side: number, player: Player, button: string) {
+    entity.update_recipe_output(30 + side * 9)
+    # The take's output_taken export refills this side's grid.
+    entity.set_saved_number("taking_side", side)
+    item_opt: Option[Item] = entity.get_crafting_result_item()
+    if not item_opt.has() or button == "2" {
+        return
+    }
+    item: Item = item_opt.unwrap()
+    if equals(item, item(resource_location("grug:me_cable_facade"))) {
+        _take_facade(entity, player)
+        return
+    }
+    damage: number = entity.get_crafting_result_damage()
+    per: number = entity.get_crafting_result_count()
+    mode: number = 0
+    if player.is_shift_down() {
+        mode = 1
+    }
+    crafts: number = 1
+    if mode == 1 or button == "1" {
+        crafts = Math.floor(item_max_stack(item) / per)
+    }
+    _drop_craft(entity, side)
+    _craft_times(entity, side, player, item, damage, mode, crafts)
+}
+
+# Crafts up to that many more times. A stack craft goes past what the grid holds: when the grid runs
+# out while the network still owes it a refill, the rest is kept in "stack_craft" for the screen's
+# watch ticker, which carries on once the refill has arrived (the reference takes it from the network
+# within the click).
+local _craft_times(entity: BlockEntity, side: number, player: Player, item: Item, damage: number, mode: number, crafts: number) {
+    per: number = entity.get_crafting_result_count()
+    while crafts > 0 {
+        next: Option[Item] = entity.get_crafting_result_item()
+        if not next.has() or not equals(next.unwrap(), item) or entity.get_crafting_result_damage() != damage {
+            if mode == 0 {
+                # Only what the cursor still has room for is owed.
+                carried: Option[ItemStack] = player.get_cursor_stack()
+                if carried.has() {
+                    crafts = Math.min(crafts, Math.floor((item_max_stack(item) - carried.unwrap().count()) / per))
+                }
+            }
+            if crafts > 0 and _refill_waiting(entity, side) {
+                _keep_craft(entity, side, player, item, damage, mode, crafts)
+            }
+            return
+        }
+        per = entity.get_crafting_result_count()
+        if mode == 0 {
+            held: Option[ItemStack] = player.get_cursor_stack()
+            if held.has() {
+                if not equals(held.unwrap().item(), item) or held.unwrap().damage() != damage or held.unwrap().count() + per > item_max_stack(item) {
+                    return
+                }
+            }
+        }
+        if entity.take_crafting_result(per) != per {
+            return
+        }
+        _hand_over(entity, side, player, item, damage, per, mode)
+        crafts = crafts - 1
+    }
+}
+
+local _keep_craft(entity: BlockEntity, side: number, player: Player, item: Item, damage: number, mode: number, crafts: number) {
+    record: number = entity.append_saved_list_record("stack_craft")
+    entity.set_saved_list_number("stack_craft", record, "side", side)
+    entity.set_saved_list_number("stack_craft", record, "mode", mode)
+    entity.set_saved_list_number("stack_craft", record, "crafts", crafts)
+    entity.set_saved_list_item("stack_craft", record, item)
+    entity.set_saved_list_number("stack_craft", record, "damage", damage)
+    entity.set_saved_string(_side_number("stack_crafter_", side), player.get_name())
+}
+
+# Whether a slot of this side's grid is still owed an item by the network.
+local _refill_waiting(entity: BlockEntity, side: number) bool {
+    first: number = 30 + side * 9
+    index: number = 0
+    while index < entity.get_saved_list_size("bus_pending") {
+        slot: number = entity.get_saved_list_number("bus_pending", index, "slot")
+        if slot >= first and slot < first + 9 {
+            return true
+        }
+        index = index + 1
+    }
+    return false
+}
+
+local _craft_continue(entity: BlockEntity, side: number, player: Player) {
+    record: number = 0
+    while record < entity.get_saved_list_size("stack_craft") and entity.get_saved_list_number("stack_craft", record, "side") != side {
+        record = record + 1
+    }
+    if record == entity.get_saved_list_size("stack_craft") or _refill_waiting(entity, side) {
+        return
+    }
+    crafter: Option[string] = entity.get_saved_string(_side_number("stack_crafter_", side))
+    if not crafter.has() or crafter.unwrap() != player.get_name() {
+        return
+    }
+    item_opt: Option[Item] = entity.get_saved_list_item("stack_craft", record)
+    damage: number = entity.get_saved_list_number("stack_craft", record, "damage")
+    mode: number = entity.get_saved_list_number("stack_craft", record, "mode")
+    crafts: number = entity.get_saved_list_number("stack_craft", record, "crafts")
+    _drop_craft(entity, side)
+    # The refill has landed in the grid.
+    entity.update_recipe_output(30 + side * 9)
+    entity.set_saved_number("taking_side", side)
+    if item_opt.has() {
+        _craft_times(entity, side, player, item_opt.unwrap(), damage, mode, crafts)
+    }
+}
+
+local _drop_craft(entity: BlockEntity, side: number) {
+    index: number = entity.get_saved_list_size("stack_craft") - 1
+    while index >= 0 {
+        if entity.get_saved_list_number("stack_craft", index, "side") == side {
+            entity.remove_saved_list_record("stack_craft", index)
+        }
+        index = index - 1
+    }
+}
+
+# A facade carries the block it covers in its data, so the whole result is handed over, one craft a
+# click.
+local _take_facade(entity: BlockEntity, player: Player) {
+    made: Option[ItemStack] = entity.get_crafting_result_stack()
+    if not made.has() or (player.get_cursor_stack().has() and not player.is_shift_down()) {
+        return
+    }
+    if entity.take_crafting_result(made.unwrap().count()) != made.unwrap().count() {
+        return
+    }
+    if player.is_shift_down() {
+        player.give_stack(made.unwrap())
+    } else {
+        player.set_cursor_stack(made.unwrap())
+    }
+}
+
+# GuiCraftingTerm's clear button moves the grid back into the network.
+local _grid_clear(entity: BlockEntity, store: Store, node: number, side: number) {
+    slot: number = 30 + side * 9
+    while slot < 39 + side * 9 {
+        item_opt: Option[Item] = entity.get_item_in_slot(slot)
+        if item_opt.has() {
+            count: number = entity.get_item_count_in_slot(slot)
+            damage: number = entity.get_item_damage_in_slot(slot)
+            entity.set_item_in_slot(slot, item_opt.unwrap(), 0)
+            _term_request(entity, store, node, side, item_opt.unwrap(), damage, count, 0, 2)
+        }
+        slot = slot + 1
+    }
+}
+
+# The pattern terminal's ghost grid, then the crafting result in crafting mode or the three ghost
+# outputs in processing mode (ContainerPatternTerm), the two pattern slots and the buttons. A screen
+# already open is drawn again when a pattern put in the encoded slot rewrites the ghosts.
+local _pattern_slots(layout: GUI, entity: BlockEntity, side: number, processing: bool) {
+    first: number = 84 + side * 14
+    cell: number = 0
+    while cell < 9 {
+        _pattern_ghost(layout, entity, side, first + cell, 18 + Math.remainder(cell, 3) * 18, -157 + Math.floor(cell / 3) * 18)
+        cell = cell + 1
+    }
+    if processing {
+        row: number = 0
+        while row < 3 {
+            _pattern_ghost(layout, entity, side, first + 9 + row, 110, -157 + row * 18)
+            row = row + 1
+        }
+    } else {
+        _pattern_result(layout, entity, side)
+    }
+    layout.add_slot(first + 12, 147, -162)
+    layout.add_slot(first + 13, 147, -119)
+    layout.add_button(_part_button(side, "tab"), "", 173, -177, 22, 22)
+    layout.add_button(_part_button(side, "substitute"), "", 84, -163, 8, 8)
+    layout.add_button(_part_button(side, "patclear"), "", 74, -163, 8, 8)
+    layout.add_button(_part_button(side, "encode"), "", 147, -142, 16, 16)
+    layout.add_ticker(_part_button(side, String.concat("loaded", String.from_number(entity.get_saved_number(_side_number("pattern_loads_", side))))), 1)
+}
+
+local _pattern_ghost(layout: GUI, entity: BlockEntity, side: number, slot: number, x: number, y: number) {
+    name: string = String.concat(_part_button(side, "ghost"), ":")
+    layout.add_press_area(String.concat(name, String.from_number(slot)), x, y, 16, 16)
+    count: number = entity.get_item_count_in_slot(slot)
+    if count <= 0 {
+        return
+    }
+    layout.add_item(entity.get_item_in_slot(slot).unwrap(), entity.get_item_damage_in_slot(slot), x, y, "")
+    if count > 1 {
+        layout.add_text(String.from_number(count), x + 8, y + 9, Color.rgb(255, 255, 255))
+    }
+}
+
+# What the ghost grid makes, shown where SlotPatternTerm draws it. The bus has one cached crafting
+# result, so every reader computes its own grid's first.
+local _pattern_result(layout: GUI, entity: BlockEntity, side: number) {
+    layout.add_press_area(_part_button(side, "patresult"), 110, -139, 16, 16)
+    entity.update_recipe_output(84 + side * 14)
+    item_opt: Option[Item] = entity.get_crafting_result_item()
+    if item_opt.has() {
+        layout.add_item(item_opt.unwrap(), entity.get_crafting_result_damage(), 110, -139, "")
+        count: number = entity.get_crafting_result_count()
+        if count > 1 {
+            layout.add_text(String.from_number(count), 118, -130, Color.rgb(255, 255, 255))
+        }
+    }
+}
+
+# The five view-cell slots of a terminal, at the reference's 206, 8 + 18i, bound to this side's
+# five slots.
+local _view_slots(layout: GUI, side: number) {
+    index: number = 0
+    while index < 5 {
+        layout.add_slot(side * 5 + index, 206, 8 + index * 18)
+        index = index + 1
+    }
+}
+
+# The frame every part screen shares: the reference's panel size, the title at (8, 6), the inventory
+# label at (8, height - 93) and the player's inventory at the reference's (8, height - 82) and
+# (8, height - 24).
+local _part_frame(layout: GUI, title: string, width: number, height: number) {
+    ink: Color = Color.rgb(64, 64, 64)
+    layout.set_size(width, height)
+    layout.add_text(title, 8, 6, ink)
+    layout.add_text("Inventory", 8, height - 93, ink)
+    layout.add_player_inventory(8, height - 82, 8, height - 24)
+}
+
+# A part's config slots, its upgrade card slots and its setting buttons. The config slots are the
+# reference's SlotFake: they hold a copy of what was on the cursor and no real items. The upgrade
+# cards are real slots, five per side from 88, and the buttons sit left of the panel as
+# GuiUpgradeable's do, their labels standing in for the reference's icons.
+local _part_config(layout: GUI, entity: BlockEntity, side: number, type: number) {
+    layout.set_shift_click_button(_part_button(side, "cfgshift"))
+    if type == 6 or type == 12 {
+        layout.add_press_grid(_part_button(side, "cfg"), 8, 29, 9, _config_size(entity, side, type) / 9)
+    }
+    slot: number = 0
+    while slot < _config_size(entity, side, type) {
+        _ghost_slot(layout, entity, side, type, slot)
+        slot = slot + 1
+    }
+    upgrade: number = 0
+    while upgrade < _upgrade_size(type) {
+        layout.add_slot(228 + side * 5 + upgrade, 187, 8 + upgrade * 18)
+        _card_filters(layout, type, 228 + side * 5 + upgrade)
+        upgrade = upgrade + 1
+    }
+    # A card put in by a press on its slot adds config slots, so the screen is drawn again then.
+    if type == 6 or type == 7 or type == 8 or type == 9 or type == 12 {
+        layout.add_ticker(_part_button(side, _card_state(entity, side)), 1)
+    }
+    if _installed(entity, side, item(resource_location("grug:me_fuzzy_card"))) > 0 and type != 21 {
+        layout.add_cycle_button(_part_button(side, "fuzzymode"), _fuzzy_label(entity, side), -18, _fuzzy_y(type), 16, 16)
+    }
+    if type == 8 and _installed(entity, side, item(resource_location("grug:me_capacity_card"))) > 0 {
+        layout.add_cycle_button(_part_button(side, "scheduling"), _scheduling_label(entity, side), -18, 68, 16, 16)
+    }
+    if type == 6 {
+        layout.add_button(_part_button(side, "clear"), "C", -18, 8, 16, 16)
+        layout.add_cycle_button(_part_button(side, "access"), _access_label(entity, side), -18, 28, 16, 16)
+        layout.add_button(_part_button(side, "filter"), _flag_label(entity, "bus_filter_", side, "F"), -18, 48, 16, 16)
+    } else if type == 7 or type == 8 {
+        layout.add_cycle_button(_part_button(side, "redstone"), String.from_number(entity.get_saved_number(_side_number("bus_redstone_mode_", side))), -18, 8, 16, 16)
+        if type == 8 {
+            layout.add_button(_part_button(side, "craftonly"), _flag_label(entity, "bus_craft_only_", side, "K"), -18, 48, 16, 16)
+        }
+    } else if type == 9 {
+        layout.add_button(_part_button(side, "mode"), String.from_number(entity.get_saved_number(_side_number("le_mode_", side))), -18, 8, 16, 16)
+        layout.add_text_field(_part_button(side, "level"), String.from_number(entity.get_saved_number(_side_number("le_threshold_", side))), 24, 43, 79, 9)
+        layout.add_button(_part_button(side, "leveltype"), String.from_number(entity.get_saved_number(_side_number("le_level_type_", side))), -18, 28, 16, 16)
+        layout.add_button(_part_button(side, "raise1"), "+1", 20, 17, 22, 20)
+        layout.add_button(_part_button(side, "raise10"), "+10", 48, 17, 28, 20)
+        layout.add_button(_part_button(side, "raise100"), "+100", 82, 17, 32, 20)
+        layout.add_button(_part_button(side, "raise1000"), "+1000", 120, 17, 38, 20)
+        layout.add_button(_part_button(side, "lower1"), "-1", 20, 59, 22, 20)
+        layout.add_button(_part_button(side, "lower10"), "-10", 48, 59, 28, 20)
+        layout.add_button(_part_button(side, "lower100"), "-100", 82, 59, 32, 20)
+        layout.add_button(_part_button(side, "lower1000"), "-1000", 120, 59, 38, 20)
+    } else if type == 12 {
+        layout.add_button(_part_button(side, "place"), _flag_label(entity, "plane_place_", side, "P"), -18, 8, 16, 16)
+    }
+}
+
+# The verb a ticker sends: it names the cards that change what the screen shows, so a press of it
+# after a card went in or out draws the screen again.
+local _card_state(entity: BlockEntity, side: number) string {
+    state: string = String.concat("cards", String.from_number(_installed(entity, side, item(resource_location("grug:me_capacity_card")))))
+    return String.concat(String.concat(state, "f"), String.from_number(_installed(entity, side, item(resource_location("grug:me_fuzzy_card")))))
+}
+
+local _fuzzy_y(type: number) number {
+    if type == 6 {
+        return 68
+    }
+    if type == 9 {
+        return 48
+    }
+    return 28
+}
+
+# The reference's icons stand for the modes: all, 99, 75, 50 and 25.
+local _fuzzy_label(entity: BlockEntity, side: number) string {
+    mode: number = entity.get_saved_number(_side_number("fuzzy_mode_", side))
+    if mode == 1 {
+        return "99"
+    }
+    if mode == 2 {
+        return "75"
+    }
+    if mode == 3 {
+        return "50"
+    }
+    if mode == 4 {
+        return "25"
+    }
+    return "*"
+}
+
+local _scheduling_label(entity: BlockEntity, side: number) string {
+    mode: number = entity.get_saved_number(_side_number("bus_scheduling_", side))
+    if mode == 1 {
+        return "RR"
+    }
+    if mode == 2 {
+        return "?"
+    }
+    return "D"
+}
+
+local _access_label(entity: BlockEntity, side: number) string {
+    access: number = entity.get_saved_number(_side_number("bus_access_", side))
+    if access == 1 {
+        return "R"
+    }
+    if access == 2 {
+        return "W"
+    }
+    return "RW"
+}
+
+# The label of an on/off setting: its letter, lower-cased to a dash when it is off.
+local _flag_label(entity: BlockEntity, prefix: string, side: number, letter: string) string {
+    if entity.get_saved_number(_side_number(prefix, side)) == 0 {
+        return "-"
+    }
+    return letter
+}
+
+local _upgrade_size(type: number) number {
+    if type == 6 or type == 12 {
+        return 5
+    }
+    if type == 7 or type == 8 {
+        return 4
+    }
+    if type == 9 or type == 21 {
+        return 1
+    }
+    return 0
+}
+
+# UpgradeInventory: one card a slot, and of each kind as many as the part's host takes
+# (Registration.java).
+local _card_filters(layout: GUI, type: number, slot: number) {
+    layout.set_slot_limit(slot, 1)
+    layout.add_slot_filter(slot, item(resource_location("grug:me_capacity_card")), _card_max(type, item(resource_location("grug:me_capacity_card"))))
+    layout.add_slot_filter(slot, item(resource_location("grug:me_fuzzy_card")), _card_max(type, item(resource_location("grug:me_fuzzy_card"))))
+    layout.add_slot_filter(slot, item(resource_location("grug:me_inverter_card")), _card_max(type, item(resource_location("grug:me_inverter_card"))))
+    layout.add_slot_filter(slot, item(resource_location("grug:me_redstone_card")), _card_max(type, item(resource_location("grug:me_redstone_card"))))
+    layout.add_slot_filter(slot, item(resource_location("grug:me_crafting_card")), _card_max(type, item(resource_location("grug:me_crafting_card"))))
+    layout.add_slot_filter(slot, item(resource_location("grug:me_acceleration_card")), _card_max(type, item(resource_location("grug:me_acceleration_card"))))
+}
+
+# The cards of one kind a part takes: a storage bus (6) and a formation plane (12) take five capacity
+# cards, a fuzzy and an inverter card, an import (7) or export (8) bus two capacity, four
+# acceleration, a fuzzy and a redstone card, an export bus also a crafting card, and a level emitter
+# (9) a fuzzy and a crafting card.
+local _card_max(type: number, card: Item) number {
+    storage: bool = type == 6 or type == 12
+    bus: bool = type == 7 or type == 8
+    if equals(card, item(resource_location("grug:me_capacity_card"))) {
+        if storage {
+            return 5
+        }
+        if bus {
+            return 2
+        }
+        return 0
+    }
+    if equals(card, item(resource_location("grug:me_fuzzy_card"))) {
+        if type == 21 {
+            return 0
+        }
+        return 1
+    }
+    if equals(card, item(resource_location("grug:me_inverter_card"))) {
+        if storage {
+            return 1
+        }
+        return 0
+    }
+    if equals(card, item(resource_location("grug:me_redstone_card"))) {
+        if bus {
+            return 1
+        }
+        return 0
+    }
+    if equals(card, item(resource_location("grug:me_acceleration_card"))) {
+        if bus {
+            return 4
+        }
+        return 0
+    }
+    if type == 8 or type == 9 or type == 21 {
+        return 1
+    }
+    return 0
+}
+
+# How many of a card sit in a side's upgrade slots.
+local _installed(entity: BlockEntity, side: number, card: Item) number {
+    total: number = 0
+    slot: number = 228 + side * 5
+    while slot < 233 + side * 5 {
+        item_opt: Option[Item] = entity.get_item_in_slot(slot)
+        if item_opt.has() and equals(item_opt.unwrap(), card) {
+            total = total + entity.get_item_count_in_slot(slot)
+        }
+        slot = slot + 1
+    }
+    return total
+}
+
+# The number of config slots in use. A storage bus and a formation plane show two rows and one more
+# per capacity card, and an import or export bus one slot and four more per capacity card.
+local _config_size(entity: BlockEntity, side: number, type: number) number {
+    if type == 9 {
+        return 1
+    }
+    if type == 21 {
+        return 9
+    }
+    if type == 7 or type == 8 {
+        return 1 + 4 * _installed(entity, side, item(resource_location("grug:me_capacity_card")))
+    }
+    return 18 + 9 * _installed(entity, side, item(resource_location("grug:me_capacity_card")))
+}
+
+local _ghost_slot(layout: GUI, entity: BlockEntity, side: number, type: number, slot: number) {
+    x: number = 8 + Math.remainder(slot, 9) * 18
+    y: number = 29 + Math.floor(slot / 9) * 18
+    if type == 7 or type == 8 {
+        # ContainerUpgradeable's cross around (80, 40): the middle, then the four beside it, then the corners.
+        x = 80
+        y = 40
+        if slot == 1 or slot == 5 or slot == 7 {
+            x = 62
+        }
+        if slot == 2 or slot == 6 or slot == 8 {
+            x = 98
+        }
+        if slot == 3 or slot == 5 or slot == 6 {
+            y = 22
+        }
+        if slot == 4 or slot == 7 or slot == 8 {
+            y = 58
+        }
+    } else if type == 9 {
+        x = 124
+        y = 40
+    } else if type == 21 {
+        y = 35
+    }
+    # A storage bus's and a formation plane's rows are one press grid, added by the caller.
+    if type != 6 and type != 12 {
+        name: string = String.concat(_part_button(side, "cfg"), ":")
+        layout.add_press_area(String.concat(name, String.from_number(slot)), x, y, 16, 16)
+    }
+    list: string = _config_list(type)
+    record: number = _config_record(entity, list, side, slot)
+    if record < 0 {
+        return
+    }
+    item_opt: Option[Item] = entity.get_saved_list_item(list, record)
+    if not item_opt.has() {
+        return
+    }
+    layout.add_item(item_opt.unwrap(), entity.get_saved_list_number(list, record, "damage"), x, y, "")
+    if type == 21 {
+        layout.add_text(String.from_number(entity.get_saved_list_number(list, record, "count")), x + 8, y + 9, Color.rgb(255, 255, 255))
+    }
+}
+
+local _config_list(type: number) string {
+    if type == 9 {
+        return "le_config"
+    }
+    if type == 12 {
+        return "plane_config"
+    }
+    if type == 21 {
+        return "iface_config"
+    }
+    return "bus_config"
+}
+
+# The record of one config slot. The level emitter has one slot, and its record names none.
+local _config_record(entity: BlockEntity, list: string, side: number, slot: number) number {
+    index: number = 0
+    while index < entity.get_saved_list_size(list) {
+        if entity.get_saved_list_number(list, index, "side") == side and entity.get_saved_list_number(list, index, "slot") == slot {
+            return index
+        }
+        index = index + 1
+    }
+    return -1
+}
+
+# The config slots and setting buttons of a part's screen. A press draws the screen again, which
+# keeps what the cursor holds.
+local _config_button(entity: BlockEntity, side: number, player: Player, type: number, verb: string, argument: string) bool {
+    if String.index_of(verb, "cards") == 0 {
+        if verb == _card_state(entity, side) {
+            return true
+        }
+    } else if verb == "cfg" {
+        _ghost_click(entity, player, type, side, argument)
+    } else if verb == "cfgshift" {
+        _config_shift(entity, player, type, side, argument)
+    } else if verb == "clear" {
+        slot: number = 0
+        while slot < 63 {
+            _config_clear(entity, "bus_config", side, slot)
+            slot = slot + 1
+        }
+    } else if verb == "access" {
+        key: string = _side_number("bus_access_", side)
+        step: number = 0
+        if argument == "1" {
+            step = 1
+        }
+        entity.set_saved_number(key, Math.remainder(entity.get_saved_number(key) + step, 3) + 1)
+    } else if verb == "fuzzymode" {
+        mode_key: string = _side_number("fuzzy_mode_", side)
+        _cycle(entity, mode_key, 5, argument)
+    } else if verb == "scheduling" {
+        order: string = _side_number("bus_scheduling_", side)
+        _cycle(entity, order, 3, argument)
+    } else if verb == "filter" {
+        _toggle(entity, _side_number("bus_filter_", side))
+    } else if verb == "craftonly" {
+        _toggle(entity, _side_number("bus_craft_only_", side))
+    } else if verb == "place" {
+        _toggle(entity, _side_number("plane_place_", side))
+    } else if verb == "redstone" {
+        mode: string = _side_number("bus_redstone_mode_", side)
+        _cycle(entity, mode, 4, argument)
+    } else if verb == "mode" {
+        emitter: string = _side_number("le_mode_", side)
+        entity.set_saved_number(emitter, 3 - entity.get_saved_number(emitter))
+    } else if verb == "leveltype" {
+        _toggle(entity, _side_number("le_level_type_", side))
+    } else if verb == "level" {
+        # The number box: an empty one is 0, and a text that is no number changes nothing. The box
+        # is not drawn again, so typing carries on.
+        level_opt: Option[number] = String.to_number(argument)
+        if argument == "" {
+            entity.set_saved_number(_side_number("le_threshold_", side), 0)
+        } else if level_opt.has() {
+            entity.set_saved_number(_side_number("le_threshold_", side), Math.max(0, Math.floor(level_opt.unwrap())))
+        }
+        return true
+    } else if _threshold_step(verb) != 0 {
+        threshold: string = _side_number("le_threshold_", side)
+        entity.set_saved_number(threshold, Math.max(0, entity.get_saved_number(threshold) + _threshold_step(verb)))
+    } else {
+        return false
+    }
+    _part_screen(entity, side, player)
+    return true
+}
+
+local _config_clear(entity: BlockEntity, list: string, side: number, slot: number) {
+    record: number = _config_record(entity, list, side, slot)
+    if record >= 0 {
+        entity.remove_saved_list_record(list, record)
+    }
+}
+
+# The shift-click of a stack in the player's inventory: a card goes into a free upgrade slot, and
+# anything else into the first free config slot unless it is listed already.
+local _config_shift(entity: BlockEntity, player: Player, type: number, side: number, argument: string) {
+    from_opt: Option[number] = String.to_integer(argument)
+    if not from_opt.has() {
+        return
+    }
+    held: Option[ItemStack] = player.get_inventory_stack(from_opt.unwrap())
+    if not held.has() {
+        return
+    }
+    item: Item = held.unwrap().item()
+    damage: number = held.unwrap().damage()
+    if _is_card(item) and _installed(entity, side, item) < _card_max(type, item) {
+        upgrade: number = 0
+        while upgrade < _upgrade_size(type) {
+            slot: number = 228 + side * 5 + upgrade
+            if entity.get_item_count_in_slot(slot) == 0 {
+                entity.set_item_in_slot(slot, item, 1)
+                player.take_inventory_items(from_opt.unwrap(), 1)
+                return
+            }
+            upgrade = upgrade + 1
+        }
+    }
+    list: string = _config_list(type)
+    free: number = -1
+    at: number = _config_size(entity, side, type) - 1
+    while at >= 0 {
+        record: number = _config_record(entity, list, side, at)
+        if record < 0 {
+            free = at
+        } else {
+            listed: Option[Item] = entity.get_saved_list_item(list, record)
+            if not listed.has() {
+                free = at
+            } else if _listed_as(entity, list, record, held.unwrap()) {
+                return
+            }
+        }
+        at = at - 1
+    }
+    if free >= 0 {
+        count: number = 1
+        if type == 21 {
+            count = held.unwrap().count()
+        }
+        _config_set(entity, list, side, free, held.unwrap(), count)
+    }
+}
+
+local _is_card(it: Item) bool {
+    return equals(it, item(resource_location("grug:me_capacity_card"))) or equals(it, item(resource_location("grug:me_fuzzy_card"))) or equals(it, item(resource_location("grug:me_inverter_card"))) or equals(it, item(resource_location("grug:me_redstone_card"))) or equals(it, item(resource_location("grug:me_crafting_card"))) or equals(it, item(resource_location("grug:me_acceleration_card")))
+}
+
+# Whether a config record names this stack's item, damage and data.
+local _listed_as(entity: BlockEntity, list: string, record: number, stack: ItemStack) bool {
+    kept: Option[ItemStack] = entity.get_saved_list_stack(list, record)
+    if kept.has() {
+        return kept.unwrap().matches(stack)
+    }
+    return equals(entity.get_saved_list_item(list, record).unwrap(), stack.item()) and entity.get_saved_list_number(list, record, "damage") == stack.damage() and not _carries_data(stack)
+}
+
+local _config_set(entity: BlockEntity, list: string, side: number, slot: number, stack: ItemStack, count: number) {
+    _config_clear(entity, list, side, slot)
+    record: number = entity.append_saved_list_record(list)
+    entity.set_saved_list_number(list, record, "side", side)
+    entity.set_saved_list_number(list, record, "slot", slot)
+    entity.set_saved_list_item(list, record, stack.item())
+    entity.set_saved_list_number(list, record, "damage", stack.damage())
+    entity.set_saved_list_stack(list, record, stack.with_count(1))
+    entity.set_saved_list_number(list, record, "count", count)
+}
+
+# AEBaseContainer's fake slot clicks. A filter slot takes one of what the cursor holds and an empty
+# cursor empties it. An interface slot also keeps a count: the left button sets the carried stack's,
+# and the right one adds or removes one.
+local _ghost_click(entity: BlockEntity, player: Player, type: number, side: number, argument: string) {
+    entity.set_saved_number(String.concat("plan_wait_", String.from_number(side)), 0)
+    colon: number = String.index_of(argument, ":")
+    if colon < 0 {
+        return
+    }
+    slot_opt: Option[number] = String.to_integer(String.substring(argument, 0, colon))
+    button: string = String.substring(argument, colon + 1, String.length(argument))
+    if not slot_opt.has() or button == "2" {
+        return
+    }
+    slot: number = slot_opt.unwrap()
+    list: string = _config_list(type)
+    held: Option[ItemStack] = player.get_cursor_stack()
+    if type != 21 {
+        if held.has() {
+            _config_set(entity, list, side, slot, held.unwrap(), 1)
+        } else {
+            _config_clear(entity, list, side, slot)
+        }
+        return
+    }
+    record: number = _config_record(entity, list, side, slot)
+    if button == "0" {
+        if held.has() {
+            _config_set(entity, list, side, slot, held.unwrap(), held.unwrap().count())
+        } else {
+            _config_clear(entity, list, side, slot)
+        }
+        return
+    }
+    if record >= 0 {
+        want: number = entity.get_saved_list_number(list, record, "count")
+        if not held.has() {
+            if want <= 1 {
+                _config_clear(entity, list, side, slot)
+            } else {
+                entity.set_saved_list_number(list, record, "count", want - 1)
+            }
+            return
+        }
+        item_opt: Option[Item] = entity.get_saved_list_item(list, record)
+        if item_opt.has() and _listed_as(entity, list, record, held.unwrap()) {
+            entity.set_saved_list_number(list, record, "count", Math.min(want + 1, item_max_stack(item_opt.unwrap())))
+            return
+        }
+    }
+    if held.has() {
+        _config_set(entity, list, side, slot, held.unwrap(), 1)
+    }
+}
+
+local _toggle(entity: BlockEntity, key: string) {
+    entity.set_saved_number(key, 1 - entity.get_saved_number(key))
+}
+
+local _threshold_step(verb: string) number {
+    if verb == "raise1" {
+        return 1
+    }
+    if verb == "raise10" {
+        return 10
+    }
+    if verb == "raise100" {
+        return 100
+    }
+    if verb == "raise1000" {
+        return 1000
+    }
+    if verb == "lower1" {
+        return -1
+    }
+    if verb == "lower10" {
+        return -10
+    }
+    if verb == "lower100" {
+        return -100
+    }
+    if verb == "lower1000" {
+        return -1000
+    }
+    return 0
+}
+
+# The type of the part on a side, or -1 when none sits there.
+local _part_type(entity: BlockEntity, side: number) number {
+    type: number = -1
+    index: number = 0
+    while index < entity.get_saved_list_size("parts") {
+        if entity.get_saved_list_number("parts", index, "side") == side {
+            type = entity.get_saved_list_number("parts", index, "type")
+        }
+        index = index + 1
+    }
+    return type
+}
+
+# A button's name for the part on a side: the verb a press means, then the side after a colon.
+local _part_button(side: number, verb: string) string {
+    key: string = String.concat(verb, ":")
+    return String.concat(key, String.from_number(side))
+}
+
+# The saved number a part's priority lives in, which the root reads when it orders that part's
+# handler or patterns: bus_priority_<side> for a storage bus, plane_priority_<side> for a formation
+# plane and iface_priority_<side> for an interface, all written to 0 by _bus_defaults when the part
+# is placed.
+local _part_priority_key(type: number, side: number) string {
+    prefix: string = "bus_priority_"
+    if type == 12 {
+        prefix = "plane_priority_"
+    } else if type == 21 {
+        prefix = "iface_priority_"
+    }
+    return String.concat(prefix, String.from_number(side))
+}
+
+# The reference's priority screen, GuiPriority, for the part on a side: 176 by 166, the title at
+# (8, 6), the number box at (62, 57), the eight amount buttons AEConfig.priorityByStacks lists in
+# two rows at y 32 and 69, and the parent screen's tab at (154, 0).
+local _part_priority_panel(entity: BlockEntity, side: number, type: number, player: Player, value: number) {
+    layout: GUI = gui(r"assets/grug/textures/gui/priority.png")
+    ink: Color = Color.rgb(64, 64, 64)
+    layout.set_size(176, 166)
+    layout.add_text("Priority", 8, 6, ink)
+    layout.add_text_field(_part_button(side, "type"), String.from_number(value), 62, 57, 59, 9)
+    layout.add_button(_part_button(side, "plus1"), "+1", 20, 32, 22, 20)
+    layout.add_button(_part_button(side, "plus10"), "+10", 48, 32, 28, 20)
+    layout.add_button(_part_button(side, "plus100"), "+100", 82, 32, 32, 20)
+    layout.add_button(_part_button(side, "plus1000"), "+1000", 120, 32, 38, 20)
+    layout.add_button(_part_button(side, "minus1"), "-1", 20, 69, 22, 20)
+    layout.add_button(_part_button(side, "minus10"), "-10", 48, 69, 28, 20)
+    layout.add_button(_part_button(side, "minus100"), "-100", 82, 69, 32, 20)
+    layout.add_button(_part_button(side, "minus1000"), "-1000", 120, 69, 38, 20)
+    layout.add_button(_part_button(side, "back"), "", 154, 0, 22, 22)
+    # GuiPriority's back tab shows the part it returns to.
+    if type == 6 {
+        layout.add_item(item(resource_location("grug:me_storage_bus")), 0, 157, 3, "ME Storage Bus")
+    } else if type == 12 {
+        layout.add_item(item(resource_location("grug:me_formation_plane")), 0, 157, 3, "ME Formation Plane")
+    } else if type == 21 {
+        layout.add_item(item(resource_location("grug:me_interface_part")), 0, 157, 3, "ME Interface")
+    }
+    layout.open(player, entity)
+}
+
+# The priority an amount button gives, clamped to the int range the server stores it in, because
+# PacketValueConfig reads it with Integer.parseInt.
+local _priority_next(value: number, button: string) number {
+    next: number = value
+    if button == "plus1" {
+        next = value + 1
+    } else if button == "plus10" {
+        next = value + 10
+    } else if button == "plus100" {
+        next = value + 100
+    } else if button == "plus1000" {
+        next = value + 1000
+    } else if button == "minus1" {
+        next = value - 1
+    } else if button == "minus10" {
+        next = value - 10
+    } else if button == "minus100" {
+        next = value - 100
+    } else if button == "minus1000" {
+        next = value - 1000
+    }
+    # The server reads the number box as an int and ignores a sum outside its range.
+    if next > 2147483647 or next < -2147483648 {
+        return value
+    }
+    return next
+}
+
+# The part a held item places, packed as type times 32 plus its AEColor, or -1 for anything that is
+# not a part. The reference has one part item with a damage value per type and colour; grug's item
+# model has none, so each part and colour is its own item and this is the whole mapping.
+local _held_part(held: Option[Item]) number {
+    if not held.has() {
+        return -1
+    }
+    it: Item = held.unwrap()
+    if equals(it, item(resource_location("grug:me_p2p_tunnel_item"))) {
+        return 784
+    } else if equals(it, item(resource_location("grug:me_p2p_tunnel_fluid"))) {
+        return 816
+    } else if equals(it, item(resource_location("grug:me_p2p_tunnel_me"))) {
+        return 848
+    } else if equals(it, item(resource_location("grug:me_p2p_tunnel_redstone"))) {
+        return 912
+    } else if equals(it, item(resource_location("grug:me_p2p_tunnel_light"))) {
+        return 944
+    } else if equals(it, item(resource_location("grug:me_cable_anchor"))) {
+        return 880
+    }
+    type: number = 0
+    while type < 4 {
+        colour: number = 0
+        while colour < 17 {
+            if equals(it, item(resource_location(_cable_name(type, colour)))) {
+                return type * 32 + colour
+            }
+            colour = colour + 1
+        }
+        type = type + 1
+    }
+    if equals(it, item(resource_location("grug:me_quartz_fiber"))) {
+        return 144
+    } else if equals(it, item(resource_location("grug:me_terminal"))) {
+        return 176
+    } else if equals(it, item(resource_location("grug:me_storage_bus"))) {
+        return 208
+    } else if equals(it, item(resource_location("grug:me_import_bus"))) {
+        return 240
+    } else if equals(it, item(resource_location("grug:me_export_bus"))) {
+        return 272
+    } else if equals(it, item(resource_location("grug:me_level_emitter"))) {
+        return 304
+    } else if equals(it, item(resource_location("grug:me_annihilation_plane"))) {
+        return 336
+    } else if equals(it, item(resource_location("grug:me_identity_annihilation_plane"))) {
+        return 368
+    } else if equals(it, item(resource_location("grug:me_formation_plane"))) {
+        return 400
+    } else if equals(it, item(resource_location("grug:me_storage_monitor"))) {
+        return 432
+    } else if equals(it, item(resource_location("grug:me_conversion_monitor"))) {
+        return 464
+    } else if equals(it, item(resource_location("grug:me_bright_illuminated_panel"))) {
+        return 496
+    } else if equals(it, item(resource_location("grug:me_illuminated_panel"))) {
+        return 528
+    } else if equals(it, item(resource_location("grug:me_dark_illuminated_panel"))) {
+        return 560
+    } else if equals(it, item(resource_location("grug:me_crafting_terminal"))) {
+        return 592
+    } else if equals(it, item(resource_location("grug:me_pattern_terminal"))) {
+        return 624
+    } else if equals(it, item(resource_location("grug:me_interface_terminal"))) {
+        return 656
+    } else if equals(it, item(resource_location("grug:me_interface_part"))) {
+        return 688
+    } else if equals(it, item(resource_location("grug:me_toggle_bus"))) {
+        return 704
+    } else if equals(it, item(resource_location("grug:me_inverted_toggle_bus"))) {
+        return 736
+    }
+    return -1
+}
+
+# The state a bus part's GUI starts with, written when the part is placed: the reference's
+# ConfigManager defaults and the TickRates table. The upgrade inventories have no per-slot model in
+# the port yet, so the installed counts are saved numbers the GUI and the tests write, the same shape
+# the inscriber's speed cards take. A storage bus opens at READ_WRITE, EXTRACTABLE_ONLY, priority 0
+# and no upgrades; an import or export bus at no upgrades and the IGNORE redstone mode. A bus part's
+# tick rate starts at (min + max) / 2 as TickTracker does.
+local _bus_defaults(entity: BlockEntity, type: number, side: number) {
+    if type == 22 or type == 23 {
+        return
+    }
+    suffix: string = String.from_number(side)
+    if type == 7 {
+        entity.set_saved_number(String.concat("bus_rate_", suffix), 22.0)
+    } else if type == 10 or type == 11 {
+        entity.set_saved_number(String.concat("bus_rate_", suffix), 61.0)
+    } else {
+        entity.set_saved_number(String.concat("bus_rate_", suffix), 32.0)
+    }
+    entity.set_saved_number(String.concat("bus_timer_", suffix), 0)
+    entity.set_saved_number(String.concat("bus_priority_", suffix), 0)
+    entity.set_saved_number(String.concat("bus_capacity_", suffix), 0)
+    entity.set_saved_number(String.concat("bus_fuzzy_", suffix), 0)
+    entity.set_saved_number(String.concat("bus_inverter_", suffix), 0)
+    entity.set_saved_number(String.concat("bus_crafting_", suffix), 0)
+    entity.set_saved_number(String.concat("bus_craft_only_", suffix), 0)
+    entity.set_saved_number(String.concat("bus_speed_", suffix), 0)
+    if type == 6 {
+        entity.set_saved_number(String.concat("bus_access_", suffix), 3)
+        entity.set_saved_number(String.concat("bus_filter_", suffix), 1)
+    }
+    if type == 7 or type == 8 {
+        entity.set_saved_number(String.concat("bus_redstone_", suffix), 0)
+        entity.set_saved_number(String.concat("bus_redstone_mode_", suffix), 0)
+    }
+    if type == 9 {
+        entity.set_saved_number(String.concat("le_threshold_", suffix), 0)
+        entity.set_saved_number(String.concat("le_mode_", suffix), 2)
+        entity.set_saved_number(String.concat("le_level_type_", suffix), 0)
+        entity.set_saved_number(String.concat("le_fuzzy_", suffix), 0)
+        entity.set_saved_number(String.concat("le_crafting_", suffix), 0)
+        entity.set_saved_number(String.concat("le_emitting_", suffix), 0)
+        entity.set_saved_number(String.concat("le_last_", suffix), 0)
+        record: number = entity.append_saved_list_record("le_config")
+        entity.set_saved_list_number("le_config", record, "side", side)
+        entity.set_saved_list_number("le_config", record, "damage", 0)
+    }
+    if type == 13 or type == 14 {
+        record2: number = entity.append_saved_list_record("monitor_config")
+        entity.set_saved_list_number("monitor_config", record2, "side", side)
+        entity.set_saved_list_number("monitor_config", record2, "locked", 0)
+    }
+    if type == 12 {
+        entity.set_saved_number(String.concat("plane_priority_", suffix), 0)
+        entity.set_saved_number(String.concat("plane_capacity_", suffix), 0)
+        entity.set_saved_number(String.concat("plane_inverter_", suffix), 0)
+        entity.set_saved_number(String.concat("plane_fuzzy_", suffix), 0)
+        entity.set_saved_number(String.concat("plane_place_", suffix), 1)
+    }
+    if type == 21 {
+        entity.set_saved_number(String.concat("iface_priority_", suffix), 0)
+        slot: number = 0
+        while slot < 9 {
+            record3: number = entity.append_saved_list_record("iface_config")
+            entity.set_saved_list_number("iface_config", record3, "side", side)
+            entity.set_saved_list_number("iface_config", record3, "slot", slot)
+            entity.set_saved_list_number("iface_config", record3, "damage", 0)
+            entity.set_saved_list_number("iface_config", record3, "count", 0)
+            slot = slot + 1
+        }
+    }
+}
+
+# Whether a part already sits on a side, 6 being the centre.
+local _has_part(entity: BlockEntity, side: number) bool {
+    index: number = 0
+    size: number = entity.get_saved_list_size("parts")
+    while index < size {
+        if entity.get_saved_list_number("parts", index, "side") == side {
+            return true
+        }
+        index = index + 1
+    }
+    return false
+}
+
+local _at_key(dim: string, x: number, y: number, z: number) string {
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return key
+}
+
+# The pattern terminal's buttons (GuiPatternTerm): the crafting and processing tabs, the
+# substitution toggle, clear, encode, the ghost slots and the result. All but encode rebuild the
+# screen because they change what it shows; encode changes only slots the open screen already reads.
+local _pattern_button(entity: BlockEntity, side: number, player: Player, verb: string, argument: string) {
+    if verb == "encode" {
+        _encode_pattern(entity, side)
+        return
+    }
+    if verb == "tab" {
+        key: string = _side_number("pattern_processing_", side)
+        entity.set_saved_number(key, 1 - entity.get_saved_number(key))
+        if entity.get_saved_number(key) == 0 {
+            _fix_grid(entity, side)
+        }
+    } else if verb == "substitute" {
+        substitute: string = _side_number("pattern_substitute_", side)
+        entity.set_saved_number(substitute, 1 - entity.get_saved_number(substitute))
+    } else if verb == "ghost" {
+        _pattern_press(entity, side, player, argument)
+    } else if verb == "patclear" {
+        _clear_pattern(entity, side)
+    } else if verb == "patresult" {
+        _take_pattern_result(entity, side, player)
+    } else if verb == String.concat("loaded", String.from_number(entity.get_saved_number(_side_number("pattern_loads_", side)))) {
+        return
+    } else if String.index_of(verb, "loaded") != 0 {
+        return
+    }
+    _part_screen(entity, side, player)
+}
+
+# AEBaseContainer.doAction on a SlotFake: the left button copies the carried stack, count and all, or
+# empties the slot, and the right one adds or removes one. A crafting pattern's ingredients count
+# once, as PartPatternTerminal.fixCraftingRecipes keeps them.
+local _pattern_press(entity: BlockEntity, side: number, player: Player, argument: string) {
+    colon: number = String.index_of(argument, ":")
+    if colon < 0 {
+        return
+    }
+    slot_opt: Option[number] = String.to_integer(String.substring(argument, 0, colon))
+    button: string = String.substring(argument, colon + 1, String.length(argument))
+    if not slot_opt.has() or button == "2" {
+        return
+    }
+    slot: number = slot_opt.unwrap()
+    held: Option[ItemStack] = player.get_cursor_stack()
+    have: number = entity.get_item_count_in_slot(slot)
+    if button == "1" and have > 0 {
+        current: Item = entity.get_item_in_slot(slot).unwrap()
+        damage: number = entity.get_item_damage_in_slot(slot)
+        if not held.has() {
+            _set_ghost(entity, side, slot, entity.get_item_stack_in_slot(slot).unwrap(), have - 1)
+            return
+        }
+        if entity.get_item_stack_in_slot(slot).unwrap().with_count(1).matches(held.unwrap().with_count(1)) {
+            _set_ghost(entity, side, slot, held.unwrap(), Math.min(have + 1, item_max_stack(current)))
+            return
+        }
+    }
+    if not held.has() {
+        if button == "0" and have > 0 {
+            _empty_ghost(entity, slot)
+        }
+        return
+    }
+    count: number = 1
+    if button == "0" {
+        count = held.unwrap().count()
+    }
+    _set_ghost(entity, side, slot, held.unwrap(), count)
+}
+
+local _set_ghost(entity: BlockEntity, side: number, slot: number, stack: ItemStack, count: number) {
+    if count <= 0 {
+        _empty_ghost(entity, slot)
+        return
+    }
+    kept: number = count
+    if slot < 93 + side * 14 and entity.get_saved_number(_side_number("pattern_processing_", side)) == 0 {
+        kept = 1
+    }
+    entity.set_item_stack_in_slot(slot, stack.with_count(kept))
+}
+
+# ContainerPatternTerm.clear.
+local _clear_pattern(entity: BlockEntity, side: number) {
+    slot: number = 84 + side * 14
+    while slot < 96 + side * 14 {
+        _empty_ghost(entity, slot)
+        slot = slot + 1
+    }
+}
+
+# Taken out rather than written with a count of 0, which leaves a stack in the slot that breaking
+# the bus would drop.
+local _empty_ghost(entity: BlockEntity, slot: number) {
+    count: number = entity.get_item_count_in_slot(slot)
+    if count > 0 {
+        entity.take_item_from_slot(slot, count)
+    }
+}
+
+# Going back to the crafting tab counts every ingredient once again.
+local _fix_grid(entity: BlockEntity, side: number) {
+    slot: number = 84 + side * 14
+    while slot < 93 + side * 14 {
+        if entity.get_item_count_in_slot(slot) > 1 {
+            _set_ghost(entity, side, slot, entity.get_item_stack_in_slot(slot).unwrap(), 1)
+        }
+        slot = slot + 1
+    }
+}
+
+# A press on the crafting-mode result takes that item out of the network, to the cursor or with
+# shift into the inventory (ContainerPatternTerm.craftOrGetItem).
+local _take_pattern_result(entity: BlockEntity, side: number, player: Player) {
+    node: number = entity.get_saved_number("node_slot") - 1
+    if node < 0 or player.get_cursor_stack().has() and not player.is_shift_down() {
+        return
+    }
+    store: Store = entity.get_store()
+    entity.update_recipe_output(84 + side * 14)
+    item_opt: Option[Item] = entity.get_crafting_result_item()
+    damage: number = 0
+    count: number = 0
+    if item_opt.has() {
+        damage = entity.get_crafting_result_damage()
+        count = entity.get_crafting_result_count()
+    }
+    if not item_opt.has() or _network_count(store, store.get_list_text("nodes", node, "grid"), item_opt.unwrap(), damage) < count {
+        return
+    }
+    mode: number = 0
+    if player.is_shift_down() {
+        mode = 1
+    }
+    _term_request(entity, store, node, side, item_opt.unwrap(), damage, count, 1, mode)
+}
+
+# ContainerPatternTerm.encode. The grid must hold something and the result must exist: the recipe's
+# output in crafting mode, a filled output slot in processing mode. The encoded slot's pattern is
+# rewritten in place; an empty slot takes one blank (or encoded) pattern from the input slot first.
+# The pattern's NBT is the stack's data: the numbers "crafting" and "substitute", the list "in" of
+# nine item, damage and count records (an empty cell has a record with no item), and "out". A record
+# of a stack with data holds it in "stack" too.
+local _encode_pattern(entity: BlockEntity, side: number) {
+    first: number = 84 + side * 14
+    if not _grid_filled(entity, side) {
+        return
+    }
+    encoded: Item = item(resource_location("grug:me_encoded_pattern"))
+    current: Option[Item] = entity.get_item_in_slot(first + 13)
+    if current.has() and not equals(current.unwrap(), encoded) {
+        return
+    }
+    processing: bool = entity.get_saved_number(_side_number("pattern_processing_", side)) != 0
+    result: Option[Item] = Option.new()
+    result_damage: number = 0
+    result_count: number = 0
+    if processing {
+        if not _outputs_filled(entity, side) {
+            return
+        }
+    } else {
+        entity.update_recipe_output(first)
+        result = entity.get_crafting_result_item()
+        result_damage = entity.get_crafting_result_damage()
+        result_count = entity.get_crafting_result_count()
+        if not result.has() {
+            return
+        }
+    }
+    if not current.has() {
+        blank: Option[Item] = entity.get_item_in_slot(first + 12)
+        if not blank.has() {
+            return
+        }
+        blank_item: Item = blank.unwrap()
+        if not equals(blank_item, item(resource_location("grug:me_blank_pattern"))) and not equals(blank_item, encoded) {
+            return
+        }
+        entity.take_item_from_slot(first + 12, 1)
+        entity.set_item_in_slot(first + 13, encoded, 1)
+    }
+    bag: Store = entity.get_item_stack_in_slot(first + 13).unwrap().get_data()
+    bag.remove("in")
+    bag.remove("out")
+    cell: number = 0
+    while cell < 9 {
+        row: number = bag.list_append("in")
+        _write_ingredient(entity, bag, "in", row, first + cell, processing)
+        cell = cell + 1
+    }
+    if processing {
+        slot: number = first + 9
+        while slot < first + 12 {
+            if entity.get_item_count_in_slot(slot) > 0 {
+                out_row: number = bag.list_append("out")
+                _write_ingredient(entity, bag, "out", out_row, slot, true)
+            }
+            slot = slot + 1
+        }
+        bag.set_number("crafting", 0)
+    } else {
+        made: number = bag.list_append("out")
+        bag.set_list_item("out", made, "item", result.unwrap())
+        bag.set_list_number("out", made, "damage", result_damage)
+        bag.set_list_number("out", made, "count", result_count)
+        output: ItemStack = entity.get_crafting_result_stack().unwrap().with_count(1)
+        if not output.matches(item_stack(result.unwrap(), result_damage, 1)) {
+            bag.set_list_stack("out", made, "stack", output)
+        }
+        bag.set_number("crafting", 1)
+    }
+    bag.set_number("substitute", entity.get_saved_number(_side_number("pattern_substitute_", side)))
+    entity.set_saved_number(_side_number("pattern_seen_", side), 1)
+}
+
+# One record of a pattern list from a slot. A crafting pattern's ingredient counts once, as
+# PartPatternTerminal.fixCraftingRecipes keeps them; a processing one keeps the slot's count.
+local _write_ingredient(entity: BlockEntity, bag: Store, list: string, row: number, slot: number, keep_count: bool) {
+    count: number = entity.get_item_count_in_slot(slot)
+    if count <= 0 {
+        bag.set_list_number(list, row, "count", 0)
+        return
+    }
+    if not keep_count {
+        count = 1
+    }
+    bag.set_list_item(list, row, "item", entity.get_item_in_slot(slot).unwrap())
+    bag.set_list_number(list, row, "damage", entity.get_item_damage_in_slot(slot))
+    bag.set_list_number(list, row, "count", count)
+    ghost: ItemStack = entity.get_item_stack_in_slot(slot).unwrap()
+    if not ghost.matches(item_stack(ghost.item(), ghost.damage(), ghost.count())) {
+        bag.set_list_stack(list, row, "stack", ghost.with_count(1))
+    }
+}
+
+local _grid_filled(entity: BlockEntity, side: number) bool {
+    slot: number = 84 + side * 14
+    while slot < 93 + side * 14 {
+        if entity.get_item_count_in_slot(slot) > 0 {
+            return true
+        }
+        slot = slot + 1
+    }
+    return false
+}
+
+local _outputs_filled(entity: BlockEntity, side: number) bool {
+    slot: number = 93 + side * 14
+    while slot < 96 + side * 14 {
+        if entity.get_item_count_in_slot(slot) > 0 {
+            return true
+        }
+        slot = slot + 1
+    }
+    return false
+}
+
+# What the parts still hold drops with the broken bus, as CableBusContainer.getDrops asks each part.
+# An ME Interface part drops what DualityInterface.addDrops names, and its stock lives only in the
+# store, so the rows leave with it and a node that reuses this slot inherits none of them. A request
+# the root has not answered is withdrawn, so nothing leaves the network for a part that is gone. The
+# other parts move a stack within one call in the reference, where this port takes a tick, so what is
+# on the way drops too: an import's or a plane's insert, an export's answer and
+# the inserts the root queued for a storage bus or a formation plane.
+local _spill(world: Level, x: number, y: number, z: number, entity: BlockEntity, store: Store, node: number) {
+    side: number = 0
+    while side < 6 {
+        _spill_side_rows(world, x, y, z, store, node, side)
+        side = side + 1
+    }
+    _spill_iface_send(world, x, y, z, entity)
+    _spill_terminal(world, x, y, z, entity, store)
+    record: number = 0
+    while record < entity.get_saved_list_size("bus_pending") {
+        _spill_pending(world, x, y, z, entity, store, record)
+        record = record + 1
+    }
+}
+
+local _spill_side_rows(world: Level, x: number, y: number, z: number, store: Store, node: number, side: number) {
+    _spill_rows(world, x, y, z, store, _part_key("iface_slots", node, side))
+    _spill_rows(world, x, y, z, store, _part_key("iface_inbox", node, side))
+    _spill_rows(world, x, y, z, store, _part_key("plane_ops", node, side))
+    _spill_bus_ops(world, x, y, z, store, _part_key("bus_ops", node, side))
+    store.set_number(_part_key("plane_present", node, side), 0)
+    store.set_number(_part_key("bus_present", node, side), 0)
+}
+
+local _spill_iface_send(world: Level, x: number, y: number, z: number, entity: BlockEntity) {
+    index: number = entity.get_saved_list_size("iface_send") - 1
+    while index >= 0 {
+        item_opt: Option[Item] = entity.get_saved_list_item("iface_send", index)
+        if item_opt.has() {
+            count: number = entity.get_saved_list_number("iface_send", index, "count")
+            sent: ItemStack = item_stack(item_opt.unwrap(), entity.get_saved_list_number("iface_send", index, "damage"), count)
+            kept: Option[ItemStack] = entity.get_saved_list_stack("iface_send", index)
+            if kept.has() {
+                sent = kept.unwrap().with_count(count)
+            }
+            _drop(world, x, y, z, sent)
+        }
+        entity.remove_saved_list_record("iface_send", index)
+        index = index - 1
+    }
+}
+
+# CableBusContainer.getDrops gives every part back. A tunnel breaks into an ME P2P Tunnel whatever it
+# was attuned to, as PartP2PTunnel.getItemStack answers for Break. A painted cable drops as the item of
+# its kind and colour.
+local _drop_parts(world: Level, x: number, y: number, z: number, entity: BlockEntity) {
+    index: number = 0
+    while index < entity.get_saved_list_size("parts") {
+        _drop_part(world, x, y, z, entity, index)
+        index = index + 1
+    }
+}
+
+local _drop_part(world: Level, x: number, y: number, z: number, entity: BlockEntity, index: number) {
+    part: Item = _part_item(entity.get_saved_list_number("parts", index, "type"), entity.get_saved_list_number("parts", index, "colour"))
+    stack: ItemStack = item_stack(part, 0, 1)
+    name: string = _part_name(entity, entity.get_saved_list_number("parts", index, "side"))
+    if name != "" {
+        stack.set_custom_name(name)
+    }
+    _drop(world, x, y, z, stack)
+}
+
+local _part_item(type: number, colour: number) Item {
+    if type < 4 {
+        return item(resource_location(_cable_name(type, colour)))
+    }
+    if type == 4 {
+        return item(resource_location("grug:me_quartz_fiber"))
+    }
+    if type == 5 {
+        return item(resource_location("grug:me_terminal"))
+    }
+    if type == 6 {
+        return item(resource_location("grug:me_storage_bus"))
+    }
+    if type == 7 {
+        return item(resource_location("grug:me_import_bus"))
+    }
+    if type == 8 {
+        return item(resource_location("grug:me_export_bus"))
+    }
+    if type == 9 {
+        return item(resource_location("grug:me_level_emitter"))
+    }
+    if type == 10 {
+        return item(resource_location("grug:me_annihilation_plane"))
+    }
+    if type == 11 {
+        return item(resource_location("grug:me_identity_annihilation_plane"))
+    }
+    if type == 12 {
+        return item(resource_location("grug:me_formation_plane"))
+    }
+    if type == 13 {
+        return item(resource_location("grug:me_storage_monitor"))
+    }
+    if type == 14 {
+        return item(resource_location("grug:me_conversion_monitor"))
+    }
+    if type == 15 {
+        return item(resource_location("grug:me_bright_illuminated_panel"))
+    }
+    if type == 16 {
+        return item(resource_location("grug:me_illuminated_panel"))
+    }
+    if type == 17 {
+        return item(resource_location("grug:me_dark_illuminated_panel"))
+    }
+    if type == 18 {
+        return item(resource_location("grug:me_crafting_terminal"))
+    }
+    if type == 19 {
+        return item(resource_location("grug:me_pattern_terminal"))
+    }
+    if type == 20 {
+        return item(resource_location("grug:me_interface_terminal"))
+    }
+    if type == 21 {
+        return item(resource_location("grug:me_interface_part"))
+    }
+    if type == 22 {
+        return item(resource_location("grug:me_toggle_bus"))
+    }
+    if type == 23 {
+        return item(resource_location("grug:me_inverted_toggle_bus"))
+    }
+    if type == 27 {
+        return item(resource_location("grug:me_cable_anchor"))
+    }
+    if type == 28 {
+        return item(resource_location("grug:me_p2p_tunnel_redstone"))
+    }
+    if type == 29 {
+        return item(resource_location("grug:me_p2p_tunnel_light"))
+    }
+    return item(resource_location("grug:me_p2p_tunnel_me"))
+}
+
+# CableBusContainer.getDrops gives every facade back, with the block it covers in its data.
+local _drop_facades(world: Level, x: number, y: number, z: number, entity: BlockEntity) {
+    index: number = 0
+    while index < entity.get_saved_list_size("facades") {
+        _drop_facade(world, x, y, z, entity, index)
+        index = index + 1
+    }
+}
+
+local _drop_facade(world: Level, x: number, y: number, z: number, entity: BlockEntity, index: number) {
+    stack: ItemStack = item_stack(item(resource_location("grug:me_cable_facade")), 0, 1)
+    bag: Store = stack.get_data()
+    row: number = bag.list_append("facade")
+    bag.set_list_item("facade", row, "item", entity.get_saved_list_item("facades", index).unwrap())
+    bag.set_list_number("facade", row, "meta", entity.get_saved_list_number("facades", index, "meta"))
+    _drop(world, x, y, z, stack)
+}
+
+local _drop_tunnels(entity: BlockEntity, store: Store) {
+    side: number = 0
+    while side < 6 {
+        _drop_tunnel(entity, side)
+        side = side + 1
+    }
+}
+
+local _drop_tunnel(entity: BlockEntity, side: number) {
+    store: Store = entity.get_store()
+    suffix: string = String.from_number(side)
+    row: number = entity.get_saved_number(String.concat("p2p_row_", suffix)) - 1
+    if row >= 0 {
+        store.set_list_number("p2p", row, "alive", 0)
+        entity.set_saved_number(String.concat("p2p_row_", suffix), 0)
+    }
+    outer: number = entity.get_saved_number(String.concat("p2p_outer_", suffix)) - 1
+    if outer >= 0 {
+        _drop_outer(store, outer, side)
+        entity.set_saved_number(String.concat("p2p_outer_", suffix), 0)
+    }
+}
+
+# The cable carries the bus's grid node, so without it the node is dead and its position is free.
+local _leave_network(world: Level, x: number, y: number, z: number, entity: BlockEntity) {
+    node: number = entity.get_saved_number("node_slot") - 1
+    if node < 0 {
+        return
+    }
+    store: Store = entity.get_store()
+    store.set_list_number("nodes", node, "alive", 0)
+    store.set_list_number("nodes", node, "channels", 0)
+    store.set_list_number("nodes", node, "active", 0)
+    store.set_list_text("nodes", node, "grid", "")
+    store.remove(_at_key(world.dimension(), x, y, z))
+    store.set_number("dirty", 1)
+    entity.set_saved_number("node_slot", 0)
+}
+
+local _drop_outer(store: Store, slot: number, side: number) {
+    key: string = String.concat("outer", _at_key(store.get_list_text("nodes", slot, "dim"), store.get_list_number("nodes", slot, "x"), store.get_list_number("nodes", slot, "y"), store.get_list_number("nodes", slot, "z")))
+    key = String.concat(key, "/")
+    store.remove(String.concat(key, String.from_number(side)))
+    store.set_list_number("nodes", slot, "alive", 0)
+    store.set_list_number("nodes", slot, "channels", 0)
+    store.set_list_number("nodes", slot, "active", 0)
+    store.set_list_number("nodes", slot, "outer", 0)
+    store.set_list_number("nodes", slot, "link", 0)
+    store.set_list_text("nodes", slot, "grid", "")
+}
+
+# What the terminals are still owed: an insertion's remainder or an extraction's answer drops, and a
+# request the root has not answered is withdrawn.
+local _spill_terminal(world: Level, x: number, y: number, z: number, entity: BlockEntity, store: Store) {
+    record: number = 0
+    while record < entity.get_saved_list_size("term_pending") {
+        tag: number = entity.get_saved_list_number("term_pending", record, "tag")
+        inserting: bool = entity.get_saved_list_number("term_pending", record, "mode") == 2
+        amount: number = 0
+        if store.get_number(_tag_key("res_done", tag)) != 0 {
+            if inserting {
+                amount = store.get_number(_tag_key("res_rem", tag))
+            } else {
+                amount = store.get_number(_tag_key("res_ext", tag))
+            }
+        } else {
+            at: number = store.list_size("request") - 1
+            while at >= 0 {
+                if store.get_list_number("request", at, "tag") == tag {
+                    if inserting {
+                        amount = store.get_list_number("request", at, "count")
+                    }
+                    store.list_remove("request", at)
+                }
+                at = at - 1
+            }
+        }
+        item_opt: Option[Item] = entity.get_saved_list_item("term_pending", record)
+        held: string = _tag_key("held_stack", tag)
+        if amount > 0 and store.list_size(held) > 0 {
+            _drop(world, x, y, z, store.get_list_stack(held, 0, "stack").unwrap().with_count(amount))
+        } else if amount > 0 and item_opt.has() {
+            _drop(world, x, y, z, item_stack(item_opt.unwrap(), entity.get_saved_list_number("term_pending", record, "damage"), amount))
+        }
+        store.remove(held)
+        record = record + 1
+    }
+}
+
+local _spill_rows(world: Level, x: number, y: number, z: number, store: Store, key: string) {
+    while store.list_size(key) > 0 {
+        item_opt: Option[Item] = store.get_list_item(key, 0, "item")
+        marked: Option[ItemStack] = store.get_list_stack(key, 0, "stack")
+        if marked.has() {
+            _drop(world, x, y, z, marked.unwrap().with_count(store.get_list_number(key, 0, "count")))
+        } else if item_opt.has() {
+            _drop(world, x, y, z, item_stack(item_opt.unwrap(), store.get_list_number(key, 0, "damage"), store.get_list_number(key, 0, "count")))
+        }
+        store.list_remove(key, 0)
+    }
+}
+
+# A storage bus's queued moves: an insert is already out of the network, so it drops, while an
+# extraction's stack still sits in the inventory beside the bus.
+local _spill_bus_ops(world: Level, x: number, y: number, z: number, store: Store, key: string) {
+    while store.list_size(key) > 0 {
+        item_opt: Option[Item] = store.get_list_item(key, 0, "item")
+        if item_opt.has() and store.get_list_number(key, 0, "insert") != 0 {
+            _drop(world, x, y, z, item_stack(item_opt.unwrap(), store.get_list_number(key, 0, "damage"), store.get_list_number(key, 0, "count")))
+        }
+        store.list_remove(key, 0)
+    }
+}
+
+# The items one unanswered or uncollected request holds. An insert holds them until the answer says
+# how many the network kept: an import's (mode 1), a plane's (4), an interface's return (5) and a
+# monitor's (7) and a crafting terminal's return of an unused refill (9). An extraction holds them once answered: an export's (2), an interface's (3), a
+# monitor's (6) and a crafting terminal's grid refill (8).
+local _spill_pending(world: Level, x: number, y: number, z: number, entity: BlockEntity, store: Store, record: number) {
+    mode: number = entity.get_saved_list_number("bus_pending", record, "mode")
+    tag: number = entity.get_saved_list_number("bus_pending", record, "tag")
+    inserting: bool = mode == 1 or mode == 4 or mode == 5 or mode == 7 or mode == 9
+    amount: number = 0
+    if store.get_number(_tag_key("res_done", tag)) != 0 {
+        if inserting {
+            amount = store.get_number(_tag_key("res_rem", tag))
+        } else {
+            amount = store.get_number(_tag_key("res_ext", tag))
+        }
+    } else {
+        at: number = store.list_size("request") - 1
+        while at >= 0 {
+            if store.get_list_number("request", at, "tag") == tag {
+                if inserting {
+                    amount = store.get_list_number("request", at, "count")
+                }
+                store.list_remove("request", at)
+            }
+            at = at - 1
+        }
+    }
+    item_opt: Option[Item] = entity.get_saved_list_item("bus_pending", record)
+    kept: Option[ItemStack] = entity.get_saved_list_stack("bus_pending", record)
+    held_key: string = _tag_key("held_stack", tag)
+    if amount > 0 and kept.has() {
+        _drop(world, x, y, z, kept.unwrap().with_count(amount))
+    } else if amount > 0 and store.list_size(held_key) > 0 {
+        _drop(world, x, y, z, store.get_list_stack(held_key, 0, "stack").unwrap().with_count(amount))
+    } else if amount > 0 and item_opt.has() {
+        _drop(world, x, y, z, item_stack(item_opt.unwrap(), entity.get_saved_list_number("bus_pending", record, "damage"), amount))
+    }
+}
+
+local _drop(world: Level, x: number, y: number, z: number, stack: ItemStack) {
+    dropped: ItemEntity = item_entity(world, x + 0.5, y + 0.5, z + 0.5, stack)
+    dropped.set_pickup_delay(10)
+    dropped.entity().spawn(world)
+}
+
+local _part_key(prefix: string, node: number, side: number) string {
+    key: string = String.concat(prefix, "/")
+    key = String.concat(key, String.from_number(node))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(side))
+}
+
+local _tag_key(prefix: string, tag: number) string {
+    key: string = String.concat(prefix, "/")
+    return String.concat(key, String.from_number(tag))
+}
+
+# The crafting request and status screens of a terminal (#2803): GuiCraftAmount, GuiCraftConfirm and
+# GuiCraftingCPU. A press on an item the view shows as craftable opens the amount screen, as
+# AEBaseGui's AUTO_CRAFT does: the left button on an item the network has none of, or the middle
+# button on any craftable item. The status tab opens the status screen. A screen is drawn again
+# each tick it stays open, so it follows the network.
+local _craft_tabs(layout: GUI, side: number) {
+    layout.set_item_view_button(_part_button(side, "pick"))
+    layout.add_top_button(_part_button(side, "status"), "Jobs", 170, -4, 24, 17)
+}
+
+local _craft_button(entity: BlockEntity, side: number, player: Player, verb: string, argument: string) bool {
+    node: number = entity.get_saved_number("node_slot") - 1
+    if node < 0 {
+        return false
+    }
+    store: Store = entity.get_store()
+    if verb == "pick" {
+        if _pick_item(entity, store, node, side, argument) {
+            entity.set_saved_number(_side_number("craft_amount_", side), 1)
+            _amount_screen(entity, side, player)
+        }
+    } else if verb == "terminal" {
+        _part_screen(entity, side, player)
+    } else if verb == "amount" {
+        if not _type_amount(entity, side, argument) {
+            _amount_screen(entity, side, player)
+        }
+    } else if _amount_step(verb) != 0 {
+        key: string = _side_number("craft_amount_", side)
+        entity.set_saved_number(key, _add_quantity(entity.get_saved_number(key), _amount_step(verb)))
+        _amount_screen(entity, side, player)
+    } else if verb == "next" {
+        entity.set_saved_number(_side_number("craft_cpu_", side), -1)
+        entity.set_saved_number(_side_number("craft_scroll_", side), 0)
+        _plan(entity, store, node, side)
+        # Shift on Next is the reference's Start: the job goes to the automatic CPU at once, and a
+        # plan that cannot start stays on the confirm screen.
+        if player.is_shift_down() and _start_job(entity, store, node, side) {
+            _part_screen(entity, side, player)
+        } else {
+            _confirm_screen(entity, side, player)
+        }
+    } else if verb == "live_amount" {
+        _amount_screen(entity, side, player)
+    } else if verb == "live_confirm" {
+        _confirm_screen(entity, side, player)
+    } else if verb == "live_status" {
+        _status_screen(entity, store, node, side, player)
+    } else if verb == "plan_row" {
+        _set_row(entity, _side_number("craft_scroll_", side), argument)
+        _confirm_screen(entity, side, player)
+    } else if verb == "cpu_next" {
+        _cycle_cpu(entity, store, node, side)
+        _confirm_screen(entity, side, player)
+    } else if verb == "start" {
+        _plan(entity, store, node, side)
+        if _start_job(entity, store, node, side) {
+            _part_screen(entity, side, player)
+        } else {
+            _confirm_screen(entity, side, player)
+        }
+    } else if verb == "status" {
+        entity.set_saved_number(_side_number("status_cpu_", side), 0)
+        entity.set_saved_number(_side_number("status_scroll_", side), 0)
+        _status_screen(entity, store, node, side, player)
+    } else if verb == "status_row" {
+        _set_row(entity, _side_number("status_scroll_", side), argument)
+        _status_screen(entity, store, node, side, player)
+    } else if verb == "status_next" {
+        key2: string = _side_number("status_cpu_", side)
+        entity.set_saved_number(key2, entity.get_saved_number(key2) + 1)
+        entity.set_saved_number(_side_number("status_scroll_", side), 0)
+        _status_screen(entity, store, node, side, player)
+    } else if verb == "status_cancel" {
+        _cancel_selected(entity, store, node, side)
+        _status_screen(entity, store, node, side, player)
+    } else {
+        return false
+    }
+    return true
+}
+
+local _set_row(entity: BlockEntity, key: string, argument: string) {
+    row: Option[number] = String.to_integer(argument)
+    if row.has() {
+        entity.set_saved_number(key, row.unwrap())
+    }
+}
+
+local _side_number(prefix: string, side: number) string {
+    return String.concat(prefix, String.from_number(side))
+}
+
+# The view's press is "<mouse button>:<record>". Keeps the pressed item for the amount screen and
+# answers true when the press asks for a craft.
+local _pick_item(entity: BlockEntity, store: Store, node: number, side: number, argument: string) bool {
+    colon: number = String.index_of(argument, ":")
+    if colon < 0 {
+        return false
+    }
+    button: string = String.substring(argument, 0, colon)
+    index_opt: Option[number] = String.to_integer(String.substring(argument, colon + 1, String.length(argument)))
+    view: string = _screen_key("terminalview", node, side)
+    if not index_opt.has() or index_opt.unwrap() >= store.list_size(view) {
+        return false
+    }
+    index: number = index_opt.unwrap()
+    item_opt: Option[Item] = store.get_list_item(view, index, "item")
+    if not item_opt.has() {
+        return false
+    }
+    damage: number = store.get_list_number(view, index, "damage")
+    wanted: bool = button == "2" or button == "0" and store.get_list_number(view, index, "count") == 0
+    shown: ItemStack = _row_of(store, view, index).unwrap()
+    if not wanted or _best_pattern(store, store.get_list_text("nodes", node, "grid"), shown, _screen_key("plan_none", node, side)) < 0 {
+        return false
+    }
+    pick: string = _screen_key("craftpick", node, side)
+    store.remove(pick)
+    at: number = store.list_append(pick)
+    _name_row(store, pick, at, shown)
+    return true
+}
+
+local _screen_key(prefix: string, node: number, side: number) string {
+    key: string = String.concat(prefix, "/")
+    key = String.concat(key, String.from_number(node))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(side))
+}
+
+local _amount_step(verb: string) number {
+    if verb == "amt_plus1" {
+        return 1
+    } else if verb == "amt_plus10" {
+        return 10
+    } else if verb == "amt_plus100" {
+        return 100
+    } else if verb == "amt_plus1000" {
+        return 1000
+    } else if verb == "amt_minus1" {
+        return -1
+    } else if verb == "amt_minus10" {
+        return -10
+    } else if verb == "amt_minus100" {
+        return -100
+    } else if verb == "amt_minus1000" {
+        return -1000
+    }
+    return 0
+}
+
+# GuiCraftAmount.addQty: a first press of a larger step on the default 1 gives the step itself, the
+# amount never falls below 1, and a sum past the int range is refused.
+local _add_quantity(value: number, step: number) number {
+    result: number = value
+    if result == 1 and step > 1 {
+        result = 0
+    }
+    result = result + step
+    if result < 1 {
+        return 1
+    }
+    if result > 2147483647 {
+        return value
+    }
+    return result
+}
+
+# What GuiCraftAmount.keyTyped keeps: whole numbers of at most 16 characters inside the int range,
+# with an empty field and a negative number read as nothing to craft and 1. Answers false when the
+# field has to be drawn again because the text was not kept as typed.
+local _type_amount(entity: BlockEntity, side: number, text: string) bool {
+    key: string = _side_number("craft_amount_", side)
+    if text == "" {
+        entity.set_saved_number(key, 0)
+        return true
+    }
+    value: Option[number] = String.to_integer(text)
+    if not value.has() or String.length(text) > 16 or value.unwrap() > 2147483647 {
+        return false
+    }
+    if value.unwrap() < 0 {
+        entity.set_saved_number(key, 1)
+        return false
+    }
+    entity.set_saved_number(key, value.unwrap())
+    return String.from_number(value.unwrap()) == text
+}
+
+local _amount_screen(entity: BlockEntity, side: number, player: Player) {
+    layout: GUI = gui(r"assets/grug/textures/gui/craftAmt.png")
+    ink: Color = Color.rgb(64, 64, 64)
+    layout.set_size(176, 166)
+    layout.add_text("Select Amount", 8, 6, ink)
+    store: Store = entity.get_store()
+    pick: string = _screen_key("craftpick", entity.get_saved_number("node_slot") - 1, side)
+    if store.list_size(pick) > 0 {
+        item_opt: Option[Item] = store.get_list_item(pick, 0, "item")
+        layout.add_item(item_opt.unwrap(), store.get_list_number(pick, 0, "damage"), 34, 53, item_name(item_opt.unwrap()))
+    }
+    amount: number = entity.get_saved_number(_side_number("craft_amount_", side))
+    text: string = ""
+    if amount > 0 {
+        text = String.from_number(amount)
+    }
+    layout.add_text_field(_part_button(side, "amount"), text, 62, 57, 59, 9)
+    layout.add_button(_part_button(side, "amt_plus1"), "+1", 20, 26, 22, 20)
+    layout.add_button(_part_button(side, "amt_plus10"), "+10", 48, 26, 28, 20)
+    layout.add_button(_part_button(side, "amt_plus100"), "+100", 82, 26, 32, 20)
+    layout.add_button(_part_button(side, "amt_plus1000"), "+1000", 120, 26, 38, 20)
+    layout.add_button(_part_button(side, "amt_minus1"), "-1", 20, 75, 22, 20)
+    layout.add_button(_part_button(side, "amt_minus10"), "-10", 48, 75, 28, 20)
+    layout.add_button(_part_button(side, "amt_minus100"), "-100", 82, 75, 32, 20)
+    layout.add_button(_part_button(side, "amt_minus1000"), "-1000", 120, 75, 38, 20)
+    label: string = "Next"
+    if player.is_shift_down() {
+        label = "Start"
+    }
+    layout.add_ticker(_part_button(side, "live_amount"), 1)
+    layout.add_button(_part_button(side, "next"), label, 128, 51, 38, 20)
+    layout.add_button(_part_button(side, "terminal"), "", 154, 0, 22, 22)
+    layout.open(player, entity)
+}
+
+# The job's plan, CraftingJob.populatePlan: a row per item with what the network holds of it, what
+# is missing and what is crafted, down the same pattern tree the CPU builds. The bytes are the ones
+# the CPU asks of its storage, 8 for the job, 8 per input of each pattern and one per craft.
+local _plan(entity: BlockEntity, store: Store, node: number, side: number) {
+    plan: string = _screen_key("plan", node, side)
+    store.remove(plan)
+    entity.set_saved_number(_side_number("craft_bytes_", side), 0)
+    pick: string = _screen_key("craftpick", node, side)
+    count: number = entity.get_saved_number(_side_number("craft_amount_", side))
+    if store.list_size(pick) == 0 or count < 1 {
+        return
+    }
+    want: ItemStack = _row_of(store, pick, 0).unwrap()
+    grid: string = store.get_list_text("nodes", node, "grid")
+    if _best_pattern(store, grid, want, _screen_key("plan_none", node, side)) < 0 {
+        return
+    }
+    sim: string = _screen_key("plan_sim", node, side)
+    store.remove(sim)
+    entity.set_saved_number(_side_number("craft_bytes_", side), 8)
+    _plan_node(entity, store, node, side, want, count, 0)
+    store.remove(sim)
+}
+
+local _plan_node(entity: BlockEntity, store: Store, node: number, side: number, want: ItemStack, count: number, depth: number) {
+    plan: string = _screen_key("plan", node, side)
+    grid: string = store.get_list_text("nodes", node, "grid")
+    sim: string = _screen_key("plan_sim", node, side)
+    left: number = count
+    if depth > 0 {
+        held: number = _listed_count(store, String.concat("inventory/", grid), want) + _listed_count(store, sim, want)
+        used: number = Math.min(Math.max(held, 0), count)
+        if used > 0 {
+            _add_distinct(store, sim, want, -used)
+            _plan_add(store, plan, want, "stored", used)
+        }
+        left = count - used
+    }
+    if left <= 0 {
+        return
+    }
+    chain: string = _screen_key("plan_chain", node, side)
+    if depth == 0 {
+        store.remove(chain)
+    }
+    row: number = _best_pattern(store, grid, want, chain)
+    if row < 0 {
+        _plan_add(store, plan, want, "missing", left)
+        return
+    }
+    out: number = _listed_count(store, _pattern_rows("pat_out", store, row), want)
+    crafts: number = Math.ceil(left / out)
+    _plan_add(store, plan, want, "craft", crafts * out)
+    condensed: string = String.concat(_screen_key("plan_in", node, side), String.from_number(depth))
+    store.remove(condensed)
+    cells: string = _pattern_rows("pat_in", store, row)
+    index: number = 0
+    while index < store.list_size(cells) {
+        listed: Option[ItemStack] = _row_of(store, cells, index)
+        each: number = store.get_list_number(cells, index, "count")
+        if listed.has() and each > 0 {
+            _add_distinct(store, condensed, listed.unwrap(), each)
+        }
+        index = index + 1
+    }
+    key: string = _side_number("craft_bytes_", side)
+    entity.set_saved_number(key, entity.get_saved_number(key) + 8 * store.list_size(condensed) + crafts)
+    at: number = store.list_append(chain)
+    _name_row(store, chain, at, want)
+    index = 0
+    while index < store.list_size(condensed) {
+        input: ItemStack = _row_of(store, condensed, index).unwrap()
+        _plan_node(entity, store, node, side, input, store.get_list_number(condensed, index, "count") * crafts, depth + 1)
+        index = index + 1
+    }
+    store.remove(condensed)
+    store.list_remove(chain, at)
+    _add_distinct(store, sim, want, crafts * out - left)
+}
+
+# Adds to one column of the item's row, which starts the row when the item is new to the plan.
+local _plan_add(store: Store, plan: string, want: ItemStack, field: string, count: number) {
+    index: number = 0
+    while index < store.list_size(plan) {
+        if _is_row(store, plan, index, want) {
+            break
+        }
+        index = index + 1
+    }
+    if index == store.list_size(plan) {
+        store.list_append(plan)
+        _name_row(store, plan, index, want)
+    }
+    store.set_list_number(plan, index, field, store.get_list_number(plan, index, field) + count)
+}
+
+local _pattern_rows(prefix: string, store: Store, row: number) string {
+    key: string = String.concat(prefix, "/")
+    key = String.concat(key, String.from_number(store.get_list_number("patterns", row, "node")))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(store.get_list_number("patterns", row, "side")))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(store.get_list_number("patterns", row, "slot")))
+}
+
+local _add_distinct(store: Store, key: string, want: ItemStack, count: number) {
+    index: number = 0
+    while index < store.list_size(key) {
+        if _is_row(store, key, index, want) {
+            store.set_list_number(key, index, "count", store.get_list_number(key, index, "count") + count)
+            return
+        }
+        index = index + 1
+    }
+    at: number = store.list_append(key)
+    _name_row(store, key, at, want)
+    store.set_list_number(key, at, "count", count)
+}
+
+local _best_pattern(store: Store, grid: string, want: ItemStack, chain: string) number {
+    best: number = -1
+    index: number = 0
+    while index < store.list_size("patterns") {
+        if _pattern_offered(store, grid, index) and _listed_count(store, _pattern_rows("pat_out", store, index), want) > 0 and not _leads_back(store, index, chain) {
+            if best < 0 or store.get_list_number("patterns", index, "priority") > store.get_list_number("patterns", best, "priority") {
+                best = index
+            }
+        }
+        index = index + 1
+    }
+    return best
+}
+
+# CraftingTreeNode.notRecursive: a pattern that takes or makes an item already being made.
+local _leads_back(store: Store, row: number, chain: string) bool {
+    index: number = 0
+    while index < store.list_size(chain) {
+        made: ItemStack = _row_of(store, chain, index).unwrap()
+        if _listed_count(store, _pattern_rows("pat_in", store, row), made) > 0 or _listed_count(store, _pattern_rows("pat_out", store, row), made) > 0 {
+            return true
+        }
+        index = index + 1
+    }
+    return false
+}
+
+local _pattern_offered(store: Store, grid: string, row: number) bool {
+    node: number = store.get_list_number("patterns", row, "node")
+    if store.get_list_number("nodes", node, "alive") == 0 or store.get_list_number("nodes", node, "active") == 0 {
+        return false
+    }
+    return store.get_list_text("nodes", node, "grid") == grid and store.get_list_number("patterns", row, "seen") >= store.get_number("tick_no") - 1
+}
+
+local _listed_count(store: Store, list: string, want: ItemStack) number {
+    total: number = 0
+    index: number = 0
+    while index < store.list_size(list) {
+        if _is_row(store, list, index, want) {
+            total = total + store.get_list_number(list, index, "count")
+        }
+        index = index + 1
+    }
+    return total
+}
+
+# ContainerCraftConfirm.startJob: nothing starts for a simulation (a plan with missing items) or
+# with no CPU. The request carries the chosen CPU, or none for Automatic.
+local _start_job(entity: BlockEntity, store: Store, node: number, side: number) bool {
+    plan: string = _screen_key("plan", node, side)
+    if store.list_size(plan) == 0 or _plan_missing(store, plan) {
+        return false
+    }
+    choices: string = _matching_cpus(entity, store, node, side)
+    if store.list_size(choices) == 0 {
+        return false
+    }
+    chosen: number = entity.get_saved_number(_side_number("craft_cpu_", side))
+    cpu: string = ""
+    if chosen >= 0 and chosen < store.list_size(choices) {
+        cpu = store.get_list_text(choices, chosen, "key")
+    }
+    want: ItemStack = _row_of(store, plan, 0).unwrap()
+    at: number = store.list_append("craft_request")
+    store.set_list_text("craft_request", at, "grid", store.get_list_text("nodes", node, "grid"))
+    _name_row(store, "craft_request", at, want)
+    store.set_list_number("craft_request", at, "count", entity.get_saved_number(_side_number("craft_amount_", side)))
+    store.set_list_number("craft_request", at, "bus_side", side)
+    store.set_list_text("craft_request", at, "cpu", cpu)
+    return true
+}
+
+local _plan_missing(store: Store, plan: string) bool {
+    index: number = 0
+    while index < store.list_size(plan) {
+        if store.get_list_number(plan, index, "missing") > 0 {
+            return true
+        }
+        index = index + 1
+    }
+    return false
+}
+
+# ContainerCraftConfirm.cpuMatches: the grid's idle CPUs whose storage holds the job. A CPU is
+# listed while the tile that runs it announced it this tick or the last one on an active node.
+local _matching_cpus(entity: BlockEntity, store: Store, node: number, side: number) string {
+    into: string = _screen_key("cpu_choice", node, side)
+    store.remove(into)
+    grid: string = store.get_list_text("nodes", node, "grid")
+    bytes: number = entity.get_saved_number(_side_number("craft_bytes_", side))
+    index: number = 0
+    while index < store.list_size("cpus") {
+        key: string = store.get_list_text("cpus", index, "key")
+        if _cpu_on_grid(store, index, grid) and store.get_list_number(key, 0, "busy") == 0 and store.get_list_number(key, 0, "bytes") >= bytes {
+            at: number = store.list_append(into)
+            store.set_list_text(into, at, "key", key)
+        }
+        index = index + 1
+    }
+    return into
+}
+
+local _cpu_on_grid(store: Store, index: number, grid: string) bool {
+    node: number = store.get_list_number("cpus", index, "node")
+    if store.get_list_number("nodes", node, "active") == 0 or store.get_list_text("nodes", node, "grid") != grid {
+        return false
+    }
+    return store.get_list_number("cpus", index, "seen") >= store.get_number("tick_no") - 1
+}
+
+# ContainerCraftConfirm.cycleCpu: -1 is Automatic, then each matching CPU.
+local _cycle_cpu(entity: BlockEntity, store: Store, node: number, side: number) {
+    choices: string = _matching_cpus(entity, store, node, side)
+    key: string = _side_number("craft_cpu_", side)
+    next: number = entity.get_saved_number(key) + 1
+    if next >= store.list_size(choices) {
+        next = -1
+    }
+    entity.set_saved_number(key, next)
+}
+
+# GuiCraftConfirm: 238 by 206, rows of three with a scrollbar beside them, the storage line, the CPU
+# button and Cancel and Start. A row with missing items has the red wash behind it.
+local _confirm_screen(entity: BlockEntity, side: number, player: Player) {
+    layout: GUI = gui(r"assets/grug/textures/gui/craftingreport.png")
+    ink: Color = Color.rgb(64, 64, 64)
+    layout.set_size(238, 206)
+    store: Store = entity.get_store()
+    node: number = entity.get_saved_number("node_slot") - 1
+    bytes: number = entity.get_saved_number(_side_number("craft_bytes_", side))
+    title: string = String.concat("Crafting Plan - ", _grouped(bytes))
+    layout.add_text(String.concat(title, " Bytes Used"), 8, 7, ink)
+    plan: string = _screen_key("plan", node, side)
+    size: number = store.list_size(plan)
+    last: number = Math.max(Math.ceil(size / 3) - 5, 0)
+    scroll: number = Math.min(entity.get_saved_number(_side_number("craft_scroll_", side)), last)
+    layout.add_scrollbar(_part_button(side, "plan_row"), 218, 19, 114, last, scroll, 1)
+    index: number = scroll * 3
+    while index < size and index < scroll * 3 + 15 {
+        _plan_cell(layout, store, plan, index, index - scroll * 3, ink)
+        index = index + 1
+    }
+    choices: string = _matching_cpus(entity, store, node, side)
+    chosen: number = entity.get_saved_number(_side_number("craft_cpu_", side))
+    label: string = "Crafting CPU: Automatic"
+    details: string = "Storage: N/A : Co Processors: N/A"
+    if store.list_size(choices) == 0 {
+        label = "No Crafting CPUs are Available"
+    } else if chosen >= 0 and chosen < store.list_size(choices) {
+        cpu: string = store.get_list_text(choices, chosen, "key")
+        label = _cpu_label("Crafting CPU", store, cpu, chosen)
+        details = String.concat("Storage: ", String.from_number(store.get_list_number(cpu, 0, "bytes")))
+        details = String.concat(details, " : Co Processors: ")
+        details = String.concat(details, String.from_number(store.get_list_number(cpu, 0, "coprocessors")))
+    }
+    if _plan_missing(store, plan) {
+        details = "Simulation"
+    }
+    layout.add_aligned_text(details, 109, 165, ink, 0.5, 1)
+    layout.add_ticker(_part_button(side, "live_confirm"), 1)
+    layout.add_button(_part_button(side, "cpu_next"), label, 19, 138, 180, 20)
+    layout.add_button(_part_button(side, "terminal"), "Cancel", 6, 181, 50, 20)
+    layout.add_button(_part_button(side, "start"), "Start", 162, 181, 50, 20)
+    layout.open(player, entity)
+}
+
+# One cell of the plan's grid: the item with its amounts half size to its left, stacked about the
+# cell's middle. The reference counts the To Craft line twice when it centres them, and so does this.
+local _plan_cell(layout: GUI, store: Store, plan: string, index: number, cell: number, ink: Color) {
+    column: number = Math.remainder(cell, 3)
+    row: number = Math.floor(cell / 3)
+    left: number = column * 68 + 9
+    top: number = row * 23 + 22
+    stored: number = store.get_list_number(plan, index, "stored")
+    missing: number = store.get_list_number(plan, index, "missing")
+    craft: number = store.get_list_number(plan, index, "craft")
+    lines: number = Math.min(stored, 1) + 2 * Math.min(craft, 1)
+    at: number = top + 6 - Math.floor((lines - 1) * 5 / 2)
+    item_opt: Option[Item] = store.get_list_item(plan, index, "item")
+    tooltip: string = item_name(item_opt.unwrap())
+    if missing > 0 {
+        layout.add_rect(left, top - 4, 67, 23, Color.rgba(255, 0, 0, 26))
+    }
+    if stored > 0 {
+        layout.add_aligned_text(String.concat("Available: ", _short(stored)), left + 46, at, ink, 1, 0.5)
+        tooltip = _tooltip_line(tooltip, "Available: ", stored)
+        at = at + 5
+    }
+    if missing > 0 {
+        layout.add_aligned_text(String.concat("Missing: ", _short(missing)), left + 46, at, ink, 1, 0.5)
+        tooltip = _tooltip_line(tooltip, "Missing: ", missing)
+        at = at + 5
+    }
+    if craft > 0 {
+        layout.add_aligned_text(String.concat("To Craft: ", _short(craft)), left + 46, at, ink, 1, 0.5)
+        tooltip = _tooltip_line(tooltip, "To Craft: ", craft)
+    }
+    layout.add_item(item_opt.unwrap(), store.get_list_number(plan, index, "damage"), left + 48, top, tooltip)
+}
+
+local _short(value: number) string {
+    if value >= 10000000 {
+        return String.concat(String.from_number(Math.floor(value / 1000000)), "m")
+    }
+    if value >= 10000 {
+        return String.concat(String.from_number(Math.floor(value / 1000)), "k")
+    }
+    return String.from_number(value)
+}
+
+local _tooltip_line(tooltip: string, label: string, value: number) string {
+    line: string = String.concat(tooltip, "|")
+    line = String.concat(line, label)
+    return String.concat(line, String.from_number(value))
+}
+
+# NumberFormat's grouping of a byte count, in threes.
+local _grouped(value: number) string {
+    text: string = String.from_number(value)
+    at: number = String.length(text) - 3
+    while at > 0 {
+        head: string = String.concat(String.substring(text, 0, at), ",")
+        text = String.concat(head, String.substring(text, at, String.length(text)))
+        at = at - 3
+    }
+    return text
+}
+
+# GuiCraftingCPU: 238 by 184, six rows of three with a scrollbar, the CPU button at (8, 159), Cancel
+# at (163, 159) and the back tab. A cell is washed green while its item is being crafted and yellow
+# while it is only scheduled.
+local _status_screen(entity: BlockEntity, store: Store, node: number, side: number, player: Player) {
+    layout: GUI = gui(r"assets/grug/textures/gui/craftingcpu.png")
+    ink: Color = Color.rgb(64, 64, 64)
+    layout.set_size(238, 184)
+    cpu: string = _status_cpu(entity, store, node, side)
+    layout.add_text(_status_title(store, cpu), 8, 7, ink)
+    rows: string = _status_rows(store, node, side, cpu)
+    size: number = store.list_size(rows)
+    last: number = Math.max(Math.ceil(size / 3) - 6, 0)
+    scroll: number = Math.min(entity.get_saved_number(_side_number("status_scroll_", side)), last)
+    layout.add_scrollbar(_part_button(side, "status_row"), 218, 19, 137, last, scroll, 1)
+    index: number = scroll * 3
+    while index < size and index < scroll * 3 + 18 {
+        _status_cell(layout, store, rows, index, index - scroll * 3, ink)
+        index = index + 1
+    }
+    label: string = "No Crafting Jobs"
+    if cpu != "" {
+        chosen: number = entity.get_saved_number(_side_number("status_cpu_", side))
+        label = _cpu_label("CPU", store, cpu, chosen)
+    }
+    layout.add_ticker(_part_button(side, "live_status"), 1)
+    layout.add_button(_part_button(side, "status_next"), label, 8, 159, 150, 20)
+    layout.add_button(_part_button(side, "status_cancel"), "Cancel", 163, 159, 50, 20)
+    layout.add_top_button(_part_button(side, "terminal"), "", 213, -4, 22, 22)
+    layout.open(player, entity)
+}
+
+# GuiCraftingCPU's title: the time the job has left, from the time its finished crafts took, as
+# ContainerCraftingCPU estimates it, at 20 ticks a second and formatted HH:mm:ss.
+local _status_title(store: Store, cpu: string) string {
+    title: string = "Crafting Status"
+    if cpu == "" {
+        return title
+    }
+    done: number = store.get_list_number(cpu, 0, "job_done")
+    left: number = store.get_list_number(cpu, 0, "job_crafts") - done
+    elapsed: number = store.get_number("tick_no") - store.get_list_number(cpu, 0, "job_tick")
+    seconds: number = Math.floor(elapsed / Math.max(done, 1) * left / 20)
+    if seconds <= 0 {
+        return title
+    }
+    title = String.concat(title, " - ")
+    title = String.concat(title, _two(Math.floor(seconds / 3600)))
+    title = String.concat(title, ":")
+    title = String.concat(title, _two(Math.remainder(Math.floor(seconds / 60), 60)))
+    title = String.concat(title, ":")
+    return String.concat(title, _two(Math.remainder(seconds, 60)))
+}
+
+local _two(value: number) string {
+    if value < 10 {
+        return String.concat("0", String.from_number(value))
+    }
+    return String.from_number(value)
+}
+
+# ContainerCraftingCPU's three lists for one CPU: what it holds (the inputs extracted for crafts not
+# yet pushed), what it is crafting (outputs pushed patterns still owe) and what is scheduled (the
+# outputs of crafts not started).
+local _status_rows(store: Store, node: number, side: number, cpu: string) string {
+    rows: string = _screen_key("cpu_status", node, side)
+    store.remove(rows)
+    if cpu == "" {
+        return rows
+    }
+    ops: string = String.concat("cpu_ops/", cpu)
+    op: number = 0
+    while op < store.list_size(ops) {
+        if store.get_list_number(ops, op, "stage") == 0 {
+            prefix: string = String.concat("cpu_req/", cpu)
+            prefix = String.concat(prefix, "/")
+            reqs: string = String.concat(prefix, String.from_number(store.get_list_number(ops, op, "tag")))
+            index: number = 0
+            while index < store.list_size(reqs) {
+                got_key: string = String.concat("res_ext/", String.from_number(store.get_list_number(reqs, index, "tag")))
+                _status_add(store, rows, reqs, index, "stored", store.get_number(got_key))
+                index = index + 1
+            }
+        }
+        op = op + 1
+    }
+    waiting: number = 0
+    while waiting < store.list_size("waiting") {
+        if store.get_list_text("waiting", waiting, "cpu") == cpu {
+            _status_add(store, rows, "waiting", waiting, "crafting", store.get_list_number("waiting", waiting, "count"))
+        }
+        waiting = waiting + 1
+    }
+    left: number = store.get_list_number(cpu, 0, "job_crafts") - store.get_list_number(cpu, 0, "job_started")
+    outputs: string = String.concat("cpu_out/", cpu)
+    out: number = 0
+    while out < store.list_size(outputs) {
+        _status_add(store, rows, outputs, out, "scheduled", left * store.get_list_number(outputs, out, "count"))
+        out = out + 1
+    }
+    return rows
+}
+
+local _status_add(store: Store, rows: string, source: string, at_source: number, field: string, amount: number) {
+    item_opt: Option[Item] = store.get_list_item(source, at_source, "item")
+    if not item_opt.has() or amount <= 0 {
+        return
+    }
+    damage: number = store.get_list_number(source, at_source, "damage")
+    index: number = 0
+    while index < store.list_size(rows) {
+        found: Option[Item] = store.get_list_item(rows, index, "item")
+        if equals(found.unwrap(), item_opt.unwrap()) and store.get_list_number(rows, index, "damage") == damage {
+            store.set_list_number(rows, index, field, store.get_list_number(rows, index, field) + amount)
+            return
+        }
+        index = index + 1
+    }
+    at: number = store.list_append(rows)
+    store.set_list_item(rows, at, "item", item_opt.unwrap())
+    store.set_list_number(rows, at, "damage", damage)
+    store.set_list_number(rows, at, field, amount)
+}
+
+# The chosen busy CPU's key, wrapping past the last, or "" with no busy CPU.
+local _status_cpu(entity: BlockEntity, store: Store, node: number, side: number) string {
+    busy: string = _busy_cpus(store, node, side)
+    size: number = store.list_size(busy)
+    if size == 0 {
+        return ""
+    }
+    number_key: string = _side_number("status_cpu_", side)
+    chosen: number = entity.get_saved_number(number_key)
+    if chosen >= size {
+        chosen = 0
+        entity.set_saved_number(number_key, 0)
+    }
+    return store.get_list_text(busy, chosen, "key")
+}
+
+# The grid's busy CPUs, which ContainerCraftingStatus.cpuMatches lists.
+local _busy_cpus(store: Store, node: number, side: number) string {
+    into: string = _screen_key("cpu_busy", node, side)
+    store.remove(into)
+    grid: string = store.get_list_text("nodes", node, "grid")
+    index: number = 0
+    while index < store.list_size("cpus") {
+        key: string = store.get_list_text("cpus", index, "key")
+        if _cpu_on_grid(store, index, grid) and store.get_list_number(key, 0, "busy") != 0 {
+            at: number = store.list_append(into)
+            store.set_list_text(into, at, "key", key)
+        }
+        index = index + 1
+    }
+    return into
+}
+
+local _status_cell(layout: GUI, store: Store, rows: string, index: number, cell: number, ink: Color) {
+    column: number = Math.remainder(cell, 3)
+    row: number = Math.floor(cell / 3)
+    left: number = column * 68 + 9
+    top: number = row * 23 + 22
+    stored: number = store.get_list_number(rows, index, "stored")
+    crafting: number = store.get_list_number(rows, index, "crafting")
+    scheduled: number = store.get_list_number(rows, index, "scheduled")
+    lines: number = Math.min(stored, 1) + Math.min(crafting, 1) + Math.min(scheduled, 1)
+    at: number = top + 6 - Math.floor((lines - 1) * 5 / 2)
+    item_opt: Option[Item] = store.get_list_item(rows, index, "item")
+    tooltip: string = item_name(item_opt.unwrap())
+    if crafting > 0 {
+        layout.add_rect(left, top - 3, 67, 22, Color.rgba(69, 160, 33, 90))
+    } else if scheduled > 0 {
+        layout.add_rect(left, top - 3, 67, 22, Color.rgba(255, 247, 170, 90))
+    }
+    if stored > 0 {
+        layout.add_aligned_text(String.concat("Stored: ", _short(stored)), left + 46, at, ink, 1, 0.5)
+        tooltip = _tooltip_line(tooltip, "Stored: ", stored)
+        at = at + 5
+    }
+    if crafting > 0 {
+        layout.add_aligned_text(String.concat("Crafting: ", _short(crafting)), left + 46, at, ink, 1, 0.5)
+        tooltip = _tooltip_line(tooltip, "Crafting: ", crafting)
+        at = at + 5
+    }
+    if scheduled > 0 {
+        layout.add_aligned_text(String.concat("Scheduled: ", _short(scheduled)), left + 46, at, ink, 1, 0.5)
+        tooltip = _tooltip_line(tooltip, "Scheduled: ", scheduled)
+    }
+    layout.add_item(item_opt.unwrap(), store.get_list_number(rows, index, "damage"), left + 48, top, tooltip)
+}
+
+# ContainerCraftingCPU.cancelCrafting: the CPU's own tile drops the job on its next tick.
+local _cancel_selected(entity: BlockEntity, store: Store, node: number, side: number) {
+    cpu: string = _status_cpu(entity, store, node, side)
+    if cpu != "" {
+        store.set_list_number(cpu, 0, "cancel", 1)
+    }
+}
+
+# GuiPriority.keyTyped for a part, as the blocks' screens take it: whole numbers, empty counts as 0,
+# and a number outside the int range changes nothing. A lone minus sign is kept, because the port's
+# box has no cursor to put one in front of the digits with.
+local _type_priority(entity: BlockEntity, side: number, type: number, player: Player, text: string) {
+    key: string = _part_priority_key(type, side)
+    if text == "" or text == "-" {
+        entity.set_saved_number(key, 0)
+        return
+    }
+    typed: Option[number] = String.to_integer(text)
+    if not typed.has() or String.index_of(text, "+") >= 0 or String.length(text) > 16 {
+        _part_priority_panel(entity, side, type, player, entity.get_saved_number(key))
+        return
+    }
+    value: number = typed.unwrap()
+    if value <= 2147483647 and value >= -2147483648 {
+        entity.set_saved_number(key, value)
+    }
+    if String.from_number(value) != text {
+        _part_priority_panel(entity, side, type, player, value)
+    }
+}
+
+# GuiInterfaceTerminal and ContainerInterfaceTerminal (#2617): the pattern slots of every active
+# interface on the terminal's network, grouped under the name each takes from the machine it feeds,
+# six lines at a time with a scrollbar that steps two, and a search box that keeps the interfaces
+# whose name, or one of whose patterns' outputs, contains the text. rv3-beta-6 has no teleport.
+local _ifterm_button(entity: BlockEntity, side: number, player: Player, verb: string, argument: string) {
+    if verb == "ifterm_row" {
+        _set_row(entity, _side_number("iterm_scroll_", side), argument)
+        _part_screen(entity, side, player)
+    } else if verb == "ifterm_live" {
+        _part_screen(entity, side, player)
+    } else if verb == "ifterm_search" {
+        # A space typed into an empty box is dropped, which redrawing the saved text does.
+        if argument != " " {
+            _save_search(entity, side, argument)
+        }
+        _part_screen(entity, side, player)
+    }
+}
+
+local _save_search(entity: BlockEntity, side: number, argument: string) {
+    text: string = argument
+    if String.length(text) > 25 {
+        text = String.substring(text, 0, 25)
+    }
+    entity.set_saved_string(_side_number("iterm_search_", side), text)
+}
+
+local _interface_terminal(layout: GUI, entity: BlockEntity, side: number) {
+    term: string = ""
+    saved: Option[string] = entity.get_saved_string(_side_number("iterm_search_", side))
+    if saved.has() {
+        term = saved.unwrap()
+    }
+    layout.add_ticker(_part_button(side, "ifterm_live"), 1)
+    layout.add_search_field(_part_button(side, "ifterm_search"), term, 104, 4, 65, 12)
+    node: number = entity.get_saved_number("node_slot") - 1
+    if node < 0 {
+        return
+    }
+    store: Store = entity.get_store()
+    found: string = _screen_key("iterm_found", node, side)
+    _ifterm_find(entity, store, node, found, String.lowercase(term))
+    lines: string = _screen_key("iterm_lines", node, side)
+    _ifterm_lines(store, found, lines)
+    size: number = store.list_size(lines)
+    last: number = Math.max(size - 6, 0)
+    scroll: number = Math.min(entity.get_saved_number(_side_number("iterm_scroll_", side)), last)
+    layout.add_scrollbar(_part_button(side, "ifterm_row"), 175, 18, 106, last, scroll, 2)
+    line: number = scroll
+    while line < size and line < scroll + 6 {
+        _ifterm_line(layout, entity, store, found, lines, line, 17 + (line - scroll) * 18)
+        line = line + 1
+    }
+}
+
+# The interfaces the terminal lists: none unless its own node is active.
+local _ifterm_find(entity: BlockEntity, store: Store, node: number, found: string, term: string) {
+    store.remove(found)
+    if store.get_list_number("nodes", node, "active") == 0 {
+        return
+    }
+    grid: string = store.get_list_text("nodes", node, "grid")
+    row: number = 0
+    while row < store.list_size("ifterm_rows") {
+        other: number = store.get_list_number("ifterm_rows", row, "node")
+        if store.get_list_number("nodes", other, "alive") != 0 and store.get_list_number("nodes", other, "active") != 0 and store.get_list_text("nodes", other, "grid") == grid and store.get_list_number("ifterm_rows", row, "seen") >= store.get_number("tick_no") - 1 {
+            _ifterm_add(entity, store, found, row, other, term)
+        }
+        row = row + 1
+    }
+}
+
+local _ifterm_add(entity: BlockEntity, store: Store, found: string, row: number, node: number, term: string) {
+    x: number = store.get_list_number("nodes", node, "x")
+    y: number = store.get_list_number("nodes", node, "y")
+    z: number = store.get_list_number("nodes", node, "z")
+    holder: Option[BlockEntity] = entity.level().get_block_entity(x, y, z)
+    if not holder.has() {
+        return
+    }
+    name: string = store.get_list_text("ifterm_rows", row, "name")
+    side: number = store.get_list_number("ifterm_rows", row, "side")
+    # A block keeps its patterns in slots 9 to 17, a part on a side in nine slots from 28.
+    first: number = 9
+    if side >= 0 {
+        first = 168 + side * 9
+    }
+    if String.index_of(String.lowercase(name), term) < 0 and not _ifterm_makes(holder.unwrap(), first, term) {
+        return
+    }
+    at: number = store.list_append(found)
+    store.set_list_text(found, at, "name", name)
+    store.set_list_number(found, at, "x", x)
+    store.set_list_number(found, at, "y", y)
+    store.set_list_number(found, at, "z", z)
+    store.set_list_number(found, at, "first", first)
+    # DualityInterface.getSortValue.
+    store.set_list_number(found, at, "sort", Math.xor(Math.xor(z * 16777216, x * 256), y))
+    store.set_list_number(found, at, "used", 0)
+}
+
+# Whether one of the nine patterns makes something whose name contains the text.
+local _ifterm_makes(holder: BlockEntity, first: number, term: string) bool {
+    encoded: Item = item(resource_location("grug:me_encoded_pattern"))
+    slot: number = first
+    while slot < first + 9 {
+        if holder.get_item_count_in_slot(slot) > 0 and equals(holder.get_item_in_slot(slot).unwrap(), encoded) {
+            bag: Store = holder.get_item_stack_in_slot(slot).unwrap().get_data()
+            out: number = 0
+            while out < bag.list_size("out") {
+                made: Option[Item] = bag.get_list_item("out", out, "item")
+                if made.has() and String.index_of(String.lowercase(item_name(made.unwrap())), term) >= 0 {
+                    return true
+                }
+                out = out + 1
+            }
+        }
+        slot = slot + 1
+    }
+    return false
+}
+
+# The lines in drawing order: the names sorted, and under each a header line then its interfaces
+# ordered by getSortValue.
+# A header line holds -1 in "entry".
+local _ifterm_lines(store: Store, found: string, lines: string) {
+    store.remove(lines)
+    name: string = ""
+    header: number = -1
+    index: number = _ifterm_next(store, found)
+    while index >= 0 {
+        store.set_list_number(found, index, "used", 1)
+        next_name: string = store.get_list_text(found, index, "name")
+        if header < 0 or next_name != name {
+            name = next_name
+            header = store.list_append(lines)
+            store.set_list_text(lines, header, "name", name)
+            store.set_list_number(lines, header, "entry", -1)
+            store.set_list_number(lines, header, "count", 0)
+        }
+        store.set_list_number(lines, header, "count", store.get_list_number(lines, header, "count") + 1)
+        line: number = store.list_append(lines)
+        store.set_list_number(lines, line, "entry", index)
+        index = _ifterm_next(store, found)
+    }
+}
+
+local _ifterm_next(store: Store, found: string) number {
+    best: number = -1
+    index: number = 0
+    while index < store.list_size(found) {
+        if store.get_list_number(found, index, "used") == 0 {
+            if best < 0 or _ifterm_before(store, found, index, best) {
+                best = index
+            }
+        }
+        index = index + 1
+    }
+    return best
+}
+
+local _ifterm_before(store: Store, found: string, index: number, than: number) bool {
+    order: number = String.compare(store.get_list_text(found, index, "name"), store.get_list_text(found, than, "name"))
+    if order != 0 {
+        return order < 0
+    }
+    return store.get_list_number(found, index, "sort") < store.get_list_number(found, than, "sort")
+}
+
+local _ifterm_line(layout: GUI, entity: BlockEntity, store: Store, found: string, lines: string, line: number, offset: number) {
+    index: number = store.get_list_number(lines, line, "entry")
+    if index < 0 {
+        label: string = store.get_list_text(lines, line, "name")
+        count: number = store.get_list_number(lines, line, "count")
+        if count > 1 {
+            label = String.concat(label, " (")
+            label = String.concat(label, String.from_number(count))
+            label = String.concat(label, ")")
+        }
+        layout.add_trimmed_text(label, 10, 6 + offset, Color.rgb(64, 64, 64), 155)
+        return
+    }
+    x: number = store.get_list_number(found, index, "x")
+    y: number = store.get_list_number(found, index, "y")
+    z: number = store.get_list_number(found, index, "z")
+    first: number = store.get_list_number(found, index, "first")
+    holder: BlockEntity = entity.level().get_block_entity(x, y, z).unwrap()
+    encoded: Item = item(resource_location("grug:me_encoded_pattern"))
+    layout.add_image(7, offset, 7, 139, 162, 18)
+    slot: number = 0
+    while slot < 9 {
+        layout.add_filtered_block_slot(holder, first + slot, slot * 18 + 8, 1 + offset, encoded)
+        slot = slot + 1
+    }
+}
+
+# A part keeps the name its item was given, as AE2's parts do through their NBT.
+local _keep_part_name(entity: BlockEntity, side: number, player: Player) {
+    name: string = ""
+    stack: Option[ItemStack] = player.get_held_stack()
+    if stack.has() {
+        custom: Option[string] = stack.unwrap().get_custom_name()
+        if custom.has() {
+            name = custom.unwrap()
+        }
+    }
+    entity.set_saved_string(String.concat("part_name_", String.from_number(side)), name)
+}
+
+local _part_name(entity: BlockEntity, side: number) string {
+    name: Option[string] = entity.get_saved_string(String.concat("part_name_", String.from_number(side)))
+    if name.has() {
+        return name.unwrap()
+    }
+    return ""
+}
+
+# A CPU is shown by the names its blocks carry, cut to twenty characters, or by its number.
+local _cpu_label(prefix: string, store: Store, cpu: string, chosen: number) string {
+    name: string = ""
+    if store.list_size(cpu) > 0 {
+        name = store.get_list_text(cpu, 0, "name")
+    }
+    if name == "" {
+        return String.concat(String.concat(prefix, ": #"), String.from_number(chosen))
+    }
+    if String.length(name) > 20 {
+        name = String.substring(name, 0, 20)
+    }
+    return String.concat(String.concat(prefix, ": "), name)
+}
+
+# PartStorageBus: a bus facing an interface earns the recursion achievement. The reference gives it
+# to whoever placed the interface; the port gives it to whoever places the bus on it.
+local _recursion(world: Level, x: number, y: number, z: number, side: number, player: Player) {
+    nx: number = x
+    ny: number = y
+    nz: number = z
+    if side == 0 {
+        ny = y - 1
+    } else if side == 1 {
+        ny = y + 1
+    } else if side == 2 {
+        nz = z - 1
+    } else if side == 3 {
+        nz = z + 1
+    } else if side == 4 {
+        nx = x - 1
+    } else {
+        nx = x + 1
+    }
+    name: string = world.get_block(nx, ny, nz)
+    if name == "grug:me_interface" {
+        player.award_achievement("Recursive")
+    }
+}
+
+# The registry name of a cable part's item: type 0 to 3 is glass, covered, smart and dense, and the
+# colour is AEColor's number, 16 being Fluix.
+local _cable_name(type: number, colour: number) string {
+    return String.concat(String.concat("grug:me_cable_", _cable_kind(type)), String.concat("_", _cable_colour(colour)))
+}
+
+local _cable_kind(type: number) string {
+    if type == 0 {
+        return "glass"
+    }
+    if type == 1 {
+        return "covered"
+    }
+    if type == 2 {
+        return "smart"
+    }
+    return "dense"
+}
+
+local _cable_colour(colour: number) string {
+    if colour == 0 {
+        return "white"
+    }
+    if colour == 1 {
+        return "orange"
+    }
+    if colour == 2 {
+        return "magenta"
+    }
+    if colour == 3 {
+        return "light_blue"
+    }
+    if colour == 4 {
+        return "yellow"
+    }
+    if colour == 5 {
+        return "lime"
+    }
+    if colour == 6 {
+        return "pink"
+    }
+    if colour == 7 {
+        return "gray"
+    }
+    if colour == 8 {
+        return "light_gray"
+    }
+    if colour == 9 {
+        return "cyan"
+    }
+    if colour == 10 {
+        return "purple"
+    }
+    if colour == 11 {
+        return "blue"
+    }
+    if colour == 12 {
+        return "brown"
+    }
+    if colour == 13 {
+        return "green"
+    }
+    if colour == 14 {
+        return "red"
+    }
+    if colour == 15 {
+        return "black"
+    }
+    return "fluix"
+}
+
+# SecurityCache.hasPermission, for GuiBridge's check before a screen opens: a network with exactly
+# one active security terminal lets a player do what the card with their name gives, else what the
+# card with no name gives. Any other network lets everyone.
+local _may(entity: BlockEntity, player: Player, bit: number) bool {
+    slot_plus_one: number = entity.get_saved_number("node_slot")
+    if slot_plus_one == 0 {
+        return true
+    }
+    store: Store = entity.get_store()
+    grid: string = store.get_list_text("nodes", slot_plus_one - 1, "grid")
+    terminals: number = 0
+    keeper: number = 0
+    index: number = 0
+    while index < store.list_size("nodes") {
+        if grid != "" and store.get_list_number("nodes", index, "security_key") != 0 and store.get_list_number("nodes", index, "active") != 0 and store.get_list_text("nodes", index, "grid") == grid {
+            terminals = terminals + 1
+            keeper = index
+        }
+        index = index + 1
+    }
+    if terminals != 1 {
+        return true
+    }
+    key: string = String.concat("security_perm/", String.from_number(keeper))
+    name: string = player.get_name()
+    mask: number = 0
+    row: number = 0
+    while row < store.list_size(key) {
+        holder: string = store.get_list_text(key, row, "player")
+        if holder == name {
+            return Math.remainder(Math.floor(store.get_list_number(key, row, "mask") / bit), 2) == 1
+        }
+        if holder == "" {
+            mask = store.get_list_number(key, row, "mask")
+        }
+        row = row + 1
+    }
+    return Math.remainder(Math.floor(mask / bit), 2) == 1
+}
+
+# ContainerUpgradeable.hasToolbox: a player who carries a network tool sees its 3 by 3 of upgrade
+# slots beside the screen, at the bottom right.
+local _toolbox(layout: GUI, player: Player, top: number) {
+    tool: Item = item(resource_location("grug:me_network_tool"))
+    slot: number = 0
+    while slot < 36 {
+        held: Option[ItemStack] = player.get_inventory_stack(slot)
+        if held.has() and equals(held.unwrap().item(), tool) {
+            _toolbox_slots(layout, held.unwrap(), top)
+            return
+        }
+        slot = slot + 1
+    }
+}
+
+local _toolbox_slots(layout: GUI, stack: ItemStack, top: number) {
+    record: number = 0
+    while record < 9 {
+        layout.add_stack_slot(stack, "upgrades", record, 186 + Math.remainder(record, 3) * 18, top + Math.floor(record / 3) * 18)
+        record = record + 1
+    }
+    layout.add_stack_filter(item(resource_location("grug:me_capacity_card")))
+    layout.add_stack_filter(item(resource_location("grug:me_acceleration_card")))
+    layout.add_stack_filter(item(resource_location("grug:me_redstone_card")))
+    layout.add_stack_filter(item(resource_location("grug:me_fuzzy_card")))
+    layout.add_stack_filter(item(resource_location("grug:me_inverter_card")))
+    layout.add_stack_filter(item(resource_location("grug:me_crafting_card")))
+}
+
+# The stack a row names, one of it: its "stack" when it has data, else its item and damage.
+local _row_of(store: Store, key: string, row: number) Option[ItemStack] {
+    found: Option[ItemStack] = store.get_list_stack(key, row, "stack")
+    if found.has() {
+        found.set(found.unwrap().with_count(1))
+        return found
+    }
+    item_opt: Option[Item] = store.get_list_item(key, row, "item")
+    if item_opt.has() {
+        found.set(item_stack(item_opt.unwrap(), store.get_list_number(key, row, "damage"), 1))
+    }
+    return found
+}
+
+local _is_row(store: Store, key: string, row: number, want: ItemStack) bool {
+    found: Option[ItemStack] = _row_of(store, key, row)
+    return found.has() and found.unwrap().matches(want)
+}
+
+# Names the stack in a fresh row. Its data, if any, is what tells it from the plain item.
+local _name_row(store: Store, key: string, row: number, stack: ItemStack) {
+    store.set_list_item(key, row, "item", stack.item())
+    store.set_list_number(key, row, "damage", stack.damage())
+    if not stack.matches(item_stack(stack.item(), stack.damage(), 1)) {
+        store.set_list_stack(key, row, "stack", stack.with_count(1))
+    }
+}
+
+local _is(it: Item, name: string) bool {
+    wanted: Option[Item] = find_item(resource_location(name))
+    return wanted.has() and equals(it, wanted.unwrap())
+}

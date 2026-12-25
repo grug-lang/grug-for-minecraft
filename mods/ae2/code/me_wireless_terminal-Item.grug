@@ -1,0 +1,297 @@
+# Wireless Terminal: ToolWirelessTerminal, a powered tool. It holds a link and a battery in its item
+# data and opens the ME terminal GUI. Its item data is the reference's NBT (ToolWirelessTerminal and
+# AERootPoweredItem):
+#   "encryptionKey" one text row under "text": the long that locates the security terminal, empty
+#                   unlinked
+#   "name"          one text row under "text": the display name of the linked access point
+#   "internalCurrentPower" number: the stored AE, which starts at 0 and fills to 1600000
+#   "internalMaxPower"     number: the 1600000 AE battery (AEConfig.wirelessTerminalBattery)
+# The store has no scalar text, so the two strings are one-row lists, the same shape a biometric
+# card's profile uses.
+# The search box, the sort order, direction and view mode are kept in the stack's data too.
+# A right-click opens the screen as WirelessRegistry.openWirelessTerminalGui and the first
+# ContainerWirelessTerm.detectAndSendChanges do together: the key has to name a live security
+# terminal, the battery has to hold at least 0.5 AE (hasPower), and an access point of that
+# terminal's grid has to be active and have the player strictly inside its range
+# (WirelessTerminalGuiObject.testWap, from the block's corner to the player's feet).
+# A refusal tells the player why, in the reference's words. While the screen is open it drains wireless_getDrainRate(range),
+# one AE per tick per block of the access point's range, taken every 11 ticks, and closes when the
+# player leaves every access point's range or the battery runs out. A Charger fills the battery.
+export init(ctx: ItemInitContext) {
+    ctx.set_max_stack(1)
+    # AERootPoweredItem.getCheckedSubItems lists a full one after the empty one.
+    charged: Store = ctx.add_listed_stack()
+    charged.set_number("internalCurrentPower", 1600000.0)
+    charged.set_number("internalMaxPower", 1600000.0)
+}
+
+export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
+    bag: Store = stack.get_data()
+    if bag.list_size("text") == 0 {
+        player.send_message("Device is not linked.")
+        return
+    }
+    key_text: string = bag.get_list_text("text", 0, "encryptionKey")
+    if key_text == "" {
+        player.send_message("Device is not linked.")
+        return
+    }
+    key_opt: Option[number] = String.to_number(key_text)
+    if not key_opt.has() {
+        return
+    }
+    store: Store = ctx.get_store()
+    grid: string = _linked_grid(store, key_opt.unwrap())
+    if grid == "" {
+        player.send_message("Station can not be located.")
+        return
+    }
+    if bag.get_number("internalCurrentPower") < 0.5 {
+        player.send_message("Device is low on power.")
+        return
+    }
+    if _covered(store, ctx.get_level(), player.position(), grid) == 0 {
+        player.send_message("Wireless Out Of Range.")
+        return
+    }
+    _open(ctx, player, stack, grid)
+}
+
+export gui_button(ctx: ItemUseContext, player: Player, stack: ItemStack, button: string) {
+    colon: number = String.index_of(button, ":")
+    verb: string = String.substring(button, 0, colon)
+    bag: Store = stack.get_data()
+    store: Store = ctx.get_store()
+    key: Option[number] = String.to_number(bag.get_list_text("text", 0, "encryptionKey"))
+    if not key.has() {
+        player.close_screen()
+        return
+    }
+    grid: string = _linked_grid(store, key.unwrap())
+    range: number = _covered(store, ctx.get_level(), player.position(), grid)
+    if range == 0 {
+        player.send_message("Wireless Out Of Range.")
+        player.close_screen()
+        return
+    }
+    if verb != "drain" {
+        _setting(bag, verb, String.substring(button, colon + 1, String.length(button)))
+        _open(ctx, player, stack, grid)
+        return
+    }
+    power: number = Math.max(0, bag.get_number("internalCurrentPower") - range * 11)
+    bag.set_number("internalCurrentPower", power)
+    if power < 0.5 {
+        player.send_message("Device is low on power.")
+        player.close_screen()
+        return
+    }
+    _view_publish(store, store, String.concat("inventory/", grid), _view_key(player), bag)
+}
+
+export tooltip(ctx: ItemTooltipContext, stack: ItemStack) {
+    bag: Store = stack.get_data()
+    _power(ctx, bag, 1600000)
+    if bag.list_size("text") > 0 and bag.get_list_text("text", 0, "encryptionKey") != "" {
+        ctx.add_line("Linked")
+    } else {
+        ctx.add_line("Unlinked")
+    }
+}
+
+local _open(ctx: ItemUseContext, player: Player, stack: ItemStack, grid: string) {
+    store: Store = ctx.get_store()
+    _view_publish(store, store, String.concat("inventory/", grid), _view_key(player), stack.get_data())
+    layout: GUI = gui(r"assets/grug/textures/gui/terminal.png")
+    layout.set_terminal_size(185, 115, 0, 6)
+    ink: Color = Color.rgb(64, 64, 64)
+    layout.add_text("Wireless Term", 8, 6, ink)
+    layout.add_text("Inventory", 8, -93, ink)
+    layout.add_player_inventory(8, -83, 8, -25)
+    layout.add_item_view(_view_key(player), 9, 18, 9)
+    layout.add_ticker("drain", 11)
+    _settings(layout, stack.get_data())
+    layout.open_item(player, stack)
+}
+
+# ContainerWirelessTerm.detectAndSendChanges: the range check and the drain of an open screen.
+local _view_key(player: Player) string {
+    return String.concat("wireless/", player.get_name())
+}
+
+# The grid of the live security terminal whose key this is, or "" when no live node carries it, which
+# is the reference's StationCanNotBeLocated case. The node's own row holds the grid the root assigns.
+local _linked_grid(store: Store, key: number) string {
+    index: number = 0
+    count: number = store.list_size("nodes")
+    while index < count {
+        alive: number = store.get_list_number("nodes", index, "alive")
+        node_key: number = store.get_list_number("nodes", index, "security_key")
+        if alive != 0 and node_key == key {
+            return store.get_list_text("nodes", index, "grid")
+        }
+        index = index + 1
+    }
+    return ""
+}
+
+# The range of the first access point of this grid that is active and reaches the player, or 0 when
+# none does, which is rangeCheck over the grid's
+# TileWireless machines. An access point is active when its grid has public power and its node has a
+# channel. The block is read back because a reused node slot keeps the range row of an older point.
+local _covered(store: Store, level: Level, at: Vec3, grid: string) number {
+    if grid == "" or store.get_list_number(String.concat("grid/", grid), 0, "public_power") == 0 {
+        return 0
+    }
+    dim: string = level.dimension()
+    index: number = 0
+    count: number = store.list_size("nodes")
+    while index < count {
+        if store.get_list_number("nodes", index, "alive") != 0 and store.get_list_number("nodes", index, "active") != 0 {
+            if store.get_list_text("nodes", index, "grid") == grid and store.get_list_text("nodes", index, "dim") == dim {
+                range: number = _range(store, level, at, index)
+                if range > 0 {
+                    return range
+                }
+            }
+        }
+        index = index + 1
+    }
+    return 0
+}
+
+local _range(store: Store, level: Level, at: Vec3, node: number) number {
+    x: number = store.get_list_number("nodes", node, "x")
+    y: number = store.get_list_number("nodes", node, "y")
+    z: number = store.get_list_number("nodes", node, "z")
+    if level.get_block(x, y, z) != "grug:me_wireless_access_point" {
+        return 0
+    }
+    range: number = store.get_number(String.concat("wireless_range/", String.from_number(node)))
+    dx: number = x - at.x()
+    dy: number = y - at.y()
+    dz: number = z - at.z()
+    if dx * dx + dy * dy + dz * dz < range * range {
+        return range
+    }
+    return 0
+}
+
+# GuiMEMonitorable's search box and its sort order, view mode and sort direction buttons, with the
+# settings the stack keeps.
+local _settings(layout: GUI, bag: Store) {
+    layout.add_search_field("termsearch", _search(bag), 80, 4, 90, 12)
+    order: number = bag.get_number("sortBy")
+    label: string = "Name"
+    if order == 1 {
+        label = "Amt"
+    } else if order == 2 {
+        label = "Mod"
+    }
+    layout.add_button("sortby:", label, -18, 8, 16, 16)
+    mode: number = bag.get_number("viewMode")
+    shown: string = "All"
+    if mode == 1 {
+        shown = "Sto"
+    } else if mode == 2 {
+        shown = "Cra"
+    }
+    layout.add_button("viewmode:", shown, -18, 28, 16, 16)
+    arrow: string = "^"
+    if bag.get_number("sortDirection") != 0 {
+        arrow = "v"
+    }
+    layout.add_button("sortdir:", arrow, -18, 48, 16, 16)
+}
+
+local _search(bag: Store) string {
+    if bag.list_size("search") == 0 {
+        return ""
+    }
+    return bag.get_list_text("search", 0, "value")
+}
+
+# A search or a setting button, kept in the stack's data.
+local _setting(bag: Store, verb: string, argument: string) {
+    if verb == "termsearch" {
+        # A space typed into an empty box is dropped, which redrawing the saved text does.
+        if argument != " " {
+            if bag.list_size("search") == 0 {
+                row: number = bag.list_append("search")
+            }
+            bag.set_list_text("search", 0, "value", String.substring(argument, 0, Math.min(String.length(argument), 25)))
+        }
+    } else if verb == "sortby" {
+        _cycle(bag, "sortBy", 3)
+    } else if verb == "viewmode" {
+        _cycle(bag, "viewMode", 3)
+    } else {
+        _cycle(bag, "sortDirection", 2)
+    }
+}
+
+local _cycle(bag: Store, key: string, count: number) {
+    bag.set_number(key, Math.remainder(bag.get_number(key) + 1, count))
+}
+
+# The rows of `source` that the view mode and the search keep, sorted, published under `view`
+# (ItemRepo.updateView and ItemSorters). These terminals craft nothing, so the craftable mode is
+# empty. A search matches the name or the tooltip, or with a leading @ the mod's name; the reference
+# takes a regular expression, and this takes plain text.
+local _view_publish(store: Store, source: Store, rows: string, view: string, bag: Store) {
+    store.remove(view)
+    search: string = String.lowercase(_search(bag))
+    index: number = 0
+    while bag.get_number("viewMode") != 2 and index < source.list_size(rows) {
+        item_opt: Option[Item] = source.get_list_item(rows, index, "item")
+        stack_opt: Option[ItemStack] = source.get_list_stack(rows, index, "stack")
+        # A stack with data is its own row, which the view draws whole.
+        if stack_opt.has() {
+            item_opt.set(stack_opt.unwrap().item())
+        }
+        count: number = source.get_list_number(rows, index, "count")
+        if item_opt.has() and count > 0 and _view_matches(item_opt.unwrap(), search) {
+            row: number = store.list_append(view)
+            store.set_list_item(view, row, "item", item_opt.unwrap())
+            if stack_opt.has() {
+                store.set_list_number(view, row, "damage", stack_opt.unwrap().damage())
+                store.set_list_stack(view, row, "stack", stack_opt.unwrap())
+            } else {
+                store.set_list_number(view, row, "damage", source.get_list_number(rows, index, "damage"))
+            }
+            store.set_list_number(view, row, "count", count)
+            store.set_list_text(view, row, "name", String.lowercase(item_name(item_opt.unwrap())))
+            store.set_list_text(view, row, "mod", String.lowercase(item_mod_name(item_opt.unwrap())))
+        }
+        index = index + 1
+    }
+    # Ascending by amount lists the largest first, and ascending by mod runs both the mod and the
+    # name backwards.
+    order: number = bag.get_number("sortBy")
+    descending: bool = bag.get_number("sortDirection") != 0
+    if order == 1 {
+        store.sort_list(view, "count", not descending)
+    } else if order == 2 {
+        store.sort_list(view, "name", not descending)
+        store.sort_list(view, "mod", not descending)
+    } else {
+        store.sort_list(view, "name", descending)
+    }
+}
+
+local _view_matches(held: Item, search: string) bool {
+    if String.index_of(search, "@") == 0 {
+        return String.index_of(String.lowercase(item_mod_name(held)), String.substring(search, 1, String.length(search))) >= 0
+    }
+    return String.index_of(String.lowercase(item_name(held)), search) >= 0 or String.index_of(String.lowercase(item_tooltip(held)), search) >= 0
+}
+
+local _power(ctx: ItemTooltipContext, bag: Store, max: number) {
+    power: number = bag.get_number("internalCurrentPower")
+    percent: number = Math.floor(power / max * 10000 + 0.5) / 100
+    line: string = String.concat("Stored Energy: ", String.from_number(Math.floor(power + 0.5)))
+    line = String.concat(line, " AE - ")
+    line = String.concat(line, String.from_number(percent))
+    ctx.add_line(String.concat(line, "%"))
+    ctx.set_bar(Math.max(0, Math.min(1, power / max)))
+}

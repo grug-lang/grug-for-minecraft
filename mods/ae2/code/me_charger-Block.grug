@@ -1,0 +1,194 @@
+# BlockCharger (#2439): Material.iron with AEBaseBlock's default hardness 2.2, one slot and its block
+# entity, which is the grid node and draws RenderBlockCharger's shape and the held item.
+# BlockCharger.randomDisplayTick: now and then three bolts while a charged crystal sits in the slot.
+export display_tick(ctx: DisplayTickContext, world: Level, x: number, y: number, z: number) {
+    if ctx.random() < 0.98 {
+        return
+    }
+    machine: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if not machine.has() {
+        return
+    }
+    charger: BlockEntity = machine.unwrap()
+    held: Option[Item] = charger.get_item_in_slot(0)
+    if not held.has() {
+        return
+    }
+    if not equals(held.unwrap(), item(resource_location("grug:me_charged_certus_quartz_crystal"))) {
+        return
+    }
+    cx: number = x + 0.5
+    cy: number = y + 0.5
+    cz: number = z + 0.5
+    bolt: number = 0
+    while bolt < 3 {
+        world.add_bolt(cx, cy, cz, cx, cy, cz, Color.rgb(230, 166, 217))
+        bolt = bolt + 1
+    }
+}
+
+export init(ctx: BlockInitContext) {
+    ctx.set_material("iron")
+    ctx.set_hardness(2.2)
+    ctx.set_block_entity(e"me_charger_entity")
+    # TileCharger.getSizeInventory is 1.
+    ctx.set_inventory_size(1)
+    ctx.set_display_tick()
+    ctx.set_custom_render()
+}
+
+# A broken node leaves the network at once rather than at the next scan. The game breaks the block
+# while its block entity still exists, so the saved slot and the store rows it wrote are readable
+# here: the slot is marked dead, its position row is removed and the graph is marked dirty, and the
+# root rebuilds the components a split leaves behind.
+export on_break(world: Level, x: number, y: number, z: number) {
+    entity_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if not entity_opt.has() {
+        return
+    }
+    entity: BlockEntity = entity_opt.unwrap()
+    # AEBaseTileBlock.breakBlock drops what TileEntity.getDrops names: everything the block holds.
+    drop_inventory(world, x, y, z)
+    slot_plus_one: number = entity.get_saved_number("node_slot")
+    if slot_plus_one == 0 {
+        return
+    }
+    store: Store = entity.get_store()
+    slot: number = slot_plus_one - 1
+    store.set_list_number("nodes", slot, "alive", 0)
+    store.set_list_number("nodes", slot, "channels", 0)
+    store.set_list_number("nodes", slot, "active", 0)
+    store.set_list_text("nodes", slot, "grid", "")
+    store.remove(_at_key(world.dimension(), x, y, z))
+    store.set_number("dirty", 1)
+}
+
+# AEBaseItemBlock.placeBlockAt: the machine faces the player who placed it.
+export placed(world: Level, x: number, y: number, z: number, placer: Player) {
+    world.get_block_entity(x, y, z).unwrap().orient_to(placer)
+}
+
+# BlockCharger.onActivated and TileCharger.activate: a click with an empty slot moves one certus
+# quartz crystal or chargeable item from the hand into it, data and all, and a click with the slot
+# full drops what it holds in front of the charger. A sneaking click is not the charger's. A wrench or
+# memory card is left to its own use, as AEBaseTileBlock.onBlockActivated acts on those first. The
+# reference also asks the world's spawn protection, which the host cannot read.
+export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
+    if ctx.is_sneaking() or _tool_takes_click(ctx, player) {
+        ctx.decline_use()
+        return
+    }
+    held: Option[Item] = player.get_held_item()
+    if held.has() and _is_tool(held.unwrap()) {
+        ctx.decline_use()
+        return
+    }
+    entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
+    if not entity.get_item_in_slot(0).has() {
+        if held.has() and _fits(held.unwrap()) {
+            entity.set_item_stack_in_slot(0, player.get_held_stack().unwrap())
+            entity.set_item_count_in_slot(0, 1)
+            ctx.take_held_item()
+        }
+        return
+    }
+    stack: ItemStack = entity.get_item_stack_in_slot(0).unwrap()
+    front: number = entity.get_forward()
+    dropped: ItemEntity = item_entity(world, x + 0.5 + _dx(front), y + 0.5 + _dy(front), z + 0.5 + _dz(front), stack)
+    dropped.set_pickup_delay(10)
+    dropped.entity().spawn(world)
+    entity.take_item_from_slot(0, 1)
+}
+
+local _dx(side: number) number {
+    if side == 4 {
+        return -1
+    }
+    if side == 5 {
+        return 1
+    }
+    return 0
+}
+
+local _dy(side: number) number {
+    if side == 0 {
+        return -1
+    }
+    if side == 1 {
+        return 1
+    }
+    return 0
+}
+
+local _dz(side: number) number {
+    if side == 2 {
+        return -1
+    }
+    if side == 3 {
+        return 1
+    }
+    return 0
+}
+
+local _is_tool(held: Item) bool {
+    if equals(held, item(resource_location("grug:me_memory_card"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_certus_quartz_wrench"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_nether_quartz_wrench"))) {
+        return true
+    }
+    return equals(held, item(resource_location("grug:me_network_tool")))
+}
+
+# TileCharger.isItemValidForSlot: a certus quartz crystal or an item that stores AE.
+local _fits(held: Item) bool {
+    if equals(held, item(resource_location("grug:me_certus_quartz_crystal"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_energy_cell"))) or equals(held, item(resource_location("grug:me_dense_energy_cell"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_color_applicator"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_matter_cannon"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_portable_cell"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_entropy_manipulator"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_charged_staff"))) {
+        return true
+    }
+    return equals(held, item(resource_location("grug:me_wireless_terminal")))
+}
+
+local _at_key(dim: string, x: number, y: number, z: number) string {
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return key
+}
+
+# The reference's wrench and network tool act before the block does (onItemUseFirst), so the block
+# leaves their click to them. A sneaking network tool is handed to the block.
+local _tool_takes_click(ctx: BlockUseContext, player: Player) bool {
+    held: Option[Item] = player.get_held_item()
+    if not held.has() {
+        return false
+    }
+    if equals(held.unwrap(), item(resource_location("grug:me_certus_quartz_wrench"))) or equals(held.unwrap(), item(resource_location("grug:me_nether_quartz_wrench"))) {
+        return true
+    }
+    return not ctx.is_sneaking() and equals(held.unwrap(), item(resource_location("grug:me_network_tool")))
+}

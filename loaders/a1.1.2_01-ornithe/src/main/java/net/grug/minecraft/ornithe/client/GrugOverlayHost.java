@@ -242,7 +242,7 @@ public final class GrugOverlayHost {
      * Set white before the icon, so it does not depend on the frame or on an earlier one, and put
      * the frame's own colour back in the finally below.
      */
-    private static void drawItem(Minecraft minecraft, GrugScreenItemDraw item) {
+    static void drawItem(Minecraft minecraft, GrugScreenItemDraw item) {
         if (item.count() == 0) return;
         Item drawn = drawnItem(item.item());
         if (drawn == null) return;
@@ -260,7 +260,7 @@ public final class GrugOverlayHost {
                 // put back too rather than leaving the GUI lighting off for the session.
                 Lighting.turnOn();
                 GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
-                ItemStack stack = new ItemStack(drawn, item.count());
+                ItemStack stack = new ItemStack(drawn.id, item.count(), item.damage());
                 renderItem.renderGuiItem(
                         minecraft.textRenderer,
                         minecraft.textureManager,
@@ -764,6 +764,12 @@ public final class GrugOverlayHost {
                 GrugOverlay.noteTestPressTaken();
                 return true;
             }
+        }
+        // The wheel is positive up, and a view scrolls down for a positive number.
+        if (screen instanceof GrugScreen
+                && ((GrugScreen) screen).wheel(x, y, (int) Math.round(-delta))) {
+            GrugOverlay.noteTestPressTaken();
+            return true;
         }
         return testScroll;
     }

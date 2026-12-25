@@ -1,0 +1,10 @@
+# A key that holds a number has no records, so an index on it names nothing and is reported rather
+# than reading a record from a value that is not a list.
+export tick(ctx: TestTickContext) {
+    store: Store = ctx.get_store()
+
+    store.set_number("count", 1)
+
+    ctx.expect_error("There is no record at index 0")
+    value: number = store.get_list_number("count", 0, "channels")
+}

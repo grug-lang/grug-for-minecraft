@@ -1,5 +1,6 @@
 package net.grug.minecraft.forge.block.entity;
 
+import net.grug.minecraft.core.GrugBlockOutputs;
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.forge.GrugModLoader;
@@ -32,6 +33,7 @@ import net.minecraft.world.ContainerHelper;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -42,6 +44,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class GrugBlockEntity extends BlockEntity
         implements Container,
@@ -118,6 +121,9 @@ public class GrugBlockEntity extends BlockEntity
     public void onLoad() {
         super.onLoad();
         initGrug();
+        if (outputs.light() > 0) {
+            relight();
+        }
     }
 
     /**
@@ -313,6 +319,9 @@ public class GrugBlockEntity extends BlockEntity
     @Override
     public void setRemoved() {
         super.setRemoved();
+        if (level != null && LIT.remove(new LitPos(level, worldPosition)) != null) {
+            level.getChunkSource().getLightEngine().checkBlock(worldPosition);
+        }
         if (entityHandle != 0) {
             Grug.destroyEntity(entityHandle);
             entityHandle = 0;
@@ -443,6 +452,52 @@ public class GrugBlockEntity extends BlockEntity
                 <= 64.0D;
     }
 
+    private final GrugBlockOutputs outputs = new GrugBlockOutputs();
+
+    /**
+     * The lit positions, which the light engine reads from a thread of its own, where the level
+     * answers no block entity.
+     */
+    private static final Map<LitPos, Integer> LIT = new ConcurrentHashMap<>();
+
+    private record LitPos(BlockGetter level, BlockPos pos) {}
+
+    public GrugBlockOutputs outputs() {
+        return outputs;
+    }
+
+    /** The light the grug block at the position was given, or 0 where there is none. */
+    public static int lightAt(BlockGetter level, BlockPos pos) {
+        return LIT.isEmpty() ? 0 : LIT.getOrDefault(new LitPos(level, pos.immutable()), 0);
+    }
+
+    public void setLight(int value) {
+        if (outputs.setLight(value)) {
+            relight();
+            setChanged();
+            GrugSavedDataSync.changed(this);
+        }
+    }
+
+    /** Recomputes the light around this block; a block entity still loading has no level. */
+    private void relight() {
+        if (level == null) return;
+        LitPos key = new LitPos(level, worldPosition);
+        if (outputs.light() > 0) {
+            LIT.put(key, outputs.light());
+        } else {
+            LIT.remove(key);
+        }
+        level.getChunkSource().getLightEngine().checkBlock(worldPosition);
+    }
+
+    public void setRedstoneOutput(int face, int strength) {
+        if (outputs.setRedstone(face, strength)) {
+            setChanged();
+            level.updateNeighborsAt(worldPosition, getBlockState().getBlock());
+        }
+    }
+
     @Override
     public void clearContent() {
         ensureSized();
@@ -457,6 +512,11 @@ public class GrugBlockEntity extends BlockEntity
         readSavedLists(tag, registries);
         readSavedStrings(tag);
         GrugPower.load(this, tag.getDouble("GrugEnergy"));
+        if (outputs.setLight(tag.getByte("GrugLight"))) {
+            relight();
+        }
+        outputs.setCustomName(
+                tag.contains("GrugCustomName") ? tag.getString("GrugCustomName") : null);
         if (tag.contains("GrugInvSize")) {
             stacks = NonNullList.withSize(tag.getInt("GrugInvSize"), ItemStack.EMPTY);
             sized = true;
@@ -480,6 +540,10 @@ public class GrugBlockEntity extends BlockEntity
         writeSavedStrings(tag);
         tag.putDouble("GrugEnergy", GrugPower.stored(this));
         ensureSized();
+        tag.putByte("GrugLight", (byte) outputs.light());
+        if (outputs.customName() != null) {
+            tag.putString("GrugCustomName", outputs.customName());
+        }
         tag.putInt("GrugInvSize", stacks.size());
         ContainerHelper.saveAllItems(tag, stacks, registries);
 

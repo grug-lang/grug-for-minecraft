@@ -1,0 +1,7 @@
+# The Fluix ME dense cable part (#2439): PartDenseCable, AECableType.DENSE with DENSE_CAPACITY, so it
+# carries 32 channels. The other
+# sixteen colours are items of their own.
+
+export init(ctx: ItemInitContext) {
+    ctx.set_part_host("grug:me_cable_bus")
+}

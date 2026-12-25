@@ -1,0 +1,41 @@
+{
+    "parent": "minecraft:block/block",
+    "textures": {
+        "particle": "grug:block/block_inscriber_inside",
+        "t": "grug:block/block_inscriber_inside"
+    },
+    "elements": [
+        {
+            "from": [
+                2,
+                1.6,
+                2
+            ],
+            "to": [
+                14,
+                4.48,
+                14
+            ],
+            "faces": {
+                "down": {
+                    "texture": "#t"
+                },
+                "up": {
+                    "texture": "#t"
+                },
+                "north": {
+                    "texture": "#t"
+                },
+                "south": {
+                    "texture": "#t"
+                },
+                "west": {
+                    "texture": "#t"
+                },
+                "east": {
+                    "texture": "#t"
+                }
+            }
+        }
+    ]
+}

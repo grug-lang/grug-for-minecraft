@@ -1,0 +1,226 @@
+# A block whose screen declares two buttons, one along the panel's bottom edge and one above it,
+# which GUI.add_button's negative y measures from: the bottom button sits at y -30, so 136 to 156 of
+# a 176 by 166 panel, and the top one at 20 to 40. The block handles the press through its gui_button
+# export, which counts it in a saved number so a test can tell the press reached the block from the
+# host stubbing it (#2439). The machine slots let gui_button_bottom-Test press points that miss both
+# buttons, which is how it reaches the arms of the hit test, and the last one uses GUI.add_slot's own
+# negative y, which is measured from the same bottom edge so a fitted panel can keep a slot there.
+export gui_button(world: Level, x: number, y: number, z: number, player: Player, button: string) {
+    if String.index_of(button, "beat") == 0 {
+        ticked: BlockEntity = world.get_block_entity(x, y, z).unwrap()
+        ticked.set_saved_number("beats", ticked.get_saved_number("beats") + 1)
+        ticked.set_saved_string("beat", button)
+        _ticking(ticked, player)
+        return
+    }
+    if String.index_of(button, "slot_search:") == 0 {
+        world.get_block_entity(x, y, z).unwrap().set_saved_string("slot_search", button)
+        _block_slot(world.get_block_entity(x, y, z).unwrap(), world.get_block_entity(x + 1, y, z).unwrap(), player)
+        return
+    }
+    if String.index_of(button, "cursor_") == 0 {
+        _cursor_press(world.get_block_entity(x, y, z).unwrap(), player, button)
+        return
+    }
+    if String.index_of(button, "widget_") == 0 {
+        _widget_press(world.get_block_entity(x, y, z).unwrap(), player, button)
+        return
+    }
+    if button != "bottom" {
+        return
+    }
+    entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
+    entity.set_saved_number("button_presses", entity.get_saved_number("button_presses") + 1)
+}
+
+export init(ctx: BlockInitContext) {
+    ctx.set_hardness(1)
+    ctx.set_material("stone")
+    ctx.set_inventory_size(18)
+    ctx.set_block_entity(e"coverage_button_entity")
+}
+
+export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
+    held: Option[Item] = player.get_held_item()
+    if held.has() and equals(held.unwrap(), item(resource_location("minecraft:string"))) {
+        _ticking(world.get_block_entity(x, y, z).unwrap(), player)
+        return
+    }
+    if held.has() and equals(held.unwrap(), item(resource_location("minecraft:feather"))) {
+        _no_field(world.get_block_entity(x, y, z).unwrap(), player)
+        return
+    }
+    if held.has() and equals(held.unwrap(), item(resource_location("minecraft:bone"))) {
+        _block_slot(world.get_block_entity(x, y, z).unwrap(), world.get_block_entity(x + 1, y, z).unwrap(), player)
+        return
+    }
+    if held.has() and equals(held.unwrap(), item(resource_location("minecraft:stick"))) {
+        _widgets(world.get_block_entity(x, y, z).unwrap(), player)
+        return
+    }
+    if held.has() and equals(held.unwrap(), item(resource_location("minecraft:flint"))) {
+        _cursor_screen(world.get_block_entity(x, y, z).unwrap(), player)
+        return
+    }
+    if held.has() and equals(held.unwrap(), item(resource_location("minecraft:coal"))) {
+        _filters(world.get_block_entity(x, y, z).unwrap(), world.get_block_entity(x + 1, y, z).unwrap(), player)
+        return
+    }
+    gui_layout: GUI = gui(r"assets/grug/textures/gui/crafting.png")
+    gui_layout.add_button("bottom", "", 8, -30, 40, 20)
+    gui_layout.add_button("top", "", 8, 20, 40, 20)
+    gui_layout.add_slot(0, 0, 30)
+    gui_layout.add_slot(1, 0, 84)
+    gui_layout.add_slot(2, 60, 84)
+    # A machine slot at a negative y, which GUI.add_slot measures from the panel's bottom edge: -60
+    # of a 166 tall panel puts it at 106, below the button and clear of the other slots.
+    gui_layout.add_slot(3, 100, -60)
+    block_entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
+    gui_layout.open(player, block_entity)
+}
+
+# The widgets gui_widgets-Test drives (#2803): a pressable item view over one stored row, a
+# scrollbar, a text field and a button that records shift. Each press is kept by name, and the
+# screen is drawn again, which is how a mod shows a new row or a filtered list.
+local _widget_press(entity: BlockEntity, player: Player, button: string) {
+    entity.set_saved_string("widget_press", button)
+    entity.set_saved_number("widget_presses", entity.get_saved_number("widget_presses") + 1)
+    if button == "widget_shift" {
+        entity.set_saved_number("widget_shift_held", 0)
+        if player.is_shift_down() {
+            entity.set_saved_number("widget_shift_held", 1)
+        }
+    }
+    if String.index_of(button, "widget_row:") == 0 {
+        row: Option[number] = String.to_integer(String.substring(button, 11, String.length(button)))
+        entity.set_saved_number("widget_row", row.unwrap())
+    }
+    _widgets(entity, player)
+}
+
+local _widgets(entity: BlockEntity, player: Player) {
+    store: Store = entity.get_store()
+    store.remove("widget_view")
+    # With shift held the screen is drawn bare: no stored row, no scrollbar and no text field.
+    if player.is_shift_down() {
+        _bare_widgets(entity, player)
+        return
+    }
+    at: number = store.list_append("widget_view")
+    store.set_list_item("widget_view", at, "item", item(resource_location("minecraft:stone")))
+    store.set_list_number("widget_view", at, "damage", 0)
+    store.set_list_number("widget_view", at, "count", 0)
+    layout: GUI = gui(r"assets/grug/textures/gui/crafting.png")
+    layout.set_terminal_size(176, 100, 0, 3)
+    layout.add_item_view("widget_view", 8, 18, 9)
+    layout.set_item_view_button("widget_view")
+    layout.add_scrollbar("widget_row", 174, 0, 30, 2, entity.get_saved_number("widget_row"), 1)
+    field: string = ""
+    typed: Option[string] = entity.get_saved_string("widget_press")
+    if typed.has() and String.index_of(typed.unwrap(), "widget_field:") == 0 {
+        field = String.substring(typed.unwrap(), 13, String.length(typed.unwrap()))
+    }
+    layout.add_text_field("widget_field", field, 8, 80, 80, 10)
+    layout.add_button("widget_shift", "Shift", 100, 80, 40, 20)
+    layout.add_item(item(resource_location("minecraft:stone")), 0, 8, 100, "Stone|64")
+    layout.add_rect(8, 100, 16, 16, Color.rgba(255, 0, 0, 26))
+    layout.add_aligned_text("64", 24, 110, Color.rgb(64, 64, 64), 1, 0.5)
+    layout.open(player, entity)
+}
+
+local _bare_widgets(entity: BlockEntity, player: Player) {
+    layout: GUI = gui(r"assets/grug/textures/gui/crafting.png")
+    layout.set_terminal_size(176, 100, 0, 3)
+    layout.add_item_view("widget_view", 8, 18, 9)
+    layout.set_item_view_button("widget_view")
+    layout.add_button("widget_shift", "Shift", 100, 80, 40, 20)
+    layout.open(player, entity)
+}
+
+# The screen gui_block_slot-Test drives (#2617): the first slot of the chest beside the block, which
+# only takes stone.
+local _block_slot(entity: BlockEntity, chest: BlockEntity, player: Player) {
+    layout: GUI = gui(r"assets/grug/textures/gui/crafting.png")
+    layout.set_size(176, 100)
+    layout.add_filtered_block_slot(chest, 0, 8, 18, item(resource_location("minecraft:stone")))
+    typed: string = "seed"
+    saved: Option[string] = entity.get_saved_string("slot_search")
+    if saved.has() {
+        typed = String.substring(saved.unwrap(), 12, String.length(saved.unwrap()))
+    }
+    layout.add_search_field("slot_search", typed, 8, 60, 80, 10)
+    layout.add_trimmed_text("A name too long for its line", 8, 80, Color.rgb(64, 64, 64), 40)
+    layout.open(player, entity)
+}
+
+# A screen with no text field, which gui_block_slot-Test opens between two that have one.
+local _no_field(entity: BlockEntity, player: Player) {
+    layout: GUI = gui(r"assets/grug/textures/gui/crafting.png")
+    layout.set_size(176, 100)
+    layout.open(player, entity)
+}
+
+# A screen with a ticker and a tab sticking out above its panel (#2803), which gui_ticker-Test
+# drives.
+local _ticking(entity: BlockEntity, player: Player) {
+    layout: GUI = gui(r"assets/grug/textures/gui/crafting.png")
+    layout.set_size(176, 100)
+    layout.add_ticker("beat", 3)
+    layout.add_top_button("beat_tab", "Tab", 100, -6, 24, 17)
+    layout.open(player, entity)
+}
+
+# The screen gui_cursor-Test drives: the player's inventory, a press area and the shift-click button.
+local _cursor_screen(entity: BlockEntity, player: Player) {
+    layout: GUI = gui(r"assets/grug/textures/gui/crafting.png")
+    # Above the hotbar row, which coverage_overlay takes presses over.
+    layout.add_player_inventory(8, 20, 8, 80)
+    layout.add_press_area("cursor_area", 60, -60, 16, 16)
+    layout.set_shift_click_button("cursor_shift")
+    layout.open(player, entity)
+}
+
+# Each press does one move and saves what it saw.
+local _cursor_press(entity: BlockEntity, player: Player, button: string) {
+    if button == "cursor_area:0" {
+        held: Option[ItemStack] = player.get_cursor_stack()
+        entity.set_saved_number("cursor_count", 0)
+        if held.has() {
+            entity.set_saved_number("cursor_count", held.unwrap().damage() + 100)
+            entity.set_saved_number("cursor_size", held.unwrap().count())
+            entity.set_saved_number("cursor_left", player.give_stack(held.unwrap()))
+            player.clear_cursor_stack()
+        }
+        return
+    }
+    if button == "cursor_area:1" {
+        entity.set_saved_number("cursor_taken", player.take_inventory_items(0, 10))
+        kept: Option[ItemStack] = player.get_inventory_stack(0)
+        if kept.has() {
+            player.set_cursor_stack(kept.unwrap())
+        }
+        return
+    }
+    entity.set_saved_string("cursor_shift", button)
+    entity.set_saved_number("cursor_empty_take", player.take_inventory_items(35, 1))
+}
+
+# The screen gui_slot_filter-Test drives (E7): slots 0 and 1 take one stone each and hold two
+# together, slot 2 takes stone under the same count and never dirt, slot 3 takes four of anything,
+# and the chest's filtered slot sits beside them.
+local _filters(entity: BlockEntity, chest: BlockEntity, player: Player) {
+    layout: GUI = gui(r"assets/grug/textures/gui/crafting.png")
+    layout.add_player_inventory(8, 84, 8, 142)
+    slot: number = 0
+    while slot < 3 {
+        layout.add_slot(slot, 8 + slot * 18, 20)
+        layout.add_slot_filter(slot, item(resource_location("minecraft:stone")), 2)
+        layout.set_slot_limit(slot, 1)
+        slot = slot + 1
+    }
+    layout.add_slot_filter(2, item(resource_location("minecraft:dirt")), 0)
+    layout.add_slot(3, 62, 20)
+    layout.set_slot_limit(3, 4)
+    layout.add_filtered_block_slot(chest, 0, 80, 20, item(resource_location("minecraft:stone")))
+    layout.open(player, entity)
+}

@@ -1,0 +1,167 @@
+# BlockInterface (#2439), from Applied Energistics 2 rv3-beta-6. TileInterface is an
+# AENetworkInvTile whose DualityInterface needs a channel. Its nine storage slots are the block's own
+# inventory, exposed to every side, and it stocks each configured slot to the count its GUI sets by
+# pulling from the network. The reference pushes only crafted pattern results and never its stock, so
+# a chest beside it stays empty while the stock waits in the interface for a neighbour to pull. An
+# interface is not a storage provider: its own network neither sees its slots nor inserts into them.
+# What is put into an unconfigured slot goes into the network's storage. The crafting card orders what
+# the network cannot supply.
+step: number = 0
+node: number = 0
+grid: string = ""
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_controller")
+        level.place_block(x + 1, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(ctx.get_player(), item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x + 1, y, z)
+        level.place_block(x + 1, y + 1, z, "grug:me_drive")
+        drive: BlockEntity = level.get_block_entity(x + 1, y + 1, z).unwrap()
+        drive.set_item_in_slot(0, item(resource_location("grug:me_storage_cell_1k")), 1)
+        bag: Store = drive.get_item_stack_in_slot(0).unwrap().get_data()
+        row: number = bag.list_append("rows")
+        bag.set_list_item("rows", row, "item", item(resource_location("minecraft:oak_planks")))
+        bag.set_list_number("rows", row, "damage", 0)
+        bag.set_list_number("rows", row, "count", 8)
+        level.place_block(x + 2, y, z, "grug:me_interface")
+        level.place_block(x + 2, y + 1, z, "minecraft:chest")
+        # The config is set on the interface's screen: eight planks on the cursor, one left press on
+        # the first config slot. The dirt keeps the planks off the first hotbar slot, which the
+        # coverage overlay covers.
+        player: Player = ctx.get_player()
+        ctx.clear_inventory()
+        ctx.assert(player.give_stack(item_stack(item(resource_location("minecraft:dirt")), 0, 1)) == 0, "The dirt should fit.")
+        ctx.assert(player.give_stack(item_stack(item(resource_location("minecraft:oak_planks")), 0, 8)) == 0, "The planks should fit.")
+        ctx.clear_held_item(player)
+        ctx.use_block(level, x + 2, y, z)
+        ctx.assert(ctx.screen_open(), "The interface should open.")
+        ctx.click_screen(ctx.gui_left() + 34, ctx.gui_top() + ctx.gui_height() - 16, 0)
+        ctx.click_screen(ctx.gui_left() + 16, ctx.gui_top() + 43, 0)
+        # With an empty cursor the right button takes one from the wanted count, and with the same
+        # item on the cursor it adds one.
+        ctx.click_screen(ctx.gui_left() + 34, ctx.gui_top() + ctx.gui_height() - 16, 0)
+        ctx.click_screen(ctx.gui_left() + 16, ctx.gui_top() + 43, 1)
+        iface: BlockEntity = level.get_block_entity(x + 2, y, z).unwrap()
+        ctx.assert(iface.get_saved_list_number("iface_config", 0, "count") == 7, "A right press should take one from the count.")
+        ctx.click_screen(ctx.gui_left() + 34, ctx.gui_top() + ctx.gui_height() - 16, 0)
+        ctx.click_screen(ctx.gui_left() + 16, ctx.gui_top() + 43, 1)
+        ctx.assert(iface.get_saved_list_number("iface_config", 0, "count") == 8, "A right press should add one of the same item.")
+        ctx.close_screen()
+        ctx.clear_inventory()
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        node = _slot(store, level, x + 2, y, z)
+        if store.get_list_number("nodes", node, "active") == 0 or _stored(level, x, y, z, "minecraft:oak_planks") < 8 {
+            ctx.not_done()
+        } else {
+            grid = store.get_list_text("nodes", node, "grid")
+            ctx.assert(store.get_list_number("nodes", node, "require") == 1, "The interface should need one channel.")
+            ctx.assert(_stored(level, x, y, z, "minecraft:oak_planks") == 8, "The interface should stock eight planks in its own slots.")
+            ctx.assert(_chest(store, level, x + 2, y + 1, z, "minecraft:oak_planks") == 0, "The interface should not push its stock into the chest.")
+            drive: BlockEntity = level.get_block_entity(x + 1, y + 1, z).unwrap()
+            ctx.assert(drive.get_item_stack_in_slot(0).unwrap().get_data().list_size("rows") == 0, "The stock should have moved out of the cell.")
+            # Put into an unconfigured slot, this goes into the network's storage.
+            level.get_block_entity(x + 2, y, z).unwrap().set_item_in_slot(5, item(resource_location("minecraft:cobblestone")), 5)
+            step = 2
+            ctx.not_done()
+        }
+    } else if step == 2 {
+        if _inventory(store, grid, "minecraft:cobblestone") < 5 {
+            ctx.not_done()
+        } else {
+            ctx.assert(_stored(level, x, y, z, "minecraft:cobblestone") == 0, "The cobblestone should have left the interface.")
+            ctx.assert(_inventory(store, grid, "minecraft:oak_planks") == 0, "The network should not see the interface's stock.")
+            # The cell goes, so only the interface is left, and it takes and gives nothing.
+            ctx.break_block(level, x + 1, y + 1, z)
+            _request(store, grid, "minecraft:cobblestone", 5, 0, 1)
+            step = 3
+            ctx.not_done()
+        }
+    } else if step == 3 {
+        if store.list_size("request") > 0 {
+            ctx.not_done()
+        } else {
+            ctx.assert(store.get_list_number("request_result", 0, "inserted") == 0, "An interface alone should take no insert.")
+            _request(store, grid, "minecraft:oak_planks", 3, 1, 2)
+            step = 4
+            ctx.not_done()
+        }
+    } else if step == 4 {
+        if store.list_size("request") > 0 {
+            ctx.not_done()
+        } else {
+            ctx.assert(store.get_list_number("request_result", 0, "extracted") == 0, "The network should not extract from an interface.")
+            # A neighbour takes three planks, and the crafting card orders them.
+            iface: BlockEntity = level.get_block_entity(x + 2, y, z).unwrap()
+            iface.set_item_in_slot(18, item(resource_location("grug:me_crafting_card")), 1)
+            iface.set_item_in_slot(0, item(resource_location("minecraft:oak_planks")), 5)
+            step = 5
+            ctx.not_done()
+        }
+    } else {
+        # A crafting card orders the stock the network cannot supply.
+        if store.list_size("craft_request") == 0 {
+            ctx.not_done()
+        } else {
+            ctx.assert(equals(store.get_list_item("craft_request", 0, "item").unwrap(), item(resource_location("minecraft:oak_planks"))), "The order should name the planks.")
+            ctx.assert(store.get_list_number("craft_request", 0, "count") == 3, "The order should be for what is missing.")
+        }
+    }
+}
+
+local _stored(level: Level, x: number, y: number, z: number, name: string) number {
+    iface: BlockEntity = level.get_block_entity(x + 2, y, z).unwrap()
+    return iface.count_item_in_inventory(item(resource_location(name)), 0)
+}
+
+local _inventory(store: Store, id: string, name: string) number {
+    key: string = String.concat("inventory/", id)
+    target: Item = item(resource_location(name))
+    total: number = 0
+    index: number = 0
+    count: number = store.list_size(key)
+    while index < count {
+        item_opt: Option[Item] = store.get_list_item(key, index, "item")
+        if item_opt.has() and equals(item_opt.unwrap(), target) {
+            total = total + store.get_list_number(key, index, "count")
+        }
+        index = index + 1
+    }
+    return total
+}
+
+local _request(store: Store, id: string, name: string, count: number, extract: number, tag: number) {
+    at: number = store.list_append("request")
+    store.set_list_text("request", at, "grid", id)
+    store.set_list_item("request", at, "item", item(resource_location(name)))
+    store.set_list_number("request", at, "damage", 0)
+    store.set_list_number("request", at, "count", count)
+    store.set_list_number("request", at, "extract", extract)
+    store.set_list_number("request", at, "tag", tag)
+}
+
+local _chest(store: Store, level: Level, x: number, y: number, z: number, name: string) number {
+    chest: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    return chest.count_item_in_inventory(item(resource_location(name)), 0)
+}
+
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    dim: string = level.dimension()
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_number(key) - 1
+}

@@ -1,0 +1,5 @@
+# ME Import Bus: PartType.ImportBus (damage 240), a part item; the cable bus carries its behaviour and GUI.
+
+export init(ctx: ItemInitContext) {
+    ctx.set_part_host("grug:me_cable_bus")
+}

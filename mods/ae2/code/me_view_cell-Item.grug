@@ -1,0 +1,5 @@
+# View Cell: ItemViewCell, an inert cell item; its contents need item data, which lands in a later wave.
+
+export init(ctx: ItemInitContext) {
+    ctx.set_max_stack(1)
+}

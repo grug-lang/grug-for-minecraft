@@ -20,6 +20,7 @@ import net.minecraft.src.Block;
 import net.minecraft.src.Item;
 import net.minecraft.src.Material;
 import net.minecraft.src.ModLoader;
+import net.minecraft.src.forge.MinecraftForge;
 
 import java.io.File;
 import java.util.HashMap;
@@ -64,8 +65,8 @@ public final class GrugBlocks {
     /** The atlas grug block sprites live in. */
     private static final String TERRAIN_ATLAS = "/terrain.png";
 
-    /** The atlas grug item sprites live in. */
-    private static final String ITEMS_ATLAS = "/gui/items.png";
+    /** The tiles of one of grug's own item sheets, 16 by 16 like the game's atlases. */
+    public static final int ITEM_SHEET_TILES = 256;
 
     /**
      * Texture path in the mods tree -> terrain sprite index.
@@ -76,7 +77,12 @@ public final class GrugBlocks {
      */
     public static final Map<String, Integer> BLOCK_TEXTURES = new HashMap<String, Integer>();
 
-    /** Texture path in the mods tree -> items sprite index, shared the same way. */
+    /**
+     * Texture path in the mods tree -> slot on grug's own item sheets, one per item. A slot counts
+     * across the sheets: slot / {@link #ITEM_SHEET_TILES} is the sheet and the remainder is the
+     * tile on it. Items do not use FML's items atlas, which has too few free slots for a large mod
+     * (#2439).
+     */
     public static final Map<String, Integer> ITEM_TEXTURES = new HashMap<String, Integer>();
 
     private static boolean registered = false;
@@ -144,7 +150,37 @@ public final class GrugBlocks {
             assignBlockSprite(block, cleanName);
 
             ModLoader.registerBlock(block);
+            applyHarvestTool(block, blockData, mat);
         }
+    }
+
+    private static final boolean HAS_FORGE =
+            GrugBlocks.class.getClassLoader().getResource("forge/MinecraftForge.class") != null;
+
+    /**
+     * Forge 1.2.5 asks for the tool class only of a block whose material needs a tool, such as
+     * stone, so a declaration on any other material could not be honoured.
+     */
+    private static void applyHarvestTool(GrugBlock block, GrugBlockData data, Material material) {
+        if (data.harvestTool == null) return;
+        if (material.isHarvestable()) {
+            GrugModTreeDefect.report(
+                    data.id
+                            + ": set_harvest_tool() needs a \"stone\" or \"iron\" material on"
+                            + " 1.2.5.");
+            return;
+        }
+        // The dedicated server this loader builds is vanilla with FML alone, so it has no tool
+        // classes to set and the material's own rule applies there (#2439).
+        if (HAS_FORGE) {
+            MinecraftForge.setBlockHarvestLevel(block, data.harvestTool, data.harvestLevel);
+        }
+    }
+
+    /** Forge 1.2.5 gates harvesting by tool class for the three classes its blocks name. */
+    private static boolean hasHarvestClass(GrugItemData data) {
+        String toolClass = data.toolClass;
+        return toolClass != null && !toolClass.equals("sword") && !toolClass.equals("hoe");
     }
 
     private static void registerItems() {
@@ -169,8 +205,10 @@ public final class GrugBlocks {
 
             int itemId = ids.take();
             // Item shifts its id by 256 internally, so this lands at Item.itemsList[itemId].
-            GrugItem item = new GrugItem(itemId - 256, itemFileId);
-            item.setStackSize(itemData.maxStack);
+            GrugItem item = new GrugItem(itemId - 256, itemFileId, itemData);
+            if (HAS_FORGE && hasHarvestClass(itemData)) {
+                MinecraftForge.setToolClass(item, itemData.toolClass, itemData.harvestLevel);
+            }
             item.setItemName(cleanName);
             mod_Grug.LOGGER.info("grug:" + cleanName + " got item id " + itemId);
 
@@ -240,28 +278,37 @@ public final class GrugBlocks {
     }
 
     /**
-     * Gives {@code item} the items-atlas slot of the texture its mod ships, if it ships one, on the
-     * same terms as {@link #assignBlockSprite}.
+     * Gives {@code item} a slot on grug's item sheets for the texture its mod ships, if it ships
+     * one. Forge draws an item from the file it names, so the sheets need none of the game's atlas.
+     * The dedicated server draws nothing and has no Forge to name a file with.
      */
     private static void assignItemIcon(GrugItem item, String cleanName) {
         String path = findTexture("item", cleanName);
         if (path == null) return;
 
-        int sprite = claimSprite(ITEM_TEXTURES, ITEMS_ATLAS, path);
-        item.setIconIndex(sprite);
+        // The path is named after the item, so no two items share one and each takes the next slot.
+        int slot = ITEM_TEXTURES.size();
+        ITEM_TEXTURES.put(path, slot);
+        item.setIconIndex(slot % ITEM_SHEET_TILES);
+        if (HAS_FORGE) {
+            item.setTextureFile(itemSheetName(slot / ITEM_SHEET_TILES));
+        }
+    }
+
+    /** The name the game knows one of grug's item sheets by. */
+    public static String itemSheetName(int sheet) {
+        return "/grug/items" + sheet + ".png";
     }
 
     /**
-     * The slot {@code path} renders in, claiming a free one the first time it is asked for.
+     * The terrain slot {@code path} renders in, claiming a free one the first time it is asked for.
      *
      * <p>Goes through {@code ModLoader.getUniqueSpriteIndex}, which is {@code
      * cpw.mods.fml.client.SpriteHelper} handing out the lowest slot no other mod has taken, from a
      * bitset of the slots FML reserves for mods in that atlas. Counting up from a number instead,
      * which is what this loader used to do, puts grug's sprites on top of vanilla's and of any
      * other mod's. FML answers -1 where there is no render engine, which is the dedicated server's
-     * copy of ModLoader. This loader has no server run configuration, so that path is not exercised
-     * here and the -1 is cached and assigned like any other value; a server run would be where to
-     * find out what that does.
+     * copy of ModLoader. The -1 is cached and assigned like any other value.
      */
     private static int claimSprite(Map<String, Integer> claimed, String atlas, String path) {
         Integer existing = claimed.get(path);

@@ -1,0 +1,133 @@
+# The Wooden Crank (#2439), a TileCrank. Each use starts an 18-tick rotation (TileCrank.power, from
+# BlockCrank.onActivated), and every 18 ticks of that rotation the crank calls applyTurn on the
+# block it stands on, the one opposite its up direction (Tick_TileCrank). The crank cannot call the
+# grinder's block entity, so it adds one to a store row keyed by the grinder's position and the
+# grinder consumes the difference on its next tick.
+# BlockCrank.onNeighborBlockChange: a crank whose mount is gone drops.
+export on_neighbor_change() {
+    pos: BlockPos = me.block_pos()
+    side: number = _opposite(me.get_up())
+    x: number = pos.x()
+    y: number = pos.y()
+    z: number = pos.z()
+    name: string = me.level().get_block(x + _side_x(side), y + _side_y(side), z + _side_z(side))
+    if name == "grug:me_quartz_grindstone" or name == "grug:me_charger" {
+        return
+    }
+    world: Level = me.level()
+    world.place_block(x, y, z, "minecraft:air")
+    stack: ItemStack = item_stack(item(resource_location("grug:me_wooden_crank")), 0, 1)
+    item_entity(world, x + 0.5, y + 0.5, z + 0.5, stack).entity().spawn(world)
+}
+
+# RenderBlockCrank: the shaft stands in the chunk and the handle turns about it, 20 degrees for each
+# of the 18 ticks of a turn. The crank's up points away from the block it turns.
+export render(ctx: RenderContext) {
+    ctx.draw_oriented_model(r"assets/grug/models/block/me_crank_shaft.json", me.get_forward(), me.get_up())
+}
+
+export render_frame(ctx: RenderFrameContext) {
+    charge: number = me.get_saved_number("charge")
+    if me.get_saved_number("rotation") > 0 {
+        charge = charge + ctx.partial_tick()
+    }
+    ctx.draw_oriented_model(r"assets/grug/models/block/me_crank_handle.json", me.get_forward(), me.get_up(), charge * 20)
+}
+
+export tick() {
+    rotation: number = me.get_saved_number("rotation")
+    if rotation <= 0 {
+        return
+    }
+    me.set_saved_number("rotation", rotation - 1)
+    charge: number = me.get_saved_number("charge") + 1
+    if charge >= 18 {
+        charge = charge - 18
+        _apply_turn()
+    }
+    me.set_saved_number("charge", charge)
+    me.redraw()
+}
+
+# Tick_TileCrank's full rotation: getGrinder is the grinder or charger beside the crank, and the turn
+# is the half-second of the animation. The store row is the one the grinder reads in _turn_key. A
+# charger is turned directly (TileCharger.applyTurn): 150 AE, and a certus quartz crystal in a full
+# charger becomes charged quartz at once.
+local _apply_turn() {
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    side: number = _opposite(me.get_up())
+    x: number = Math.floor(centre.x()) + _side_x(side)
+    y: number = Math.floor(centre.y()) + _side_y(side)
+    z: number = Math.floor(centre.z()) + _side_z(side)
+    name: string = me.level().get_block(x, y, z)
+    if name == "grug:me_charger" {
+        _turn_charger(me.level().get_block_entity(x, y, z).unwrap())
+    } else if name == "grug:me_quartz_grindstone" {
+        key: string = _turn_key(me.level().dimension(), x, y, z)
+        store: Store = me.get_store()
+        store.set_number(key, store.get_number(key) + 1)
+    }
+}
+
+# The six directions come in opposite pairs: 0 and 1, 2 and 3, 4 and 5.
+local _opposite(side: number) number {
+    if Math.remainder(side, 2) == 0 {
+        return side + 1
+    }
+    return side - 1
+}
+
+local _turn_charger(charger: BlockEntity) {
+    charger.receive_energy(150.0)
+    if charger.get_energy_stored() <= 1499.0 {
+        return
+    }
+    held: Option[Item] = charger.get_item_in_slot(0)
+    if held.has() and equals(held.unwrap(), item(resource_location("grug:me_certus_quartz_crystal"))) {
+        charger.extract_energy(1500.0)
+        count: number = charger.get_item_count_in_slot(0)
+        charger.set_item_in_slot(0, item(resource_location("grug:me_charged_certus_quartz_crystal")), count)
+    }
+}
+
+local _side_x(side: number) number {
+    if side == 4.0 {
+        return -1.0
+    }
+    if side == 5.0 {
+        return 1.0
+    }
+    return 0.0
+}
+
+local _side_y(side: number) number {
+    if side == 0.0 {
+        return -1.0
+    }
+    if side == 1.0 {
+        return 1.0
+    }
+    return 0.0
+}
+
+local _side_z(side: number) number {
+    if side == 2.0 {
+        return -1.0
+    }
+    if side == 3.0 {
+        return 1.0
+    }
+    return 0.0
+}
+
+local _turn_key(dim: string, x: number, y: number, z: number) string {
+    key: string = String.concat("grind/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return key
+}

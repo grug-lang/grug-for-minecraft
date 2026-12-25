@@ -26,6 +26,7 @@
 //   saved_data.c       redraw, saved state and NBT
 //   block_use.c        block use, display ticks, shapes and item entities
 //   mobs.c             mobs
+//   mod_store.c        the mod store
 //   overlay_contexts.c world overlay contexts, configuration and scans
 //   graphics.c         runner settings and graphics stubs
 //   overlays.c         overlays and overlay input
@@ -137,6 +138,8 @@ struct obj;
 struct overlay;
 struct recipe;
 struct slot;
+struct store;
+struct store_row;
 struct square_scan;
 struct test_box;
 
@@ -159,11 +162,21 @@ enum kind {
     K_SHOT,
     K_ITEM_STACK,
     K_ITEM_ENTITY,
+    K_PRIMED,
     K_ENTITY,
+    K_HARVEST,
+    K_CHEST_LOOT,
+    K_VILLAGER_TRADES,
+    K_CRAFTING,
+    K_RAY_HIT,
     K_USE_CTX,
+    K_ITEM_USE_CTX,
     K_COLOR,
     K_GUI,
     K_DISPLAY_CTX,
+    K_TOOLTIP_CTX,
+    K_ICON_CTX,
+    K_BREAK_SPEED_CTX,
     K_SHAPE_CTX,
     K_OVERLAY_RENDER,
     K_OVERLAY_CLICK,
@@ -187,6 +200,7 @@ enum kind {
     K_RENDER_CTX,
     K_FRAME_CTX,
     K_BOUNDS_CTX,
+    K_STORE,
 };
 // What a Screenshot's capture recorded, as GrugScreenshot holds it: the rectangle it read, a token
 // of the whole drawn state the frame had, and the record of what the frame pass was asked to draw,
@@ -203,6 +217,7 @@ struct obj {
     void* priv;  // the state behind a screen, a widget, a context or a row response
     uint64_t seed;  // a Random's 48-bit state, as java.util.Random keeps it
     struct shot shot;
+    double hit[3];  // where a ray met its block, for RayHit.position
 };
 // The toy world: a sparse list of the blocks that are not air. A real level is a chunk store; no
 // test reads more than a few hundred positions. A liquid also carries its level, the metadata the
@@ -218,6 +233,7 @@ struct block {
     int falls;
     bool unloaded;  // reads as a position whose chunk is not loaded (TestTickContext.set_block_entity_unloaded)
     bool powered;  // a lever's own on state, which TestTickContext.use_block toggles
+    int meta;  // Level.get_block_metadata, 0 for a block without a variant
 };
 // Block light as a real level holds it: the game spreads one level less per block through the six
 // neighbours and a block that blocks light stops it. The scatter model this replaces (one level less
@@ -258,13 +274,16 @@ struct impl { const char* cls; const char* name; host_fn fn; };
 // (the hotbar keys and the use of items wait for a committed test that needs them).
 #define INV_SLOTS 36
 #define INV_HELMET INV_SLOTS  // the worn helmet, after the slots a given or picked up item can go to
-struct inv_slot { bool has; uint64_t item; double count; };
+// A hand slot also carries its stack's data bag index plus one, as a block entity's slot does, so
+// the stack a test fills through Player.get_held_stack keeps what it wrote for the item's own use and
+// for the next read.
+struct inv_slot { bool has; uint64_t item; double count; uint64_t data; double damage; };
 // The smoketest paints nothing, so a chunk or frame pass records what a mod asked to draw: the kind
 // of draw, the resource, item or liquid it names, and its coordinates or arguments. Two captures of
 // one session compare this record instead of pixels (#2183). A call the game would refuse rather
 // than draw raises a grug error, which stops the export at that call and records nothing for it, so
 // the draws made before it stay in the frame.
-enum draw_kind { DRAW_BOX, DRAW_MODEL, DRAW_ITEM, DRAW_LIQUID, DRAW_LINE, DRAW_TRIANGLE };
+enum draw_kind { DRAW_BOX, DRAW_MODEL, DRAW_ITEM, DRAW_LIQUID, DRAW_LINE, DRAW_TRIANGLE, DRAW_TEXT };
 struct draw {
     enum draw_kind kind;
     const char* name;  // a texture, model, item or liquid name, or NULL for a line or triangle
@@ -272,6 +291,28 @@ struct draw {
     int nv;
 };
 struct draw_list { struct draw* d; size_t n, cap; };
+// The mod store's rows (mod_store.c), which an item view lists.
+struct store_num { char* key; double value; };
+struct store_text { char* key; char* value; };
+struct store_item { char* key; uint64_t value; };  // an item field: the Item's handle, not the name
+// A stack field of a record (Store.set_list_stack): its own copy of the stack and its data.
+struct store_stack { char* key; uint64_t item; double damage, count; size_t data; };
+struct store_record {
+    struct store_stack* stacks; size_t nstacks;
+    struct store_num* nums; size_t nnums;
+    struct store_text* texts; size_t ntexts;
+    struct store_item* items; size_t nitems;
+};
+struct store_row {
+    char* key;
+    bool is_list;
+    double number;
+    struct store_record* records; size_t nrecords;
+};
+// `is_item_data` marks a bag that belongs to an item stack (ItemStack.get_data) rather than to a
+// mod. `store_for` never hands one out, because a mod's get_store names the mod's own rows, and
+// `store_of` still finds it by index, which is what the stack's handle carries.
+struct store { char* mod; struct store_row* rows; size_t nrows; bool is_item_data; const char* custom_name; double fortune, silk_touch; };
 // Block entities. A block with a BlockEntity script gets a grug entity when it is placed, whose
 // init() runs at once (block_entity_init_moment-Test) and whose tick() runs once per runner tick
 // (the toy world has no game-tick/frame split). A block entity's handle is its grug entity's id,
@@ -279,14 +320,19 @@ struct draw_list { struct draw* d; size_t n, cap; };
 // the member scope already calls me.block_pos(). The ids start far above the object table's.
 #define BE_BASE (1ull << 40)
 struct kv { char* k; double v; };
-struct record { struct kv* n; size_t nn; uint64_t item; bool has_item; };
+size_t copy_data(size_t seed);
+// A saved record's numbers, its item, and the stack set_saved_list_stack keeps beside them.
+struct record { struct kv* n; size_t nn; uint64_t item; bool has_item; uint64_t stack_item; double stack_count, stack_damage; size_t stack_data; bool has_stack; };
 struct text { char* k; char* v; };
 struct list { char* name; struct record* r; size_t nr; };
-struct slot { bool has; uint64_t item; double count, damage; };
+struct slot { bool has; uint64_t item; double count, damage; size_t data; };  // data + 1 names the stack's item data bag, 0 for a stack with none
 // The vanilla tiles whose slots the reference maps by side through ISidedInventory, as
 // GrugInsertSlots.VanillaTile names them. A block entity of any other kind takes the size arms.
 enum { TILE_PLAIN = 0, TILE_FURNACE, TILE_BREWING_STAND };
 struct be {
+    char* custom_name;  // the name a renamed block item gave the block, or NULL
+    unsigned char out[6];  // BlockEntity.set_redstone_output, by face
+    int light;  // BlockEntity.set_light
     bool live;
     bool doomed;  // replaced or removed while one of its calls was running; freed when the call returns
     long x, y, z;
@@ -306,13 +352,15 @@ struct be {
     bool item_inserted;   // the script declares an item_inserted export
     bool item_extracted;  // the script declares an item_extracted export, which take_item_from_slot runs
     bool output_taken;    // the script declares an output_taken export, which a take of the cached result runs
-    bool has_result; const char* res_name; double res_count, res_damage;  // the cached crafting result
+    bool has_result; const char* res_name; double res_count, res_damage; size_t res_data;  // the cached crafting result
     bool has_insertable, has_extractable; double ins_first, ins_last, ext_first, ext_last;  // declared slot ranges
     // The chunk mesh a custom render builds, cached as the hash of what its render() drew, and the
     // frame hook the entity has.
     bool custom_render, has_render, has_render_frame;
     bool frame_render_bounds;  // the block declared set_frame_render_bounds, so render_bounds decides
     bool chunk_dirty;         // a rebuild is owed: the entity is new or its script asked for one
+    bool viewer_asked;        // the cached draws asked RenderContext.get_viewer,
+    uint64_t viewer_hotbar;   // and were built while the hotbar hashed to this
     long built_world_rev;     // the world revision the cached draws were built from
     uint64_t chunk_hash;      // what the cached chunk draws hashed to
 };
@@ -342,7 +390,7 @@ struct files_ref {
 // The host stores hardness, resistance and light as a float (HostFunctions.BlockInitContext_set_*),
 // and every loader computes the light level from that float, so the model keeps the same width: a
 // double 0.33333333 times 15 truncates to 4 where the game's float times 15 gives 5 (#2130).
-struct blockdef { const char* name; long be_file; long slots; bool shape; bool drops_nothing; bool custom_render; bool opaque_cube; bool display_tick; bool frame_render_bounds; float resistance; float light; const char* liquid; };
+struct blockdef { const char* name; long be_file; long slots; bool shape; bool drops_nothing; bool custom_render; bool opaque_cube; bool display_tick; bool frame_render_bounds; float resistance; float light; bool slab; bool stairs; bool face_meta; float hardness; uint64_t listed[4]; int nlisted; bool needs_pickaxe; char harvest_tool[10]; double harvest_level; const char* liquid; bool replaceable; bool untargetable; };
 enum { BLOCK_UNRESOLVED = -2, BLOCK_NO_ENTITY = -1 };  // anything else is the BlockEntity file's index
 // LiquidResponse's three answers (the liquidity rules in mods/coverage/tests). r->x holds an
 // amount and r->str a liquid name; r->z is the answer's kind.
@@ -372,7 +420,9 @@ enum idx_check { IDX_OK, IDX_NOT_WHOLE, IDX_NO_RECORD };
 // is picked up. A query takes the entities within the radius of the point (a sphere); a loader may
 // query a box instead, and no committed test tells the two apart, because count_item_entities-Test
 // asserts the corner case in a form both pass.
-struct ent { double x, y, z; uint64_t item; double damage, count, delay, vx, vy, vz; bool spawned; };
+// `data` is the stack's data bag index plus one, `own` the entity's own store's, both 0 until something
+// asks, and `dead` marks an entity a mod discarded, whose handles may not be used again.
+struct ent { double x, y, z; uint64_t item; double damage, count, delay, vx, vy, vz; bool spawned, dead; size_t data, own; };
 // The mob cap rules Level.get_mob_cap follows, by the version that owns each (#2221, #1252). The
 // smoketest models one version, named "smoketest", which is neither 1.20.6 nor Alpha, so the rule it
 // answers by is the one Beta 1.7.3 and 1.2.5 share, and the other two are their loaders' own rules.
@@ -389,12 +439,21 @@ enum mob_cap_rule { MOB_CAP_ALPHA, MOB_CAP_BETA_1_7_3, MOB_CAP_1_20_6 };
 // waits for a script's reload.
 struct modfile { const char* path; const char* state; double changes, reloads; long pending_tick; bool pending, disturbed; };
 // Colors and GUIs (gui_*-Test, expect_gui_*-Test, use_block_same_tick-Test). A GUI is a layout builder: the
-// texture path, the crafting grids (each names nine inventory slots from its start), the crafting results,
-// the texts and the player inventory. GUI.open checks the grids against the block entity's inventory and
-// opens a screen: a panel with the grids' slots on the block entity, and a mouse cursor. No capture exists
-// behind it, so a test that screenshots the screen still fails, and a pass that opened a screen is STUBBED.
+// texture path, the size of the panel, the machine slots the block entity's own inventory binds, the
+// crafting grids (each names nine inventory slots from its start), the crafting results, the texts and the
+// player inventory. GUI.open checks the grids and the machine slots against the block entity's inventory and
+// opens a screen: a panel with the grids' and the machine's slots on the block entity, and a mouse cursor. A
+// GUI that never calls set_size opens at 176 by 166. No capture exists behind it, so a test that screenshots
+// the screen still fails, and a pass that opened a screen is STUBBED.
 #define GUI_MAX_ENTRIES 64  // GrugGuiLayoutCodec.MAX_ENTRIES
-struct gui { size_t ngrids; int32_t grid_start[GUI_MAX_ENTRIES], grid_x[GUI_MAX_ENTRIES], grid_y[GUI_MAX_ENTRIES]; size_t nresults, nslots, nbars, ngauges, nimages, ntexts; int32_t slot_index[GUI_MAX_ENTRIES], slot_x[GUI_MAX_ENTRIES], slot_y[GUI_MAX_ENTRIES]; };
+#define GUI_MAX_SLOTS 128  // a machine screen such as the cell workbench binds more slots than grids
+#define GUI_MAX_VIEWS 8  // a terminal has one item view, and the cap bounds the layout's work
+struct gui { size_t ngrids; int32_t grid_start[GUI_MAX_ENTRIES], grid_x[GUI_MAX_ENTRIES], grid_y[GUI_MAX_ENTRIES]; size_t nresults, nslots, nbars, ngauges, nimages, ntexts; int32_t slot_index[GUI_MAX_SLOTS], slot_x[GUI_MAX_SLOTS], slot_y[GUI_MAX_SLOTS]; uint64_t slot_owner[GUI_MAX_SLOTS], slot_accepts[GUI_MAX_SLOTS]; int32_t width, height; size_t nviews; const char* view_list[GUI_MAX_VIEWS]; int32_t view_x[GUI_MAX_VIEWS], view_y[GUI_MAX_VIEWS], view_cols[GUI_MAX_VIEWS]; size_t nbuttons; const char* button_name[GUI_MAX_ENTRIES]; int32_t button_x[GUI_MAX_ENTRIES], button_y[GUI_MAX_ENTRIES], button_w[GUI_MAX_ENTRIES], button_h[GUI_MAX_ENTRIES]; bool fit; int32_t fit_base, fit_reserved, fit_max_rows, fit_rows; const char* view_button; const char* scroll_name; int32_t scroll_x, scroll_y, scroll_h, scroll_last, scroll_value, scroll_step; const char* field_name; const char* field_text; bool field_search; const char* ticker_name; long ticker_ticks, ticker_age; bool button_top[GUI_MAX_ENTRIES]; int32_t field_x, field_y, field_w, field_h; bool button_area[GUI_MAX_ENTRIES]; bool has_inventory; int32_t main_x, main_y, hot_x, hot_y; const char* shift_button; size_t npgrids; const char* pgrid_name[4]; int32_t pgrid_x[4], pgrid_y[4], pgrid_cols[4], pgrid_rows[4]; size_t nfilters; int32_t filter_slot[GUI_MAX_SLOTS], filter_max[GUI_MAX_SLOTS]; uint64_t filter_item[GUI_MAX_SLOTS]; int32_t slot_limit[GUI_MAX_SLOTS]; const char* slot_key[GUI_MAX_SLOTS]; size_t slot_seed[GUI_MAX_SLOTS]; size_t nstack_filters; uint64_t stack_filter[16]; };
+// The window the fake client draws in.
+#define WIDTH_PX 1280
+#define HEIGHT_PX 720
+#define WINDOW_W 427
+#define WINDOW_H 240
 // The open screen: the kind of screen it is, the GUI it was built from (an index into guis) and the
 // block entity handle its slots read (a mod GUI's crafting grid or a vanilla chest). carried is the
 // mouse cursor's stack, which only exists while a screen is open. A mod-owned screen is not this
@@ -436,6 +495,14 @@ extern const long world_height;
 struct block* find_block(long x, long y, long z);
 void set_block_level(long x, long y, long z, const char* name, int level);
 void set_block(long x, long y, long z, const char* name);
+long column_height(long x, long z);
+// block_state.c
+struct blockdef* blockdef_named(const char* name);
+int placement_metadata(const char* name, int face);
+bool merge_slab(long x, long y, long z, int face, long ax, long ay, long az, const char* held);
+int redstone_signal_from(long x, long y, long z, int from);
+int block_entity_emission(long x, long y, long z);
+int built_in_boxes(const char* name, int meta, double boxes[2][6]);
 void clear_world(void);
 bool toy_solid(const char* name);
 bool liquid_is_source(const char* name, int level);
@@ -488,6 +555,7 @@ extern bool not_done_called;
 extern char* expected_error;
 extern bool quiet;
 extern bool stubbed;
+bool unmodelled_redstone_part(const char* name);
 extern int settle_ticks;
 void settle_after_tick(void);
 extern char last_row_error[4096];
@@ -513,6 +581,7 @@ extern bool operator_status;
 
 // level.c
 extern uint64_t block_placed_fn;
+extern uint64_t block_can_place_fn;
 extern uint64_t block_break_fn;
 union grug_value Level_has_neighbor_signal(ARGS);
 extern uint64_t rnd_seed;
@@ -546,11 +615,25 @@ extern struct inv_slot inv[INV_SLOTS + 1];
 extern struct grug_files_slice* toy_files;
 void build_toy_items(void);
 double item_max_stack(const char* name);
+// What an item's init() declared, and the defaults of a plain item.
+struct itemdef { const char* name; double max_stack, durability, level, speed, attack; char tool[10]; bool dispenser_use; const char* part_host; uint64_t listed[4]; int nlisted; };
+struct itemdef item_def(const char* name);
+void clear_item_defs(void);
+// Wears the tool a slot holds, removing one of it when it breaks, and answers whether it did.
+bool wear_slot(struct inv_slot* slot, double amount);
+void run_harvest(const char* name, const long p[3], double fortune, bool silk);
+void clear_orbs(void);
+// mobs.c: the hit entity of a ray, or 0.
+uint64_t ray_hit_mob(const double from[3], const double dir[3], double reach, double* distance);
+uint64_t held_stack_handle(void);
+struct grug_file_info* item_file_of(const char* name);
+extern uint64_t item_hit_entity_fn, block_harvest_fn, item_init_fn;
 
 // recipes.c
 extern struct draw_list chunk_draws;
 extern struct draw_list frame_draws;
 extern bool frame_recording;
+extern struct draw_list overlay_draws;
 extern uint64_t last_frame_draws;
 extern long frame_box_cubes;
 extern struct draw_list* cur_chunk;
@@ -559,6 +642,7 @@ void draws_add(struct draw_list* l, enum draw_kind kind, const char* name, const
 uint64_t draws_mix(uint64_t h, uint64_t v);
 uint64_t draws_hash(const struct draw_list* l);
 void build_toy_recipes(void);
+void toy_recipes_reset(void);
 
 // block_entities.c
 // The light and the spawn spaces of the toy world, which the scan and the light reads model
@@ -653,6 +737,13 @@ const struct recipe* match_recipe(const struct recipe* rs, size_t n, const char*
 // liquids.c
 const char* canonical_liquid(const char* name);
 const char* block_liquid(const char* name);
+extern bool raining;
+extern uint64_t block_exploded_fn, block_projectile_hit_fn, block_dispensed_fn;
+bool run_block_event(const char* name, uint64_t fn, const long p[3], int extra);
+extern size_t nsounds;
+extern size_t nchat_sent;
+bool block_replaceable(const char* name);
+bool block_untargetable(const char* name);
 const char* declare_liquid_name(const char* caller, const char* name);
 extern struct declared_liquid* declared_liquids;
 const char* declared_liquid(const char* name);
@@ -680,7 +771,22 @@ extern struct ent* ents;
 extern size_t capents;
 extern size_t nents;
 void remove_item_entities(void);
+// The Item exports a dropped stack of a grug item runs: every game tick, and when an explosion
+// reaches it.
+extern uint64_t item_entity_tick_fn, item_entity_exploded_fn;
+void tick_item_entities(void);
+void explode_item_entities(double x, double y, double z, double power);
+uint64_t item_entity_handle(size_t index);
+// The data bag index plus one of a stack object, made on first use.
+size_t stack_data_seed(uint64_t stack);
+void achievements_reset(void);
+void root_craft_result(union grug_value ctx);
 void clear_entities(void);
+
+// primed.c
+extern uint64_t block_primed_tick_fn, block_primed_expired_fn;
+void clear_primed(void);
+void tick_primed(void);
 
 // mobs.c
 // Takes the mobs inside a box out of the world, the other half of the room build's sweep; defined
@@ -758,6 +864,7 @@ extern double key_pass_serial;
 extern double scroll_pass_serial;
 extern double overlay_mouse_x;
 extern double overlay_mouse_y;
+extern bool pointer_parked;  // set_mouse_position was called, so clicks leave the pointer alone
 extern uint64_t overlay_render_fn;
 void note_test_mod(const char* label);
 void make_overlays(void);
@@ -811,5 +918,59 @@ const char* box_cube_refusal(long cubes, long frame);
 void total_bytes_in(const char* dir, long* total);
 void remove_tree(const char* path);
 void remove_game_dir(void);
+
+// mod_store.c
+extern struct store* stores;
+struct store* new_item_data_store(void);
+struct store* store_for(const char* mod);
+struct store_row* find_store_row(struct store* s, const char* key);
+void data_slot_read(size_t seed, const char* key, long index, struct slot* out);
+void data_slot_write(size_t seed, const char* key, long index, const struct slot* in);
+size_t stack_data_seed(uint64_t stack);
+void clear_stores(void);
+union grug_value new_store_handle(void);
+
+// world.c
+extern double player_yaw, player_pitch;
+bool valid_orientation(double forward, double up);
+extern bool player_sneaking;
+extern bool player_shift;
+extern size_t carried_data;
+
+// block_use.c
+extern uint64_t item_use_fn;
+// item_data.c
+extern uint64_t item_icon_fn, item_tooltip_fn, block_break_speed_fn;
+// block_use.c
+bool item_block_form(const char* name);
+// mod_files.c
+bool mod_ships_texture(const char* resource, const char* who);
+const char* mod_item_name(const char* mod, const char* item);
+extern uint64_t block_gui_button_fn;
+extern uint64_t item_gui_button_fn;
+extern uint64_t item_gui_closed_fn;
+// The stack data bag of the item whose screen is open, or 0 when the open screen is a block's.
+extern size_t screen_item_data;
+void run_item_gui_button(const char* button);
+void run_item_gui_closed(void);
+void run_gui_button(long x, long y, long z, const char* button);
+
+// mobs.c
+extern char field_focus[64];
+
+// inventory.c
+bool slot_in_range(const struct be* b, double s);
+
+// overlay_contexts.c
+void gui_send(const struct be* b, const char* name, const char* value);
+void gui_tick(void);
+bool in_rect(double mx, double my, double x, double y, double w, double h);
+extern int gui_scale;
+int scaled_window_edge(int raw);
+extern int view_scroll[GUI_MAX_VIEWS];
+struct store_row* gui_view_row(const struct gui* gu, size_t view);
+
+// overlays.c
+extern bool overlay_pass_foreign;
 
 #endif

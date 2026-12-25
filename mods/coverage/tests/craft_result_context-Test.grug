@@ -1,0 +1,19 @@
+# A grid no recipe matches asks the server root, which leaves a grid it does not know with no result.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    level.place_block(x, y, z, "grug:coverage_block")
+    grid: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    grid.update_recipe_output(0)
+    ctx.assert(not grid.get_crafting_result_stack().has(), "An empty grid should make nothing.")
+    grid.set_item_in_slot(4, item(resource_location("minecraft:bone")), 1)
+    grid.update_recipe_output(0)
+    made: ItemStack = grid.get_crafting_result_stack().unwrap()
+    ctx.assert(equals(made.item(), item(resource_location("minecraft:coal"))), "The server root should answer the grid it knows.")
+    ctx.assert(is_plain_opaque_block(item(resource_location("minecraft:stone"))), "Stone should be a plain opaque block.")
+    ctx.assert(not is_plain_opaque_block(item(resource_location("minecraft:stick"))), "A stick is no block.")
+}

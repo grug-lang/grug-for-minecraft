@@ -5,6 +5,11 @@
     "compatibilityLevel": "JAVA_8",
     "mixins": [
         "BlockEntityAccess",
+        "BlockStrengthAccess",
+        "ItemStackDataMixin",
+        "LightUpdateOutputsMixin",
+        "PlayerInventoryDataMixin",
+        "WorldOutputsMixin",
         "WorldBatchLightMixin",
         "WorldChunkMixin"
     ],

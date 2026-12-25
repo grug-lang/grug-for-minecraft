@@ -253,6 +253,12 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
                 playerObj -> setCursor((PlayerEntity) playerObj, (Item) itemObj));
     }
 
+    @Override
+    void putCursorStack(PlayerEntity player, ItemStack stack) {
+        player.inventory.setCursorItem(stack);
+        GrugServerRun.sendCursor(player);
+    }
+
     private static void setCursor(PlayerEntity player, Item item) {
         player.inventory.setCursorItem(new ItemStack(item));
         GrugServerRun.sendCursor(player);
@@ -1555,6 +1561,11 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
     @Override
     protected void removeEntity(World world, net.minecraft.entity.Entity entity) {
         world.removeEntityNow(entity);
+    }
+
+    @Override
+    protected void closeScreenOf(Object player) {
+        ((ServerPlayerEntity) player).closeMenu();
     }
 
     /**

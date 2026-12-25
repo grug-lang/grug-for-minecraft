@@ -760,6 +760,12 @@ public class ServerStationApiAdapter extends StationApiAdapter {
         return screens.clickScreen(x, y, (int) button);
     }
 
+    @Override
+    void putCursorStack(PlayerEntity player, ItemStack stack) {
+        player.inventory.setCursorStack(stack);
+        GrugServerRun.sendCursor(player);
+    }
+
     /**
      * Sets the carried stack this server's next click uses, and tells the client, so a frame it
      * draws and a click it predicts both agree with it (#1094).
@@ -1148,6 +1154,11 @@ public class ServerStationApiAdapter extends StationApiAdapter {
     @Override
     protected void removeEntity(World world, net.minecraft.entity.Entity entity) {
         world.serverRemove(entity);
+    }
+
+    @Override
+    protected void closeScreenOf(Object player) {
+        ((ServerPlayerEntity) player).closeHandledScreen();
     }
 
     /**

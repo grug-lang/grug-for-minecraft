@@ -1,0 +1,6 @@
+# Cable Anchor: PartType.CableAnchor (damage 120). The cable bus places it on a side, where it cuts
+# the connection through that side and needs no channel (#2727).
+
+export init(ctx: ItemInitContext) {
+    ctx.set_part_host("grug:me_cable_bus")
+}

@@ -1,0 +1,111 @@
+# The Portable Cell's clicks and battery (#2717), from Applied Energistics 2 rv3-beta-6: a press on
+# the view puts the carried stack in or takes a stack or half of one, shift moves a stack between
+# the cell and the inventory, every item moved costs 1 AE, an open screen drains 0.5 AE a tick, and
+# the slot holding the cell takes no clicks.
+step: number = 0
+before: number = 0
+
+export tick(ctx: TestTickContext) {
+    player: Player = ctx.get_player()
+    stone: Item = item(resource_location("minecraft:cobblestone"))
+
+    if step == 0 {
+        ctx.clear_inventory()
+        ctx.set_held_item(player, item(resource_location("grug:me_portable_cell")))
+        left: number = player.give_stack(item_stack(stone, 0, 64))
+        ctx.assert(left == 0, "The inventory should hold the stone.")
+        ctx.use_held_item(player)
+        ctx.assert(ctx.screen_open(), "The portable cell should open its screen.")
+
+        # Without power nothing goes in.
+        _slot(ctx, 1)
+        _view(ctx, 0, 0)
+        ctx.assert(ctx.get_carried_item().has(), "A flat cell should take nothing.")
+        ctx.assert(not ctx.gui_item_view_item(0, 0).has(), "A flat cell should stay empty.")
+        _slot(ctx, 1)
+
+        _data(ctx, player).set_number("internalCurrentPower", 1000)
+        _slot(ctx, 1)
+        _view(ctx, 0, 1)
+        ctx.assert(ctx.gui_item_view_count(0, 0) == 1, "A right press should put one in.")
+        _view(ctx, 0, 0)
+        ctx.assert(not ctx.get_carried_item().has(), "A left press should put the rest in.")
+        ctx.assert(ctx.gui_item_view_count(0, 0) == 64, "The cell should hold all 64.")
+        ctx.assert(_power(ctx, player) == 936, "Each item moved should cost 1 AE.")
+
+        _view(ctx, 0, 1)
+        ctx.assert(player.get_cursor_stack().unwrap().count() == 32, "A right press should take half a stack.")
+        ctx.assert(ctx.gui_item_view_count(0, 0) == 32, "The other half should stay.")
+        _view(ctx, 0, 0)
+        _view(ctx, 0, 0)
+        ctx.assert(player.get_cursor_stack().unwrap().count() == 64, "A left press should take a stack.")
+        ctx.assert(not ctx.gui_item_view_item(0, 0).has(), "An emptied row should leave the view.")
+        _view(ctx, 0, 0)
+        ctx.set_shift_down(true)
+        _view(ctx, 0, 1)
+        ctx.assert(player.get_cursor_stack().unwrap().count() == 1, "A shift right press should take one.")
+        ctx.set_shift_down(false)
+        _view(ctx, 0, 0)
+        ctx.set_shift_down(true)
+        _view(ctx, 0, 0)
+        ctx.assert(not ctx.get_carried_item().has(), "A shift press should leave the cursor empty.")
+        ctx.assert(player.get_inventory_stack(1).unwrap().count() == 64, "A shift press should move a stack to the inventory.")
+        _slot(ctx, 1)
+        ctx.assert(ctx.gui_item_view_count(0, 0) == 64, "A shift press on the inventory should deposit the stack.")
+        _slot(ctx, 0)
+        ctx.assert(ctx.gui_item_view_count(0, 0) == 64 and player.get_held_stack().has(), "The cell's own slot should not move.")
+        ctx.set_shift_down(false)
+        _slot(ctx, 0)
+        ctx.assert(not ctx.get_carried_item().has(), "The cell's own slot should not be picked up.")
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        before = _power(ctx, player)
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        if _power(ctx, player) == before {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(_power(ctx, player) == before - 5.5, "An open screen should drain 5.5 AE every eleventh tick.")
+        # A battery that runs out redraws the screen with its view dimmed.
+        _data(ctx, player).set_number("internalCurrentPower", 3)
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    if _power(ctx, player) != 0 {
+        ctx.not_done()
+        return
+    }
+    ctx.assert(ctx.screen_open(), "A flat cell's screen should stay open.")
+    ctx.close_screen()
+}
+
+# A press on a cell of the three-row item view.
+local _view(ctx: TestTickContext, index: number, button: number) {
+    ctx.click_screen(ctx.gui_left() + 9 + index * 18 + 8, ctx.gui_top() + 26, button)
+}
+
+# A press on a hotbar slot.
+local _slot(ctx: TestTickContext, slot: number) {
+    ctx.click_screen(ctx.gui_left() + 16 + slot * 18, ctx.gui_top() + ctx.gui_height() - 17, 0)
+}
+
+local _data(ctx: TestTickContext, player: Player) Store {
+    stack_opt: Option[ItemStack] = player.get_held_stack()
+    ctx.assert(stack_opt.has(), "The test should hold the portable cell.")
+    return stack_opt.unwrap().get_data()
+}
+
+local _power(ctx: TestTickContext, player: Player) number {
+    return _data(ctx, player).get_number("internalCurrentPower")
+}

@@ -1,0 +1,21 @@
+# Covers BlockEntity.get_custom_name, TestTickContext.set_custom_name and ItemStack's custom name
+# (#2803, #2617): none until named, and a stack keeps its name in the hand.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    level.place_block(origin.x(), origin.y(), origin.z(), "minecraft:chest")
+    chest: BlockEntity = level.get_block_entity(origin.x(), origin.y(), origin.z()).unwrap()
+    ctx.assert(not chest.get_custom_name().has(), "A placed chest should have no name of its own.")
+    ctx.set_custom_name(chest, "Ores")
+    ctx.set_custom_name(chest, "Ingots")
+    ctx.assert(chest.get_custom_name().unwrap() == "Ingots", "A named block should keep its last name.")
+
+    player: Player = ctx.get_player()
+    ctx.set_held_item(player, item(resource_location("minecraft:stick")))
+    ctx.assert(not player.get_held_stack().unwrap().get_custom_name().has(), "A new stack should have no name.")
+    player.get_held_stack().unwrap().set_custom_name("Wand")
+    ctx.assert(player.get_held_stack().unwrap().get_custom_name().unwrap() == "Wand", "A named stack should keep its name.")
+    plain: ItemStack = item_stack(item(resource_location("minecraft:stick")), 0, 1)
+    ctx.assert(not plain.get_custom_name().has(), "A made stack should have no name.")
+    ctx.clear_held_item(player)
+}

@@ -1,0 +1,278 @@
+# The Cell Workbench (#2439), TileCellWorkbench. The reference holds one cell, a 63-slot config
+# inventory of fake slots and the cell's own two upgrade slots, and synchronises the config both
+# ways: a cell put in with a partition loads it into the workbench, a cell put in without one takes
+# the workbench's, and every later change of the config writes the workbench's list to the cell. The
+# workbench is not a grid host (TileCellWorkbench extends AEBaseTile), so this entity has no node.
+# The reference's config slots are fake slots: the type is remembered and the item is never taken
+# from the player. The port keeps them as records of the saved list "config" (slot 1 to 63, item and
+# damage), which the block's screen draws and presses, and copies them into the cell's item data.
+# Slot 0 is the cell and slots 64 to 67 the cell's own upgrade
+# slots, which the GUI edits on the cell and this entity copies into the cell's item data. A cell's
+# config lives under "config" in the stack's own data (ItemStack.get_data), one record per item with
+# its damage, and its upgrades under "upgrades", so a cell carries its partition when it is moved.
+# CopyMode.CLEAR_ON_REMOVE is the reference's default and keeps the config on a cell that stays; the
+# KEEP_ON_REMOVE mode keeps the workbench's list when the cell leaves. The GUI's clear and partition
+# buttons (ContainerCellWorkbench.clear and partition) are done on the next tick: clear empties the
+# config, and partition fills it with the types the cell stores, both writing the cell. Action 3 is
+# a press on a config slot, which only writes the cell.
+export item_extracted(slot: number, amount: number) {
+    _changed(slot, 0)
+}
+
+export item_inserted(slot: number, amount: number) {
+    _changed(slot, 1)
+}
+
+export render(ctx: RenderContext) {
+    ctx.draw_oriented_model(r"assets/grug/models/block/me_cell_workbench.json", me.get_forward(), me.get_up())
+}
+
+export tick() {
+    action: number = me.get_saved_number("cw_action")
+    if action == 0 {
+        return
+    }
+    me.set_saved_number("cw_action", 0)
+    me.set_saved_number("cw_busy", 1)
+    if action != 3 {
+        _clear_config()
+    }
+    if action == 2 {
+        _partition()
+    }
+    if _has_cell() {
+        _write_cell()
+    }
+    me.set_saved_number("cw_busy", 0)
+}
+
+# One config slot for each type the cell stores, in the cell's own order, up to the 63 slots.
+local _partition() {
+    if not _has_cell() {
+        return
+    }
+    stack_opt: Option[ItemStack] = me.get_item_stack_in_slot(0)
+    if not stack_opt.has() {
+        return
+    }
+    bag: Store = stack_opt.unwrap().get_data()
+    index: number = 0
+    slot: number = 1
+    count: number = bag.list_size("rows")
+    while index < count and slot < 64 {
+        item_opt: Option[Item] = bag.get_list_item("rows", index, "item")
+        if item_opt.has() and bag.get_list_number("rows", index, "count") > 0 {
+            _keep(slot, item_opt.unwrap(), bag.get_list_number("rows", index, "damage"))
+            slot = slot + 1
+        }
+        index = index + 1
+    }
+}
+
+# TileCellWorkbench.onChangeInventory: the cell slot loads the cell's partition when it has one and
+# otherwise writes the workbench's, and a change of a config or upgrade slot writes the cell. A
+# write this entity makes itself must not come back through the hooks, so "cw_busy" guards it. A
+# non-cell item in slot 0 behaves as the reference's getCell() of null does: the config is cleared
+# under CLEAR_ON_REMOVE and left alone under KEEP_ON_REMOVE.
+local _changed(slot: number, inserted: number) {
+    if me.get_saved_number("cw_busy") != 0 {
+        return
+    }
+    me.set_saved_number("cw_busy", 1)
+    if slot == 0 {
+        # The upgrade slots only show the cell's own upgrades, so they leave with it whatever the
+        # copy mode is, or the card would exist twice. "cw_cell" says they mirror a cell; cards put
+        # in without one stay and move into the next cell that has none.
+        if me.get_saved_number("cw_cell") != 0 {
+            _clear_upgrades()
+            me.set_saved_number("cw_cell", 0)
+        }
+        if inserted != 0 and _has_cell() {
+            _adopt_cell()
+            me.set_saved_number("cw_cell", 1)
+        } else if me.get_saved_number("cw_copy") == 0 {
+            _clear_config()
+        }
+    } else if _has_cell() {
+        _write_cell()
+    }
+    me.set_saved_number("cw_busy", 0)
+}
+
+local _has_cell() bool {
+    cell_opt: Option[Item] = me.get_item_in_slot(0)
+    return cell_opt.has() and _is_cell(cell_opt.unwrap())
+}
+
+# Whether slot 0 holds one of the workbench cells, which are the items the reference's
+# ICellWorkbenchItem covers: the four storage cells, the creative cell and the view cell.
+local _is_cell(item: Item) bool {
+    if equals(item, item(resource_location("grug:me_storage_cell_1k"))) {
+        return true
+    }
+    if equals(item, item(resource_location("grug:me_storage_cell_4k"))) {
+        return true
+    }
+    if equals(item, item(resource_location("grug:me_storage_cell_16k"))) {
+        return true
+    }
+    if equals(item, item(resource_location("grug:me_storage_cell_64k"))) {
+        return true
+    }
+    if equals(item, item(resource_location("grug:me_creative_storage_cell"))) {
+        return true
+    }
+    if equals(item, item(resource_location("grug:me_view_cell"))) {
+        return true
+    }
+    if equals(item, item(resource_location("grug:me_portable_cell"))) {
+        return true
+    }
+    if equals(item, item(resource_location("grug:me_matter_cannon"))) {
+        return true
+    }
+    return equals(item, item(resource_location("grug:me_color_applicator")))
+}
+
+# A cell put in with a partition fills the workbench's config, one without a partition takes the
+# workbench's. The two upgrade slots follow the cell the same way, so a cell that arrives with
+# upgrades shows them and a fresh one takes the workbench's.
+local _adopt_cell() {
+    stack_opt: Option[ItemStack] = me.get_item_stack_in_slot(0)
+    if not stack_opt.has() {
+        return
+    }
+    bag: Store = stack_opt.unwrap().get_data()
+    if bag.list_size("config") > 0 {
+        _read_config(bag)
+    } else {
+        _write_config(bag)
+    }
+    if bag.list_size("upgrades") > 0 {
+        _read_upgrades(bag)
+    } else {
+        _write_upgrades(bag)
+    }
+}
+
+# Copies the cell's partition into the config slots. A config slot holds one item, as the reference's
+# fake slot does.
+local _read_config(bag: Store) {
+    _clear_config()
+    index: number = 0
+    count: number = bag.list_size("config")
+    while index < count and index < 63 {
+        item_opt: Option[Item] = bag.get_list_item("config", index, "item")
+        if item_opt.has() {
+            _keep(index + 1, item_opt.unwrap(), bag.get_list_number("config", index, "damage"))
+        }
+        index = index + 1
+    }
+}
+
+# Copies the cell's upgrades into the workbench's own slots, so the GUI shows them.
+local _read_upgrades(bag: Store) {
+    _clear_upgrades()
+    index: number = 0
+    count: number = bag.list_size("upgrades")
+    while index < count and index < _upgrade_slots() {
+        item_opt: Option[Item] = bag.get_list_item("upgrades", index, "item")
+        if item_opt.has() {
+            me.set_item_in_slot(index + 64, item_opt.unwrap(), 1)
+            me.set_item_damage_in_slot(index + 64, bag.get_list_number("upgrades", index, "damage"))
+        }
+        index = index + 1
+    }
+}
+
+local _clear_config() {
+    index: number = me.get_saved_list_size("config") - 1
+    while index >= 0 {
+        me.remove_saved_list_record("config", index)
+        index = index - 1
+    }
+}
+
+local _keep(slot: number, item: Item, damage: number) {
+    record: number = me.append_saved_list_record("config")
+    me.set_saved_list_number("config", record, "slot", slot)
+    me.set_saved_list_item("config", record, item)
+    me.set_saved_list_number("config", record, "damage", damage)
+}
+
+local _clear_upgrades() {
+    _empty_slots(64, 68)
+}
+
+local _empty_slots(from: number, to: number) {
+    slot: number = from
+    while slot < to {
+        if me.get_item_in_slot(slot).has() {
+            me.take_item_from_slot(slot, me.get_item_count_in_slot(slot))
+        }
+        slot = slot + 1
+    }
+}
+
+# Writes the workbench's config and upgrade slots into the cell.
+local _write_cell() {
+    cell_stack: Option[ItemStack] = me.get_item_stack_in_slot(0)
+    if not cell_stack.has() {
+        return
+    }
+    bag: Store = cell_stack.unwrap().get_data()
+    _write_config(bag)
+    _write_upgrades(bag)
+}
+
+local _write_config(bag: Store) {
+    bag.remove("config")
+    slot: number = 1
+    while slot < 64 {
+        index: number = 0
+        while index < me.get_saved_list_size("config") {
+            if me.get_saved_list_number("config", index, "slot") == slot {
+                item_opt: Option[Item] = me.get_saved_list_item("config", index)
+                if item_opt.has() {
+                    at: number = bag.list_append("config")
+                    bag.set_list_item("config", at, "item", item_opt.unwrap())
+                    bag.set_list_number("config", at, "damage", me.get_saved_list_number("config", index, "damage"))
+                }
+            }
+            index = index + 1
+        }
+        slot = slot + 1
+    }
+}
+
+# Copies the upgrade slots into the cell's own upgrade list, which the cell handler reads for an
+# inverter or a fuzzy card.
+local _write_upgrades(bag: Store) {
+    bag.remove("upgrades")
+    slot: number = 64
+    while slot < 64 + _upgrade_slots() {
+        item_opt: Option[Item] = me.get_item_in_slot(slot)
+        if item_opt.has() {
+            at: number = bag.list_append("upgrades")
+            bag.set_list_item("upgrades", at, "item", item_opt.unwrap())
+            bag.set_list_number("upgrades", at, "damage", me.get_item_damage_in_slot(slot))
+        }
+        slot = slot + 1
+    }
+}
+
+# getUpgradesInventory's size for the cell in slot 0: the cannon's four, none for the applicator,
+# which registers no card, and two for the others.
+local _upgrade_slots() number {
+    cell_opt: Option[Item] = me.get_item_in_slot(0)
+    if not cell_opt.has() {
+        return 4
+    }
+    if equals(cell_opt.unwrap(), item(resource_location("grug:me_matter_cannon"))) {
+        return 4
+    }
+    if equals(cell_opt.unwrap(), item(resource_location("grug:me_color_applicator"))) {
+        return 0
+    }
+    return 2
+}

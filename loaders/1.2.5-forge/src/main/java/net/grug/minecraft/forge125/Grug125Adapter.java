@@ -5,6 +5,7 @@ import cpw.mods.fml.common.FMLCommonHandler;
 import net.grug.minecraft.core.GrugBlockIdCache;
 import net.grug.minecraft.core.GrugBlockSync;
 import net.grug.minecraft.core.GrugColumnSky;
+import net.grug.minecraft.core.GrugEntityAccess;
 import net.grug.minecraft.core.GrugItemStacks;
 import net.grug.minecraft.core.GrugLightBatch;
 import net.grug.minecraft.core.GrugLightSweep;
@@ -20,10 +21,12 @@ import net.grug.minecraft.core.GrugRenderSettle;
 import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.core.GrugSendBuffer;
 import net.grug.minecraft.core.GrugSide;
+import net.grug.minecraft.core.GrugStacks;
 import net.grug.minecraft.core.GrugTestBox;
 import net.grug.minecraft.core.GrugTestOrigin;
 import net.grug.minecraft.core.GrugTestPlayerPin;
 import net.grug.minecraft.core.GrugTestPlayerSnap;
+import net.grug.minecraft.core.GrugWorldAccess;
 import net.grug.minecraft.core.GrugWorldReady;
 import net.grug.minecraft.core.ModLoaderAdapter;
 import net.grug.minecraft.forge125.block.GrugBlock;
@@ -100,6 +103,44 @@ public abstract class Grug125Adapter extends GrugRecipeBookAdapter implements Mo
      * produces.
      */
     private static final String LOADER_NAME = "1.2.5-forge";
+
+    private final Grug125Stacks stacks = new Grug125Stacks();
+    private final Grug125WorldAccess worldAccess = new Grug125WorldAccess(this);
+
+    @Override
+    public GrugStacks stacks() {
+        return stacks;
+    }
+
+    private final GrugEntityAccess entityAccess = new Grug125EntityAccess();
+
+    @Override
+    public GrugEntityAccess entityAccess() {
+        return entityAccess;
+    }
+
+    @Override
+    public GrugWorldAccess worldAccess() {
+        return worldAccess;
+    }
+
+    /** The id swap_region writes for the name, 0 for air, or -1 for one that resolves nowhere. */
+    int swapBlockId(String name) {
+        GrugBlocks.init();
+        String path = localPath(name);
+        return path.equals("air") ? 0 : blockIdOf(name);
+    }
+
+    /** Records the block the client now owes, so a settle waits for it (#804). */
+    void oweBlock(World world, int x, int y, int z) {
+        blockSync.owe(x, y, z, blockName(world.getBlockId(x, y, z)));
+    }
+
+    @Override
+    public boolean appliesBlockDeclaration(String method) {
+        return method.equals("BlockInitContext.set_harvest_tool")
+                || method.equals("BlockInitContext.set_face_metadata");
+    }
 
     /**
      * The pace a {@code tick_level} batch runs its world ticks at, given the joined client's
@@ -1595,6 +1636,25 @@ public abstract class Grug125Adapter extends GrugRecipeBookAdapter implements Mo
     }
 
     @Override
+    public double playerYaw(Object playerObj) {
+        return ((EntityPlayer) playerObj).rotationYaw;
+    }
+
+    @Override
+    public double playerPitch(Object playerObj) {
+        return ((EntityPlayer) playerObj).rotationPitch;
+    }
+
+    @Override
+    public void setPlayerRotationForTest(double yaw, double pitch) {
+        EntityPlayer player = (EntityPlayer) testPlayer();
+        player.rotationYaw = (float) yaw;
+        player.rotationPitch = (float) pitch;
+        player.prevRotationYaw = (float) yaw;
+        player.prevRotationPitch = (float) pitch;
+    }
+
+    @Override
     public boolean placedSupportedForTest() {
         return true;
     }
@@ -1936,7 +1996,7 @@ public abstract class Grug125Adapter extends GrugRecipeBookAdapter implements Mo
      * does not name are broken state rather than an answer a run reaches, so they carry the
      * annotation instead of a test.
      */
-    private static String blockName(int id) {
+    static String blockName(int id) {
         if (id == 0) {
             return "minecraft:air";
         }
@@ -2398,7 +2458,9 @@ public abstract class Grug125Adapter extends GrugRecipeBookAdapter implements Mo
 
     /** Sets an item aside at a free low id, so the pool cannot hand that id out. */
     private static void addStandIn(int id, List<Integer> standIns) {
-        Item.itemsList[id] = new GrugItem(id - 256, Grug.INVALID_GRUG_FILE_ID);
+        Item.itemsList[id] =
+                new GrugItem(
+                        id - 256, Grug.INVALID_GRUG_FILE_ID, new GrugItemData("grug:stand_in"));
         standIns.add(id);
     }
 

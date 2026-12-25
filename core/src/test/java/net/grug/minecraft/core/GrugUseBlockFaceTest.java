@@ -55,4 +55,13 @@ class GrugUseBlockFaceTest {
         // longer and the first one checked decides.
         assertEquals(GrugUseBlockFace.UP, GrugUseBlockFace.face(EYE, 0, 0, 0));
     }
+
+    @Test
+    void aForcedFaceOverridesTheEye() {
+        Vec3 eye = new Vec3(0.5, 10.0, 0.5);
+        GrugUseBlockFace.force(GrugUseBlockFace.EAST);
+        assertEquals(GrugUseBlockFace.EAST, GrugUseBlockFace.face(eye, 0, 0, 0));
+        GrugUseBlockFace.force(-1);
+        assertEquals(GrugUseBlockFace.UP, GrugUseBlockFace.face(eye, 0, 0, 0));
+    }
 }

@@ -1,0 +1,20 @@
+# Level.play_sound, Player.send_message and what a test hears of them (#2439).
+export tick(ctx: TestTickContext) {
+    # Only the a1 loader runs AE2's host functions so far.
+    if me.loader_name() == "a1.1.2_01-ornithe" {
+        _check(ctx)
+    }
+}
+
+local _check(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    ctx.assert(ctx.heard_sounds("minecraft:block.stone.place") == 0, "A test starts having heard nothing.")
+    level.play_sound(origin.x(), origin.y(), origin.z(), "minecraft:block.stone.place", 1.0, 0.8)
+    level.play_sound(origin.x(), origin.y(), origin.z(), "minecraft:block.chest.open", 0.5, 1.0)
+    ctx.assert(ctx.heard_sounds("minecraft:block.stone.place") == 1, "The sound should be heard once.")
+
+    ctx.get_player().send_message("Grug says hello.")
+    ctx.get_player().send_message("Grug says hello.")
+    ctx.assert(ctx.heard_chat("Grug says hello.") == 2, "Both lines should be heard.")
+}

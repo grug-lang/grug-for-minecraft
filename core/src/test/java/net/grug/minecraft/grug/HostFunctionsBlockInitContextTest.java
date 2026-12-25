@@ -2,12 +2,19 @@ package net.grug.minecraft.grug;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import net.grug.minecraft.core.GrugCore;
+import net.grug.minecraft.core.ModLoaderAdapter;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.lang.reflect.Field;
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -386,5 +393,106 @@ class HostFunctionsBlockInitContextTest {
         assertTrue(
                 reports.get(0).contains("set_custom_render"),
                 "It names the call that would fix it: " + reports.get(0));
+    }
+
+    private static void useAdapter(ModLoaderAdapter adapter) throws Exception {
+        Field field = GrugCore.class.getDeclaredField("adapter");
+        field.setAccessible(true);
+        field.set(null, adapter);
+    }
+
+    private static ModLoaderAdapter appliesDeclarations(boolean applies) {
+        return (ModLoaderAdapter)
+                Proxy.newProxyInstance(
+                        ModLoaderAdapter.class.getClassLoader(),
+                        new Class<?>[] {ModLoaderAdapter.class},
+                        (proxy, method, args) ->
+                                applies && method.getName().equals("appliesBlockDeclaration")
+                                        ? true
+                                        : method.isDefault()
+                                                ? InvocationHandler.invokeDefault(
+                                                        proxy, method, args)
+                                                : null);
+    }
+
+    @Test
+    void theHarvestToolAndTheFaceMetadataAreDeclared() throws Exception {
+        useAdapter(appliesDeclarations(true));
+        try {
+            for (String tool : new String[] {"pickaxe", "axe", "shovel"}) {
+                GrugBlockData block = new GrugBlockData(BLOCK);
+                long context = contextId(block);
+
+                HostFunctions.BlockInitContext_set_harvest_tool(context, tool, 2);
+                HostFunctions.BlockInitContext_set_face_metadata(context);
+                HostFunctions.BlockInitContext_set_slab(context);
+                HostFunctions.BlockInitContext_set_stairs(context);
+
+                assertTrue(block.slab);
+                assertTrue(block.stairs);
+                assertEquals(tool, block.harvestTool);
+                assertEquals(2, block.harvestLevel);
+                assertTrue(block.faceMetadata);
+                GrugDeclarations.closeInitContext();
+            }
+            assertTrue(drain().isEmpty());
+        } finally {
+            useAdapter(null);
+        }
+    }
+
+    @Test
+    void anUnknownToolClassIsReportedAndDeclaresNothing() throws Exception {
+        useAdapter(appliesDeclarations(true));
+        try {
+            GrugBlockData block = new GrugBlockData(BLOCK);
+
+            HostFunctions.BlockInitContext_set_harvest_tool(contextId(block), "hoe", 0);
+
+            assertNull(block.harvestTool);
+            assertEquals(1, drain().size());
+        } finally {
+            useAdapter(null);
+        }
+    }
+
+    @Test
+    void aLoaderThatDoesNotApplyADeclarationReportsIt() throws Exception {
+        useAdapter(appliesDeclarations(false));
+        try {
+            GrugBlockData block = new GrugBlockData(BLOCK);
+            long context = contextId(block);
+
+            HostFunctions.BlockInitContext_set_harvest_tool(context, "pickaxe", 0);
+            HostFunctions.BlockInitContext_set_face_metadata(context);
+            HostFunctions.BlockInitContext_set_slab(context);
+            HostFunctions.BlockInitContext_set_stairs(context);
+
+            assertNull(block.harvestTool);
+            assertFalse(block.faceMetadata);
+            assertFalse(block.slab);
+            assertFalse(block.stairs);
+            assertEquals(4, drain().size());
+        } finally {
+            useAdapter(null);
+        }
+    }
+
+    @Test
+    void aClosedContextDeclaresNeither() {
+        GrugBlockData block = new GrugBlockData(BLOCK);
+        long context = contextId(block);
+        GrugDeclarations.closeInitContext();
+
+        HostFunctions.BlockInitContext_set_harvest_tool(context, "pickaxe", 0);
+        HostFunctions.BlockInitContext_set_face_metadata(context);
+        HostFunctions.BlockInitContext_set_slab(context);
+        HostFunctions.BlockInitContext_set_stairs(context);
+
+        assertNull(block.harvestTool);
+        assertFalse(block.faceMetadata);
+        assertFalse(block.slab);
+        assertFalse(block.stairs);
+        assertEquals(4, drain().size());
     }
 }

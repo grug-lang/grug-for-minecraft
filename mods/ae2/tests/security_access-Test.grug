@@ -1,0 +1,71 @@
+# SecurityCache.hasPermission, as GuiBridge asks it before a screen opens: on a network with a
+# security terminal a player opens a drive only with the BUILD permission their own card, or else the
+# nameless card, gives.
+step: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_controller")
+        level.place_block(x + 1, y, z, "grug:me_security_terminal")
+        level.place_block(x, y, z + 1, "grug:me_drive")
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        box: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+        drive: BlockEntity = level.get_block_entity(x, y, z + 1).unwrap()
+        node: number = box.get_saved_number("node_slot") - 1
+        other: number = drive.get_saved_number("node_slot") - 1
+        if node < 0 or other < 0 or store.get_list_number("nodes", node, "active") == 0 or store.get_list_number("nodes", other, "active") == 0 {
+            ctx.not_done()
+        } else {
+            box.set_saved_string("owner", "alice")
+            step = 2
+            ctx.not_done()
+        }
+    } else if step == 2 {
+        _try(ctx, player, level, x, y, z + 1, false, "A player with no card should not open a drive of a secured network.")
+        _card(level.get_block_entity(x + 1, y, z).unwrap(), 1, "", 8)
+        step = 3
+        ctx.not_done()
+    } else if step == 3 {
+        step = 4
+        ctx.not_done()
+    } else if step == 4 {
+        _try(ctx, player, level, x, y, z + 1, true, "The nameless card's BUILD should open the drive.")
+        _card(level.get_block_entity(x + 1, y, z).unwrap(), 2, player.get_name(), 0)
+        step = 5
+        ctx.not_done()
+    } else if step == 5 {
+        step = 6
+        ctx.not_done()
+    } else {
+        _try(ctx, player, level, x, y, z + 1, false, "A card with the player's name should beat the nameless one.")
+    }
+}
+
+local _try(ctx: TestTickContext, player: Player, level: Level, x: number, y: number, z: number, opens: bool, message: string) {
+    ctx.clear_held_item(player)
+    ctx.use_block(level, x, y, z)
+    ctx.assert(ctx.screen_open() == opens, message)
+    ctx.close_screen()
+}
+
+local _card(box: BlockEntity, slot: number, name: string, mask: number) {
+    box.set_item_in_slot(slot, item(resource_location("grug:me_biometric_card")), 1)
+    bag: Store = box.get_item_stack_in_slot(slot).unwrap().get_data()
+    if name != "" {
+        row: number = bag.list_append("profile")
+        bag.set_list_text("profile", row, "name", name)
+    }
+    if mask == 8 {
+        bag.set_number("BUILD", 1)
+    }
+}

@@ -423,6 +423,10 @@ public class GrugClientHooks implements ITickHandler {
         // A mod screen the game took away is ended before this tick's work, so a screen_closed
         // that opens another screen runs on a client that finished replacing it.
         GrugOwnedScreens.runGameRemovals();
+        net.grug.minecraft.grug.GrugServerRoots.clientTick(
+                minecraft.theWorld,
+                minecraft.theWorld != null && minecraft.theWorld.isRemote,
+                minecraft.isGamePaused);
         net.grug.minecraft.forge125.Grug125Adapter.holdPlayerForTest(minecraft.thePlayer);
         GrugControl125Client.onClientTick(minecraft, this);
         GrugOverlayHost.pollWorldKeys(minecraft);

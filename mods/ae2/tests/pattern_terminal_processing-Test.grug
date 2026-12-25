@@ -1,0 +1,150 @@
+# The processing tab (#2797): outputs are the three slots beside the grid, counts are kept, and a
+# pattern put into another terminal's encoded slot sets that terminal to the pattern's mode once, as
+# PartPatternTerminal.onChangeInventory does.
+step: number = 0
+ax: number = 0
+ay: number = 0
+az: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+    cobble: Item = item(resource_location("minecraft:cobblestone"))
+    iron: Item = item(resource_location("minecraft:iron_ingot"))
+    gold: Item = item(resource_location("minecraft:gold_ingot"))
+
+    if step == 0 {
+        _build(ctx, level, player, x, y, z)
+        _build(ctx, level, player, x + 2, y, z)
+        ctx.clear_held_item(player)
+        ax = x
+        ay = y
+        az = z
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        bus: BlockEntity = level.get_block_entity(ax, ay, az).unwrap()
+        ctx.use_block_face(level, ax, ay, az, 3)
+        _press(ctx, 173, -177)
+        ctx.assert(bus.get_saved_number("pattern_processing_3") == 1, "The tab should switch to processing.")
+        _hold(ctx, "grug:me_blank_pattern", 1)
+        _press(ctx, 147, -162)
+        # A left press copies the whole carried stack.
+        _hold(ctx, "minecraft:cobblestone", 5)
+        _press(ctx, 18, -157)
+        _stow(ctx)
+        ctx.assert(bus.get_item_count_in_slot(126) == 5, "A processing ghost keeps the carried count.")
+        _press(ctx, 147, -142)
+        ctx.assert(bus.get_item_count_in_slot(139) == 0, "A processing pattern needs an output.")
+        # A right press adds one of the carried item, and an empty cursor takes one away.
+        _hold(ctx, "minecraft:iron_ingot", 1)
+        _press(ctx, 110, -157)
+        _click(ctx, 110, -157, 1)
+        _click(ctx, 110, -157, 1)
+        _stow(ctx)
+        _click(ctx, 110, -157, 1)
+        ctx.assert(bus.get_item_count_in_slot(135) == 2, "Right presses should count one up and one down.")
+        _hold(ctx, "minecraft:gold_ingot", 3)
+        # The third output row is under the coverage overlay's press box at the screen centre.
+        _press(ctx, 110, -139)
+        _stow(ctx)
+        _press(ctx, 147, -142)
+        ctx.assert(bus.get_item_count_in_slot(139) == 1, "A processing pattern should be encoded.")
+        ctx.assert(bus.get_item_count_in_slot(138) == 0, "The last blank should be used up.")
+        bag: Store = bus.get_item_stack_in_slot(139).unwrap().get_data()
+        ctx.assert(bag.get_number("crafting") == 0, "The pattern should be a processing one.")
+        ctx.assert(bag.get_list_number("in", 0, "count") == 5, "A processing ingredient keeps its count.")
+        ctx.assert(bag.list_size("out") == 2, "Only the filled outputs are listed.")
+        ctx.assert(equals(bag.get_list_item("out", 0, "item").unwrap(), iron), "The first output should be iron.")
+        ctx.assert(bag.get_list_number("out", 0, "count") == 2, "The first output keeps its count.")
+        ctx.assert(equals(bag.get_list_item("out", 1, "item").unwrap(), gold), "The second output should be gold.")
+        ctx.assert(bag.get_list_number("out", 1, "count") == 3, "The second output keeps its count.")
+
+        # The crafting tab counts every ingredient once.
+        _press(ctx, 173, -177)
+        ctx.assert(bus.get_item_count_in_slot(126) == 1, "The crafting tab should count ingredients once.")
+        _press(ctx, 173, -177)
+
+        # The player moves the pattern into the other terminal's encoded slot.
+        _press(ctx, 147, -119)
+        ctx.clear_inventory()
+        give_item(item(resource_location("minecraft:dirt")))
+        _stow(ctx)
+        ctx.close_screen()
+        ctx.use_block_face(level, ax + 2, ay, az, 3)
+        _stow(ctx)
+        _press(ctx, 147, -119)
+        ctx.close_screen()
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        other: BlockEntity = level.get_block_entity(ax + 2, ay, az).unwrap()
+        if other.get_saved_number("pattern_seen_3") == 0 {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(other.get_saved_number("pattern_processing_3") == 1, "An inserted processing pattern should set the processing tab.")
+        bag: Store = other.get_item_stack_in_slot(139).unwrap().get_data()
+        ctx.assert(bag.get_list_number("out", 1, "count") == 3, "The pattern's data should travel with the stack.")
+        ctx.assert(other.get_item_count_in_slot(126) == 5, "The pattern's ingredients should fill the grid.")
+        ctx.assert(other.get_item_count_in_slot(135) == 2 and other.get_item_count_in_slot(136) == 3, "The pattern's outputs should fill the output ghosts.")
+        ctx.assert(other.get_item_count_in_slot(137) == 0, "A ghost the pattern does not fill stays empty.")
+
+        # The mode is taken once, so the player can switch back while the pattern stays.
+        ctx.use_block_face(level, ax + 2, ay, az, 3)
+        _press(ctx, 173, -177)
+        ctx.close_screen()
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        other: BlockEntity = level.get_block_entity(ax + 2, ay, az).unwrap()
+        ctx.assert(other.get_saved_number("pattern_processing_3") == 0, "A tick should not put the processing tab back.")
+        return
+    }
+    ctx.not_done()
+}
+
+local _build(ctx: TestTickContext, level: Level, player: Player, x: number, y: number, z: number) {
+    level.place_block(x, y, z, "grug:me_cable_bus")
+    ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+    ctx.use_block(level, x, y, z)
+    ctx.set_held_item(player, item(resource_location("grug:me_pattern_terminal")))
+    ctx.use_block_face(level, x, y, z, 3)
+}
+
+# Presses inside a button or slot placed from the panel's bottom edge.
+local _press(ctx: TestTickContext, x: number, y: number) {
+    _click(ctx, x, y, 0)
+}
+
+local _click(ctx: TestTickContext, x: number, y: number, button: number) {
+    ctx.click_screen(ctx.gui_left() + x + 1, ctx.gui_top() + ctx.gui_height() + y + 1, button)
+}
+
+# Puts `count` of an item in the second hotbar slot and picks the stack up onto the cursor, as a
+# player does. The first slot is one the coverage overlay takes presses on, so dirt fills it.
+local _hold(ctx: TestTickContext, name: string, count: number) {
+    ctx.clear_inventory()
+    give_item(item(resource_location("minecraft:dirt")))
+    left: number = ctx.get_player().give_stack(item_stack(item(resource_location(name)), 0, count))
+    ctx.assert(left == 0, "The inventory should hold the stack.")
+    _click(ctx, 26, -25, 0)
+}
+
+# Puts what the cursor holds back into the second hotbar slot, which is then empty.
+local _stow(ctx: TestTickContext) {
+    _click(ctx, 26, -25, 0)
+}

@@ -149,9 +149,11 @@ public final class GrugServerRun {
         if (advancing) {
             return;
         }
+        net.grug.minecraft.grug.GrugServerRoots.tick(Boolean.TRUE);
         // A menu holds the player's inventory, which holds the player, so the menu's own value
         // keeps its key alive in the weak map; a player who left would leave the entry behind.
         ServerOrnitheAdapter.forgetMenusOfMissingPlayers(tickedWorld.players);
+        ServerOrnitheAdapter.syncViews();
         ticking = tickedWorld;
         // #1802: when the joined client is behind, this step is not run at all, so neither the
         // runner nor the flush queue anything and the game's own loop comes around again, which

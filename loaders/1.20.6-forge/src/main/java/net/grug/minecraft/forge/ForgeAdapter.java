@@ -6,6 +6,7 @@ import com.mojang.logging.LogUtils;
 import net.grug.minecraft.core.GrugBlockRegion;
 import net.grug.minecraft.core.GrugBlockSync;
 import net.grug.minecraft.core.GrugClientLight;
+import net.grug.minecraft.core.GrugEntityAccess;
 import net.grug.minecraft.core.GrugGiveCalls;
 import net.grug.minecraft.core.GrugItemList;
 import net.grug.minecraft.core.GrugItemSearch;
@@ -19,9 +20,11 @@ import net.grug.minecraft.core.GrugRecipeTransfer;
 import net.grug.minecraft.core.GrugRenderSettle;
 import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.core.GrugSettleReport;
+import net.grug.minecraft.core.GrugStacks;
 import net.grug.minecraft.core.GrugTestBox;
 import net.grug.minecraft.core.GrugTestRunner;
 import net.grug.minecraft.core.GrugTickLockstep;
+import net.grug.minecraft.core.GrugWorldAccess;
 import net.grug.minecraft.core.GrugWorldReady;
 import net.grug.minecraft.core.GrugWorldRevision;
 import net.grug.minecraft.core.ModLoaderAdapter;
@@ -160,6 +163,12 @@ public abstract class ForgeAdapter extends GrugRecipeBookAdapter implements ModL
      * read to the joined client, so only {@code ClientForgeAdapter} reads the game's client
      * classes.
      */
+    @Override
+    public boolean appliesBlockDeclaration(String method) {
+        return method.equals("BlockInitContext.set_harvest_tool")
+                || method.equals("BlockInitContext.set_face_metadata");
+    }
+
     @Override
     public abstract Object clientLevel();
 
@@ -384,6 +393,43 @@ public abstract class ForgeAdapter extends GrugRecipeBookAdapter implements ModL
         Container inv = (Container) blockEntityObj;
         ItemStack removed = inv.removeItem((int) slot, (int) amount);
         return !removed.isEmpty() ? removed.getCount() : 0;
+    }
+
+    private final GrugStacks stacks = new ForgeStacks(this);
+
+    private final GrugWorldAccess worldAccess = new ForgeWorldAccess(this);
+
+    private final GrugEntityAccess entityAccess = new ForgeEntityAccess(this);
+
+    @Override
+    public GrugEntityAccess entityAccess() {
+        return entityAccess;
+    }
+
+    /** Closes a player's screen, which each side does through its own player class. */
+    protected abstract void closeScreenOf(Object player);
+
+    @Override
+    public GrugStacks stacks() {
+        return stacks;
+    }
+
+    @Override
+    public GrugWorldAccess worldAccess() {
+        return worldAccess;
+    }
+
+    /** The block BlockEntity.swap_in_block names, or null for a name nothing answers. */
+    Block swapBlock(String name) {
+        ResourceLocation id = new ResourceLocation(name.contains(":") ? name : "minecraft:" + name);
+        return id.getPath().equals("air") ? Blocks.AIR : resolveBlock(id);
+    }
+
+    /** Owes the joined clients a change this server made to a block. */
+    void oweBlock(Level level, net.minecraft.core.BlockPos pos) {
+        if (clientHasChunk(pos.getX(), pos.getZ())) {
+            BLOCK_SYNC.owe(pos.getX(), pos.getY(), pos.getZ(), blockNameAt(level, pos));
+        }
     }
 
     @Override
@@ -1710,6 +1756,23 @@ public abstract class ForgeAdapter extends GrugRecipeBookAdapter implements ModL
     public Vec3 playerPosition(Object playerObj) {
         Player player = (Player) playerObj;
         return new Vec3(player.getX(), player.getY(), player.getZ());
+    }
+
+    @Override
+    public double playerYaw(Object playerObj) {
+        return ((Player) playerObj).getYRot();
+    }
+
+    @Override
+    public double playerPitch(Object playerObj) {
+        return ((Player) playerObj).getXRot();
+    }
+
+    @Override
+    public void setPlayerRotationForTest(double yaw, double pitch) {
+        Player player = (Player) testPlayer();
+        player.setYRot((float) yaw);
+        player.setXRot((float) pitch);
     }
 
     @Override

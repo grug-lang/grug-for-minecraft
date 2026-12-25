@@ -1,0 +1,502 @@
+# BlockInterface (#2439), BlockInterface: Material.iron with AEBaseBlock's default hardness 2.2. Its
+# block entity is the grid node and the nine slots are a DualityInterface's storage inventory, which
+# the reference exposes to every side. A configured slot is stocked from the network, and the stock
+# stays in the interface for a neighbour to pull: the reference pushes only crafted pattern results,
+# so this block pushes nothing. The patterns in slots 9 to 17 are offered to the crafting CPU. The
+# crafting card sits in slot 18; the port does not draw the renderer that draws the coloured face.
+# A press on one of the interface's buttons: the priority tab opens GuiPriority, its amount buttons
+# move the interface's saved priority, and the back tab returns to the interface. DualityInterface
+# hands its priority to the network's storage handler, so the value decides where this interface
+# ranks beside the other handlers of its grid.
+export gui_button(world: Level, x: number, y: number, z: number, player: Player, button: string) {
+    entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
+    if button == "priority" {
+        _priority_panel(player, entity, entity.get_saved_number("iface_priority"))
+        return
+    }
+    if button == "back" {
+        _iface_panel(player, entity)
+        return
+    }
+    if String.index_of(button, "cfg:") == 0 {
+        _ghost_click(entity, player, String.substring(button, 4, String.length(button)))
+        _iface_panel(player, entity)
+        return
+    }
+    if String.index_of(button, "type:") == 0 {
+        text: string = String.substring(button, 5, String.length(button))
+        _type_priority(player, entity, text)
+        return
+    }
+    value: number = _priority_next(entity.get_saved_number("iface_priority"), button)
+    entity.set_saved_number("iface_priority", value)
+    _priority_panel(player, entity, value)
+}
+
+export init(ctx: BlockInitContext) {
+    ctx.set_material("iron")
+    ctx.set_hardness(2.2)
+    ctx.set_block_entity(e"me_interface_entity")
+    ctx.set_custom_render()
+    ctx.set_opaque_cube()
+    # DualityInterface.NUMBER_OF_STORAGE_SLOTS, the inventory getInternalInventory returns, and its
+    # nine pattern slots after it.
+    ctx.set_inventory_size(19)
+}
+
+# A broken node leaves the network at once rather than at the next scan. The game breaks the block
+# while its block entity still exists, so the saved slot and the store rows it wrote are readable
+# here: the slot is marked dead, its position row is removed and the graph is marked dirty, and the
+# root rebuilds the components a split leaves behind.
+export on_break(world: Level, x: number, y: number, z: number) {
+    entity_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if not entity_opt.has() {
+        return
+    }
+    entity: BlockEntity = entity_opt.unwrap()
+    # AEBaseTileBlock.breakBlock drops what TileEntity.getDrops names: everything the block holds.
+    drop_inventory(world, x, y, z)
+    slot_plus_one: number = entity.get_saved_number("node_slot")
+    if slot_plus_one == 0 {
+        return
+    }
+    store: Store = entity.get_store()
+    slot: number = slot_plus_one - 1
+    _spill(world, x, y, z, entity, store, slot)
+    store.set_list_number("nodes", slot, "alive", 0)
+    store.set_list_number("nodes", slot, "channels", 0)
+    store.set_list_number("nodes", slot, "active", 0)
+    store.set_list_text("nodes", slot, "grid", "")
+    store.remove(_at_key(world.dimension(), x, y, z))
+    store.set_number("dirty", 1)
+}
+
+# BlockInterface.onActivated opens GUI_INTERFACE: a 211 by 211 screen titled "ME Interface" with
+# the player's inventory at 8, 129, which also draws the Config, Stored Items and Patterns headings
+# at the reference's positions. The nine stored-item slots are inventory slots 0 to 8 at (8, 53) and
+# are bound, and the nine pattern slots at y 97 are slots 9 to 17. The nine config slots at y 35 are
+# ghost slots, whose rows the port keeps in the block entity's saved lists. The
+# priority tab GuiInterface adds sits at (154, 0).
+export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
+    held: Option[Item] = player.get_held_item()
+    if held.has() and not ctx.is_sneaking() and equals(held.unwrap(), item(resource_location("grug:me_network_tool"))) {
+        ctx.decline_use()
+        return
+    }
+    if held.has() {
+        if equals(held.unwrap(), item(resource_location("grug:me_memory_card"))) {
+            # The Memory Card copies or pastes through its own use (ToolMemoryCard).
+            ctx.decline_use()
+            return
+        }
+    }
+    if held.has() and _is_wrench(held.unwrap()) {
+        if ctx.is_sneaking() {
+            ctx.decline_use()
+        } else {
+            _rotate(world.get_block_entity(x, y, z).unwrap(), ctx.get_face())
+        }
+        return
+    }
+    entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
+    if not _may(entity, player, 8) {
+        return
+    }
+    _iface_panel(player, entity)
+}
+
+local _is_wrench(held: Item) bool {
+    return equals(held, item(resource_location("grug:me_certus_quartz_wrench"))) or equals(held, item(resource_location("grug:me_nether_quartz_wrench")))
+}
+
+# TileInterface.setSide: the far side's click turns the arrows round, the pointed side's clears them,
+# a first click points away from the clicked face, and any other turns a quarter about its axis.
+local _rotate(entity: BlockEntity, axis: number) {
+    point: number = entity.get_saved_number("iface_point")
+    opposite: number = axis + 1
+    if Math.remainder(axis, 2) == 1 {
+        opposite = axis - 1
+    }
+    if point == opposite {
+        entity.set_saved_number("iface_point", axis)
+    } else if point == axis {
+        entity.set_saved_number("iface_point", -1)
+    } else if point < 0 {
+        entity.set_saved_number("iface_point", opposite)
+    } else {
+        entity.set_saved_number("iface_point", _rotate_around(point * 6 + axis))
+    }
+}
+
+# Platform.rotateAround for a side and an axis across it, keyed side * 6 + axis.
+local _rotate_around(key: number) number {
+    if key == 16 or key == 23 or key == 33 or key == 26 {
+        return 0
+    }
+    if key == 17 or key == 22 or key == 32 or key == 27 {
+        return 1
+    }
+    if key == 5 or key == 10 or key == 31 or key == 24 {
+        return 2
+    }
+    if key == 4 or key == 11 or key == 30 or key == 25 {
+        return 3
+    }
+    if key == 3 or key == 8 or key == 13 or key == 18 {
+        return 4
+    }
+    if key == 2 or key == 9 or key == 12 or key == 19 {
+        return 5
+    }
+    return -1
+}
+
+local _iface_panel(player: Player, entity: BlockEntity) {
+    layout: GUI = gui(r"assets/grug/textures/gui/interface.png")
+    ink: Color = Color.rgb(64, 64, 64)
+    slot: number = 0
+    layout.set_size(211, 211)
+    layout.add_text("ME Interface", 8, 6, ink)
+    layout.add_text("Config", 18, 24, ink)
+    layout.add_text("Stored Items", 18, 73, ink)
+    layout.add_text("Patterns", 8, 86, ink)
+    layout.add_text("Inventory", 8, 118, ink)
+    layout.add_player_inventory(8, 129, 8, 187)
+    while slot < 9 {
+        _ghost_slot(layout, entity, slot)
+        layout.add_slot(slot, 8 + slot * 18, 53)
+        layout.add_slot(9 + slot, 8 + slot * 18, 97)
+        slot = slot + 1
+    }
+    layout.add_slot(18, 187, 8)
+    layout.set_slot_limit(18, 1)
+    layout.add_slot_filter(18, item(resource_location("grug:me_crafting_card")), 1)
+    layout.add_button("priority", "", 154, 0, 22, 22)
+    _toolbox(layout, player, 129)
+    layout.open(player, entity)
+}
+
+# AEBaseContainer's fake slot clicks on an interface's config: the left button sets the carried
+# stack with its count, or clears the slot with an empty cursor, and the right one adds or removes
+# one. The middle button does nothing.
+local _ghost_click(entity: BlockEntity, player: Player, argument: string) {
+    entity.set_saved_number("plan_wait", 0)
+    colon: number = String.index_of(argument, ":")
+    if colon < 0 {
+        return
+    }
+    slot_opt: Option[number] = String.to_integer(String.substring(argument, 0, colon))
+    button: string = String.substring(argument, colon + 1, String.length(argument))
+    if not slot_opt.has() or button == "2" {
+        return
+    }
+    slot: number = slot_opt.unwrap()
+    held: Option[ItemStack] = player.get_cursor_stack()
+    record: number = _config_record(entity, slot)
+    if button == "0" {
+        if held.has() {
+            _config_set(entity, slot, held.unwrap(), held.unwrap().count())
+        } else {
+            _config_clear(entity, slot)
+        }
+        return
+    }
+    if record >= 0 {
+        want: number = entity.get_saved_list_number("iface_config", record, "count")
+        if not held.has() {
+            if want <= 1 {
+                _config_clear(entity, slot)
+            } else {
+                entity.set_saved_list_number("iface_config", record, "count", want - 1)
+            }
+            return
+        }
+        item_opt: Option[Item] = entity.get_saved_list_item("iface_config", record)
+        if item_opt.has() and _listed_as(entity, record, held.unwrap()) {
+            entity.set_saved_list_number("iface_config", record, "count", Math.min(want + 1, item_max_stack(item_opt.unwrap())))
+            return
+        }
+    }
+    if held.has() {
+        _config_set(entity, slot, held.unwrap(), 1)
+    }
+}
+
+local _ghost_slot(layout: GUI, entity: BlockEntity, slot: number) {
+    x: number = 8 + slot * 18
+    layout.add_press_area(String.concat("cfg:", String.from_number(slot)), x, 35, 16, 16)
+    record: number = _config_record(entity, slot)
+    if record < 0 {
+        return
+    }
+    item_opt: Option[Item] = entity.get_saved_list_item("iface_config", record)
+    if not item_opt.has() {
+        return
+    }
+    layout.add_item(item_opt.unwrap(), entity.get_saved_list_number("iface_config", record, "damage"), x, 35, "")
+    layout.add_text(String.from_number(entity.get_saved_list_number("iface_config", record, "count")), x + 8, 44, Color.rgb(255, 255, 255))
+}
+
+# A block has one set of nine config rows, so its records carry side 0 beside the slot, as a part's
+# carry the side the part is on.
+local _config_record(entity: BlockEntity, slot: number) number {
+    index: number = 0
+    while index < entity.get_saved_list_size("iface_config") {
+        if entity.get_saved_list_number("iface_config", index, "side") == 0 and entity.get_saved_list_number("iface_config", index, "slot") == slot {
+            return index
+        }
+        index = index + 1
+    }
+    return -1
+}
+
+# Whether a config record names this stack's item, damage and data.
+local _listed_as(entity: BlockEntity, record: number, stack: ItemStack) bool {
+    kept: Option[ItemStack] = entity.get_saved_list_stack("iface_config", record)
+    if kept.has() {
+        return kept.unwrap().matches(stack)
+    }
+    return equals(entity.get_saved_list_item("iface_config", record).unwrap(), stack.item()) and entity.get_saved_list_number("iface_config", record, "damage") == stack.damage() and stack.matches(item_stack(stack.item(), stack.damage(), 1))
+}
+
+local _config_set(entity: BlockEntity, slot: number, item_stack_held: ItemStack, count: number) {
+    _config_clear(entity, slot)
+    record: number = entity.append_saved_list_record("iface_config")
+    entity.set_saved_list_number("iface_config", record, "side", 0)
+    entity.set_saved_list_number("iface_config", record, "slot", slot)
+    entity.set_saved_list_item("iface_config", record, item_stack_held.item())
+    entity.set_saved_list_number("iface_config", record, "damage", item_stack_held.damage())
+    entity.set_saved_list_stack("iface_config", record, item_stack_held.with_count(1))
+    entity.set_saved_list_number("iface_config", record, "count", count)
+}
+
+local _config_clear(entity: BlockEntity, slot: number) {
+    record: number = _config_record(entity, slot)
+    if record >= 0 {
+        entity.remove_saved_list_record("iface_config", record)
+    }
+}
+
+# The reference's priority screen, GuiPriority: 176 by 166, the title at (8, 6), the number box at
+# (62, 57), the eight amount buttons AEConfig.priorityByStacks lists in two rows at y 32 and 69, and
+# the parent screen's tab at (154, 0).
+local _priority_panel(player: Player, entity: BlockEntity, value: number) {
+    layout: GUI = gui(r"assets/grug/textures/gui/priority.png")
+    ink: Color = Color.rgb(64, 64, 64)
+    layout.set_size(176, 166)
+    layout.add_text("Priority", 8, 6, ink)
+    layout.add_text_field("type", String.from_number(value), 62, 57, 59, 9)
+    layout.add_button("plus1", "+1", 20, 32, 22, 20)
+    layout.add_button("plus10", "+10", 48, 32, 28, 20)
+    layout.add_button("plus100", "+100", 82, 32, 32, 20)
+    layout.add_button("plus1000", "+1000", 120, 32, 38, 20)
+    layout.add_button("minus1", "-1", 20, 69, 22, 20)
+    layout.add_button("minus10", "-10", 48, 69, 28, 20)
+    layout.add_button("minus100", "-100", 82, 69, 32, 20)
+    layout.add_button("minus1000", "-1000", 120, 69, 38, 20)
+    layout.add_button("back", "", 154, 0, 22, 22)
+    # GuiPriority's back tab shows the block it returns to.
+    layout.add_item(item(resource_location("grug:me_interface")), 0, 157, 3, "ME Interface")
+    layout.open(player, entity)
+}
+
+# The priority an amount button gives, clamped to the int range the server stores it in, because
+# PacketValueConfig reads it with Integer.parseInt.
+local _priority_next(value: number, button: string) number {
+    next: number = value
+    if button == "plus1" {
+        next = value + 1
+    } else if button == "plus10" {
+        next = value + 10
+    } else if button == "plus100" {
+        next = value + 100
+    } else if button == "plus1000" {
+        next = value + 1000
+    } else if button == "minus1" {
+        next = value - 1
+    } else if button == "minus10" {
+        next = value - 10
+    } else if button == "minus100" {
+        next = value - 100
+    } else if button == "minus1000" {
+        next = value - 1000
+    }
+    # The server reads the number box as an int and ignores a sum outside its range.
+    if next > 2147483647 or next < -2147483648 {
+        return value
+    }
+    return next
+}
+
+local _at_key(dim: string, x: number, y: number, z: number) string {
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(z))
+}
+
+# DualityInterface.addDrops also drops what still waits to be sent, and the port's inbox of items the
+# network refused goes with it. The stock is in the block's own slots, which drop with the block.
+local _spill(world: Level, x: number, y: number, z: number, entity: BlockEntity, store: Store, node: number) {
+    record: number = 0
+    while record < entity.get_saved_list_size("bus_pending") {
+        _spill_pending(world, x, y, z, entity, store, record)
+        record = record + 1
+    }
+    index: number = 0
+    while index < entity.get_saved_list_size("iface_send") {
+        item_opt: Option[Item] = entity.get_saved_list_item("iface_send", index)
+        if item_opt.has() {
+            count: number = entity.get_saved_list_number("iface_send", index, "count")
+            sent: ItemStack = item_stack(item_opt.unwrap(), entity.get_saved_list_number("iface_send", index, "damage"), count)
+            kept: Option[ItemStack] = entity.get_saved_list_stack("iface_send", index)
+            if kept.has() {
+                sent = kept.unwrap().with_count(count)
+            }
+            _drop(world, x, y, z, sent)
+        }
+        index = index + 1
+    }
+    inbox: string = String.concat("iface_inbox/", String.from_number(node))
+    inbox = String.concat(inbox, "/0")
+    while store.list_size(inbox) > 0 {
+        returned: Option[Item] = store.get_list_item(inbox, 0, "item")
+        marked: Option[ItemStack] = store.get_list_stack(inbox, 0, "stack")
+        if marked.has() {
+            _drop(world, x, y, z, marked.unwrap().with_count(store.get_list_number(inbox, 0, "count")))
+        } else if returned.has() {
+            _drop(world, x, y, z, item_stack(returned.unwrap(), store.get_list_number(inbox, 0, "damage"), store.get_list_number(inbox, 0, "count")))
+        }
+        store.list_remove(inbox, 0)
+    }
+}
+
+# A request in flight holds its stack, unless it is an extraction the network has not answered yet:
+# that one is taken back, and so is a return the network has not taken.
+local _spill_pending(world: Level, x: number, y: number, z: number, entity: BlockEntity, store: Store, record: number) {
+    returning: bool = entity.get_saved_list_number("bus_pending", record, "mode") == 5
+    tag: number = entity.get_saved_list_number("bus_pending", record, "tag")
+    stack: ItemStack = entity.get_saved_list_stack("bus_pending", record).unwrap()
+    amount: number = 0
+    if store.get_number(String.concat("res_done/", String.from_number(tag))) != 0 {
+        if returning {
+            amount = store.get_number(String.concat("res_rem/", String.from_number(tag)))
+        } else {
+            amount = store.get_number(String.concat("res_ext/", String.from_number(tag)))
+        }
+    } else {
+        at: number = store.list_size("request") - 1
+        while at >= 0 {
+            if store.get_list_number("request", at, "tag") == tag {
+                if returning {
+                    amount = stack.count()
+                }
+                store.list_remove("request", at)
+            }
+            at = at - 1
+        }
+    }
+    if amount > 0 {
+        _drop(world, x, y, z, stack.with_count(amount))
+    }
+}
+
+local _drop(world: Level, x: number, y: number, z: number, stack: ItemStack) {
+    dropped: ItemEntity = item_entity(world, x + 0.5, y + 0.5, z + 0.5, stack)
+    dropped.set_pickup_delay(10)
+    dropped.entity().spawn(world)
+}
+
+# GuiPriority.keyTyped: the box takes whole numbers, empty counts as 0, leading zeros are dropped
+# and a number outside the int range changes nothing. There is no cursor in the port's box, so a
+# lone minus sign is kept, to type a negative number after it.
+local _type_priority(player: Player, entity: BlockEntity, text: string) {
+    if text == "" or text == "-" {
+        entity.set_saved_number("iface_priority", 0)
+        return
+    }
+    typed: Option[number] = String.to_integer(text)
+    if not typed.has() or String.index_of(text, "+") >= 0 or String.length(text) > 16 {
+        _priority_panel(player, entity, entity.get_saved_number("iface_priority"))
+        return
+    }
+    value: number = typed.unwrap()
+    if value <= 2147483647 and value >= -2147483648 {
+        entity.set_saved_number("iface_priority", value)
+    }
+    if String.from_number(value) != text {
+        _priority_panel(player, entity, value)
+    }
+}
+
+# SecurityCache.hasPermission, for GuiBridge's check before a screen opens: a network with exactly
+# one active security terminal lets a player do what the card with their name gives, else what the
+# card with no name gives. Any other network lets everyone.
+local _may(entity: BlockEntity, player: Player, bit: number) bool {
+    slot_plus_one: number = entity.get_saved_number("node_slot")
+    if slot_plus_one == 0 {
+        return true
+    }
+    store: Store = entity.get_store()
+    grid: string = store.get_list_text("nodes", slot_plus_one - 1, "grid")
+    terminals: number = 0
+    keeper: number = 0
+    index: number = 0
+    while index < store.list_size("nodes") {
+        if grid != "" and store.get_list_number("nodes", index, "security_key") != 0 and store.get_list_number("nodes", index, "active") != 0 and store.get_list_text("nodes", index, "grid") == grid {
+            terminals = terminals + 1
+            keeper = index
+        }
+        index = index + 1
+    }
+    if terminals != 1 {
+        return true
+    }
+    key: string = String.concat("security_perm/", String.from_number(keeper))
+    name: string = player.get_name()
+    mask: number = 0
+    row: number = 0
+    while row < store.list_size(key) {
+        holder: string = store.get_list_text(key, row, "player")
+        if holder == name {
+            return Math.remainder(Math.floor(store.get_list_number(key, row, "mask") / bit), 2) == 1
+        }
+        if holder == "" {
+            mask = store.get_list_number(key, row, "mask")
+        }
+        row = row + 1
+    }
+    return Math.remainder(Math.floor(mask / bit), 2) == 1
+}
+
+# ContainerUpgradeable.hasToolbox: a player who carries a network tool sees its 3 by 3 of upgrade
+# slots beside the screen, at the bottom right.
+local _toolbox(layout: GUI, player: Player, top: number) {
+    tool: Item = item(resource_location("grug:me_network_tool"))
+    slot: number = 0
+    while slot < 36 {
+        held: Option[ItemStack] = player.get_inventory_stack(slot)
+        if held.has() and equals(held.unwrap().item(), tool) {
+            _toolbox_slots(layout, held.unwrap(), top)
+            return
+        }
+        slot = slot + 1
+    }
+}
+
+local _toolbox_slots(layout: GUI, stack: ItemStack, top: number) {
+    record: number = 0
+    while record < 9 {
+        layout.add_stack_slot(stack, "upgrades", record, 186 + Math.remainder(record, 3) * 18, top + Math.floor(record / 3) * 18)
+        record = record + 1
+    }
+    layout.add_stack_filter(item(resource_location("grug:me_capacity_card")))
+    layout.add_stack_filter(item(resource_location("grug:me_acceleration_card")))
+    layout.add_stack_filter(item(resource_location("grug:me_redstone_card")))
+    layout.add_stack_filter(item(resource_location("grug:me_fuzzy_card")))
+    layout.add_stack_filter(item(resource_location("grug:me_inverter_card")))
+    layout.add_stack_filter(item(resource_location("grug:me_crafting_card")))
+}

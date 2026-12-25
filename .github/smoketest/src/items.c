@@ -31,6 +31,23 @@ static union grug_value hf_item(ARGS) {
     return id(item_named(rl->str));
 }
 REGISTER(NULL, "item", hf_item);
+// No item table is kept, so only a namespace neither the game nor a grug mod has names no item.
+static union grug_value hf_find_item(ARGS) {
+    UNUSED;
+    struct obj* rl = get_obj(a[0]._id, K_RL);
+    if (!rl) return fail("find_item: not a ResourceLocation");  // SMOKETEST_EXCL_BRANCH@2026-12-24T18:30Z: find_item() is only called with a ResourceLocation the host made, so the not-a-ResourceLocation refusal cannot be taken
+    const char* name = rl->str;  // before new_obj, which may move the object table
+    uint64_t found = 0;
+    // A grug name is registered only when some mod has a block or item file for it.
+    if (!strncmp(name, "minecraft:", 10) || (!strncmp(name, "grug:", 5) && (block_file_of(name) || item_file_of(name)))) found = item_named(name);
+    uint64_t o = new_obj(K_OPTION);
+    if (found) {
+        objs[o - 1].has = true;
+        objs[o - 1].val = id(found);
+    }
+    return id(o);
+}
+REGISTER(NULL, "find_item", hf_find_item);
 
 // BlockDrop (Level.get_block_drop): one item, a whole count of at least 1 and a whole damage of at
 // least 0. The item name is kept in the arena (made by Level_get_block_drop below), so item_named
@@ -62,7 +79,8 @@ static union grug_value hf_item_stack(ARGS) {
 }
 REGISTER(NULL, "item_stack", hf_item_stack);
 
-// BlockPos: the two methods the committed block entity scripts and tests call.
+// BlockPos: the methods the committed block entity scripts and item scripts call, and the item use
+// that names the block it clicked.
 static union grug_value BlockPos_above_n(ARGS) {
     UNUSED;
     struct obj* p = get_obj(a[0]._id, K_BLOCKPOS);
@@ -83,6 +101,29 @@ static union grug_value BlockPos_center(ARGS) {
     return id(v);
 }
 REGISTER("BlockPos", "center", BlockPos_center);
+// BlockPos.x, .y and .z: the block's own coordinates, which a Level method takes, as opposed to the
+// center a hit point inside the block would use.
+static union grug_value BlockPos_x(ARGS) {
+    UNUSED;
+    struct obj* p = get_obj(a[0]._id, K_BLOCKPOS);
+    if (!p) return fail("BlockPos.x: not a BlockPos");  // SMOKETEST_EXCL_BRANCH@2026-12-09T09:23Z: grug type-checks the receiver, so no test can pass another object and the refusal is untaken
+    return num(p->x);
+}
+REGISTER("BlockPos", "x", BlockPos_x);
+static union grug_value BlockPos_y(ARGS) {
+    UNUSED;
+    struct obj* p = get_obj(a[0]._id, K_BLOCKPOS);
+    if (!p) return fail("BlockPos.y: not a BlockPos");  // SMOKETEST_EXCL_BRANCH@2026-12-09T09:23Z: grug type-checks the receiver, so no test can pass another object and the refusal is untaken
+    return num(p->y);
+}
+REGISTER("BlockPos", "y", BlockPos_y);
+static union grug_value BlockPos_z(ARGS) {
+    UNUSED;
+    struct obj* p = get_obj(a[0]._id, K_BLOCKPOS);
+    if (!p) return fail("BlockPos.z: not a BlockPos");  // SMOKETEST_EXCL_BRANCH@2026-12-09T09:23Z: grug type-checks the receiver, so no test can pass another object and the refusal is untaken
+    return num(p->z);
+}
+REGISTER("BlockPos", "z", BlockPos_z);
 
 struct inv_slot inv[INV_SLOTS + 1];
 static union grug_value TTC_get_player(ARGS) { UNUSED; return id(new_obj(K_PLAYER)); }
@@ -96,7 +137,7 @@ static union grug_value TTC_set_held_item(ARGS) {
     // The game moves the equip height by at most 0.4 a tick, so the rise is three ticks; this host
     // counts eight frames rather than modelling the easing, which only makes the wait longer.
     if (!inv[0].has) world_written(8);
-    inv[0].has = true; inv[0].item = a[2]._id; inv[0].count = 1;
+    inv[0].has = true; inv[0].item = a[2]._id; inv[0].count = 1; inv[0].data = 0; inv[0].damage = 0;  // a new stack has no data until something writes it, as set_item_in_slot
     return none();
 }
 REGISTER("TestTickContext", "set_held_item", TTC_set_held_item);
@@ -104,7 +145,7 @@ static union grug_value TTC_clear_held_item(ARGS) {
     UNUSED;
     if (!get_obj(a[1]._id, K_PLAYER)) return fail("TestTickContext.clear_held_item: not a Player");  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: grug type-checks the player argument, so no test can pass another object and the refusal is untaken
     if (inv[0].has) world_written(8);  // the hand eases back down, as above
-    inv[0].has = false; inv[0].count = 0;
+    inv[0].has = false; inv[0].count = 0; inv[0].data = 0;
     return none();
 }
 REGISTER("TestTickContext", "clear_held_item", TTC_clear_held_item);
@@ -153,6 +194,18 @@ static union grug_value Player_position(ARGS) {
     return id(v);
 }
 REGISTER("Player", "position", Player_position);
+static union grug_value Player_yaw(ARGS) {
+    UNUSED;
+    if (!get_obj(a[0]._id, K_PLAYER)) return fail("Player.yaw: not a Player");  // SMOKETEST_EXCL_BRANCH@2026-12-08T00:00Z: no committed test reads Player.yaw on a non-Player, so the not-a-Player refusal is untaken
+    return num(player_yaw);
+}
+REGISTER("Player", "yaw", Player_yaw);
+static union grug_value Player_pitch(ARGS) {
+    UNUSED;
+    if (!get_obj(a[0]._id, K_PLAYER)) return fail("Player.pitch: not a Player");  // SMOKETEST_EXCL_BRANCH@2026-12-08T00:00Z: no committed test reads Player.pitch on a non-Player, so the not-a-Player refusal is untaken
+    return num(player_pitch);
+}
+REGISTER("Player", "pitch", Player_pitch);
 
 // =============================================================================================
 // SECTION: Item list
@@ -240,6 +293,7 @@ void build_toy_items(void) {
         "minecraft:gold_ingot", "minecraft:copper_ingot", "minecraft:coal",
         "minecraft:oak_log", "minecraft:cobblestone", "minecraft:diamond", "minecraft:stick",
         "minecraft:glass", "minecraft:sand", "minecraft:gravel", "minecraft:clay_ball",
+        "minecraft:bedrock", "minecraft:diamond_sword",
     };
     for (size_t i = 0; i < sizeof vanilla / sizeof vanilla[0]; i++) {
         char display[128];
@@ -275,37 +329,145 @@ void build_toy_items(void) {
 // diamond sword and the two filled buckets, and inventory_insert-Test asks a water bucket through
 // insert_item_into_inventory). A name outside the table stacks to 64, and adding a 16-stack item
 // later is a row here rather than another branch at each caller (#865, #2039).
-static double declared_stack;
+uint64_t item_init_fn;
+static struct itemdef* itemdefs;
+static size_t nitemdefs;
+static struct itemdef cur_idef;
+void clear_item_defs(void) { nitemdefs = 0; }
+struct itemdef item_def(const char* name) {
+    for (size_t i = 0; i < nitemdefs; i++)
+        if (!strcmp(itemdefs[i].name, name)) return itemdefs[i];
+    struct itemdef def = {keep(xstrdup(name)), 64, 0, 0, 1, 1, "", false, NULL, {0}, 0};
+    static const struct { const char* name; double level, speed, durability; } pickaxes[] = {
+        {"minecraft:wooden_pickaxe", 0, 2, 59}, {"minecraft:stone_pickaxe", 1, 4, 131},
+        {"minecraft:iron_pickaxe", 2, 6, 250}, {"minecraft:diamond_pickaxe", 3, 8, 1561},
+    };
+    for (size_t i = 0; i < sizeof pickaxes / sizeof pickaxes[0]; i++)
+        if (!strcmp(pickaxes[i].name, name)) {
+            strcpy(def.tool, "pickaxe");
+            def.level = pickaxes[i].level; def.speed = pickaxes[i].speed; def.durability = pickaxes[i].durability; def.max_stack = 1;
+        }
+    struct blockdef* block = strncmp(name, "grug:", 5) ? NULL : blockdef_named(name);
+    if (block) {
+        memcpy(def.listed, block->listed, sizeof def.listed);
+        def.nlisted = block->nlisted;
+    }
+    for (size_t i = 0; i < G.f.len && !strncmp(name, "grug:", 5); i++) {
+        struct grug_file_info* fi = &G.f.ptr[i];
+        if (fi->file_id == UINT64_MAX || !fi->entity_type) continue;
+        if (strcmp(fi->entity_type, "Item") || strcmp(fi->entity_name, name + 5)) continue;
+        struct itemdef outer = cur_idef;
+        cur_idef = def;
+        void* ent = grug_create_entity(g_state, fi->file_id);
+        union grug_value arg = id(new_obj(K_CTX));
+        call_contained(ent, item_init_fn, &arg, 1);
+        grug_deinit_entity(g_state, ent);
+        def = cur_idef;
+        cur_idef = outer;
+    }
+    itemdefs = xrealloc(itemdefs, (nitemdefs + 1) * sizeof *itemdefs);
+    itemdefs[nitemdefs++] = def;
+    return def;
+}
 static union grug_value IIC_set_max_stack(ARGS) {
     UNUSED;
     double size = a[1]._number;
     if (!(size >= 1 && size <= 64 && size == floor(size))) return fail("ItemInitContext.set_max_stack: the size has to be a whole number from 1 to 64");  // SMOKETEST_EXCL@2026-12-24T12:00Z: a bad size fails the run at the declaration, and every committed item declares a legal one
-    declared_stack = size;
+    cur_idef.max_stack = size;
     return none();
 }
 REGISTER("ItemInitContext", "set_max_stack", IIC_set_max_stack);
-
-// What a grug item's init() declares, run afresh for each question, or 64 for a name that is no
-// Item file (a grug block's item) or an item that declares nothing.
-static double grug_item_max_stack(const char* entity) {
-    declared_stack = 64;
-    for (size_t i = 0; i < toy_files->len; i++) {
-        struct grug_file_info* fi = &toy_files->ptr[i];
-        if (fi->file_id == UINT64_MAX  // SMOKETEST_EXCL_BRANCH@2026-12-24T12:00Z: every file the tree holds has an id, so none is UINT64_MAX
-            || !fi->entity_type) continue;  // SMOKETEST_EXCL_BRANCH@2026-12-24T12:00Z: every file the tree holds has an entity type, so none is NULL
-        if (strcmp(fi->entity_type, "Item") || strcmp(fi->entity_name, entity)) continue;
-        uint64_t init_fn = grug_get_on_fn_id(g_state, "Item", "init");
-        void* ent = grug_create_entity(g_state, fi->file_id);
-        union grug_value arg = id(new_obj(K_CTX));
-        call_contained(ent, init_fn, &arg, 1);
-        grug_deinit_entity(g_state, ent);
-        break;
-    }
-    return declared_stack;
+static union grug_value IIC_set_dispenser_use(ARGS) { UNUSED; cur_idef.dispenser_use = true; return none(); }
+REGISTER("ItemInitContext", "set_dispenser_use", IIC_set_dispenser_use);
+static union grug_value IIC_set_part_host(ARGS) { UNUSED; cur_idef.part_host = keep(xstrdup(a[1]._string)); return none(); }
+REGISTER("ItemInitContext", "set_part_host", IIC_set_part_host);
+// ItemInitContext.add_listed_stack (listed_stacks-Test): one more stack of the item in the creative
+// list, with its own data bag, which TestTickContext.get_listed_stack reads back.
+static union grug_value IIC_add_listed_stack(ARGS) {
+    UNUSED;
+    if (cur_idef.nlisted >= 4) return fail("ItemInitContext.add_listed_stack: An item lists at most 4 extra stacks.");  // SMOKETEST_EXCL@2026-12-25T00:00Z: a fifth listed stack fails the run at the declaration, and every committed item lists at most one
+    struct store* s = new_item_data_store();
+    cur_idef.listed[cur_idef.nlisted++] = (uint64_t)(s - stores) + 1;
+    uint64_t o = new_obj(K_STORE);
+    objs[o - 1].x = (double)(s - stores);
+    return id(o);
 }
+REGISTER("ItemInitContext", "add_listed_stack", IIC_add_listed_stack);
+static union grug_value ST_get_listed_stack(ARGS) {
+    UNUSED;
+    struct obj* item = get_obj(a[1]._id, K_ITEM);
+    struct itemdef def = item_def(item->str);
+    double index = a[2]._number;
+    uint64_t o = new_obj(K_OPTION);
+    if (index >= 0 && index < def.nlisted && index == floor(index)) {
+        uint64_t st = new_obj(K_ITEM_STACK);  // after the option, because it can move the object table
+        objs[st - 1].val = a[1];
+        objs[st - 1].y = 1;
+        objs[st - 1].seed = def.listed[(int)index];
+        objs[o - 1].has = true;
+        objs[o - 1].val = id(st);
+    }
+    return id(o);
+}
+REGISTER("TestTickContext", "get_listed_stack", ST_get_listed_stack);
+static union grug_value IIC_set_durability(ARGS) {
+    UNUSED;
+    if (!(a[1]._number >= 1)) return fail("ItemInitContext.set_durability: the uses have to be at least 1, and were %g.", a[1]._number);
+    cur_idef.durability = a[1]._number;
+    cur_idef.max_stack = 1;
+    return none();
+}
+REGISTER("ItemInitContext", "set_durability", IIC_set_durability);
+static union grug_value IIC_set_tool(ARGS) {
+    UNUSED;
+    static const char* const classes[] = {"pickaxe", "axe", "shovel", "hoe", "sword"};
+    for (size_t i = 0; i < 5; i++)
+        if (!strcmp(a[1]._string, classes[i])) {
+            strcpy(cur_idef.tool, classes[i]);
+            cur_idef.level = a[2]._number;
+            cur_idef.speed = a[3]._number;
+            return none();
+        }
+    return fail("ItemInitContext.set_tool: \"%s\" is not a tool class.", a[1]._string);
+}
+REGISTER("ItemInitContext", "set_tool", IIC_set_tool);
+static union grug_value IIC_set_attack_damage(ARGS) {
+    UNUSED;
+    cur_idef.attack = a[1]._number;
+    return none();
+}
+REGISTER("ItemInitContext", "set_attack_damage", IIC_set_attack_damage);
+bool wear_slot(struct inv_slot* slot, double amount) {
+    if (!slot->has) return false;
+    struct itemdef def = item_def(objs[slot->item - 1].str);
+    if (def.durability <= 0) return false;
+    slot->damage += amount;
+    if (slot->damage <= def.durability) return false;
+    slot->damage = 0;
+    slot->data = 0;
+    if (--slot->count <= 0) { slot->has = false; slot->count = 0; }
+    return true;
+}
+static union grug_value ItemStack_wear(ARGS) {
+    UNUSED;
+    struct obj* st = get_obj(a[0]._id, K_ITEM_STACK);
+    if (!st) return fail("ItemStack.wear: not an ItemStack");
+    double amount = a[1]._number;
+    for (size_t i = 0; i < INV_SLOTS; i++) {
+        if (!st->seed || !inv[i].has || inv[i].data != st->seed) continue;
+        bool broke = wear_slot(&inv[i], amount);
+        st = get_obj(a[0]._id, K_ITEM_STACK);  // the item's init may have made objects
+        st->x = inv[i].damage;
+        st->y = inv[i].count;
+        return boolean(broke);
+    }
+    stubbed = true;  // a stack outside the inventory, which this host does not wear
+    return boolean(false);
+}
+REGISTER("ItemStack", "wear", ItemStack_wear);
 
 double item_max_stack(const char* name) {
-    if (!strncmp(name, "grug:", 5)) return grug_item_max_stack(name + 5);
+    if (!strncmp(name, "grug:", 5)) return item_def(name).max_stack;
     static const struct { const char* name; double size; } sizes[] = {
         {"minecraft:bucket", 1},
         {"minecraft:water_bucket", 1},
@@ -324,6 +486,16 @@ static union grug_value hf_item_max_stack(ARGS) {
     return num(item_max_stack(item->str));
 }
 REGISTER(NULL, "item_max_stack", hf_item_max_stack);
+
+// The damage an item breaks at: what a grug item's init() declared, or the game's own figure for the
+// vanilla tools the fixtures name. An item with no row cannot be damaged, so it answers 0.
+static union grug_value hf_item_max_damage(ARGS) {
+    UNUSED;
+    struct obj* item = get_obj(a[0]._id, K_ITEM);
+    if (!item) return fail("item_max_damage: not an Item");  // SMOKETEST_EXCL_BRANCH@2026-12-24T23:47Z: grug type-checks the item argument, so no test can pass another object and the refusal is untaken
+    return num(item_def(item->str).durability);
+}
+REGISTER(NULL, "item_max_damage", hf_item_max_damage);
 
 // The furnace's own fuel value for an item (item_burn_time-Test): the game's table, which the
 // committed test reads for coal, a lava bucket, a stick, a log, a bucket and a diamond. A name
@@ -351,6 +523,87 @@ static union grug_value hf_item_burn_time(ARGS) {
     return num(item_burn_time(item->str));
 }
 REGISTER(NULL, "item_burn_time", hf_item_burn_time);
+
+// The furnace's own smelting recipes (item_smelt_result), keyed by the input item and its damage: the
+// rows the committed tests read. A name and damage outside the table is no recipe, so it answers an
+// empty Option the way the furnace's own lookup does for an item it has no recipe for. The table is
+// documented in the mod's tests rather than being a stub, because a recipe lookup has an honest
+// answer for every item while a loot table the toy does not model has none (Level.get_block_drop).
+static const struct vanilla_smelt {
+    const char* input;
+    int damage;
+    const char* output;
+    int output_damage;
+} vanilla_smelts[] = {
+    {"minecraft:cobblestone", 0, "minecraft:stone", 0},
+    {"minecraft:sand", 0, "minecraft:glass", 0},
+    {"minecraft:iron_ore", 0, "minecraft:iron_ingot", 0},
+    {"minecraft:gold_ore", 0, "minecraft:gold_ingot", 0},
+    {"minecraft:clay_ball", 0, "minecraft:brick", 0},
+};
+// add_smelting_recipe: the recipes mods register, one per input item and damage, a later one
+// replacing an earlier one as a server that starts again does.
+static struct mod_smelt { char* input; int damage; char* output; int output_damage, count; }* mod_smelts;
+static size_t nmod_smelts;
+static struct mod_smelt* find_mod_smelt(const char* input, int damage) {
+    for (size_t i = 0; i < nmod_smelts; i++)
+        if (mod_smelts[i].damage == damage && !strcmp(mod_smelts[i].input, input)) return &mod_smelts[i];
+    return NULL;
+}
+static union grug_value hf_add_smelting_recipe(ARGS) {
+    UNUSED;
+    const char* input = get_obj(a[0]._id, K_ITEM)->str;
+    int damage = (int)java_int(a[1]._number);
+    struct obj* output = get_obj(a[2]._id, K_ITEM_STACK);
+    double experience = a[3]._number;
+    if (!(experience >= 0)) return fail("add_smelting_recipe: The experience has to be at least 0, and was %g.", experience);
+    struct mod_smelt* r = find_mod_smelt(input, damage);
+    if (!r) {
+        mod_smelts = xrealloc(mod_smelts, (nmod_smelts + 1) * sizeof *mod_smelts);
+        r = &mod_smelts[nmod_smelts++];
+        r->input = xstrdup(input);
+        r->damage = damage;
+    } else {
+        free(r->output);
+    }
+    r->output = xstrdup(get_obj(output->val._id, K_ITEM)->str);
+    r->output_damage = (int)java_int(output->x);
+    r->count = (int)output->y;
+    return none();
+}
+REGISTER(NULL, "add_smelting_recipe", hf_add_smelting_recipe);
+static union grug_value hf_item_smelt_result(ARGS) {
+    UNUSED;
+    struct obj* item = get_obj(a[0]._id, K_ITEM);
+    if (!item) return fail("item_smelt_result: not an Item");  // SMOKETEST_EXCL_BRANCH@2026-12-09T09:23Z: grug type-checks the item argument, so no test can pass another object and the refusal is untaken
+    const char* name = item->str;  // before new_obj, which may move the object table
+    int damage = (int)java_int(a[1]._number);
+    const char* output = NULL;
+    int output_damage = 0, count = 1;
+    struct mod_smelt* r = find_mod_smelt(name, damage);
+    if (r) {
+        output = r->output;
+        output_damage = r->output_damage;
+        count = r->count;
+    }
+    for (size_t i = 0; !output && i < sizeof vanilla_smelts / sizeof vanilla_smelts[0]; i++) {
+        if (strcmp(vanilla_smelts[i].input, name) || vanilla_smelts[i].damage != damage) continue;
+        output = vanilla_smelts[i].output;
+        output_damage = vanilla_smelts[i].output_damage;
+    }
+    uint64_t o = new_obj(K_OPTION);
+    if (output) {
+        uint64_t out = item_named(output);
+        uint64_t st = new_obj(K_ITEM_STACK);
+        objs[st - 1].val = id(out);
+        objs[st - 1].x = (double)output_damage;
+        objs[st - 1].y = count;
+        objs[o - 1].has = true;
+        objs[o - 1].val = id(st);
+    }
+    return id(o);
+}
+REGISTER(NULL, "item_smelt_result", hf_item_smelt_result);
 
 // The item a consumed item leaves behind (item_container_item-Test): a filled bucket leaves an
 // empty one, as every version but Alpha registers it, and any other item leaves nothing.

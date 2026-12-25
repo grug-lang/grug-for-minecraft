@@ -1,0 +1,10 @@
+# A whole index past the last record names nothing, so it is reported rather than reading past the
+# end of the list.
+export tick(ctx: TestTickContext) {
+    store: Store = ctx.get_store()
+
+    store.list_append("grids")
+
+    ctx.expect_error("There is no record at index 1")
+    value: number = store.get_list_number("grids", 1, "channels")
+}

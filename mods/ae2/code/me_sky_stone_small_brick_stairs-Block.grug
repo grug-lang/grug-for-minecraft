@@ -1,0 +1,7 @@
+# Sky Stone Small Brick Stairs (SkyStoneSmallBrickStairBlock): the game's own stair, facing the way the player
+# looks and upside down when placed from above. The texture is drawn in the graphics phase.
+export init(ctx: BlockInitContext) {
+    ctx.set_material("stone")
+    ctx.set_hardness(50.0)
+    ctx.set_explosion_resistance(30.0)
+}

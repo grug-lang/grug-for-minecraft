@@ -1,0 +1,41 @@
+# AEBaseSlabBlock: a slab goes into the lower half when it is placed on a floor and into the upper
+# half when it is placed against a ceiling, a second slab of the same kind fills the other half, and
+# a doubled slab drops two.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    level.place_block(x, y, z, "minecraft:stone")
+    level.place_block(x + 2, y + 2, z, "minecraft:stone")
+    level.place_block(x + 4, y, z, "minecraft:stone")
+
+    _click(ctx, level, player, x, y, z, 1, "grug:me_certus_quartz_slab")
+    ctx.assert(level.get_block(x, y + 1, z) == "grug:me_certus_quartz_slab", "The slab is placed on the floor.")
+    ctx.assert(level.get_block_metadata(x, y + 1, z) == 0, "A slab on a floor is the lower half.")
+
+    _click(ctx, level, player, x + 2, y + 2, z, 0, "grug:me_certus_quartz_slab")
+    ctx.assert(level.get_block_metadata(x + 2, y + 1, z) == 1, "A slab under a ceiling is the upper half.")
+
+    _click(ctx, level, player, x, y + 1, z, 1, "grug:me_certus_quartz_slab")
+    ctx.assert(level.get_block_metadata(x, y + 1, z) == 2, "A second slab on the lower half doubles it.")
+    ctx.assert(level.is_air(x, y + 2, z), "Doubling places nothing above.")
+    ctx.assert(level.get_block_drop(x, y + 1, z).unwrap().count() == 2, "A doubled slab drops two.")
+    ctx.assert(level.get_block_drop(x + 2, y + 1, z).unwrap().count() == 1, "A single slab drops one.")
+
+    _click(ctx, level, player, x + 2, y + 1, z, 0, "grug:me_certus_quartz_slab")
+    ctx.assert(level.get_block_metadata(x + 2, y + 1, z) == 2, "A second slab under the upper half doubles it.")
+
+    _click(ctx, level, player, x + 4, y, z, 1, "grug:me_fluix_slab")
+    _click(ctx, level, player, x + 4, y + 1, z, 1, "grug:me_certus_quartz_slab")
+    ctx.assert(level.get_block_metadata(x + 4, y + 1, z) == 0, "Another kind of slab does not double it.")
+    ctx.assert(level.get_block(x + 4, y + 2, z) == "grug:me_certus_quartz_slab", "Another kind goes on top.")
+}
+
+local _click(ctx: TestTickContext, level: Level, player: Player, x: number, y: number, z: number, face: number, name: string) {
+    ctx.set_held_item(player, item(resource_location(name)))
+    ctx.use_block_face(level, x, y, z, face)
+}

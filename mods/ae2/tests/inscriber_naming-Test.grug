@@ -1,0 +1,56 @@
+# TileInscriber's renaming: a name press gives the item its InscribeName, and a name press with no
+# name takes the item's own name away.
+step: number = 0
+ticks: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_inscriber")
+        level.place_block(x + 2, y, z, "grug:me_inscriber")
+        named: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        named.set_item_in_slot(0, item(resource_location("grug:me_name_press")), 1)
+        press: ItemStack = named.get_item_stack_in_slot(0).unwrap()
+        data: Store = press.get_data()
+        row: number = data.list_append("inscribe")
+        data.set_list_text("inscribe", row, "name", "Kiln")
+        named.set_item_stack_in_slot(0, press)
+        named.set_item_in_slot(2, item(resource_location("minecraft:cobblestone")), 1)
+        cleared: BlockEntity = level.get_block_entity(x + 2, y, z).unwrap()
+        cleared.set_item_in_slot(0, item(resource_location("grug:me_name_press")), 1)
+        cleared.set_item_in_slot(2, item(resource_location("minecraft:cobblestone")), 1)
+        stone: ItemStack = cleared.get_item_stack_in_slot(2).unwrap()
+        stone.set_custom_name("Old")
+        cleared.set_item_stack_in_slot(2, stone)
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    ticks = ticks + 1
+    named: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    cleared: BlockEntity = level.get_block_entity(x + 2, y, z).unwrap()
+    _refill(named)
+    _refill(cleared)
+    if named.get_item_count_in_slot(3) == 0 or cleared.get_item_count_in_slot(3) == 0 {
+        ctx.assert(ticks < 400, "Both inscribers should finish naming.")
+        ctx.not_done()
+        return
+    }
+    first: ItemStack = named.get_item_stack_in_slot(3).unwrap()
+    ctx.assert(first.get_custom_name().unwrap() == "Kiln", "The press should name the item.")
+    second: ItemStack = cleared.get_item_stack_in_slot(3).unwrap()
+    ctx.assert(not second.get_custom_name().has(), "An unnamed press should take the name away.")
+}
+
+local _refill(entity: BlockEntity) {
+    room: number = 1500.0 - entity.get_energy_stored()
+    if room > 0.0 {
+        entity.receive_energy(room)
+    }
+}

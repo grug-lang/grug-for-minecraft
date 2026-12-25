@@ -1,5 +1,7 @@
 package net.grug.minecraft.grug;
 
+import java.util.Map;
+
 /**
  * One textured face of a model element, as the draw_model host function recorded it during a block
  * entity's render pass.
@@ -28,6 +30,11 @@ public final class GrugQuad {
     private final double[] positions;
     private final double[] uvs;
 
+    /** The texture variable the face names, without its {@code #}, or null when it names a file. */
+    private final String key;
+
+    private final boolean bright;
+
     /**
      * @param texture the texture reference, namespace and all, such as {@code
      *     grug:block/redstone_engine_base}
@@ -35,11 +42,48 @@ public final class GrugQuad {
      * @param uvs the four corners' u and v, eight numbers in corner order
      */
     public GrugQuad(String texture, int side, int cullSide, double[] positions, double[] uvs) {
+        this(texture, side, cullSide, positions, uvs, null, false);
+    }
+
+    GrugQuad(
+            String texture,
+            int side,
+            int cullSide,
+            double[] positions,
+            double[] uvs,
+            String key,
+            boolean bright) {
         this.texture = texture;
         this.side = side;
         this.cullSide = cullSide;
         this.positions = positions.clone();
         this.uvs = uvs.clone();
+        this.key = key;
+        this.bright = bright;
+    }
+
+    /** Whether the face is drawn at full brightness, whatever the world's light. */
+    public boolean bright() {
+        return bright;
+    }
+
+    /**
+     * This face with the texture a render pass gave its variable, and full bright when the pass
+     * asked for that.
+     */
+    GrugQuad dressed(Map<String, String> textures, boolean fullBright) {
+        String replaced = key == null ? null : textures.get(key);
+        if (replaced == null && !fullBright) {
+            return this;
+        }
+        return new GrugQuad(
+                replaced == null ? texture : replaced,
+                side,
+                cullSide,
+                positions,
+                uvs,
+                key,
+                bright || fullBright);
     }
 
     /** The texture reference, such as {@code grug:block/redstone_engine_base}. */
@@ -85,6 +129,55 @@ public final class GrugQuad {
         return result;
     }
 
+    /** The unit vector a side points along. */
+    public static int[] normal(int side) {
+        return NORMALS[side].clone();
+    }
+
+    /** The side whose unit vector is {@code normal}. */
+    static int sideOf(int[] normal) {
+        if (normal[1] != 0) {
+            return normal[1] < 0 ? 0 : 1;
+        }
+        if (normal[2] != 0) {
+            return normal[2] < 0 ? 2 : 3;
+        }
+        return normal[0] < 0 ? 4 : 5;
+    }
+
+    /** Where a side points after {@link #turned} by the same quarter turns. */
+    static int turnedSide(int side, int xTurns, int yTurns, int zTurns) {
+        int result = side;
+        int[] turns = {xTurns, yTurns, zTurns};
+        for (int axis = 2; axis >= 0; axis--) {
+            for (int i = Math.floorMod(-turns[axis], 4); i > 0; i--) {
+                result = turnedSide(result, (axis + 1) % 3, (axis + 2) % 3);
+            }
+        }
+        return result;
+    }
+
+    /**
+     * This face turned about the block's centre by any angle about one axis, 0 for x, 1 for y and 2
+     * for z, clockwise seen from the axis's positive end. The side and cull side stay, so only a
+     * draw that is not lit by side may use an angle that is not whole quarter turns.
+     */
+    GrugQuad rotated(int axis, double degrees) {
+        int from = (axis + 1) % 3;
+        int to = (axis + 2) % 3;
+        double radians = Math.toRadians(degrees);
+        double cos = Math.cos(radians);
+        double sin = Math.sin(radians);
+        double[] turned = positions.clone();
+        for (int corner = 0; corner < 4; corner++) {
+            double a = positions[corner * 3 + from] - 0.5;
+            double b = positions[corner * 3 + to] - 0.5;
+            turned[corner * 3 + from] = 0.5 + a * cos + b * sin;
+            turned[corner * 3 + to] = 0.5 - a * sin + b * cos;
+        }
+        return new GrugQuad(texture, side, cullSide, turned, uvs, key, bright);
+    }
+
     /**
      * This face moved by the given number of blocks along the world's axes, which is where a part
      * that slides along the way the model faces ends up whichever way the model was turned. The
@@ -97,7 +190,7 @@ public final class GrugQuad {
             moved[corner * 3 + 1] += dy;
             moved[corner * 3 + 2] += dz;
         }
-        return new GrugQuad(texture, side, cullSide, moved, uvs);
+        return new GrugQuad(texture, side, cullSide, moved, uvs, key, bright);
     }
 
     /** One counter-clockwise quarter turn about the axis, 0 for x, 1 for y and 2 for z. */
@@ -112,7 +205,13 @@ public final class GrugQuad {
             turned[corner * 3 + to] = 0.5 + a;
         }
         return new GrugQuad(
-                texture, turnedSide(side, from, to), turnedSide(cullSide, from, to), turned, uvs);
+                texture,
+                turnedSide(side, from, to),
+                turnedSide(cullSide, from, to),
+                turned,
+                uvs,
+                key,
+                bright);
     }
 
     /**
@@ -126,13 +225,7 @@ public final class GrugQuad {
         int[] turned = normal.clone();
         turned[from] = -normal[to];
         turned[to] = normal[from];
-        if (turned[1] != 0) {
-            return turned[1] < 0 ? 0 : 1;
-        }
-        if (turned[2] != 0) {
-            return turned[2] < 0 ? 2 : 3;
-        }
-        return turned[0] < 0 ? 4 : 5;
+        return sideOf(turned);
     }
 
     public double x(int corner) {

@@ -1,0 +1,6 @@
+# A screen refuses a panel size or text it cannot draw.
+export tick(ctx: TestTickContext) {
+    layout: GUI = gui(r"assets/grug/textures/gui/crafting.png")
+    ctx.expect_error("GUI.set_size: The width has to be a whole number from 1 to 4096, and was 0.")
+    layout.set_size(0, 166)
+}

@@ -1,0 +1,30 @@
+# Watches a Tiny TNT for the redstone signal that primes it (BlockTinyTNT.onNeighborBlockChange and
+# onBlockAdded). The block's own script runs the primed block that takes its place.
+
+export on_neighbor_change() {
+    _prime_if_powered()
+}
+
+# A block placed beside a source is primed without any neighbor change reaching it, so the first tick
+# looks once.
+export tick() {
+    if me.get_saved_number("checked") == 0 {
+        me.set_saved_number("checked", 1)
+        _prime_if_powered()
+    }
+}
+
+local _prime_if_powered() {
+    pos: BlockPos = me.block_pos()
+    x: number = pos.x()
+    y: number = pos.y()
+    z: number = pos.z()
+    level: Level = me.level()
+    if not level.has_neighbor_signal(x, y, z) {
+        return
+    }
+    level.place_block(x, y, z, "minecraft:air")
+    lit: PrimedBlock = primed_block(level, "grug:me_tiny_tnt", x + 0.5, y + 0.5, z + 0.5, 80)
+    lit.spawn()
+    level.play_sound(x + 0.5, y + 0.5, z + 0.5, "minecraft:entity.tnt.primed", 1.0, 1.0)
+}

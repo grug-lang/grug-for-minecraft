@@ -1,0 +1,62 @@
+# ItemFacade (#2775): a facade covers one side of a cabled bus and carries its block and metadata, a
+# second one on that side and one on a bus with no cable are refused, it leaves the network as it was
+# and breaking the bus gives each facade back.
+step: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(400)
+}
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 1
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+    facade: Item = item(resource_location("grug:me_cable_facade"))
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_cable_bus")
+        level.place_block(x + 3, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x, y, z)
+        step = 1
+        ctx.not_done()
+        return
+    }
+    if step == 1 {
+        bus: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        if bus.get_saved_number("node_slot") == 0 {
+            ctx.not_done()
+            return
+        }
+        ctx.set_held_item(player, facade)
+        bag: Store = player.get_held_stack().unwrap().get_data()
+        row: number = bag.list_append("facade")
+        bag.set_list_item("facade", row, "item", item(resource_location("minecraft:planks")))
+        bag.set_list_number("facade", row, "meta", 2)
+        ctx.use_block_face(level, x, y, z, 1)
+        ctx.assert(bus.get_saved_list_size("facades") == 1, "The facade should cover the side.")
+        ctx.assert(equals(bus.get_saved_list_item("facades", 0).unwrap(), item(resource_location("minecraft:planks"))), "The facade should keep its block.")
+        ctx.assert(bus.get_saved_list_number("facades", 0, "meta") == 2 and bus.get_saved_list_number("facades", 0, "side") == 1, "The facade should keep its metadata and side.")
+        ctx.assert(not player.get_held_item().has(), "Placing should take the facade.")
+
+        ctx.set_held_item(player, facade)
+        ctx.use_block_face(level, x, y, z, 1)
+        ctx.assert(bus.get_saved_list_size("facades") == 1, "A covered side should refuse a second facade.")
+        ctx.use_block_face(level, x, y, z, 2)
+        ctx.assert(bus.get_saved_list_size("facades") == 2, "Another side should take one.")
+        ctx.assert(equals(bus.get_saved_list_item("facades", 1).unwrap(), item(resource_location("minecraft:glass"))), "A facade with no data covers with glass.")
+        ctx.assert(bus.get_saved_list_size("parts") == 1, "A facade is not a part.")
+
+        ctx.set_held_item(player, facade)
+        ctx.use_block_face(level, x + 3, y, z, 1)
+        ctx.assert(level.get_block_entity(x + 3, y, z).unwrap().get_saved_list_size("facades") == 0, "A bus with no cable should take no facade.")
+        ctx.break_block(level, x, y, z)
+        step = 2
+        ctx.not_done()
+        return
+    }
+    ctx.assert(level.count_item_entities_of(x, y, z, 2, facade) == 2, "Breaking the bus should give both facades back.")
+}

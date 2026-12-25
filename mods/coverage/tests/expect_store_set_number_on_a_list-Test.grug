@@ -1,0 +1,10 @@
+# Writing a number over a key that holds a list is reported, so a mod that reuses a name by mistake
+# is told instead of losing the list it saved.
+export tick(ctx: TestTickContext) {
+    store: Store = ctx.get_store()
+
+    store.list_append("grids")
+
+    ctx.expect_error("Store.set_number: the key grids holds a list")
+    store.set_number("grids", 1)
+}

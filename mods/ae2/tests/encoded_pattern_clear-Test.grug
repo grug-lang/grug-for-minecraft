@@ -1,0 +1,14 @@
+# ItemEncodedPattern.clearPattern: sneaking and right-clicking an encoded pattern turns it back into a
+# blank pattern, and an ordinary right-click leaves it alone.
+export tick(ctx: TestTickContext) {
+    player: Player = ctx.get_player()
+    encoded: Item = item(resource_location("grug:me_encoded_pattern"))
+    blank: Item = item(resource_location("grug:me_blank_pattern"))
+    ctx.set_held_item(player, encoded)
+    ctx.use_held_item(player)
+    ctx.assert(equals(player.get_held_item().unwrap(), encoded), "A right click without sneaking should keep the pattern.")
+    ctx.set_sneaking(player, true)
+    ctx.use_held_item(player)
+    ctx.assert(equals(player.get_held_item().unwrap(), blank), "A sneaking right click should give back a blank pattern.")
+    ctx.set_sneaking(player, false)
+}

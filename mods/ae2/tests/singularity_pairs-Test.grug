@@ -1,0 +1,88 @@
+# EntitySingularity: an explosion turns dropped singularities and ender dust into pairs of quantum
+# entangled singularities that share a frequency, and leaves the pairs and the rest of the dust alone.
+step: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y()
+    z: number = origin.z()
+
+    if step == 0 {
+        _drop(level, x, y, z, "grug:me_singularity", 2)
+        _drop(level, x + 1, y, z, "grug:me_ender_dust", 3)
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        level.explode(x, y, z, 1.0)
+        step = 2
+        ctx.not_done()
+    } else if step == 2 {
+        ctx.assert(_count(level, x, y, z, "grug:me_singularity") == 0, "Both singularities are used up.")
+        ctx.assert(_count(level, x, y, z, "grug:me_ender_dust") == 1, "One ender dust is left.")
+        ctx.assert(_count(level, x, y, z, "grug:me_quantum_entangled_singularity") == 4, "Two pairs should form.")
+        ctx.assert(_pairs(level, x, y, z) == 2, "Each pair is its own stack of two.")
+        ctx.assert(_freq(level, x, y, z, 0) != _freq(level, x, y, z, 1), "The pairs have their own frequencies.")
+        level.explode(x, y, z, 1.0)
+        step = 3
+        ctx.not_done()
+    } else {
+        ctx.assert(_count(level, x, y, z, "grug:me_quantum_entangled_singularity") == 4, "An explosion leaves the pairs alone.")
+        ctx.assert(_count(level, x, y, z, "grug:me_ender_dust") == 1, "An explosion leaves the dust alone.")
+    }
+}
+
+local _drop(level: Level, x: number, y: number, z: number, name: string, count: number) {
+    stack: ItemStack = item_stack(item(resource_location(name)), 0, count)
+    item_entity(level, x, y, z, stack).entity().spawn(level)
+}
+
+local _count(level: Level, x: number, y: number, z: number, name: string) number {
+    total: number = 0
+    count: number = level.count_item_entities(x, y, z, 3.0)
+    index: number = 0
+    while index < count {
+        stack: ItemStack = level.get_item_entity(x, y, z, 3.0, index).unwrap().stack()
+        if equals(stack.item(), item(resource_location(name))) {
+            total = total + stack.count()
+        }
+        index = index + 1
+    }
+    return total
+}
+
+local _pairs(level: Level, x: number, y: number, z: number) number {
+    pairs: number = 0
+    count: number = level.count_item_entities(x, y, z, 3.0)
+    index: number = 0
+    while index < count {
+        stack: ItemStack = level.get_item_entity(x, y, z, 3.0, index).unwrap().stack()
+        if equals(stack.item(), item(resource_location("grug:me_quantum_entangled_singularity"))) {
+            size: number = stack.count()
+            if size == 2 {
+                pairs = pairs + 1
+            }
+        }
+        index = index + 1
+    }
+    return pairs
+}
+
+# The frequency of the pair at the given place among the pairs.
+local _freq(level: Level, x: number, y: number, z: number, which: number) number {
+    seen: number = 0
+    count: number = level.count_item_entities(x, y, z, 3.0)
+    index: number = 0
+    while index < count {
+        stack: ItemStack = level.get_item_entity(x, y, z, 3.0, index).unwrap().stack()
+        if equals(stack.item(), item(resource_location("grug:me_quantum_entangled_singularity"))) {
+            if seen == which {
+                return stack.get_data().get_number("freq")
+            }
+            seen = seen + 1
+        }
+        index = index + 1
+    }
+    return -1
+}

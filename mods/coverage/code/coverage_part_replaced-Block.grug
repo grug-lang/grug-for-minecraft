@@ -1,0 +1,6 @@
+# Fixture for set_replaceable and set_untargetable: a part takes this block's cell.
+export init(ctx: BlockInitContext) {
+    ctx.set_material("stone")
+    ctx.set_replaceable()
+    ctx.set_untargetable()
+}

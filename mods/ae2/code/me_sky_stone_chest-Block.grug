@@ -1,0 +1,81 @@
+# Sky Stone Chest (BlockSkyChest metadata 0, rv3-beta-6 #2439): Material.rock with hardness 50 and
+# blast resistance 150, a 36-slot TileSkyChest, and custom collision boxes. A meteorite's central
+# chest is this form; code/main-Server.grug places it and fills it (#2563). The
+# reference's chest texture and its opening lid are renderer work (wave seven).
+export init(ctx: BlockInitContext) {
+    ctx.set_material("stone")
+    ctx.set_hardness(50.0)
+    ctx.set_explosion_resistance(30.0)
+    ctx.set_inventory_size(36)
+    ctx.set_shape()
+    ctx.set_block_entity(e"me_sky_stone_chest_entity")
+    ctx.set_custom_render()
+}
+
+# AEBaseTileBlock.breakBlock drops a tile entity's inventory through AEBaseTile.getDrops before the
+# block goes, so the chest's 36 slots spill out with the chest itself.
+export on_break(world: Level, x: number, y: number, z: number) {
+    drop_inventory(world, x, y, z)
+}
+
+# AEBaseItemBlock.placeBlockAt: the machine faces the player who placed it.
+export placed(world: Level, x: number, y: number, z: number, placer: Player) {
+    world.get_block_entity(x, y, z).unwrap().orient_to(placer)
+}
+
+# BlockSkyChest metadata 0: the boxes the reference's own class declares, made block-local.
+export shape(ctx: ShapeContext, world: Level, x: number, y: number, z: number) {
+    ctx.add_collision_box(0.05, 0.05, 0.05, 0.95, 0.95, 0.95)
+    ctx.add_selection_box(0.06, 0.06, 0.06, 0.94, 0.94, 0.94)
+}
+
+# BlockSkyChest.onActivated opens GUI_SKYCHEST: a 176 by 195 screen that draws its title at 8, 8
+# and the inventory label at 8, 101, with the player's inventory at 8, 113. Its 36 slots fill a
+# nine by four grid from (8, 24), as ContainerSkyChest adds them.
+export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
+    if _tool_takes_click(ctx, player) {
+        ctx.decline_use()
+        return
+    }
+    layout: GUI = gui(r"assets/grug/textures/gui/skychest.png")
+    ink: Color = Color.rgb(64, 64, 64)
+    slot: number = 0
+    layout.set_size(176, 195)
+    layout.add_text("Sky Stone Chest", 8, 8, ink)
+    layout.add_text("Inventory", 8, 101, ink)
+    layout.add_player_inventory(8, 113, 8, 171)
+    while slot < 36 {
+        layout.add_slot(slot, 8 + Math.remainder(slot, 9) * 18, 24 + Math.floor(slot / 9) * 18)
+        slot = slot + 1
+    }
+    entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
+    layout.open(player, entity)
+    _see_presses(entity, player)
+}
+
+# GuiBridge's press achievement: opening a screen that holds an inscriber press earns it.
+local _see_presses(entity: BlockEntity, player: Player) {
+    slot: number = 0
+    while slot < 36 {
+        held: Option[Item] = entity.get_item_in_slot(slot)
+        if held.has() {
+            if equals(held.unwrap(), item(resource_location("grug:me_logic_processor_press"))) or equals(held.unwrap(), item(resource_location("grug:me_engineering_processor_press"))) or equals(held.unwrap(), item(resource_location("grug:me_calculation_processor_press"))) or equals(held.unwrap(), item(resource_location("grug:me_silicon_press"))) {
+                player.award_achievement("Presses")
+            }
+        }
+        slot = slot + 1
+    }
+}
+
+# The reference's wrench and network tool act before the block does (onItemUseFirst), so the block
+# leaves their click to them. A sneaking network tool is handed to the block.
+local _tool_takes_click(ctx: BlockUseContext, player: Player) bool {
+    held: Option[Item] = player.get_held_item()
+    if not held.has() {
+        return false
+    }
+    if equals(held.unwrap(), item(resource_location("grug:me_certus_quartz_wrench"))) or equals(held.unwrap(), item(resource_location("grug:me_nether_quartz_wrench"))) {
+        return true
+    }
+    return not ctx.is_sneaking() and equals(held.unwrap(), item(resource_location("grug:me_network_tool")))
+}

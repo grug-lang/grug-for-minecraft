@@ -1,0 +1,46 @@
+# A sneaking click with a quartz wrench takes off the one part it hits, as PartPlacement does: the
+# part on the clicked face with what its slots hold, else the cable, and the bus goes with its last
+# part.
+step: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x()) + 1
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x, y, z)
+        ctx.set_held_item(player, item(resource_location("grug:me_crafting_terminal")))
+        ctx.use_block_face(level, x, y, z, 3)
+        ctx.clear_held_item(player)
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        bus: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        if bus.get_saved_number("node_slot") == 0 {
+            ctx.not_done()
+            return
+        }
+        bus.set_item_in_slot(57, item(resource_location("minecraft:oak_log")), 3)
+        ctx.set_sneaking(player, true)
+        ctx.set_held_item(player, item(resource_location("grug:me_certus_quartz_wrench")))
+        ctx.use_block_face(level, x, y, z, 3)
+        ctx.assert(bus.get_saved_list_size("parts") == 1, "Only the terminal should come off.")
+        ctx.assert(bus.get_item_count_in_slot(57) == 0, "The terminal's grid should drop with it.")
+        ctx.assert(level.count_item_entities_of(x, y, z, 2, item(resource_location("grug:me_crafting_terminal"))) == 1, "The terminal should drop.")
+        ctx.assert(level.count_item_entities_of(x, y, z, 2, item(resource_location("minecraft:oak_log"))) == 1, "The logs should drop.")
+        ctx.use_block_face(level, x, y, z, 3)
+        ctx.set_sneaking(player, false)
+        ctx.assert(level.get_block(x, y, z) == "minecraft:air", "The bus should go with its last part.")
+        ctx.assert(level.count_item_entities_of(x, y, z, 2, item(resource_location("grug:me_cable_glass_fluix"))) == 1, "The cable should drop.")
+    }
+}

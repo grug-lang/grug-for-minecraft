@@ -1,0 +1,137 @@
+# Two export buses after one stick (#3031), from Applied Energistics 2 rv3-beta-6:
+# PartExportBus.doBusWork takes what it pushes out of the network with a MODULATE extraction, so two
+# buses that both find the stick in one tick cannot both move it.
+step: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_controller")
+        _cable(ctx, level, x + 1, y, z)
+        _cable(ctx, level, x + 2, y, z)
+        level.place_block(x + 1, y + 1, z, "grug:me_drive")
+        _cell(level, x + 1, y + 1, z, 0)
+        level.place_block(x, y + 1, z, "grug:me_creative_energy_cell")
+        level.place_block(x + 1, y, z - 1, "minecraft:chest")
+        level.place_block(x + 2, y, z - 1, "minecraft:chest")
+        _bus(ctx, level, x + 1, y, z)
+        _bus(ctx, level, x + 2, y, z)
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        first: number = _slot(store, level, x + 1, y, z)
+        second: number = _slot(store, level, x + 2, y, z)
+        if store.get_list_number("nodes", first, "active") == 0 or store.get_list_number("nodes", second, "active") == 0 {
+            ctx.not_done()
+            return
+        }
+        _cell(level, x + 1, y + 1, z, 1)
+        _now(level, x + 1, y, z)
+        _now(level, x + 2, y, z)
+        step = 2
+        ctx.not_done()
+    } else if step < 100 {
+        step = step + 1
+        ctx.not_done()
+    } else {
+        ctx.assert(_sticks(level, x + 1, y, z - 1) + _sticks(level, x + 2, y, z - 1) == 1, "Exactly one bus should get the one stick.")
+        ctx.assert(_stored(store, level, x + 1, y + 1, z, "minecraft:stick") == 0, "The network should hold no stick.")
+    }
+}
+
+local _cable(ctx: TestTickContext, level: Level, x: number, y: number, z: number) {
+    level.place_block(x, y, z, "grug:me_cable_bus")
+    ctx.set_held_item(ctx.get_player(), item(resource_location("grug:me_cable_glass_fluix")))
+    ctx.use_block(level, x, y, z)
+}
+
+local _cell(level: Level, x: number, y: number, z: number, count: number) {
+    drive: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    if count == 0 {
+        drive.set_item_in_slot(0, item(resource_location("grug:me_storage_cell_1k")), 1)
+    }
+    bag: Store = drive.get_item_stack_in_slot(0).unwrap().get_data()
+    bag.remove("rows")
+    if count > 0 {
+        _row(bag, "rows", "minecraft:stick", count)
+    }
+}
+
+local _bus(ctx: TestTickContext, level: Level, x: number, y: number, z: number) {
+    ctx.set_held_item(ctx.get_player(), item(resource_location("grug:me_export_bus")))
+    ctx.use_block_face(level, x, y, z, 2)
+    _ghost(ctx, level, x, y, z, 2, "minecraft:stick", 80, 40, 184)
+}
+
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    key: string = String.concat("node/", level.dimension())
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_number(key) - 1
+}
+
+# Both buses due on the same tick.
+local _now(level: Level, x: number, y: number, z: number) {
+    bus: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    bus.set_saved_number("bus_rate_2", 5)
+    bus.set_saved_number("bus_timer_2", 4)
+}
+
+local _sticks(level: Level, x: number, y: number, z: number) number {
+    chest: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    return chest.count_item_in_inventory(item(resource_location("minecraft:stick")), 0)
+}
+
+# The items of one kind the drive's first cell holds, which is the network's only storage.
+local _stored(store: Store, level: Level, x: number, y: number, z: number, name: string) number {
+    at: number = _slot(store, level, x, y, z)
+    key: string = String.concat(String.concat("cell/", String.from_number(at)), "/0")
+    total: number = 0
+    index: number = 0
+    count: number = store.list_size(key)
+    while index < count {
+        item_opt: Option[Item] = store.get_list_item(key, index, "item")
+        if item_opt.has() and equals(item_opt.unwrap(), item(resource_location(name))) {
+            total = total + store.get_list_number(key, index, "count")
+        }
+        index = index + 1
+    }
+    return total
+}
+
+local _row(bag: Store, list: string, name: string, count: number) {
+    row: number = bag.list_append(list)
+    bag.set_list_item(list, row, "item", item(resource_location(name)))
+    bag.set_list_number(list, row, "damage", 0)
+    bag.set_list_number(list, row, "count", count)
+}
+
+# Picks the item up from the hotbar, presses the config slot at that position with it and puts it back.
+local _ghost(ctx: TestTickContext, level: Level, x: number, y: number, z: number, side: number, name: string, slot_x: number, slot_y: number, height: number) {
+    _open(ctx, level, x, y, z, side)
+    # The first hotbar slot is one the coverage overlay takes presses on, so the second is used.
+    give_item(item(resource_location("minecraft:dirt")))
+    give_item(item(resource_location(name)))
+    ctx.click_screen(ctx.gui_left() + 34, ctx.gui_top() + height - 16, 0)
+    ctx.click_screen(ctx.gui_left() + slot_x + 8, ctx.gui_top() + slot_y + 8, 0)
+    ctx.click_screen(ctx.gui_left() + 34, ctx.gui_top() + height - 16, 0)
+    ctx.close_screen()
+}
+
+local _open(ctx: TestTickContext, level: Level, x: number, y: number, z: number, side: number) {
+    ctx.clear_inventory()
+    ctx.clear_held_item(ctx.get_player())
+    ctx.use_block_face(level, x, y, z, side)
+}

@@ -28,6 +28,7 @@ import net.minecraft.network.Packet;
 import net.minecraft.network.play.server.S35PacketUpdateTileEntity;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.AxisAlignedBB;
+import net.minecraft.world.EnumSkyBlock;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -92,6 +93,16 @@ public class GrugBlockEntity extends TileEntity
     public final List<GrugObject> childEntities = new ArrayList<GrugObject>();
 
     private ItemStack[] stacks = new ItemStack[0];
+
+    /** The light set by BlockEntity.set_light, which is not saved. */
+    private int light;
+
+    /** The signal set by BlockEntity.set_redstone_output, by face, which is not saved. */
+    private final int[] redstoneOutput = new int[6];
+
+    /** The name of a block placed from a renamed item, or null. */
+    private String customName;
+
     private boolean sized = false;
 
     private void ensureSized() {
@@ -205,6 +216,7 @@ public class GrugBlockEntity extends TileEntity
     public List<S35PacketUpdateTileEntity> savedDataPackets(boolean redraw) {
         NBTTagCompound nbt = new NBTTagCompound();
         writeSavedData(nbt);
+        nbt.setByte("GrugLight", (byte) light);
         nbt.setBoolean(REDRAW_TAG, redraw);
         byte[] compressed = CompressedStreamTools.compress(nbt);
         List<S35PacketUpdateTileEntity> packets = new ArrayList<S35PacketUpdateTileEntity>();
@@ -264,6 +276,10 @@ public class GrugBlockEntity extends TileEntity
             nbt = CompressedStreamTools.decompress(whole, new NBTSizeTracker(Long.MAX_VALUE));
         }
         readSavedData(nbt);
+        if (light != nbt.getByte("GrugLight")) {
+            light = nbt.getByte("GrugLight");
+            relight();
+        }
         if (nbt.getBoolean(REDRAW_TAG)) {
             redraw();
         }
@@ -576,6 +592,47 @@ public class GrugBlockEntity extends TileEntity
         return stack;
     }
 
+    public int getLight() {
+        return light;
+    }
+
+    public void setLight(int value) {
+        if (light != value) {
+            light = value;
+            relight();
+            GrugSavedDataSync.changed(this);
+        }
+    }
+
+    private void relight() {
+        if (worldObj != null) {
+            worldObj.updateLightByType(EnumSkyBlock.Block, xCoord, yCoord, zCoord);
+            worldObj.markBlockForUpdate(xCoord, yCoord, zCoord);
+        }
+    }
+
+    public int getRedstoneOutput(int face) {
+        return redstoneOutput[face];
+    }
+
+    public void setRedstoneOutput(int face, int strength) {
+        if (redstoneOutput[face] != strength) {
+            redstoneOutput[face] = strength;
+            if (worldObj != null) {
+                worldObj.notifyBlocksOfNeighborChange(xCoord, yCoord, zCoord, getBlockType());
+            }
+        }
+    }
+
+    public String getCustomName() {
+        return customName;
+    }
+
+    public void setCustomName(String name) {
+        customName = name;
+        markDirty();
+    }
+
     @Override
     public String getInventoryName() {
         return "Grug Inventory";
@@ -634,6 +691,7 @@ public class GrugBlockEntity extends TileEntity
     public void readFromNBT(NBTTagCompound nbt) {
         super.readFromNBT(nbt);
         readSavedData(nbt);
+        customName = nbt.hasKey("GrugCustomName") ? nbt.getString("GrugCustomName") : null;
 
         // Recover the size from NBT before loading items, so a load does not depend on the world
         // being present (it is not, during a test's NBT round trip).
@@ -659,6 +717,9 @@ public class GrugBlockEntity extends TileEntity
         super.writeToNBT(nbt);
         writeSavedData(nbt);
         ensureSized();
+        if (customName != null) {
+            nbt.setString("GrugCustomName", customName);
+        }
 
         // Save the size so readFromNBT does not need the world object.
         nbt.setInteger("GrugInvSize", stacks.length);

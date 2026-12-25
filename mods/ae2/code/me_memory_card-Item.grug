@@ -1,0 +1,220 @@
+# Memory Card (ToolMemoryCard, #2973). A sneaking right-click on a machine with settings copies them
+# onto the card, a plain right-click on the same kind of machine pastes them, another kind is refused,
+# and a sneaking right-click on anything that is not an AE2 machine, or on the air, clears the card.
+# The settings are the ones the port's machines keep: the priority of the ME Chest, Drive and
+# Interface, the Interface's nine config slots, the Condenser's output, the IO Port's three modes and
+# the Cell Workbench's copy mode and config. Those blocks leave a click with the card to this item.
+# The card's data is the reference's NBT: "card" holds one record with the machine's name, the
+# settings are numbers under the machine's own saved names, and "config" holds the Interface's or the
+# Cell Workbench's slots.
+# A P2P tunnel, a bus, a plane, the level emitter, the part Interface and a terminal are copied by
+# the cable bus, which writes the same card, with a part's fuzzy and scheduling modes and a
+# terminal's view settings. Upgrade cards are never copied, as in the reference.
+# Deviations: the Molecular Assembler's and Security Terminal's settings (which the port does not
+# keep) are not copied; and a sneaking click on an AE2 machine with
+# no settings does nothing where the reference opens it.
+export init(ctx: ItemInitContext) {
+    ctx.set_max_stack(1)
+}
+
+export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
+    bag: Store = stack.get_data()
+    pos_opt: Option[BlockPos] = ctx.get_block_pos()
+    if not pos_opt.has() {
+        if ctx.is_sneaking() {
+            _clear(bag)
+        }
+        return
+    }
+    pos: BlockPos = pos_opt.unwrap()
+    level: Level = ctx.get_level()
+    name: string = level.get_block(pos.x(), pos.y(), pos.z())
+    entity_opt: Option[BlockEntity] = level.get_block_entity(pos.x(), pos.y(), pos.z())
+    machine: bool = false
+    if entity_opt.has() {
+        machine = _is_ae2(name)
+    }
+    if ctx.is_sneaking() {
+        if not machine {
+            _clear(bag)
+            return
+        }
+        if _has_settings(name) {
+            _save(bag, name, entity_opt.unwrap())
+            Chat.send("Successfully saved settings.")
+        }
+        return
+    }
+    if not machine {
+        return
+    }
+    if _stored_name(bag) != name {
+        Chat.send("Invalid Machine.")
+        return
+    }
+    _load(bag, name, entity_opt.unwrap())
+    Chat.send("Successfully loaded settings.")
+}
+
+export tooltip(ctx: ItemTooltipContext, stack: ItemStack) {
+    bag: Store = stack.get_data()
+    name: string = _stored_name(bag)
+    if name == "" {
+        ctx.add_line("Blank")
+    } else {
+        ctx.add_line(String.translate(String.concat("block.grug.", String.substring(name, 5, String.length(name)))))
+    }
+}
+
+# The AE2 tile blocks, which are every block of this mod with a block entity but Tiny TNT.
+local _is_ae2(name: string) bool {
+    return String.index_of(name, "grug:me_") == 0 and name != "grug:me_tiny_tnt"
+}
+
+local _has_settings(name: string) bool {
+    return name == "grug:me_chest" or name == "grug:me_drive" or name == "grug:me_interface" or name == "grug:me_matter_condenser" or name == "grug:me_io_port" or name == "grug:me_cell_workbench"
+}
+
+local _stored_name(bag: Store) string {
+    if bag.list_size("card") == 0 {
+        return ""
+    }
+    return bag.get_list_text("card", 0, "name")
+}
+
+local _clear(bag: Store) {
+    bag.remove("card")
+    bag.remove("config")
+    bag.remove("priority")
+    bag.remove("mode")
+    bag.remove("io_operation")
+    bag.remove("io_fullness")
+    bag.remove("io_rs_mode")
+    bag.remove("cw_copy")
+    Chat.send("Setting Cleared.")
+}
+
+local _save(bag: Store, name: string, entity: BlockEntity) {
+    bag.remove("card")
+    bag.remove("config")
+    row: number = bag.list_append("card")
+    bag.set_list_text("card", row, "name", name)
+    if name == "grug:me_chest" or name == "grug:me_drive" {
+        bag.set_number("priority", entity.get_saved_number("priority"))
+    } else if name == "grug:me_interface" {
+        bag.set_number("priority", entity.get_saved_number("iface_priority"))
+        _save_config(bag, entity)
+    } else if name == "grug:me_matter_condenser" {
+        bag.set_number("mode", entity.get_saved_number("mode"))
+    } else if name == "grug:me_io_port" {
+        bag.set_number("io_operation", entity.get_saved_number("io_operation"))
+        bag.set_number("io_fullness", entity.get_saved_number("io_fullness"))
+        bag.set_number("io_rs_mode", entity.get_saved_number("io_rs_mode"))
+    } else {
+        bag.set_number("cw_copy", entity.get_saved_number("cw_copy"))
+        _save_partition(bag, entity)
+    }
+}
+
+local _load(bag: Store, name: string, entity: BlockEntity) {
+    if name == "grug:me_chest" or name == "grug:me_drive" {
+        entity.set_saved_number("priority", bag.get_number("priority"))
+    } else if name == "grug:me_interface" {
+        entity.set_saved_number("iface_priority", bag.get_number("priority"))
+        _load_config(bag, entity)
+    } else if name == "grug:me_matter_condenser" {
+        entity.set_saved_number("mode", bag.get_number("mode"))
+    } else if name == "grug:me_io_port" {
+        entity.set_saved_number("io_operation", bag.get_number("io_operation"))
+        entity.set_saved_number("io_fullness", bag.get_number("io_fullness"))
+        entity.set_saved_number("io_rs_mode", bag.get_number("io_rs_mode"))
+    } else {
+        entity.set_saved_number("cw_copy", bag.get_number("cw_copy"))
+        _load_partition(bag, entity)
+    }
+}
+
+# The block's own config is the records of side 0.
+local _save_config(bag: Store, entity: BlockEntity) {
+    index: number = 0
+    count: number = entity.get_saved_list_size("iface_config")
+    while index < count {
+        item_opt: Option[Item] = entity.get_saved_list_item("iface_config", index)
+        if item_opt.has() and entity.get_saved_list_number("iface_config", index, "side") == 0 {
+            row: number = bag.list_append("config")
+            bag.set_list_item("config", row, "item", item_opt.unwrap())
+            bag.set_list_number("config", row, "slot", entity.get_saved_list_number("iface_config", index, "slot"))
+            bag.set_list_number("config", row, "count", entity.get_saved_list_number("iface_config", index, "count"))
+            bag.set_list_number("config", row, "damage", entity.get_saved_list_number("iface_config", index, "damage"))
+            kept: Option[ItemStack] = entity.get_saved_list_stack("iface_config", index)
+            if kept.has() {
+                bag.set_list_stack("config", row, "stack", kept.unwrap())
+            }
+        }
+        index = index + 1
+    }
+}
+
+local _load_config(bag: Store, entity: BlockEntity) {
+    index: number = entity.get_saved_list_size("iface_config") - 1
+    while index >= 0 {
+        if entity.get_saved_list_number("iface_config", index, "side") == 0 {
+            entity.remove_saved_list_record("iface_config", index)
+        }
+        index = index - 1
+    }
+    row: number = 0
+    rows: number = bag.list_size("config")
+    while row < rows {
+        item_opt: Option[Item] = bag.get_list_item("config", row, "item")
+        if item_opt.has() {
+            at: number = entity.append_saved_list_record("iface_config")
+            entity.set_saved_list_item("iface_config", at, item_opt.unwrap())
+            entity.set_saved_list_number("iface_config", at, "side", 0)
+            entity.set_saved_list_number("iface_config", at, "slot", bag.get_list_number("config", row, "slot"))
+            entity.set_saved_list_number("iface_config", at, "count", bag.get_list_number("config", row, "count"))
+            entity.set_saved_list_number("iface_config", at, "damage", bag.get_list_number("config", row, "damage"))
+            marked: Option[ItemStack] = bag.get_list_stack("config", row, "stack")
+            if marked.has() {
+                entity.set_saved_list_stack("iface_config", at, marked.unwrap())
+            }
+        }
+        row = row + 1
+    }
+}
+
+# The Cell Workbench's fake config slots, records of the saved list "config".
+local _save_partition(bag: Store, entity: BlockEntity) {
+    index: number = 0
+    while index < entity.get_saved_list_size("config") {
+        item_opt: Option[Item] = entity.get_saved_list_item("config", index)
+        if item_opt.has() {
+            row: number = bag.list_append("config")
+            bag.set_list_item("config", row, "item", item_opt.unwrap())
+            bag.set_list_number("config", row, "slot", entity.get_saved_list_number("config", index, "slot"))
+            bag.set_list_number("config", row, "damage", entity.get_saved_list_number("config", index, "damage"))
+        }
+        index = index + 1
+    }
+}
+
+local _load_partition(bag: Store, entity: BlockEntity) {
+    index: number = entity.get_saved_list_size("config") - 1
+    while index >= 0 {
+        entity.remove_saved_list_record("config", index)
+        index = index - 1
+    }
+    row: number = 0
+    while row < bag.list_size("config") {
+        item_opt: Option[Item] = bag.get_list_item("config", row, "item")
+        if item_opt.has() {
+            at: number = entity.append_saved_list_record("config")
+            entity.set_saved_list_item("config", at, item_opt.unwrap())
+            entity.set_saved_list_number("config", at, "slot", bag.get_list_number("config", row, "slot"))
+            entity.set_saved_list_number("config", at, "damage", bag.get_list_number("config", row, "damage"))
+        }
+        row = row + 1
+    }
+    # The workbench's next tick writes its config into the cell.
+    entity.set_saved_number("cw_action", 3)
+}

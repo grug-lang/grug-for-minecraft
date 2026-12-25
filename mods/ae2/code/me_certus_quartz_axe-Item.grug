@@ -1,0 +1,7 @@
+# Certus Quartz Axe (#2947): ToolCertusQuartzAxe, a vanilla tool of the iron tool material: harvest
+# level 2, speed 6, 250 uses.
+export init(ctx: ItemInitContext) {
+    ctx.set_durability(250)
+    ctx.set_tool("axe", 2, 6)
+    ctx.set_attack_damage(5)
+}

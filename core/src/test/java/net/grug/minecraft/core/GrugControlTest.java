@@ -757,6 +757,10 @@ class GrugControlTest {
                     return 166;
                 case GrugScreenCalls.SCREEN_WIDTH:
                     return 320;
+                case GrugScreenCalls.SCREEN_HEIGHT:
+                    return 240;
+                case GrugScreenCalls.TERMINAL_ROWS:
+                    return 3;
                 default:
                     return this.read;
             }
@@ -2034,7 +2038,7 @@ class GrugControlTest {
                             answeredWithGeometry.onMessage(
                                     PLAYER,
                                     GrugControlWire.answerNumbers(
-                                            id, new double[] {71, 40, 176, 166, 320}));
+                                            id, new double[] {71, 40, 176, 166, 320, 240, 3}));
                         });
         geometryAnswerer.start();
         GrugControlServer.ControlException wrongValueAgain =
@@ -2106,14 +2110,15 @@ class GrugControlTest {
         assertEquals(7, number.id);
         assertEquals(123.5, number.number);
 
-        // A whole screen comes back in one message, its five measurements in the order the calls
+        // A whole screen comes back in one message, its seven measurements in the order the calls
         // name them, so a server can answer a dozen reads from one round trip (#1277).
         GrugControlWire.Message geometry =
                 GrugControlWire.decode(
-                        GrugControlWire.answerNumbers(9, new double[] {71, 40, 176, 166, 320}));
+                        GrugControlWire.answerNumbers(
+                                9, new double[] {71, 40, 176, 166, 320, 240, 3}));
         assertEquals(GrugControlWire.ANSWER_NUMBERS, geometry.type);
         assertEquals(9, geometry.id);
-        assertArrayEquals(new double[] {71, 40, 176, 166, 320}, geometry.numbers);
+        assertArrayEquals(new double[] {71, 40, 176, 166, 320, 240, 3}, geometry.numbers);
         assertThrows(
                 IllegalArgumentException.class,
                 () -> GrugControlWire.answerNumbers(9, new double[] {1, 2, 3, 4, 5, 6}));
@@ -2122,7 +2127,7 @@ class GrugControlTest {
                 () ->
                         GrugControlWire.decode(
                                 GrugControlWire.answerNumbers(
-                                        9, new double[] {1, 2, 3, 4, Double.NaN})));
+                                        9, new double[] {1, 2, 3, 4, 5, 6, Double.NaN})));
 
         // A screen call carries its arguments in the call's number slots: a press puts its key,
         // control, release and shift in the first four, in that order (#1748).
@@ -3984,13 +3989,15 @@ class GrugControlTest {
         assertEquals(
                 List.of(
                         "screenOpen",
-                        // One geometry batch answers the read: the client makes all five adapter
+                        // One geometry batch answers the read: the client makes all seven adapter
                         // reads once, in the order the answer carries them.
                         "read gui_left",
                         "read gui_top",
                         "read gui_width",
                         "read gui_height",
                         "read screen_width",
+                        "read screen_height",
+                        "read gui_terminal_rows",
                         "key 75 true true false",
                         "scroll 10.0 20.0 -1.0",
                         "click 12.0 34.0 0",
@@ -4012,7 +4019,7 @@ class GrugControlTest {
         GrugControlServer server = loop.server;
         int sentBefore = loop.toClient.size();
 
-        // The five reads are answered by one message, and every value is the one its own read
+        // The seven reads are answered by one message, and every value is the one its own read
         // would have made.
         assertEquals(71.0, server.screenRead(GrugScreenCalls.GUI_LEFT));
         assertEquals(40.0, server.screenRead(GrugScreenCalls.GUI_TOP));
@@ -4020,7 +4027,7 @@ class GrugControlTest {
         assertEquals(166.0, server.screenRead(GrugScreenCalls.GUI_HEIGHT));
         assertEquals(320.0, server.screenRead(GrugScreenCalls.SCREEN_WIDTH));
 
-        assertEquals(sentBefore + 1, loop.toClient.size(), "five reads, one round trip");
+        assertEquals(sentBefore + 1, loop.toClient.size(), "seven reads, one round trip");
         assertEquals(
                 GrugControlWire.CALL_SCREEN_GEOMETRY,
                 GrugControlWire.decode(loop.toClient.get(sentBefore)).call);
@@ -4030,13 +4037,15 @@ class GrugControlTest {
                         "read gui_top",
                         "read gui_width",
                         "read gui_height",
-                        "read screen_width"),
+                        "read screen_width",
+                        "read screen_height",
+                        "read gui_terminal_rows"),
                 screens.seen);
 
-        // The batch holds the five reads, each in the place its read names, so a server can answer
+        // The batch holds the seven reads, each in the place its read names, so a server can answer
         // any of them from the one answer it has.
         assertArrayEquals(
-                new double[] {71, 40, 176, 166, 320},
+                new double[] {71, 40, 176, 166, 320, 240, 3},
                 GrugScreenCalls.geometry(screens::screenRead));
 
         // Nothing moved, so the next read costs no message at all.

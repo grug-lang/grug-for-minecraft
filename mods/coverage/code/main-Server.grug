@@ -1,0 +1,37 @@
+# The coverage mod's server instance (#1836): the one entity of a mod that is not a block and has no
+# position, which is where work that belongs to the whole server lives. This one exists so a test
+# can read rows no block wrote, and so the runner's own root handling is exercised: init writes two
+# rows once, and tick counts the server ticks into one of them. Every coverage test runs this
+# instance, so it writes only these key names and nothing else.
+tick_count: number = 0
+
+export init() {
+    store: Store = me.get_store()
+    store.set_number("server_init", 1)
+    store.set_number("server_ticks", tick_count)
+}
+
+export tick() {
+    store: Store = me.get_store()
+    tick_count = tick_count + 1
+    store.set_number("server_ticks", tick_count)
+}
+
+# What a player crafted and picked up, which server_events-Test reads back (#2894).
+export item_crafted(player: Player, stack: ItemStack) {
+    me.get_store().set_number("crafted", stack.count())
+}
+
+export item_picked_up(player: Player, stack: ItemStack) {
+    me.get_store().set_number("picked_up", stack.count())
+}
+
+# craft_result_context-Test: a lone bone in the middle of a grid makes as much coal of its damage.
+export craft_result(ctx: CraftingContext) {
+    middle: Option[Item] = ctx.get_item(4)
+    if middle.has() {
+        if equals(middle.unwrap(), item(resource_location("minecraft:bone"))) {
+            ctx.set_result(item_stack(item(resource_location("minecraft:coal")), ctx.get_damage(4), 1))
+        }
+    }
+}

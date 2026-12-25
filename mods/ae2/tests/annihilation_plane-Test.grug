@@ -1,0 +1,136 @@
+# PartAnnihilationPlane and PartIdentityAnnihilationPlane (#2439), from Applied Energistics 2
+# rv3-beta-6. On the plane's tick cadence it breaks the block it faces and injects the drop into the
+# grid; the plain plane takes the block's loot-table drop, the identity plane silk-harvests the block
+# itself. The port has no per-part energy draw yet, so the energy cost the reference charges (16
+# times as much for the identity plane) is not modelled. A drop the network cannot take spawns as
+# an overflow item.
+step: number = 0
+node: number = 0
+waited: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    # Fails before the runner's own tick budget does, to say which wait never ended.
+    waited = waited + 1
+    if waited > 1500 {
+        stuck: string = String.concat("The plane test is stuck in step ", String.from_number(step))
+        stuck = String.concat(stuck, " with the block in front of the plane being ")
+        stuck = String.concat(stuck, level.get_block(x + 1, y, z + 1))
+        stuck = String.concat(stuck, " and the node active flag ")
+        stuck = String.concat(stuck, String.from_number(store.get_list_number("nodes", node, "active")))
+        ctx.assert(false, stuck)
+        return
+    }
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_controller")
+        level.place_block(x + 1, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x + 1, y, z)
+        level.place_block(x + 1, y + 1, z, "grug:me_drive")
+        drive: BlockEntity = level.get_block_entity(x + 1, y + 1, z).unwrap()
+        drive.set_item_in_slot(0, item(resource_location("grug:me_storage_cell_1k")), 1)
+        level.place_block(x + 1, y, z + 1, "minecraft:stone")
+        _part(ctx, player, level, x + 1, y, z, 3, "grug:me_annihilation_plane")
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        node = _slot(store, level, x + 1, y, z)
+        if store.get_list_number("nodes", node, "active") == 0 {
+            ctx.not_done()
+        } else {
+            step = 2
+            ctx.not_done()
+        }
+    } else if step == 2 {
+        if level.get_block(x + 1, y, z + 1) != "minecraft:air" {
+            ctx.not_done()
+        } else {
+            step = 3
+            ctx.not_done()
+        }
+    } else {
+        grid: string = store.get_list_text("nodes", node, "grid")
+        key: string = String.concat("inventory/", grid)
+        found: number = 0
+        index: number = 0
+        while index < store.list_size(key) {
+            item_opt: Option[Item] = store.get_list_item(key, index, "item")
+            if item_opt.has() and equals(item_opt.unwrap(), item(resource_location("minecraft:cobblestone"))) and store.get_list_number(key, index, "count") == 1 {
+                found = 1
+            }
+            index = index + 1
+        }
+        ctx.assert(found == 1, "Breaking stone should leave one cobblestone in the network.")
+        if step == 3 {
+            _drop(level, x + 1.5, y + 0.5, z + 1.1, "minecraft:dirt")
+            _drop(level, x + 1.5, y + 0.5, z + 2.5, "minecraft:gravel")
+            step = 4
+            ctx.not_done()
+        } else if step == 4 {
+            if _stored(store, key, "minecraft:dirt") != 1 {
+                ctx.not_done()
+                return
+            }
+            ctx.assert(level.count_item_entities_of(x + 1.5, y + 0.5, z + 1.1, 0.4, item(resource_location("minecraft:dirt"))) == 0, "The plane takes the item it touches.")
+            ctx.assert(level.count_item_entities_of(x + 1.5, y + 0.5, z + 2.5, 0.4, item(resource_location("minecraft:gravel"))) == 1, "An item away from the face stays.")
+            ctx.assert(_stored(store, key, "minecraft:gravel") == 0, "Only a touching item is taken.")
+            marked: ItemStack = item_stack(item(resource_location("minecraft:stick")), 0, 1)
+            marked.get_data().set_number("charge", 7)
+            item_entity(level, x + 1.5, y + 0.5, z + 1.1, marked).entity().spawn(level)
+            step = 5
+            ctx.not_done()
+        } else {
+            # A stack with data keeps it when the plane picks it up (#967).
+            index = 0
+            while index < store.list_size(key) {
+                stack: Option[ItemStack] = store.get_list_stack(key, index, "stack")
+                if stack.has() and stack.unwrap().get_data().get_number("charge") == 7 {
+                    return
+                }
+                index = index + 1
+            }
+            ctx.not_done()
+        }
+    }
+}
+
+local _drop(level: Level, x: number, y: number, z: number, name: string) {
+    item_entity(level, x, y, z, item_stack(item(resource_location(name)), 0, 1)).entity().spawn(level)
+}
+
+local _stored(store: Store, key: string, name: string) number {
+    index: number = 0
+    while index < store.list_size(key) {
+        item_opt: Option[Item] = store.get_list_item(key, index, "item")
+        if item_opt.has() and equals(item_opt.unwrap(), item(resource_location(name))) {
+            return store.get_list_number(key, index, "count")
+        }
+        index = index + 1
+    }
+    return 0
+}
+
+local _part(ctx: TestTickContext, player: Player, level: Level, x: number, y: number, z: number, side: number, name: string) {
+    ctx.set_held_item(player, item(resource_location(name)))
+    ctx.use_block_face(level, x, y, z, side)
+}
+
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    dim: string = level.dimension()
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_number(key) - 1
+}

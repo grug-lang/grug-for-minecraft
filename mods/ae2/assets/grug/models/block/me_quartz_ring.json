@@ -1,0 +1,137 @@
+{
+    "parent": "minecraft:block/block",
+    "textures": {
+        "particle": "grug:block/me_hopper_outside",
+        "hopper": "grug:block/me_hopper_outside"
+    },
+    "elements": [
+        {
+            "from": [
+                6,
+                7,
+                6
+            ],
+            "to": [
+                10,
+                8,
+                7
+            ],
+            "faces": {
+                "down": {
+                    "texture": "#hopper"
+                },
+                "up": {
+                    "texture": "#hopper"
+                },
+                "north": {
+                    "texture": "#hopper"
+                },
+                "south": {
+                    "texture": "#hopper"
+                },
+                "west": {
+                    "texture": "#hopper"
+                },
+                "east": {
+                    "texture": "#hopper"
+                }
+            }
+        },
+        {
+            "from": [
+                6,
+                7,
+                9
+            ],
+            "to": [
+                10,
+                8,
+                10
+            ],
+            "faces": {
+                "down": {
+                    "texture": "#hopper"
+                },
+                "up": {
+                    "texture": "#hopper"
+                },
+                "north": {
+                    "texture": "#hopper"
+                },
+                "south": {
+                    "texture": "#hopper"
+                },
+                "west": {
+                    "texture": "#hopper"
+                },
+                "east": {
+                    "texture": "#hopper"
+                }
+            }
+        },
+        {
+            "from": [
+                6,
+                7,
+                7
+            ],
+            "to": [
+                7,
+                8,
+                9
+            ],
+            "faces": {
+                "down": {
+                    "texture": "#hopper"
+                },
+                "up": {
+                    "texture": "#hopper"
+                },
+                "north": {
+                    "texture": "#hopper"
+                },
+                "south": {
+                    "texture": "#hopper"
+                },
+                "west": {
+                    "texture": "#hopper"
+                },
+                "east": {
+                    "texture": "#hopper"
+                }
+            }
+        },
+        {
+            "from": [
+                9,
+                7,
+                7
+            ],
+            "to": [
+                10,
+                8,
+                9
+            ],
+            "faces": {
+                "down": {
+                    "texture": "#hopper"
+                },
+                "up": {
+                    "texture": "#hopper"
+                },
+                "north": {
+                    "texture": "#hopper"
+                },
+                "south": {
+                    "texture": "#hopper"
+                },
+                "west": {
+                    "texture": "#hopper"
+                },
+                "east": {
+                    "texture": "#hopper"
+                }
+            }
+        }
+    ]
+}

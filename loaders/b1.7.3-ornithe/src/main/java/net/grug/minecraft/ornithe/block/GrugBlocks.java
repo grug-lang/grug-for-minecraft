@@ -9,6 +9,7 @@ import net.grug.minecraft.grug.GrugSpriteSharing;
 import net.grug.minecraft.grug.GrugSpriteSlots;
 import net.grug.minecraft.ornithe.GrugModLoader;
 import net.grug.minecraft.ornithe.block.entity.GrugBlockEntity;
+import net.grug.minecraft.ornithe.item.GrugDeclaredItem;
 import net.grug.minecraft.ornithe.item.GrugItem;
 import net.grug.minecraft.ornithe.mixin.BlockEntityAccess;
 import net.minecraft.block.Block;
@@ -213,8 +214,7 @@ public final class GrugBlocks {
             GrugDeclarations.itemDataByFileId.put(itemFileId, itemData);
 
             int itemId = itemIds.take();
-            GrugItem item = new GrugItem(itemId - 256, itemFileId);
-            item.setStackSize(itemData.maxStack);
+            GrugItem item = new GrugDeclaredItem(itemId - 256, itemFileId, itemData);
 
             // Texture Registration
             GrugSpriteSharing.ItemSprite itemSprite = itemSprites.get(cleanName);

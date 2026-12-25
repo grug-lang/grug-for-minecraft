@@ -1,0 +1,4 @@
+export tick(ctx: TestTickContext) {
+    ctx.expect_error("add_category_recipe: Category 0 is the game's own, which a mod does not write to.")
+    add_category_recipe(0)
+}

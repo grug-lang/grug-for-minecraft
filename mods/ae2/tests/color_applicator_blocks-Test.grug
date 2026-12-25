@@ -1,0 +1,73 @@
+# ToolColorApplicator.recolourBlock (#2978): a paint ball recolours wool and carpet, turns glass, a
+# pane and hardened clay into their stained forms, takes nothing from a block already in its colour,
+# and a snowball leaves them alone.
+step: number = 0
+
+export tick(ctx: TestTickContext) {
+    # Alpha has no carpet, pane or clay to recolour.
+    if me.loader_name() == "a1.1.2_01-ornithe" {
+        return
+    }
+
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 1
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        level.place_block(x, y, z, "minecraft:wool")
+        level.place_block(x + 2, y, z, "minecraft:carpet")
+        level.place_block(x + 4, y, z, "minecraft:glass")
+        level.place_block(x + 6, y, z, "minecraft:glass_pane")
+        level.place_block(x + 8, y, z, "minecraft:hardened_clay")
+        ctx.set_held_item(player, item(resource_location("grug:me_color_applicator")))
+        _load(ctx, player, item(resource_location("grug:me_paint_ball_orange")), 6)
+        _charge(ctx, player, 1000.0)
+        ctx.use_block_face(level, x, y, z, 1)
+        ctx.use_block_face(level, x + 2, y, z, 1)
+        ctx.use_block_face(level, x + 4, y, z, 1)
+        ctx.use_block_face(level, x + 6, y, z, 1)
+        ctx.use_block_face(level, x + 8, y, z, 1)
+        ctx.use_block_face(level, x, y, z, 1)
+        step = 1
+        ctx.not_done()
+        return
+    }
+    _is(ctx, level, x, y, z, "minecraft:wool")
+    _is(ctx, level, x + 2, y, z, "minecraft:carpet")
+    _is(ctx, level, x + 4, y, z, "minecraft:stained_glass")
+    _is(ctx, level, x + 6, y, z, "minecraft:stained_glass_pane")
+    _is(ctx, level, x + 8, y, z, "minecraft:stained_hardened_clay")
+    ctx.assert(_power(ctx, player) == 500.0, "Five blocks should cost 100 AE each and the repeat nothing.")
+}
+
+local _is(ctx: TestTickContext, level: Level, x: number, y: number, z: number, block: string) {
+    ctx.assert(level.get_block(x, y, z) == block, "The block should have been recoloured into its stained form.")
+    ctx.assert(level.get_block_metadata(x, y, z) == 1, "A recoloured block should be orange.")
+}
+
+local _load(ctx: TestTickContext, player: Player, ball: Item, count: number) {
+    bag: Store = _bag(ctx, player)
+    index: number = bag.list_append("rows")
+    bag.set_list_item("rows", index, "item", ball)
+    bag.set_list_number("rows", index, "count", count)
+}
+
+local _charge(ctx: TestTickContext, player: Player, power: number) {
+    bag: Store = _bag(ctx, player)
+    bag.set_number("internalCurrentPower", power)
+}
+
+local _power(ctx: TestTickContext, player: Player) number {
+    bag: Store = _bag(ctx, player)
+    return bag.get_number("internalCurrentPower")
+}
+
+# The held applicator's data. A test that lost its applicator fails here.
+local _bag(ctx: TestTickContext, player: Player) Store {
+    stack_opt: Option[ItemStack] = player.get_held_stack()
+    ctx.assert(stack_opt.has(), "The test should hold the color applicator.")
+    return stack_opt.unwrap().get_data()
+}

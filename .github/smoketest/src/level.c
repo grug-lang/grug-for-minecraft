@@ -22,6 +22,14 @@ static union grug_value Level_get_block(ARGS) {
     return str(keep(xstrdup(b ? b->name : "minecraft:air")));
 }
 REGISTER("Level", "get_block", Level_get_block);
+static union grug_value Level_get_height(ARGS) {
+    UNUSED;
+    return num((double)column_height((long)floor(a[1]._number), (long)floor(a[2]._number)));
+}
+REGISTER("Level", "get_height", Level_get_height);
+// The toy world is a normal overworld.
+static union grug_value Level_get_ground_level(ARGS) { UNUSED; return num(64); }
+REGISTER("Level", "get_ground_level", Level_get_ground_level);
 // The liquid that fills the space, as the still liquid's canonical name, or none. The toy world
 // stores a liquid under its canonical name, which is what the contract Level.get_liquid promises
 // (#1626), and a flowing liquid is answered under the still name as a loader's own block would be.
@@ -67,6 +75,36 @@ static union grug_value Level_get_sky_light(ARGS) {
     return num(toy_sky_light(p[0], p[1], p[2]));
 }
 REGISTER("Level", "get_sky_light", Level_get_sky_light);
+// World.calculateSkylightSubtracted of 1.7.10 in clear weather: 0 at noon, 11 at midnight.
+static int sky_subtracted(void) {
+    const double pi = 3.14159265358979323846;
+    double turn = fmod(day_time, 24000.0) / 24000.0 - 0.25;
+    if (turn < 0) turn += 1.0;
+    double angle = turn + (1.0 - (cos(turn * pi) + 1.0) / 2.0 - turn) / 3.0;
+    double dark = 1.0 - (cos(angle * pi * 2.0) * 2.0 + 0.5);
+    dark = dark < 0 ? 0 : dark > 1 ? 1 : dark;
+    return (int)(dark * 11.0);
+}
+static union grug_value Level_get_light(ARGS) {
+    UNUSED;
+    long p[3];
+    pos_arg(a, p);
+    int sky = toy_sky_light(p[0], p[1], p[2]) - sky_subtracted(), block = toy_block_light(p[0], p[1], p[2]);
+    return num(sky > block ? sky : block);
+}
+REGISTER("Level", "get_light", Level_get_light);
+static union grug_value Level_get_light_opacity(ARGS) {
+    UNUSED;
+    long p[3];
+    pos_arg(a, p);
+    struct block* b = find_block(p[0], p[1], p[2]);
+    if (!b) return num(0);
+    const char* liquid = block_liquid(b->name);
+    if (liquid && !strcmp(liquid, "minecraft:water")) return num(3);
+    if (strstr(b->name, "leaves")) return num(1);
+    return num(toy_light_blocking(b->name) ? 255 : 0);
+}
+REGISTER("Level", "get_light_opacity", Level_get_light_opacity);
 // The limit every version before 1.20.6 has, which is the reference's own.
 static union grug_value Level_get_hostile_block_light_limit(ARGS) { UNUSED; return num(7); }
 REGISTER("Level", "get_hostile_block_light_limit", Level_get_hostile_block_light_limit);
@@ -140,12 +178,16 @@ static union grug_value Level_explode(ARGS) {
     }
     for (size_t i = 0; i < n; i++) {
         // An explosion removes the block, so its on_break runs, as a replacement's does.
+        const char* name = keep(xstrdup(find_block(hit[i].x, hit[i].y, hit[i].z)->name));
         on_block_break(hit[i].x, hit[i].y, hit[i].z);
         set_block(hit[i].x, hit[i].y, hit[i].z, "minecraft:air");
         on_block_placed(hit[i].x, hit[i].y, hit[i].z, "minecraft:air");
+        long at[3] = {hit[i].x, hit[i].y, hit[i].z};
+        if (!run_block_event(name, block_exploded_fn, at, -1)) run_harvest(name, at, 0, false);
     }
     if (n) world_written(2);  // the broken blocks are work the frames counted so far have not seen
     free(hit);
+    explode_item_entities(a[1]._number, a[2]._number, a[3]._number, power);
     return none();
 }
 REGISTER("Level", "explode", Level_explode);
@@ -153,7 +195,7 @@ REGISTER("Level", "explode", Level_explode);
 // but one of these can power a neighbour from a state or orientation the host does not keep, so a
 // queried block beside one marks the run STUBBED rather than answering unpowered. A repeater, a
 // comparator and an observer are the parts whose names do not say "redstone".
-static bool unmodelled_redstone_part(const char* name) {
+bool unmodelled_redstone_part(const char* name) {
     static const char* const part[] = {"minecraft:redstone_block", "minecraft:repeater",
         "minecraft:comparator", "minecraft:observer", "minecraft:piston", "minecraft:sticky_piston",
         "minecraft:daylight_detector", "minecraft:trapped_chest", "minecraft:tripwire_hook",
@@ -186,6 +228,7 @@ union grug_value Level_has_neighbor_signal(ARGS) {
     for (int i = 0; i < 6; i++) {
         long nx = p[0] + d[i][0], ny = p[1] + d[i][1], nz = p[2] + d[i][2];
         struct block* b = find_block(nx, ny, nz);
+        if (redstone_signal_from(nx, ny, nz, i)) powered = true;
         if (!b || strncmp(b->name, "minecraft:", 10)) continue;
         if (strcmp(b->name, "minecraft:redstone_torch") == 0) {
             // i 1 is the block above the queried one, the torch's own attachment, which it does not
@@ -386,6 +429,13 @@ static union grug_value Random_next_int(ARGS) {
     return num((double)rnd_next_int_from(&o->seed, (uint32_t)b));
 }
 REGISTER("Random", "next_int", Random_next_int);
+static union grug_value Random_next_int32(ARGS) {
+    UNUSED;
+    struct obj* o = random_of(a, "Random.next_int32");
+    if (!o) return num(0);  // SMOKETEST_EXCL_BRANCH@2026-12-25T00:00Z: a report ends the test at the call
+    return num((double)(int32_t)rnd_next_from(&o->seed, 32));
+}
+REGISTER("Random", "next_int32", Random_next_int32);
 // The world clock (#2229). Level.get_time reads the counter that keeps counting, `cur_tick +
 // time_offset`, which set_time moves and every tick advances. The day time the sky follows is a
 // second counter, advanced by the same tick only while the daylight cycle is on, so stopping the
@@ -495,6 +545,12 @@ static union grug_value Math_remainder(ARGS) {
 REGISTER("Math", "remainder", Math_remainder);
 static union grug_value Math_floor(ARGS) { UNUSED; return num(floor(a[0]._number)); }
 REGISTER("Math", "floor", Math_floor);
+static uint32_t low_bits(double v) {
+    if (!isfinite(v)) return 0;
+    return (uint32_t)(int64_t)fmod(v, 4294967296.0);
+}
+static union grug_value Math_xor(ARGS) { UNUSED; return num((int32_t)(low_bits(a[0]._number) ^ low_bits(a[1]._number))); }
+REGISTER("Math", "xor", Math_xor);
 static union grug_value Math_sin(ARGS) { UNUSED; return num(sin(a[0]._number)); }
 REGISTER("Math", "sin", Math_sin);
 static union grug_value Math_cos(ARGS) { UNUSED; return num(cos(a[0]._number)); }
@@ -545,6 +601,8 @@ static union grug_value Math_sinh(ARGS) { UNUSED; return num(sinh(a[0]._number))
 REGISTER("Math", "sinh", Math_sinh);
 static union grug_value Math_sqrt(ARGS) { UNUSED; return num(sqrt(a[0]._number)); }
 REGISTER("Math", "sqrt", Math_sqrt);
+static union grug_value Math_pow(ARGS) { UNUSED; return num(pow(a[0]._number, a[1]._number)); }
+REGISTER("Math", "pow", Math_pow);
 static union grug_value Math_to_degrees(ARGS) {
     UNUSED;
     // Java's toDegrees multiplies by 180/pi once; multiplying by 180 and then dividing by pi rounds
@@ -552,3 +610,20 @@ static union grug_value Math_to_degrees(ARGS) {
     return num(a[0]._number * (180.0 / 3.14159265358979323846));
 }
 REGISTER("Math", "to_degrees", Math_to_degrees);
+
+// =============================================================================================
+// SECTION: AE2 Tiny TNT
+// =============================================================================================
+// Level.get_explosion_resistance (me_tiny_tnt_explodes-Test): the resistance the block registry
+// above answers for explode, so a blast a mod runs itself sees the same numbers as the game's own.
+static union grug_value Level_get_explosion_resistance(ARGS) {
+    UNUSED;
+    long p[3];
+    pos_arg(a, p);
+    struct block* b = find_block(p[0], p[1], p[2]);
+    if (!b || !strcmp(b->name, "minecraft:air")) return num(0.0);
+    double resistance = explosion_resistance(b->name);
+    if (resistance < 0) return fail("Level.get_explosion_resistance: the smoketest has no explosion resistance for %s", b->name);
+    return num(resistance);
+}
+REGISTER("Level", "get_explosion_resistance", Level_get_explosion_resistance);

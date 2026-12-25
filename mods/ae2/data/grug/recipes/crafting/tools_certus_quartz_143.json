@@ -1,0 +1,20 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "pattern": [
+        "aaa",
+        " b ",
+        " b "
+    ],
+    "key": {
+        "a": {
+            "item": "grug:me_certus_quartz_crystal"
+        },
+        "b": {
+            "item": "minecraft:stick"
+        }
+    },
+    "result": {
+        "id": "grug:me_certus_quartz_pickaxe",
+        "count": 1
+    }
+}

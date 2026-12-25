@@ -154,6 +154,21 @@ static union grug_value String_trim(ARGS) {
     return str(keep(out));
 }
 REGISTER("String", "trim", String_trim);
+// The sign of Java's compareTo. UTF-8 bytes order as their code points do.
+static union grug_value String_compare(ARGS) {
+    UNUSED;
+    int order = strcmp(a[0]._string, a[1]._string);
+    return num((double)((order > 0) - (order < 0)));
+}
+REGISTER("String", "compare", String_compare);
+// The host folds ASCII only, as equals_ignore_case does.
+static union grug_value String_lowercase(ARGS) {
+    UNUSED;
+    char* out = xstrdup(a[0]._string);
+    for (char* at = out; *at; at++) if (*at >= 'A' && *at <= 'Z') *at = (char)(*at - 'A' + 'a');
+    return str(keep(out));
+}
+REGISTER("String", "lowercase", String_lowercase);
 // Java's String.indexOf, answered in code points so it can be handed to String.substring.
 static union grug_value String_index_of(ARGS) {
     UNUSED;

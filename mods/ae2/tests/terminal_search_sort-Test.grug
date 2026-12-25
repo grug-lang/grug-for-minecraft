@@ -1,0 +1,168 @@
+# The search box and the sort buttons of the terminals (#2439), GuiMEMonitorable and ItemRepo from
+# Applied Energistics 2 rv3-beta-6: sorting by name, by amount (largest first when ascending) or by
+# mod, the sort direction, the stored and craftable views, and a search by name or with a leading @ by
+# mod. A part keeps its settings and a portable cell keeps them in its data, so both reopen with them.
+step: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+    cobble: Item = item(resource_location("minecraft:cobblestone"))
+    dirt: Item = item(resource_location("minecraft:dirt"))
+    glass: Item = item(resource_location("minecraft:glass"))
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_controller")
+        level.place_block(x + 1, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x + 1, y, z)
+        level.place_block(x + 1, y + 1, z, "grug:me_drive")
+        drive: BlockEntity = level.get_block_entity(x + 1, y + 1, z).unwrap()
+        drive.set_item_in_slot(0, item(resource_location("grug:me_storage_cell_1k")), 1)
+        bag: Store = drive.get_item_stack_in_slot(0).unwrap().get_data()
+        _row(bag, dirt, 100)
+        _row(bag, cobble, 5)
+        _row(bag, glass, 20)
+        ctx.set_held_item(player, item(resource_location("grug:me_terminal")))
+        ctx.use_block_face(level, x + 1, y, z, 3)
+        ctx.clear_inventory()
+        step = 1
+    } else if step == 1 {
+        ctx.use_block_face(level, x + 1, y, z, 3)
+        if ctx.screen_open() {
+            step = 2
+        }
+    } else if step == 2 {
+        # By name, ascending.
+        if _shows(ctx, cobble, dirt, glass) {
+            _button(ctx, 56)
+            step = 3
+        }
+    } else if step == 3 {
+        if _shows(ctx, glass, dirt, cobble) {
+            _button(ctx, 56)
+            _button(ctx, 16)
+            step = 4
+        }
+    } else if step == 4 {
+        # By amount, the largest first.
+        if _shows(ctx, dirt, glass, cobble) {
+            _button(ctx, 16)
+            step = 5
+        }
+    } else if step == 5 {
+        # Ascending by mod runs the names of one mod backwards.
+        if _shows(ctx, glass, dirt, cobble) {
+            _button(ctx, 16)
+            _button(ctx, 36)
+            step = 6
+        }
+    } else if step == 6 {
+        # Stored shows what there is, craftable only what a pattern makes, which is nothing here.
+        if _shows(ctx, cobble, dirt, glass) {
+            _button(ctx, 36)
+            step = 7
+        }
+    } else if step == 7 {
+        if not ctx.gui_item_view_item(0, 0).has() {
+            _button(ctx, 36)
+            step = 8
+        }
+    } else if step == 8 {
+        if _shows(ctx, cobble, dirt, glass) {
+            ctx.click_screen(ctx.gui_left() + 110, ctx.gui_top() + 8, 0)
+            ctx.press_screen_key(71, false, false, true)
+            step = 9
+        }
+    } else if step == 9 {
+        if _only(ctx, glass) {
+            ctx.close_screen()
+            ctx.use_block_face(level, x + 1, y, z, 3)
+            step = 10
+        }
+    } else if step == 10 {
+        # The part kept its search. A right press empties the box, and @ searches the mod's name.
+        if _only(ctx, glass) {
+            ctx.click_screen(ctx.gui_left() + 110, ctx.gui_top() + 8, 1)
+            ctx.press_screen_key(50, false, true, true)
+            ctx.press_screen_key(90, false, false, true)
+            step = 11
+        }
+    } else if step == 11 {
+        if not ctx.gui_item_view_item(0, 0).has() {
+            ctx.close_screen()
+            step = 12
+        }
+    } else {
+        # The portable cell sorts the same way, and a press takes the row it shows.
+        ctx.set_held_item(player, item(resource_location("grug:me_portable_cell")))
+        cell: Store = _data(ctx, player)
+        cell.set_number("internalCurrentPower", 1000)
+        _row(cell, dirt, 100)
+        _row(cell, cobble, 5)
+        _row(cell, glass, 20)
+        ctx.use_held_item(player)
+        ctx.assert(_shows(ctx, cobble, dirt, glass), "A portable cell should sort by name.")
+        _button(ctx, 56)
+        ctx.assert(_shows(ctx, glass, dirt, cobble), "The direction button should reverse the view.")
+        ctx.click_screen(ctx.gui_left() + 17, ctx.gui_top() + 26, 0)
+        held: Option[Item] = ctx.get_carried_item()
+        ctx.assert(held.has() and equals(held.unwrap(), glass), "A press should take the item the row shows.")
+        ctx.click_screen(ctx.gui_left() + 17, ctx.gui_top() + 26, 0)
+        ctx.click_screen(ctx.gui_left() + 110, ctx.gui_top() + 8, 0)
+        ctx.press_screen_key(68, false, false, true)
+        ctx.assert(_only(ctx, dirt), "A search should keep only the names that hold it.")
+        ctx.close_screen()
+        ctx.use_held_item(player)
+        ctx.assert(_only(ctx, dirt), "The stack should keep its search.")
+        ctx.click_screen(ctx.gui_left() + 110, ctx.gui_top() + 8, 1)
+        _button(ctx, 56)
+        _button(ctx, 16)
+        ctx.assert(_shows(ctx, dirt, glass, cobble), "The sort button should sort by amount.")
+        _button(ctx, 36)
+        _button(ctx, 36)
+        ctx.assert(not ctx.gui_item_view_item(0, 0).has(), "A portable cell crafts nothing.")
+        ctx.close_screen()
+        return
+    }
+    ctx.not_done()
+}
+
+local _row(bag: Store, held: Item, count: number) {
+    row: number = bag.list_append("rows")
+    bag.set_list_item("rows", row, "item", held)
+    bag.set_list_number("rows", row, "damage", 0)
+    bag.set_list_number("rows", row, "count", count)
+}
+
+local _shows(ctx: TestTickContext, first: Item, second: Item, third: Item) bool {
+    return _at(ctx, 0, first) and _at(ctx, 1, second) and _at(ctx, 2, third)
+}
+
+local _at(ctx: TestTickContext, index: number, wanted: Item) bool {
+    shown: Option[Item] = ctx.gui_item_view_item(0, index)
+    return shown.has() and equals(shown.unwrap(), wanted)
+}
+
+local _only(ctx: TestTickContext, wanted: Item) bool {
+    return _at(ctx, 0, wanted) and not ctx.gui_item_view_item(0, 1).has()
+}
+
+# A press on one of the buttons left of the panel, at this height.
+local _button(ctx: TestTickContext, y: number) {
+    ctx.click_screen(ctx.gui_left() - 10, ctx.gui_top() + y, 0)
+}
+
+local _data(ctx: TestTickContext, player: Player) Store {
+    stack_opt: Option[ItemStack] = player.get_held_stack()
+    ctx.assert(stack_opt.has(), "The test should hold the portable cell.")
+    return stack_opt.unwrap().get_data()
+}

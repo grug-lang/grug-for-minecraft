@@ -1,0 +1,12 @@
+{
+    "type": "minecraft:crafting_shapeless",
+    "ingredients": [
+        {
+            "item": "grug:me_inverted_toggle_bus"
+        }
+    ],
+    "result": {
+        "id": "grug:me_toggle_bus",
+        "count": 1
+    }
+}

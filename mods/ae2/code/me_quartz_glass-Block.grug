@@ -1,0 +1,8 @@
+# Quartz Glass (BlockQuartzGlass): Material.glass with lightOpacity 0 and isOpaque false. A block that
+# draws a model is as opaque as the model says, so this one draws its own cube to let light through.
+export init(ctx: BlockInitContext) {
+    ctx.set_material("glass")
+    ctx.set_hardness(2.2)
+    ctx.set_block_entity(e"me_quartz_glass_entity")
+    ctx.set_custom_render()
+}

@@ -1,5 +1,6 @@
 package net.grug.minecraft.ornithe.block.entity;
 
+import net.grug.minecraft.core.GrugBlockOutputs;
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.core.GrugStaleBlockEntity;
@@ -26,6 +27,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtList;
 import net.minecraft.network.packet.Packet;
+import net.minecraft.world.LightType;
 import net.minecraft.world.World;
 
 import java.util.ArrayList;
@@ -62,6 +64,8 @@ public class GrugBlockEntity extends BlockEntity
      * as long as the block entity and are freed with it (the legacy GrugEntity.childEntities idea).
      */
     public final List<GrugObject> childEntities = new ArrayList<>();
+
+    private final GrugBlockOutputs outputs = new GrugBlockOutputs();
 
     private ItemStack[] stacks = new ItemStack[0];
     private boolean sized = false;
@@ -125,6 +129,55 @@ public class GrugBlockEntity extends BlockEntity
         @Override
         public boolean isValid(PlayerEntity player) {
             return true;
+        }
+    }
+
+    public GrugBlockOutputs outputs() {
+        return outputs;
+    }
+
+    /** The light the grug block at the position was given, or 0 where there is none. */
+    public static int lightAt(World world, int x, int y, int z, int id) {
+        if (id <= 0 || !(Block.BY_ID[id] instanceof GrugBlock)) {
+            return 0;
+        }
+        BlockEntity entity = world.getBlockEntity(x, y, z);
+        return entity instanceof GrugBlockEntity ? ((GrugBlockEntity) entity).outputs.light() : 0;
+    }
+
+    /** Whether the grug block at the position has a redstone output of its own. */
+    public static boolean emitsAt(World world, int x, int y, int z) {
+        if (!(Block.BY_ID[world.getBlock(x, y, z)] instanceof GrugBlock)) {
+            return false;
+        }
+        BlockEntity entity = world.getBlockEntity(x, y, z);
+        return entity instanceof GrugBlockEntity && ((GrugBlockEntity) entity).outputs.emits();
+    }
+
+    public void setLight(int value) {
+        if (outputs.setLight(value)) {
+            relight();
+        }
+    }
+
+    /** Recomputes the light around this block; a block entity still loading has no world. */
+    private void relight() {
+        if (world != null) {
+            world.updateLight(LightType.BLOCK, x, y, z, x, y, z);
+            world.notifyBlockChanged(x, y, z);
+        }
+    }
+
+    public void setRedstoneOutput(int face, int strength) {
+        if (outputs.setRedstone(face, strength)) {
+            markDirty();
+            world.updateNeighbors(x, y, z, world.getBlock(x, y, z));
+        }
+    }
+
+    private void readLight(NbtCompound nbt) {
+        if (outputs.setLight(nbt.getByte("GrugLight"))) {
+            relight();
         }
     }
 
@@ -580,6 +633,7 @@ public class GrugBlockEntity extends BlockEntity
         GrugSavedListsNbt.write(this, nbt);
         GrugSavedStringsNbt.write(this, nbt);
         GrugPowerNbt.write(this, nbt);
+        nbt.putByte("GrugLight", (byte) outputs.light());
     }
 
     /** Applies what {@link #writeSavedData} wrote to this block entity. */
@@ -588,6 +642,7 @@ public class GrugBlockEntity extends BlockEntity
         GrugSavedListsNbt.read(this, nbt);
         GrugSavedStringsNbt.read(this, nbt);
         GrugPowerNbt.read(this, nbt);
+        readLight(nbt);
         // This is the first data a joined client's copy may be waiting for; it may draw now.
         GrugSavedDataSync.clientCopyReceived(this);
     }
@@ -599,6 +654,9 @@ public class GrugBlockEntity extends BlockEntity
         GrugSavedListsNbt.read(this, nbt);
         GrugSavedStringsNbt.read(this, nbt);
         GrugPowerNbt.read(this, nbt);
+        readLight(nbt);
+        outputs.setCustomName(
+                nbt.contains("GrugCustomName") ? nbt.getString("GrugCustomName") : null);
         // A copy loaded from NBT has its data, so it is not waiting for an update.
         GrugSavedDataSync.clientCopyReceived(this);
 
@@ -630,6 +688,10 @@ public class GrugBlockEntity extends BlockEntity
         GrugSavedListsNbt.write(this, nbt);
         GrugSavedStringsNbt.write(this, nbt);
         GrugPowerNbt.write(this, nbt);
+        nbt.putByte("GrugLight", (byte) outputs.light());
+        if (outputs.customName() != null) {
+            nbt.putString("GrugCustomName", outputs.customName());
+        }
         ensureSized();
 
         nbt.putInt("GrugInvSize", stacks.length);

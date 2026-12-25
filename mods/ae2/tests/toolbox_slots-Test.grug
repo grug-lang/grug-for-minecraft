@@ -1,0 +1,46 @@
+# ContainerUpgradeable's toolbox (rv3-beta-6): a machine screen of a player who carries a network tool
+# shows the tool's upgrade slots, which take one upgrade card a slot into the tool.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    player: Player = ctx.get_player()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    ctx.set_held_item(player, item(resource_location("minecraft:stick")))
+    ctx.assert(player.give_stack(item_stack(item(resource_location("grug:me_network_tool")), 0, 1)) == 0, "The tool should fit.")
+    level.place_block(x, y, z, "grug:me_molecular_assembler")
+    ctx.use_block(level, x, y, z)
+    ctx.assert(ctx.screen_open(), "The assembler should open its screen.")
+
+    player.set_cursor_stack(item_stack(item(resource_location("minecraft:stick")), 0, 1))
+    _press(ctx)
+    ctx.assert(player.get_cursor_stack().has(), "A toolbox slot should refuse a stick.")
+    player.set_cursor_stack(item_stack(item(resource_location("grug:me_acceleration_card")), 0, 3))
+    _press(ctx)
+    left: Option[ItemStack] = player.get_cursor_stack()
+    ctx.assert(left.has(), "A toolbox slot should take one card.")
+    if left.has() {
+        ctx.assert(left.unwrap().count() == 2, "A toolbox slot should take exactly one card.")
+    }
+    ctx.assert(_cards(player) == 1, "The card should be kept in the tool.")
+    ctx.close_screen()
+}
+
+local _press(ctx: TestTickContext) {
+    ctx.click_screen(ctx.gui_left() + 186 + 8, ctx.gui_top() + 115 + 8, 0)
+}
+
+local _cards(player: Player) number {
+    tool: Item = item(resource_location("grug:me_network_tool"))
+    slot: number = 0
+    while slot < 36 {
+        held: Option[ItemStack] = player.get_inventory_stack(slot)
+        if held.has() and equals(held.unwrap().item(), tool) {
+            bag: Store = held.unwrap().get_data()
+            return bag.get_list_number("upgrades", 0, "count")
+        }
+        slot = slot + 1
+    }
+    return 0
+}

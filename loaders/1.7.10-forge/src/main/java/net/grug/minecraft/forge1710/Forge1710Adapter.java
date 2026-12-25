@@ -1,11 +1,14 @@
 package net.grug.minecraft.forge1710;
 
 import net.grug.minecraft.core.GrugBlockSync;
+import net.grug.minecraft.core.GrugEntityAccess;
 import net.grug.minecraft.core.GrugRenderSettle;
 import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.core.GrugSide;
+import net.grug.minecraft.core.GrugStacks;
 import net.grug.minecraft.core.GrugTestBox;
 import net.grug.minecraft.core.GrugTestOrigin;
+import net.grug.minecraft.core.GrugWorldAccess;
 import net.grug.minecraft.core.GrugWorldReady;
 import net.grug.minecraft.core.ModLoaderAdapter;
 import net.grug.minecraft.forge1710.block.GrugBlocks1710;
@@ -23,10 +26,12 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLiving;
 import net.minecraft.entity.item.EntityItem;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.inventory.IInventory;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.tileentity.TileEntity;
+import net.minecraft.tileentity.TileEntityFurnace;
 import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.world.ChunkPosition;
@@ -47,6 +52,23 @@ import java.io.File;
  * one lands with the port or the test that reads it.
  */
 public class Forge1710Adapter implements ModLoaderAdapter {
+    private final GrugStacks stacks = new GrugStacks1710();
+    private final GrugWorldAccess worldAccess = new GrugWorldAccess1710(this);
+    private final GrugEntityAccess entityAccess = new GrugEntityAccess1710();
+
+    @Override
+    public GrugEntityAccess entityAccess() {
+        return entityAccess;
+    }
+
+    @Override
+    public boolean appliesBlockDeclaration(String method) {
+        return method.equals("BlockInitContext.set_harvest_tool")
+                || method.equals("BlockInitContext.set_face_metadata")
+                || method.equals("BlockInitContext.set_slab")
+                || method.equals("BlockInitContext.set_stairs");
+    }
+
     private static final String LOADER_NAME = "1.7.10-forge";
 
     /**
@@ -104,7 +126,11 @@ public class Forge1710Adapter implements ModLoaderAdapter {
 
     /** The name the block at a position is known by, as a mod reads it back. */
     static String blockNameAt(World world, int x, int y, int z) {
-        Block block = world.getBlock(x, y, z);
+        return blockName(world.getBlock(x, y, z));
+    }
+
+    /** The name a block is known by, as a mod reads it back. */
+    static String blockName(Block block) {
         String registryName = Block.blockRegistry.getNameForObject(block);
         if (registryName == null) {
             return "minecraft:air";
@@ -183,10 +209,9 @@ public class Forge1710Adapter implements ModLoaderAdapter {
     }
 
     @Override
-    public Vec3 getEntityPosition(Object a0) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: getEntityPosition lands with the code that needs"
-                        + " it");
+    public Vec3 getEntityPosition(Object entityObj) {
+        Entity entity = (Entity) entityObj;
+        return new Vec3(entity.posX, entity.posY, entity.posZ);
     }
 
     @Override
@@ -240,10 +265,8 @@ public class Forge1710Adapter implements ModLoaderAdapter {
     }
 
     @Override
-    public double getInventorySize(Object a0) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: getInventorySize lands with the code that needs"
-                        + " it");
+    public double getInventorySize(Object blockEntityObj) {
+        return ((IInventory) blockEntityObj).getSizeInventory();
     }
 
     @Override
@@ -325,6 +348,26 @@ public class Forge1710Adapter implements ModLoaderAdapter {
         throw new UnsupportedOperationException(
                 "the 1.7.10 adapter is a skeleton: createItemEntity lands with the code that needs"
                         + " it");
+    }
+
+    @Override
+    public GrugWorldAccess worldAccess() {
+        return worldAccess;
+    }
+
+    /** Records the block the client now owes, so a settle waits for it (#804). */
+    void oweBlock(World world, int x, int y, int z) {
+        blockSync.owe(x, y, z, blockNameAt(world, x, y, z));
+    }
+
+    @Override
+    public GrugStacks stacks() {
+        return stacks;
+    }
+
+    @Override
+    public int getItemBurnTime(Object itemObj, int damage) {
+        return TileEntityFurnace.getItemBurnTime(new ItemStack((Item) itemObj, 1, damage));
     }
 
     @Override
@@ -453,22 +496,25 @@ public class Forge1710Adapter implements ModLoaderAdapter {
     }
 
     @Override
-    public Object getHeldItem(Object a0) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: getHeldItem lands with the code that needs it");
+    public Object getHeldItem(Object playerObj) {
+        ItemStack held = ((EntityPlayer) playerObj).inventory.getCurrentItem();
+        return held == null ? null : held.getItem();
     }
 
     @Override
-    public void setHeldItem(Object a0, Object a1) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: setHeldItem lands with the code that needs it");
+    public void setHeldItem(Object playerObj, Object itemObj) {
+        EntityPlayer player = (EntityPlayer) playerObj;
+        player.inventory.setInventorySlotContents(
+                player.inventory.currentItem,
+                itemObj == null ? null : new ItemStack((Item) itemObj));
     }
 
     @Override
-    public void setHeldItemCount(Object a0, int a1) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: setHeldItemCount lands with the code that needs"
-                        + " it");
+    public void setHeldItemCount(Object playerObj, int count) {
+        ItemStack held = ((EntityPlayer) playerObj).inventory.getCurrentItem();
+        if (held != null) {
+            held.stackSize = count;
+        }
     }
 
     @Override
@@ -609,10 +655,8 @@ public class Forge1710Adapter implements ModLoaderAdapter {
     }
 
     @Override
-    public double countItemEntities(Object a0, double a1, double a2, double a3, double a4) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: countItemEntities lands with the code that needs"
-                        + " it");
+    public double countItemEntities(Object levelObj, double x, double y, double z, double radius) {
+        return GrugWorldAccess1710.itemEntities((World) levelObj, x, y, z, radius).size();
     }
 
     @Override

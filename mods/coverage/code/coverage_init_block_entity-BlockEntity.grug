@@ -3,4 +3,6 @@
 # then. See #187.
 export init(ctx: BlockEntityInitContext) {
     me.set_saved_number("inited", 1)
+    # The mod's one store answers a block entity too (#2439).
+    me.get_store().set_number("block_entity_init", 1)
 }

@@ -1,0 +1,263 @@
+# ME IO Port (#2439), BlockIOPort: Material.iron with the reference's default hardness 2.2. Its block
+# entity is the grid node; the twelve slots are the reference's six input cells (0 to 5) and six
+# output cells (6 to 11). CanInsertItem accepts only the input slots, CanExtractItem only the output
+# ones, and the sides are the reference's: from above or below the input slots, from a horizontal
+# side the output slots.
+# GuiIOPort's three settings buttons, each stepping to the next value of its enum. The redstone mode
+# steps through IGNORE, LOW_SIGNAL, HIGH_SIGNAL and SIGNAL_PULSE, the fullness mode through EMPTY,
+# HALF and FULL, and the operation between FILL (0) and EMPTY (1). A right click steps backwards in
+# the reference; the host's button press carries no mouse button, which is a deviation.
+export gui_button(world: Level, x: number, y: number, z: number, player: Player, button: string) {
+    entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
+    # GuiImgButton steps a setting backwards on a right press.
+    if button == "operation" {
+        entity.set_saved_number("io_operation", 1 - entity.get_saved_number("io_operation"))
+    } else if button == "fullness:0" or button == "fullness:1" {
+        step: number = 1
+        if button == "fullness:1" {
+            step = 2
+        }
+        entity.set_saved_number("io_fullness", Math.remainder(entity.get_saved_number("io_fullness") + step, 3))
+    } else if button == "redstone:0" or button == "redstone:1" {
+        turn: number = 1
+        if button == "redstone:1" {
+            turn = 3
+        }
+        entity.set_saved_number("io_rs_mode", Math.remainder(entity.get_saved_number("io_rs_mode") + turn, 4))
+    }
+    _panel(player, entity)
+}
+
+export init(ctx: BlockInitContext) {
+    ctx.set_material("iron")
+    ctx.set_hardness(2.2)
+    ctx.set_block_entity(e"me_io_port_entity")
+    # TileIOPort.getSizeInventory is 12, six input and six output cells, and ContainerIOPort adds
+    # three upgrade slots, which the port keeps as slots 12 to 14.
+    ctx.set_inventory_size(15)
+    ctx.set_custom_render()
+    ctx.set_opaque_cube()
+}
+
+# A broken node leaves the network at once rather than at the next scan. The game breaks the block
+# while its block entity still exists, so the saved slot and the store rows it wrote are readable
+# here: the slot is marked dead, its position row is removed and the graph is marked dirty, and the
+# root rebuilds the components a split leaves behind.
+export on_break(world: Level, x: number, y: number, z: number) {
+    entity_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if not entity_opt.has() {
+        return
+    }
+    entity: BlockEntity = entity_opt.unwrap()
+    # AEBaseTileBlock.breakBlock drops what TileEntity.getDrops names: everything the block holds.
+    drop_inventory(world, x, y, z)
+    slot_plus_one: number = entity.get_saved_number("node_slot")
+    if slot_plus_one == 0 {
+        return
+    }
+    store: Store = entity.get_store()
+    slot: number = slot_plus_one - 1
+    store.set_list_number("nodes", slot, "alive", 0)
+    store.set_list_number("nodes", slot, "channels", 0)
+    store.set_list_number("nodes", slot, "active", 0)
+    store.set_list_text("nodes", slot, "grid", "")
+    store.remove(_at_key(world.dimension(), x, y, z))
+    store.set_number("dirty", 1)
+}
+
+# AEBaseItemBlock.placeBlockAt: the machine faces the player who placed it.
+export placed(world: Level, x: number, y: number, z: number, placer: Player) {
+    world.get_block_entity(x, y, z).unwrap().orient_to(placer)
+}
+
+# BlockIOPort.onActivated opens GUI_IOPORT: a 211 by 166 screen titled "ME IO Port" with the
+# player's inventory at 8, 84. Its twelve cell slots are two three-row columns from (19, 17) and
+# (122, 17), input cells 0 to 5 and output cells 6 to 11, and its three upgrade slots are at x 187.
+# The operation button is at (80, 17) and the fullness and redstone buttons left of the panel, the
+# redstone one only while a redstone card is installed, as GuiUpgradeable hides it otherwise. The
+# panel is built when it opens, so a card inserted into an open screen shows the button on the next
+# open or button press.
+export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
+    if _tool_takes_click(ctx, player) {
+        ctx.decline_use()
+        return
+    }
+    held: Option[Item] = player.get_held_item()
+    if held.has() {
+        if equals(held.unwrap(), item(resource_location("grug:me_memory_card"))) {
+            # The Memory Card copies or pastes through its own use (ToolMemoryCard).
+            ctx.decline_use()
+            return
+        }
+    }
+    entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
+    if not _may(entity, player, 8) {
+        return
+    }
+    _panel(player, entity)
+}
+
+local _panel(player: Player, entity: BlockEntity) {
+    layout: GUI = gui(r"assets/grug/textures/gui/ioport.png")
+    ink: Color = Color.rgb(64, 64, 64)
+    slot: number = 0
+    layout.set_size(211, 166)
+    layout.add_text("ME IO Port", 8, 6, ink)
+    layout.add_text("Inventory", 8, 73, ink)
+    layout.add_player_inventory(8, 84, 8, 142)
+    while slot < 6 {
+        layout.add_slot(slot, 19 + Math.remainder(slot, 2) * 18, 17 + Math.floor(slot / 2) * 18)
+        slot = slot + 1
+    }
+    while slot < 12 {
+        layout.add_slot(slot, 122 + Math.remainder(slot - 6, 2) * 18, 17 + Math.floor((slot - 6) / 2) * 18)
+        slot = slot + 1
+    }
+    layout.add_slot(12, 187, 8)
+    layout.add_slot(13, 187, 26)
+    layout.add_slot(14, 187, 44)
+    # The three upgrade slots take one card each: up to three speed cards and one redstone card.
+    upgrade: number = 12
+    while upgrade < 15 {
+        layout.set_slot_limit(upgrade, 1)
+        layout.add_slot_filter(upgrade, item(resource_location("grug:me_acceleration_card")), 3)
+        layout.add_slot_filter(upgrade, item(resource_location("grug:me_redstone_card")), 1)
+        upgrade = upgrade + 1
+    }
+    operation: string = "F"
+    if entity.get_saved_number("io_operation") == 1 {
+        operation = "E"
+    }
+    layout.add_button("operation", operation, 80, 17, 16, 16)
+    layout.add_cycle_button("fullness", _fullness_label(entity.get_saved_number("io_fullness")), -18, 8, 16, 16)
+    if _has_redstone_card(entity) {
+        layout.add_cycle_button("redstone", _redstone_label(entity.get_saved_number("io_rs_mode")), -18, 28, 16, 16)
+    }
+    _toolbox(layout, player, 84)
+    layout.open(player, entity)
+}
+
+local _fullness_label(mode: number) string {
+    if mode == 1 {
+        return "H"
+    } else if mode == 2 {
+        return "F"
+    }
+    return "E"
+}
+
+local _redstone_label(mode: number) string {
+    if mode == 1 {
+        return "L"
+    } else if mode == 2 {
+        return "H"
+    } else if mode == 3 {
+        return "P"
+    }
+    return "I"
+}
+
+local _has_redstone_card(entity: BlockEntity) bool {
+    card: Item = item(resource_location("grug:me_redstone_card"))
+    slot: number = 12
+    while slot < 15 {
+        item_opt: Option[Item] = entity.get_item_in_slot(slot)
+        if item_opt.has() and equals(item_opt.unwrap(), card) {
+            return true
+        }
+        slot = slot + 1
+    }
+    return false
+}
+
+local _at_key(dim: string, x: number, y: number, z: number) string {
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(z))
+}
+
+# The reference's wrench and network tool act before the block does (onItemUseFirst), so the block
+# leaves their click to them. A sneaking network tool is handed to the block.
+local _tool_takes_click(ctx: BlockUseContext, player: Player) bool {
+    held: Option[Item] = player.get_held_item()
+    if not held.has() {
+        return false
+    }
+    if equals(held.unwrap(), item(resource_location("grug:me_certus_quartz_wrench"))) or equals(held.unwrap(), item(resource_location("grug:me_nether_quartz_wrench"))) {
+        return true
+    }
+    return not ctx.is_sneaking() and equals(held.unwrap(), item(resource_location("grug:me_network_tool")))
+}
+
+# SecurityCache.hasPermission, for GuiBridge's check before a screen opens: a network with exactly
+# one active security terminal lets a player do what the card with their name gives, else what the
+# card with no name gives. Any other network lets everyone.
+local _may(entity: BlockEntity, player: Player, bit: number) bool {
+    slot_plus_one: number = entity.get_saved_number("node_slot")
+    if slot_plus_one == 0 {
+        return true
+    }
+    store: Store = entity.get_store()
+    grid: string = store.get_list_text("nodes", slot_plus_one - 1, "grid")
+    terminals: number = 0
+    keeper: number = 0
+    index: number = 0
+    while index < store.list_size("nodes") {
+        if grid != "" and store.get_list_number("nodes", index, "security_key") != 0 and store.get_list_number("nodes", index, "active") != 0 and store.get_list_text("nodes", index, "grid") == grid {
+            terminals = terminals + 1
+            keeper = index
+        }
+        index = index + 1
+    }
+    if terminals != 1 {
+        return true
+    }
+    key: string = String.concat("security_perm/", String.from_number(keeper))
+    name: string = player.get_name()
+    mask: number = 0
+    row: number = 0
+    while row < store.list_size(key) {
+        holder: string = store.get_list_text(key, row, "player")
+        if holder == name {
+            return Math.remainder(Math.floor(store.get_list_number(key, row, "mask") / bit), 2) == 1
+        }
+        if holder == "" {
+            mask = store.get_list_number(key, row, "mask")
+        }
+        row = row + 1
+    }
+    return Math.remainder(Math.floor(mask / bit), 2) == 1
+}
+
+# ContainerUpgradeable.hasToolbox: a player who carries a network tool sees its 3 by 3 of upgrade
+# slots beside the screen, at the bottom right.
+local _toolbox(layout: GUI, player: Player, top: number) {
+    tool: Item = item(resource_location("grug:me_network_tool"))
+    slot: number = 0
+    while slot < 36 {
+        held: Option[ItemStack] = player.get_inventory_stack(slot)
+        if held.has() and equals(held.unwrap().item(), tool) {
+            _toolbox_slots(layout, held.unwrap(), top)
+            return
+        }
+        slot = slot + 1
+    }
+}
+
+local _toolbox_slots(layout: GUI, stack: ItemStack, top: number) {
+    record: number = 0
+    while record < 9 {
+        layout.add_stack_slot(stack, "upgrades", record, 186 + Math.remainder(record, 3) * 18, top + Math.floor(record / 3) * 18)
+        record = record + 1
+    }
+    layout.add_stack_filter(item(resource_location("grug:me_capacity_card")))
+    layout.add_stack_filter(item(resource_location("grug:me_acceleration_card")))
+    layout.add_stack_filter(item(resource_location("grug:me_redstone_card")))
+    layout.add_stack_filter(item(resource_location("grug:me_fuzzy_card")))
+    layout.add_stack_filter(item(resource_location("grug:me_inverter_card")))
+    layout.add_stack_filter(item(resource_location("grug:me_crafting_card")))
+}

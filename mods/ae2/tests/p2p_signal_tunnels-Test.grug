@@ -1,0 +1,93 @@
+# PartP2PRedstone and PartP2PLight (#2739): a torch attunes an ME tunnel to light, and a memory card
+# pairs a redstone and a light tunnel between two buses. The redstone output gives the power its
+# input reads on to the block on its face, and the light output gives off the light level at the
+# position on its input's face.
+step: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(600)
+}
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 1
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_cable_bus")
+        level.place_block(x + 1, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x, y, z)
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x + 1, y, z)
+        ctx.set_held_item(player, item(resource_location("grug:me_p2p_tunnel_redstone")))
+        ctx.use_block_face(level, x, y, z, 2)
+        ctx.set_held_item(player, item(resource_location("grug:me_p2p_tunnel_redstone")))
+        ctx.use_block_face(level, x + 1, y, z, 2)
+        ctx.set_held_item(player, item(resource_location("grug:me_p2p_tunnel_me")))
+        ctx.use_block_face(level, x, y, z, 3)
+        ctx.set_held_item(player, item(resource_location("grug:me_p2p_tunnel_me")))
+        ctx.use_block_face(level, x + 1, y, z, 3)
+        ctx.set_held_item(player, item(resource_location("minecraft:torch")))
+        ctx.use_block_face(level, x, y, z, 3)
+        # Alpha has no glowstone, so the torch attunes the second tunnel there.
+        if find_item(resource_location("minecraft:glowstone")).has() {
+            ctx.set_held_item(player, item(resource_location("minecraft:glowstone")))
+        } else {
+            ctx.set_held_item(player, item(resource_location("minecraft:torch")))
+        }
+        ctx.use_block_face(level, x + 1, y, z, 3)
+        level.place_block(x, y - 1, z - 1, "minecraft:stone")
+        level.place_block(x, y, z - 1, "minecraft:redstone_torch")
+        step = 1
+        ctx.not_done()
+        return
+    }
+    input: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    output: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+    if step == 1 {
+        if not _active(ctx.get_store(), input) {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(input.get_saved_list_number("parts", 2, "type") == 29, "A torch should attune an ME tunnel to light.")
+        ctx.assert(output.get_saved_list_number("parts", 2, "type") == 29, "Glowstone should attune an ME tunnel to light.")
+        ctx.assert(level.get_redstone_output(x + 1, y, z, 2) == 0, "An unpaired redstone tunnel should give no power.")
+        _pair(ctx, level, player, x, y, z, 2)
+        _pair(ctx, level, player, x, y, z, 3)
+        step = 2
+        ctx.not_done()
+        return
+    }
+    if step == 2 {
+        if level.get_redstone_output(x + 1, y, z, 2) != 15 or level.get_block_light(x + 1, y, z + 1) != 14 {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(level.get_redstone_output(x, y, z, 2) == 0, "The input should give no power.")
+        level.place_block(x, y, z - 1, "minecraft:air")
+        level.place_block(x, y, z + 1, "minecraft:stone")
+        step = 3
+        ctx.not_done()
+        return
+    }
+    if level.get_redstone_output(x + 1, y, z, 2) != 0 or level.get_block_light(x + 1, y, z + 1) != 0 {
+        ctx.not_done()
+    }
+}
+
+local _pair(ctx: TestTickContext, level: Level, player: Player, x: number, y: number, z: number, face: number) {
+    ctx.set_held_item(player, item(resource_location("grug:me_memory_card")))
+    ctx.set_sneaking(player, true)
+    ctx.use_block_face(level, x, y, z, face)
+    ctx.set_sneaking(player, false)
+    ctx.use_block_face(level, x + 1, y, z, face)
+}
+
+local _active(store: Store, bus: BlockEntity) bool {
+    node: number = bus.get_saved_number("node_slot") - 1
+    return node >= 0 and store.get_list_number("nodes", node, "active") != 0
+}

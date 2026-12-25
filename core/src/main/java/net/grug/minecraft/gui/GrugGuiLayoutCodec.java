@@ -1,5 +1,7 @@
 package net.grug.minecraft.gui;
 
+import net.grug.minecraft.grug.GrugItemView;
+
 import java.io.DataInput;
 import java.io.DataInputStream;
 import java.io.DataOutput;
@@ -10,7 +12,7 @@ import java.nio.charset.StandardCharsets;
 /**
  * The layout of a grug GUI in the bytes of a packet: the texture, the player inventory's placement,
  * the crafting grids, the crafting results, the plain slots, the progress bars, the liquid gauges,
- * the images and the labels.
+ * the images, the labels, the panel's size, the rectangles and the aligned labels.
  *
  * <p>A server builds a GUI's container from the layout a mod filled in, and the joining client
  * cannot rebuild that layout from its own copy of a {@code GrugGuiBuilder}, so the layout crosses
@@ -110,6 +112,223 @@ public final class GrugGuiLayoutCodec {
             out.writeInt(text.x());
             out.writeInt(text.y());
             out.writeInt(text.color());
+        }
+
+        out.writeInt(layout.width);
+        out.writeInt(layout.height);
+        writeCount(out, layout.rects.size(), "rectangles");
+        for (GrugGuiBuilder.RectDef rect : layout.rects) {
+            out.writeInt(rect.x());
+            out.writeInt(rect.y());
+            out.writeInt(rect.width());
+            out.writeInt(rect.height());
+            out.writeInt(rect.color());
+        }
+        writeCount(out, layout.labels.size(), "aligned texts");
+        for (GrugGuiBuilder.LabelDef label : layout.labels) {
+            writeText(out, label.text());
+            out.writeInt(label.x());
+            out.writeInt(label.y());
+            out.writeInt(label.color());
+            out.writeFloat(label.align());
+            out.writeFloat(label.scale());
+            out.writeInt(label.maxWidth());
+        }
+        writeWidgets(out, layout.widgets);
+    }
+
+    /** The pressable parts; a slot's rules stay with the server, which applies its clicks. */
+    private static void writeWidgets(DataOutput out, GrugGuiWidgets widgets) throws IOException {
+        writeCount(out, widgets.buttons.size(), "buttons");
+        for (GrugGuiWidgets.Button button : widgets.buttons) {
+            writeText(out, button.name);
+            writeText(out, button.label);
+            out.writeInt(button.x);
+            out.writeInt(button.y);
+            out.writeInt(button.width);
+            out.writeInt(button.height);
+            out.writeBoolean(button.top);
+            out.writeBoolean(button.any);
+            out.writeBoolean(button.area);
+        }
+        writeCount(out, widgets.pressGrids.size(), "press grids");
+        for (GrugGuiWidgets.PressGrid grid : widgets.pressGrids) {
+            writeText(out, grid.name);
+            out.writeInt(grid.x);
+            out.writeInt(grid.y);
+            out.writeInt(grid.columns);
+            out.writeInt(grid.rows);
+        }
+        GrugGuiWidgets.Scrollbar bar = widgets.scrollbar;
+        out.writeBoolean(bar != null);
+        if (bar != null) {
+            writeText(out, bar.name);
+            out.writeInt(bar.x);
+            out.writeInt(bar.y);
+            out.writeInt(bar.height);
+            out.writeInt(bar.last);
+            out.writeInt(bar.value);
+            out.writeInt(bar.step);
+        }
+        writeText(out, widgets.shiftClickButton);
+        writeText(out, widgets.tickerName);
+        out.writeInt(widgets.tickerTicks);
+        out.writeBoolean(widgets.fit);
+        out.writeInt(widgets.fitBase);
+        out.writeInt(widgets.fitReserved);
+        out.writeInt(widgets.fitMaxRows);
+        writeCount(out, widgets.icons.size(), "icons");
+        for (GrugGuiWidgets.Icon icon : widgets.icons) {
+            writeText(out, icon.itemName);
+            out.writeInt(icon.x);
+            out.writeInt(icon.y);
+            writeText(out, icon.tooltip);
+        }
+        writeCount(out, widgets.overlayRects.size(), "overlay rectangles");
+        for (GrugGuiBuilder.RectDef rect : widgets.overlayRects) {
+            out.writeInt(rect.x());
+            out.writeInt(rect.y());
+            out.writeInt(rect.width());
+            out.writeInt(rect.height());
+            out.writeInt(rect.color());
+        }
+        writeCount(out, widgets.sheets.size(), "textures");
+        for (GrugGuiWidgets.Sheet sheet : widgets.sheets) {
+            writeText(out, sheet.path);
+            out.writeInt(sheet.x);
+            out.writeInt(sheet.y);
+            out.writeInt(sheet.u);
+            out.writeInt(sheet.v);
+            out.writeInt(sheet.width);
+            out.writeInt(sheet.height);
+        }
+        GrugTextField field = widgets.textField;
+        out.writeBoolean(field != null);
+        if (field != null) {
+            writeText(out, field.name);
+            writeText(out, field.text);
+            out.writeInt(field.x);
+            out.writeInt(field.y);
+            out.writeInt(field.width);
+            out.writeInt(field.height);
+            out.writeBoolean(field.search);
+        }
+        writeText(out, widgets.viewButton);
+        writeCount(out, widgets.views.size(), "views");
+        for (GrugItemView view : widgets.views) {
+            writeText(out, view.list);
+            out.writeInt(view.x);
+            out.writeInt(view.y);
+            out.writeInt(view.columns);
+        }
+    }
+
+    private static void readWidgets(DataInputStream in, boolean keep, GrugGuiWidgets widgets)
+            throws IOException {
+        int buttons = readCount(in, "buttons");
+        for (int i = 0; i < buttons; i++) {
+            String name = readText(in, keep);
+            String label = readText(in, keep);
+            int x = in.readInt();
+            int y = in.readInt();
+            int width = in.readInt();
+            int height = in.readInt();
+            boolean top = in.readBoolean();
+            boolean any = in.readBoolean();
+            boolean area = in.readBoolean();
+            if (keep) {
+                widgets.buttons.add(
+                        new GrugGuiWidgets.Button(
+                                name, label, x, y, width, height, top, any, area));
+            }
+        }
+        int grids = readCount(in, "press grids");
+        for (int i = 0; i < grids; i++) {
+            String name = readText(in, keep);
+            int x = in.readInt();
+            int y = in.readInt();
+            int columns = in.readInt();
+            int rows = in.readInt();
+            if (keep) {
+                widgets.pressGrids.add(new GrugGuiWidgets.PressGrid(name, x, y, columns, rows));
+            }
+        }
+        if (in.readBoolean()) {
+            String name = readText(in, keep);
+            int x = in.readInt();
+            int y = in.readInt();
+            int height = in.readInt();
+            int last = in.readInt();
+            int value = in.readInt();
+            int step = in.readInt();
+            if (keep) {
+                widgets.scrollbar =
+                        new GrugGuiWidgets.Scrollbar(name, x, y, height, last, value, step);
+            }
+        }
+        widgets.shiftClickButton = readText(in, keep);
+        widgets.tickerName = readText(in, keep);
+        widgets.tickerTicks = in.readInt();
+        widgets.fit = in.readBoolean();
+        widgets.fitBase = in.readInt();
+        widgets.fitReserved = in.readInt();
+        widgets.fitMaxRows = in.readInt();
+        int icons = readCount(in, "icons");
+        for (int i = 0; i < icons; i++) {
+            String itemName = readText(in, keep);
+            int x = in.readInt();
+            int y = in.readInt();
+            String tooltip = readText(in, keep);
+            if (keep) {
+                widgets.icons.add(new GrugGuiWidgets.Icon(null, itemName, x, y, tooltip));
+            }
+        }
+        int overlays = readCount(in, "overlay rectangles");
+        for (int i = 0; i < overlays; i++) {
+            int x = in.readInt();
+            int y = in.readInt();
+            int width = in.readInt();
+            int height = in.readInt();
+            int color = in.readInt();
+            if (keep) {
+                widgets.overlayRects.add(new GrugGuiBuilder.RectDef(x, y, width, height, color));
+            }
+        }
+        int sheets = readCount(in, "textures");
+        for (int i = 0; i < sheets; i++) {
+            String path = readText(in, keep);
+            int x = in.readInt();
+            int y = in.readInt();
+            int u = in.readInt();
+            int v = in.readInt();
+            int width = in.readInt();
+            int height = in.readInt();
+            if (keep) {
+                widgets.sheets.add(new GrugGuiWidgets.Sheet(path, x, y, u, v, width, height));
+            }
+        }
+        if (in.readBoolean()) {
+            String name = readText(in, keep);
+            String text = readText(in, keep);
+            int x = in.readInt();
+            int y = in.readInt();
+            int width = in.readInt();
+            int height = in.readInt();
+            boolean search = in.readBoolean();
+            if (keep) {
+                widgets.textField = new GrugTextField(name, text, x, y, width, height, search);
+            }
+        }
+        widgets.viewButton = readText(in, keep);
+        int views = readCount(in, "views");
+        for (int i = 0; i < views; i++) {
+            String list = readText(in, keep);
+            int x = in.readInt();
+            int y = in.readInt();
+            int columns = in.readInt();
+            if (keep) {
+                widgets.views.add(GrugItemView.sent(list, x, y, columns));
+            }
         }
     }
 
@@ -224,6 +443,35 @@ public final class GrugGuiLayoutCodec {
                 layout.texts.add(new GrugGuiBuilder.TextDef(text, x, y, color));
             }
         }
+
+        layout.width = in.readInt();
+        layout.height = in.readInt();
+        int rects = readCount(in, "rectangles");
+        for (int i = 0; i < rects; i++) {
+            int x = in.readInt();
+            int y = in.readInt();
+            int width = in.readInt();
+            int height = in.readInt();
+            int color = in.readInt();
+            if (keep) {
+                layout.rects.add(new GrugGuiBuilder.RectDef(x, y, width, height, color));
+            }
+        }
+        int labels = readCount(in, "aligned texts");
+        for (int i = 0; i < labels; i++) {
+            String text = readText(in, keep);
+            int x = in.readInt();
+            int y = in.readInt();
+            int color = in.readInt();
+            float align = in.readFloat();
+            float scale = in.readFloat();
+            int maxWidth = in.readInt();
+            if (keep) {
+                layout.labels.add(
+                        new GrugGuiBuilder.LabelDef(text, x, y, color, align, scale, maxWidth));
+            }
+        }
+        readWidgets(in, keep, layout.widgets);
         return layout;
     }
 

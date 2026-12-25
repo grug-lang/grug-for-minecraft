@@ -1,0 +1,114 @@
+# The ME Pattern Terminal's ghost result (#2797): a press on it takes that stack from the network,
+# and breaking the bus drops none of the ghosts.
+step: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+    bread: Item = item(resource_location("minecraft:bread"))
+    wheat: Item = item(resource_location("minecraft:wheat"))
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_controller")
+        level.place_block(x + 1, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x + 1, y, z)
+        level.place_block(x + 1, y + 1, z, "grug:me_drive")
+        drive: BlockEntity = level.get_block_entity(x + 1, y + 1, z).unwrap()
+        drive.set_item_in_slot(0, item(resource_location("grug:me_storage_cell_1k")), 1)
+        bag: Store = drive.get_item_stack_in_slot(0).unwrap().get_data()
+        row: number = bag.list_append("rows")
+        bag.set_list_item("rows", row, "item", bread)
+        bag.set_list_number("rows", row, "damage", 0)
+        bag.set_list_number("rows", row, "count", 5)
+        ctx.set_held_item(player, item(resource_location("grug:me_pattern_terminal")))
+        ctx.use_block_face(level, x + 1, y, z, 3)
+        ctx.clear_held_item(player)
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+    node: number = _slot(store, level, x + 1, y, z)
+    if step == 1 {
+        if store.get_list_number("nodes", node, "active") == 0 {
+            ctx.not_done()
+            return
+        }
+        ctx.clear_inventory()
+        give_item(item(resource_location("minecraft:dirt")))
+        ctx.use_block_face(level, x + 1, y, z, 3)
+        _hold(ctx, "minecraft:wheat", 1)
+        _press(ctx, 18, -157)
+        _press(ctx, 36, -157)
+        _press(ctx, 54, -157)
+        _stow(ctx)
+        ctx.clear_inventory()
+        give_item(item(resource_location("minecraft:dirt")))
+        step = 2
+        ctx.not_done()
+    } else if step == 2 {
+        _press(ctx, 110, -139)
+        if bus.get_saved_list_size("term_pending") != 0 {
+            step = 3
+        }
+        ctx.not_done()
+    } else if step == 3 {
+        if not ctx.get_carried_item().has() {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(equals(ctx.get_carried_item().unwrap(), bread), "The result press should take bread from the network.")
+        ctx.assert(player.get_cursor_stack().unwrap().count() == 1, "It takes one result.")
+        ctx.assert(bus.get_item_count_in_slot(126) == 1, "The ghost grid stays.")
+        ctx.clear_carried_item()
+        ctx.close_screen()
+        ctx.break_block(level, x + 1, y, z)
+        ctx.assert(level.count_item_entities_of(x + 1, y, z, 2, wheat) == 0, "Ghosts should drop nothing.")
+    }
+}
+
+# Presses inside a button or slot placed from the panel's bottom edge.
+local _press(ctx: TestTickContext, x: number, y: number) {
+    _click(ctx, x, y, 0)
+}
+
+local _click(ctx: TestTickContext, x: number, y: number, button: number) {
+    ctx.click_screen(ctx.gui_left() + x + 1, ctx.gui_top() + ctx.gui_height() + y + 1, button)
+}
+
+# Puts `count` of an item in the second hotbar slot and picks the stack up onto the cursor, as a
+# player does. The first slot is one the coverage overlay takes presses on, so dirt fills it.
+local _hold(ctx: TestTickContext, name: string, count: number) {
+    ctx.clear_inventory()
+    give_item(item(resource_location("minecraft:dirt")))
+    left: number = ctx.get_player().give_stack(item_stack(item(resource_location(name)), 0, count))
+    ctx.assert(left == 0, "The inventory should hold the stack.")
+    _click(ctx, 26, -25, 0)
+}
+
+# Puts what the cursor holds back into the second hotbar slot, which is then empty.
+local _stow(ctx: TestTickContext) {
+    _click(ctx, 26, -25, 0)
+}
+
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    key: string = String.concat("node/", level.dimension())
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_number(key) - 1
+}

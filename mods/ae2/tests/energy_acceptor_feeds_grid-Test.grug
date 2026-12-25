@@ -1,0 +1,48 @@
+# TileEnergyAcceptor, from Applied Energistics 2 rv3-beta-6 (#2649). The acceptor has no idle draw and
+# funnels what it is handed into the grid, which
+# keeps it in the controller's own storage. A BuildCraft engine hands it MJ through the host's energy
+# receiver, each worth 5 AE, so 100 MJ add 500 AE to the grid while the controller takes 3 a tick.
+e0: number = 0.0
+step: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_controller")
+        level.place_block(x, y, z + 1, "grug:me_energy_acceptor")
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        acceptor: BlockEntity = level.get_block_entity(x, y, z + 1).unwrap()
+        slot: number = acceptor.get_saved_number("node_slot") - 1
+        ctx.assert(String.length(store.get_list_text("nodes", slot, "grid")) > 0, "The acceptor should join the controller's grid.")
+        ctx.assert(store.get_number(String.concat("idle/", String.from_number(slot))) == 0.0, "The acceptor should have no idle draw.")
+        ctx.assert(acceptor.is_power_receiver(), "The acceptor should declare itself a power receiver.")
+        e0 = _held(store, String.concat("grid/", store.get_list_text("nodes", slot, "grid")), level.get_block_entity(x, y, z).unwrap())
+        ctx.assert(acceptor.receive_energy(100.0) == 100.0, "The acceptor should take the power it is handed.")
+        step = 2
+        ctx.not_done()
+    } else {
+        acceptor: BlockEntity = level.get_block_entity(x, y, z + 1).unwrap()
+        if acceptor.get_energy_stored() > 0.0 {
+            ctx.not_done()
+            return
+        }
+        slot: number = acceptor.get_saved_number("node_slot") - 1
+        extra: number = _held(store, String.concat("grid/", store.get_list_text("nodes", slot, "grid")), level.get_block_entity(x, y, z).unwrap())
+        ctx.assert(extra - e0 > 480.0 and extra - e0 <= 500.0, "100 MJ should add 500 AE to the grid, less the controller's draw.")
+    }
+}
+
+# The power the grid holds: its own, the controller's store, and what the last pass moved between them.
+local _held(store: Store, key: string, controller: BlockEntity) number {
+    slot: string = String.from_number(controller.get_saved_number("node_slot") - 1)
+    held: number = store.get_list_number(key, 0, "extra") + controller.get_saved_number("internalCurrentPower")
+    return held + store.get_number(String.concat("gain/", slot)) - store.get_number(String.concat("spend/", slot))
+}

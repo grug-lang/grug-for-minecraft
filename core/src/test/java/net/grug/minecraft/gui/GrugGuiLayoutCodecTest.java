@@ -43,7 +43,29 @@ class GrugGuiLayoutCodecTest {
         layout.texts.add(new GrugGuiBuilder.TextDef("Storage", 8, 6, 0x404040));
         layout.texts.add(new GrugGuiBuilder.TextDef("\u00e9t\u00e9", 8, 20, 0xff0000));
 
+        layout.width = 210;
+        layout.height = 200;
+        layout.rects.add(new GrugGuiBuilder.RectDef(1, 2, 3, 4, 0x80ff0000));
+        layout.labels.add(new GrugGuiBuilder.LabelDef("12k", 24, 30, 0x404040, 1F, 0.5F, 7));
+
         GrugGuiBuilder read = roundTrip(layout);
+
+        assertEquals(210, read.width);
+        assertEquals(200, read.height);
+        GrugGuiBuilder.RectDef rect = read.rects.get(0);
+        assertEquals(1, rect.x());
+        assertEquals(2, rect.y());
+        assertEquals(3, rect.width());
+        assertEquals(4, rect.height());
+        assertEquals(0x80ff0000, rect.color());
+        GrugGuiBuilder.LabelDef label = read.labels.get(0);
+        assertEquals("12k", label.text());
+        assertEquals(24, label.x());
+        assertEquals(30, label.y());
+        assertEquals(0x404040, label.color());
+        assertEquals(1F, label.align());
+        assertEquals(0.5F, label.scale());
+        assertEquals(7, label.maxWidth());
 
         assertEquals(layout.texturePath, read.texturePath);
         assertTrue(read.hasPlayerInventory);
@@ -84,7 +106,29 @@ class GrugGuiLayoutCodecTest {
     void roundTripsALayoutWithNoRecordsAndNoPlayerInventory() throws IOException {
         GrugGuiBuilder layout = new GrugGuiBuilder("grug:textures/gui/empty.png");
 
+        layout.width = 210;
+        layout.height = 200;
+        layout.rects.add(new GrugGuiBuilder.RectDef(1, 2, 3, 4, 0x80ff0000));
+        layout.labels.add(new GrugGuiBuilder.LabelDef("12k", 24, 30, 0x404040, 1F, 0.5F, 7));
+
         GrugGuiBuilder read = roundTrip(layout);
+
+        assertEquals(210, read.width);
+        assertEquals(200, read.height);
+        GrugGuiBuilder.RectDef rect = read.rects.get(0);
+        assertEquals(1, rect.x());
+        assertEquals(2, rect.y());
+        assertEquals(3, rect.width());
+        assertEquals(4, rect.height());
+        assertEquals(0x80ff0000, rect.color());
+        GrugGuiBuilder.LabelDef label = read.labels.get(0);
+        assertEquals("12k", label.text());
+        assertEquals(24, label.x());
+        assertEquals(30, label.y());
+        assertEquals(0x404040, label.color());
+        assertEquals(1F, label.align());
+        assertEquals(0.5F, label.scale());
+        assertEquals(7, label.maxWidth());
 
         assertEquals(layout.texturePath, read.texturePath);
         assertFalse(read.hasPlayerInventory);
@@ -415,5 +459,25 @@ class GrugGuiLayoutCodecTest {
 
     private static void skip(byte[] bytes) throws IOException {
         GrugGuiLayoutCodec.skip(new DataInputStream(new ByteArrayInputStream(bytes)));
+    }
+
+    @Test
+    void roundTripsAScrollbar() throws IOException {
+        GrugGuiBuilder layout = new GrugGuiBuilder("");
+        layout.widgets.scrollbar = new GrugGuiWidgets.Scrollbar("row", 1, 2, 30, 4, 3, 2);
+
+        GrugGuiWidgets.Scrollbar read = roundTrip(layout).widgets.scrollbar;
+
+        assertEquals("row", read.name);
+        assertEquals(1, read.x);
+        assertEquals(2, read.y);
+        assertEquals(30, read.height);
+        assertEquals(4, read.last);
+        assertEquals(3, read.value);
+        assertEquals(2, read.step);
+
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        GrugGuiLayoutCodec.write(new DataOutputStream(bytes), layout);
+        GrugGuiLayoutCodec.skip(new DataInputStream(new ByteArrayInputStream(bytes.toByteArray())));
     }
 }

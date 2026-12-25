@@ -1,0 +1,77 @@
+{
+    "parent": "minecraft:block/block",
+    "textures": {
+        "t": "grug:block/me_meteorite_compass_model",
+        "particle": "grug:block/block_vanilla_iron_block"
+    },
+    "elements": [
+        {
+            "from": [
+                7.5,
+                0.5,
+                6
+            ],
+            "to": [
+                8.5,
+                1.5,
+                8
+            ],
+            "faces": {
+                "up": {
+                    "texture": "#t",
+                    "uv": [
+                        2,
+                        5,
+                        3,
+                        7
+                    ]
+                },
+                "down": {
+                    "texture": "#t",
+                    "uv": [
+                        3,
+                        5,
+                        4,
+                        7
+                    ]
+                },
+                "west": {
+                    "texture": "#t",
+                    "uv": [
+                        0,
+                        7,
+                        2,
+                        8
+                    ]
+                },
+                "north": {
+                    "texture": "#t",
+                    "uv": [
+                        2,
+                        7,
+                        3,
+                        8
+                    ]
+                },
+                "east": {
+                    "texture": "#t",
+                    "uv": [
+                        3,
+                        7,
+                        5,
+                        8
+                    ]
+                },
+                "south": {
+                    "texture": "#t",
+                    "uv": [
+                        5,
+                        7,
+                        6,
+                        8
+                    ]
+                }
+            }
+        }
+    ]
+}

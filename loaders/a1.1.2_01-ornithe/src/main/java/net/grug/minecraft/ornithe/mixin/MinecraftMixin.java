@@ -87,6 +87,10 @@ public abstract class MinecraftMixin implements GrugClientAccess {
 
     @Inject(method = "tick", at = @At("RETURN"))
     private void grug$afterClientTick(CallbackInfo ci) {
+        Minecraft game = (Minecraft) (Object) this;
+        net.grug.minecraft.grug.GrugServerRoots.clientTick(
+                game.world, game.world != null && game.world.isMultiplayer, game.paused);
+        net.grug.minecraft.ornithe.client.GrugViewerRedraw.tick(game);
         net.grug.minecraft.ornithe.control.GrugControlAlphaClient.afterClientTick(
                 (Minecraft) (Object) this);
     }

@@ -1,0 +1,6 @@
+export tick(ctx: TestTickContext) {
+    player: Player = ctx.get_player()
+
+    ctx.expect_error("Player.award_achievement: coverage_nothing is not a registered achievement.")
+    player.award_achievement("coverage_nothing")
+}

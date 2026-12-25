@@ -74,6 +74,7 @@ public final class GrugModsWatcher {
             // A reloaded file keeps answering for its own mod, so a host entry such as
             // String.translate still reaches it after the reload.
             GrugScriptDispatch.registerFile(file.fileId(), file.modName());
+            GrugServerRoots.register(file);
 
             // Maintain the dynamic entity linking map
             if ("BlockEntity".equals(file.entityType())) {

@@ -42,6 +42,93 @@ static union grug_value BE_redraw(ARGS) {
     return none();
 }
 REGISTER("BlockEntity", "redraw", BE_redraw);
+// A grug block entity's orientation is two saved numbers, so it is saved and sent as they are. A
+// block that was never oriented holds neither, which reads as facing south with its top up.
+static struct be* oriented_be(uint64_t h) {
+    struct be* b = be_of(h);
+    if (!b || !b->entity) return NULL;
+    return b;
+}
+static void save_orientation(union grug_value entity, double forward, double up) {
+    union grug_value args[3] = {entity, {._string = "grug:forward"}, num(forward)};
+    BE_set_saved_number(NULL, args, NULL);
+    args[1]._string = "grug:up";
+    args[2] = num(up);
+    BE_set_saved_number(NULL, args, NULL);
+    BE_redraw(NULL, args, NULL);
+}
+static double read_orientation(union grug_value entity, const char* key, double fallback) {
+    union grug_value args[2] = {entity, {._string = "grug:forward"}};
+    double forward = BE_get_saved_number(NULL, args, NULL)._number;
+    args[1]._string = "grug:up";
+    double up = BE_get_saved_number(NULL, args, NULL)._number;
+    if (forward == up) return fallback;  // never oriented: both read 0
+    args[1]._string = key;
+    return BE_get_saved_number(NULL, args, NULL)._number;
+}
+static union grug_value BE_set_orientation(ARGS) {
+    UNUSED;
+    if (!oriented_be(a[0]._id)) return fail("BlockEntity.set_orientation: not a live grug block entity");
+    if (!valid_orientation(a[1]._number, a[2]._number))
+        return fail("BlockEntity.set_orientation: forward and up have to be two directions from 0 to 5 on different axes.");
+    save_orientation(a[0], a[1]._number, a[2]._number);
+    return none();
+}
+REGISTER("BlockEntity", "set_orientation", BE_set_orientation);
+static union grug_value BE_orient_to(ARGS) {
+    UNUSED;
+    if (!oriented_be(a[0]._id)) return fail("BlockEntity.orient_to: not a live grug block entity");
+    if (!get_obj(a[1]._id, K_PLAYER)) return fail("BlockEntity.orient_to: not a Player");
+    static const int yaw_directions[4] = {3, 4, 2, 5};
+    int quarter = (int)floor(player_yaw * 4.0 / 360.0 + 2.5) & 3;
+    int forward = yaw_directions[quarter], up = 1;
+    if (player_pitch > 65 || player_pitch < -65) {
+        up = forward ^ 1;  // the opposite direction
+        forward = player_pitch > 65 ? 1 : 0;
+    }
+    save_orientation(a[0], forward, up);
+    return none();
+}
+REGISTER("BlockEntity", "orient_to", BE_orient_to);
+static union grug_value BE_get_forward(ARGS) {
+    UNUSED;
+    if (!oriented_be(a[0]._id)) return fail("BlockEntity.get_forward: not a live grug block entity");
+    return num(read_orientation(a[0], "grug:forward", 3));
+}
+REGISTER("BlockEntity", "get_forward", BE_get_forward);
+// The one screen the fake client has open is over one block entity at most.
+static union grug_value BE_get_viewer_count(ARGS) {
+    UNUSED;
+    struct be* b = be_of(a[0]._id);
+    if (!b) return fail("BlockEntity.get_viewer_count: not a live block entity");
+    return num(screen_kind != SCREEN_NONE && be_of(screen_be) == b ? 1 : 0);
+}
+REGISTER("BlockEntity", "get_viewer_count", BE_get_viewer_count);
+static union grug_value BE_get_up(ARGS) {
+    UNUSED;
+    if (!oriented_be(a[0]._id)) return fail("BlockEntity.get_up: not a live grug block entity");
+    return num(read_orientation(a[0], "grug:up", 1));
+}
+REGISTER("BlockEntity", "get_up", BE_get_up);
+// A quarter turn about an axis, counter-clockwise seen from its positive end: the part of the
+// direction along the axis stays and the rest turns to axis cross direction.
+static int turn_direction(int direction, int axis) {
+    static const int cross[6][6] = {
+        {0, 1, 5, 4, 2, 3}, {0, 1, 4, 5, 3, 2}, {4, 5, 2, 3, 1, 0},
+        {5, 4, 2, 3, 0, 1}, {3, 2, 0, 1, 4, 5}, {2, 3, 1, 0, 4, 5},
+    };
+    return cross[axis][direction];
+}
+static union grug_value BE_turn(ARGS) {
+    UNUSED;
+    if (!oriented_be(a[0]._id)) return fail("BlockEntity.turn: not a live grug block entity");
+    double axis = a[1]._number;
+    if (axis != floor(axis) || axis < 0 || axis > 5) return fail("BlockEntity.turn: the axis has to be a direction from 0 to 5.");
+    int forward = (int)read_orientation(a[0], "grug:forward", 3), up = (int)read_orientation(a[0], "grug:up", 1);
+    save_orientation(a[0], turn_direction(forward, (int)axis), turn_direction(up, (int)axis));
+    return none();
+}
+REGISTER("BlockEntity", "turn", BE_turn);
 // The number the joined client's own copy of a block entity holds, which is the copy the client's
 // frame pass draws. The host has one world, so this reads the client half send_saved_numbers fills
 // rather than the simulated copy a test's set_saved_number writes; a send is the only thing that
@@ -223,6 +310,42 @@ static union grug_value BE_get_saved_list_item(ARGS) {
     return id(o);
 }
 REGISTER("BlockEntity", "get_saved_list_item", BE_get_saved_list_item);
+static union grug_value BE_set_saved_list_stack(ARGS) {
+    UNUSED;
+    struct be* b = be_of(a[0]._id);
+    if (!b) return fail("BlockEntity.set_saved_list_stack: not a live block entity");  // SMOKETEST_EXCL_BRANCH@2026-12-25T00:00Z: grug never hands out a released block entity, so no committed test can pass one
+    if (!b->entity) return fail("Only a grug block entity saves lists");
+    struct obj* st = get_obj(a[3]._id, K_ITEM_STACK);
+    struct record* r = record_at(b, a[1]._string, a[2]._number);
+    if (r) {
+        r->has_stack = true;
+        r->stack_item = st->val._id;
+        r->stack_damage = st->x;
+        r->stack_count = st->y;
+        r->stack_data = copy_data((size_t)st->seed);
+    }
+    return none();
+}
+REGISTER("BlockEntity", "set_saved_list_stack", BE_set_saved_list_stack);
+static union grug_value BE_get_saved_list_stack(ARGS) {
+    UNUSED;
+    struct be* b = be_of(a[0]._id);
+    if (!b) return fail("BlockEntity.get_saved_list_stack: not a live block entity");  // SMOKETEST_EXCL_BRANCH@2026-12-25T00:00Z: grug never hands out a released block entity, so no committed test can pass one
+    if (!b->entity) return fail("Only a grug block entity saves lists");
+    struct record* r = record_at(b, a[1]._string, a[2]._number);
+    uint64_t o = new_obj(K_OPTION);
+    if (r && r->has_stack) {
+        uint64_t st = new_obj(K_ITEM_STACK);
+        objs[st - 1].val = id(r->stack_item);
+        objs[st - 1].x = r->stack_damage;
+        objs[st - 1].y = r->stack_count;
+        objs[st - 1].seed = copy_data(r->stack_data);
+        objs[o - 1].has = true;
+        objs[o - 1].val = id(st);
+    }
+    return id(o);
+}
+REGISTER("BlockEntity", "get_saved_list_stack", BE_get_saved_list_stack);
 
 // Saved text (saved_strings-Test, tank persistence). An empty string is stored and read as itself,
 // so get_saved_string tells it from a name that was never saved.
@@ -287,6 +410,11 @@ static struct list* saved_lists_copy(const struct list* src, size_t n) {
             d[i].r[j].n = saved_nums_copy(src[i].r[j].n, d[i].r[j].nn);
             d[i].r[j].has_item = src[i].r[j].has_item;
             d[i].r[j].item = src[i].r[j].item;
+            d[i].r[j].has_stack = src[i].r[j].has_stack;
+            d[i].r[j].stack_item = src[i].r[j].stack_item;
+            d[i].r[j].stack_count = src[i].r[j].stack_count;
+            d[i].r[j].stack_damage = src[i].r[j].stack_damage;
+            d[i].r[j].stack_data = src[i].r[j].has_stack ? copy_data(src[i].r[j].stack_data) : 0;
         }
     }
     return d;
@@ -317,7 +445,7 @@ void copy_saved(struct be* dst, const struct be* src) {
     if (src->nslots) memcpy(dst->slots, src->slots, src->nslots * sizeof *dst->slots);
     dst->energy = src->energy;
     dst->has_result = src->has_result; dst->res_name = src->res_name;
-    dst->res_count = src->res_count; dst->res_damage = src->res_damage;
+    dst->res_count = src->res_count; dst->res_damage = src->res_damage; dst->res_data = src->res_data;
 }
 static union grug_value TTC_round_trip_nbt(ARGS) {
     UNUSED;

@@ -1,0 +1,15 @@
+{
+    "type": "minecraft:crafting_shapeless",
+    "ingredients": [
+        {
+            "item": "grug:me_calculation_processor"
+        },
+        {
+            "item": "minecraft:redstone_torch"
+        }
+    ],
+    "result": {
+        "id": "grug:me_level_emitter",
+        "count": 1
+    }
+}

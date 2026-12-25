@@ -100,7 +100,7 @@ public class GrugStaticTexture extends FMLTextureFX {
      * it.
      */
     public void read() {
-        this.animation = readAnimation(readImage());
+        this.animation = readAnimation(readImage(this.file));
         loadFrame();
         pushToTile();
     }
@@ -126,28 +126,7 @@ public class GrugStaticTexture extends FMLTextureFX {
         // would then scale the texture into 16 pixels of a tile that is now bigger, and the sprite
         // would show that corner until the next reload rescaled it. 1.2.5's own /terrain.png and
         // /gui/items.png are 256x256, so tileSizeBase stays 16 and this cannot arise.
-        int side = this.tileSizeBase;
-        if (image.getWidth() != side || image.getHeight() != side) {
-            // A grug texture is one tile of the atlas, so an image of any other size is scaled into
-            // it. ModTextureStatic does the same for an image that is not a whole number of tiles.
-            BufferedImage scaled = new BufferedImage(side, side, BufferedImage.TYPE_INT_ARGB);
-            Graphics2D graphics = scaled.createGraphics();
-            graphics.drawImage(
-                    image,
-                    0,
-                    0,
-                    side,
-                    side,
-                    0,
-                    0,
-                    image.getWidth(),
-                    image.getHeight(),
-                    (ImageObserver) null);
-            graphics.dispose();
-            image = scaled;
-        }
-        this.pixels = new int[side * side];
-        image.getRGB(0, 0, side, side, this.pixels, 0, side);
+        this.pixels = tilePixels(image, this.tileSizeBase);
         writeImageData();
     }
 
@@ -243,17 +222,46 @@ public class GrugStaticTexture extends FMLTextureFX {
         }
     }
 
-    private BufferedImage readImage() {
+    /**
+     * The pixels of one {@code side} by {@code side} tile holding {@code image}, one ARGB int each.
+     * They are read as the file has them: drawing an image onto another composites it, which rounds
+     * the colour of a translucent pixel differently.
+     */
+    static int[] tilePixels(BufferedImage image, int side) {
+        if (image.getWidth() != side || image.getHeight() != side) {
+            // A grug texture is one tile of the atlas, so an image of any other size is scaled into
+            // it. ModTextureStatic does the same for an image that is not a whole number of tiles.
+            BufferedImage scaled = new BufferedImage(side, side, BufferedImage.TYPE_INT_ARGB);
+            Graphics2D graphics = scaled.createGraphics();
+            graphics.drawImage(
+                    image,
+                    0,
+                    0,
+                    side,
+                    side,
+                    0,
+                    0,
+                    image.getWidth(),
+                    image.getHeight(),
+                    (ImageObserver) null);
+            graphics.dispose();
+            image = scaled;
+        }
+        return image.getRGB(0, 0, side, side, null, 0, side);
+    }
+
+    /** The image in {@code file}, which has to be one. */
+    static BufferedImage readImage(File file) {
         try {
-            BufferedImage image = ImageIO.read(this.file);
+            BufferedImage image = ImageIO.read(file);
             if (image == null) {
-                throw Grug.fatal("The grug texture " + this.file + " is not a readable image.");
+                throw Grug.fatal("The grug texture " + file + " is not a readable image.");
             }
             return image;
         } catch (IOException e) {
             // Half a texture would leave the tile as whatever the atlas held before it, which is a
             // rendering no mod asked for.
-            throw Grug.fatal("Failed to read the grug texture " + this.file, e);
+            throw Grug.fatal("Failed to read the grug texture " + file, e);
         }
     }
 

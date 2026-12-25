@@ -1,0 +1,150 @@
+# PartExportBus's crafting settings (#2439), from Applied Energistics 2 rv3-beta-6. doBusWork skips
+# the push when craftOnly() is true, and a crafting upgrade makes the bus ask its crafting grid for
+# the configured item instead of only reporting that nothing moved (MultiCraftingTracker.handle
+# Crafting). Phase one has no autocrafting grid, so the bus records the request in "craft_request"
+# for the wave that adds one, and a request stays open until that service answers it. With craft-only
+# off, the same bus pushes the planks that the network already holds.
+step: number = 0
+grid: string = ""
+node: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_controller")
+        level.place_block(x + 1, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x + 1, y, z)
+        level.place_block(x + 1, y + 1, z, "grug:me_drive")
+        level.place_block(x + 1, y, z - 1, "minecraft:chest")
+        _part(ctx, player, level, x + 1, y, z, 2, "grug:me_export_bus")
+        drive: BlockEntity = level.get_block_entity(x + 1, y + 1, z).unwrap()
+        drive.set_item_in_slot(0, item(resource_location("grug:me_storage_cell_1k")), 1)
+        bag: Store = drive.get_item_stack_in_slot(0).unwrap().get_data()
+        bag.remove("rows")
+        row: number = bag.list_append("rows")
+        bag.set_list_item("rows", row, "item", item(resource_location("minecraft:oak_planks")))
+        bag.set_list_number("rows", row, "damage", 0)
+        bag.set_list_number("rows", row, "count", 5)
+        bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+        _ghost(ctx, level, x + 1, y, z, 2, "minecraft:oak_planks", 80, 40, 184)
+        bus.set_saved_number("bus_rate_2", 5)
+        bus.set_saved_number("bus_timer_2", 4)
+        _shift_in(ctx, level, x + 1, y, z, 2, "grug:me_crafting_card", 184)
+        _press(ctx, level, x + 1, y, z, 2, -10, 56)
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        node = _slot(store, level, x + 1, y, z)
+        if store.get_list_number("nodes", node, "active") == 0 {
+            ctx.not_done()
+        } else {
+            grid = store.get_list_text("nodes", node, "grid")
+            step = 2
+            ctx.not_done()
+        }
+    } else if step == 2 {
+        # Craft-only: a pass does not touch the chest, and it records one open request for the item.
+        if store.list_size("craft_request") == 0 {
+            ctx.not_done()
+        } else {
+            chest: BlockEntity = level.get_block_entity(x + 1, y, z - 1).unwrap()
+            ctx.assert(chest.count_item_in_inventory(item(resource_location("minecraft:oak_planks")), 0) == 0, "Craft-only should push nothing.")
+            ctx.assert(store.get_list_text("craft_request", 0, "grid") == grid, "The request should name the grid.")
+            ctx.assert(equals(store.get_list_item("craft_request", 0, "item").unwrap(), item(resource_location("minecraft:oak_planks"))), "The request should name the item.")
+            _press(ctx, level, x + 1, y, z, 2, -10, 56)
+            step = 3
+            ctx.not_done()
+        }
+    } else {
+        chest: BlockEntity = level.get_block_entity(x + 1, y, z - 1).unwrap()
+        if chest.count_item_in_inventory(item(resource_location("minecraft:oak_planks")), 0) != 5 {
+            ctx.not_done()
+        } else {
+            ctx.assert(store.list_size("craft_request") == 1, "A second pass should not open a second request.")
+            cell: string = _cell(_slot(store, level, x + 1, y + 1, z))
+            ctx.assert(_count(store, cell, "minecraft:oak_planks") == 0, "The planks should have left the cell.")
+        }
+    }
+}
+
+local _part(ctx: TestTickContext, player: Player, level: Level, x: number, y: number, z: number, side: number, name: string) {
+    ctx.set_held_item(player, item(resource_location(name)))
+    ctx.use_block_face(level, x, y, z, side)
+}
+
+local _cell(at: number) string {
+    key: string = String.concat("cell/", String.from_number(at))
+    return String.concat(key, "/0")
+}
+
+local _count(store: Store, key: string, name: string) number {
+    total: number = 0
+    index: number = 0
+    count: number = store.list_size(key)
+    while index < count {
+        item_opt: Option[Item] = store.get_list_item(key, index, "item")
+        if item_opt.has() and equals(item_opt.unwrap(), item(resource_location(name))) {
+            total = total + store.get_list_number(key, index, "count")
+        }
+        index = index + 1
+    }
+    return total
+}
+
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    dim: string = level.dimension()
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_number(key) - 1
+}
+
+# Shift-clicks one item from the second hotbar slot into the part's screen: a card goes to an upgrade
+# slot.
+local _shift_in(ctx: TestTickContext, level: Level, x: number, y: number, z: number, side: number, name: string, height: number) {
+    _open(ctx, level, x, y, z, side)
+    # The first hotbar slot is one the coverage overlay takes presses on, so the second is used.
+    give_item(item(resource_location("minecraft:dirt")))
+    give_item(item(resource_location(name)))
+    ctx.set_shift_down(true)
+    ctx.click_screen(ctx.gui_left() + 34, ctx.gui_top() + height - 16, 0)
+    ctx.set_shift_down(false)
+    ctx.close_screen()
+}
+
+# Picks the item up from the hotbar, presses the config slot at that position with it and puts it back.
+local _ghost(ctx: TestTickContext, level: Level, x: number, y: number, z: number, side: number, name: string, slot_x: number, slot_y: number, height: number) {
+    _open(ctx, level, x, y, z, side)
+    # The first hotbar slot is one the coverage overlay takes presses on, so the second is used.
+    give_item(item(resource_location("minecraft:dirt")))
+    give_item(item(resource_location(name)))
+    ctx.click_screen(ctx.gui_left() + 34, ctx.gui_top() + height - 16, 0)
+    ctx.click_screen(ctx.gui_left() + slot_x + 8, ctx.gui_top() + slot_y + 8, 0)
+    ctx.click_screen(ctx.gui_left() + 34, ctx.gui_top() + height - 16, 0)
+    ctx.close_screen()
+}
+
+# Presses the part screen's button at that position.
+local _press(ctx: TestTickContext, level: Level, x: number, y: number, z: number, side: number, button_x: number, button_y: number) {
+    _open(ctx, level, x, y, z, side)
+    ctx.click_screen(ctx.gui_left() + button_x, ctx.gui_top() + button_y, 0)
+    ctx.close_screen()
+}
+
+local _open(ctx: TestTickContext, level: Level, x: number, y: number, z: number, side: number) {
+    ctx.clear_inventory()
+    ctx.clear_held_item(ctx.get_player())
+    ctx.use_block_face(level, x, y, z, side)
+}

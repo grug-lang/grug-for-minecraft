@@ -1,0 +1,23 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "pattern": [
+        "ab",
+        "cb",
+        "ab"
+    ],
+    "key": {
+        "a": {
+            "item": "minecraft:iron_ingot"
+        },
+        "b": {
+            "item": "grug:me_fluix_crystal"
+        },
+        "c": {
+            "item": "grug:me_formation_core"
+        }
+    },
+    "result": {
+        "id": "grug:me_formation_plane",
+        "count": 1
+    }
+}

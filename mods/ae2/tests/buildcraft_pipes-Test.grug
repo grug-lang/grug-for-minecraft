@@ -1,0 +1,79 @@
+# The BuildCraft integration (#2992): an item pipe attunes a P2P tunnel to items, as
+# BuildCraftTransport.registerItemP2P lists it, and a wooden pipe pushes what it pulls into the
+# tunnel's face, which hands it to the chest beside the paired output.
+step: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(600)
+}
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 1
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        level.place_block(x - 1, y, z - 1, "minecraft:chest")
+        level.place_block(x, y, z - 1, "grug:wooden_pipe")
+        level.place_block(x, y, z, "grug:me_cable_bus")
+        level.place_block(x + 1, y, z, "grug:me_cable_bus")
+        level.place_block(x + 1, y + 1, z, "minecraft:chest")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x, y, z)
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x + 1, y, z)
+        ctx.set_held_item(player, item(resource_location("grug:me_p2p_tunnel_me")))
+        ctx.use_block_face(level, x, y, z, 2)
+        ctx.set_held_item(player, item(resource_location("grug:me_p2p_tunnel_me")))
+        ctx.use_block_face(level, x + 1, y, z, 1)
+        ctx.set_held_item(player, item(resource_location("grug:wooden_pipe")))
+        ctx.use_block_face(level, x, y, z, 2)
+        ctx.set_held_item(player, item(resource_location("grug:cobblestone_pipe")))
+        ctx.use_block_face(level, x + 1, y, z, 1)
+        step = 1
+        ctx.not_done()
+        return
+    }
+    input: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    output: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+    wheat: Item = item(resource_location("minecraft:wheat"))
+    if step == 1 {
+        if not _active(ctx.get_store(), input) {
+            ctx.not_done()
+            return
+        }
+        ctx.set_held_item(player, item(resource_location("grug:me_memory_card")))
+        ctx.set_sneaking(player, true)
+        ctx.use_block_face(level, x, y, z, 2)
+        ctx.set_sneaking(player, false)
+        ctx.use_block_face(level, x + 1, y, z, 1)
+        ctx.assert(output.get_saved_number("p2p_out_1") == 1, "The tunnels attuned to items should pair.")
+        level.get_block_entity(x - 1, y, z - 1).unwrap().set_item_in_slot(0, wheat, 2)
+        # A fresh pipe takes the bus for its source, so the wrench turns it on to the chest.
+        ctx.set_held_item(player, item(resource_location("grug:wrench")))
+        ctx.use_block(level, x, y, z - 1)
+        step = 2
+        ctx.not_done()
+        return
+    }
+    pipe: BlockEntity = level.get_block_entity(x, y, z - 1).unwrap()
+    chest: BlockEntity = level.get_block_entity(x + 1, y + 1, z).unwrap()
+    if chest.count_item_in_inventory(wheat, 0) < 2 {
+        if level.get_block_entity(x - 1, y, z - 1).unwrap().get_item_count_in_slot(0) > 0 {
+            pipe.receive_energy(2)
+            ctx.tick_block_entity(pipe, 1)
+        }
+        ctx.tick_block_entity(pipe, 10)
+        ctx.not_done()
+        return
+    }
+    ctx.assert(chest.count_item_in_inventory(wheat, 0) == 2, "Both items should have crossed the tunnel.")
+}
+
+local _active(store: Store, bus: BlockEntity) bool {
+    node: number = bus.get_saved_number("node_slot") - 1
+    return node >= 0 and store.get_list_number("nodes", node, "active") != 0
+}

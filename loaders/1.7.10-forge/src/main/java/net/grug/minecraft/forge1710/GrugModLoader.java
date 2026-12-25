@@ -2,11 +2,13 @@ package net.grug.minecraft.forge1710;
 
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.FMLLog;
+import cpw.mods.fml.common.eventhandler.Event;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugEnderTeleports;
 import net.grug.minecraft.core.GrugSavedDataSync;
+import net.grug.minecraft.forge1710.block.GrugBlock;
 import net.grug.minecraft.forge1710.block.GrugBlocks1710;
 import net.grug.minecraft.forge1710.block.entity.GrugSavedDataServer1710;
 import net.grug.minecraft.forge1710.client.GrugClientSetup;
@@ -21,6 +23,7 @@ import net.minecraft.entity.monster.EntityEnderman;
 import net.minecraft.server.MinecraftServer;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.living.EnderTeleportEvent;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 
 import java.io.File;
 
@@ -119,6 +122,18 @@ public class GrugModLoader {
      * which is left alone. See {@link GrugEnderTeleports} and #3091.
      */
     @GrugGenerated("1.7.10 has no spawn_mob yet, so no test can put an enderman in its world")
+    /**
+     * A sneaking player's click still reaches a grug block's use (#2439), where the game would skip
+     * it for a player who holds an item.
+     */
+    @SubscribeEvent
+    public void onInteract(PlayerInteractEvent event) {
+        if (event.action == PlayerInteractEvent.Action.RIGHT_CLICK_BLOCK
+                && event.world.getBlock(event.x, event.y, event.z) instanceof GrugBlock) {
+            event.useBlock = Event.Result.ALLOW;
+        }
+    }
+
     @SubscribeEvent
     public void onEnderTeleport(EnderTeleportEvent event) {
         event.setCanceled(

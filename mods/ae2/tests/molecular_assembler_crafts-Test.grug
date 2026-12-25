@@ -1,0 +1,133 @@
+# TileMolecularAssembler, from Applied Energistics 2 rv3-beta-6 (#2785). The encoded pattern in slot
+# 10 names the recipe: a grid that does not match it, or an assembler without one, crafts nothing. The
+# default speed extracts 10 AE a tick and adds 10 progress, so a craft finishes after ten ticks; the
+# fifth speed upgrade finishes in two. An assembler with no energy must not progress. The output is
+# pushed into a neighbouring inventory, and waits in slot 9 where there is none, which stops the next
+# craft.
+step: number = 0
+ticks: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_molecular_assembler")
+        level.place_block(x, y, z - 1, "grug:me_cable_bus")
+        ctx.set_held_item(ctx.get_player(), item(resource_location("grug:me_cable_glass_white")))
+        ctx.use_block(level, x, y, z - 1)
+        ctx.assert(ctx.mining_crack(level, x, y, z), "The assembler should draw its frame and the cable's tubes.")
+        level.place_block(x + 3, y, z, "grug:me_molecular_assembler")
+        level.place_block(x + 6, y, z, "grug:me_molecular_assembler")
+        normal: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        fast: BlockEntity = level.get_block_entity(x + 3, y, z).unwrap()
+        unpowered: BlockEntity = level.get_block_entity(x + 6, y, z).unwrap()
+        _grid(normal)
+        normal.receive_energy(1500.0)
+        _grid(fast)
+        card: Item = item(resource_location("grug:me_acceleration_card"))
+        slot: number = 11
+        while slot < 16 {
+            fast.set_item_in_slot(slot, card, 1)
+            slot = slot + 1
+        }
+        fast.receive_energy(1500.0)
+        _grid(unpowered)
+        level.place_block(x + 9, y, z, "grug:me_molecular_assembler")
+        level.place_block(x + 9, y, z + 1, "minecraft:chest")
+        pushing: BlockEntity = level.get_block_entity(x + 9, y, z).unwrap()
+        _grid(pushing)
+        pushing.receive_energy(1500.0)
+        level.place_block(x + 12, y, z, "grug:me_molecular_assembler")
+        bare: BlockEntity = level.get_block_entity(x + 12, y, z).unwrap()
+        _grid(bare)
+        bare.take_item_from_slot(10, 1)
+        bare.receive_energy(1500.0)
+        level.place_block(x + 15, y, z, "grug:me_molecular_assembler")
+        wrong: BlockEntity = level.get_block_entity(x + 15, y, z).unwrap()
+        _grid(wrong)
+        wrong.set_item_in_slot(2, item(resource_location("minecraft:stick")), 1)
+        wrong.receive_energy(1500.0)
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    ticks = ticks + 1
+    normal: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    fast: BlockEntity = level.get_block_entity(x + 3, y, z).unwrap()
+    unpowered: BlockEntity = level.get_block_entity(x + 6, y, z).unwrap()
+    if ticks < 10 {
+        ctx.assert(normal.get_item_count_in_slot(0) == 1, "A row of wheat should stay in the grid while the default speed works.")
+        ctx.assert(normal.get_item_count_in_slot(9) == 0, "A default assembler should not craft before 100 progress.")
+    }
+    if ticks == 2 {
+        ctx.assert(fast.get_item_count_in_slot(9) == 1, "The fifth speed upgrade should craft within two ticks.")
+        ctx.assert(fast.get_energy_stored() == 1000.0, "Two speed-five ticks should extract 250 AE each.")
+    }
+    if ticks < 10 {
+        ctx.not_done()
+        return
+    }
+    if step == 2 {
+        if ticks < 25 {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(normal.get_item_count_in_slot(9) == 1, "A full output should keep its one bread.")
+        ctx.assert(normal.get_item_count_in_slot(0) == 1, "A full output should stop the next craft.")
+        return
+    }
+    ctx.assert(equals(normal.get_item_in_slot(9).unwrap(), item(resource_location("minecraft:bread"))), "A row of wheat should craft bread.")
+    ctx.assert(normal.get_item_count_in_slot(9) == 1, "One bread should be made.")
+    ctx.assert(normal.get_energy_stored() == 1400.0, "Ten default ticks should extract 10 AE each.")
+    ctx.assert(normal.get_item_count_in_slot(0) == 0, "The recipe should consume the grid.")
+    ctx.assert(unpowered.get_item_count_in_slot(9) == 0, "An assembler with no energy should craft nothing.")
+    ctx.assert(unpowered.get_item_count_in_slot(0) == 1, "An assembler with no energy should leave the grid alone.")
+    bread: Item = item(resource_location("minecraft:bread"))
+    chest: BlockEntity = level.get_block_entity(x + 9, y, z + 1).unwrap()
+    pushing: BlockEntity = level.get_block_entity(x + 9, y, z).unwrap()
+    ctx.assert(chest.count_item_in_inventory(bread, 0) == 1, "The bread should be pushed into the chest beside the assembler.")
+    ctx.assert(pushing.get_item_count_in_slot(9) == 0, "A pushed output should leave the output slot.")
+    bare: BlockEntity = level.get_block_entity(x + 12, y, z).unwrap()
+    ctx.assert(bare.get_item_count_in_slot(9) == 0, "An assembler with no pattern should craft nothing.")
+    wrong: BlockEntity = level.get_block_entity(x + 15, y, z).unwrap()
+    ctx.assert(wrong.get_item_count_in_slot(9) == 0, "A grid that does not match the pattern should not be crafted.")
+    ctx.assert(wrong.get_energy_stored() == 1500.0, "A grid that does not match the pattern should cost no work.")
+    _grid(normal)
+    step = 2
+    ctx.not_done()
+}
+
+# Three wheat in the top row, and the pattern that says so: vanilla bread since the first version.
+local _grid(assembler: BlockEntity) {
+    wheat: Item = item(resource_location("minecraft:wheat"))
+    assembler.set_item_in_slot(0, wheat, 1)
+    assembler.set_item_in_slot(1, wheat, 1)
+    assembler.set_item_in_slot(2, wheat, 1)
+    assembler.set_item_in_slot(10, item(resource_location("grug:me_encoded_pattern")), 1)
+    bag: Store = assembler.get_item_stack_in_slot(10).unwrap().get_data()
+    bag.remove("in")
+    bag.remove("out")
+    bag.set_number("crafting", 1)
+    cell: number = 0
+    while cell < 9 {
+        row: number = bag.list_append("in")
+        if cell < 3 {
+            bag.set_list_item("in", row, "item", wheat)
+            bag.set_list_number("in", row, "count", 1)
+        }
+        cell = cell + 1
+    }
+    _row(bag, "out", "minecraft:bread", 1)
+}
+
+local _row(bag: Store, list: string, name: string, count: number) {
+    row: number = bag.list_append(list)
+    bag.set_list_item(list, row, "item", item(resource_location(name)))
+    bag.set_list_number(list, row, "damage", 0)
+    bag.set_list_number(list, row, "count", count)
+}

@@ -1,0 +1,64 @@
+# PathSegment.useChannel and the CONTROLLER_ONLINE branch of PathGridCache.onUpdateTick, from Applied
+# Energistics 2 rv3-beta-6 (#2439). A controller at the origin, one cable beside it, and a drive and
+# a chest one block further out: each machine's route to the controller is two hops (itself and the
+# cable), and channelsByBlocks counts each hop as the node and its connection, so the two routes add
+# 8. The grid takes 20 ticks to boot (ticksUntilReady) and only then publishes the channel power,
+# 8 / 128.0 = 0.0625, which is the online branch's setChannelPowerUsage.
+step: number = 0
+grid: string = ""
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_controller")
+        level.place_block(x + 1, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_white")))
+        ctx.use_block(level, x + 1, y, z)
+        level.place_block(x + 1, y + 1, z, "grug:me_drive")
+        level.place_block(x + 1, y, z + 1, "grug:me_chest")
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        grid = _grid(store, level, x + 1, y, z)
+        key: string = String.concat("grid/", grid)
+        ctx.assert(store.get_list_number(key, 0, "controller_state") == 1, "One controller should be online.")
+        ctx.assert(store.get_list_number(key, 0, "channels_in_use") == 2, "The drive and the chest should each take a channel.")
+        ctx.assert(store.get_list_number(key, 0, "channels_by_blocks") == 8, "Two routes of two hops should count 8 blocks.")
+        ctx.assert(store.get_list_number(key, 0, "channel_power_usage") == 0.0, "A booting grid should publish no channel power yet.")
+        ctx.assert(store.get_list_number(key, 0, "ticks_until_ready") == 19, "The build tick's countdown should leave 19 of 20 ticks.")
+        step = 2
+        ctx.not_done()
+    } else if step == 2 {
+        key: string = String.concat("grid/", grid)
+        if store.get_list_number(key, 0, "ticks_until_ready") > 0 {
+            ctx.assert(store.get_list_number(key, 0, "channel_power_usage") == 0.0, "The channel power should wait for the boot.")
+            ctx.not_done()
+        } else {
+            ctx.assert(store.get_list_number(key, 0, "channels_in_use") == 2, "The online grid should still use two channels.")
+            ctx.assert(store.get_list_number(key, 0, "channels_by_blocks") == 8, "The online grid should still count 8 blocks.")
+            ctx.assert(store.get_list_number(key, 0, "channel_power_usage") == 0.0625, "Eight blocks should cost 0.0625 power.")
+        }
+    }
+}
+
+local _grid(store: Store, level: Level, x: number, y: number, z: number) string {
+    return store.get_list_text("nodes", _slot(store, level, x, y, z), "grid")
+}
+
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    key: string = String.concat("node/", level.dimension())
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_number(key) - 1
+}

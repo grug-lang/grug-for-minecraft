@@ -1,0 +1,79 @@
+# CellInventory.injectItems refuses a storage cell that itself holds something, from Applied
+# Energistics 2 rv3-beta-6 (#2439): injecting cell A into cell B returns A whole rather than nesting
+# one cell inside another, and only a cell that holds nothing is accepted as an item. The port's
+# item service reads the injected stack's own data from the request's item rows, which is where the
+# host publishes them, so a request with no item rows is the empty cell.
+step: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_drive")
+        drive: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        drive.set_item_in_slot(0, item(resource_location("grug:me_storage_cell_1k")), 1)
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        _request(store, _grid(store, level, x, y, z), 1)
+        at: number = store.list_append("request_items/1")
+        store.set_list_item("request_items/1", at, "item", item(resource_location("minecraft:cobblestone")))
+        store.set_list_number("request_items/1", at, "damage", 0)
+        store.set_list_number("request_items/1", at, "count", 10)
+        step = 2
+        ctx.not_done()
+    } else if step == 2 {
+        ctx.assert(store.get_list_number("request_result", 0, "inserted") == 0, "A non-empty cell should be refused.")
+        ctx.assert(store.get_list_number("request_result", 0, "remaining") == 1, "The refused cell should come back whole.")
+        ctx.assert(store.list_size(_cell(store, level, x, y, z)) == 0, "The cell in the drive should stay empty.")
+        _request(store, _grid(store, level, x, y, z), 2)
+        step = 3
+        ctx.not_done()
+    } else {
+        ctx.assert(store.get_list_number("request_result", 0, "inserted") == 1, "An empty cell should be accepted.")
+        ctx.assert(store.get_list_number("request_result", 0, "remaining") == 0, "The empty cell should not come back.")
+        at: number = 0
+        item_opt: Option[Item] = store.get_list_item(_cell(store, level, x, y, z), at, "item")
+        ctx.assert(item_opt.has(), "The drive's cell should hold the injected cell.")
+        if item_opt.has() {
+            ctx.assert(equals(item_opt.unwrap(), item(resource_location("grug:me_storage_cell_1k"))), "The accepted item should be the cell itself.")
+        }
+    }
+}
+
+# Posts one insert request for a 1k cell, tagged so its own contents can be published beside it.
+local _request(store: Store, grid: string, tag: number) {
+    at: number = store.list_append("request")
+    store.set_list_text("request", at, "grid", grid)
+    store.set_list_item("request", at, "item", item(resource_location("grug:me_storage_cell_1k")))
+    store.set_list_number("request", at, "damage", 0)
+    store.set_list_number("request", at, "count", 1)
+    store.set_list_number("request", at, "extract", 0)
+    store.set_list_number("request", at, "tag", tag)
+}
+
+local _cell(store: Store, level: Level, x: number, y: number, z: number) string {
+    key: string = String.concat("cell/", String.from_number(_slot(store, level, x, y, z)))
+    key = String.concat(key, "/0")
+    return key
+}
+
+local _grid(store: Store, level: Level, x: number, y: number, z: number) string {
+    return store.get_list_text("nodes", _slot(store, level, x, y, z), "grid")
+}
+
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    key: string = String.concat("node/", level.dimension())
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_number(key) - 1
+}

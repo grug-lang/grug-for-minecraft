@@ -1,0 +1,10 @@
+# Writing text into a record index past the last one is reported, because the write names a record
+# the list does not hold.
+export tick(ctx: TestTickContext) {
+    store: Store = ctx.get_store()
+
+    store.list_append("grids")
+
+    ctx.expect_error("There is no record at index 1")
+    store.set_list_text("grids", 1, "dim", "the_end")
+}

@@ -1,0 +1,171 @@
+# The Network Tool on a network (#2902), from ToolNetworkTool.serverSideToolLogic. A click on a grid
+# block opens GuiNetworkStatus, a 195 by 153 panel whose view lists the grid's machines; a block
+# outside a network opens the tool's own panel, and a sneak click or a click on a monitor opens
+# nothing. The loaded network is a dense energy cell, a cable bus with a glass cable, two terminals,
+# a storage monitor and an illuminated panel, and two drives. A lone energy cell far enough away is a
+# network of its own, which the loaded one must not list.
+step: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_cable_bus")
+        _add_part(ctx, level, player, x, y, z, 1, "grug:me_cable_glass_fluix")
+        _add_part(ctx, level, player, x, y, z, 2, "grug:me_terminal")
+        _add_part(ctx, level, player, x, y, z, 3, "grug:me_terminal")
+        _add_part(ctx, level, player, x, y, z, 4, "grug:me_storage_monitor")
+        _add_part(ctx, level, player, x, y, z, 0, "grug:me_illuminated_panel")
+        level.place_block(x + 1, y, z, "grug:me_dense_energy_cell")
+        cell: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+        cell.set_saved_number("internalCurrentPower", 1000000)
+        level.place_block(x, y + 1, z, "grug:me_drive")
+        level.place_block(x + 1, y + 1, z, "grug:me_drive")
+        level.place_block(x + 4, y, z, "grug:me_energy_cell")
+        level.place_block(x + 6, y, z, "minecraft:stone")
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        bus: number = _slot(store, level, x, y, z)
+        lone: number = _slot(store, level, x + 4, y, z)
+        drive: number = _slot(store, level, x + 1, y + 1, z)
+        if bus < 0 or lone < 0 or drive < 0 {
+            ctx.not_done()
+            return
+        }
+        grid: string = store.get_list_text("nodes", bus, "grid")
+        if grid == "" or store.get_list_text("nodes", drive, "grid") != grid or store.get_list_text("nodes", lone, "grid") == "" {
+            ctx.not_done()
+            return
+        }
+        if store.get_list_number(String.concat("grid/", grid), 0, "stored_power") <= 0 {
+            ctx.not_done()
+            return
+        }
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        # A click on the cable's top face, which holds no part, so the bus declines it.
+        ctx.set_held_item(player, item(resource_location("grug:me_network_tool")))
+        ctx.use_block_face(level, x, y, z, 5)
+        ctx.assert(ctx.screen_open(), "A network tool click on a cable should open the network status.")
+        ctx.assert(ctx.gui_width() == 195, "GuiNetworkStatus is 195 pixels wide.")
+        ctx.assert(ctx.gui_height() == 153, "GuiNetworkStatus is 153 pixels tall.")
+        ctx.assert(ctx.gui_terminal_rows() == 4, "GuiNetworkStatus shows four rows of machines.")
+        _expect(ctx, player, "grug:me_cable_glass_fluix", 1)
+        _expect(ctx, player, "grug:me_terminal", 2)
+        _expect(ctx, player, "grug:me_storage_monitor", 1)
+        _expect(ctx, player, "grug:me_illuminated_panel", 1)
+        _expect(ctx, player, "grug:me_dense_energy_cell", 1)
+        _expect(ctx, player, "grug:me_drive", 2)
+        _expect(ctx, player, "grug:me_energy_cell", 0)
+        _expect_sorted(ctx, player)
+        # The unit button cycles the power lines' unit.
+        ctx.click_screen(ctx.gui_left() - 10, ctx.gui_top() + 16, 0)
+        ctx.assert(ctx.get_store().get_number(String.concat("power_unit/", player.get_name())) == 1, "A press should move the unit from AE to EU.")
+        ctx.click_screen(ctx.gui_left() - 10, ctx.gui_top() + 16, 1)
+        ctx.assert(ctx.get_store().get_number(String.concat("power_unit/", player.get_name())) == 0, "A right press should move it back.")
+        # A machine placed while the screen is open is listed on its next refresh.
+        level.place_block(x + 1, y, z + 1, "grug:me_drive")
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        rows: number = ctx.get_store().list_size(String.concat("networkstatus/", player.get_name()))
+        drives: number = 0
+        index: number = 0
+        while index < rows {
+            listed: Option[Item] = ctx.gui_item_view_item(0, index)
+            if listed.has() and equals(listed.unwrap(), item(resource_location("grug:me_drive"))) {
+                drives = ctx.gui_item_view_count(0, index)
+            }
+            index = index + 1
+        }
+        if drives != 3 {
+            ctx.not_done()
+            return
+        }
+        ctx.close_screen()
+
+        # The lone cell's network lists the cell alone.
+        ctx.use_block(level, x + 4, y, z)
+        ctx.assert(ctx.screen_open(), "A network tool click on an energy cell should open the network status.")
+        _expect(ctx, player, "grug:me_energy_cell", 1)
+        _expect(ctx, player, "grug:me_drive", 0)
+        ctx.close_screen()
+
+        ctx.use_block_face(level, x, y, z, 4)
+        ctx.assert(not ctx.screen_open(), "A monitor keeps its click from the network tool.")
+
+        ctx.set_sneaking(player, true)
+        ctx.use_block(level, x + 4, y, z)
+        ctx.assert(not ctx.screen_open(), "A sneaking click on a block should open nothing.")
+        ctx.set_sneaking(player, false)
+
+        ctx.use_block(level, x + 6, y, z)
+        ctx.assert(ctx.screen_open(), "A click on a block outside a network should open the tool.")
+        ctx.assert(ctx.gui_width() == 176, "The tool's own panel is 176 pixels wide.")
+        ctx.assert(ctx.gui_height() == 166, "The tool's own panel is 166 pixels tall.")
+        ctx.close_screen()
+        return
+    }
+    ctx.not_done()
+}
+
+local _add_part(ctx: TestTickContext, level: Level, player: Player, x: number, y: number, z: number, side: number, part: string) {
+    ctx.set_held_item(player, item(resource_location(part)))
+    ctx.use_block_face(level, x, y, z, side)
+}
+
+# The count the open status screen lists for a machine, 0 for one it does not list. The test reads
+# the view's cells, five to a row.
+local _expect(ctx: TestTickContext, player: Player, name: string, expected: number) {
+    listed: number = 0
+    store: Store = ctx.get_store()
+    rows: number = store.list_size(String.concat("networkstatus/", player.get_name()))
+    index: number = 0
+    while index < rows {
+        item_opt: Option[Item] = ctx.gui_item_view_item(0, index)
+        if item_opt.has() and equals(item_opt.unwrap(), item(resource_location(name))) {
+            listed = listed + ctx.gui_item_view_count(0, index)
+        }
+        index = index + 1
+    }
+    ctx.assert(listed == expected, String.concat("The status screen lists the wrong count of ", name))
+}
+
+local _expect_sorted(ctx: TestTickContext, player: Player) {
+    rows: number = ctx.get_store().list_size(String.concat("networkstatus/", player.get_name()))
+    index: number = 1
+    while index < rows {
+        before: string = String.lowercase(item_name(ctx.gui_item_view_item(0, index - 1).unwrap()))
+        after: string = String.lowercase(item_name(ctx.gui_item_view_item(0, index).unwrap()))
+        ctx.assert(String.compare(before, after) < 0, "The machines should be listed by name.")
+        index = index + 1
+    }
+}
+
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    key: string = String.concat("node/", level.dimension())
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_number(key) - 1
+}

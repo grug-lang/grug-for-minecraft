@@ -22,10 +22,12 @@ import net.grug.minecraft.core.GrugUseBlockFace;
 import net.grug.minecraft.core.GrugWorldRevision;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugGenerated;
+import net.grug.minecraft.grug.GrugItemView;
 import net.grug.minecraft.grug.GrugScreenshots;
 import net.grug.minecraft.grug.GrugTestState;
 import net.grug.minecraft.grug.Vec3;
 import net.grug.minecraft.gui.GrugGuiBuilder;
+import net.grug.minecraft.gui.GrugShiftKey;
 import net.grug.minecraft.ornithe.block.GrugBlock;
 import net.grug.minecraft.ornithe.block.entity.GrugBlockEntity;
 import net.grug.minecraft.ornithe.control.GrugControlAlpha;
@@ -46,6 +48,7 @@ import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.network.Connection;
 import net.minecraft.network.PacketHandler;
+import net.minecraft.network.packet.ChatMessagePacket;
 import net.minecraft.network.packet.Packet;
 import net.minecraft.network.packet.PlayerInventoryPacket;
 import net.minecraft.network.packet.WorldChunkPacket;
@@ -55,6 +58,7 @@ import net.minecraft.world.World;
 
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -127,6 +131,18 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
      */
     private static final Map<PlayerEntity, ItemStack> CARRIED_ITEMS = new WeakHashMap<>();
 
+    @Override
+    @GrugGenerated("server only: the menus are the joined clients'")
+    public int viewerCount(Object blockEntity) {
+        int count = 0;
+        for (GrugAlphaMenu menu : MENUS.values()) {
+            if (menu.blockInventory == blockEntity) {
+                count++;
+            }
+        }
+        return count;
+    }
+
     /** The window id the next {@code GUI.open} installs its menu under, never 0. */
     private static int lastWindowId = 0;
 
@@ -153,6 +169,23 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
      * before the menu's contents, because a client applies contents only to a screen already up
      * under that window id.
      */
+    /** A dedicated server draws nothing, and no effect packet exists yet (#2439). */
+    @Override
+    @GrugGenerated("draws nothing")
+    public void addBolt(Object levelObj, double[] from, double[] to, int rgb) {}
+
+    @Override
+    @GrugGenerated("draws nothing")
+    public void addGlowParticle(
+            Object levelObj,
+            String texture,
+            double[] at,
+            double[] velocity,
+            int rgb,
+            float size,
+            float endSize,
+            int ticks) {}
+
     @Override
     public void openGui(Object playerObj, Object blockEntityObj, Object guiBuilderObj) {
         PlayerEntity player = (PlayerEntity) playerObj;
@@ -160,8 +193,18 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
         GrugGuiBuilder layout = (GrugGuiBuilder) guiBuilderObj;
         BlockEntity blockEntity = (BlockEntity) blockEntityObj;
 
+        // A redraw over the same block entity keeps the carried stack.
+        ItemStack redrawn = null;
+        GrugAlphaMenu old = MENUS.get(player);
+        if (old != null && old.blockInventory == inventory) {
+            redrawn = old.cursor;
+            old.cursor = null;
+        }
         closeMenu(player);
         ItemStack carried = CARRIED_ITEMS.remove(player);
+        if (redrawn != null) {
+            carried = redrawn;
+        }
 
         GrugAlphaMenu menu =
                 GrugAlphaMenu.build(
@@ -174,6 +217,10 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
                         blockEntity.z);
         menu.windowId = nextWindowId();
         menu.cursor = carried;
+        if (old != null) {
+            keepScroll(old.views, menu.views);
+        }
+        menu.refreshViews();
         MENUS.put(player, menu);
 
         Connection connection = GrugControlAlpha.connectionOfPlayer(player);
@@ -205,7 +252,8 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
      * handling reads it too, and a forwarded click a test waits on is read by {@code
      * applyClientWork} before the runner's next tick.
      */
-    public static void clickFromClient(PacketHandler handler, int windowId, int slot, int button) {
+    public static void clickFromClient(
+            PacketHandler handler, int windowId, int slot, int button, boolean shift) {
         PlayerEntity player = GrugControlAlpha.playerOf(handler);
         Connection connection = GrugControlAlpha.connectionOf(handler);
         GrugLinkArms.deliver(
@@ -214,9 +262,66 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
                         GrugLinkArms.deliver(
                                 connection,
                                 joined -> {
+                                    String press =
+                                            shift || GrugShiftKey.heldByTest
+                                                    ? menu.shiftPress(slot)
+                                                    : null;
+                                    if (press != null) {
+                                        GrugAlphaMenu.press(menu.blockEntity, player, press, true);
+                                        return;
+                                    }
                                     menu.click(player, slot, button);
                                     joined.send(GrugScreenContentPacket.of(menu));
                                 }));
+    }
+
+    /** Hands a press the joined client made on the menu's screen to the block that owns it. */
+    public static void pressFromClient(
+            PacketHandler handler, int windowId, String press, boolean shift) {
+        PlayerEntity player = GrugControlAlpha.playerOf(handler);
+        GrugLinkArms.deliver(
+                liveMenu(player, windowId),
+                menu -> {
+                    if (GrugItemView.applyWheel(menu.views, press)) {
+                        Connection connection = GrugControlAlpha.connectionOf(handler);
+                        GrugLinkArms.deliver(
+                                connection,
+                                joined -> joined.send(GrugScreenContentPacket.of(menu)));
+                        return;
+                    }
+                    GrugAlphaMenu.press(
+                            menu.blockEntity, player, press, shift || GrugShiftKey.heldByTest);
+                });
+    }
+
+    /** A redraw of a screen keeps how far each of its views was scrolled. */
+    private static void keepScroll(List<GrugItemView> old, List<GrugItemView> views) {
+        for (GrugItemView view : views) {
+            for (GrugItemView before : old) {
+                if (before.list.equals(view.list)) {
+                    view.scroll = before.scroll;
+                    view.visibleRows = before.visibleRows;
+                }
+            }
+        }
+    }
+
+    /** Sends each joined client the views whose lists changed since the last tick. */
+    public static void syncViews() {
+        for (Map.Entry<PlayerEntity, GrugAlphaMenu> entry : MENUS.entrySet()) {
+            GrugAlphaMenu menu = entry.getValue();
+            if (menu.refreshViews()) {
+                GrugLinkArms.deliver(
+                        GrugControlAlpha.connectionOfPlayer(entry.getKey()),
+                        joined -> joined.send(GrugScreenContentPacket.of(menu)));
+            }
+        }
+    }
+
+    @Override
+    public List<GrugItemView> openItemViews() {
+        GrugAlphaMenu menu = MENUS.get(testPlayer());
+        return menu == null ? Collections.<GrugItemView>emptyList() : menu.views;
     }
 
     /** The menu this server holds for {@code player} under {@code windowId}, or null when stale. */
@@ -726,6 +831,28 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
         return stack == null ? null : stack.getItem();
     }
 
+    @Override
+    ItemStack cursorStackOf(PlayerEntity player) {
+        GrugAlphaMenu menu = MENUS.get(player);
+        return menu != null ? menu.cursor : CARRIED_ITEMS.get(player);
+    }
+
+    @Override
+    void putCursorStack(PlayerEntity player, ItemStack stack) {
+        GrugAlphaMenu menu = MENUS.get(player);
+        if (menu != null) {
+            menu.cursor = stack;
+            sendToPlayer(player, GrugScreenContentPacket.of(menu));
+            return;
+        }
+        if (stack == null) {
+            CARRIED_ITEMS.remove(player);
+        } else {
+            CARRIED_ITEMS.put(player, stack);
+        }
+        sendCursorToPlayer(player, stack);
+    }
+
     /** Sets this server's cursor and sends it to the client that draws it (#1098, #1389). */
     @Override
     public void setCarriedItem(Object itemObj) {
@@ -842,6 +969,16 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
     }
 
     /** The client's GUI height, measured by the client of the player who started the run. */
+    @Override
+    public double screenHeightForTest() {
+        return screens.read(GrugScreenCalls.SCREEN_HEIGHT);
+    }
+
+    @Override
+    public double terminalRowsForTest() {
+        return screens.read(GrugScreenCalls.TERMINAL_ROWS);
+    }
+
     @Override
     public double guiHeightForTest() {
         return screens.read(GrugScreenCalls.GUI_HEIGHT);
@@ -1383,6 +1520,18 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
         super.clearMobEntities(levelObj, x1, y1, z1, x2, y2, z2);
         for (MobEntity mob : mobs) {
             GrugPlayerManagerAccess.untrack(mob);
+        }
+    }
+
+    /** This server has no menus for a player to hold open. */
+    @Override
+    protected void closeScreenOf(Object player) {}
+
+    @Override
+    protected void sendChatTo(PlayerEntity player, String text) {
+        Connection connection = GrugControlAlpha.connectionOfPlayer(player);
+        if (connection != null) {
+            connection.send(new ChatMessagePacket(text));
         }
     }
 }

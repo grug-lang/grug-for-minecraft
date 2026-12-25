@@ -220,11 +220,22 @@ static union grug_value hf_gui(ARGS) {
     UNUSED;
     if (nguis == capguis) { capguis = capguis ? capguis * 2 : 8; guis = xrealloc(guis, capguis * sizeof *guis); }
     memset(&guis[nguis], 0, sizeof guis[nguis]);
+    guis[nguis].width = 176;  // a GUI that never calls set_size is a vanilla container screen
+    guis[nguis].height = 166;
     uint64_t o = new_obj(K_GUI);
     objs[o - 1].x = (double)nguis++;
     return id(o);
 }
 REGISTER(NULL, "gui", hf_gui);
+// Where the open screen's item views are scrolled, in whole rows from the list's first row. One
+// screen is open at a time, and opening a GUI starts each view at the first row.
+int view_scroll[GUI_MAX_VIEWS];
+// The store list an item view named, or NULL when it holds a number or was never written. The
+// running test's mod owns the list, the same store GUI.open's layout belongs to.
+struct store_row* gui_view_row(const struct gui* gu, size_t view) {
+    struct store_row* row = find_store_row(store_for(cur_test_mod), gu->view_list[view]);
+    return row && row->is_list ? row : NULL;
+}
 static struct gui* gui_of(uint64_t h, const char* who) {
     struct obj* o = get_obj(h, K_GUI);
     if (!o) { fail("%s: not a GUI", who); return NULL; }  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: grug type-checks the GUI argument, so no committed test can pass another object
@@ -235,6 +246,160 @@ static bool gui_full(size_t n, const char* who, const char* what) {
     fail("%s: A GUI holds at most %d %s, so this one is not added.", who, GUI_MAX_ENTRIES, what);
     return true;
 }
+static union grug_value GUI_add_button(ARGS) {
+    UNUSED;
+    struct gui* gu = gui_of(a[0]._id, "GUI.add_button");
+    if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:29Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
+    if (gui_full(gu->nbuttons, "GUI.add_button", "buttons")) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:29Z: the priority screen's nine buttons are the most a committed mod adds, so no test reaches 64
+    double x = a[3]._number, y = a[4]._number, w = a[5]._number, h = a[6]._number;
+    if (!isfinite(x) || !isfinite(y)) return fail("GUI.add_button: The position has to be finite in both directions, and x and y were %g and %g.", x, y);  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:29Z: every committed button sits at the reference's own finite position, so no test passes a non-finite one
+    if (!is_whole(w) || w < 1 || w > 4096) return fail("GUI.add_button: The width has to be a whole number from 1 to 4096, and was %g.", w);  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:29Z: every committed button passes the reference's own size, so no test takes this refusal
+    if (!is_whole(h) || h < 1 || h > 4096) return fail("GUI.add_button: The height has to be a whole number from 1 to 4096, and was %g.", h);  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:29Z: every committed button passes the reference's own size, so no test takes this refusal
+    gu->button_name[gu->nbuttons] = keep(xstrdup(a[1]._string));
+    gu->button_x[gu->nbuttons] = java_int(x);
+    gu->button_y[gu->nbuttons] = java_int(y);
+    gu->button_w[gu->nbuttons] = java_int(w);
+    gu->button_h[gu->nbuttons] = java_int(h);
+    gu->nbuttons++;
+    return none();
+}
+REGISTER("GUI", "add_button", GUI_add_button);
+static union grug_value GUI_add_top_button(ARGS) {
+    GUI_add_button(gst, a, g);
+    struct gui* gu = gui_of(a[0]._id, "GUI.add_top_button");
+    if (gu && gu->nbuttons > 0) gu->button_top[gu->nbuttons - 1] = true;  // SMOKETEST_EXCL_BRANCH@2026-12-23T12:00Z: grug type-checks a GUI and no test reaches the button cap, so the button was always added
+    return none();
+}
+REGISTER("GUI", "add_top_button", GUI_add_top_button);
+// add_press_area: a button that draws nothing and takes a press of any mouse button, which its
+// name carries. A ghost slot is one over an add_item.
+static union grug_value GUI_add_press_area(ARGS) {
+    UNUSED;
+    struct gui* gu = gui_of(a[0]._id, "GUI.add_press_area");
+    size_t before = gu->nbuttons;
+    union grug_value args[7] = {a[0], a[1], str(""), a[2], a[3], a[4], a[5]};
+    GUI_add_button(gst, args, g);
+    if (gu->nbuttons > before) gu->button_area[before] = true;
+    return none();
+}
+REGISTER("GUI", "add_press_area", GUI_add_press_area);
+// add_press_grid: one press area over a block of 18 pixel cells, which names the cell pressed.
+static union grug_value GUI_add_press_grid(ARGS) {
+    UNUSED;
+    struct gui* gu = gui_of(a[0]._id, "GUI.add_press_grid");
+    if (gu->npgrids >= 4) return fail("GUI.add_press_grid: A GUI holds at most 4 press grids, so this one is not added.");
+    size_t i = gu->npgrids++;
+    gu->pgrid_name[i] = keep(xstrdup(a[1]._string));
+    gu->pgrid_x[i] = (int32_t)a[2]._number;
+    gu->pgrid_y[i] = (int32_t)a[3]._number;
+    gu->pgrid_cols[i] = (int32_t)a[4]._number;
+    gu->pgrid_rows[i] = (int32_t)a[5]._number;
+    return none();
+}
+REGISTER("GUI", "add_press_grid", GUI_add_press_grid);
+// add_cycle_button: add_button's button, taking any mouse button as a press area does.
+static union grug_value GUI_add_cycle_button(ARGS) {
+    UNUSED;
+    struct gui* gu = gui_of(a[0]._id, "GUI.add_cycle_button");
+    size_t before = gu->nbuttons;
+    GUI_add_button(gst, a, g);
+    if (gu->nbuttons > before) gu->button_area[before] = true;
+    return none();
+}
+REGISTER("GUI", "add_cycle_button", GUI_add_cycle_button);
+static union grug_value GUI_set_shift_click_button(ARGS) {
+    UNUSED;
+    struct gui* gu = gui_of(a[0]._id, "GUI.set_shift_click_button");
+    gu->shift_button = keep(xstrdup(a[1]._string));
+    return none();
+}
+REGISTER("GUI", "set_shift_click_button", GUI_set_shift_click_button);
+static union grug_value GUI_add_ticker(ARGS) {
+    UNUSED;
+    struct gui* gu = gui_of(a[0]._id, "GUI.add_ticker");
+    if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-23T12:00Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
+    if (!is_whole(a[2]._number) || a[2]._number < 1) return fail("GUI.add_ticker: the ticks have to be a whole number of at least 1, and were %g.", a[2]._number);
+    gu->ticker_name = keep(xstrdup(a[1]._string));
+    gu->ticker_ticks = (long)a[2]._number;
+    return none();
+}
+REGISTER("GUI", "add_ticker", GUI_add_ticker);
+// GUI.add_item, GUI.add_aligned_text, GUI.add_rect and GUI.add_overlay_rect draw alone, which the host cannot observe.
+static union grug_value GUI_add_item(ARGS) {
+    UNUSED;
+    gui_of(a[0]._id, "GUI.add_item");
+    return none();
+}
+REGISTER("GUI", "add_item", GUI_add_item);
+static union grug_value GUI_add_aligned_text(ARGS) {
+    UNUSED;
+    gui_of(a[0]._id, "GUI.add_aligned_text");
+    double align = a[5]._number, scale = a[6]._number;
+    if (!isfinite(align)) return fail("GUI.add_aligned_text: The alignment has to be finite.");
+    if (!(scale > 0) || !isfinite(scale)) return fail("GUI.add_aligned_text: The scale has to be a finite number above 0, and was %g.", scale);  // SMOKETEST_EXCL_BRANCH@2026-12-24T18:42Z: the refusal test passes a scale of 0, and no test passes an infinite one
+    return none();
+}
+REGISTER("GUI", "add_aligned_text", GUI_add_aligned_text);
+static union grug_value GUI_add_rect(ARGS) {
+    UNUSED;
+    gui_of(a[0]._id, "GUI.add_rect");
+    return none();
+}
+REGISTER("GUI", "add_rect", GUI_add_rect);
+static union grug_value GUI_add_overlay_rect(ARGS) {
+    UNUSED;
+    gui_of(a[0]._id, "GUI.add_overlay_rect");
+    return none();
+}
+REGISTER("GUI", "add_overlay_rect", GUI_add_overlay_rect);
+static union grug_value GUI_add_scrollbar(ARGS) {
+    UNUSED;
+    struct gui* gu = gui_of(a[0]._id, "GUI.add_scrollbar");
+    if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-23T12:00Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
+    gu->scroll_name = keep(xstrdup(a[1]._string));
+    gu->scroll_x = java_int(a[2]._number);
+    gu->scroll_y = java_int(a[3]._number);
+    gu->scroll_h = java_int(a[4]._number);
+    gu->scroll_last = java_int(a[5]._number);
+    gu->scroll_value = java_int(a[6]._number);
+    gu->scroll_step = java_int(a[7]._number);
+    return none();
+}
+REGISTER("GUI", "add_scrollbar", GUI_add_scrollbar);
+static union grug_value GUI_add_text_field(ARGS) {
+    UNUSED;
+    struct gui* gu = gui_of(a[0]._id, "GUI.add_text_field");
+    if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-23T12:00Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
+    gu->field_name = keep(xstrdup(a[1]._string));
+    gu->field_text = keep(xstrdup(a[2]._string));
+    gu->field_x = java_int(a[3]._number);
+    gu->field_y = java_int(a[4]._number);
+    gu->field_w = java_int(a[5]._number);
+    gu->field_h = java_int(a[6]._number);
+    return none();
+}
+REGISTER("GUI", "add_text_field", GUI_add_text_field);
+static union grug_value GUI_add_search_field(ARGS) {
+    GUI_add_text_field(gst, a, g);
+    struct gui* gu = gui_of(a[0]._id, "GUI.add_search_field");
+    if (gu) gu->field_search = true;  // SMOKETEST_EXCL_BRANCH@2026-12-23T12:00Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
+    return none();
+}
+REGISTER("GUI", "add_search_field", GUI_add_search_field);
+static union grug_value GUI_add_trimmed_text(ARGS) {
+    UNUSED;
+    gui_of(a[0]._id, "GUI.add_trimmed_text");
+    return none();
+}
+REGISTER("GUI", "add_trimmed_text", GUI_add_trimmed_text);
+static union grug_value GUI_set_item_view_button(ARGS) {
+    UNUSED;
+    struct gui* gu = gui_of(a[0]._id, "GUI.set_item_view_button");
+    if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-23T12:00Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
+    gu->view_button = keep(xstrdup(a[1]._string));
+    return none();
+}
+REGISTER("GUI", "set_item_view_button", GUI_set_item_view_button);
 static union grug_value GUI_add_crafting_grid(ARGS) {
     UNUSED;
     struct gui* gu = gui_of(a[0]._id, "GUI.add_crafting_grid");
@@ -256,9 +421,29 @@ static union grug_value GUI_add_crafting_result(ARGS) {
     return none();
 }
 REGISTER("GUI", "add_crafting_result", GUI_add_crafting_result);
+static union grug_value GUI_add_item_view(ARGS) {
+    UNUSED;
+    struct gui* gu = gui_of(a[0]._id, "GUI.add_item_view");
+    if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:55Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
+    if (gu->nviews >= GUI_MAX_VIEWS) return fail("GUI.add_item_view: A GUI holds at most %d item views, so this one is not added.", GUI_MAX_VIEWS);  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:55Z: a terminal adds one view, so no committed test reaches 8
+    double cols = a[4]._number;
+    if (!is_whole(cols) || cols < 1 || cols > 9) return fail("GUI.add_item_view: The column count has to be a whole number from 1 to 9, and was %g.", cols);  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:55Z: every committed terminal passes the reference's 9 columns, so no test takes this refusal
+    gu->view_list[gu->nviews] = keep(xstrdup(a[1]._string));
+    gu->view_x[gu->nviews] = java_int(a[2]._number);
+    gu->view_y[gu->nviews] = java_int(a[3]._number);
+    gu->view_cols[gu->nviews] = (int32_t)cols;
+    gu->nviews++;
+    return none();
+}
+REGISTER("GUI", "add_item_view", GUI_add_item_view);
 static union grug_value GUI_add_player_inventory(ARGS) {
     UNUSED;
-    gui_of(a[0]._id, "GUI.add_player_inventory");
+    struct gui* gu = gui_of(a[0]._id, "GUI.add_player_inventory");
+    gu->has_inventory = true;
+    gu->main_x = java_int(a[1]._number);
+    gu->main_y = java_int(a[2]._number);
+    gu->hot_x = java_int(a[3]._number);
+    gu->hot_y = java_int(a[4]._number);
     return none();
 }
 REGISTER("GUI", "add_player_inventory", GUI_add_player_inventory);
@@ -297,11 +482,20 @@ static union grug_value GUI_add_image(ARGS) {
     return none();
 }
 REGISTER("GUI", "add_image", GUI_add_image);
+// add_texture: an image from another sheet, counted with the images the screen draws.
+static union grug_value GUI_add_texture(ARGS) {
+    UNUSED;
+    struct gui* gu = gui_of(a[0]._id, "GUI.add_texture");
+    if (!gu || gui_full(gu->nimages, "GUI.add_texture", "images")) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-25T00:30Z: grug type-checks a GUI and the security screen's ten icons are the most a committed mod adds, so no test takes either refusal
+    gu->nimages++;
+    return none();
+}
+REGISTER("GUI", "add_texture", GUI_add_texture);
 static union grug_value GUI_add_slot(ARGS) {
     UNUSED;
     struct gui* gu = gui_of(a[0]._id, "GUI.add_slot");
-    if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
-    if (gui_full(gu->nslots, "GUI.add_slot", "slots")) return none();
+    if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-08T20:18Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
+    if (gu->nslots >= GUI_MAX_SLOTS) return fail("GUI.add_slot: A GUI holds at most %d slots, so this one is not added.", GUI_MAX_SLOTS);  // SMOKETEST_EXCL_BRANCH@2026-12-08T20:18Z: the cell workbench's 66 are the most a committed mod binds, so no test reaches 128
     gu->slot_index[gu->nslots] = java_int(a[1]._number);
     gu->slot_x[gu->nslots] = java_int(a[2]._number);
     gu->slot_y[gu->nslots] = java_int(a[3]._number);
@@ -309,6 +503,130 @@ static union grug_value GUI_add_slot(ARGS) {
     return none();
 }
 REGISTER("GUI", "add_slot", GUI_add_slot);
+static union grug_value GUI_add_item_slot(ARGS) {
+    UNUSED;
+    struct gui* gu = gui_of(a[0]._id, "GUI.add_item_slot");
+    if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-24T12:00Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
+    if (gu->nslots >= GUI_MAX_SLOTS) return fail("GUI.add_item_slot: A GUI holds at most %d slots, so this one is not added.", GUI_MAX_SLOTS);  // SMOKETEST_EXCL_BRANCH@2026-12-24T12:00Z: the network tool binds nine, so no test reaches 128
+    double index = a[2]._number;
+    if (!is_whole(index) || index < 0 || index >= GUI_MAX_SLOTS) return fail("GUI.add_item_slot: The slot has to be a whole number from 0 to %d, and was %g.", GUI_MAX_SLOTS - 1, index);
+    for (size_t s = 0; s < gu->nslots; s++)
+        if (gu->slot_key[s] && !gu->slot_seed[s] && gu->slot_index[s] == (int32_t)index) return fail("GUI.add_item_slot: the screen already has an item slot %g.", index);
+    gu->slot_key[gu->nslots] = keep(xstrdup(a[1]._string));
+    gu->slot_index[gu->nslots] = (int32_t)index;
+    gu->slot_x[gu->nslots] = java_int(a[3]._number);
+    gu->slot_y[gu->nslots] = java_int(a[4]._number);
+    gu->nslots++;
+    return none();
+}
+REGISTER("GUI", "add_item_slot", GUI_add_item_slot);
+// GUI.add_stack_slot and add_stack_filter (toolbox_slots-Test): a slot of any screen whose contents
+// are kept in another stack's data, such as a tool the player carries.
+static union grug_value GUI_add_stack_slot(ARGS) {
+    UNUSED;
+    struct gui* gu = gui_of(a[0]._id, "GUI.add_stack_slot");
+    if (!gu) return none();  // SMOKETEST_EXCL@2026-12-25T00:00Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
+    if (gu->nslots >= GUI_MAX_SLOTS) return fail("GUI.add_stack_slot: A GUI holds at most %d slots, so this one is not added.", GUI_MAX_SLOTS);  // SMOKETEST_EXCL@2026-12-25T00:00Z: the toolbox binds nine beside at most 66, so no test reaches 128
+    double index = a[3]._number;
+    if (!is_whole(index) || index < 0 || index >= GUI_MAX_SLOTS) return fail("GUI.add_stack_slot: The slot has to be a whole number from 0 to %d, and was %g.", GUI_MAX_SLOTS - 1, index);  // SMOKETEST_EXCL@2026-12-25T00:00Z: a bad record fails the run at the call, and every committed screen passes a legal one
+    gu->slot_seed[gu->nslots] = stack_data_seed(a[1]._id);
+    gu->slot_key[gu->nslots] = keep(xstrdup(a[2]._string));
+    gu->slot_index[gu->nslots] = (int32_t)index;
+    gu->slot_x[gu->nslots] = java_int(a[4]._number);
+    gu->slot_y[gu->nslots] = java_int(a[5]._number);
+    gu->nslots++;
+    return none();
+}
+REGISTER("GUI", "add_stack_slot", GUI_add_stack_slot);
+static union grug_value GUI_add_stack_filter(ARGS) {
+    UNUSED;
+    struct gui* gu = gui_of(a[0]._id, "GUI.add_stack_filter");
+    if (!gu) return none();  // SMOKETEST_EXCL@2026-12-25T00:00Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
+    if (gu->nstack_filters >= 16) return fail("GUI.add_stack_filter: A GUI holds at most 16 stack slot filters.");  // SMOKETEST_EXCL@2026-12-25T00:00Z: the toolbox lists six cards, so no test reaches 16
+    gu->stack_filter[gu->nstack_filters++] = a[1]._id;
+    return none();
+}
+REGISTER("GUI", "add_stack_filter", GUI_add_stack_filter);
+// Whether a stack slot takes the carried item: with no stack filter any item, else a named one.
+static bool stack_filter_takes(const struct gui* gu, uint64_t item) {
+    for (size_t f = 0; f < gu->nstack_filters; f++)
+        if (gu->stack_filter[f] == item) return true;
+    return gu->nstack_filters == 0;
+}
+// What a screen's own slot `s` holds: a block entity's inventory slot, or for an item slot a copy of
+// its record, which the caller writes back.
+static struct slot* gui_own_slot(const struct gui* gu, struct be* b, size_t s, struct slot* copy) {
+    if (!gu->slot_key[s]) return slot_of(b, (double)gu->slot_index[s]);
+    data_slot_read(gu->slot_seed[s] ? gu->slot_seed[s] : screen_item_data, gu->slot_key[s], gu->slot_index[s], copy);
+    return copy;
+}
+// The index among a GUI's own slots of the one add_slot added for a block entity slot, or -1.
+static int own_slot(const struct gui* gu, int32_t slot) {
+    for (size_t s = 0; s < gu->nslots; s++)
+        if (!gu->slot_owner[s] && !gu->slot_seed[s] && gu->slot_index[s] == slot) return (int)s;
+    return -1;
+}
+static union grug_value GUI_add_slot_filter(ARGS) {
+    UNUSED;
+    struct gui* gu = gui_of(a[0]._id, "GUI.add_slot_filter");
+    if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-24T12:00Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
+    if (own_slot(gu, java_int(a[1]._number)) < 0) return fail("GUI.add_slot_filter: add_slot has added no slot %g.", a[1]._number);
+    if (gu->nfilters >= GUI_MAX_SLOTS) return fail("GUI.add_slot_filter: A GUI holds at most %d filters, so this one is not added.", GUI_MAX_SLOTS);  // SMOKETEST_EXCL_BRANCH@2026-12-24T12:00Z: no screen lists more than a few items per slot, so no test reaches 128
+    gu->filter_slot[gu->nfilters] = java_int(a[1]._number);
+    gu->filter_item[gu->nfilters] = a[2]._id;
+    gu->filter_max[gu->nfilters] = java_int(a[3]._number);
+    gu->nfilters++;
+    return none();
+}
+REGISTER("GUI", "add_slot_filter", GUI_add_slot_filter);
+static union grug_value GUI_set_slot_limit(ARGS) {
+    UNUSED;
+    struct gui* gu = gui_of(a[0]._id, "GUI.set_slot_limit");
+    if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-24T12:00Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
+    int s = own_slot(gu, java_int(a[1]._number));
+    if (s < 0) return fail("GUI.set_slot_limit: add_slot has added no slot %g.", a[1]._number);
+    if (!(a[2]._number >= 1)) return fail("GUI.set_slot_limit: The limit has to be at least 1, and was %g.", a[2]._number);
+    gu->slot_limit[s] = java_int(a[2]._number);
+    return none();
+}
+REGISTER("GUI", "set_slot_limit", GUI_set_slot_limit);
+// Whether a slot with filters takes the carried item: a filter names it, and the screen's filtered
+// slots hold fewer than that filter's max of it. A slot without a filter takes anything.
+static bool slot_filter_takes(const struct gui* gu, struct be* b, int32_t slot, uint64_t item) {
+    bool filtered = false;
+    for (size_t f = 0; f < gu->nfilters; f++) {
+        if (gu->filter_slot[f] != slot) continue;
+        filtered = true;
+        if (gu->filter_item[f] != item) continue;
+        double held = 0;
+        for (size_t s = 0; s < gu->nslots; s++) {
+            bool counted = false;
+            for (size_t g = 0; g < gu->nfilters && !counted; g++) counted = !gu->slot_owner[s] && !gu->slot_seed[s] && gu->filter_slot[g] == gu->slot_index[s];
+            struct slot copy;
+            struct slot* other = counted ? gui_own_slot(gu, b, s, &copy) : NULL;
+            if (other && other->has && other->item == item) held += other->count;
+        }
+        return held < gu->filter_max[f];
+    }
+    return !filtered;
+}
+static union grug_value GUI_add_filtered_block_slot(ARGS) {
+    UNUSED;
+    struct gui* gu = gui_of(a[0]._id, "GUI.add_filtered_block_slot");
+    if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-23T12:00Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
+    if (gu->nslots >= GUI_MAX_SLOTS) return fail("GUI.add_filtered_block_slot: A GUI holds at most %d slots, so this one is not added.", GUI_MAX_SLOTS);  // SMOKETEST_EXCL_BRANCH@2026-12-23T12:00Z: the interface terminal binds at most 54, so no test reaches 128
+    struct be* other = be_of(a[1]._id);
+    if (!other) return fail("GUI.add_filtered_block_slot: the block entity has no slot %g.", a[2]._number);  // SMOKETEST_EXCL_BRANCH@2026-12-23T12:00Z: grug never hands out a released block entity, so no committed test can pass one
+    if (!slot_in_range(other, a[2]._number)) return fail("GUI.add_filtered_block_slot: the block entity has no slot %g.", a[2]._number);
+    gu->slot_owner[gu->nslots] = a[1]._id;
+    gu->slot_index[gu->nslots] = java_int(a[2]._number);
+    gu->slot_x[gu->nslots] = java_int(a[3]._number);
+    gu->slot_y[gu->nslots] = java_int(a[4]._number);
+    gu->slot_accepts[gu->nslots] = a[5]._id;
+    gu->nslots++;
+    return none();
+}
+REGISTER("GUI", "add_filtered_block_slot", GUI_add_filtered_block_slot);
 static union grug_value GUI_add_text(ARGS) {
     UNUSED;
     struct gui* gu = gui_of(a[0]._id, "GUI.add_text");
@@ -320,6 +638,51 @@ static union grug_value GUI_add_text(ARGS) {
     return none();
 }
 REGISTER("GUI", "add_text", GUI_add_text);
+// The tail every screen open shares: a fitted panel takes its rows from the window, an item view
+// starts at the first row, and the screen becomes the open one. A block GUI passes its block entity's
+// handle, and an item screen passes none.
+size_t screen_item_data;
+static union grug_value gui_present(struct gui* gu, uint64_t be_handle) {
+    // A terminal fits its item rows to the window the screen opens on, which is the reference's own
+    // initGui: floor((height - fixed - reserved) / 18) rows, at least 3 and at most max_rows.
+    if (gu->fit) {
+        int window_h = scaled_window_edge(HEIGHT_PX);
+        int rows = (window_h - gu->fit_base - gu->fit_reserved) / 18;
+        if (rows > gu->fit_max_rows) rows = gu->fit_max_rows;
+        if (rows < 3) rows = 3;
+        gu->fit_rows = rows;
+        gu->height = gu->fit_base + rows * 18 + gu->fit_reserved;
+    }
+    if (gu->nviews > 0 && gu->fit_rows <= 0)
+        return fail("GUI.open: An item view needs a panel whose rows GUI.set_terminal_size fitted, and this GUI has none.");  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:55Z: every committed item view names a terminal, which sets the fit, so no test takes this refusal
+    for (size_t i = 0; i < gu->nviews; i++) view_scroll[i] = 0;
+    // A negative machine-slot or crafting-grid y counts from the panel's bottom edge, as
+    // GUI.add_button's does, so a screen whose height the window fitted can keep a slot at a fixed
+    // distance from the bottom. The height is final only now, after the fit above, so the
+    // resolution happens here and the hit test later reads the resolved position.
+    // gui_button_bottom-Test presses a resolved slot, and the security terminal's config slot is
+    // the caller that needs one; the crafting terminal's grid sits 155 pixels above the bottom of a
+    // panel whose rows the window decides, and crafting_terminal_grid-Test presses a resolved cell.
+    for (size_t i = 0; i < gu->nslots; i++) if (gu->slot_y[i] < 0) gu->slot_y[i] += gu->height;
+    for (size_t i = 0; i < gu->ngrids; i++) if (gu->grid_y[i] < 0) gu->grid_y[i] += gu->height;
+    if (gu->main_y < 0) gu->main_y += gu->height;
+    if (gu->hot_y < 0) gu->hot_y += gu->height;
+    // A field has the keyboard when its screen opens, and a reopen that shows a field of the same
+    // name leaves the keyboard where it was.
+    const struct gui* old = screen_is_open && screen_kind == SCREEN_GUI ? &guis[screen_gui] : NULL;
+    if (!old || !old->field_name || !gu->field_name || strcmp(old->field_name, gu->field_name))
+        snprintf(field_focus, sizeof field_focus, "%s", gu->field_name ? gu->field_name : "");
+    // A redraw of the screen that is open, on the same block entity, keeps what the cursor holds.
+    bool redraw = screen_is_open && screen_kind == SCREEN_GUI && be_of(screen_be) && be_of(screen_be) == be_of(be_handle);
+    screen_is_open = true;
+    screen_kind = SCREEN_GUI;
+    screen_gui = (size_t)(gu - guis);
+    screen_be = be_handle;
+    screen_item_data = 0;
+    if (!redraw) carried_has = false;
+    mod_screen_close_open();
+    return none();
+}
 static union grug_value GUI_open(ARGS) {
     UNUSED;
     struct gui* gu = gui_of(a[0]._id, "GUI.open");
@@ -332,30 +695,75 @@ static union grug_value GUI_open(ARGS) {
             if (slot < 0 || slot >= (long)b->nslots)
                 return fail("GUI.open: The GUI uses slot %ld, but the block entity only has %zu inventory slots.", slot, b->nslots);
         }
-    for (size_t i = 0; i < gu->nslots; i++) {
-        long slot = gu->slot_index[i];
-        if (slot < 0 || slot >= (long)b->nslots)
-            return fail("GUI.open: The GUI uses slot %ld, but the block entity only has %zu inventory slots.", slot, b->nslots);
-    }
-    screen_is_open = true;
-    screen_kind = SCREEN_GUI;
-    screen_gui = (size_t)(gu - guis);
-    screen_be = a[2]._id;
-    carried_has = false;
-    mod_screen_close_open();
-    return none();
+    for (size_t i = 0; i < gu->nslots; i++)
+        if (gu->slot_key[i] && !gu->slot_seed[i]) return fail("GUI.open: add_item_slot keeps its slot in an item stack, so only open_item shows it.");
+    for (size_t i = 0; i < gu->nslots; i++)
+        if (!gu->slot_owner[i] && !gu->slot_seed[i] && (gu->slot_index[i] < 0 || gu->slot_index[i] >= (int32_t)b->nslots))
+            return fail("GUI.open: The GUI uses slot %d, but the block entity only has %zu inventory slots.", gu->slot_index[i], b->nslots);
+    return gui_present(gu, a[2]._id);
 }
 REGISTER("GUI", "open", GUI_open);
+// GUI.open_item: a screen an item opens for itself, such as the portable cell's. It has no block
+// entity, so it binds no machine slot and holds no crafting grid; its presses go to the item's
+// gui_button export, and the item's own rows reach the view
+// through a mod store list the item's use publishes. The window fit, the view scroll reset and the
+// open screen are the same as a block GUI's.
+static union grug_value GUI_open_item(ARGS) {
+    UNUSED;
+    struct gui* gu = gui_of(a[0]._id, "GUI.open_item");
+    if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:40Z: gui_of already raised for a non-GUI, so only another object type could take this
+    if (!get_obj(a[2]._id, K_ITEM_STACK)) return fail("GUI.open_item: not an item stack");  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:40Z: grug type-checks the stack argument, so no test can pass another object and the refusal is untaken
+    bool block_slot = false;
+    for (size_t i = 0; i < gu->nslots; i++) block_slot = block_slot || !gu->slot_key[i];
+    if (gu->ngrids > 0 || block_slot)
+        return fail("GUI.open_item: An item screen has no block entity, so it cannot bind machine slots or a crafting grid.");  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:29Z: no committed item screen binds one, because an item has no inventory for add_slot to name and no block for a button to reach
+    size_t data = gu->nslots ? stack_data_seed(a[2]._id) : get_obj(a[2]._id, K_ITEM_STACK)->seed;
+    union grug_value shown = gui_present(gu, 0);
+    screen_item_data = data;
+    return shown;
+}
+REGISTER("GUI", "open_item", GUI_open_item);
+static union grug_value GUI_set_size(ARGS) {
+    UNUSED;
+    struct gui* gu = gui_of(a[0]._id, "GUI.set_size");
+    if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-08T20:18Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
+    double w = a[1]._number, h = a[2]._number;
+    if (!is_whole(w) || w < 1 || w > 4096) return fail("GUI.set_size: The width has to be a whole number from 1 to 4096, and was %g.", w);  // SMOKETEST_EXCL_BRANCH@2026-12-24T18:42Z: the width refusal test passes one bad value, so the other two arms of the condition are untaken
+    if (!is_whole(h) || h < 1 || h > 4096) return fail("GUI.set_size: The height has to be a whole number from 1 to 4096, and was %g.", h);  // SMOKETEST_EXCL_BRANCH@2026-12-24T18:42Z: the height refusal test passes one bad value, so the other two arms of the condition are untaken
+    gu->width = (int32_t)w;
+    gu->height = (int32_t)h;
+    gu->fit = false;
+    gu->fit_rows = 0;
+    return none();
+}
+REGISTER("GUI", "set_size", GUI_set_size);
+static union grug_value GUI_set_terminal_size(ARGS) {
+    UNUSED;
+    struct gui* gu = gui_of(a[0]._id, "GUI.set_terminal_size");
+    if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:55Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
+    double w = a[1]._number, base = a[2]._number, reserved = a[3]._number, max_rows = a[4]._number;
+    if (!is_whole(w) || w < 1 || w > 4096) return fail("GUI.set_terminal_size: The width has to be a whole number from 1 to 4096, and was %g.", w);  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:55Z: every committed terminal passes the reference's own width, so no test takes this refusal
+    if (!is_whole(base) || base < 0 || base > 4096) return fail("GUI.set_terminal_size: The base height has to be a whole number from 0 to 4096, and was %g.", base);  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:55Z: every committed terminal passes the reference's 115, so no test takes this refusal
+    if (!is_whole(reserved) || reserved < 0 || reserved > 4096) return fail("GUI.set_terminal_size: The reserved space has to be a whole number from 0 to 4096, and was %g.", reserved);  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:55Z: every committed terminal passes the reference's own reserved space, so no test takes this refusal
+    if (!is_whole(max_rows) || max_rows < 3 || max_rows > 64) return fail("GUI.set_terminal_size: The row cap has to be a whole number from 3 to 64, and was %g.", max_rows);  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:55Z: every committed terminal passes the reference's 6 rows, so no test takes this refusal
+    gu->width = (int32_t)w;
+    gu->fit = true;
+    gu->fit_base = (int32_t)base;
+    gu->fit_reserved = (int32_t)reserved;
+    gu->fit_max_rows = (int32_t)max_rows;
+    return none();
+}
+REGISTER("GUI", "set_terminal_size", GUI_set_terminal_size);
 // A screen is open after GUI.open until close_screen, and screen_open-Test asserts it closed after close_screen.
 static union grug_value TTC_screen_open(ARGS) { UNUSED; return boolean(screen_is_open || mod_screen_open()); }
 REGISTER("TestTickContext", "screen_open", TTC_screen_open);
 
 // Screen geometry and clicks (gui_click-Test, gui_click_empty-Test, forwarded_gui_*-Test, forwarded_screen_*-Test,
-// forwarded_screen_geometry-Test). AbstractContainerScreen's panel is imageWidth by imageHeight, 176 by 166,
-// centered in the window with integer division, and a GrugScreen adds nothing to that. A vanilla chest's
-// panel is 176 wide and 114 plus 18 per row tall; the smoketest models one row count, three, as the older
-// versions draw a single chest. The CI runner's window is 1280 by 720 at GUI scale 3 (gui_builder-Test's own
-// measurement), so the window is 427 by 240 scaled pixels; no test pins the window, only that the panel is
+// forwarded_screen_geometry-Test). AbstractContainerScreen's panel is imageWidth by imageHeight, 176 by 166
+// unless the mod declared another size through GUI.set_size, centered in the window with integer division. A
+// vanilla chest's panel is 176 wide and 114 plus 18 per row tall; the smoketest models one row count, three, as
+// the older versions draw a single chest. The CI runner's window is 1280 by 720 at GUI scale 3 (gui_builder-Test's
+// own measurement), so the window is 427 by 240 scaled pixels; no test pins the window, only that the panel is
 // centered in it, so the number is the runner's window rather than an assumption a screen open stubs over.
 // With no screen open every read answers 0, as a client with no container screen does (1.2.5 leaves an empty
 // screen up there, which loader_name == "1.2.5-forge" tests branch on).
@@ -363,25 +771,25 @@ REGISTER("TestTickContext", "screen_open", TTC_screen_open);
 #define PANEL_H 166
 #define CHEST_ROWS 3
 #define CHEST_PANEL_H (114 + CHEST_ROWS * 18)
-#define WIDTH_PX 1280
-#define HEIGHT_PX 720
 // The GUI scale the fake window answers its size at, which the CI runner's window, 1280 by 720,
 // gives 427 by 240 at scale 3. TestTickContext.set_gui_scale changes it, as the game's own option
 // does, so a test that sets one reads the size that follows.
-static int gui_scale = 3;
-static int scaled_window_edge(int raw) { return (raw + gui_scale - 1) / gui_scale; }
+int gui_scale = 3;
+int scaled_window_edge(int raw) { return (raw + gui_scale - 1) / gui_scale; }
 // A screen a mod owns is the client's own screen while it is open, so it answers the screen's
 // geometry, its press, key and wheel passes and its frame, and the section that owns it is below.
 // make_overlays binds the screens a script's member scope creates to the entity that script makes.
-static int panel_height(void) { return screen_kind == SCREEN_CHEST ? CHEST_PANEL_H : PANEL_H; }
-double gui_geometry(int which) {  // 0 left, 1 top, 2 width, 3 height, 4 window width
+static int panel_width(void) { return screen_kind == SCREEN_GUI ? (int)guis[screen_gui].width : PANEL_W; }
+static int panel_height(void) { return screen_kind == SCREEN_CHEST ? CHEST_PANEL_H : screen_kind == SCREEN_GUI ? (int)guis[screen_gui].height : PANEL_H; }
+double gui_geometry(int which) {  // 0 left, 1 top, 2 width, 3 height, 4 window width, 5 window height
     if (mod_screen_open()) return mod_screen_geometry(which);
     if (!screen_is_open) return 0;
     switch (which) {
-    case 0: return (scaled_window_edge(WIDTH_PX) - PANEL_W) / 2;
+    case 0: return (scaled_window_edge(WIDTH_PX) - panel_width()) / 2;
     case 1: return (scaled_window_edge(HEIGHT_PX) - panel_height()) / 2;
-    case 2: return PANEL_W;
+    case 2: return panel_width();
     case 3: return panel_height();
+    case 5: return scaled_window_edge(HEIGHT_PX);
     default: return scaled_window_edge(WIDTH_PX);
     }
 }
@@ -401,8 +809,60 @@ static union grug_value TTC_gui_width(ARGS) { UNUSED; return num(gui_geometry(2)
 REGISTER("TestTickContext", "gui_width", TTC_gui_width);
 static union grug_value TTC_gui_height(ARGS) { UNUSED; return num(gui_geometry(3)); }
 REGISTER("TestTickContext", "gui_height", TTC_gui_height);
+// The rows GUI.set_terminal_size fitted the open panel to; a panel sized with set_size fits none.
+static union grug_value TTC_gui_terminal_rows(ARGS) {
+    UNUSED;
+    if (!screen_is_open || screen_kind != SCREEN_GUI) return num(0);  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:55Z: every committed read happens with a terminal's GUI open, so no test takes the no-GUI arm
+    return num((double)guis[screen_gui].fit_rows);
+}
+REGISTER("TestTickContext", "gui_terminal_rows", TTC_gui_terminal_rows);
+// The Item an item view shows at a visible cell: how a test sees that a terminal's view holds the
+// store's rows and that the wheel paged them. `view` counts the open GUI's views from 0, and `cell`
+// counts the visible grid in the view's own row-major order.
+static union grug_value TTC_gui_item_view_item(ARGS) {
+    UNUSED;
+    uint64_t o = new_obj(K_OPTION);
+    if (!screen_is_open || screen_kind != SCREEN_GUI) return id(o);  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:55Z: every committed read happens with a terminal's GUI open, so no test takes the no-GUI arm
+    struct gui* gu = &guis[screen_gui];
+    double view = a[1]._number, cell = a[2]._number;
+    if (!is_whole(view) || view < 0 || view >= (double)gu->nviews) return id(o);  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:55Z: each committed read names view 0 of a terminal that has one, so no test takes this arm
+    if (!is_whole(cell) || cell < 0 || cell >= (double)gu->view_cols[(size_t)view] * gu->fit_rows) return id(o);  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:55Z: each committed read names a cell of the view's grid, so no test takes this arm
+    struct store_row* row = gui_view_row(gu, (size_t)view);
+    long index = (long)view_scroll[(size_t)view] * gu->view_cols[(size_t)view] + (long)cell;
+    if (!row || index >= (long)row->nrecords) return id(o);  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:55Z: the committed terminal's list holds more rows than the test reads, so the past-the-end arm is untaken
+    struct store_record* r = &row->records[index];
+    for (size_t i = 0; i < r->nitems; i++)
+        if (!strcmp(r->items[i].key, "item")) {
+            objs[o - 1].has = true;
+            objs[o - 1].val = id(r->items[i].value);
+            return id(o);
+        }
+    return id(o);  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:55Z: every row the server root publishes carries an item, so no committed read reaches a row without one
+}
+REGISTER("TestTickContext", "gui_item_view_item", TTC_gui_item_view_item);
+// The count an item view shows at a visible cell, or 0 when the cell falls past the list's records.
+// A record's count is what the host draws on its slot, so this is how a test tells two rows of the
+// same item apart after a wheel paged the view.
+static union grug_value TTC_gui_item_view_count(ARGS) {
+    UNUSED;
+    if (!screen_is_open || screen_kind != SCREEN_GUI) return num(0);  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:20Z: every committed read happens with a terminal's GUI open, so no test takes the no-GUI arm
+    struct gui* gu = &guis[screen_gui];
+    double view = a[1]._number, cell = a[2]._number;
+    if (!is_whole(view) || view < 0 || view >= (double)gu->nviews) return num(0);  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:20Z: each committed read names view 0 of a terminal that has one, so no test takes this arm
+    if (!is_whole(cell) || cell < 0 || cell >= (double)gu->view_cols[(size_t)view] * gu->fit_rows) return num(0);  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:20Z: each committed read names a cell of the view's grid, so no test takes this arm
+    struct store_row* row = gui_view_row(gu, (size_t)view);
+    long index = (long)view_scroll[(size_t)view] * gu->view_cols[(size_t)view] + (long)cell;
+    if (!row || index >= (long)row->nrecords) return num(0);  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:20Z: the committed terminal's list holds more rows than the test reads, so the past-the-end arm is untaken
+    struct store_record* r = &row->records[index];
+    for (size_t i = 0; i < r->nnums; i++)
+        if (!strcmp(r->nums[i].key, "count")) return num(r->nums[i].value);
+    return num(0);  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:20Z: every row the server root publishes carries a count, so no committed read reaches a row without one
+}
+REGISTER("TestTickContext", "gui_item_view_count", TTC_gui_item_view_count);
 static union grug_value TTC_screen_width(ARGS) { UNUSED; return num(gui_geometry(4)); }
 REGISTER("TestTickContext", "screen_width", TTC_screen_width);
+static union grug_value TTC_screen_height(ARGS) { UNUSED; return num(gui_geometry(5)); }
+REGISTER("TestTickContext", "screen_height", TTC_screen_height);
 
 // The mouse cursor's stack. set_carried_item puts one of the item on it and does nothing with no screen open,
 // clear_carried_item empties it, and get_carried_item answers it or an empty Option.
@@ -410,7 +870,7 @@ static union grug_value TTC_set_carried_item(ARGS) {
     UNUSED;
     if (!get_obj(a[1]._id, K_ITEM)) return fail("TestTickContext.set_carried_item: not an Item");  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: grug type-checks the item argument, so no committed test can pass another type
     if (!screen_is_open) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: a set_carried_item with no screen open would take this, and every committed caller has one
-    carried_has = true; carried_item = a[1]._id; carried_count = 1; carried_damage = 0;
+    carried_has = true; carried_item = a[1]._id; carried_count = 1; carried_damage = 0; carried_data = 0;
     return none();
 }
 REGISTER("TestTickContext", "set_carried_item", TTC_set_carried_item);
@@ -457,6 +917,102 @@ bool slot_hovered(double mx, double my, double sx, double sy) {
 // already holds something while the cursor carries, the result slot, a press outside every slot) is
 // not modelled and marks the run stubbed. A slot answers a press from one pixel left of and above
 // its 16 by 16 square to one pixel past it (AbstractContainerScreen.isHovering).
+// A press goes to the block that owns the screen, or for a screen with no block to the item.
+static void screen_press(const struct be* b, const char* button) {
+    if (b) run_gui_button(b->x, b->y, b->z, button);
+    else run_item_gui_button(button);
+}
+// The owner of a screen gets its widgets' presses as a button's name.
+void gui_send(const struct be* b, const char* name, const char* value) {
+    char press[600];
+    snprintf(press, sizeof press, "%s:%s", name, value);
+    screen_press(b, press);
+}
+// One game tick of the open screen's ticker, which calls the block's gui_button export every so many
+// ticks while the screen stays open.
+void gui_tick(void) {
+    if (!screen_is_open || screen_kind != SCREEN_GUI) return;
+    struct gui* gu = &guis[screen_gui];
+    const struct be* b = be_of(screen_be);
+    if (!gu->ticker_name || (!b && !screen_item_data) || ++gu->ticker_age < gu->ticker_ticks) return;  // SMOKETEST_EXCL_BRANCH@2026-12-23T12:00Z: a screen with a ticker is closed with its block in every committed test, so b is never NULL here
+    gu->ticker_age = 0;
+    gui_send(b, gu->ticker_name, "");
+}
+bool in_rect(double mx, double my, double x, double y, double w, double h) {
+    return mx >= x && mx < x + w && my >= y && my < y + h;
+}
+// A press on a scrollbar, a text field or a pressable item view, which a GUI's buttons and slots do
+// not overlap. Answers whether one took it.
+static bool gui_widget_press(const struct gui* gu, const struct be* b, double mx, double my, int button) {
+    char value[64];
+    if (button == 0) field_focus[0] = 0;
+    // A text field takes a press of any button, and a right press empties a search field.
+    if (gu->field_name && in_rect(mx, my, gu->field_x, gu->field_y, gu->field_w, gu->field_h)) {
+        snprintf(field_focus, sizeof field_focus, "%s", gu->field_name);
+        if (button == 1 && gu->field_search) gui_send(b, gu->field_name, "");
+        return true;
+    }
+    if (button == 0 && gu->scroll_name && in_rect(mx, my, gu->scroll_x, gu->scroll_y, 12, gu->scroll_h)) {
+        snprintf(value, sizeof value, "%d", (int)((my - gu->scroll_y) * (gu->scroll_last + 1) / gu->scroll_h));
+        gui_send(b, gu->scroll_name, value);
+        return true;
+    }
+    for (size_t v = 0; gu->view_button && v < gu->nviews; v++) {
+        if (!in_rect(mx, my, gu->view_x[v], gu->view_y[v], gu->view_cols[v] * 18, gu->fit_rows * 18)) continue;
+        long cell = (long)((my - gu->view_y[v]) / 18) * gu->view_cols[v] + (long)((mx - gu->view_x[v]) / 18);
+        long index = (long)view_scroll[v] * gu->view_cols[v] + cell;
+        // An empty cell is pressed too, with an index past the list's end: a terminal takes the
+        // carried stack there.
+        snprintf(value, sizeof value, "%d:%ld", button, index);
+        gui_send(b, gu->view_button, value);
+        return true;
+    }
+    return false;
+}
+// A press on one of the player's own slots under add_player_inventory, as vanilla's container takes
+// it. A shift press goes to the screen's shift click button, with the slot, when it set one.
+static bool player_slot_press(const struct gui* gu, const struct be* b, double mx, double my, int button) {
+    if (!gu->has_inventory) return false;
+    for (int i = 0; i < INV_SLOTS; i++) {
+        double sx = i < 9 ? gu->hot_x + i * 18 : gu->main_x + (i - 9) % 9 * 18;
+        double sy = i < 9 ? gu->hot_y : gu->main_y + (i - 9) / 9 * 18;
+        if (!slot_hovered(mx, my, sx, sy)) continue;
+        struct inv_slot* sl = &inv[i];
+        // An item's container locks the slot its stack is held in (lockPlayerInventorySlot).
+        if (!b && i == 0) return true;
+        if (player_shift) {
+            if (!gu->shift_button) stubbed = true;
+            else if (sl->has) {
+                char value[300];
+                snprintf(value, sizeof value, "%s:%d", gu->shift_button, i);
+                screen_press(b, value);
+            }
+        } else if (button > 1) {
+            stubbed = true;
+        } else if (!carried_has) {
+            if (!sl->has) return true;
+            double taken = button == 0 ? sl->count : ceil(sl->count / 2);
+            carried_has = true; carried_item = sl->item; carried_count = taken; carried_damage = sl->damage; carried_data = sl->data;
+            sl->count -= taken;
+            sl->has = sl->count > 0;
+        } else if (!sl->has || (sl->item == carried_item && sl->damage == carried_damage)) {
+            double room = item_max_stack(objs[carried_item - 1].str) - (sl->has ? sl->count : 0);
+            double moved = fmin(button == 0 ? carried_count : 1, room);
+            if (moved <= 0) return true;
+            if (!sl->has) { sl->has = true; sl->item = carried_item; sl->count = 0; sl->damage = carried_damage; sl->data = carried_data; }
+            sl->count += moved;
+            carried_count -= moved;
+            carried_has = carried_count > 0;
+        } else {
+            struct inv_slot old = *sl;
+            sl->item = carried_item; sl->count = carried_count; sl->damage = carried_damage; sl->data = carried_data;
+            carried_item = old.item; carried_count = old.count; carried_damage = old.damage; carried_data = old.data;
+        }
+        world_written(8);
+        return true;
+    }
+    return false;
+}
 static union grug_value TTC_click_screen(ARGS) {
     UNUSED;
     char msg[600];
@@ -466,7 +1022,7 @@ static union grug_value TTC_click_screen(ARGS) {
     if (!screen_is_open) { stubbed = true; return boolean(false); }  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: a click_screen with no screen open would take this, and no committed click does
     struct be* b = be_of(screen_be);
     double mx = a[1]._number - gui_geometry(0), my = a[2]._number - gui_geometry(1);
-    if (!b) {
+    if (!b && (screen_kind != SCREEN_GUI || !screen_item_data)) {  // an item's own GUI has slots and no block entity
         // The player's inventory screen has no block entity. Of its slots only the helmet's is modelled,
         // taking a carried diamond helmet with the left button (count_inventory_item_armor-Test). Any
         // other press, such as the one overlay-Test makes, marks the run STUBBED.
@@ -476,12 +1032,18 @@ static union grug_value TTC_click_screen(ARGS) {
             && carried_has  // SMOKETEST_EXCL_BRANCH@2026-12-25T06:10Z: no committed test presses the helmet slot with an empty cursor
             && !inv[INV_HELMET].has  // SMOKETEST_EXCL_BRANCH@2026-12-25T06:10Z: no committed test presses a filled helmet slot
             && strcmp(objs[carried_item - 1].str, "minecraft:diamond_helmet") == 0) {  // SMOKETEST_EXCL_BRANCH@2026-12-25T06:10Z: no committed test presses the helmet slot with another item
-            inv[INV_HELMET] = (struct inv_slot){ true, carried_item, carried_count };
+            inv[INV_HELMET] = (struct inv_slot){ true, carried_item, carried_count, carried_data, carried_damage };
             carried_has = false;
         } else stubbed = true;
         return boolean(false);
     }
     struct slot* hit = NULL;
+    struct slot kept;  // an item slot's record, written back below
+    const char* kept_key = NULL;
+    long kept_index = 0;
+    uint64_t accepts = 0;  // the only item a filtered slot takes, 0 for a slot that takes any
+    int32_t limit = 0;  // the most set_slot_limit lets the pressed slot take, 0 for no limit
+    size_t kept_seed = 0;  // the data a stack slot is kept in, 0 for any other slot
     if (screen_kind == SCREEN_CHEST) {
         // A chest's 27 slots start 8 pixels in and 18 down, one 18-pixel cell per slot, the layout
         // every version's container menu adds them in (ContainerChest / ChestMenu). The cell is
@@ -493,6 +1055,35 @@ static union grug_value TTC_click_screen(ARGS) {
         }
     } else {
         struct gui* gu = &guis[screen_gui];
+        if (gui_widget_press(gu, b, mx, my, (int)a[3]._number)) return boolean(false);
+        // A button is the screen's own: vanilla checks its buttons before the slots see the press,
+        // a left press inside the button's rectangle is the button's, and the block the screen
+        // belongs to handles it through its gui_button export. The name is read before the export,
+        // because the export opens another screen and can move guis. A right press is not a button
+        // press and falls through to the slot path, which marks it stubbed as before.
+        const char* press = NULL;
+        bool area = false;
+        for (size_t i = 0; i < gu->nbuttons; i++) {
+            if (a[3]._number != 0 && !gu->button_area[i]) continue;
+            double bx = gu->button_x[i], by = gu->button_y[i] < 0 && !gu->button_top[i] ? gu->height + gu->button_y[i] : gu->button_y[i];
+            if (mx >= bx && mx < bx + gu->button_w[i] && my >= by && my < by + gu->button_h[i]) { press = gu->button_name[i]; area = gu->button_area[i]; break; }
+        }
+        for (size_t i = 0; i < gu->npgrids && !press; i++) {
+            long col = (long)floor((mx - gu->pgrid_x[i] + 1) / 18), row = (long)floor((my - gu->pgrid_y[i] + 1) / 18);
+            if (col < 0 || col >= gu->pgrid_cols[i] || row < 0 || row >= gu->pgrid_rows[i]) continue;
+            char cell[300];
+            snprintf(cell, sizeof cell, "%s:%ld:%d", gu->pgrid_name[i], row * gu->pgrid_cols[i] + col, (int)a[3]._number);
+            screen_press(b, cell);
+            return boolean(false);
+        }
+        if (press) {
+            char value[300];
+            if (area) snprintf(value, sizeof value, "%s:%d", press, (int)a[3]._number);
+            else snprintf(value, sizeof value, "%s", press);
+            screen_press(b, value);
+            return boolean(false);
+        }
+        if (player_slot_press(gu, b, mx, my, (int)a[3]._number)) return boolean(false);
         for (size_t g = 0; g < gu->ngrids; g++) {
             if (hit) break;
             for (int k = 0; k < 9; k++) {
@@ -501,22 +1092,52 @@ static union grug_value TTC_click_screen(ARGS) {
                 if (slot_hovered(mx, my, sx, sy)) hit = slot_of(b, (double)(int32_t)((uint32_t)gu->grid_start[g] + (uint32_t)k));
             }
         }
+        for (size_t s = 0; s < gu->nslots; s++) {
+            if (hit) break;
+            if (!slot_hovered(mx, my, gu->slot_x[s], gu->slot_y[s])) continue;
+            if (gu->slot_owner[s]) {
+                // Another block entity's slot, gone with that block, takes and gives nothing.
+                struct be* other = be_of(gu->slot_owner[s]);
+                if (!other) return boolean(false);
+                b = other;
+                accepts = gu->slot_accepts[s];
+            }
+            hit = gui_own_slot(gu, b, s, &kept);
+            kept_key = gu->slot_key[s];
+            kept_index = gu->slot_index[s];
+            kept_seed = gu->slot_seed[s];
+            if (kept_seed && carried_has && a[3]._number == 0) {
+                // A stack slot holds one of what its filters name.
+                if (!stack_filter_takes(gu, carried_item)) return boolean(false);
+                limit = 1;
+            }
+            if (!gu->slot_owner[s] && !kept_seed && carried_has && a[3]._number == 0) {
+                if (!slot_filter_takes(gu, b, gu->slot_index[s], carried_item)) return boolean(false);
+                limit = gu->slot_limit[s];
+            }
+        }
     }
     if (a[3]._number != 0 || !hit) { stubbed = true; return boolean(false); }
     if (!carried_has && hit->has) {
-        carried_has = true; carried_item = hit->item; carried_count = hit->count; carried_damage = hit->damage;
+        carried_has = true; carried_item = hit->item; carried_count = hit->count; carried_damage = hit->damage; carried_data = hit->data;
         slot_clear(hit);
     } else if (carried_has) {
+        // An item slot holds no data of its own for the stack in it.
+        if (kept_key && carried_data) return boolean(false);
         // A carried stack pressed on an empty slot places it there, which chest_screen_place-Test
         // presses. Over a slot that already holds one the game swaps or merges, which the host does
         // not model, so that press marks the run STUBBED and leaves the slot alone
         // (chest_screen_carried_over_full-Test).
+        if (accepts && carried_item != accepts) return boolean(false);
         if (!hit->has) {
-            hit->has = true; hit->item = carried_item; hit->count = carried_count; hit->damage = carried_damage;
-            carried_has = false;
+            double moved = limit && carried_count > limit ? limit : carried_count;
+            hit->has = true; hit->item = carried_item; hit->count = moved; hit->damage = carried_damage; hit->data = carried_data;
+            carried_count -= moved;
+            carried_has = carried_count > 0;
         } else stubbed = true;
     }
-    if (b->item_inserted) stubbed = true;
+    if (kept_key) data_slot_write(kept_seed ? kept_seed : screen_item_data, kept_key, kept_index, hit);
+    if (b && b->item_inserted) stubbed = true;
     return boolean(false);
 }
 REGISTER("TestTickContext", "click_screen", TTC_click_screen);
@@ -554,6 +1175,7 @@ static union grug_value TTC_tick_level(ARGS) {
         clock_tick();
         flow_pending();
         tick_bes();
+        tick_item_entities();
     }
     return num((double)ticks);
 }

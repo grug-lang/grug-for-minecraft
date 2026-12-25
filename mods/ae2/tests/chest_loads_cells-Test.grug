@@ -1,0 +1,94 @@
+# TileChest.tryToStoreContents (#2439): what sits in the chest's input slot goes into the chest's own
+# cell, which is how a Color Applicator, Matter Cannon or portable cell is loaded. Each cell keeps
+# its blacklist, and what it refuses stays in the input slot.
+step: number = 0
+guard: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_chest")
+        level.place_block(x + 1, y, z, "grug:me_creative_energy_cell")
+        first: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        first.set_item_in_slot(1, item(resource_location("grug:me_color_applicator")), 1)
+        first.set_item_in_slot(0, item(resource_location("grug:me_paint_ball_red")), 20)
+        step = 1
+        ctx.not_done()
+        return
+    }
+    chest: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    bag: Store = chest.get_item_stack_in_slot(1).unwrap().get_data()
+    if step == 1 {
+        if chest.get_item_in_slot(0).has() {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(_count(bag, "grug:me_paint_ball_red") == 20, "The applicator should hold the 20 red paint balls.")
+        chest.set_item_in_slot(0, item(resource_location("minecraft:cobblestone")), 5)
+        step = 2
+        ctx.not_done()
+        return
+    }
+    if step == 2 {
+        if guard < 10 {
+            guard = guard + 1
+            ctx.not_done()
+            return
+        }
+        ctx.assert(chest.get_item_count_in_slot(0) == 5, "An applicator should refuse cobblestone.")
+        chest.set_item_in_slot(1, item(resource_location("grug:me_matter_cannon")), 1)
+        chest.set_item_in_slot(0, item(resource_location("grug:me_iron_nugget")), 64)
+        step = 3
+        ctx.not_done()
+        return
+    }
+    if step == 3 {
+        if chest.get_item_in_slot(0).has() {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(_count(bag, "grug:me_iron_nugget") == 64, "The cannon should hold the 64 iron nuggets.")
+        chest.set_item_in_slot(0, item(resource_location("grug:me_paint_ball_blue")), 3)
+        guard = 0
+        step = 4
+        ctx.not_done()
+        return
+    }
+    if step == 4 {
+        if guard < 10 {
+            guard = guard + 1
+            ctx.not_done()
+            return
+        }
+        ctx.assert(chest.get_item_count_in_slot(0) == 3, "A cannon holds one ammunition type.")
+        chest.set_item_in_slot(1, item(resource_location("grug:me_storage_cell_1k")), 1)
+        step = 5
+        ctx.not_done()
+        return
+    }
+    if chest.get_item_in_slot(0).has() {
+        ctx.not_done()
+        return
+    }
+    ctx.assert(_count(bag, "grug:me_paint_ball_blue") == 3, "A storage cell should be loaded through the input slot too.")
+}
+
+local _count(bag: Store, name: string) number {
+    total: number = 0
+    target: Item = item(resource_location(name))
+    index: number = 0
+    rows: number = bag.list_size("rows")
+    while index < rows {
+        item_opt: Option[Item] = bag.get_list_item("rows", index, "item")
+        if item_opt.has() and equals(item_opt.unwrap(), target) {
+            total = total + bag.get_list_number("rows", index, "count")
+        }
+        index = index + 1
+    }
+    return total
+}

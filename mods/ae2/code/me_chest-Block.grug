@@ -1,0 +1,251 @@
+# BlockChest (#2439): Material.iron with AEBaseBlock's default hardness 2.2, two slots of which only
+# the second holds a cell, and its block entity, which is the grid node. The reference draws the
+# chest's cell icon and its painted top from RenderMEChest, which the block entity's render export
+# draws here.
+# A press on one of the chest's buttons: the priority tab opens GuiPriority, its amount buttons
+# move the chest's saved priority, and the back tab returns to the chest. The chest's one cell
+# joins the network at that priority, which its block entity publishes to the root each tick.
+export gui_button(world: Level, x: number, y: number, z: number, player: Player, button: string) {
+    entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
+    if button == "priority" {
+        _priority_panel(player, entity, entity.get_saved_number("priority"))
+        return
+    }
+    if button == "back" {
+        _chest_panel(player, entity)
+        return
+    }
+    if String.index_of(button, "type:") == 0 {
+        text: string = String.substring(button, 5, String.length(button))
+        _type_priority(player, entity, text)
+        return
+    }
+    value: number = _priority_next(entity.get_saved_number("priority"), button)
+    entity.set_saved_number("priority", value)
+    _priority_panel(player, entity, value)
+}
+
+export init(ctx: BlockInitContext) {
+    ctx.set_material("metal")
+    ctx.set_hardness(2.2)
+    ctx.set_block_entity(e"me_chest_entity")
+    # TileChest's inventory holds the cell in slot 1 and slot 0 is unused, so getSizeInventory is 2.
+    ctx.set_inventory_size(2)
+    ctx.set_custom_render()
+    # BlockChest is a full cube (AEBaseBlock.isFullSize), so it blocks light and hides its neighbours.
+    ctx.set_opaque_cube()
+}
+
+# A broken node leaves the network at once rather than at the next scan. The game breaks the block
+# while its block entity still exists, so the saved slot and the store rows it wrote are readable
+# here: the slot is marked dead, its position row is removed and the graph is marked dirty, and the
+# root rebuilds the components a split leaves behind.
+export on_break(world: Level, x: number, y: number, z: number) {
+    entity_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if not entity_opt.has() {
+        return
+    }
+    entity: BlockEntity = entity_opt.unwrap()
+    # AEBaseTileBlock.breakBlock drops what TileEntity.getDrops names: everything the block holds.
+    drop_inventory(world, x, y, z)
+    slot_plus_one: number = entity.get_saved_number("node_slot")
+    if slot_plus_one == 0 {
+        return
+    }
+    store: Store = entity.get_store()
+    slot: number = slot_plus_one - 1
+    store.set_list_number("nodes", slot, "alive", 0)
+    store.set_list_number("nodes", slot, "channels", 0)
+    store.set_list_number("nodes", slot, "active", 0)
+    store.set_list_text("nodes", slot, "grid", "")
+    store.remove(_at_key(world.dimension(), x, y, z))
+    store.set_number("dirty", 1)
+}
+
+# AEBaseItemBlock.placeBlockAt: the front faces the player who placed it.
+export placed(world: Level, x: number, y: number, z: number, placer: Player) {
+    world.get_block_entity(x, y, z).unwrap().orient_to(placer)
+}
+
+# BlockChest.onActivated opens GUI_CHEST: a 176 by 166 screen titled "ME Chest" with the
+# player's inventory at 8, 84. The chest's one cell slot is inventory slot 1 at (80, 37), as
+# ContainerChest binds it; slot 0 is the chest's output and is not a cell. The terminal part on the
+# chest's front that opens GUI_ME is phase two, because the host has no part inventory. The
+# priority tab GuiChest adds sits at (154, 0).
+export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
+    if _tool_takes_click(ctx, player) {
+        ctx.decline_use()
+        return
+    }
+    held: Option[Item] = player.get_held_item()
+    if held.has() {
+        if equals(held.unwrap(), item(resource_location("grug:me_memory_card"))) {
+            # The Memory Card copies or pastes through its own use (ToolMemoryCard).
+            ctx.decline_use()
+            return
+        }
+    }
+    entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
+    if not _may(entity, player, 8) {
+        return
+    }
+    _chest_panel(player, entity)
+}
+
+local _chest_panel(player: Player, entity: BlockEntity) {
+    layout: GUI = gui(r"assets/grug/textures/gui/chest.png")
+    ink: Color = Color.rgb(64, 64, 64)
+    layout.add_text("ME Chest", 8, 6, ink)
+    layout.add_text("Inventory", 8, 73, ink)
+    layout.add_player_inventory(8, 84, 8, 142)
+    layout.add_slot(1, 80, 37)
+    _cells_only(layout, 1)
+    layout.add_button("priority", "", 154, 0, 22, 22)
+    layout.open(player, entity)
+}
+
+# The storage cells the port's cell handler reads, the only items a cell slot takes.
+local _cells_only(layout: GUI, slot: number) {
+    layout.set_slot_limit(slot, 1)
+    layout.add_slot_filter(slot, item(resource_location("grug:me_storage_cell_1k")), 1)
+    layout.add_slot_filter(slot, item(resource_location("grug:me_storage_cell_4k")), 1)
+    layout.add_slot_filter(slot, item(resource_location("grug:me_storage_cell_16k")), 1)
+    layout.add_slot_filter(slot, item(resource_location("grug:me_storage_cell_64k")), 1)
+    layout.add_slot_filter(slot, item(resource_location("grug:me_creative_storage_cell")), 1)
+}
+
+# The reference's priority screen, GuiPriority: 176 by 166, the title at (8, 6), the number box at
+# (62, 57), the eight amount buttons AEConfig.priorityByStacks lists in two rows at y 32 and 69, and
+# the parent screen's tab at (154, 0).
+local _priority_panel(player: Player, entity: BlockEntity, value: number) {
+    layout: GUI = gui(r"assets/grug/textures/gui/priority.png")
+    ink: Color = Color.rgb(64, 64, 64)
+    layout.set_size(176, 166)
+    layout.add_text("Priority", 8, 6, ink)
+    layout.add_text_field("type", String.from_number(value), 62, 57, 59, 9)
+    layout.add_button("plus1", "+1", 20, 32, 22, 20)
+    layout.add_button("plus10", "+10", 48, 32, 28, 20)
+    layout.add_button("plus100", "+100", 82, 32, 32, 20)
+    layout.add_button("plus1000", "+1000", 120, 32, 38, 20)
+    layout.add_button("minus1", "-1", 20, 69, 22, 20)
+    layout.add_button("minus10", "-10", 48, 69, 28, 20)
+    layout.add_button("minus100", "-100", 82, 69, 32, 20)
+    layout.add_button("minus1000", "-1000", 120, 69, 38, 20)
+    layout.add_button("back", "", 154, 0, 22, 22)
+    # GuiPriority's back tab shows the block it returns to.
+    layout.add_item(item(resource_location("grug:me_chest")), 0, 157, 3, "ME Chest")
+    layout.open(player, entity)
+}
+
+# The priority an amount button gives, clamped to the int range the reference stores it in.
+local _priority_next(value: number, button: string) number {
+    next: number = value
+    if button == "plus1" {
+        next = value + 1
+    } else if button == "plus10" {
+        next = value + 10
+    } else if button == "plus100" {
+        next = value + 100
+    } else if button == "plus1000" {
+        next = value + 1000
+    } else if button == "minus1" {
+        next = value - 1
+    } else if button == "minus10" {
+        next = value - 10
+    } else if button == "minus100" {
+        next = value - 100
+    } else if button == "minus1000" {
+        next = value - 1000
+    }
+    # The server reads the number box as an int and ignores a sum outside its range.
+    if next > 2147483647 or next < -2147483648 {
+        return value
+    }
+    return next
+}
+
+local _at_key(dim: string, x: number, y: number, z: number) string {
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return key
+}
+
+# GuiPriority.keyTyped: the box takes whole numbers, empty counts as 0, leading zeros are dropped
+# and a number outside the int range changes nothing. There is no cursor in the port's box, so a
+# lone minus sign is kept, to type a negative number after it.
+local _type_priority(player: Player, entity: BlockEntity, text: string) {
+    if text == "" or text == "-" {
+        entity.set_saved_number("priority", 0)
+        return
+    }
+    typed: Option[number] = String.to_integer(text)
+    if not typed.has() or String.index_of(text, "+") >= 0 or String.length(text) > 16 {
+        _priority_panel(player, entity, entity.get_saved_number("priority"))
+        return
+    }
+    value: number = typed.unwrap()
+    if value <= 2147483647 and value >= -2147483648 {
+        entity.set_saved_number("priority", value)
+    }
+    if String.from_number(value) != text {
+        _priority_panel(player, entity, value)
+    }
+}
+
+# The reference's wrench and network tool act before the block does (onItemUseFirst), so the block
+# leaves their click to them. A sneaking network tool is handed to the block.
+local _tool_takes_click(ctx: BlockUseContext, player: Player) bool {
+    held: Option[Item] = player.get_held_item()
+    if not held.has() {
+        return false
+    }
+    if equals(held.unwrap(), item(resource_location("grug:me_certus_quartz_wrench"))) or equals(held.unwrap(), item(resource_location("grug:me_nether_quartz_wrench"))) {
+        return true
+    }
+    return not ctx.is_sneaking() and equals(held.unwrap(), item(resource_location("grug:me_network_tool")))
+}
+
+# SecurityCache.hasPermission, for GuiBridge's check before a screen opens: a network with exactly
+# one active security terminal lets a player do what the card with their name gives, else what the
+# card with no name gives. Any other network lets everyone.
+local _may(entity: BlockEntity, player: Player, bit: number) bool {
+    slot_plus_one: number = entity.get_saved_number("node_slot")
+    if slot_plus_one == 0 {
+        return true
+    }
+    store: Store = entity.get_store()
+    grid: string = store.get_list_text("nodes", slot_plus_one - 1, "grid")
+    terminals: number = 0
+    keeper: number = 0
+    index: number = 0
+    while index < store.list_size("nodes") {
+        if grid != "" and store.get_list_number("nodes", index, "security_key") != 0 and store.get_list_number("nodes", index, "active") != 0 and store.get_list_text("nodes", index, "grid") == grid {
+            terminals = terminals + 1
+            keeper = index
+        }
+        index = index + 1
+    }
+    if terminals != 1 {
+        return true
+    }
+    key: string = String.concat("security_perm/", String.from_number(keeper))
+    name: string = player.get_name()
+    mask: number = 0
+    row: number = 0
+    while row < store.list_size(key) {
+        holder: string = store.get_list_text(key, row, "player")
+        if holder == name {
+            return Math.remainder(Math.floor(store.get_list_number(key, row, "mask") / bit), 2) == 1
+        }
+        if holder == "" {
+            mask = store.get_list_number(key, row, "mask")
+        }
+        row = row + 1
+    }
+    return Math.remainder(Math.floor(mask / bit), 2) == 1
+}

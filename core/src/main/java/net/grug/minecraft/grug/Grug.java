@@ -54,6 +54,7 @@ public final class Grug {
                 // Every later call into one of these files, and every entity made from one, answers
                 // for the file's mod, so a host entry such as String.translate can reach it.
                 GrugScriptDispatch.registerFiles(files);
+                GrugServerRoots.register(files);
             } finally {
                 GrugStateLock.unlock();
             }
@@ -203,6 +204,32 @@ public final class Grug {
                     result =
                             GrugNative.nativeCallExportFnWithId(
                                     statePtr, entityHandle, exportFnId, firstArgId);
+                } finally {
+                    GrugScriptDispatch.end(previousMod);
+                }
+            } finally {
+                GrugStateLock.unlock();
+            }
+        } finally {
+            endGrugCall(outerDepth);
+        }
+        GrugErrors.throwPendingFatal();
+        return result;
+    }
+
+    /** Calls an export that takes two entity arguments, as {@code item_crafted} does. */
+    public static boolean callExportFn(
+            long entityHandle, long exportFnId, long firstArgId, long secondArgId) {
+        boolean result;
+        int outerDepth = beginGrugCall();
+        try {
+            GrugStateLock.lock();
+            try {
+                String previousMod = GrugScriptDispatch.beginForEntity(entityHandle);
+                try {
+                    result =
+                            GrugNative.nativeCallExportFnWithIds(
+                                    statePtr, entityHandle, exportFnId, firstArgId, secondArgId);
                 } finally {
                     GrugScriptDispatch.end(previousMod);
                 }

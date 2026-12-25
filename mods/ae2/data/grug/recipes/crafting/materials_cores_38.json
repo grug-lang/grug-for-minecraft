@@ -1,0 +1,21 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "pattern": [
+        "abc"
+    ],
+    "key": {
+        "a": {
+            "item": "minecraft:quartz"
+        },
+        "b": {
+            "item": "grug:me_fluix_dust"
+        },
+        "c": {
+            "item": "grug:me_logic_processor"
+        }
+    },
+    "result": {
+        "id": "grug:me_annihilation_core",
+        "count": 2
+    }
+}

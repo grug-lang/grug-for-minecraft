@@ -1,0 +1,721 @@
+# The node an ME Chest (#2439) registers with the ME network. A chest is a REQUIRE_CHANNEL node: it
+# is inactive until the grid gives it a channel (TileChest's grid flags). It connects on every side
+# and is Transparent, so it matches every cable colour.
+# The node claims a slot in the store's node table on its first init, writes its facts to that record
+# and marks the graph dirty, so the root rebuilds the component the chest joined. The slot is a saved
+# number on the block entity, so a chunk load rewrites the same record instead of taking a second
+# one. A machine's facts do not depend on its neighbours, so it needs no on_neighbor_change: a node
+# that joins or leaves marks the graph dirty itself. The reference creates a node on the server only;
+# the loader milestone (#2438) decides how a client's block entity is kept out.
+export init(ctx: BlockEntityInitContext) {
+    _ready()
+    _register()
+}
+
+# RenderMEChest draws the block's six faces, the cell icon on the front and the painted 10 by 10
+# square on the top. The model carries all three, and it is turned by the angles placed saved, so
+# the icon and the square land on the face and the top the player placed it with. A painted chest
+# is drawn untinted, because the host exposes no per-vertex colour: the data test's paintedColor is
+# saved and round-tripped, but painting it is a gap recorded in #2439.
+export render(ctx: RenderContext) {
+    ctx.draw_oriented_model(r"assets/grug/models/block/me_chest.json", me.get_forward(), me.get_up())
+}
+
+# TileChest's state: getCellCount is 1, and its priority and paintedColor are saved. A chest that
+# has never been written takes the reference's defaults once, and the marker keeps a later chunk
+# load from overwriting what a player set.
+# A chest beats, publishes its one cell and knows its status. It is a REQUIRE_CHANNEL node with an
+# idle draw of 1 plus the cell's cellIdleDrain (TileChest's power starts at 1.0
+# and adds cellIdleDrain). TileChest's only cell slot is inventory slot 1; slot 0 is the chest's
+# input slot, whose items go into the cell. The cell's contents live in the stack's own data, published into the
+# root's cell row so the byte arithmetic stays in one file, and an insertion the root made is copied
+# back into the cell on the next tick.
+export tick() {
+    store: Store = me.get_store()
+    slot: number = _node_ready(store)
+    if slot < 0 {
+        return
+    }
+    store.set_number(_priority_key(slot), me.get_saved_number("priority"))
+    store.set_number(_idle_key(slot), 1.0 + _cell(store, slot))
+    _status(store, slot)
+}
+
+# The node's slot when the world still answers at its position, or -1 when it does not, with the
+# loaded flag and the beat the root reads. A node that comes back marks the graph dirty.
+local _node_ready(store: Store) number {
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    present: Option[BlockEntity] = me.level().get_block_entity(x, y, z)
+    if not present.has() {
+        return -1
+    }
+    slot: number = me.get_saved_number("node_slot") - 1
+    if slot < 0 {
+        return -1
+    }
+    if store.get_list_number("nodes", slot, "loaded") == 0 {
+        store.set_number("dirty", 1)
+    }
+    store.set_list_number("nodes", slot, "loaded", 1)
+    store.set_number(_beat_key(slot), store.get_number("tick_no") + 1)
+    return slot
+}
+
+# The cell in inventory slot 1, published when it is one of the four storage cells or one of the tool
+# cells, which the root sees as a half kilobyte cell with its own type limit and blacklist. Answers
+# the idle draw the cell adds.
+local _cell(store: Store, node: number) number {
+    key: string = _cell_key(node, 0)
+    item_opt: Option[Item] = me.get_item_in_slot(1)
+    if not item_opt.has() or _bytes(item_opt.unwrap()) <= 0 {
+        _forget(store, node)
+        store.set_number(_draw_key(node), 0.0)
+        return 0.0
+    }
+    cell: Item = item_opt.unwrap()
+    stack_opt: Option[ItemStack] = me.get_item_stack_in_slot(1)
+    if not stack_opt.has() {
+        _forget(store, node)
+        return 0.0
+    }
+    stack: ItemStack = stack_opt.unwrap()
+    bag: Store = stack.get_data()
+    kb: number = _bytes(cell) / 1024
+    if store.get_number(_apply_key(node, 0)) != 0 {
+        _adopt(store, bag, key)
+        store.set_number(_apply_key(node, 0), 0)
+    }
+    _load(store, node, cell, bag)
+    _publish(store, bag, key)
+    store.set_number(_kb_key(node, 0), kb)
+    store.set_number(_types_key(node, 0), _max_types(cell))
+    store.set_number(_filter_key(node, 0), _filter(cell))
+    return _drain(kb)
+}
+
+local _forget(store: Store, node: number) {
+    store.remove(_cell_key(node, 0))
+    store.remove(_kb_key(node, 0))
+    store.remove(_apply_key(node, 0))
+}
+
+# TileChest.tryToStoreContents: what sits in the input slot goes into the chest's own cell, one AE an
+# item (Platform.poweredInsert), and what the cell refuses or has no room for stays. The reference
+# pays from the grid and then from a 40 AE buffer of its own; the port pays from the grid alone, so
+# it publishes the items that fit as its draw and inserts what the root filled on the next tick. A
+# cell that holds something is refused whole, as CellInventory.injectItems refuses it.
+local _load(store: Store, node: number, cell: Item, bag: Store) {
+    draw: number = 0.0
+    item_opt: Option[Item] = me.get_item_in_slot(0)
+    if item_opt.has() and _accepts(cell, item_opt.unwrap()) and not _nested(item_opt.unwrap()) {
+        held: Item = item_opt.unwrap()
+        damage: number = me.get_item_damage_in_slot(0)
+        want: number = Math.min(me.get_item_count_in_slot(0), _room(bag, cell, held, damage))
+        give: number = Math.min(store.get_number(_fill_key(node)), want)
+        if give > 0 {
+            _cell_add(bag, held, damage, give)
+            me.take_item_from_slot(0, give)
+        }
+        draw = want - give
+    }
+    store.set_number(_fill_key(node), 0.0)
+    store.set_number(_draw_key(node), draw)
+}
+
+# The Color Applicator and Matter Cannon are storableInStorageCell, so only a storage cell or a
+# portable cell that holds something is refused.
+local _nested(held: Item) bool {
+    if _cell_kb(held) <= 0 and not equals(held, item(resource_location("grug:me_portable_cell"))) {
+        return false
+    }
+    return me.get_item_stack_in_slot(0).unwrap().get_data().list_size("rows") > 0
+}
+
+local _publish(store: Store, bag: Store, key: string) {
+    store.remove(key)
+    index: number = 0
+    count: number = bag.list_size("rows")
+    while index < count {
+        item_opt: Option[Item] = bag.get_list_item("rows", index, "item")
+        stored: number = bag.get_list_number("rows", index, "count")
+        if item_opt.has() and stored > 0 {
+            at: number = store.list_append(key)
+            store.set_list_item(key, at, "item", item_opt.unwrap())
+            store.set_list_number(key, at, "damage", bag.get_list_number("rows", index, "damage"))
+            store.set_list_number(key, at, "count", stored)
+        }
+        stack_opt: Option[ItemStack] = bag.get_list_stack("rows", index, "stack")
+        if stack_opt.has() and stored > 0 {
+            row: number = store.list_append(key)
+            store.set_list_stack(key, row, "stack", stack_opt.unwrap())
+            store.set_list_number(key, row, "count", stored)
+        }
+        index = index + 1
+    }
+}
+
+local _adopt(store: Store, bag: Store, key: string) {
+    bag.remove("rows")
+    index: number = 0
+    count: number = store.list_size(key)
+    while index < count {
+        item_opt: Option[Item] = store.get_list_item(key, index, "item")
+        if item_opt.has() {
+            at: number = bag.list_append("rows")
+            bag.set_list_item("rows", at, "item", item_opt.unwrap())
+            bag.set_list_number("rows", at, "damage", store.get_list_number(key, index, "damage"))
+            bag.set_list_number("rows", at, "count", store.get_list_number(key, index, "count"))
+        }
+        stack_opt: Option[ItemStack] = store.get_list_stack(key, index, "stack")
+        if stack_opt.has() {
+            row: number = bag.list_append("rows")
+            bag.set_list_stack("rows", row, "stack", stack_opt.unwrap())
+            bag.set_list_number("rows", row, "count", store.get_list_number(key, index, "count"))
+        }
+        index = index + 1
+    }
+}
+
+local _status(store: Store, node: number) {
+    status: number = 0
+    if store.get_number(_kb_key(node, 0)) > 0 and store.list_size(_cellstate_key(node, 0)) > 0 {
+        status = store.get_list_number(_cellstate_key(node, 0), 0, "status")
+    }
+    if me.get_saved_number("status_0") != status {
+        me.set_saved_number("status_0", status)
+        me.redraw()
+    }
+}
+
+local _cell_kb(item: Item) number {
+    if equals(item, item(resource_location("grug:me_storage_cell_1k"))) {
+        return 1
+    }
+    if equals(item, item(resource_location("grug:me_storage_cell_4k"))) {
+        return 4
+    }
+    if equals(item, item(resource_location("grug:me_storage_cell_16k"))) {
+        return 16
+    }
+    if equals(item, item(resource_location("grug:me_storage_cell_64k"))) {
+        return 64
+    }
+    return 0
+}
+
+# The tool cells' blacklists. The applicator takes paint balls that are not lumen, snowballs and
+# vanilla dyes, the cannon takes its ammunition, any paint ball and iron and gold nuggets, and
+# everything else takes anything.
+local _accepts(cell: Item, held: Item) bool {
+    if equals(cell, item(resource_location("grug:me_color_applicator"))) {
+        return _paint_ball(held) or equals(held, item(resource_location("minecraft:snowball"))) or _dye_colour(held, 0) >= 0
+    }
+    if equals(cell, item(resource_location("grug:me_matter_cannon"))) {
+        return _paint_ball(held) or _lumen_ball(held) or equals(held, item(resource_location("grug:me_iron_nugget"))) or _gold_nugget(held)
+    }
+    return true
+}
+
+# The sixteen paint balls.
+local _paint_ball(held: Item) bool {
+    if equals(held, item(resource_location("grug:me_paint_ball_white"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_paint_ball_orange"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_paint_ball_magenta"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_paint_ball_light_blue"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_paint_ball_yellow"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_paint_ball_lime"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_paint_ball_pink"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_paint_ball_gray"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_paint_ball_light_gray"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_paint_ball_cyan"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_paint_ball_purple"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_paint_ball_blue"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_paint_ball_brown"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_paint_ball_green"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_paint_ball_red"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_paint_ball_black"))) {
+        return true
+    }
+    return false
+}
+
+# The sixteen lumen paint balls.
+local _lumen_ball(held: Item) bool {
+    if equals(held, item(resource_location("grug:me_lumen_paint_ball_white"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_lumen_paint_ball_orange"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_lumen_paint_ball_magenta"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_lumen_paint_ball_light_blue"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_lumen_paint_ball_yellow"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_lumen_paint_ball_lime"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_lumen_paint_ball_pink"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_lumen_paint_ball_gray"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_lumen_paint_ball_light_gray"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_lumen_paint_ball_cyan"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_lumen_paint_ball_purple"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_lumen_paint_ball_blue"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_lumen_paint_ball_brown"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_lumen_paint_ball_green"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_lumen_paint_ball_red"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_lumen_paint_ball_black"))) {
+        return true
+    }
+    return false
+}
+
+local _bytes(cell: Item) number {
+    kb: number = _cell_kb(cell)
+    if kb > 0 {
+        return kb * 1024
+    }
+    if _tool_types(cell) > 0 {
+        return 512
+    }
+    return 0
+}
+
+# The portable cell, Color Applicator and Matter Cannon are storage cells in the reference too
+# (ToolPortableCell, ToolColorApplicator and ToolMassCannon implement IStorageCell): 512 bytes, 8
+# bytes a type, 0.5 AE a tick, with 27, 27 and 1 types. Answers the type limit of those, or 0.
+local _tool_types(cell: Item) number {
+    if equals(cell, item(resource_location("grug:me_portable_cell"))) {
+        return 27
+    }
+    if equals(cell, item(resource_location("grug:me_color_applicator"))) {
+        return 27
+    }
+    if equals(cell, item(resource_location("grug:me_matter_cannon"))) {
+        return 1
+    }
+    return 0
+}
+
+local _room(bag: Store, cell: Item, item: Item, damage: number) number {
+    found: bool = _cell_find(bag, item, damage)
+    return _room_of(cell, _cell_types(bag), _cell_items(bag), found)
+}
+
+# The same room from the cell's already counted types and items, so a batch of FILL requests for new
+# types is asked against the state the earlier requests in the batch will leave.
+local _room_of(cell: Item, types: number, items: number, found: bool) number {
+    total: number = _bytes(cell)
+    if total <= 0 {
+        return 0
+    }
+    bpt: number = _bytes_per_type(cell)
+    unused: number = _unused(items)
+    used: number = types * bpt + Math.floor((items + unused) / 8)
+    free: number = total - used
+    if free < 0 {
+        free = 0
+    }
+    if found {
+        return free * 8 + unused
+    }
+    type_room: number = Math.floor(free / bpt)
+    if _max_types(cell) - types < type_room {
+        type_room = _max_types(cell) - types
+    }
+    room: number = free * 8 + unused - bpt * 8
+    if type_room <= 0 or room <= 0 {
+        return 0
+    }
+    return room
+}
+
+local _max_types(cell: Item) number {
+    if _cell_kb(cell) > 0 {
+        return 63
+    }
+    return _tool_types(cell)
+}
+
+local _bytes_per_type(cell: Item) number {
+    kb: number = _cell_kb(cell)
+    if kb > 0 {
+        return _per_type(kb)
+    }
+    return 8
+}
+
+# getBytesPerType for a cell of that many kilobytes.
+local _per_type(kb: number) number {
+    if kb >= 64 {
+        return 512
+    }
+    if kb >= 16 {
+        return 128
+    }
+    if kb >= 4 {
+        return 32
+    }
+    return 8
+}
+
+# The reference's getUnusedItemCount: the part of the last byte the item count does not fill.
+local _unused(count: number) number {
+    rest: number = count - Math.floor(count / 8) * 8
+    if rest == 0 {
+        return 0
+    }
+    return 8 - rest
+}
+
+# CellInventory.injectItems' room for one item: what the whole free space holds for a type the cell
+# already stores, and one type byte less for a new one, with a new type also needing a free type
+# slot. This is main-Server's _insert_cell arithmetic on the cell's own rows.
+local _cell_types(bag: Store) number {
+    types: number = 0
+    index: number = 0
+    count: number = bag.list_size("rows")
+    while index < count {
+        if bag.get_list_number("rows", index, "count") > 0 {
+            types = types + 1
+        }
+        index = index + 1
+    }
+    return types
+}
+
+local _cell_items(bag: Store) number {
+    items: number = 0
+    index: number = 0
+    count: number = bag.list_size("rows")
+    while index < count {
+        stored: number = bag.get_list_number("rows", index, "count")
+        if stored > 0 {
+            items = items + stored
+        }
+        index = index + 1
+    }
+    return items
+}
+
+local _cell_find(bag: Store, item: Item, damage: number) bool {
+    index: number = 0
+    count: number = bag.list_size("rows")
+    while index < count {
+        item_opt: Option[Item] = bag.get_list_item("rows", index, "item")
+        if bag.get_list_number("rows", index, "count") > 0 and item_opt.has() and equals(item_opt.unwrap(), item) and bag.get_list_number("rows", index, "damage") == damage {
+            return true
+        }
+        index = index + 1
+    }
+    return false
+}
+
+local _cell_add(bag: Store, item: Item, damage: number, count: number) {
+    if count <= 0 {
+        return
+    }
+    index: number = 0
+    rows: number = bag.list_size("rows")
+    while index < rows {
+        item_opt: Option[Item] = bag.get_list_item("rows", index, "item")
+        if item_opt.has() and equals(item_opt.unwrap(), item) and bag.get_list_number("rows", index, "damage") == damage {
+            bag.set_list_number("rows", index, "count", bag.get_list_number("rows", index, "count") + count)
+            return
+        }
+        index = index + 1
+    }
+    at: number = bag.list_append("rows")
+    bag.set_list_item("rows", at, "item", item)
+    bag.set_list_number("rows", at, "damage", damage)
+    bag.set_list_number("rows", at, "count", count)
+}
+
+local _draw_key(node: number) string {
+    return String.concat("draw/", String.from_number(node))
+}
+
+local _fill_key(node: number) string {
+    return String.concat("fill/", String.from_number(node))
+}
+
+local _beat_key(slot: number) string {
+    return String.concat("beat/", String.from_number(slot))
+}
+
+local _idle_key(slot: number) string {
+    return String.concat("idle/", String.from_number(slot))
+}
+
+local _priority_key(slot: number) string {
+    return String.concat("priority/", String.from_number(slot))
+}
+
+local _cell_key(node: number, index: number) string {
+    key: string = String.concat("cell/", String.from_number(node))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(index))
+}
+
+local _kb_key(node: number, index: number) string {
+    key: string = String.concat("cell_kb/", String.from_number(node))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(index))
+}
+
+local _apply_key(node: number, index: number) string {
+    key: string = String.concat("cell_apply/", String.from_number(node))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(index))
+}
+
+local _cellstate_key(node: number, index: number) string {
+    key: string = String.concat("cellstate/", String.from_number(node))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(index))
+}
+
+local _ready() {
+    if me.get_saved_number("chest_ready") != 0 {
+        return
+    }
+    me.set_saved_number("cell_count", 1)
+    me.set_saved_number("priority", 0)
+    me.set_saved_number("paintedColor", 16)
+    me.set_saved_number("chest_ready", 1)
+}
+
+local _register() {
+    store: Store = me.get_store()
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    dim: string = me.level().dimension()
+    slot_plus_one: number = me.get_saved_number("node_slot")
+    slot: number = slot_plus_one - 1
+    if slot_plus_one == 0 {
+        slot = _claim_slot(store)
+        me.set_saved_number("node_slot", slot + 1)
+    }
+    store.set_list_number("nodes", slot, "alive", 1)
+    store.set_list_number("nodes", slot, "x", x)
+    store.set_list_number("nodes", slot, "y", y)
+    store.set_list_number("nodes", slot, "z", z)
+    store.set_list_text("nodes", slot, "dim", dim)
+    store.set_list_number("nodes", slot, "controller", 0)
+    store.set_list_number("nodes", slot, "require", 1)
+    store.set_list_number("nodes", slot, "colour", 16)
+    store.set_list_number("nodes", slot, "max_channels", 8)
+    store.set_list_number("nodes", slot, "sides", 63)
+    store.set_list_number("nodes", slot, "channels", 0)
+    store.set_list_number("nodes", slot, "active", 0)
+    store.set_list_number("nodes", slot, "cell_slots", 1)
+    store.set_list_number("nodes", slot, "cell_offset", 0)
+    store.set_number(_at_key(dim, x, y, z), slot + 1)
+    store.set_number("dirty", 1)
+}
+
+# The slot a node that has none takes: the first dead record, which is a slot a broken node left
+# behind, or a new one at the end of the table. Reuse keeps the table bounded over a save, and a dead
+# record's position row is already gone, so no stale neighbour answers it.
+local _claim_slot(store: Store) number {
+    index: number = 0
+    count: number = store.list_size("nodes")
+    while index < count {
+        if store.get_list_number("nodes", index, "alive") == 0 {
+            return index
+        }
+        index = index + 1
+    }
+    slot: number = store.get_number("next_node")
+    store.set_number("next_node", slot + 1)
+    _grow(store, slot)
+    return slot
+}
+
+local _grow(store: Store, slot: number) {
+    while store.list_size("nodes") <= slot {
+        store.list_append("nodes")
+    }
+}
+
+local _at_key(dim: string, x: number, y: number, z: number) string {
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return key
+}
+
+# The blacklist the root applies to the published cell: 1 for the Color Applicator, 2 for the Matter
+# Cannon, 0 for none.
+local _filter(cell: Item) number {
+    if equals(cell, item(resource_location("grug:me_color_applicator"))) {
+        return 1
+    }
+    if equals(cell, item(resource_location("grug:me_matter_cannon"))) {
+        return 2
+    }
+    return 0
+}
+
+local _types_key(node: number, index: number) string {
+    key: string = String.concat("cell_types/", String.from_number(node))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(index))
+}
+
+local _filter_key(node: number, index: number) string {
+    key: string = String.concat("cell_filter/", String.from_number(node))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(index))
+}
+
+# cellIdleDrain: ItemBasicStorageCell draws 0.5, 1, 1.5 or 2 for a 1k, 4k, 16k or 64k cell, and the
+# three tool cells, published here as half a kilobyte, draw 0.5 each.
+local _drain(kb: number) number {
+    if kb >= 64 {
+        return 2.0
+    }
+    if kb >= 16 {
+        return 1.5
+    }
+    if kb >= 4 {
+        return 1.0
+    }
+    return 0.5
+}
+
+# AEColor's number of a vanilla dye, or -1: one item whose damage counts the other way up to 1.12,
+# and one item a colour afterwards.
+local _dye_colour(held: Item, damage: number) number {
+    legacy: Option[Item] = find_item(resource_location("minecraft:dye"))
+    if legacy.has() and equals(held, legacy.unwrap()) {
+        return 15 - damage
+    }
+    colour: number = 0
+    while colour < 16 {
+        dye: Option[Item] = find_item(resource_location(_dye_name(colour)))
+        if dye.has() and equals(held, dye.unwrap()) {
+            return colour
+        }
+        colour = colour + 1
+    }
+    return -1
+}
+
+local _dye_name(colour: number) string {
+    if colour == 0 {
+        return "minecraft:white_dye"
+    }
+    if colour == 1 {
+        return "minecraft:orange_dye"
+    }
+    if colour == 2 {
+        return "minecraft:magenta_dye"
+    }
+    if colour == 3 {
+        return "minecraft:light_blue_dye"
+    }
+    if colour == 4 {
+        return "minecraft:yellow_dye"
+    }
+    if colour == 5 {
+        return "minecraft:lime_dye"
+    }
+    if colour == 6 {
+        return "minecraft:pink_dye"
+    }
+    if colour == 7 {
+        return "minecraft:gray_dye"
+    }
+    if colour == 8 {
+        return "minecraft:light_gray_dye"
+    }
+    if colour == 9 {
+        return "minecraft:cyan_dye"
+    }
+    if colour == 10 {
+        return "minecraft:purple_dye"
+    }
+    if colour == 11 {
+        return "minecraft:blue_dye"
+    }
+    if colour == 12 {
+        return "minecraft:brown_dye"
+    }
+    if colour == 13 {
+        return "minecraft:green_dye"
+    }
+    if colour == 14 {
+        return "minecraft:red_dye"
+    }
+    return "minecraft:black_dye"
+}
+
+# Versions before Beta 1.9 have no gold nugget.
+local _gold_nugget(held: Item) bool {
+    nugget: Option[Item] = find_item(resource_location("minecraft:gold_nugget"))
+    return nugget.has() and equals(held, nugget.unwrap())
+}

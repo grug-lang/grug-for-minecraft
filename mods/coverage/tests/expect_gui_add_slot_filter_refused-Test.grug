@@ -1,0 +1,7 @@
+# A screen refuses a slot filter or limit it cannot apply.
+export tick(ctx: TestTickContext) {
+    layout: GUI = gui(r"assets/grug/textures/gui/crafting.png")
+    layout.add_slot(0, 8, 20)
+    ctx.expect_error("GUI.add_slot_filter: add_slot has added no slot 5.")
+    layout.add_slot_filter(5, item(resource_location("minecraft:stone")), 1)
+}

@@ -47,6 +47,10 @@ public final class GrugSavedListsNbt {
                             (ItemStack) GrugCore.getAdapter().createItemStack(record.item(), 0, 1);
                     recordTag.put("Item", stack.writeNbt(new NbtCompound()));
                 }
+                if (record.stack() != null) {
+                    recordTag.put(
+                            "Stack", ((ItemStack) record.stack()).writeNbt(new NbtCompound()));
+                }
                 records.addElement(recordTag);
             }
             list.put("Records", records);
@@ -76,7 +80,11 @@ public final class GrugSavedListsNbt {
                             GrugCore.getAdapter()
                                     .getStackItem(new ItemStack(recordTag.getCompound("Item")));
                 }
-                records.add(new GrugSavedLists.Record(numbers, item));
+                Object stack = null;
+                if (recordTag.contains("Stack")) {
+                    stack = new ItemStack(recordTag.getCompound("Stack"));
+                }
+                records.add(new GrugSavedLists.Record(numbers, item, stack));
             }
             lists.put(listTag.getString("Name"), records);
         }

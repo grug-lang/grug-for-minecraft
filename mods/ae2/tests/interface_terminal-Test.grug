@@ -1,0 +1,177 @@
+# ME Interface Terminal (#2617): an empty network lists nothing, then the pattern slots of a block
+# interface and of part interfaces, filed under the machine each feeds, with patterns moved through
+# them, a scrollbar stepping two lines and a search by machine name and by pattern output.
+step: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(400)
+}
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_controller")
+        level.place_block(x, y + 1, z, "grug:me_creative_energy_cell")
+        level.place_block(x + 1, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x + 1, y, z)
+        _part(ctx, x + 1, y, z, "grug:me_interface_terminal", 3)
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+    node: number = bus.get_saved_number("node_slot") - 1
+    if node < 0 or store.get_list_number("nodes", node, "active") == 0 {
+        ctx.not_done()
+        return
+    }
+    lines: string = String.concat(String.concat("iterm_lines/", String.from_number(node)), "/3")
+
+    if step == 1 {
+        ctx.use_block_face(level, x + 1, y, z, 3)
+        ctx.assert(ctx.gui_width() == 195 and ctx.gui_height() == 222, "The interface terminal should be 195 by 222.")
+        ctx.assert(store.list_size(lines) == 0, "A network with no interface should list nothing.")
+        ctx.close_screen()
+
+        level.place_block(x + 2, y, z, "grug:me_interface")
+        level.place_block(x + 3, y, z, "minecraft:chest")
+        level.place_block(x + 2, y + 1, z, "grug:me_interface")
+        _part(ctx, x + 1, y, z, "grug:me_interface_part", 0)
+        _part(ctx, x + 1, y, z, "grug:me_interface_part", 1)
+        _part(ctx, x + 1, y, z, "grug:me_interface_part", 2)
+        _pattern(level.get_block_entity(x + 2, y, z).unwrap(), 9)
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        if store.list_size("ifterm_rows") < 5 {
+            ctx.not_done()
+            return
+        }
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    if step == 4 {
+        if _header(store, lines, "Ovens") and _header(store, lines, "Presses") {
+            ctx.close_screen()
+            return
+        }
+        ctx.not_done()
+        return
+    }
+
+    ctx.use_block_face(level, x + 1, y, z, 3)
+    ctx.assert(store.list_size(lines) == 7, "Two names should head one and four interfaces.")
+    # The names are sorted as the game's strings are, so where the chest's header falls depends on
+    # how the loader writes its name.
+    chest_name: string = item_name(item(resource_location("minecraft:chest")))
+    header: number = 0
+    if String.compare(chest_name, "Nothing") > 0 {
+        header = 5
+    }
+    ctx.assert(_name(store, lines, header, chest_name), "The interface beside the chest should be filed under its name, in order.")
+    others: number = 0
+    if header == 0 {
+        others = 2
+    }
+    ctx.assert(_name(store, lines, others, "Nothing"), "The interfaces feeding nothing should have their own header.")
+    ctx.assert(store.get_list_number(lines, others, "count") == 4, "The interfaces feeding nothing should share a header.")
+
+    ctx.scroll_screen(ctx.gui_left() + 100, ctx.gui_top() + 60, -1)
+    ctx.assert(bus.get_saved_number("iterm_scroll_3") == 1, "The wheel should step two lines and stop at the last.")
+    ctx.scroll_screen(ctx.gui_left() + 100, ctx.gui_top() + 60, 1)
+    ctx.assert(bus.get_saved_number("iterm_scroll_3") == 0, "The wheel should step back to the first line.")
+    if header == 5 {
+        ctx.scroll_screen(ctx.gui_left() + 100, ctx.gui_top() + 60, -1)
+    }
+    # The middle of the chest interface's line of slots.
+    row_y: number = 26 + (header + 1 - bus.get_saved_number("iterm_scroll_3")) * 18
+
+    chest_interface: BlockEntity = level.get_block_entity(x + 2, y, z).unwrap()
+    encoded: Item = item(resource_location("grug:me_encoded_pattern"))
+    _press(ctx, 16, row_y)
+    carried: Option[Item] = ctx.get_carried_item()
+    ctx.assert(carried.has() and equals(carried.unwrap(), encoded), "A press on a pattern should pick it up.")
+    ctx.assert(chest_interface.get_item_count_in_slot(9) == 0, "The pattern should leave the interface.")
+    _press(ctx, 34, row_y)
+    ctx.assert(chest_interface.get_item_count_in_slot(10) == 1, "A press on an empty pattern slot should put it there.")
+    ctx.set_carried_item(item(resource_location("minecraft:stick")))
+    _press(ctx, 52, row_y)
+    ctx.assert(chest_interface.get_item_count_in_slot(11) == 0, "A pattern slot should refuse anything else.")
+    ctx.clear_carried_item()
+
+    # The presses on the slots took the keyboard from the search box.
+    _press(ctx, 110, 8)
+    ctx.press_screen_key(67, false, false, false)
+    ctx.assert(store.list_size(lines) == 2, "Searching c should keep the interface named Chest.")
+    ctx.press_screen_key(90, false, false, false)
+    ctx.assert(store.list_size(lines) == 0, "A search nothing matches should list nothing.")
+    ctx.press_screen_key(8, false, false, false)
+    ctx.press_screen_key(8, false, false, false)
+    ctx.press_screen_key(32, false, false, false)
+    ctx.assert(store.list_size(lines) == 7, "A space typed into an empty box should be ignored.")
+    ctx.press_screen_key(66, false, false, false)
+    ctx.press_screen_key(82, false, false, false)
+    ctx.assert(store.list_size(lines) == 2, "Searching br should keep the interface whose pattern makes bread.")
+    ctx.click_screen(ctx.gui_left() + 110, ctx.gui_top() + 8, 1)
+    ctx.assert(store.list_size(lines) == 7, "A right press on the search box should empty it.")
+    ctx.press_screen_key(8, false, false, false)
+    ctx.press_screen_key(8, false, false, false)
+
+    # An interface with a name of its own is filed under it, and the open screen follows.
+    ctx.set_custom_name(level.get_block_entity(x + 2, y, z).unwrap(), "Ovens")
+    ctx.set_held_item(player, item(resource_location("grug:me_interface_part")))
+    player.get_held_stack().unwrap().set_custom_name("Presses")
+    ctx.use_block_face(level, x + 1, y, z, 4)
+    ctx.clear_held_item(player)
+    step = 4
+    ctx.not_done()
+}
+
+local _part(ctx: TestTickContext, x: number, y: number, z: number, name: string, side: number) {
+    level: Level = ctx.get_client_level()
+    player: Player = ctx.get_player()
+    ctx.set_held_item(player, item(resource_location(name)))
+    ctx.use_block_face(level, x, y, z, side)
+    ctx.clear_held_item(player)
+}
+
+local _pattern(holder: BlockEntity, slot: number) {
+    holder.set_item_in_slot(slot, item(resource_location("grug:me_encoded_pattern")), 1)
+    bag: Store = holder.get_item_stack_in_slot(slot).unwrap().get_data()
+    row: number = bag.list_append("out")
+    bag.set_list_item("out", row, "item", item(resource_location("minecraft:bread")))
+    bag.set_list_number("out", row, "count", 1)
+}
+
+local _name(store: Store, lines: string, line: number, name: string) bool {
+    return store.get_list_number(lines, line, "entry") == -1 and store.get_list_text(lines, line, "name") == name
+}
+
+local _press(ctx: TestTickContext, x: number, y: number) {
+    ctx.click_screen(ctx.gui_left() + x, ctx.gui_top() + y, 0)
+}
+
+local _header(store: Store, lines: string, name: string) bool {
+    line: number = 0
+    while line < store.list_size(lines) {
+        if _name(store, lines, line, name) {
+            return true
+        }
+        line = line + 1
+    }
+    return false
+}

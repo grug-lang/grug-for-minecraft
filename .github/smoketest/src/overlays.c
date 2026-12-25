@@ -22,6 +22,9 @@ double overlay_pass_count;   // the serial the last opened pass took, which neve
 double click_pass_serial, key_pass_serial, scroll_pass_serial;
 double overlay_mouse_x, overlay_mouse_y;
 static bool overlay_pass_drew;
+// Set while another mod's overlay has its pass: the host paints nothing and a test cannot read
+// another mod's overlay, so that pass's text_width does not mark the run STUBBED.
+bool overlay_pass_foreign;
 static bool overlay_key_held;
 static double overlay_key_held_code;
 uint64_t overlay_render_fn = UINT64_MAX;
@@ -40,6 +43,7 @@ void clear_overlays(void) {
     // A script that goes away takes its open screen with it, and its screen_closed runs while the
     // script still does, as GrugOwnedScreens.scriptDropped does.
     mod_screen_close_open();
+    pointer_parked = false;
     for (size_t i = 0; i < noverlays; i++)
         if (overlays[i].entity) grug_deinit_entity(g_state, overlays[i].entity);  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: every committed overlay file creates its entity
     noverlays = 0;
@@ -109,6 +113,9 @@ bool overlay_disabled(const char* path) {
     return false;
 }
 
+struct draw_list overlay_draws;
+bool pointer_parked;
+
 // One frame of every overlay on the open screen, the way the loader's ScreenEvent.Render.Post asks
 // them. The first frame of a screen records whether the drawn mark was already clear when it began,
 // which is what overlay_first_frame_cleared answers (#1391).
@@ -118,6 +125,7 @@ void render_overlays(void) {
         overlay_first_frame_recorded = true;
         overlay_first_frame_cleared = !overlay_drawn;
     }
+    draws_clear(&overlay_draws);
     for (size_t i = 0; i < noverlays; i++) {
         if (overlay_disabled(overlays[i].path)) continue;
         overlay_pass_drew = false;
@@ -125,7 +133,9 @@ void render_overlays(void) {
         uint64_t context = new_obj(K_OVERLAY_RENDER);
         objs[context - 1].x = overlay_pass_serial;
         union grug_value arg = id(context);
+        overlay_pass_foreign = strcmp(overlays[i].mod, current_test_mod) != 0;
         call_overlay_export(overlays[i].entity, overlay_render_fn, &arg, 1);
+        overlay_pass_foreign = false;
         overlay_pass_serial = 0;
         if (overlay_pass_drew && !strcmp(overlays[i].mod, current_test_mod)) overlay_drawn = true;
     }
@@ -223,10 +233,15 @@ static union grug_value TTC_rows_asked(ARGS) { UNUSED; return num((double) rows_
 REGISTER("TestTickContext", "rows_asked", TTC_rows_asked);
 static union grug_value TTC_overlay_first_frame_cleared(ARGS) { UNUSED; return boolean(overlay_first_frame_cleared); }
 REGISTER("TestTickContext", "overlay_first_frame_cleared", TTC_overlay_first_frame_cleared);
-// The point a test parks the cursor at so a capture shows a hover. The smoketest has no window and
-// paints nothing, so the point changes no answer here; a test that asks is a capture test, which
-// marks the run STUBBED at TestTickContext.screenshot.
-static union grug_value TTC_set_mouse_position(ARGS) { UNUSED; return none(); }
+// The point a test parks the cursor at so a capture shows a hover, in window pixels, which an
+// overlay's render pass reads back in scaled ones.
+static union grug_value TTC_set_mouse_position(ARGS) {
+    UNUSED;
+    overlay_mouse_x = floor(a[1]._number / gui_scale);
+    overlay_mouse_y = floor(a[2]._number / gui_scale);
+    pointer_parked = true;
+    return none();
+}
 REGISTER("TestTickContext", "set_mouse_position", TTC_set_mouse_position);
 
 // OverlayRenderContext: the open screen's geometry and mouse, and the screen serial, which changes
@@ -246,6 +261,13 @@ bool render_context(uint64_t handle) {
     // so a saved one is refused whether a later pass of the kind is open or none is.
     return o->x == overlay_pass_serial;
 }
+// An overlay's draws are part of what a capture of an open screen reads, so it changes when what
+// the overlay draws does: a page turned or a highlight hidden.
+static void overlay_record(enum draw_kind kind, const char* name, const double* v, int nv) {
+    overlay_pass_drew = true;
+    draws_add(&overlay_draws, kind, name, v, nv);
+}
+static double color_of(union grug_value c) { struct obj* o = get_obj(c._id, K_COLOR); return o ? o->x : 0; }
 static union grug_value ORC_screen_width(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.screen_width: not a render pass"); return num(gui_geometry(4)); }
 REGISTER("OverlayRenderContext", "screen_width", ORC_screen_width);
 // The window height a height accessor answers while its screen is open. Every screen context kind
@@ -269,19 +291,19 @@ static union grug_value ORC_mouse_y(ARGS) { UNUSED; if (!render_context(a[0]._id
 REGISTER("OverlayRenderContext", "mouse_y", ORC_mouse_y);
 static union grug_value ORC_screen_serial(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.screen_serial: not a render pass"); return num(overlay_screen_serial); }
 REGISTER("OverlayRenderContext", "screen_serial", ORC_screen_serial);
-static union grug_value ORC_draw_item(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.draw_item: not a render pass"); overlay_pass_drew = true; return none(); }
+static union grug_value ORC_draw_item(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.draw_item: not a render pass"); struct obj* it = get_obj(a[1]._id, K_ITEM); double v[3] = {a[2]._number, a[3]._number, a[4]._number}; overlay_record(DRAW_ITEM, it ? it->str : NULL, v, 3); return none(); }
 REGISTER("OverlayRenderContext", "draw_item", ORC_draw_item);
-static union grug_value ORC_draw_text(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.draw_text: not a render pass"); overlay_pass_drew = true; return none(); }
+static union grug_value ORC_draw_text(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.draw_text: not a render pass"); double v[3] = {a[2]._number, a[3]._number, color_of(a[4])}; overlay_record(DRAW_TEXT, a[1]._string, v, 3); return none(); }
 REGISTER("OverlayRenderContext", "draw_text", ORC_draw_text);
-static union grug_value ORC_draw_box(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.draw_box: not a render pass"); overlay_pass_drew = true; return none(); }
+static union grug_value ORC_draw_box(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.draw_box: not a render pass"); double v[4] = {a[1]._number, a[2]._number, a[3]._number, a[4]._number}; overlay_record(DRAW_BOX, NULL, v, 4); return none(); }
 REGISTER("OverlayRenderContext", "draw_box", ORC_draw_box);
-static union grug_value ORC_draw_fill(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.draw_fill: not a render pass"); overlay_pass_drew = true; return none(); }  // SMOKETEST_EXCL_BRANCH@2026-12-07T22:25Z:: no committed test reads an overlay context outside the export that was passed it
+static union grug_value ORC_draw_fill(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.draw_fill: not a render pass"); double v[5] = {a[1]._number, a[2]._number, a[3]._number, a[4]._number, color_of(a[5])}; overlay_record(DRAW_BOX, NULL, v, 5); return none(); }  // SMOKETEST_EXCL_BRANCH@2026-12-07T22:25Z:: no committed test reads an overlay context outside the export that was passed it
 REGISTER("OverlayRenderContext", "draw_fill", ORC_draw_fill);
-static union grug_value ORC_draw_texture(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.draw_texture: not a render pass"); overlay_pass_drew = true; return none(); }  // SMOKETEST_EXCL_BRANCH@2026-12-07T22:25Z:: no committed test reads an overlay context outside the export that was passed it
+static union grug_value ORC_draw_texture(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.draw_texture: not a render pass"); double v[4] = {a[2]._number, a[3]._number, a[4]._number, a[5]._number}; overlay_record(DRAW_MODEL, a[1]._string, v, 4); return none(); }  // SMOKETEST_EXCL_BRANCH@2026-12-07T22:25Z:: no committed test reads an overlay context outside the export that was passed it
 REGISTER("OverlayRenderContext", "draw_texture", ORC_draw_texture);
-static union grug_value ORC_draw_nine_slice(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.draw_nine_slice: not a render pass"); overlay_pass_drew = true; return none(); }
+static union grug_value ORC_draw_nine_slice(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.draw_nine_slice: not a render pass"); double v[8] = {a[2]._number, a[3]._number, a[4]._number, a[5]._number, a[6]._number, a[7]._number, a[8]._number, a[9]._number}; overlay_record(DRAW_MODEL, a[1]._string, v, 8); return none(); }
 REGISTER("OverlayRenderContext", "draw_nine_slice", ORC_draw_nine_slice);
-static union grug_value ORC_draw_tooltip(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.draw_tooltip: not a render pass"); overlay_pass_drew = true; return none(); }
+static union grug_value ORC_draw_tooltip(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.draw_tooltip: not a render pass"); double v[2] = {a[2]._number, a[3]._number}; overlay_record(DRAW_TEXT, a[1]._string, v, 2); return none(); }
 REGISTER("OverlayRenderContext", "draw_tooltip", ORC_draw_tooltip);
 static union grug_value ORC_carried_item(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.carried_item: not a render pass"); return option_of_carried(); }
 REGISTER("OverlayRenderContext", "carried_item", ORC_carried_item);
@@ -403,8 +425,11 @@ bool overlay_click_taken(double x, double y, double button) {
     overlay_click_x = x;
     overlay_click_y = y;
     overlay_click_button = button;
-    overlay_mouse_x = x;
-    overlay_mouse_y = y;
+    // A click carries its own point. It stands in for the pointer only while no test has parked one.
+    if (!pointer_parked) {
+        overlay_mouse_x = x;
+        overlay_mouse_y = y;
+    }
     for (size_t i = 0; i < noverlays; i++) {
         if (overlay_disabled(overlays[i].path)) continue;
         overlay_pass_taken = false;
@@ -456,6 +481,26 @@ static double typed_character(int key, bool shift) {
 // modifiers they hold: `call` names the entry an error is about, and `alt` is set only by the AltGr
 // one. A character is typed unless control is held without alt, which is a chord, and the character
 // an AltGr press types is the layout's own (#1906).
+// A key on a GUI's focused text field: backspace takes the last byte and a typed character is added.
+static void gui_field_type(int key, int character) {
+    if (screen_kind != SCREEN_GUI || !field_focus[0]) return;
+    struct gui* gu = &guis[screen_gui];
+    const struct be* b = be_of(screen_be);
+    // A screen with no block is an item's, whose gui_button takes the text.
+    if (!b && !screen_item_data) return;  // SMOKETEST_EXCL_BRANCH@2026-12-24T12:00Z: a block's screen with a field has its block entity live while it is open
+    char text[256];
+    snprintf(text, sizeof text, "%s", gu->field_text);
+    size_t n = strlen(text);
+    if (key == 8) {
+        if (n) text[n - 1] = 0;
+    } else if (character) {
+        snprintf(text + n, sizeof text - n, "%c", character);
+    } else {
+        return;
+    }
+    gu->field_text = keep(xstrdup(text));  // the field keeps what was typed whether or not the block redraws
+    gui_send(b, gu->field_name, text);
+}
 static union grug_value press_screen_key_call(
         const char *call, int key, bool ctrl, bool shift, bool alt, bool release) {
     // The keys a loader routes to an overlay are backspace, space, a digit, a letter and the keys
@@ -507,6 +552,7 @@ static union grug_value press_screen_key_call(
     }
     // A press with release lets go of whatever was held, as the loader sets its held key to none.
     if (release) overlay_key_held = false;
+    if (!taken) gui_field_type(key, overlay_key_character);
     return boolean(taken);
 }
 
@@ -586,6 +632,42 @@ static union grug_value TTC_scroll_screen(ARGS) {
         if (!mod_screen_open()) return fail("TestTickContext.scroll_screen: There is no screen open to scroll.");  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: every committed wheel has a mod screen open when no container screen is, so the no-screen refusal is untaken
     }
     if (mod_screen_open()) return boolean(mod_screen_scroll(a[1]._number, a[2]._number, a[3]._number));
+    // A terminal's item view is part of the screen: the wheel over its grid pages the list, as
+    // GuiMEMonitorable's scrollbar does with the reference's own page size, and an overlay over it
+    // never sees the movement.
+    if (screen_kind == SCREEN_GUI) {
+        struct gui* gu = &guis[screen_gui];
+        double mx = a[1]._number - gui_geometry(0), my = a[2]._number - gui_geometry(1);
+        for (size_t i = 0; i < gu->nviews; i++) {
+            int top = gu->view_y[i];
+            if (!(mx >= gu->view_x[i] && mx < gu->view_x[i] + gu->view_cols[i] * 18)) continue;
+            if (!(my >= top && my < top + gu->fit_rows * 18)) continue;
+            struct store_row* row = gui_view_row(gu, i);
+            long records = row ? (long)row->nrecords : 0;
+            long pages = (records + gu->view_cols[i] - 1) / gu->view_cols[i];
+            long max_scroll = pages - gu->fit_rows;
+            if (max_scroll < 0) max_scroll = 0;
+            int page = gu->fit_rows / 6;
+            if (page < 1) page = 1;
+            int moved = a[3]._number > 0 ? view_scroll[i] - page : view_scroll[i] + page;
+            if (moved < 0) moved = 0;
+            if (moved > max_scroll) moved = (int)max_scroll;
+            view_scroll[i] = moved;
+            return boolean(false);
+        }
+        // A screen's scrollbar takes the wheel anywhere on the panel.
+        if (gu->scroll_name && in_rect(mx, my, 0, 0, gu->width, gu->height)) {
+            int moved = gu->scroll_value + (a[3]._number > 0 ? -gu->scroll_step : gu->scroll_step);
+            if (moved < 0) moved = 0;
+            if (moved > gu->scroll_last) moved = gu->scroll_last;
+            if (moved != gu->scroll_value) {
+                char value[32];
+                snprintf(value, sizeof value, "%d", moved);
+                gui_send(be_of(screen_be), gu->scroll_name, value);
+            }
+            return boolean(false);
+        }
+    }
     overlay_scroll_x = a[1]._number;
     overlay_scroll_y = a[2]._number;
     overlay_scroll_delta = a[3]._number;

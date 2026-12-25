@@ -1,0 +1,71 @@
+# The export bus scheduling mode (SchedulingMode.ROUNDROBIN): with two configured items, each pass
+# starts after the last slot it served, so both are exported before the first runs out.
+step: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_controller")
+        _cable(ctx, level, x + 1, y, z)
+        level.place_block(x + 1, y + 1, z, "grug:me_drive")
+        level.place_block(x, y + 1, z, "grug:me_creative_energy_cell")
+        level.place_block(x + 1, y, z - 1, "minecraft:chest")
+        drive: BlockEntity = level.get_block_entity(x + 1, y + 1, z).unwrap()
+        drive.set_item_in_slot(0, item(resource_location("grug:me_storage_cell_1k")), 1)
+        bag: Store = drive.get_item_stack_in_slot(0).unwrap().get_data()
+        bag.remove("rows")
+        _row(bag, "rows", "minecraft:coal", 640)
+        _row(bag, "rows", "minecraft:cobblestone", 640)
+        ctx.set_held_item(player, item(resource_location("grug:me_export_bus")))
+        ctx.use_block_face(level, x + 1, y, z, 2)
+        bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+        bus.set_item_in_slot(238, item(resource_location("grug:me_capacity_card")), 1)
+        _open(ctx, level, x + 1, y, z, 2)
+        ctx.click_screen(ctx.gui_left() - 10, ctx.gui_top() + 76, 0)
+        ctx.assert(bus.get_saved_number("bus_scheduling_2") == 1, "One press should reach round robin.")
+        give_item(item(resource_location("minecraft:dirt")))
+        player.give_stack(item_stack(item(resource_location("minecraft:coal")), 0, 1))
+        player.give_stack(item_stack(item(resource_location("minecraft:cobblestone")), 0, 1))
+        ctx.click_screen(ctx.gui_left() + 34, ctx.gui_top() + 168, 0)
+        ctx.click_screen(ctx.gui_left() + 88, ctx.gui_top() + 48, 0)
+        ctx.click_screen(ctx.gui_left() + 34, ctx.gui_top() + 168, 0)
+        ctx.click_screen(ctx.gui_left() + 52, ctx.gui_top() + 168, 0)
+        ctx.click_screen(ctx.gui_left() + 70, ctx.gui_top() + 48, 0)
+        ctx.close_screen()
+        step = 1
+        ctx.not_done()
+    } else if step < 150 {
+        step = step + 1
+        ctx.not_done()
+    } else {
+        chest: BlockEntity = level.get_block_entity(x + 1, y, z - 1).unwrap()
+        ctx.assert(chest.count_item_in_inventory(item(resource_location("minecraft:coal")), 0) > 0, "Coal should be exported.")
+        ctx.assert(chest.count_item_in_inventory(item(resource_location("minecraft:cobblestone")), 0) > 0, "Cobblestone should be exported in turn.")
+    }
+}
+
+local _cable(ctx: TestTickContext, level: Level, x: number, y: number, z: number) {
+    level.place_block(x, y, z, "grug:me_cable_bus")
+    ctx.set_held_item(ctx.get_player(), item(resource_location("grug:me_cable_glass_fluix")))
+    ctx.use_block(level, x, y, z)
+}
+
+local _row(bag: Store, list: string, name: string, count: number) {
+    row: number = bag.list_append(list)
+    bag.set_list_item(list, row, "item", item(resource_location(name)))
+    bag.set_list_number(list, row, "damage", 0)
+    bag.set_list_number(list, row, "count", count)
+}
+
+local _open(ctx: TestTickContext, level: Level, x: number, y: number, z: number, side: number) {
+    ctx.clear_inventory()
+    ctx.clear_held_item(ctx.get_player())
+    ctx.use_block_face(level, x, y, z, side)
+}

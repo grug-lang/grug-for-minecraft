@@ -1,0 +1,93 @@
+# EntityGrowingCrystal and TileQuartzGrowthAccelerator: a dropped seed grows in water at the speed its
+# powered accelerators give, ends as the purified crystal of its count, and does not grow when dry.
+# Four accelerators give int(int(int(80 + 80*1.3) + 80 + ...)) = 494, so the seed gains 247 a tick.
+step: number = 0
+ticks: number = 0
+grown: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(4000)
+}
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        level.place_block(x, y - 1, z, "minecraft:stone")
+        level.place_block(x, y, z, "minecraft:water")
+        _ring(level, x, y, z)
+        # An accelerator connects only along its up axis, so each wet one has its own cell above it.
+        level.place_block(x + 1, y + 1, z, "grug:me_creative_energy_cell")
+        level.place_block(x - 1, y + 1, z, "grug:me_creative_energy_cell")
+        level.place_block(x, y + 1, z + 1, "grug:me_creative_energy_cell")
+        level.place_block(x, y + 1, z - 1, "grug:me_creative_energy_cell")
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        ticks = ticks + 1
+        ctx.assert(ticks < 300, "Every accelerator should power up.")
+        if not _all_powered(level, x, y, z) {
+            ctx.not_done()
+            return
+        }
+        _drop(level, x + 0.5, y + 0.5, z + 0.5, "grug:me_certus_quartz_seed", 3)
+        _drop(level, x + 0.5, y + 3.5, z + 0.5, "grug:me_nether_quartz_seed", 1)
+        ticks = 0
+        step = 2
+        ctx.not_done()
+    } else if step == 2 {
+        ticks = ticks + 1
+        if ticks < 40 {
+            ctx.not_done()
+            return
+        }
+        progress: number = _progress(level, x + 0.5, y + 0.5, z + 0.5)
+        ctx.assert(progress >= 8 and progress <= 10, String.concat("Forty ticks at 247 a tick should be nine steps, got ", String.from_number(progress)))
+        ctx.assert(_progress(level, x + 0.5, y + 3.5, z + 0.5) == 0, "A dry seed should not grow.")
+        step = 3
+        ctx.not_done()
+    } else {
+        stack: ItemStack = level.get_item_entity(x + 0.5, y + 0.5, z + 0.5, 0.4, 0).unwrap().stack()
+        if not equals(stack.item(), item(resource_location("grug:me_pure_certus_quartz_crystal"))) {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(stack.count() == 3, "The whole stack of seeds should become crystals.")
+    }
+}
+
+local _progress(level: Level, x: number, y: number, z: number) number {
+    return level.get_item_entity(x, y, z, 0.4, 0).unwrap().stack().get_data().get_number("progress")
+}
+
+local _drop(level: Level, x: number, y: number, z: number, name: string, count: number) {
+    stack: ItemStack = item_stack(item(resource_location(name)), 0, count)
+    item_entity(level, x, y, z, stack).entity().spawn(level)
+}
+
+# The eight blocks around the water at its height, so four touch it and all of them join one grid.
+local _ring(level: Level, x: number, y: number, z: number) {
+    dx: number = -1
+    while dx <= 1 {
+        dz: number = -1
+        while dz <= 1 {
+            if dx != 0 or dz != 0 {
+                level.place_block(x + dx, y, z + dz, "grug:me_crystal_growth_accelerator")
+            }
+            dz = dz + 1
+        }
+        dx = dx + 1
+    }
+}
+
+local _all_powered(level: Level, x: number, y: number, z: number) bool {
+    return _powered(level, x + 1, y, z) and _powered(level, x - 1, y, z) and _powered(level, x, y, z + 1) and _powered(level, x, y, z - 1)
+}
+
+local _powered(level: Level, x: number, y: number, z: number) bool {
+    return level.get_block_entity(x, y, z).unwrap().get_saved_number("powered") == 1
+}

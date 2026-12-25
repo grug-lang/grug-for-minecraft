@@ -1,0 +1,53 @@
+{
+    "parent": "minecraft:block/block",
+    "textures": {
+        "down": "grug:block/block_quartz_glass",
+        "up": "grug:block/block_quartz_glass",
+        "north": "grug:block/block_quartz_glass",
+        "south": "grug:block/block_quartz_glass",
+        "west": "grug:block/block_quartz_glass",
+        "east": "grug:block/block_quartz_glass",
+        "particle": "grug:block/block_quartz_glass"
+    },
+    "elements": [
+        {
+            "from": [
+                0,
+                0,
+                0
+            ],
+            "to": [
+                16,
+                16,
+                16
+            ],
+            "faces": {
+                "down": {
+                    "texture": "#down",
+                    "cullface": "down"
+                },
+                "up": {
+                    "texture": "#up",
+                    "cullface": "up"
+                },
+                "north": {
+                    "texture": "#north",
+                    "cullface": "north"
+                },
+                "south": {
+                    "texture": "#south",
+                    "cullface": "south"
+                },
+                "west": {
+                    "texture": "#west",
+                    "cullface": "west"
+                },
+                "east": {
+                    "texture": "#east",
+                    "cullface": "east"
+                }
+            }
+        }
+    ],
+    "render_type": "minecraft:cutout"
+}

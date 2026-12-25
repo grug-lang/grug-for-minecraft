@@ -347,7 +347,7 @@ REGISTER("RenderFrameContext", "draw_box", RFC_draw_box);
 // multiples of 90 degrees about the block's centre and then moved by the offsets, recorded for the
 // chunk mesh or the frame. A model the mod does not ship, one with no elements to draw, a turn that
 // is not a multiple of 90 and an offset that is not finite are each reported and nothing is drawn.
-static union grug_value draw_model_entry(const union grug_value a[], enum kind ctx_kind, const char* method, const char* pass) {
+static union grug_value draw_model_entry(const union grug_value a[], enum kind ctx_kind, const char* method, const char* pass, bool any_angle) {
     if (!pass_ctx(a, ctx_kind, method, pass)) return none();
     const char* resource = a[1]._string;
     const char* path = NULL;
@@ -358,7 +358,7 @@ static union grug_value draw_model_entry(const union grug_value a[], enum kind c
     if (elements == 0)
         return fail("%s: the model %s has no elements to draw, and a model grug cannot draw is reported and not drawn, as the entry promises.", method, resource);
     for (int i = 2; i <= 4; i++)
-        if (!isfinite(a[i]._number) || fmod(a[i]._number, 90) != 0)
+        if (!isfinite(a[i]._number) || (!any_angle && fmod(a[i]._number, 90) != 0))
             return fail("%s: The angles have to be multiples of 90 degrees, and one was not, so the model was not drawn.", method);
     for (int i = 5; i <= 7; i++)
         if (!isfinite(a[i]._number)) return fail("%s: The offsets have to be finite numbers, and one was not, so the model was not drawn.", method);
@@ -367,10 +367,60 @@ static union grug_value draw_model_entry(const union grug_value a[], enum kind c
     draws_add(out, DRAW_MODEL, resource, v, 6);
     return none();
 }
-static union grug_value RFC_draw_model(ARGS) { UNUSED; return draw_model_entry(a, K_FRAME_CTX, "RenderFrameContext.draw_model", "render_frame"); }
+static union grug_value RFC_draw_model(ARGS) { UNUSED; return draw_model_entry(a, K_FRAME_CTX, "RenderFrameContext.draw_model", "render_frame", false); }
 REGISTER("RenderFrameContext", "draw_model", RFC_draw_model);
-static union grug_value RenderContext_draw_model(ARGS) { UNUSED; return draw_model_entry(a, K_RENDER_CTX, "RenderContext.draw_model", "render"); }
+
+// RenderFrameContext.draw_turned_model: draw_model at any finite angle.
+static union grug_value RFC_draw_turned_model(ARGS) {
+    UNUSED;
+    return draw_model_entry(a, K_FRAME_CTX, "RenderFrameContext.draw_turned_model", "render_frame", true);
+}
+REGISTER("RenderFrameContext", "draw_turned_model", RFC_draw_turned_model);
+static union grug_value RenderContext_draw_model(ARGS) { UNUSED; return draw_model_entry(a, K_RENDER_CTX, "RenderContext.draw_model", "render", false); }
 REGISTER("RenderContext", "draw_model", RenderContext_draw_model);
+// RenderContext.set_model_texture: the host draws nothing, so it only refuses what a loader would:
+// a call outside render() and a texture the mod does not ship.
+static union grug_value RenderContext_set_model_texture(ARGS) {
+    UNUSED;
+    if (!pass_ctx(a, K_RENDER_CTX, "RenderContext.set_model_texture", "render")) return none();
+    const char* resource = a[2]._string;
+    const char* path = NULL;
+    const char* mod = asset_mod_path(resource, "textures/block/", &path);
+    if (!mod) return fail("RenderContext.set_model_texture: %s is not a PNG under the mod's textures/block.", resource);
+    const char* bytes = NULL;
+    if (read_asset(mod, path, "RenderContext.set_model_texture", &bytes) != TREE_FILE)
+        return fail("RenderContext.set_model_texture: the texture %s is not a file the mod ships.", resource);
+    return none();
+}
+REGISTER("RenderContext", "set_model_texture", RenderContext_set_model_texture);
+// RenderContext.set_full_bright: only drawn, so a call outside render() is all there is to refuse.
+static union grug_value RenderContext_set_full_bright(ARGS) {
+    UNUSED;
+    pass_ctx(a, K_RENDER_CTX, "RenderContext.set_full_bright", "render");
+    return none();
+}
+REGISTER("RenderContext", "set_full_bright", RenderContext_set_full_bright);
+// Whether the mod ships the resource as a PNG under textures, for the calls outside this file.
+bool mod_ships_texture(const char* resource, const char* who) {
+    const char* path = NULL;
+    const char* mod = asset_mod_path(resource, "textures/", &path);
+    const char* bytes = NULL;
+    return mod && read_asset(mod, path, who, &bytes) == TREE_FILE && png_header_ok(bytes);
+}
+// add_glow_particle: only drawn, so what a test can observe is the report for a texture the mod does
+// not ship and for a number that is not one.
+static union grug_value Level_add_glow_particle(ARGS) {
+    UNUSED;
+    const char* path = NULL;
+    const char* mod = asset_mod_path(a[1]._string, "textures/", &path);
+    const char* bytes = NULL;
+    if (!mod || read_asset(mod, path, "Level.add_glow_particle", &bytes) != TREE_FILE || !png_header_ok(bytes))
+        return fail("Level.add_glow_particle: the texture %s is not a PNG the mod ships under textures.", a[1]._string);
+    for (int i = 2; i <= 7; i++)
+        if (!isfinite(a[i]._number)) return fail("Level.add_glow_particle: every coordinate and velocity has to be finite.");
+    return none();
+}
+REGISTER("Level", "add_glow_particle", Level_add_glow_particle);
 static union grug_value some_text(const char* text) {
     uint64_t v = new_obj(K_OPTION);
     objs[v - 1].has = true;
@@ -727,6 +777,18 @@ static union grug_value Level_name(ARGS) { UNUSED; return str("smoketest"); }
 REGISTER("Level", "name", Level_name);
 static union grug_value Level_dimension(ARGS) { UNUSED; return str(player_dimension); }
 REGISTER("Level", "dimension", Level_dimension);
+// The toy world has one level, the one the player is in; a server asking for any other finds it unloaded.
+static union grug_value Server_get_level(ARGS) {
+    UNUSED;
+    uint64_t o = new_obj(K_OPTION);
+    if (!strcmp(a[1]._string, player_dimension)) {
+        uint64_t level = new_obj(K_LEVEL);
+        objs[o - 1].has = true;
+        objs[o - 1].val = id(level);
+    }
+    return id(o);
+}
+REGISTER("Server", "get_level", Server_get_level);
 
 void remove_tree(const char* path) {
     DIR* d = opendir(path);
@@ -798,6 +860,20 @@ static const char* smoke_language_text(const char* mod, const char* key) {
     return NULL;
 }
 
+// The name a mod's own item or block has in its en_us file, and the id itself for anything else, whose
+// name the smoketest has no language file for.
+const char* mod_item_name(const char* mod, const char* item) {
+    static const char* const kinds[] = {"item", "block"};
+    if (mod && !strncmp(item, "grug:", 5))
+        for (size_t i = 0; i < 2; i++) {
+            char key[512];
+            snprintf(key, sizeof key, "%s.grug.%s", kinds[i], item + 5);
+            const char* text = smoke_language_text(mod, key);
+            if (text) return text;
+        }
+    return keep(xstrdup(item));
+}
+
 // The mod the smoketest is running a script of, or NULL outside a test. Every export a test drives
 // belongs to the test's own mod, and no other mod's script runs in the smoketest, so the running
 // test's mod is the script's mod.
@@ -836,3 +912,59 @@ static union grug_value String_translate_with(ARGS) {
     return str(keep(out));
 }
 REGISTER("String", "translate_with", String_translate_with);
+
+// =============================================================================================
+// SECTION: Oriented models
+// =============================================================================================
+// A direction's unit vector, in the game's order: down, up, north, south, west, east.
+static const int DIRECTION_VECTORS[6][3] = {{0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}};
+// draw_model's turns on a vector: quarter turns about z, then y, then x, each clockwise seen from
+// the positive end of its axis.
+static void turn_vector(const int in[3], int x, int y, int z, int out[3]) {
+    int v[3] = {in[0], in[1], in[2]};
+    for (int i = 0; i < z; i++) { int a = v[0]; v[0] = v[1]; v[1] = -a; }
+    for (int i = 0; i < y; i++) { int a = v[0]; v[0] = -v[2]; v[2] = a; }
+    for (int i = 0; i < x; i++) { int a = v[1]; v[1] = v[2]; v[2] = -a; }
+    memcpy(out, v, sizeof v);
+}
+bool valid_orientation(double forward, double up) {
+    if (forward != floor(forward) || up != floor(up) || forward < 0 || forward > 5 || up < 0 || up > 5) return false;
+    return (int)forward / 2 != (int)up / 2;
+}
+// The quarter turns that carry the south face to forward and the top face to up. Every valid pair is
+// one of the 24 turns of a cube, so the search always ends at a match.
+static void oriented_angles(int forward, int up, double angles[3]) {
+    for (int n = 0; n < 64; n++) {
+        int x = n / 16, z = n / 4 % 4, y = n % 4, front[3], top[3];
+        turn_vector(DIRECTION_VECTORS[3], x, y, z, front);
+        turn_vector(DIRECTION_VECTORS[1], x, y, z, top);
+        if (!memcmp(front, DIRECTION_VECTORS[forward], sizeof front) && !memcmp(top, DIRECTION_VECTORS[up], sizeof top)) {
+            angles[0] = x * 90;
+            angles[1] = y * 90;
+            angles[2] = z * 90;
+            return;
+        }
+    }
+}
+static union grug_value RenderContext_draw_oriented_model(ARGS) {
+    UNUSED;
+    if (!valid_orientation(a[2]._number, a[3]._number))
+        return fail("RenderContext.draw_oriented_model: forward and up have to be two directions from 0 to 5 on different axes.");
+    double angles[3];
+    oriented_angles((int)a[2]._number, (int)a[3]._number, angles);
+    union grug_value turned[8] = {a[0], a[1], num(angles[0]), num(angles[1]), num(angles[2]), num(0), num(0), num(0)};
+    return draw_model_entry(turned, K_RENDER_CTX, "RenderContext.draw_oriented_model", "render", false);
+}
+REGISTER("RenderContext", "draw_oriented_model", RenderContext_draw_oriented_model);
+// The frame pass's oriented draw: the record holds the spin as the turn about y, beside the turns
+// about x and z the orientation takes.
+static union grug_value RFC_draw_oriented_model(ARGS) {
+    UNUSED;
+    if (!valid_orientation(a[2]._number, a[3]._number))
+        return fail("RenderFrameContext.draw_oriented_model: forward and up have to be two directions from 0 to 5 on different axes.");
+    double angles[3];
+    oriented_angles((int)a[2]._number, (int)a[3]._number, angles);
+    union grug_value turned[8] = {a[0], a[1], num(angles[0]), a[4], num(angles[2]), num(0), num(0), num(0)};
+    return draw_model_entry(turned, K_FRAME_CTX, "RenderFrameContext.draw_oriented_model", "render_frame", true);
+}
+REGISTER("RenderFrameContext", "draw_oriented_model", RFC_draw_oriented_model);

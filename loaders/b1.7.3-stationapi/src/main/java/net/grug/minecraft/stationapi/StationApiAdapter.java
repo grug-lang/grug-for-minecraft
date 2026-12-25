@@ -4,6 +4,7 @@ import net.fabricmc.api.EnvType;
 import net.fabricmc.loader.api.FabricLoader;
 import net.grug.minecraft.core.GrugBlockIdCache;
 import net.grug.minecraft.core.GrugBlockSync;
+import net.grug.minecraft.core.GrugEntityAccess;
 import net.grug.minecraft.core.GrugForcedNormalization;
 import net.grug.minecraft.core.GrugGameKeyQueue;
 import net.grug.minecraft.core.GrugLightBatch;
@@ -17,6 +18,7 @@ import net.grug.minecraft.core.GrugRecipeBookCache;
 import net.grug.minecraft.core.GrugRenderSettle;
 import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.core.GrugSide;
+import net.grug.minecraft.core.GrugStacks;
 import net.grug.minecraft.core.GrugTestBox;
 import net.grug.minecraft.core.GrugTestCamera;
 import net.grug.minecraft.core.GrugTestOrigin;
@@ -25,6 +27,7 @@ import net.grug.minecraft.core.GrugTestPlayerPin;
 import net.grug.minecraft.core.GrugTestPlayerSnap;
 import net.grug.minecraft.core.GrugTestScreens;
 import net.grug.minecraft.core.GrugUseBlockFace;
+import net.grug.minecraft.core.GrugWorldAccess;
 import net.grug.minecraft.core.GrugWorldReady;
 import net.grug.minecraft.core.ModLoaderAdapter;
 import net.grug.minecraft.grug.BlockDrop;
@@ -116,6 +119,12 @@ import java.util.Map;
 
 public class StationApiAdapter extends GrugRecipeBookAdapter implements ModLoaderAdapter {
 
+    @Override
+    public boolean appliesBlockDeclaration(String method) {
+        return method.equals("BlockInitContext.set_harvest_tool")
+                || method.equals("BlockInitContext.set_face_metadata");
+    }
+
     /**
      * This loader's directory under {@code loaders/}, which names the screenshot references it
      * produces.
@@ -135,6 +144,48 @@ public class StationApiAdapter extends GrugRecipeBookAdapter implements ModLoade
      */
     private static final Map<EnvType, GrugSide> SIDES =
             Map.of(EnvType.CLIENT, GrugSide.CLIENT, EnvType.SERVER, GrugSide.DEDICATED_SERVER);
+
+    private final GrugStacks stacks = new StationApiStacks(this);
+
+    private final GrugWorldAccess worldAccess = new StationApiWorldAccess(this);
+
+    private final GrugEntityAccess entityAccess = new StationApiEntityAccess(this);
+
+    @Override
+    public GrugEntityAccess entityAccess() {
+        return entityAccess;
+    }
+
+    /** Closes a player's screen: this client's own. The dedicated server overrides it. */
+    protected void closeScreenOf(Object player) {
+        ((net.minecraft.client.Minecraft) FabricLoader.getInstance().getGameInstance())
+                .setScreen(null);
+    }
+
+    @Override
+    public GrugStacks stacks() {
+        return stacks;
+    }
+
+    @Override
+    public GrugWorldAccess worldAccess() {
+        return worldAccess;
+    }
+
+    /** Puts {@code stack} itself on the player's cursor, or clears it for null. */
+    void putCursorStack(PlayerEntity player, ItemStack stack) {
+        player.inventory.setCursorStack(stack);
+    }
+
+    /** The id of the block BlockEntity.swap_in_block names, or -1 for a name nothing answers. */
+    int swapBlockId(String name) {
+        return blockIdFor(name);
+    }
+
+    /** Owes the joined clients a change this server made to a block. */
+    void oweBlock(World world, int x, int y, int z) {
+        blockSync.owe(x, y, z, getBlock(world, x, y, z));
+    }
 
     @Override
     public File getGameDirectory() {
@@ -1462,6 +1513,23 @@ public class StationApiAdapter extends GrugRecipeBookAdapter implements ModLoade
     }
 
     @Override
+    public double playerYaw(Object playerObj) {
+        return ((PlayerEntity) playerObj).yaw;
+    }
+
+    @Override
+    public double playerPitch(Object playerObj) {
+        return ((PlayerEntity) playerObj).pitch;
+    }
+
+    @Override
+    public void setPlayerRotationForTest(double yaw, double pitch) {
+        PlayerEntity player = (PlayerEntity) testPlayer();
+        player.yaw = (float) yaw;
+        player.pitch = (float) pitch;
+    }
+
+    @Override
     public boolean placedSupportedForTest() {
         return true;
     }
@@ -1822,7 +1890,7 @@ public class StationApiAdapter extends GrugRecipeBookAdapter implements ModLoade
     }
 
     @GrugGenerated("block names: an out-of-range id and an unregistered block cannot be forced")
-    private String blockName(int id) {
+    String blockName(int id) {
         Block block = (id >= 0 && id < Block.BLOCKS.length) ? Block.BLOCKS[id] : null;
         if (block == null) {
             return "minecraft:unknown";

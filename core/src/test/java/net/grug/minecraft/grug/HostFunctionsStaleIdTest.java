@@ -463,6 +463,17 @@ class HostFunctionsStaleIdTest {
         assertEquals(List.of(staleMessage("BlockPos.center", "block position", blockPos)), reports);
 
         reports.clear();
+        assertEquals(0.0, HostFunctions.BlockPos_x(blockPos));
+        assertEquals(0.0, HostFunctions.BlockPos_y(blockPos));
+        assertEquals(0.0, HostFunctions.BlockPos_z(blockPos));
+        assertEquals(
+                List.of(
+                        staleMessage("BlockPos.x", "block position", blockPos),
+                        staleMessage("BlockPos.y", "block position", blockPos),
+                        staleMessage("BlockPos.z", "block position", blockPos)),
+                reports);
+
+        reports.clear();
         assertEquals(0L, HostFunctions.Level_get_block_entity(level, 0, 0, 0));
         assertEquals(List.of(staleMessage("Level.get_block_entity", "level", level)), reports);
 

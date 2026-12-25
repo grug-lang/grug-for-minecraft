@@ -13,12 +13,14 @@ import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.core.GrugTestRunner;
 import net.grug.minecraft.forge.block.GrugBakedModel;
 import net.grug.minecraft.forge.block.GrugBlock;
+import net.grug.minecraft.forge.block.GrugFacedBlock;
 import net.grug.minecraft.forge.block.GrugItemBakedModel;
 import net.grug.minecraft.forge.block.entity.GrugBlockEntity;
 import net.grug.minecraft.forge.block.entity.GrugBlockEntityRenderer;
 import net.grug.minecraft.forge.block.entity.GrugBlockEntitySync;
 import net.grug.minecraft.forge.gui.GrugMenu;
 import net.grug.minecraft.forge.gui.GrugScreen;
+import net.grug.minecraft.forge.item.GrugDeclaredItem;
 import net.grug.minecraft.forge.resource.GrugPackResources;
 import net.grug.minecraft.grug.FileInfo;
 import net.grug.minecraft.grug.Grug;
@@ -64,6 +66,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ModelEvent;
@@ -72,6 +75,8 @@ import net.minecraftforge.client.event.RenderLevelStageEvent;
 import net.minecraftforge.common.extensions.IForgeMenuType;
 import net.minecraftforge.event.AddPackFindersEvent;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.eventbus.api.Event;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
@@ -446,21 +451,22 @@ public class GrugModLoader {
             var blockReg =
                     BLOCKS.register(
                             cleanName,
-                            () ->
-                                    new GrugBlock(
-                                            GrugBlock.lightProperties(
-                                                    customRenderProperties(
-                                                            GrugBlock.explosionResistanceProperties(
-                                                                    BlockBehaviour.Properties.of()
-                                                                            .mapColor(
-                                                                                    MapColor.STONE)
-                                                                            .strength(
-                                                                                    blockData
-                                                                                            .hardness),
-                                                                    blockData),
-                                                            blockData),
-                                                    blockData),
-                                            blockFileId));
+                            () -> {
+                                BlockBehaviour.Properties properties =
+                                        GrugBlock.lightProperties(
+                                                customRenderProperties(
+                                                        GrugBlock.explosionResistanceProperties(
+                                                                BlockBehaviour.Properties.of()
+                                                                        .mapColor(MapColor.STONE)
+                                                                        .strength(
+                                                                                blockData.hardness),
+                                                                blockData),
+                                                        blockData),
+                                                blockData);
+                                return blockData.faceMetadata
+                                        ? new GrugFacedBlock(properties, blockFileId)
+                                        : new GrugBlock(properties, blockFileId);
+                            });
             registeredGrugBlocks.add(blockReg);
 
             var itemReg =
@@ -481,15 +487,27 @@ public class GrugModLoader {
             GrugDeclarations.itemDataByFileId.put(itemFileId, itemData);
 
             var itemReg =
-                    ITEMS.register(
-                            cleanName,
-                            () -> new Item(new Item.Properties().stacksTo(itemData.maxStack)));
+                    ITEMS.register(cleanName, () -> GrugDeclaredItem.create(itemData, itemFileId));
             registeredGrugItems.add(itemReg);
+        }
+    }
+
+    /**
+     * The game skips a block's use for a sneaking player who holds an item. A grug block gets it.
+     */
+    @SubscribeEvent
+    public void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
+        Block block = event.getLevel().getBlockState(event.getPos()).getBlock();
+        if (block instanceof net.grug.minecraft.forge.block.GrugBlock) {
+            event.setUseBlock(Event.Result.ALLOW);
         }
     }
 
     @SubscribeEvent
     public void onServerTick(TickEvent.ServerTickEvent event) {
+        if (event.phase == TickEvent.Phase.END) {
+            net.grug.minecraft.grug.GrugServerRoots.tick(event.getServer());
+        }
         if (event.phase == TickEvent.Phase.START) {
             String[] updatedResources =
                     GrugModsWatcher.update(
@@ -585,11 +603,13 @@ public class GrugModLoader {
 
                 if (!block.drawsCustomGeometry()) continue;
 
-                ModelResourceLocation location =
-                        BlockModelShaper.stateToModelLocation(block.defaultBlockState());
-                BakedModel original = event.getModels().get(location);
-                if (original == null) continue;
-                event.getModels().put(location, new GrugBakedModel(original));
+                // A block with a property has a model location per state.
+                for (BlockState state : block.getStateDefinition().getPossibleStates()) {
+                    ModelResourceLocation location = BlockModelShaper.stateToModelLocation(state);
+                    BakedModel original = event.getModels().get(location);
+                    if (original == null) continue;
+                    event.getModels().put(location, new GrugBakedModel(original));
+                }
             }
         }
     }

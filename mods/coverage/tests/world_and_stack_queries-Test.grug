@@ -1,0 +1,63 @@
+# The world, player and stack queries AE2 reads (#2439), and odd inputs to each.
+export tick(ctx: TestTickContext) {
+    # Only the a1 loader runs these host functions so far.
+    if me.loader_name() == "a1.1.2_01-ornithe" {
+        _world(ctx)
+        _stacks(ctx)
+    }
+}
+
+local _world(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 3
+    z: number = Math.floor(origin.z())
+
+    ctx.assert(level.get_light_opacity(x, y, z) == 0, "Air should stop no light.")
+    level.place_block(x, y, z, "minecraft:stone")
+    ctx.assert(level.get_light_opacity(x, y, z) == 255, "Stone should stop all light.")
+    light: number = level.get_light(x, y + 1, z)
+    ctx.assert(light >= 0 and light <= 15, "A light level is from 0 to 15.")
+    ctx.assert(not level.is_raining_at(x, y + 1, z), "Alpha has no rain.")
+    ctx.assert(level.count_entities_in_chunk(x, z) >= 0, "A chunk holds no negative number of entities.")
+    level.damage_entities(x, y, z, 2, 1)
+    level.prime_tnt(x, y, z, 80)
+    ctx.assert(level.get_block(x, y, z) == "minecraft:stone", "Priming a block that is not TNT should leave it.")
+}
+
+local _stacks(ctx: TestTickContext) {
+    coal: Item = item(resource_location("minecraft:coal"))
+    pickaxe: Item = item(resource_location("minecraft:iron_pickaxe"))
+    stone: Item = item(resource_location("minecraft:stone"))
+    ctx.assert(item_max_damage(coal) == 0, "Coal has no durability.")
+    ctx.assert(item_max_damage(pickaxe) > 0, "A pickaxe wears.")
+    ctx.assert(item_block(coal, 0) == "", "Coal is no block.")
+    ctx.assert(item_block(stone, 0) == "minecraft:stone", "The stone item is the stone block.")
+    ctx.assert(ore_matches(coal, 0, coal, 0), "An item should match itself.")
+    ctx.assert(not ore_matches(coal, 0, stone, 0), "Different items should not match.")
+
+    named: ItemStack = item_stack(coal, 0, 1)
+    named.set_custom_name("Lump")
+    named.clear_custom_name()
+    ctx.assert(not named.get_custom_name().has(), "A cleared name should be gone.")
+
+    player: Player = ctx.get_player()
+    held: number = player.get_held_slot()
+    ctx.assert(held >= 0 and held <= 8, "The held slot is in the hotbar.")
+    player.set_inventory_stack(8, item_stack(coal, 0, 3))
+    ctx.assert(player.get_inventory_stack(8).unwrap().count() == 3, "The slot should hold the stack.")
+
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    level.place_block(x + 2, y, z, "grug:coverage_block")
+    host: BlockEntity = level.get_block_entity(x + 2, y, z).unwrap()
+    ctx.assert(host.get_viewer_count() == 0, "Nobody has this block open.")
+    index: number = host.append_saved_list_record("kept")
+    ctx.assert(not host.get_saved_list_stack("kept", index).has(), "A record starts without a stack.")
+    host.set_saved_list_stack("kept", index, item_stack(coal, 0, 5))
+    ctx.assert(host.get_saved_list_stack("kept", index).unwrap().count() == 5, "The record should keep the stack.")
+}

@@ -70,6 +70,52 @@ static union grug_value RenderContext_draw_box(ARGS) {
     return none();
 }
 REGISTER("RenderContext", "draw_box", RenderContext_draw_box);
+// RenderContext.get_viewer (facade_hiding-Test): the one test player is who sees every chunk pass.
+static bool viewer_asked;
+// What a mesh that asked for its viewer was built from: the nine hotbar stacks and their data.
+static uint64_t hotbar_hash(void) {
+    uint64_t h = 1469598103934665603ULL;
+    for (int i = 0; i < 9; i++) {
+        if (!inv[i].has) { h = draws_mix(h, 0); continue; }
+        h = draws_mix(h, inv[i].item);
+        h = draws_mix(h, (uint64_t)inv[i].damage);
+        h = draws_mix(h, (uint64_t)inv[i].count);
+        if (!inv[i].data) continue;
+        const struct store* s = &stores[inv[i].data - 1];
+        for (size_t r = 0; r < s->nrows; r++) {
+            for (const char* c = s->rows[r].key; *c; c++) h = draws_mix(h, (uint64_t)(unsigned char)*c);
+            uint64_t bits;
+            memcpy(&bits, &s->rows[r].number, sizeof bits);
+            h = draws_mix(h, bits);
+            h = draws_mix(h, s->rows[r].nrecords);
+        }
+    }
+    return h;
+}
+static union grug_value RenderContext_get_viewer(ARGS) {
+    UNUSED;
+    if (!pass_ctx(a, K_RENDER_CTX, "RenderContext.get_viewer", "render")) return none();
+    viewer_asked = true;
+    uint64_t o = new_obj(K_OPTION);
+    uint64_t player = new_obj(K_PLAYER);  // after the option, because it can move the object table
+    objs[o - 1].has = true;
+    objs[o - 1].val = id(player);
+    return id(o);
+}
+REGISTER("RenderContext", "get_viewer", RenderContext_get_viewer);
+static union grug_value RenderContext_draw_block_box(ARGS) {
+    UNUSED;
+    if (!pass_ctx(a, K_RENDER_CTX, "RenderContext.draw_block_box", "render")) return none();
+    struct obj* block = get_obj(a[1]._id, K_ITEM);
+    if (!block) return fail("RenderContext.draw_block_box: not an Item");  // SMOKETEST_EXCL_BRANCH@2026-12-24T00:00Z: grug type-checks the argument, so the refusal is untaken
+    if (!item_block_form(block->str)) return fail("RenderContext.draw_block_box: %s has no block form.", block->str);
+    if (!(a[3]._number <= a[6]._number && a[4]._number <= a[7]._number && a[5]._number <= a[8]._number))
+        return fail("RenderContext.draw_block_box: The box was not recorded. Its corners have to be the right way round.");
+    double v[6] = {a[3]._number, a[4]._number, a[5]._number, a[6]._number, a[7]._number, a[8]._number};
+    draws_add(cur_chunk, DRAW_BOX, block->str, v, 6);
+    return none();
+}
+REGISTER("RenderContext", "draw_block_box", RenderContext_draw_block_box);
 // TestTickContext.mining_crack (#201, #2224): the game shows the destroy-stage overlay over the
 // block being mined, and for a custom-rendered block it has to follow the geometry the block's own
 // render() drew rather than the cube the block replaced. 1.20.6 asks the block's baked model for its
@@ -193,6 +239,7 @@ static uint64_t shot_content(void) {
     h = shot_mix_double(h, player_y);
     h = shot_mix_double(h, player_z);
     h = shot_mix(h, last_frame_draws);
+    if (screen_is_open) h = shot_mix(h, draws_hash(&overlay_draws));
     // A block the world holds is what a frame of it shows even when the mod draws nothing for it.
     // The blocks are read now, as the flags are, because a capture taken after its settle wait
     // shows the world the client's copy has by then; every committed capture waits for that first.
@@ -218,6 +265,7 @@ static void build_chunk(size_t idx) {
     long rev = world_rev;
     bes[idx].chunk_dirty = false;
     cur_chunk = &chunk_draws;
+    viewer_asked = false;
     world_pass_serial = ++world_pass_count;
     uint64_t ctx = new_obj(K_RENDER_CTX);
     objs[ctx - 1].x = world_pass_serial;
@@ -232,6 +280,8 @@ static void build_chunk(size_t idx) {
     if (bes[idx].live) {
         bes[idx].chunk_hash = draws_hash(&chunk_draws);
         bes[idx].built_world_rev = rev;
+        bes[idx].viewer_asked = viewer_asked;
+        if (viewer_asked) bes[idx].viewer_hotbar = hotbar_hash();
     }
 }
 
@@ -259,7 +309,8 @@ void frame_pass(void) {
     for (size_t i = 0; i < nbes; i++) {
         struct be* b = &bes[i];
         if (!b->live || !b->entity || !b->custom_render || !b->has_render) continue;
-        if (!b->chunk_dirty && b->built_world_rev == world_rev) continue;
+        if (!b->chunk_dirty && b->built_world_rev == world_rev
+            && !(b->viewer_asked && b->viewer_hotbar != hotbar_hash())) continue;
         build_chunk(i);
     }
     for (size_t i = 0; i < nbes; i++) {
@@ -555,6 +606,7 @@ static union grug_value TTC_close_screen(ARGS) {
         e->spawned = true;
     }
     bool container = screen_is_open;
+    if (container && screen_item_data) run_item_gui_closed();
     mod_screen_close_open();
     screen_is_open = false;
     screen_kind = SCREEN_NONE;
@@ -565,3 +617,4 @@ static union grug_value TTC_close_screen(ARGS) {
     return none();
 }
 REGISTER("TestTickContext", "close_screen", TTC_close_screen);
+REGISTER("Player", "close_screen", TTC_close_screen);  // one player, so its close is the test's

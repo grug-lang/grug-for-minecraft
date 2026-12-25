@@ -1,0 +1,50 @@
+# GUI.add_slot_filter and GUI.set_slot_limit restrict what a press on an open screen puts into a
+# block entity's slot: only a filtered item, no more of it across the filtered slots than the
+# filter's max, and no more in one slot than its limit.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 20
+    z: number = origin.z()
+    player: Player = ctx.get_player()
+
+    level.place_block(x, y, z, "grug:coverage_button")
+    level.place_block(x + 1, y, z, "minecraft:chest")
+    ctx.set_held_item(player, item(resource_location("minecraft:coal")))
+    ctx.use_block(level, x, y, z)
+    ctx.assert(ctx.screen_open(), "The screen should open.")
+    be: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+
+    _hold(ctx, "minecraft:dirt", 5)
+    _press(ctx, 0)
+    _press(ctx, 2)
+    ctx.assert(be.get_item_count_in_slot(0) == 0, "A slot should refuse an item no filter names.")
+    ctx.assert(be.get_item_count_in_slot(2) == 0, "A max of 0 should refuse the item.")
+    _press(ctx, 3)
+    ctx.assert(be.get_item_count_in_slot(3) == 4, "A limited slot should take up to its limit.")
+    ctx.assert(ctx.get_carried_item().has(), "The rest should stay on the cursor.")
+
+    _hold(ctx, "minecraft:stone", 5)
+    _press(ctx, 0)
+    _press(ctx, 1)
+    _press(ctx, 2)
+    ctx.assert(be.get_item_count_in_slot(0) == 1, "The first filtered slot should take one stone.")
+    ctx.assert(be.get_item_count_in_slot(1) == 1, "The second filtered slot should take one stone.")
+    ctx.assert(be.get_item_count_in_slot(2) == 0, "The filtered slots should hold two stones at most.")
+    ctx.close_screen()
+}
+
+# Picks a stack up from the second hotbar slot; cobblestone fills the first, which the coverage overlay
+# covers.
+local _hold(ctx: TestTickContext, name: string, count: number) {
+    ctx.clear_inventory()
+    ctx.clear_carried_item()
+    give_item(item(resource_location("minecraft:cobblestone")))
+    ctx.assert(ctx.get_player().give_stack(item_stack(item(resource_location(name)), 0, count)) == 0, "The inventory should hold the stack.")
+    ctx.click_screen(ctx.gui_left() + 34, ctx.gui_top() + 150, 0)
+}
+
+local _press(ctx: TestTickContext, slot: number) {
+    ctx.click_screen(ctx.gui_left() + 16 + slot * 18, ctx.gui_top() + 28, 0)
+}

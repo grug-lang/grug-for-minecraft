@@ -1,0 +1,61 @@
+# A blast and the Entropy Manipulator prime vanilla TNT, as EntityTinyTNTPrimed.explode's
+# onBlockExploded and ToolEntropyManipulator.onItemUse do (#2942), and cooling stone bricks cracks
+# them.
+step: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(400)
+}
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 3
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+    tool: Item = item(resource_location("grug:me_entropy_manipulator"))
+
+    if step == 0 {
+        level.place_block(x, y - 1, z, "minecraft:obsidian")
+        level.place_block(x + 1, y, z, "minecraft:tnt")
+        level.place_block(x, y, z, "grug:me_tiny_tnt")
+        ctx.set_held_item(player, item(resource_location("minecraft:flint_and_steel")))
+        ctx.use_block(level, x, y, z)
+        step = 1
+        ctx.not_done()
+        return
+    }
+    if step == 1 {
+        if not level.is_air(x + 1, y, z) {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(ctx.primed_block_count(level, "minecraft:tnt", x, y, z, 3) == 1, "The blast should prime the TNT beside it.")
+        level.place_block(x - 4, y, z, "minecraft:tnt")
+        level.place_block(x - 4, y, z + 3, "minecraft:stone_bricks")
+        ctx.set_held_item(player, tool)
+        player.get_held_stack().unwrap().get_data().set_number("internalCurrentPower", 200000.0)
+        ctx.use_block_face(level, x - 4, y, z, 1)
+        step = 2
+        ctx.not_done()
+        return
+    }
+    if step == 2 {
+        if not level.is_air(x - 4, y, z) {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(ctx.primed_block_count(level, "minecraft:tnt", x - 4, y, z, 1) == 1, "The manipulator should prime TNT.")
+        power: number = player.get_held_stack().unwrap().get_data().get_number("internalCurrentPower")
+        ctx.assert(power == 200000.0, "Priming TNT costs the manipulator nothing.")
+        ctx.set_sneaking(player, true)
+        ctx.use_block_face(level, x - 4, y, z + 3, 1)
+        step = 3
+        ctx.not_done()
+        return
+    }
+    if level.get_block(x - 4, y, z + 3) != "minecraft:cracked_stone_bricks" {
+        ctx.not_done()
+    }
+}
