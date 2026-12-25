@@ -65,6 +65,28 @@
 			"sources": [
 				"https://modrinth.com/mod/ae2",
 				"https://github.com/AppliedEnergistics/Applied-Energistics-2/releases/tag/rv3.beta.6"
+			],
+			"deviations": [
+				{
+					"what": "The assembler's powered light and item, the crank shaft and the inventory compass needle are still; the inscriber press moves in steps; a CPU monitor's job is a dropped item; a wireless point's powered-without-channel state is not told apart; quantum ring lights are not brightened; quartz glass has no connected edges, face culling, texture offsets or vibrant particles; item renderers' special transforms are not used; effects are approximated with bolts and particles; there is no storage dimension sky.",
+					"why": "These renderers are not written yet. None has been shown to be impossible or absent from the reference.",
+					"tracking_issue": 3241
+				},
+				{
+					"what": "Redstone and light tunnels read every tick; strong and weak redstone are not told apart; a dropped or picked-up stack loses its data; hidden facades still collide and can be targeted; the charger does not ask the world's spawn protection; a doused primed Tiny TNT block's dropped item keeps none of its motion (#2942).",
+					"why": "Not done yet; several need a new host entry, such as spawn protection or a primed block's velocity.",
+					"tracking_issue": 3242
+				},
+				{
+					"what": "A storage bus on an unconfigured ME Interface sees the interface's nine slots, not its network; a data storage cell is never a substitute ingredient; the crafting terminal does not fall back to another damage, data or ore dictionary entry; a missing ingredient is crafted step after step and craftingCalculationTimePerTick is not ported (#2791); a Pattern Terminal result press takes only a stored result (#2797); a part ME Interface leaves its neighbour alone (#2535); stack craft and shift-click past the grid take several ticks; buses republish slot snapshots each tick and a paid spatial IO transition is a tick late; fluid tunnels and attunement are partial; an item P2P input is fed only by pipes and export buses; compressed-channel refusal applies to the whole bus node.",
+					"why": "The network is one root entity over a store table, so several of these are hand-written protocols that are not finished.",
+					"tracking_issue": 3243
+				},
+				{
+					"what": "The Network Tool status screen has no Installed or Energy Drain tooltip and no scroll bar, keeps the power unit per player on the server and writes the unit's name on its button; a click on a part with a screen opens that screen (#2902); the Color Applicator cannot recolour blocks whose use opens a screen and models no permissions or mouse wheel; the Memory Card does not copy assembler or security terminal settings (#2973); the Entropy Manipulator does not multi-drop smelt, check build permission or show as powered, and snow becomes still water (#2958, #2704); quartz hoes and wrenches check no build permission and the wrench keeps no tile settings but an energy cell's power (#2947, #2953); the charger and chest take only grid power, the energy acceptor only MJ and the matter cannon no upgrade cards, because the other sources need other mods; the cell workbench has no fuzzy button (#967); the IO port's redstone button appears on the next open or press.",
+					"why": "Not done yet, except the power sources and units that need another mod's port.",
+					"tracking_issue": 3244
+				}
 			]
 		}
 	]
