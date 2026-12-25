@@ -282,6 +282,7 @@ File.open(root: resource) File
 .add_overlay_rect(x: number, y: number, width: number, height: number, color: Color)
 .add_player_inventory(main_x: number, main_y: number, hotbar_x: number, hotbar_y: number)
 .add_press_area(name: string, x: number, y: number, width: number, height: number)
+.add_press_grid(name: string, x: number, y: number, columns: number, rows: number)
 .add_progress_bar(saved_number: string, x: number, y: number, width: number, height: number, u: number, v: number)
 .add_rect(x: number, y: number, width: number, height: number, color: Color)
 .add_scrollbar(name: string, x: number, y: number, height: number, last: number, value: number, step: number)

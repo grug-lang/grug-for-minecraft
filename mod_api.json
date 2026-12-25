@@ -3743,6 +3743,41 @@
 						}
 					]
 				},
+				"add_press_grid": {
+					"description": "A block of press areas in one call, `columns` by `rows` cells of 18 pixels whose first cell starts at (x, y), such as a grid of ghost filter slots: a press calls the block's `gui_button` export with `name`, a colon, the cell (row times `columns` plus column), a colon and the mouse button. It counts as no button, so a filter of 63 slots fits beside a screen's other buttons. A GUI holds at most 4. Forge's equivalent is a container of SlotFake slots, Fabric's a ScreenHandler of ghost slots.",
+					"parameters": [
+						{
+							"name": "name",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "columns",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "rows",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
 				"add_progress_bar": {
 					"description": "Adds a bar whose filled part is read on every frame from a number the block entity saves. The number is the height in pixels of the filled part, counted from the bottom of the bar, and the mod scales it itself. The filled rows are drawn from the bottom of the source rectangle.",
 					"parameters": [

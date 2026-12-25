@@ -283,6 +283,20 @@ static union grug_value GUI_add_press_area(ARGS) {
     return none();
 }
 REGISTER("GUI", "add_press_area", GUI_add_press_area);
+// add_press_grid: one press area over a block of 18 pixel cells, which names the cell pressed.
+static union grug_value GUI_add_press_grid(ARGS) {
+    UNUSED;
+    struct gui* gu = gui_of(a[0]._id, "GUI.add_press_grid");
+    if (gu->npgrids >= 4) return fail("GUI.add_press_grid: A GUI holds at most 4 press grids, so this one is not added.");
+    size_t i = gu->npgrids++;
+    gu->pgrid_name[i] = keep(xstrdup(a[1]._string));
+    gu->pgrid_x[i] = (int32_t)a[2]._number;
+    gu->pgrid_y[i] = (int32_t)a[3]._number;
+    gu->pgrid_cols[i] = (int32_t)a[4]._number;
+    gu->pgrid_rows[i] = (int32_t)a[5]._number;
+    return none();
+}
+REGISTER("GUI", "add_press_grid", GUI_add_press_grid);
 // add_cycle_button: add_button's button, taking any mouse button as a press area does.
 static union grug_value GUI_add_cycle_button(ARGS) {
     UNUSED;
@@ -1005,6 +1019,14 @@ static union grug_value TTC_click_screen(ARGS) {
             if (a[3]._number != 0 && !gu->button_area[i]) continue;
             double bx = gu->button_x[i], by = gu->button_y[i] < 0 && !gu->button_top[i] ? gu->height + gu->button_y[i] : gu->button_y[i];
             if (mx >= bx && mx < bx + gu->button_w[i] && my >= by && my < by + gu->button_h[i]) { press = gu->button_name[i]; area = gu->button_area[i]; break; }
+        }
+        for (size_t i = 0; i < gu->npgrids && !press; i++) {
+            long col = (long)floor((mx - gu->pgrid_x[i] + 1) / 18), row = (long)floor((my - gu->pgrid_y[i] + 1) / 18);
+            if (col < 0 || col >= gu->pgrid_cols[i] || row < 0 || row >= gu->pgrid_rows[i]) continue;
+            char cell[300];
+            snprintf(cell, sizeof cell, "%s:%ld:%d", gu->pgrid_name[i], row * gu->pgrid_cols[i] + col, (int)a[3]._number);
+            screen_press(b, cell);
+            return boolean(false);
         }
         if (press) {
             char value[300];

@@ -1516,6 +1516,9 @@ local _part_frame(layout: GUI, title: string, width: number, height: number) {
 # GuiUpgradeable's do, their labels standing in for the reference's icons.
 local _part_config(layout: GUI, entity: BlockEntity, side: number, type: number) {
     layout.set_shift_click_button(_part_button(side, "cfgshift"))
+    if type == 6 or type == 12 {
+        layout.add_press_grid(_part_button(side, "cfg"), 8, 29, 9, _config_size(entity, side, type) / 9)
+    }
     slot: number = 0
     while slot < _config_size(entity, side, type) {
         _ghost_slot(layout, entity, side, type, slot)
@@ -1753,8 +1756,11 @@ local _ghost_slot(layout: GUI, entity: BlockEntity, side: number, type: number, 
     } else if type == 21 {
         y = 35
     }
-    name: string = String.concat(_part_button(side, "cfg"), ":")
-    layout.add_press_area(String.concat(name, String.from_number(slot)), x, y, 16, 16)
+    # A storage bus's and a formation plane's rows are one press grid, added by the caller.
+    if type != 6 and type != 12 {
+        name: string = String.concat(_part_button(side, "cfg"), ":")
+        layout.add_press_area(String.concat(name, String.from_number(slot)), x, y, 16, 16)
+    }
     list: string = _config_list(type)
     record: number = _config_record(entity, list, side, slot)
     if record < 0 {

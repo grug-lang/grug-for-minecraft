@@ -4,19 +4,17 @@
 # the workbench's, and every later change of the config writes the workbench's list to the cell. The
 # workbench is not a grid host (TileCellWorkbench extends AEBaseTile), so this entity has no node.
 # The reference's config slots are fake slots: the type is remembered and the item is never taken
-# from the player. The host has no fake slot, so the port keeps the config in its own slots 1 to 63
-# and records that a player can take the item back as a deviation; the cell itself reads the list
-# the workbench copies into the cell's item data, which is the behaviour a partition has.
-# Slot 0 is the cell, slots 1 to 63 the config, and slots 64 to 67 the cell's own upgrade
+# from the player. The port keeps them as records of the saved list "config" (slot 1 to 63, item and
+# damage), which the block's screen draws and presses, and copies them into the cell's item data.
+# Slot 0 is the cell and slots 64 to 67 the cell's own upgrade
 # slots, which the GUI edits on the cell and this entity copies into the cell's item data. A cell's
 # config lives under "config" in the stack's own data (ItemStack.get_data), one record per item with
 # its damage, and its upgrades under "upgrades", so a cell carries its partition when it is moved.
 # CopyMode.CLEAR_ON_REMOVE is the reference's default and keeps the config on a cell that stays; the
 # KEEP_ON_REMOVE mode keeps the workbench's list when the cell leaves. The GUI's clear and partition
 # buttons (ContainerCellWorkbench.clear and partition) are done on the next tick: clear empties the
-# config, and partition fills it with the types the cell stores, both writing the cell. Because the
-# config slots are real slots, partition makes items a player can take, the same deviation as
-# loading a partitioned cell.
+# config, and partition fills it with the types the cell stores, both writing the cell. Action 3 is
+# a press on a config slot, which only writes the cell.
 export item_extracted(slot: number, amount: number) {
     _changed(slot, 0)
 }
@@ -36,7 +34,9 @@ export tick() {
     }
     me.set_saved_number("cw_action", 0)
     me.set_saved_number("cw_busy", 1)
-    _clear_config()
+    if action != 3 {
+        _clear_config()
+    }
     if action == 2 {
         _partition()
     }
@@ -62,8 +62,7 @@ local _partition() {
     while index < count and slot < 64 {
         item_opt: Option[Item] = bag.get_list_item("rows", index, "item")
         if item_opt.has() and bag.get_list_number("rows", index, "count") > 0 {
-            me.set_item_in_slot(slot, item_opt.unwrap(), 1)
-            me.set_item_damage_in_slot(slot, bag.get_list_number("rows", index, "damage"))
+            _keep(slot, item_opt.unwrap(), bag.get_list_number("rows", index, "damage"))
             slot = slot + 1
         }
         index = index + 1
@@ -159,8 +158,7 @@ local _read_config(bag: Store) {
     while index < count and index < 63 {
         item_opt: Option[Item] = bag.get_list_item("config", index, "item")
         if item_opt.has() {
-            me.set_item_in_slot(index + 1, item_opt.unwrap(), 1)
-            me.set_item_damage_in_slot(index + 1, bag.get_list_number("config", index, "damage"))
+            _keep(index + 1, item_opt.unwrap(), bag.get_list_number("config", index, "damage"))
         }
         index = index + 1
     }
@@ -189,7 +187,18 @@ local _clear() {
 }
 
 local _clear_config() {
-    _empty_slots(1, 64)
+    index: number = me.get_saved_list_size("config") - 1
+    while index >= 0 {
+        me.remove_saved_list_record("config", index)
+        index = index - 1
+    }
+}
+
+local _keep(slot: number, item: Item, damage: number) {
+    record: number = me.append_saved_list_record("config")
+    me.set_saved_list_number("config", record, "slot", slot)
+    me.set_saved_list_item("config", record, item)
+    me.set_saved_list_number("config", record, "damage", damage)
 }
 
 local _clear_upgrades() {
@@ -221,11 +230,17 @@ local _write_config(bag: Store) {
     bag.remove("config")
     slot: number = 1
     while slot < 64 {
-        item_opt: Option[Item] = me.get_item_in_slot(slot)
-        if item_opt.has() {
-            at: number = bag.list_append("config")
-            bag.set_list_item("config", at, "item", item_opt.unwrap())
-            bag.set_list_number("config", at, "damage", me.get_item_damage_in_slot(slot))
+        index: number = 0
+        while index < me.get_saved_list_size("config") {
+            if me.get_saved_list_number("config", index, "slot") == slot {
+                item_opt: Option[Item] = me.get_saved_list_item("config", index)
+                if item_opt.has() {
+                    at: number = bag.list_append("config")
+                    bag.set_list_item("config", at, "item", item_opt.unwrap())
+                    bag.set_list_number("config", at, "damage", me.get_saved_list_number("config", index, "damage"))
+                }
+            }
+            index = index + 1
         }
         slot = slot + 1
     }

@@ -26,10 +26,13 @@ export tick(ctx: TestTickContext) {
     bag: Store = bench.get_item_stack_in_slot(0).unwrap().get_data()
     ctx.assert(bag.list_size("config") == 0, "A fresh cell starts with no partition.")
 
-    bench.set_item_in_slot(1, diamond, 1)
-    bench.set_item_in_slot(2, wool, 1)
-    bench.set_item_damage_in_slot(2, 14)
-    bench.set_item_in_slot(3, cobble, 1)
+    _config(ctx, bench, level, x, y, z, 1, diamond)
+    _config(ctx, bench, level, x, y, z, 2, wool)
+    # The test's cursor takes no damage value, so the record is given wool's own.
+    bench.set_saved_list_number("config", 1, "damage", 14)
+    bench.set_saved_number("cw_action", 3)
+    ctx.tick_block_entity(bench, 1)
+    _config(ctx, bench, level, x, y, z, 3, cobble)
     ctx.assert(bag.list_size("config") == 3, "Writing the config should put its three types into the cell.")
     ctx.assert(equals(bag.get_list_item("config", 0, "item").unwrap(), diamond), "The first type is the diamond.")
     ctx.assert(bag.get_list_number("config", 1, "damage") == 14, "The wool keeps its damage in the cell.")
@@ -37,15 +40,14 @@ export tick(ctx: TestTickContext) {
 
     held: ItemStack = bench.get_item_stack_in_slot(0).unwrap()
     bench.take_item_from_slot(0, 1)
-    ctx.assert(not bench.get_item_in_slot(1).has(), "CLEAR_ON_REMOVE should empty the first config slot.")
-    ctx.assert(not bench.get_item_in_slot(3).has(), "CLEAR_ON_REMOVE should empty the third config slot.")
+    ctx.assert(bench.get_saved_list_size("config") == 0, "CLEAR_ON_REMOVE should empty the config.")
 
     _press(ctx, level, x, y, z, 48)
     ctx.assert(bench.get_saved_number("cw_copy") == 1, "The copy mode button should select KEEP_ON_REMOVE.")
     bench.set_item_stack_in_slot(0, held)
-    ctx.assert(equals(bench.get_item_in_slot(1).unwrap(), diamond), "A cell with a partition should load it into the workbench.")
-    ctx.assert(bench.get_item_damage_in_slot(2) == 14, "The loaded wool keeps its damage.")
-    ctx.assert(equals(bench.get_item_in_slot(3).unwrap(), cobble), "The loaded third type is the cobblestone.")
+    ctx.assert(equals(bench.get_saved_list_item("config", 0).unwrap(), diamond), "A cell with a partition should load it into the workbench.")
+    ctx.assert(bench.get_saved_list_number("config", 1, "damage") == 14, "The loaded wool keeps its damage.")
+    ctx.assert(equals(bench.get_saved_list_item("config", 2).unwrap(), cobble), "The loaded third type is the cobblestone.")
 
     bench.set_item_in_slot(64, card, 1)
     bag = bench.get_item_stack_in_slot(0).unwrap().get_data()
@@ -53,18 +55,18 @@ export tick(ctx: TestTickContext) {
     ctx.assert(equals(bag.get_list_item("upgrades", 0, "item").unwrap(), card), "The cell holds the advanced card.")
 
     bench.take_item_from_slot(0, 1)
-    ctx.assert(bench.get_item_in_slot(1).has(), "KEEP_ON_REMOVE should keep the config.")
+    ctx.assert(bench.get_saved_list_size("config") == 3, "KEEP_ON_REMOVE should keep the config.")
     bench.set_item_stack_in_slot(0, held)
     ctx.assert(equals(bench.get_item_in_slot(64).unwrap(), card), "A cell with upgrades should load them into the workbench.")
 
     bench.take_item_from_slot(0, 1)
     bench.set_item_in_slot(0, dirt, 1)
-    ctx.assert(bench.get_item_in_slot(1).has(), "A non-cell under KEEP_ON_REMOVE leaves the config alone.")
+    ctx.assert(bench.get_saved_list_size("config") == 3, "A non-cell under KEEP_ON_REMOVE leaves the config alone.")
 
     _press(ctx, level, x, y, z, 48)
     ctx.assert(bench.get_saved_number("cw_copy") == 0, "A second press should select CLEAR_ON_REMOVE.")
     bench.set_item_in_slot(0, dirt, 1)
-    ctx.assert(not bench.get_item_in_slot(1).has(), "A non-cell under CLEAR_ON_REMOVE empties the config.")
+    ctx.assert(bench.get_saved_list_size("config") == 0, "A non-cell under CLEAR_ON_REMOVE empties the config.")
 
     # The partition button fills the config with the types the cell stores, and the clear button
     # empties the config and the cell's partition.
@@ -74,15 +76,15 @@ export tick(ctx: TestTickContext) {
     bag.set_list_item("rows", row, "item", dirt)
     bag.set_list_number("rows", row, "damage", 0)
     bag.set_list_number("rows", row, "count", 5)
-    bench.set_item_in_slot(1, diamond, 1)
+    _config(ctx, bench, level, x, y, z, 1, diamond)
     _press(ctx, level, x, y, z, 28)
     ctx.tick_block_entity(bench, 1)
-    ctx.assert(equals(bench.get_item_in_slot(1).unwrap(), dirt), "Partition should put the stored dirt in the first config slot.")
-    ctx.assert(not bench.get_item_in_slot(2).has(), "Partition should leave the other config slots empty.")
+    ctx.assert(equals(bench.get_saved_list_item("config", 0).unwrap(), dirt), "Partition should put the stored dirt in the first config slot.")
+    ctx.assert(bench.get_saved_list_size("config") == 1, "Partition should leave the other config slots empty.")
     ctx.assert(bag.list_size("config") == 1, "Partition should write one type into the cell.")
     _press(ctx, level, x, y, z, 8)
     ctx.tick_block_entity(bench, 1)
-    ctx.assert(not bench.get_item_in_slot(1).has(), "Clear should empty the config.")
+    ctx.assert(bench.get_saved_list_size("config") == 0, "Clear should empty the config.")
     ctx.assert(bag.list_size("config") == 0, "Clear should empty the cell's partition.")
 
     # The Matter Cannon has four upgrade slots, and a storage cell two.
@@ -92,6 +94,18 @@ export tick(ctx: TestTickContext) {
     bench.set_item_in_slot(66, speed, 1)
     bag = bench.get_item_stack_in_slot(0).unwrap().get_data()
     ctx.assert(bag.list_size("upgrades") == 1, "A cannon should take a card in its third slot.")
+}
+
+# Presses a config slot with a stack on the cursor, which the workbench's next tick writes into the
+# cell.
+local _config(ctx: TestTickContext, bench: BlockEntity, level: Level, x: number, y: number, z: number, slot: number, it: Item) {
+    ctx.use_block(level, x, y, z)
+    ctx.set_carried_item(it)
+    ctx.click_screen(ctx.gui_left() + 16 + Math.remainder(slot - 1, 9) * 18, ctx.gui_top() + 37 + Math.floor((slot - 1) / 9) * 18, 0)
+    ctx.assert(ctx.get_carried_item().has(), "A config slot should take nothing from the cursor.")
+    ctx.clear_carried_item()
+    ctx.close_screen()
+    ctx.tick_block_entity(bench, 1)
 }
 
 # Presses one of the buttons left of the workbench's panel.

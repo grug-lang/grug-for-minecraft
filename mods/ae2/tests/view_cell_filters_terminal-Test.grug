@@ -77,7 +77,7 @@ export tick(ctx: TestTickContext) {
         ctx.close_screen()
         bench: BlockEntity = level.get_block_entity(x + 2, y, z).unwrap()
         bench.set_item_in_slot(0, view, 1)
-        bench.set_item_in_slot(1, stone, 1)
+        _filter(ctx, bench, stone)
         _put(level, x + 1, y, z, bench)
         step = 3
         ctx.not_done()
@@ -115,7 +115,7 @@ export tick(ctx: TestTickContext) {
         ctx.assert(not ctx.gui_item_view_item(0, 3).has(), "An inverted view cell should leave three rows.")
         ctx.close_screen()
         bench: BlockEntity = level.get_block_entity(x + 2, y, z).unwrap()
-        bench.set_item_in_slot(1, wool, 1)
+        _filter(ctx, bench, wool)
         bench.set_item_in_slot(64, item(resource_location("grug:me_fuzzy_card")), 1)
         _put(level, x + 1, y, z, bench)
         step = 5
@@ -151,6 +151,19 @@ local _row_in(bag: Store, name: string, damage: number, count: number) {
     bag.set_list_item("rows", at, "item", item(resource_location(name)))
     bag.set_list_number("rows", at, "damage", damage)
     bag.set_list_number("rows", at, "count", count)
+}
+
+# Keeps one type in the workbench's first fake config slot and lets it write the cell.
+local _filter(ctx: TestTickContext, bench: BlockEntity, it: Item) {
+    if bench.get_saved_list_size("config") > 0 {
+        bench.remove_saved_list_record("config", 0)
+    }
+    record: number = bench.append_saved_list_record("config")
+    bench.set_saved_list_number("config", record, "slot", 1)
+    bench.set_saved_list_item("config", record, it)
+    bench.set_saved_list_number("config", record, "damage", 0)
+    bench.set_saved_number("cw_action", 3)
+    ctx.tick_block_entity(bench, 1)
 }
 
 # Moves the workbench's configured view cell into the cable bus's first view-cell slot.
