@@ -3808,7 +3808,7 @@ local _carry_signal(store: Store, node: number, side: number, type: number) {
         if type == 28 {
             value = level.get_redstone_output(x, y, z, _opposite(side))
         } else {
-            value = Math.max(level.get_block_light(x, y, z), level.get_sky_light(x, y, z))
+            value = level.get_light(x, y, z)
         }
         me.set_saved_number(value_key, value)
         store.set_list_number("p2p", me.get_saved_number(_saved("p2p_row", side)) - 1, "value", value)
@@ -3859,10 +3859,8 @@ local _passed_light(store: Store, node: number, side: number) number {
     x: number = store.get_list_number("nodes", node, "x") + _dx(side)
     y: number = store.get_list_number("nodes", node, "y") + _dy(side)
     z: number = store.get_list_number("nodes", node, "z") + _dz(side)
-    if me.level().is_side_solid(x, y, z, _opposite(side)) {
-        return 0
-    }
-    return me.get_saved_number(_saved("p2p_value", side))
+    opacity: number = me.level().get_light_opacity(x, y, z)
+    return Math.floor(me.get_saved_number(_saved("p2p_value", side)) * (255 - opacity) / 255)
 }
 
 local _forward_items(store: Store, node: number, side: number) {

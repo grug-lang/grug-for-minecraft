@@ -5555,6 +5555,58 @@
 						}
 					]
 				},
+				"get_light": {
+					"description": "The light level, from 0 to 15, at the specified coordinates as the game computes it now: the larger of the light the blocks give and the sky's light, which night and weather dim. Forge's World.getBlockLightValue, Fabric's WorldView.getLightLevel.",
+					"return_type": {
+						"name": "number"
+					},
+					"parameters": [
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "z",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
+				"get_light_opacity": {
+					"description": "How much light the block at the specified coordinates stops, from 0 for air or glass to 255 for an opaque block; water and leaves are in between. Forge's Block.getLightOpacity, Fabric's BlockState.getOpacity, which counts to 15.",
+					"return_type": {
+						"name": "number"
+					},
+					"parameters": [
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "z",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
 				"get_liquid": {
 					"description": "The liquid that fills the space at the specified coordinates, as the still liquid's canonical name: minecraft:water for water, flowing or still, and minecraft:lava for lava, flowing or still. The answer is one of those two or none, and it is none when the space holds no liquid. The four older versions read the liquid from the block's material, so another mod's block that shares water's or lava's material answers as that liquid there, and another mod's fluid answers none on 1.20.6, whose names cover only water and lava. On 1.20.6 only a liquid block answers: kelp, seagrass, a bubble column and a waterlogged block hold water without being a liquid block, and they answer none. A flowing liquid is named by what it is rather than by the block id it is stored as, so a mod that compares the answer to a literal gets the same string on every loader. Level.get_block has no canonical name for a flowing liquid on the versions before 1.20.6 (#1626).",
 					"return_type": {
@@ -5999,6 +6051,35 @@
 						},
 						{
 							"name": "pitch",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
+				"prime_tnt": {
+					"description": "Replaces the minecraft:tnt block at the specified coordinates with the game's own primed TNT, which explodes after `fuse` ticks. It plays no sound. A cell that holds any other block is an err. Forge spawns an EntityTNTPrimed, Fabric a TntEntity.",
+					"parameters": [
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "z",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "fuse",
 							"type": {
 								"name": "number"
 							}

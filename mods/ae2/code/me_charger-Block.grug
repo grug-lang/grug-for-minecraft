@@ -69,14 +69,12 @@ export placed(world: Level, x: number, y: number, z: number, placer: Player) {
 }
 
 # BlockCharger.onActivated and TileCharger.activate: a click with an empty slot moves one certus
-# quartz crystal or chargeable tool from the hand into it, data and all, and a click with the slot
-# full drops what it holds. The reference drops in front of the charger; the port stores no
-# orientation, so it drops above. A sneaking click and the security check are not modelled, because
-# the host has neither on a block use. A wrench or memory card is left to its own use, as
-# AEBaseTileBlock.onBlockActivated acts on those first. The reference also charges the energy cells'
-# items, which the port's charger refuses because a placed energy cell would lose the stored power.
+# quartz crystal or chargeable item from the hand into it, data and all, and a click with the slot
+# full drops what it holds in front of the charger. A sneaking click is not the charger's. A wrench or
+# memory card is left to its own use, as AEBaseTileBlock.onBlockActivated acts on those first. The
+# reference also asks the world's spawn protection, which the host cannot read.
 export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
-    if _tool_takes_click(ctx, player) {
+    if ctx.is_sneaking() or _tool_takes_click(ctx, player) {
         ctx.decline_use()
         return
     }
@@ -95,10 +93,41 @@ export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, 
         return
     }
     stack: ItemStack = entity.get_item_stack_in_slot(0).unwrap()
-    dropped: ItemEntity = item_entity(world, x + 0.5, y + 1.0, z + 0.5, stack)
+    front: number = entity.get_forward()
+    dropped: ItemEntity = item_entity(world, x + 0.5 + _dx(front), y + 0.5 + _dy(front), z + 0.5 + _dz(front), stack)
     dropped.set_pickup_delay(10)
     dropped.entity().spawn(world)
     entity.take_item_from_slot(0, 1)
+}
+
+local _dx(side: number) number {
+    if side == 4 {
+        return -1
+    }
+    if side == 5 {
+        return 1
+    }
+    return 0
+}
+
+local _dy(side: number) number {
+    if side == 0 {
+        return -1
+    }
+    if side == 1 {
+        return 1
+    }
+    return 0
+}
+
+local _dz(side: number) number {
+    if side == 2 {
+        return -1
+    }
+    if side == 3 {
+        return 1
+    }
+    return 0
 }
 
 local _is_tool(held: Item) bool {
@@ -117,6 +146,9 @@ local _is_tool(held: Item) bool {
 # TileCharger.isItemValidForSlot: a certus quartz crystal or an item that stores AE.
 local _fits(held: Item) bool {
     if equals(held, item(resource_location("grug:me_certus_quartz_crystal"))) {
+        return true
+    }
+    if equals(held, item(resource_location("grug:me_energy_cell"))) or equals(held, item(resource_location("grug:me_dense_energy_cell"))) {
         return true
     }
     if equals(held, item(resource_location("grug:me_color_applicator"))) {

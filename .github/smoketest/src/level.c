@@ -75,6 +75,36 @@ static union grug_value Level_get_sky_light(ARGS) {
     return num(toy_sky_light(p[0], p[1], p[2]));
 }
 REGISTER("Level", "get_sky_light", Level_get_sky_light);
+// World.calculateSkylightSubtracted of 1.7.10 in clear weather: 0 at noon, 11 at midnight.
+static int sky_subtracted(void) {
+    const double pi = 3.14159265358979323846;
+    double turn = fmod(day_time, 24000.0) / 24000.0 - 0.25;
+    if (turn < 0) turn += 1.0;
+    double angle = turn + (1.0 - (cos(turn * pi) + 1.0) / 2.0 - turn) / 3.0;
+    double dark = 1.0 - (cos(angle * pi * 2.0) * 2.0 + 0.5);
+    dark = dark < 0 ? 0 : dark > 1 ? 1 : dark;
+    return (int)(dark * 11.0);
+}
+static union grug_value Level_get_light(ARGS) {
+    UNUSED;
+    long p[3];
+    pos_arg(a, p);
+    int sky = toy_sky_light(p[0], p[1], p[2]) - sky_subtracted(), block = toy_block_light(p[0], p[1], p[2]);
+    return num(sky > block ? sky : block);
+}
+REGISTER("Level", "get_light", Level_get_light);
+static union grug_value Level_get_light_opacity(ARGS) {
+    UNUSED;
+    long p[3];
+    pos_arg(a, p);
+    struct block* b = find_block(p[0], p[1], p[2]);
+    if (!b) return num(0);
+    const char* liquid = block_liquid(b->name);
+    if (liquid && !strcmp(liquid, "minecraft:water")) return num(3);
+    if (strstr(b->name, "leaves")) return num(1);
+    return num(toy_light_blocking(b->name) ? 255 : 0);
+}
+REGISTER("Level", "get_light_opacity", Level_get_light_opacity);
 // The limit every version before 1.20.6 has, which is the reference's own.
 static union grug_value Level_get_hostile_block_light_limit(ARGS) { UNUSED; return num(7); }
 REGISTER("Level", "get_hostile_block_light_limit", Level_get_hostile_block_light_limit);

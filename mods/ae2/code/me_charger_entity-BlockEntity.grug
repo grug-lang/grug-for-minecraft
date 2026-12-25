@@ -97,6 +97,7 @@ local _charge() bool {
         }
         give: number = Math.min(Math.min(150.0, me.get_energy_stored()), capacity - current)
         bag.set_number("internalCurrentPower", current + give)
+        bag.set_number("internalMaxPower", capacity)
         me.extract_energy(give)
         return true
     }
@@ -112,6 +113,12 @@ local _charge() bool {
 
 # AEConfig's battery sizes for the powered tools, and 0 for anything that stores no AE.
 local _capacity(held: Item) number {
+    if equals(held, item(resource_location("grug:me_energy_cell"))) {
+        return 200000.0
+    }
+    if equals(held, item(resource_location("grug:me_dense_energy_cell"))) {
+        return 1600000.0
+    }
     if equals(held, item(resource_location("grug:me_color_applicator"))) {
         return 20000.0
     }

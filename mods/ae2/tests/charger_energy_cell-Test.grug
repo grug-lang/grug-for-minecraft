@@ -1,0 +1,44 @@
+# BlockCharger.onActivated and TileCharger (Platform.isChargeable): the charger takes and charges an
+# energy cell item, a sneaking click is not its own, and it drops what it holds in front.
+step: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(600)
+}
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+    cell: Item = item(resource_location("grug:me_energy_cell"))
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_charger")
+        level.place_block(x + 1, y, z, "grug:me_creative_energy_cell")
+        charger: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        charger.set_orientation(3, 5)
+        ctx.set_held_item(player, cell)
+        ctx.set_sneaking(player, true)
+        ctx.use_block(level, x, y, z)
+        ctx.assert(not charger.get_item_in_slot(0).has(), "A sneaking click should not fill the charger.")
+        ctx.set_sneaking(player, false)
+        ctx.set_held_item(player, cell)
+        ctx.use_block(level, x, y, z)
+        ctx.assert(charger.get_item_in_slot(0).has(), "The charger should take an energy cell.")
+        step = 1
+        ctx.not_done()
+        return
+    }
+    charger: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    if charger.get_item_stack_in_slot(0).unwrap().get_data().get_number("internalCurrentPower") < 300.0 {
+        ctx.not_done()
+        return
+    }
+    ctx.remove_entities(level, "item")
+    ctx.use_block(level, x, y, z)
+    ctx.assert(not charger.get_item_in_slot(0).has(), "A second click should empty the charger.")
+    ctx.assert(level.count_item_entities_of(x, y, z + 1, 1, cell) == 1, "The cell should drop in front.")
+}

@@ -392,6 +392,8 @@ File.open(root: resource) File
 .get_height(x: number, z: number) number
 .get_hostile_block_light_limit() number
 .get_item_entity(x: number, y: number, z: number, radius: number, index: number) Option[ItemEntity]
+.get_light(x: number, y: number, z: number) number
+.get_light_opacity(x: number, y: number, z: number) number
 .get_liquid(x: number, y: number, z: number) Option[string]
 .get_mob_cap(category: string) number
 .get_player(name: string) Option[Player]
@@ -411,6 +413,7 @@ File.open(root: resource) File
 .place_block(x: number, y: number, z: number, block_name: string)
 .place_item(x: number, y: number, z: number, face: number, stack: ItemStack) bool
 .play_sound(x: number, y: number, z: number, sound: string, volume: number, pitch: number)
+.prime_tnt(x: number, y: number, z: number, fuse: number)
 .random_float() number
 .random_gaussian() number
 .random_int(bound: number) number

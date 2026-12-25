@@ -1,0 +1,37 @@
+# TileLightDetector and PartP2PLight read getBlockLightValue, which night dims: the fixture's signal
+# under open sky is 9 at noon and goes out at midnight, where only 4 of the sky's light is left.
+step: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(600)
+}
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 3
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        level.set_time(6000)
+        level.place_block(x, y - 1, z, "minecraft:stone")
+        level.place_block(x, y, z, "grug:me_light_detecting_fixture")
+        step = 1
+        ctx.not_done()
+        return
+    }
+    if step == 1 {
+        if level.get_redstone_output(x, y, z, 1) != 9 {
+            ctx.not_done()
+            return
+        }
+        level.set_time(18000)
+        step = 2
+        ctx.not_done()
+        return
+    }
+    if level.get_redstone_output(x, y, z, 1) != 0 {
+        ctx.not_done()
+    }
+}

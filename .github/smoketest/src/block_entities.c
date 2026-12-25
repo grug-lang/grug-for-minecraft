@@ -551,6 +551,7 @@ static const struct { const char* name; double resistance; } vanilla_resistance[
     {"minecraft:obsidian", 1200.0},
     {"minecraft:redstone_torch", 0.0},
     {"minecraft:stone", 6.0},
+    {"minecraft:tnt", 0.0},
 };
 double explosion_resistance(const char* name) {
     for (size_t i = 0; i < nblockdefs; i++) if (!strcmp(blockdefs[i].name, name)) return blockdefs[i].resistance;

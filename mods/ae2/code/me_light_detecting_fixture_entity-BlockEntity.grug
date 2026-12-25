@@ -1,6 +1,5 @@
 # TileLightDetector: every 31 ticks it reads the light at its own position and sends the light
-# less 6 out of every face. The light the sky gives is read as at full day, so the night does not
-# dim the signal (#2922).
+# less 6 out of every face.
 timer: number = 30
 
 export on_neighbor_change() {
@@ -92,7 +91,7 @@ export tick() {
     x: number = pos.x()
     y: number = pos.y()
     z: number = pos.z()
-    light: number = Math.max(level.get_block_light(x, y, z), level.get_sky_light(x, y, z))
+    light: number = level.get_light(x, y, z)
     strength: number = Math.max(0, light - 6)
     face: number = 0
     while face < 6 {

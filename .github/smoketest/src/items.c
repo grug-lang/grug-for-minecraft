@@ -38,7 +38,8 @@ static union grug_value hf_find_item(ARGS) {
     if (!rl) return fail("find_item: not a ResourceLocation");  // SMOKETEST_EXCL_BRANCH@2026-12-24T18:30Z: find_item() is only called with a ResourceLocation the host made, so the not-a-ResourceLocation refusal cannot be taken
     const char* name = rl->str;  // before new_obj, which may move the object table
     uint64_t found = 0;
-    if (!strncmp(name, "minecraft:", 10) || !strncmp(name, "grug:", 5)) found = item_named(name);
+    // A grug name is registered only when some mod has a block or item file for it.
+    if (!strncmp(name, "minecraft:", 10) || (!strncmp(name, "grug:", 5) && (block_file_of(name) || item_file_of(name)))) found = item_named(name);
     uint64_t o = new_obj(K_OPTION);
     if (found) {
         objs[o - 1].has = true;

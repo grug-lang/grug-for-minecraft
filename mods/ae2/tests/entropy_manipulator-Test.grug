@@ -3,17 +3,14 @@
 # clicked face; a sneaking right-click cools it instead. Every action costs 1600 AE and the tool acts
 # only while it holds more than that, so a tool at exactly 1600 does nothing at all. The arms below
 # are one per row of the reference's heat and cool tables, the three smelt outcomes it can produce,
-# the face the fire lands on, and the power gate. Two reference arms cannot be expressed by the host
-# and are recorded as deviations on #2958 rather than tested here: TNT is primed rather than heated,
-# which needs an entity type the host cannot spawn, and cooling stone bricks turns them into their
-# cracked metadata, which the host has no block metadata for. Priming Tiny TNT is tested with the
-# Tiny TNT. Cooling flowing water is
-# tested on the smoketest alone: its block name is the one a copy of the toy world can name, and a
-# real loader only produces it by letting water flow, which is the loader's own behaviour rather
-# than the item's. A click on 1.20.6 reaches the block by a packet, so each arm waits for the effect
-# it asked for instead of counting a fixed number of ticks. The power gate's arm is the one wait that
-# cannot end on a condition, because nothing happening is its whole assertion, so it waits the same
-# 80 tick bound a failing arm gets before it reads the world.
+# the face the fire lands on, and the power gate. Priming TNT and cracking stone bricks are tested in
+# tnt_priming-Test, and priming Tiny TNT with the Tiny TNT. Cooling flowing water is tested on the
+# smoketest alone: its block name is the one a copy of the toy world can name, and a real loader only
+# produces it by letting water flow, which is the loader's own behaviour rather than the item's. A
+# click on 1.20.6 reaches the block by a packet, so each arm waits for the effect it asked for
+# instead of counting a fixed number of ticks. The power gate's arm is the one wait that cannot end
+# on a condition, because nothing happening is its whole assertion, so it waits the same 80 tick
+# bound a failing arm gets before it reads the world.
 step: number = 0
 waited: number = 0
 gate_waited: number = 0

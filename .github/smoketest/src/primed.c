@@ -29,17 +29,36 @@ static struct primed* primed_of(uint64_t h) {
     return p->dead ? NULL : p;
 }
 
-static union grug_value hf_primed_block(ARGS) {
-    UNUSED;
-    if (!block_file_of(a[1]._string)) return fail("primed_block: '%s' is not a grug block", a[1]._string);
+static void hf_add_primed(struct primed p) {
     if (nprimed == capprimed) {
         capprimed = capprimed ? capprimed * 2 : 8;
         primeds = xrealloc(primeds, capprimed * sizeof *primeds);
     }
-    primeds[nprimed] = (struct primed){a[2]._number, a[3]._number, a[4]._number, 0.2, a[5]._number, xstrdup(a[1]._string), false, false};
-    return id(primed_handle(nprimed++));
+    primeds[nprimed++] = p;
+}
+
+static union grug_value hf_primed_block(ARGS) {
+    UNUSED;
+    if (!block_file_of(a[1]._string)) return fail("primed_block: '%s' is not a grug block", a[1]._string);
+    hf_add_primed((struct primed){a[2]._number, a[3]._number, a[4]._number, 0.2, a[5]._number, xstrdup(a[1]._string), false, false});
+    return id(primed_handle(nprimed - 1));
 }
 REGISTER(NULL, "primed_block", hf_primed_block);
+
+static union grug_value Level_prime_tnt(ARGS) {
+    UNUSED;
+    long p[3];
+    pos_arg(a, p);
+    struct block* b = find_block(p[0], p[1], p[2]);
+    if (!b || strcmp(b->name, "minecraft:tnt")) return fail("Level.prime_tnt: the block is not minecraft:tnt");
+    on_block_break(p[0], p[1], p[2]);
+    set_block(p[0], p[1], p[2], "minecraft:air");
+    hf_add_primed((struct primed){p[0] + 0.5, p[1] + 0.5, p[2] + 0.5, 0.2, a[4]._number, xstrdup("minecraft:tnt"), true, false});
+    world_written(2);
+    on_block_placed(p[0], p[1], p[2], "minecraft:air");
+    return none();
+}
+REGISTER("Level", "prime_tnt", Level_prime_tnt);
 
 static union grug_value Primed_spawn(ARGS) {
     UNUSED;
@@ -81,6 +100,10 @@ REGISTER("TestTickContext", "primed_block_count", TTC_primed_block_count);
 
 static void run_primed_export(size_t index, uint64_t fn) {
     struct grug_file_info* fi = block_file_of(primeds[index].block);
+    if (!fi) {
+        if (fn == block_primed_expired_fn) stubbed = true;  // the host does not model vanilla TNT's blast
+        return;
+    }
     void* ent = grug_create_entity(g_state, fi->file_id);
     uint64_t level = id(new_obj(K_LEVEL))._id;
     union grug_value args[2] = {id(level), id(primed_handle(index))};
