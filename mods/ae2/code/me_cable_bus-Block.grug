@@ -405,6 +405,12 @@ local _settings_name(type: number) string {
         return "grug:me_formation_plane"
     } else if type == 21 {
         return "grug:me_interface_part"
+    } else if type == 5 {
+        return "grug:me_terminal"
+    } else if type == 18 {
+        return "grug:me_crafting_terminal"
+    } else if type == 19 {
+        return "grug:me_pattern_terminal"
     }
     return ""
 }
@@ -423,7 +429,7 @@ local _save_part(entity: BlockEntity, side: number, type: number, bag: Store) {
     }
     list: string = _config_list(type)
     index: number = 0
-    while index < entity.get_saved_list_size(list) {
+    while _has_config(type) and index < entity.get_saved_list_size(list) {
         item_opt: Option[Item] = entity.get_saved_list_item(list, index)
         if item_opt.has() and entity.get_saved_list_number(list, index, "side") == side {
             config: number = bag.list_append("config")
@@ -453,7 +459,7 @@ local _load_part(entity: BlockEntity, side: number, type: number, bag: Store) {
     }
     list: string = _config_list(type)
     slot: number = 0
-    while slot < 63 {
+    while _has_config(type) and slot < 63 {
         _config_clear(entity, list, side, slot)
         slot = slot + 1
     }
@@ -484,8 +490,22 @@ local _setting_count(type: number) number {
     return 3
 }
 
+# A terminal keeps settings and no config slots.
+local _has_config(type: number) bool {
+    return type != 5 and type != 18 and type != 19
+}
+
 # The saved numbers, without their side, that hold a part's priority and config manager settings.
 local _setting(type: number, at: number) string {
+    # AbstractPartTerminal's config manager: the sort, the view mode and the sort direction.
+    if type == 5 or type == 18 or type == 19 {
+        if at == 0 {
+            return "term_sort"
+        } else if at == 1 {
+            return "term_view"
+        }
+        return "term_dir"
+    }
     if type == 6 {
         if at == 0 {
             return "bus_priority"

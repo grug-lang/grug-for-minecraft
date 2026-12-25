@@ -41,6 +41,13 @@ export tick(ctx: TestTickContext) {
     _round_trip(ctx, level, x + 6, y, z + 4, "grug:me_level_emitter", "le_mode_3")
     _round_trip(ctx, level, x + 8, y, z + 4, "grug:me_formation_plane", "plane_priority_3")
     _round_trip(ctx, level, x + 10, y, z + 4, "grug:me_interface_part", "iface_priority_3")
+    # A terminal keeps its view settings, and another kind of terminal refuses them.
+    _round_trip(ctx, level, x + 12, y, z + 4, "grug:me_terminal", "term_sort_3")
+    _round_trip(ctx, level, x + 14, y, z + 4, "grug:me_crafting_terminal", "term_view_3")
+    _round_trip(ctx, level, x + 16, y, z + 4, "grug:me_pattern_terminal", "term_dir_3")
+    _copy(ctx, level, x + 12, y, z + 4)
+    _paste(ctx, level, x + 14, y, z + 6)
+    ctx.assert(level.get_block_entity(x + 14, y, z + 6).unwrap().get_saved_number("term_sort_3") == 0, "A crafting terminal should refuse a terminal's settings.")
 }
 
 # Changes one setting of the first of two parts of a kind, and pastes it onto the second.
