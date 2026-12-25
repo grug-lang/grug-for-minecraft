@@ -776,6 +776,10 @@ local _monitor_insert(ctx: BlockUseContext, player: Player, entity: BlockEntity,
         ctx.take_held_item()
         count = count + 1
     }
+    who: string = String.concat("monitor_who/", String.from_number(store.get_number("next_tag") + 1))
+    store.remove(who)
+    store.list_append(who)
+    store.set_list_number(who, 0, String.concat("slot", String.from_number(player.get_held_slot())), count)
     _monitor_request(entity, store, node, side, it, damage, count, 0, 7, player)
     if _carries_data(kept) {
         _monitor_keep(store, kept.with_count(count))
@@ -810,13 +814,18 @@ local _monitor_insert_all(entity: BlockEntity, store: Store, node: number, side:
     damage: number = entity.get_saved_list_number("monitor_config", index, "damage")
     wanted: ItemStack = _monitor_stack(entity, index)
     count: number = 0
+    who: string = String.concat("monitor_who/", String.from_number(store.get_number("next_tag") + 1))
+    store.remove(who)
+    store.list_append(who)
     slot: number = 0
     while slot < 36 {
         stack_opt: Option[ItemStack] = player.get_inventory_stack(slot)
         if stack_opt.has() {
             stack: ItemStack = stack_opt.unwrap()
             if stack.matches(wanted) and stack.get_data().list_size("rows") == 0 {
-                count = count + player.take_inventory_items(slot, stack.count())
+                taken: number = player.take_inventory_items(slot, stack.count())
+                store.set_list_number(who, 0, String.concat("slot", String.from_number(slot)), taken)
+                count = count + taken
             }
         }
         slot = slot + 1
@@ -834,7 +843,9 @@ local _monitor_request(entity: BlockEntity, store: Store, node: number, side: nu
     tag: number = store.get_number("next_tag") + 1
     store.set_number("next_tag", tag)
     who: string = String.concat("monitor_who/", String.from_number(tag))
-    store.list_append(who)
+    if store.list_size(who) == 0 {
+        store.list_append(who)
+    }
     store.set_list_text(who, 0, "name", player.get_name())
     at: number = store.list_append("request")
     store.set_list_text("request", at, "grid", store.get_list_text("nodes", node, "grid"))

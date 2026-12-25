@@ -552,6 +552,7 @@ Option.new() Option[$Value]
 .close_screen()
 .get_cursor_stack() Option[ItemStack]
 .get_held_item() Option[Item]
+.get_held_slot() number
 .get_held_stack() Option[ItemStack]
 .get_inventory_stack(slot: number) Option[ItemStack]
 .get_name() string
@@ -563,6 +564,7 @@ Option.new() Option[$Value]
 .ray_trace(reach: number) Option[RayHit]
 .send_message(text: string)
 .set_cursor_stack(stack: ItemStack)
+.set_inventory_stack(slot: number, stack: ItemStack)
 .take_inventory_items(slot: number, count: number) number
 .yaw() number
 

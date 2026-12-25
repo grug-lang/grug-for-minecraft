@@ -1,15 +1,14 @@
-# A network with no room refuses a conversion monitor's sneaking insertion, and the stack goes back to
-# the player, as the reference puts it back in the hand. A player whose inventory has no room for it
-# gets it dropped in front of the part.
+# PartConversionMonitor.onPartShiftActivate (rv3-beta-6) with a network that has no storage: what it
+# refuses stays in the inventory slot it was taken from rather than in the first free one.
 step: number = 0
 
 export tick(ctx: TestTickContext) {
     level: Level = ctx.get_client_level()
-    store: Store = ctx.get_store()
     origin: Vec3 = ctx.get_origin()
     x: number = Math.floor(origin.x())
     y: number = Math.floor(origin.y())
     z: number = Math.floor(origin.z())
+    store: Store = ctx.get_store()
     player: Player = ctx.get_player()
     planks: Item = item(resource_location("minecraft:oak_planks"))
 
@@ -25,29 +24,41 @@ export tick(ctx: TestTickContext) {
         return
     }
     if step == 1 {
-        bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
-        node: number = bus.get_saved_number("node_slot") - 1
-        if node < 0 or store.get_list_number("nodes", node, "active") == 0 or store.get_number(_kind(node)) != 14 {
+        node: number = _slot(store, level, x + 1, y, z)
+        if node < 0 or store.get_list_number("nodes", node, "active") == 0 {
             ctx.not_done()
             return
         }
         ctx.set_held_item(player, planks)
+        ctx.use_block_face(level, x + 1, y, z, 2)
+        # The dirt holds the first slot while the planks take the second, and leaves it empty.
+        ctx.clear_inventory()
+        ctx.assert(player.give_stack(item_stack(item(resource_location("minecraft:dirt")), 0, 1)) == 0, "The dirt should fit.")
+        ctx.assert(player.give_stack(item_stack(planks, 0, 5)) == 0, "The planks should fit.")
+        ctx.assert(player.take_inventory_items(0, 1) == 1, "The dirt should leave.")
         ctx.set_sneaking(player, true)
         ctx.use_block_face(level, x + 1, y, z, 2)
         ctx.set_sneaking(player, false)
+        ctx.assert(not player.get_inventory_stack(1).has(), "The click should take the planks.")
         step = 2
         ctx.not_done()
         return
     }
-    if ctx.get_held_count(player) == 0 {
+    if not player.get_inventory_stack(1).has() {
+        ctx.assert(not player.get_inventory_stack(0).has(), "A refused stack should not move to the first slot.")
         ctx.not_done()
         return
     }
-    ctx.assert(ctx.get_held_count(player) == 1, "The refused stack should return to the player.")
-    ctx.assert(level.count_item_entities_of(x + 1, y, z - 1, 1, planks) == 0, "A returned stack should not also drop.")
+    ctx.assert(player.get_inventory_stack(1).unwrap().count() == 5, "All of the refused stack should return.")
 }
 
-local _kind(node: number) string {
-    key: string = String.concat("monitor_kind/", String.from_number(node))
-    return String.concat(key, "/2")
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    key: string = String.concat("node/", level.dimension())
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_number(key) - 1
 }

@@ -2668,6 +2668,9 @@ local _monitor_finish(store: Store, side: number, mode: number) {
                 if store.list_size(who) > 0 {
                     player: Option[Player] = me.level().get_player(store.get_list_text(who, 0, "name"))
                     if player.has() {
+                        if mode == 7 {
+                            amount = _monitor_return(store, who, player.unwrap(), given, amount)
+                        }
                         amount = player.unwrap().give_stack(given.with_count(amount))
                     }
                     store.remove(who)
@@ -2684,6 +2687,22 @@ local _monitor_finish(store: Store, side: number, mode: number) {
         store.remove(_res_key("held_stack", tag))
         me.remove_saved_list_record("bus_pending", index)
     }
+}
+
+# PartConversionMonitor.onPartShiftActivate leaves what the network refused in the slot it came from.
+# A slot the player has filled again since the click keeps what it holds. The answer is what is left.
+local _monitor_return(store: Store, who: string, player: Player, given: ItemStack, amount: number) number {
+    slot: number = 0
+    while slot < 36 and amount > 0 {
+        taken: number = store.get_list_number(who, 0, String.concat("slot", String.from_number(slot)))
+        if taken > 0 and not player.get_inventory_stack(slot).has() {
+            back: number = Math.min(taken, amount)
+            player.set_inventory_stack(slot, given.with_count(back))
+            amount = amount - back
+        }
+        slot = slot + 1
+    }
+    return amount
 }
 
 # PartPanel, PartSemiDarkPanel and PartDarkPanel: coloured light sources. A panel is a report part

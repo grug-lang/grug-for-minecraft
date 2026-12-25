@@ -7460,6 +7460,12 @@
 						]
 					}
 				},
+				"get_held_slot": {
+					"description": "The inventory slot the player's hand is on, 0 to 8, numbered as in `Player.get_inventory_stack`. Forge's equivalent is InventoryPlayer.currentItem, Fabric's is PlayerInventory.selectedSlot.",
+					"return_type": {
+						"name": "number"
+					}
+				},
 				"get_held_stack": {
 					"description": "The stack in the player's selected hotbar slot, or an empty Option for an empty hand. Unlike `get_held_item` this is the whole stack, so a mod reads its damage, its count and its `get_data`, which is where a portable cell's contents live. A stack written through this handle changes the stack in the hand, so a test fills an item's data in the hand the same way a slot's stack is filled.",
 					"return_type": {
@@ -7575,6 +7581,23 @@
 				"set_cursor_stack": {
 					"description": "Puts a stack on the cursor of the player's open screen, replacing what it held.",
 					"parameters": [
+						{
+							"name": "stack",
+							"type": {
+								"name": "ItemStack"
+							}
+						}
+					]
+				},
+				"set_inventory_stack": {
+					"description": "Puts a stack in one slot of the player's inventory, data and all, replacing what the slot held. The slot is numbered as in `Player.get_inventory_stack` and any other slot is an error. The passed stack is not changed. This is what returns a refused item to the very slot it was taken from, which `Player.give_stack` cannot choose. Forge's equivalent is IInventory.setInventorySlotContents, Fabric's is Inventory.setStack.",
+					"parameters": [
+						{
+							"name": "slot",
+							"type": {
+								"name": "number"
+							}
+						},
 						{
 							"name": "stack",
 							"type": {

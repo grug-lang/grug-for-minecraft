@@ -112,6 +112,23 @@ static union grug_value Player_take_inventory_items(ARGS) {
     return num(taken);
 }
 REGISTER("Player", "take_inventory_items", Player_take_inventory_items);
+// The toy player's selection never leaves the first hotbar slot (host.h).
+static union grug_value Player_get_held_slot(ARGS) { UNUSED; return num(0); }
+REGISTER("Player", "get_held_slot", Player_get_held_slot);
+static union grug_value Player_set_inventory_stack(ARGS) {
+    UNUSED;
+    struct inv_slot* sl = inventory_slot(a[1]._number, "Player.set_inventory_stack");
+    if (!sl) return none();
+    struct obj* st = get_obj(a[2]._id, K_ITEM_STACK);
+    sl->has = st->y > 0;
+    sl->item = st->val._id;
+    sl->damage = st->x;
+    sl->count = st->y;
+    sl->data = st->seed;
+    world_written(8);
+    return none();
+}
+REGISTER("Player", "set_inventory_stack", Player_set_inventory_stack);
 // The one name the toy world knows the player by. A loader answers the name the player joined with;
 // the smoketest has one player, so the biometric card writes this name and a test compares the card
 // against Player.get_name rather than a literal.
