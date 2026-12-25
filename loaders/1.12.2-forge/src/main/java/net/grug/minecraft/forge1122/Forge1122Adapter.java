@@ -1,10 +1,12 @@
 package net.grug.minecraft.forge1122;
 
+import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.core.GrugSide;
 import net.grug.minecraft.core.GrugTestBox;
 import net.grug.minecraft.core.GrugTestOrigin;
 import net.grug.minecraft.core.GrugWorldReady;
 import net.grug.minecraft.core.ModLoaderAdapter;
+import net.grug.minecraft.forge1122.block.entity.GrugBlockEntity;
 import net.grug.minecraft.grug.BlockDrop;
 import net.grug.minecraft.grug.BlockPos;
 import net.grug.minecraft.grug.Grug;
@@ -17,7 +19,9 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLiving;
 import net.minecraft.entity.item.EntityItem;
 import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.world.World;
@@ -29,13 +33,17 @@ import java.io.File;
 
 /**
  * The 1.12.2 Forge adapter (#3168), and the base of {@link Forge1122ClientAdapter}. What a boot and
- * a run of one test need is implemented: the level and its clock, the fixed start the room is built
- * around, the block reads and writes of the room, the entity sweeps and the server-side defaults.
- * Every other call throws, because the loader does not render yet and a guess at the game-facing
- * behaviour would be untested. Each one lands with the port or the test that reads it.
+ * the few tests the legs run need is implemented: the level and its clock, the fixed start the room
+ * is built around, the block reads and writes, the block entity, the entity sweeps and the
+ * server-side defaults. Every other call throws, because the loader does not render yet and a guess
+ * at the game-facing behaviour would be untested. Each one lands with the port or the test that
+ * reads it.
  */
 public class Forge1122Adapter implements ModLoaderAdapter {
     private static final String LOADER_NAME = "1.12.2-forge";
+
+    /** 1.12.2's NBT, for the test-only block entity edits a test asks for. */
+    private final GrugBlockEntityNbtAccess1122 blockEntityNbt = new GrugBlockEntityNbtAccess1122();
 
     /** The block names this loader's column of the canonical table holds. */
     private static final GrugVanillaBlocks.Loader BLOCKS = GrugVanillaBlocks.forLoader(LOADER_NAME);
@@ -173,17 +181,18 @@ public class Forge1122Adapter implements ModLoaderAdapter {
 
     @Override
     public Object getBlockEntity(Object levelObj, double x, double y, double z) {
-        throw unimplemented("getBlockEntity");
+        return ((World) levelObj).getTileEntity(at(x, y, z));
     }
 
     @Override
     public Object getBlockEntityLevel(Object blockEntityObj) {
-        throw unimplemented("getBlockEntityLevel");
+        return ((TileEntity) blockEntityObj).getWorld();
     }
 
     @Override
     public BlockPos getBlockPosOfBlockEntity(Object blockEntityObj) {
-        throw unimplemented("getBlockPosOfBlockEntity");
+        net.minecraft.util.math.BlockPos pos = ((TileEntity) blockEntityObj).getPos();
+        return new BlockPos(pos.getX(), pos.getY(), pos.getZ());
     }
 
     @Override
@@ -250,7 +259,7 @@ public class Forge1122Adapter implements ModLoaderAdapter {
 
     @Override
     public Object createItemStack(Object itemObj, double damage, double count) {
-        throw unimplemented("createItemStack");
+        return new ItemStack((Item) itemObj, (int) count, (int) damage);
     }
 
     @Override
@@ -322,7 +331,13 @@ public class Forge1122Adapter implements ModLoaderAdapter {
             return;
         }
         // Flag 3 notifies the neighbours and sends the change to clients.
-        ((World) levelObj).setBlockState(at(x, y, z), block.getDefaultState(), 3);
+        World world = (World) levelObj;
+        world.setBlockState(at(x, y, z), block.getDefaultState(), 3);
+        // A client's world skips the block's added hook, so the tile is initialized here.
+        TileEntity tile = world.getTileEntity(at(x, y, z));
+        if (tile instanceof GrugBlockEntity) {
+            ((GrugBlockEntity) tile).onRegistered();
+        }
     }
 
     @Override
@@ -379,7 +394,12 @@ public class Forge1122Adapter implements ModLoaderAdapter {
 
     @Override
     public String getBlock(Object levelObj, double x, double y, double z) {
-        throw unimplemented("getBlock");
+        Block block = ((World) levelObj).getBlockState(at(x, y, z)).getBlock();
+        ResourceLocation name = block.getRegistryName();
+        if (!"minecraft".equals(name.getNamespace())) {
+            return name.toString();
+        }
+        return BLOCKS.canonicalName(name.getPath());
     }
 
     @Override
@@ -473,12 +493,15 @@ public class Forge1122Adapter implements ModLoaderAdapter {
 
     @Override
     public double getStackCount(Object stackObj) {
-        throw unimplemented("getStackCount");
+        return ((ItemStack) stackObj).getCount();
     }
 
     @Override
     public long getGrugEntityHandle(Object blockEntityObj) {
-        throw unimplemented("getGrugEntityHandle");
+        if (blockEntityObj instanceof GrugBlockEntity) {
+            return ((GrugBlockEntity) blockEntityObj).getGrugEntityHandle();
+        }
+        return 0;
     }
 
     @Override
@@ -494,12 +517,12 @@ public class Forge1122Adapter implements ModLoaderAdapter {
 
     @Override
     public Object getStackItem(Object stackObj) {
-        throw unimplemented("getStackItem");
+        return ((ItemStack) stackObj).getItem();
     }
 
     @Override
     public double getStackDamage(Object stackObj) {
-        throw unimplemented("getStackDamage");
+        return ((ItemStack) stackObj).getMetadata();
     }
 
     @Override
@@ -552,17 +575,18 @@ public class Forge1122Adapter implements ModLoaderAdapter {
 
     @Override
     public GrugBlockEntityNbt.Access blockEntityNbt() {
-        throw unimplemented("blockEntityNbt");
+        return blockEntityNbt;
     }
 
     @Override
     public void tickBlockEntity(Object blockEntityObj) {
-        throw unimplemented("tickBlockEntity");
+        ((GrugBlockEntity) blockEntityObj).tick();
     }
 
     @Override
     public void redraw(Object blockEntityObj) {
-        throw unimplemented("redraw");
+        ((GrugBlockEntity) blockEntityObj).redraw();
+        GrugSavedDataSync.redrawn(blockEntityObj);
     }
 
     @Override
