@@ -2671,7 +2671,9 @@ local _monitor_finish(store: Store, side: number, mode: number) {
                         if mode == 7 {
                             amount = _monitor_return(store, who, player.unwrap(), given, amount)
                         }
-                        amount = player.unwrap().give_stack(given.with_count(amount))
+                        if amount > 0 {
+                            amount = player.unwrap().give_stack(given.with_count(amount))
+                        }
                     }
                     store.remove(who)
                 }
