@@ -527,6 +527,38 @@ static bool run_block_use(struct grug_file_info* fi, union grug_value level, con
     grug_deinit_entity(g_state, ent);
     return handled;
 }
+// Level.place_item: the held slot is the stack for the length of the call, so a part host's use
+// export reads and takes it as it does from a player's hand.
+static union grug_value Level_place_item(ARGS) {
+    UNUSED;
+    long p[3];
+    pos_arg(a, p);
+    int face = (int)a[4]._number;
+    struct obj* st = get_obj(a[5]._id, K_ITEM_STACK);
+    struct inv_slot held_stack = {.has = true, .item = st->val._id, .count = 1, .data = st->seed, .damage = st->x};
+    bool empty = st->y < 1;
+    struct block* cell = find_block(p[0], p[1], p[2]);
+    if (empty || (cell && strcmp(cell->name, "minecraft:air") && !block_replaceable(cell->name))) return boolean(false);
+    char name[128];
+    snprintf(name, sizeof name, "%s", objs[held_stack.item - 1].str);
+    const char* host = item_def(name).part_host;
+    if (!host) {
+        bool block_item = !strncmp(name, "grug:", 5) ? resolve_block(name) != BLOCK_UNRESOLVED : vanilla_block_item(name);
+        if (!block_item) return boolean(false);
+    }
+    const char* placed = host ? host : name;
+    set_block(p[0], p[1], p[2], placed);
+    world_written(2);
+    on_block_placed(p[0], p[1], p[2], placed);
+    if (!host) return boolean(true);
+    struct inv_slot before = inv[0];
+    inv[0] = held_stack;
+    run_block_use(block_file_of(host), a[0], p, face);
+    bool used = !inv[0].has || inv[0].count < 1;
+    inv[0] = before;
+    return boolean(used);
+}
+REGISTER("Level", "place_item", Level_place_item);
 // The click both use_block and use_block_face make. A face of -1 derives the face from the eye, as
 // use_block does; any other face is the one the test named, as use_block_face passes it, and the
 // block's use export reads it back through BlockUseContext.get_face.

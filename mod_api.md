@@ -400,6 +400,7 @@ File.open(root: resource) File
 .is_side_solid(x: number, y: number, z: number, face: number) bool
 .name() string
 .place_block(x: number, y: number, z: number, block_name: string)
+.place_item(x: number, y: number, z: number, face: number, stack: ItemStack) bool
 .play_sound(x: number, y: number, z: number, sound: string, volume: number, pitch: number)
 .random_float() number
 .random_gaussian() number

@@ -5757,6 +5757,44 @@
 						}
 					]
 				},
+				"place_item": {
+					"description": "Uses one of a stack in the empty or replaceable cell at x, y, z, as a player would who is not holding it: a block item places its block, and a part item (ItemInitContext.set_part_host) places its host block there, whose use export then answers with the stack in hand and the given face. Answers whether one item was used up; a cell that is not replaceable, and an item that places nothing, answer false and change nothing. The caller takes the item from wherever it keeps the stack. Forge's equivalent is ItemStack.tryPlaceItemIntoWorld with a FakePlayer, Fabric's is ItemStack.useOn with a FakePlayer.",
+					"return_type": {
+						"name": "bool"
+					},
+					"parameters": [
+						{
+							"name": "x",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "y",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "z",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "face",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "stack",
+							"type": {
+								"name": "ItemStack"
+							}
+						}
+					]
+				},
 				"play_sound": {
 					"description": "Plays a sound at a position for every player near enough to hear it. The name is the game's current sound event id, such as minecraft:block.chest.open, which each loader maps to the name its version uses. A volume above 1 carries further, and the game limits the pitch to between 0.5 and 2. Forge's equivalent is World.playSoundEffect, Fabric's Level.playSound.",
 					"parameters": [
