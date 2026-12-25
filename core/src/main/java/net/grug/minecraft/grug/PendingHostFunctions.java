@@ -233,12 +233,6 @@ class PendingHostFunctions {
         unsupported("Level.add_glow_particle");
     }
 
-    public static boolean Level_place_item(
-            long a0, double a1, double a2, double a3, double a4, long a5) {
-        unsupported("Level.place_item");
-        return false;
-    }
-
     public static void PrimedBlock_discard(long a0) {
         unsupported("PrimedBlock.discard");
     }

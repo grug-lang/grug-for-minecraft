@@ -127,6 +127,18 @@ public interface ModLoaderAdapter {
         return false;
     }
 
+    /**
+     * Places one of {@code stack} in the empty or replaceable cell at ({@code x}, {@code y}, {@code
+     * z}) as a player clicking {@code face} would (#2439), answering whether one was used up.
+     */
+    @GrugGenerated("the default of a loader that cannot place yet; no test reaches it")
+    default boolean placeItem(
+            Object levelObj, double x, double y, double z, int face, Object stackObj) {
+        Grug.hostFunctionErrorHappened(
+                Grug.statePtr, "Level.place_item is not implemented on this loader yet (#2439).");
+        return false;
+    }
+
     void openGui(Object playerObj, Object blockEntityObj, Object guiBuilderObj);
 
     // --- Logging Abstraction --- TODO: Give this section a better title

@@ -13,7 +13,7 @@ import net.minecraft.entity.mob.player.PlayerEntity;
 import net.minecraft.world.World;
 
 /** ItemInitContext.set_part_host: a click with a part item places its host block (#2439). */
-final class GrugPartPlacement {
+public final class GrugPartPlacement {
     private static final int[][] FACES = {
         {0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}
     };
@@ -47,7 +47,7 @@ final class GrugPartPlacement {
         return true;
     }
 
-    private static boolean replaceable(Block block) {
+    public static boolean replaceable(Block block) {
         if (block.material.isLiquid() || block == Block.FIRE) return true;
         if (!(block instanceof GrugBlock)) return false;
         GrugBlockData data =

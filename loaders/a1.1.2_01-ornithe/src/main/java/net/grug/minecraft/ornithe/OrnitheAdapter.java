@@ -56,6 +56,7 @@ import net.grug.minecraft.ornithe.client.GrugOverlayHost;
 import net.grug.minecraft.ornithe.client.GrugScreen;
 import net.grug.minecraft.ornithe.client.GrugScreenGeometry;
 import net.grug.minecraft.ornithe.item.GrugItem;
+import net.grug.minecraft.ornithe.item.GrugPartPlacement;
 import net.grug.minecraft.ornithe.mixin.ItemInHandRendererAccess;
 import net.grug.minecraft.ornithe.mixin.SoundEngineAccess;
 import net.grug.minecraft.ornithe.mixin.WorldRendererAccess;
@@ -2937,6 +2938,35 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
             return null;
         }
     }
+
+    @Override
+    public boolean placeItem(
+            Object levelObj, double x, double y, double z, int face, Object stackObj) {
+        World world = (World) levelObj;
+        ItemStack stack = (ItemStack) stackObj;
+        int blockX = (int) Math.floor(x);
+        int blockY = (int) Math.floor(y);
+        int blockZ = (int) Math.floor(z);
+        int before = GrugWorldAccess.blockId(world, blockX, blockY, blockZ);
+        Block there = before > 0 && before < Block.BY_ID.length ? Block.BY_ID[before] : null;
+        if (stack == null || stack.size <= 0) return false;
+        if (there != null && !GrugPartPlacement.replaceable(there)) return false;
+
+        // Alpha places through a player, so a throwaway one holds a copy of one of the stack and
+        // clicks the neighbour that the face of the cell touches.
+        PlayerEntity placer = new PlayerEntity(world) {};
+        ItemStack held = new ItemStack(stack.id, 1, stack.metadata);
+        placer.inventory.setItem(placer.inventory.selectedSlot, held);
+        int[] step = FACE_STEPS[face];
+        boolean used =
+                held.useOn(
+                        placer, world, blockX - step[0], blockY - step[1], blockZ - step[2], face);
+        return used && GrugWorldAccess.blockId(world, blockX, blockY, blockZ) != before;
+    }
+
+    private static final int[][] FACE_STEPS = {
+        {0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}
+    };
 
     @Override
     @GrugGenerated("screenshot/GL integration: failure paths a healthy run cannot enter")

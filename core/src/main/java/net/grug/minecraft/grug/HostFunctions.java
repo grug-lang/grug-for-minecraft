@@ -6120,6 +6120,28 @@ public class HostFunctions extends PendingHostFunctions {
         return withEntity(method, "item stack", stackId, use, missing);
     }
 
+    public static boolean Level_place_item(
+            long levelId, double x, double y, double z, double face, long stackId) {
+        String method = "Level.place_item";
+        return withEntity(
+                method,
+                "level",
+                levelId,
+                level ->
+                        withStack(
+                                method,
+                                stackId,
+                                stack -> {
+                                    if (!wholeInRange(method, "face", face, 0, 5)) {
+                                        return false;
+                                    }
+                                    return GrugCore.getAdapter()
+                                            .placeItem(level, x, y, z, (int) face, stack);
+                                },
+                                false),
+                false);
+    }
+
     public static double ItemStack_count(long stackId) {
         return withStack("ItemStack.count", stackId, GrugCore.getAdapter()::getStackCount, 0.0);
     }
