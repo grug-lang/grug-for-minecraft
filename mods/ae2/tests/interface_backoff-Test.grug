@@ -9,7 +9,6 @@ export tick(ctx: TestTickContext) {
     y: number = Math.floor(origin.y())
     z: number = Math.floor(origin.z())
     if waited == 0 {
-        ctx.set_max_ticks(1000)
         level.place_block(x, y, z, "grug:me_controller")
         level.place_block(x + 1, y, z, "grug:me_interface")
         iface: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
