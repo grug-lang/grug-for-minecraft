@@ -1,0 +1,5 @@
+# Fixture for set_stairs.
+export init(ctx: BlockInitContext) {
+    ctx.set_material("stone")
+    ctx.set_stairs()
+}
