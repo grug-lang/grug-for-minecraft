@@ -20,6 +20,9 @@ public class GrugGuiBuilder {
     public final List<RectDef> rects = new ArrayList<>();
     public final List<LabelDef> labels = new ArrayList<>();
 
+    /** The pressable parts of the GUI and the rules of its slots. */
+    public final GrugGuiWidgets widgets = new GrugGuiWidgets();
+
     /** The panel's size, which is a vanilla container screen's until {@code GUI.set_size}. */
     public int width = 176;
 

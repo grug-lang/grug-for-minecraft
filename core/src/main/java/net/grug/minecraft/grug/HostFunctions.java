@@ -31,6 +31,8 @@ import net.grug.minecraft.core.GrugWorldRevision;
 import net.grug.minecraft.core.ModLoaderAdapter;
 import net.grug.minecraft.gui.GrugGuiBuilder;
 import net.grug.minecraft.gui.GrugGuiLayoutCodec;
+import net.grug.minecraft.gui.GrugGuiWidgets;
+import net.grug.minecraft.gui.GrugShiftKey;
 
 import java.awt.image.BufferedImage;
 import java.io.File;
@@ -2988,6 +2990,242 @@ public class HostFunctions extends PendingHostFunctions {
                                 }));
     }
 
+    public static void GUI_add_button(
+            long guiId, String name, String label, double x, double y, double w, double h) {
+        addButton("GUI.add_button", guiId, name, label, x, y, w, h, false, false, false);
+    }
+
+    public static void GUI_add_top_button(
+            long guiId, String name, String label, double x, double y, double w, double h) {
+        addButton("GUI.add_top_button", guiId, name, label, x, y, w, h, true, false, false);
+    }
+
+    public static void GUI_add_cycle_button(
+            long guiId, String name, String label, double x, double y, double w, double h) {
+        addButton("GUI.add_cycle_button", guiId, name, label, x, y, w, h, false, true, false);
+    }
+
+    public static void GUI_add_press_area(
+            long guiId, String name, double x, double y, double w, double h) {
+        addButton("GUI.add_press_area", guiId, name, "", x, y, w, h, false, true, true);
+    }
+
+    private static void addButton(
+            String method,
+            long guiId,
+            String name,
+            String label,
+            double x,
+            double y,
+            double width,
+            double height,
+            boolean top,
+            boolean any,
+            boolean area) {
+        withEntity(
+                method,
+                "GUI",
+                guiId,
+                gui -> {
+                    GrugGuiWidgets widgets = ((GrugGuiBuilder) gui).widgets;
+                    if (!layoutRecordFits(method, widgets.buttons.size(), "buttons")
+                            || !layoutTextFits(method, name)
+                            || !layoutTextFits(method, label)) {
+                        return;
+                    }
+                    if (Double.isNaN(x)
+                            || Double.isInfinite(x)
+                            || Double.isNaN(y)
+                            || Double.isInfinite(y)) {
+                        Grug.hostFunctionErrorHappened(
+                                Grug.statePtr,
+                                method + ": The position has to be finite in both directions.");
+                        return;
+                    }
+                    if (!wholeInRange(method, "width", width, 1, 4096)
+                            || !wholeInRange(method, "height", height, 1, 4096)) {
+                        return;
+                    }
+                    widgets.buttons.add(
+                            new GrugGuiWidgets.Button(
+                                    name,
+                                    label,
+                                    (int) x,
+                                    (int) y,
+                                    (int) width,
+                                    (int) height,
+                                    top,
+                                    any,
+                                    area));
+                });
+    }
+
+    private static boolean wholeInRange(
+            String method, String what, double value, int least, int most) {
+        if (value >= least && value <= most && value == Math.floor(value)) {
+            return true;
+        }
+        Grug.hostFunctionErrorHappened(
+                Grug.statePtr,
+                method
+                        + ": The "
+                        + what
+                        + " has to be a whole number from "
+                        + least
+                        + " to "
+                        + most
+                        + ", and was "
+                        + String_from_number(value)
+                        + ".");
+        return false;
+    }
+
+    public static void GUI_add_press_grid(
+            long guiId, String name, double x, double y, double columns, double rows) {
+        withEntity(
+                "GUI.add_press_grid",
+                "GUI",
+                guiId,
+                gui -> {
+                    GrugGuiWidgets widgets = ((GrugGuiBuilder) gui).widgets;
+                    if (widgets.pressGrids.size() >= GrugGuiWidgets.MAX_PRESS_GRIDS) {
+                        Grug.hostFunctionErrorHappened(
+                                Grug.statePtr,
+                                "GUI.add_press_grid: A GUI holds at most 4 press grids, so this one"
+                                        + " is not added.");
+                        return;
+                    }
+                    if (!layoutTextFits("GUI.add_press_grid", name)) {
+                        return;
+                    }
+                    widgets.pressGrids.add(
+                            new GrugGuiWidgets.PressGrid(
+                                    name, (int) x, (int) y, (int) columns, (int) rows));
+                });
+    }
+
+    public static void GUI_add_ticker(long guiId, String name, double ticks) {
+        withEntity(
+                "GUI.add_ticker",
+                "GUI",
+                guiId,
+                gui -> {
+                    if (!(ticks >= 1) || ticks != Math.floor(ticks)) {
+                        Grug.hostFunctionErrorHappened(
+                                Grug.statePtr,
+                                "GUI.add_ticker: the ticks have to be a whole number of at least"
+                                        + " 1, and were "
+                                        + String_from_number(ticks)
+                                        + ".");
+                        return;
+                    }
+                    if (!layoutTextFits("GUI.add_ticker", name)) {
+                        return;
+                    }
+                    GrugGuiWidgets widgets = ((GrugGuiBuilder) gui).widgets;
+                    widgets.tickerName = name;
+                    widgets.tickerTicks = (int) ticks;
+                });
+    }
+
+    public static void GUI_set_shift_click_button(long guiId, String name) {
+        withEntity(
+                "GUI.set_shift_click_button",
+                "GUI",
+                guiId,
+                gui -> {
+                    if (layoutTextFits("GUI.set_shift_click_button", name)) {
+                        ((GrugGuiBuilder) gui).widgets.shiftClickButton = name;
+                    }
+                });
+    }
+
+    public static void GUI_add_slot_filter(long guiId, double slot, long itemId, double max) {
+        withEntity(
+                "GUI.add_slot_filter",
+                "GUI",
+                guiId,
+                gui ->
+                        withEntity(
+                                "GUI.add_slot_filter",
+                                "item",
+                                itemId,
+                                item -> {
+                                    GrugGuiBuilder builder = (GrugGuiBuilder) gui;
+                                    if (hasSlot("GUI.add_slot_filter", builder, slot)) {
+                                        builder.widgets.filters.add(
+                                                new GrugGuiWidgets.Filter(
+                                                        (int) slot, item, (int) max));
+                                    }
+                                }));
+    }
+
+    public static void GUI_set_slot_limit(long guiId, double slot, double limit) {
+        withEntity(
+                "GUI.set_slot_limit",
+                "GUI",
+                guiId,
+                gui -> {
+                    GrugGuiBuilder builder = (GrugGuiBuilder) gui;
+                    if (!hasSlot("GUI.set_slot_limit", builder, slot)) {
+                        return;
+                    }
+                    if (!(limit >= 1)) {
+                        Grug.hostFunctionErrorHappened(
+                                Grug.statePtr,
+                                "GUI.set_slot_limit: The limit has to be at least 1, and was "
+                                        + String_from_number(limit)
+                                        + ".");
+                        return;
+                    }
+                    builder.widgets.limits.add(new int[] {(int) slot, (int) limit});
+                });
+    }
+
+    private static boolean hasSlot(String method, GrugGuiBuilder builder, double slot) {
+        for (GrugGuiBuilder.SlotDef def : builder.slots) {
+            if (def.slot() == (int) slot) {
+                return true;
+            }
+        }
+        Grug.hostFunctionErrorHappened(
+                Grug.statePtr,
+                method + ": add_slot has added no slot " + String_from_number(slot) + ".");
+        return false;
+    }
+
+    public static void GUI_set_terminal_size(
+            long guiId, double width, double base, double reserved, double maxRows) {
+        withEntity(
+                "GUI.set_terminal_size",
+                "GUI",
+                guiId,
+                gui -> {
+                    String method = "GUI.set_terminal_size";
+                    if (!wholeInRange(method, "width", width, 1, 4096)
+                            || !wholeInRange(method, "base height", base, 0, 4096)
+                            || !wholeInRange(method, "reserved space", reserved, 0, 4096)
+                            || !wholeInRange(method, "row cap", maxRows, 3, 64)) {
+                        return;
+                    }
+                    GrugGuiBuilder builder = (GrugGuiBuilder) gui;
+                    builder.width = (int) width;
+                    builder.widgets.fit = true;
+                    builder.widgets.fitBase = (int) base;
+                    builder.widgets.fitReserved = (int) reserved;
+                    builder.widgets.fitMaxRows = (int) maxRows;
+                });
+    }
+
+    public static boolean Player_is_shift_down(long playerId) {
+        return GrugShiftKey.down();
+    }
+
+    public static void TestTickContext_set_shift_down(long ctxId, boolean shift) {
+        if (!requireTickContext("TestTickContext.set_shift_down", ctxId)) return;
+        GrugShiftKey.heldByTest = shift;
+    }
+
     public static void GUI_set_size(long guiId, double width, double height) {
         withEntity(
                 "GUI.set_size",
@@ -3000,6 +3238,7 @@ public class HostFunctions extends PendingHostFunctions {
                     GrugGuiBuilder builder = (GrugGuiBuilder) gui;
                     builder.width = (int) width;
                     builder.height = (int) height;
+                    builder.widgets.fit = false;
                 });
     }
 
@@ -3130,7 +3369,10 @@ public class HostFunctions extends PendingHostFunctions {
                         return;
                     }
 
-                    builder.resolveBottomEdge();
+                    // A fitted panel's height is the client's window's, so the client resolves it.
+                    if (!builder.widgets.fit) {
+                        builder.resolveBottomEdge();
+                    }
                     GrugCore.getAdapter().openGui(player, be, builder);
                 });
     }

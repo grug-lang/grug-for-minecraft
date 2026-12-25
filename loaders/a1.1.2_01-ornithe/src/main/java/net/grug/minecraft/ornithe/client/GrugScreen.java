@@ -4,16 +4,21 @@ import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugSavedNumbers;
 import net.grug.minecraft.grug.GrugSavedStrings;
 import net.grug.minecraft.gui.GrugGuiBuilder;
+import net.grug.minecraft.gui.GrugGuiWidgets;
+import net.grug.minecraft.gui.GrugShiftKey;
 import net.grug.minecraft.ornithe.GrugAlphaMenu;
 import net.grug.minecraft.ornithe.control.GrugControlAlphaClient;
 import net.grug.minecraft.ornithe.gui.GrugScreenClickPacket;
 import net.grug.minecraft.ornithe.gui.GrugScreenClosePacket;
+import net.grug.minecraft.ornithe.gui.GrugScreenPressPacket;
 import net.minecraft.block.Block;
 import net.minecraft.block.entity.BlockEntity;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.mob.player.ClientPlayerEntity;
 import net.minecraft.client.entity.mob.player.LocalClientPlayerEntity;
 import net.minecraft.client.gui.screen.inventory.menu.InventoryMenuScreen;
 import net.minecraft.client.gui.screen.inventory.menu.InventoryMenuSlot;
+import net.minecraft.client.render.Window;
 import net.minecraft.entity.mob.player.PlayerEntity;
 import net.minecraft.entity.mob.player.PlayerInventory;
 import net.minecraft.inventory.Inventory;
@@ -38,6 +43,9 @@ public class GrugScreen extends InventoryMenuScreen {
     private final String texturePath;
     private boolean textureLoaded;
     private int textureId = -1;
+
+    /** The game ticks since the ticker last pressed. */
+    private int tickerAge;
 
     /**
      * The window id a server installed the menu under, or -1 for a screen the client opened itself.
@@ -116,6 +124,7 @@ public class GrugScreen extends InventoryMenuScreen {
         }
         // The menu carries its position, so a bar reads the block entity the client holds now
         // rather than the placeholder this screen opened on (#3037).
+        fit(layout);
         GrugAlphaMenu menu =
                 GrugAlphaMenu.build(
                         player.inventory,
@@ -175,7 +184,15 @@ public class GrugScreen extends InventoryMenuScreen {
             return;
         }
 
+        fit(layout);
         BlockEntity blockEntity = (BlockEntity) inventory;
+        // A redraw over the same block entity keeps the carried stack, which the closing screen
+        // would otherwise drop.
+        ItemStack carried = null;
+        if (isOpenOver(inventory)) {
+            carried = player.inventory.cursorItem;
+            player.inventory.cursorItem = null;
+        }
         MinecraftInstance.get()
                 .openScreen(
                         new GrugScreen(
@@ -186,6 +203,26 @@ public class GrugScreen extends InventoryMenuScreen {
                                 blockEntity.x,
                                 blockEntity.y,
                                 blockEntity.z));
+        if (carried != null) {
+            player.inventory.cursorItem = carried;
+        }
+    }
+
+    /** Fits a terminal's panel to the window the screen opens on. */
+    private static void fit(GrugGuiBuilder layout) {
+        GrugGuiWidgets widgets = layout.widgets;
+        if (!widgets.fit) {
+            return;
+        }
+        Minecraft client = MinecraftInstance.get();
+        widgets.fitRows =
+                GrugGuiWidgets.rows(
+                        new Window(client.width, client.height).getHeight(),
+                        widgets.fitBase,
+                        widgets.fitReserved,
+                        widgets.fitMaxRows);
+        layout.height = widgets.fitBase + widgets.fitRows * 18 + widgets.fitReserved;
+        layout.resolveBottomEdge();
     }
 
     /**
@@ -198,7 +235,24 @@ public class GrugScreen extends InventoryMenuScreen {
      */
     @Override
     protected void mouseClicked(int mouseX, int mouseY, int button) {
+        String press =
+                layout.widgets.pressAt(
+                        mouseX - (width - backgroundWidth) / 2,
+                        mouseY - (height - backgroundHeight) / 2,
+                        button,
+                        backgroundHeight);
+        if (press != null) {
+            press(press);
+            return;
+        }
         if (windowId < 0) {
+            if (shiftClicked(slotAt(mouseX, mouseY))) {
+                return;
+            }
+            if (layout.widgets.restrictsSlots()) {
+                clickOwnSlots(mouseX, mouseY, button);
+                return;
+            }
             super.mouseClicked(mouseX, mouseY, button);
             return;
         }
@@ -218,7 +272,68 @@ public class GrugScreen extends InventoryMenuScreen {
         }
         Connection connection = GrugControlAlphaClient.clientConnectionForScreens();
         if (connection != null) {
-            connection.send(new GrugScreenClickPacket(windowId, slot, button));
+            connection.send(new GrugScreenClickPacket(windowId, slot, button, shiftDown()));
+        }
+    }
+
+    private static boolean shiftDown() {
+        return Keyboard.isKeyDown(Keyboard.KEY_LSHIFT) || Keyboard.isKeyDown(Keyboard.KEY_RSHIFT);
+    }
+
+    /** Sends one press to the block that owns the screen. */
+    private void press(String press) {
+        if (windowId < 0) {
+            BlockEntity entity = (BlockEntity) menu.blockEntity;
+            GrugAlphaMenu.press(
+                    entity, minecraft.player, press, shiftDown() || GrugShiftKey.heldByTest);
+            return;
+        }
+        Connection connection = GrugControlAlphaClient.clientConnectionForScreens();
+        if (connection != null) {
+            connection.send(new GrugScreenPressPacket(windowId, press, shiftDown()));
+        }
+    }
+
+    /**
+     * Whether a singleplayer shift press on a player slot holding a stack was a button's instead of
+     * the game's move. A server-held screen's is decided by the server.
+     */
+    private boolean shiftClicked(int slot) {
+        if (!(shiftDown() || GrugShiftKey.heldByTest)) {
+            return false;
+        }
+        String press = menu.shiftPress(slot);
+        if (press == null) {
+            return false;
+        }
+        press(press);
+        return true;
+    }
+
+    /**
+     * A singleplayer click on a screen with filtered or limited slots, which the game's own handler
+     * does not know about, so the menu applies it with the game's own cursor.
+     */
+    private void clickOwnSlots(int mouseX, int mouseY, int button) {
+        if (GrugOverlayHost.click(this, mouseX, mouseY, button, shiftDown())) {
+            return;
+        }
+        int slot = slotAt(mouseX, mouseY);
+        if (slot == GrugScreenClickPacket.OUTSIDE && !outsidePanel(mouseX, mouseY)) {
+            return;
+        }
+        menu.cursor = minecraft.player.inventory.cursorItem;
+        menu.click(minecraft.player, slot, button);
+        minecraft.player.inventory.cursorItem = menu.cursor;
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        GrugGuiWidgets widgets = layout.widgets;
+        if (!widgets.tickerName.isEmpty() && ++tickerAge >= widgets.tickerTicks) {
+            tickerAge = 0;
+            press(widgets.tickerName + ":");
         }
     }
 
@@ -342,6 +457,31 @@ public class GrugScreen extends InventoryMenuScreen {
                     image.v(),
                     image.width(),
                     image.height());
+        }
+        drawButtons(x, y);
+    }
+
+    /** Draws the buttons as the game's own, from its GUI sheet, with their labels. */
+    private void drawButtons(int left, int top) {
+        for (GrugGuiWidgets.Button button : layout.widgets.buttons) {
+            if (button.area) {
+                continue;
+            }
+            int x = left + button.x;
+            int y = top + (button.y < 0 && !button.top ? button.y + layout.height : button.y);
+            GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+            minecraft.textureManager.bind(minecraft.textureManager.load("/gui/gui.png"));
+            int half = button.width / 2;
+            drawTexture(x, y, 0, 66, half, button.height);
+            drawTexture(
+                    x + half,
+                    y,
+                    200 - (button.width - half),
+                    66,
+                    button.width - half,
+                    button.height);
+            drawCenteredString(
+                    textRenderer, button.label, x + half, y + (button.height - 8) / 2, 0xE0E0E0);
         }
     }
 

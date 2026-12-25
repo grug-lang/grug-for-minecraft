@@ -27,11 +27,6 @@ class PendingHostFunctions {
         unsupported("CraftingContext.set_result");
     }
 
-    public static void GUI_add_button(
-            long a0, String a1, String a2, double a3, double a4, double a5, double a6) {
-        unsupported("GUI.add_button");
-    }
-
     public static void GUI_add_filtered_block_slot(
             long a0, long a1, double a2, double a3, double a4, long a5) {
         unsupported("GUI.add_filtered_block_slot");
@@ -49,11 +44,6 @@ class PendingHostFunctions {
         unsupported("GUI.add_item_view");
     }
 
-    public static void GUI_add_press_area(
-            long a0, String a1, double a2, double a3, double a4, double a5) {
-        unsupported("GUI.add_press_area");
-    }
-
     public static void GUI_add_scrollbar(
             long a0, String a1, double a2, double a3, double a4, double a5, double a6, double a7) {
         unsupported("GUI.add_scrollbar");
@@ -64,22 +54,9 @@ class PendingHostFunctions {
         unsupported("GUI.add_search_field");
     }
 
-    public static void GUI_add_slot_filter(long a0, double a1, long a2, double a3) {
-        unsupported("GUI.add_slot_filter");
-    }
-
     public static void GUI_add_text_field(
             long a0, String a1, String a2, double a3, double a4, double a5, double a6) {
         unsupported("GUI.add_text_field");
-    }
-
-    public static void GUI_add_ticker(long a0, String a1, double a2) {
-        unsupported("GUI.add_ticker");
-    }
-
-    public static void GUI_add_top_button(
-            long a0, String a1, String a2, double a3, double a4, double a5, double a6) {
-        unsupported("GUI.add_top_button");
     }
 
     public static void GUI_open_item(long a0, long a1, long a2) {
@@ -88,18 +65,6 @@ class PendingHostFunctions {
 
     public static void GUI_set_item_view_button(long a0, String a1) {
         unsupported("GUI.set_item_view_button");
-    }
-
-    public static void GUI_set_shift_click_button(long a0, String a1) {
-        unsupported("GUI.set_shift_click_button");
-    }
-
-    public static void GUI_set_slot_limit(long a0, double a1, double a2) {
-        unsupported("GUI.set_slot_limit");
-    }
-
-    public static void GUI_set_terminal_size(long a0, double a1, double a2, double a3, double a4) {
-        unsupported("GUI.set_terminal_size");
     }
 
     public static void HarvestContext_drop(long a0, long a1) {
@@ -117,11 +82,6 @@ class PendingHostFunctions {
 
     public static boolean HarvestContext_silk_touch(long a0) {
         unsupported("HarvestContext.silk_touch");
-        return false;
-    }
-
-    public static boolean Player_is_shift_down(long a0) {
-        unsupported("Player.is_shift_down");
         return false;
     }
 
@@ -198,10 +158,6 @@ class PendingHostFunctions {
         unsupported("TestTickContext.set_custom_name");
     }
 
-    public static void TestTickContext_set_shift_down(long a0, boolean a1) {
-        unsupported("TestTickContext.set_shift_down");
-    }
-
     public static double TestTickContext_sheep_color(long a0, long a1) {
         unsupported("TestTickContext.sheep_color");
         return 0;
@@ -260,19 +216,9 @@ class PendingHostFunctions {
         unsupported("BreakSpeedContext.set_speed");
     }
 
-    public static void GUI_add_cycle_button(
-            long a0, String a1, String a2, double a3, double a4, double a5, double a6) {
-        unsupported("GUI.add_cycle_button");
-    }
-
     public static void GUI_add_overlay_rect(
             long a0, double a1, double a2, double a3, double a4, long a5) {
         unsupported("GUI.add_overlay_rect");
-    }
-
-    public static void GUI_add_press_grid(
-            long a0, String a1, double a2, double a3, double a4, double a5) {
-        unsupported("GUI.add_press_grid");
     }
 
     public static void GUI_add_stack_filter(long a0, long a1) {

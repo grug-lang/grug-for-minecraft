@@ -15,6 +15,7 @@ import net.grug.minecraft.grug.GrugQuad;
 import net.grug.minecraft.grug.GrugShape;
 import net.grug.minecraft.grug.GrugShapes;
 import net.grug.minecraft.grug.GrugSlabStairs;
+import net.grug.minecraft.gui.GrugShiftKey;
 import net.grug.minecraft.ornithe.GrugStackData;
 import net.grug.minecraft.ornithe.block.entity.GrugBlockEntity;
 import net.minecraft.block.Block;
@@ -184,6 +185,23 @@ public class GrugBlock extends BlockWithBlockEntity {
             }
         }
         return super.use(world, x, y, z, player);
+    }
+
+    /** Hands one screen press to the block's {@code gui_button} export. */
+    public void grugGuiButton(
+            World world, int x, int y, int z, PlayerEntity player, String press, boolean shift) {
+        long blockHandle = Grug.createEntity(this.blockFileId);
+        if (blockHandle != 0) {
+            long worldId = GrugEntities.addEntity(GrugEntityType.Level, world);
+            long playerId = GrugEntities.addEntity(GrugEntityType.Player, player);
+            GrugShiftKey.heldAtPress = shift;
+            try {
+                ExportFns.Block_gui_button(blockHandle, worldId, x, y, z, playerId, press);
+            } finally {
+                GrugShiftKey.heldAtPress = false;
+                Grug.destroyEntity(blockHandle);
+            }
+        }
     }
 
     /**

@@ -132,6 +132,77 @@ public final class GrugGuiLayoutCodec {
             out.writeFloat(label.scale());
             out.writeInt(label.maxWidth());
         }
+        writeWidgets(out, layout.widgets);
+    }
+
+    /** The pressable parts; a slot's rules stay with the server, which applies its clicks. */
+    private static void writeWidgets(DataOutput out, GrugGuiWidgets widgets) throws IOException {
+        writeCount(out, widgets.buttons.size(), "buttons");
+        for (GrugGuiWidgets.Button button : widgets.buttons) {
+            writeText(out, button.name);
+            writeText(out, button.label);
+            out.writeInt(button.x);
+            out.writeInt(button.y);
+            out.writeInt(button.width);
+            out.writeInt(button.height);
+            out.writeBoolean(button.top);
+            out.writeBoolean(button.any);
+            out.writeBoolean(button.area);
+        }
+        writeCount(out, widgets.pressGrids.size(), "press grids");
+        for (GrugGuiWidgets.PressGrid grid : widgets.pressGrids) {
+            writeText(out, grid.name);
+            out.writeInt(grid.x);
+            out.writeInt(grid.y);
+            out.writeInt(grid.columns);
+            out.writeInt(grid.rows);
+        }
+        writeText(out, widgets.shiftClickButton);
+        writeText(out, widgets.tickerName);
+        out.writeInt(widgets.tickerTicks);
+        out.writeBoolean(widgets.fit);
+        out.writeInt(widgets.fitBase);
+        out.writeInt(widgets.fitReserved);
+        out.writeInt(widgets.fitMaxRows);
+    }
+
+    private static void readWidgets(DataInputStream in, boolean keep, GrugGuiWidgets widgets)
+            throws IOException {
+        int buttons = readCount(in, "buttons");
+        for (int i = 0; i < buttons; i++) {
+            String name = readText(in, keep);
+            String label = readText(in, keep);
+            int x = in.readInt();
+            int y = in.readInt();
+            int width = in.readInt();
+            int height = in.readInt();
+            boolean top = in.readBoolean();
+            boolean any = in.readBoolean();
+            boolean area = in.readBoolean();
+            if (keep) {
+                widgets.buttons.add(
+                        new GrugGuiWidgets.Button(
+                                name, label, x, y, width, height, top, any, area));
+            }
+        }
+        int grids = readCount(in, "press grids");
+        for (int i = 0; i < grids; i++) {
+            String name = readText(in, keep);
+            int x = in.readInt();
+            int y = in.readInt();
+            int columns = in.readInt();
+            int rows = in.readInt();
+            if (keep) {
+                widgets.pressGrids.add(new GrugGuiWidgets.PressGrid(name, x, y, columns, rows));
+            }
+        }
+        widgets.shiftClickButton = readText(in, keep);
+        widgets.tickerName = readText(in, keep);
+        widgets.tickerTicks = in.readInt();
+        widgets.fit = in.readBoolean();
+        widgets.fitBase = in.readInt();
+        widgets.fitReserved = in.readInt();
+        widgets.fitMaxRows = in.readInt();
     }
 
     /** Reads what {@link #write} wrote, refusing a text length no layout can hold. */
@@ -273,6 +344,7 @@ public final class GrugGuiLayoutCodec {
                         new GrugGuiBuilder.LabelDef(text, x, y, color, align, scale, maxWidth));
             }
         }
+        readWidgets(in, keep, layout.widgets);
         return layout;
     }
 

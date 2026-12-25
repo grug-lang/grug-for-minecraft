@@ -7,6 +7,7 @@ import net.grug.minecraft.ornithe.gui.GrugScreenClickPacket;
 import net.grug.minecraft.ornithe.gui.GrugScreenClosePacket;
 import net.grug.minecraft.ornithe.gui.GrugScreenContentPacket;
 import net.grug.minecraft.ornithe.gui.GrugScreenOpenPacket;
+import net.grug.minecraft.ornithe.gui.GrugScreenPressPacket;
 import net.grug.minecraft.ornithe.gui.GrugUseBlockPacket;
 import net.minecraft.network.packet.Packet;
 
@@ -40,6 +41,7 @@ public abstract class PacketRegisterMixin {
         register(GrugScreenContentPacket.ID, GrugScreenContentPacket.class);
         register(GrugScreenClickPacket.ID, GrugScreenClickPacket.class);
         register(GrugScreenClosePacket.ID, GrugScreenClosePacket.class);
+        register(GrugScreenPressPacket.ID, GrugScreenPressPacket.class);
         // The click whose screen is the client's own in this generation (#1494): the server makes
         // the click in its world and sends this, which the client runs on its own copy.
         register(GrugUseBlockPacket.ID, GrugUseBlockPacket.class);

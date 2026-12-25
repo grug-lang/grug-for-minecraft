@@ -1,10 +1,13 @@
 package net.grug.minecraft.ornithe;
 
+import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugLiveContainers;
 import net.grug.minecraft.core.GrugMenuClick;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.gui.GrugGuiBuilder;
+import net.grug.minecraft.ornithe.block.GrugBlock;
 import net.grug.minecraft.ornithe.block.entity.GrugBlockEntity;
+import net.minecraft.block.Block;
 import net.minecraft.entity.mob.player.PlayerEntity;
 import net.minecraft.entity.mob.player.PlayerInventory;
 import net.minecraft.inventory.Inventory;
@@ -74,6 +77,9 @@ public final class GrugAlphaMenu {
      */
     private final net.minecraft.world.World world;
 
+    /** The layout the table was built from, for its filtered and limited slots. */
+    private GrugGuiBuilder layout;
+
     private final int blockX;
     private final int blockY;
     private final int blockZ;
@@ -131,6 +137,7 @@ public final class GrugAlphaMenu {
                         x,
                         y,
                         z);
+        menu.layout = layout;
 
         for (GrugGuiBuilder.CraftingGridDef grid : layout.craftingGrids) {
             for (int row = 0; row < 3; row++) {
@@ -177,6 +184,38 @@ public final class GrugAlphaMenu {
             }
         }
         return menu;
+    }
+
+    /**
+     * The press a shift press on slot {@code index} makes instead of the game's move, or null: only
+     * a player slot holding a stack has one, and only when the layout names a button for it.
+     */
+    public String shiftPress(int index) {
+        String name = layout.widgets.shiftClickButton;
+        if (name.isEmpty() || index < 0 || index >= slots.size()) {
+            return null;
+        }
+        Slot slot = slots.get(index);
+        return slot.inventory == playerInventory && itemOf(slot) != null
+                ? name + ":" + slot.index
+                : null;
+    }
+
+    /** Hands one screen press to the block at {@code entity}'s position. */
+    public static void press(
+            net.minecraft.block.entity.BlockEntity entity,
+            PlayerEntity player,
+            String press,
+            boolean shift) {
+        if (entity == null) {
+            return;
+        }
+        Block block = Block.BY_ID[entity.world.getBlock(entity.x, entity.y, entity.z)];
+        if (block instanceof GrugBlock) {
+            ((GrugBlock) block)
+                    .grugGuiButton(
+                            entity.world, entity.x, entity.y, entity.z, player, press, shift);
+        }
     }
 
     /**
@@ -245,6 +284,8 @@ public final class GrugAlphaMenu {
         if (inSlot == null && cursor == null) {
             return;
         }
+        int limit = limitOf(slot);
+        boolean accepted = cursor == null || accepts(slot, cursor);
         if (inSlot != null && cursor == null) {
             int amount = button == 0 ? inSlot.size : (inSlot.size + 1) / 2;
             cursor = GrugInventoryAccess.removeItem(slot.inventory, slot.index, amount);
@@ -254,10 +295,10 @@ public final class GrugAlphaMenu {
             if (slot.result && blockEntity != null) {
                 blockEntity.notifyOutputTaken(amount);
             }
-        } else if (inSlot == null && cursor != null && !slot.result) {
+        } else if (inSlot == null && cursor != null && !slot.result && accepted) {
             int amount = button == 0 ? cursor.size : 1;
-            if (amount > MAX_STACK_SIZE) {
-                amount = MAX_STACK_SIZE;
+            if (amount > limit) {
+                amount = limit;
             }
             GrugInventoryAccess.setItem(slot.inventory, slot.index, split(cursor, amount));
             if (cursor.size == 0) {
@@ -265,8 +306,11 @@ public final class GrugAlphaMenu {
             }
         } else if (inSlot != null && cursor != null) {
             if (!slot.result) {
+                if (!accepted) {
+                    return;
+                }
                 if (inSlot.id != cursor.id) {
-                    if (cursor.size <= MAX_STACK_SIZE) {
+                    if (cursor.size <= limit) {
                         GrugInventoryAccess.setItem(slot.inventory, slot.index, cursor);
                         cursor = inSlot;
                     }
@@ -274,6 +318,7 @@ public final class GrugAlphaMenu {
                     int amount =
                             GrugMenuClick.mergeAmount(
                                     button, cursor.size, inSlot.size, cursor.getMaxSize());
+                    amount = Math.min(amount, limit - inSlot.size);
                     if (amount > 0) {
                         split(cursor, amount);
                         if (cursor.size == 0) {
@@ -300,6 +345,31 @@ public final class GrugAlphaMenu {
                 }
             }
         }
+    }
+
+    /** The most {@code slot} holds: only a block inventory slot can be limited. */
+    private int limitOf(Slot slot) {
+        return slot.inventory == blockInventory && !slot.result
+                ? layout.widgets.limit(slot.index, MAX_STACK_SIZE)
+                : MAX_STACK_SIZE;
+    }
+
+    /** Whether {@code slot}'s filters take {@code stack}; only a block inventory slot has any. */
+    private boolean accepts(Slot slot, ItemStack stack) {
+        if (slot.inventory != blockInventory || slot.result || layout.widgets.filters.isEmpty()) {
+            return true;
+        }
+        return layout.widgets.accepts(
+                slot.index,
+                GrugCore.getAdapter().getStackItem(stack),
+                index -> {
+                    ItemStack held = blockInventory.getItem(index);
+                    return held == null ? null : GrugCore.getAdapter().getStackItem(held);
+                },
+                index -> {
+                    ItemStack held = blockInventory.getItem(index);
+                    return held == null ? 0 : held.size;
+                });
     }
 
     /**

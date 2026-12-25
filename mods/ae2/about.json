@@ -66,6 +66,26 @@
 				"https://modrinth.com/mod/ae2",
 				"https://github.com/AppliedEnergistics/Applied-Energistics-2/releases/tag/rv3.beta.6"
 			],
+			"artifacts": [
+				{
+					"name": "appliedenergistics2-rv3-beta-6.jar",
+					"url": "https://mediafilez.forgecdn.net/files/2296/430/appliedenergistics2-rv3-beta-6.jar",
+					"sha256": "0ec8cd1ede7f7bbbf73030eba8b06ebcc0583045ff4cc9aec080b1736581da71",
+					"size": 2924325
+				}
+			],
+			"runtime": {
+				"minecraft": "1.7.10",
+				"loader": "1.7.10-forge",
+				"loader_version": "10.13.4.1448",
+				"java": "8"
+			},
+			"install": {
+				"type": "mods_folder",
+				"files": [
+					"appliedenergistics2-rv3-beta-6.jar"
+				]
+			},
 			"deviations": [
 				{
 					"what": "The assembler's powered light and item, the crank shaft and the inventory compass needle are still; the inscriber press moves in steps; a CPU monitor's job is a dropped item; a wireless point's powered-without-channel state is not told apart; quantum ring lights are not brightened; quartz glass has no connected edges, face culling, texture offsets or vibrant particles; item renderers' special transforms are not used; effects are approximated with bolts and particles; there is no storage dimension sky.",

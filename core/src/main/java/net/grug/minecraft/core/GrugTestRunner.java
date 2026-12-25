@@ -2053,6 +2053,8 @@ public class GrugTestRunner {
         // A press the previous test queued but the game never delivered would land in this test's
         // first tick, which then sees a key it never pressed. See #1926.
         boxBuilder.forgetQueuedGameKeysForTest();
+        // Shift a test held for its screen presses is let up with the test.
+        net.grug.minecraft.gui.GrugShiftKey.heldByTest = false;
         // A line the previous test printed, or an error it raised, is still drawn while its
         // background fades over 200 ticks, and the alpha on the capture's frame decides those
         // pixels, so the frame rate moves them between runs. See #1940.

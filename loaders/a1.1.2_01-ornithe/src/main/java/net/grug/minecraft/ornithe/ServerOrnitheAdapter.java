@@ -26,6 +26,7 @@ import net.grug.minecraft.grug.GrugScreenshots;
 import net.grug.minecraft.grug.GrugTestState;
 import net.grug.minecraft.grug.Vec3;
 import net.grug.minecraft.gui.GrugGuiBuilder;
+import net.grug.minecraft.gui.GrugShiftKey;
 import net.grug.minecraft.ornithe.block.GrugBlock;
 import net.grug.minecraft.ornithe.block.entity.GrugBlockEntity;
 import net.grug.minecraft.ornithe.control.GrugControlAlpha;
@@ -173,8 +174,18 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
         GrugGuiBuilder layout = (GrugGuiBuilder) guiBuilderObj;
         BlockEntity blockEntity = (BlockEntity) blockEntityObj;
 
+        // A redraw over the same block entity keeps the carried stack.
+        ItemStack redrawn = null;
+        GrugAlphaMenu old = MENUS.get(player);
+        if (old != null && old.blockInventory == inventory) {
+            redrawn = old.cursor;
+            old.cursor = null;
+        }
         closeMenu(player);
         ItemStack carried = CARRIED_ITEMS.remove(player);
+        if (redrawn != null) {
+            carried = redrawn;
+        }
 
         GrugAlphaMenu menu =
                 GrugAlphaMenu.build(
@@ -218,7 +229,8 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
      * handling reads it too, and a forwarded click a test waits on is read by {@code
      * applyClientWork} before the runner's next tick.
      */
-    public static void clickFromClient(PacketHandler handler, int windowId, int slot, int button) {
+    public static void clickFromClient(
+            PacketHandler handler, int windowId, int slot, int button, boolean shift) {
         PlayerEntity player = GrugControlAlpha.playerOf(handler);
         Connection connection = GrugControlAlpha.connectionOf(handler);
         GrugLinkArms.deliver(
@@ -227,9 +239,28 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
                         GrugLinkArms.deliver(
                                 connection,
                                 joined -> {
+                                    String press =
+                                            shift || GrugShiftKey.heldByTest
+                                                    ? menu.shiftPress(slot)
+                                                    : null;
+                                    if (press != null) {
+                                        GrugAlphaMenu.press(menu.blockEntity, player, press, true);
+                                        return;
+                                    }
                                     menu.click(player, slot, button);
                                     joined.send(GrugScreenContentPacket.of(menu));
                                 }));
+    }
+
+    /** Hands a press the joined client made on the menu's screen to the block that owns it. */
+    public static void pressFromClient(
+            PacketHandler handler, int windowId, String press, boolean shift) {
+        PlayerEntity player = GrugControlAlpha.playerOf(handler);
+        GrugLinkArms.deliver(
+                liveMenu(player, windowId),
+                menu ->
+                        GrugAlphaMenu.press(
+                                menu.blockEntity, player, press, shift || GrugShiftKey.heldByTest));
     }
 
     /** The menu this server holds for {@code player} under {@code windowId}, or null when stale. */
