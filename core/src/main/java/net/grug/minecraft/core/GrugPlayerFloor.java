@@ -107,13 +107,14 @@ public final class GrugPlayerFloor {
     private static final double FOOTPRINT = 0.2999;
 
     /**
-     * Where a player put at these feet comes to rest: the highest collision top at or below the
-     * feet under any corner of their box, or the feet themselves over the void.
+     * Where a player put at these feet comes to rest: the highest collision top under any corner of
+     * their box, reading from the block the feet are in downwards, or the feet themselves over the
+     * void. Feet sunk into a floor rest on its top rather than on whatever is under it.
      *
      * <p>A dedicated server holds a restored player where the teleport put them for as long as a
      * wait blocks its thread, while the joined client keeps ticking and falls. A position saved on
-     * a block that the test then removed therefore never matches the client's camera again, so the
-     * restore asks for the resting height before it waits.
+     * a block that the test then removed therefore never matches the client's camera, so the
+     * restore waits at the resting height.
      */
     public static double restingFeet(BlockSource blocks, double x, double feetY, double z) {
         double rest = Double.NEGATIVE_INFINITY;
@@ -129,10 +130,9 @@ public final class GrugPlayerFloor {
         int blockX = (int) Math.floor(x);
         int blockZ = (int) Math.floor(z);
         for (int y = Math.min((int) Math.floor(feetY), SCAN_TOP); y >= SCAN_BOTTOM; y--) {
-            double top = y + blocks.collisionTop(blockX, y, blockZ, x, z);
-            // A block with no collision box answers negative infinity, which is not a surface.
-            if (top != Double.NEGATIVE_INFINITY && top <= feetY + TOLERANCE) {
-                return top;
+            double top = blocks.collisionTop(blockX, y, blockZ, x, z);
+            if (top != BlockSource.NO_COLLISION) {
+                return y + top;
             }
         }
         return Double.NEGATIVE_INFINITY;

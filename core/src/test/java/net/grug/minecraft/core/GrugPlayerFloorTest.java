@@ -605,12 +605,10 @@ class GrugPlayerFloorTest {
 
     /** A block that reaches above the feet is not under them, and over the void nothing moves. */
     @Test
-    void onlySurfacesAtOrBelowTheFeetHoldAPlayer() {
+    void feetSunkIntoAFloorRestOnItRatherThanUnderIt() {
         FakeLevel level = new FakeLevel();
-        level.addSolid(-19, 66, -64);
-        assertEquals(66.0, GrugPlayerFloor.restingFeet(level, -18.5, 66.0, -63.5));
-
+        level.addSolid(-19, 65, -64);
         level.addSolid(-19, 61, -64);
-        assertEquals(62.0, GrugPlayerFloor.restingFeet(level, -18.5, 66.0, -63.5));
+        assertEquals(66.0, GrugPlayerFloor.restingFeet(level, -18.5, 65.9, -63.5));
     }
 }
