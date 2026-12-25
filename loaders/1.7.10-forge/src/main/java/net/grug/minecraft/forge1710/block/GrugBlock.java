@@ -491,6 +491,10 @@ public class GrugBlock extends BlockContainer {
         // This version keeps one shape on the shared Block instance, so it goes back to the full
         // cube afterwards or the next block of this type is ray traced against this one's box.
         AxisAlignedBB box = union(x, y, z, shape.selection());
+        // A shape with no selection box, such as a liquid's, is targeted by nothing.
+        if (box == null) {
+            return null;
+        }
         this.setBlockBounds(
                 (float) (box.minX - x),
                 (float) (box.minY - y),
