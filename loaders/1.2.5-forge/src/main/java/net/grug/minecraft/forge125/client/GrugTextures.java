@@ -80,6 +80,17 @@ public final class GrugTextures {
     }
 
     /**
+     * Advances the animated sprites one game tick.
+     *
+     * @param held whether they stay on their first frame
+     */
+    public static void tick(boolean held) {
+        for (GrugStaticTexture texture : REGISTERED) {
+            texture.tick(held);
+        }
+    }
+
+    /**
      * Puts one file's pixels into one slot of one atlas.
      *
      * <p>Registering with the texture manager as well as uploading is what makes the sprite survive

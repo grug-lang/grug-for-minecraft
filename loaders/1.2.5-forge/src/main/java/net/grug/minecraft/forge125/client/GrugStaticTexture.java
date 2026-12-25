@@ -3,6 +3,7 @@ package net.grug.minecraft.forge125.client;
 import cpw.mods.fml.client.FMLTextureFX;
 
 import net.grug.minecraft.grug.Grug;
+import net.grug.minecraft.grug.GrugSpriteAnimation;
 import net.minecraft.src.RenderEngine;
 
 import org.lwjgl.opengl.GL11;
@@ -11,13 +12,18 @@ import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.awt.image.ImageObserver;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.ByteBuffer;
 
 import javax.imageio.ImageIO;
 
 /**
  * A grug texture living in one tile of one of the game's own atlases.
+ *
+ * <p>1.2.5 reads no {@code .png.mcmeta}, so this class plays it, with {@link GrugSpriteAnimation},
+ * and writes one frame into the tile at a time (#3224).
  *
  * <p>1.2.5 stitches {@code /terrain.png} and {@code /gui/items.png} once and has no way to add a
  * sprite to either of them afterwards, so this class writes into a tile the game already stitched.
@@ -48,9 +54,12 @@ public class GrugStaticTexture extends FMLTextureFX {
     /** The render engine whose atlas this sprite is written into, for the upload. */
     private final RenderEngine engine;
 
+    /** The playback of the image as it was last read. */
+    private GrugSpriteAnimation animation;
+
     /**
-     * The image as it was last read, one ARGB int per pixel, kept so the anaglyph form can be
-     * re-derived when the player turns that option on without the file changing.
+     * The frame that shows, one ARGB int per pixel, kept so the anaglyph form can be re-derived
+     * when the player turns that option on without the file changing.
      */
     private int[] pixels;
 
@@ -91,7 +100,21 @@ public class GrugStaticTexture extends FMLTextureFX {
      * it.
      */
     public void read() {
-        BufferedImage image = readImage();
+        this.animation = readAnimation(readImage());
+        loadFrame();
+        pushToTile();
+    }
+
+    /** Advances one game tick, and writes the tile when another frame is due. */
+    void tick(boolean held) {
+        if (!animation.tick(held)) return;
+        loadFrame();
+        pushToTile();
+    }
+
+    /** Scales the frame that shows to the tile's size, into {@link #imageData}. */
+    private void loadFrame() {
+        BufferedImage image = animation.image();
         // tileSizeBase, not a constant, because imageData and this method have to agree about how
         // big a tile is: TextureFX starts imageData at 1024 bytes for a 16 pixel tile, and
         // FMLTextureFX.setup reallocates it to tileSizeSquare << 2 in the same callback that sets
@@ -126,7 +149,6 @@ public class GrugStaticTexture extends FMLTextureFX {
         this.pixels = new int[side * side];
         image.getRGB(0, 0, side, side, this.pixels, 0, side);
         writeImageData();
-        pushToTile();
     }
 
     /**
@@ -207,6 +229,18 @@ public class GrugStaticTexture extends FMLTextureFX {
         // anaglyph is a display option the player can change while the game runs and every other
         // sprite in the atlas desaturates the moment they turn it on.
         writeImageData();
+    }
+
+    private GrugSpriteAnimation readAnimation(BufferedImage image) {
+        File declaration = new File(this.file.getPath() + ".mcmeta");
+        if (!declaration.isFile()) {
+            return GrugSpriteAnimation.of(image, null, this.file.getPath());
+        }
+        try (InputStream mcmeta = new FileInputStream(declaration)) {
+            return GrugSpriteAnimation.of(image, mcmeta, this.file.getPath());
+        } catch (IOException e) {
+            throw Grug.fatal("Failed to read " + declaration, e);
+        }
     }
 
     private BufferedImage readImage() {

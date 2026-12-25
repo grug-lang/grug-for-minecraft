@@ -29,7 +29,7 @@ public final class GrugSheetTile {
      * sheet} at the tile whose top left corner is {@code (x, y)}.
      *
      * <p>A texture taller than a tile shows its top left tile here. One that declares an animation
-     * is cut into frames by {@link GrugSheetAnimator}, which copies one of them at a time.
+     * is cut into frames by {@link GrugSpriteAnimation}, which {@link GrugSheetAnimator} plays.
      *
      * <p>A texel of the sheet outside the copied area is left alone, so a tile in a sheet that was
      * already given a sprite is overwritten only where the new sprite reaches, which is how a hot
