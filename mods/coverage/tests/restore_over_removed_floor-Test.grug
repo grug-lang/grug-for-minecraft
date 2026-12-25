@@ -1,38 +1,33 @@
 # The runner's restore after a test that travelled waits for the joined client to reach the saved
-# position, while the server holds the player still. This test removes the floor under the position it
+# position, while the server holds the player still. This test removes the block under the position it
 # started at and ends in the nether, so the restore travels back and teleports the client over the
-# hole, where it falls (#3239). The wait times out unless it is for the height the client comes to
-# rest at.
+# hole (#3239). The wait times out unless the restore puts a block back under the saved position.
 
-# The blocks go back after the restore, which is what place_temporary_block is for. The test ends in
+# Only the b1.7.3 Ornithe restore waits for the client's camera, so only that loader removes the
+# block: on 1.20.6 a test that leaves the start unsupported moved the player in later captures.
+# The block goes back after the restore, which is what place_temporary_block is for. The test ends in
 # the nether, as restore_dimension_a_leaves_nether-Test.grug does, so the travel back is the
 # restore's own: a travel back inside the test left the joined b1.7.3 client with a stale copy of
 # the room two tests later.
-# Alpha 1.1.2_01 ships only the overworld, so there is no travel and the test skips there.
 step: number = 0
 
 export init(ctx: TestInitContext) {
-    if me.loader_name() != "a1.1.2_01-ornithe" {
+    if me.loader_name() == "b1.7.3-ornithe" {
         # The travel and the world it arrives in need more than the default 200 ticks.
         ctx.set_max_ticks(1200)
     }
 }
 
 export tick(ctx: TestTickContext) {
-    if me.loader_name() == "a1.1.2_01-ornithe" {
+    if me.loader_name() != "b1.7.3-ornithe" {
         return
     }
     if step == 0 {
         start: Vec3 = ctx.get_player().position()
-        x: number = Math.floor(start.x())
         # Feet on a whole block can read a hair under it.
         y: number = Math.floor(start.y() + 0.1)
-        z: number = Math.floor(start.z())
-        # The room's stand block is the one below the feet. The two below it are cleared as well, so
-        # the drop is more than the block the wait tolerates.
-        ctx.place_temporary_block(x, y - 1, z, "minecraft:air")
-        ctx.place_temporary_block(x, y - 2, z, "minecraft:air")
-        ctx.place_temporary_block(x, y - 3, z, "minecraft:air")
+        # The room's stand block, with the room's cleared air below it.
+        ctx.place_temporary_block(Math.floor(start.x()), y - 1, Math.floor(start.z()), "minecraft:air")
         step = 1
         ctx.not_done()
         return

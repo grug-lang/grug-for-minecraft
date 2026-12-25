@@ -1483,18 +1483,18 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
         if (player == null) {
             return;
         }
-        // The wait holds this server's player still while the client falls, so for a player saved
-        // on a block the test removed it waits where the client comes to rest
-        // (GrugPlayerFloor.restingFeet). The player then goes back to the saved height, so the next
-        // test's room is built there.
-        double x = player.x;
-        double z = player.z;
+        // The wait holds this server's player still while the client falls, so a player saved on a
+        // block the test removed gets that block first: the stand block the next room build puts
+        // under them (GrugTestBox). The player stays at the saved height, so no later test starts
+        // lower.
         double feet = feetY(player);
-        double rest = GrugPlayerFloor.restingFeet(solidBlocks(player.world), x, feet, z);
-        GrugServerRun.moveToFeet(player, x, rest, z);
+        double rest =
+                GrugPlayerFloor.restingFeet(solidBlocks(player.world), player.x, feet, player.z);
+        if (feet - rest > DESTINATION_EYE_TOLERANCE) {
+            double standY = Math.floor(feet + GrugPlayerFloor.TOLERANCE) - 1;
+            placeBlock(player.world, player.x, standY, player.z, "minecraft:stone");
+        }
         awaitClientDestinationInWait(player, player.dimension, true, "The test runner");
-        armServerTeleport(player);
-        GrugServerRun.moveToFeet(player, x, feet, z);
     }
 
     /**
