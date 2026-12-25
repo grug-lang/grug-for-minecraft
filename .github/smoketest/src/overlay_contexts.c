@@ -465,8 +465,22 @@ static union grug_value TTC_click_screen(ARGS) {
     if (mod_screen_open()) return boolean(mod_screen_click(a[1]._number, a[2]._number, a[3]._number));
     if (!screen_is_open) { stubbed = true; return boolean(false); }  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: a click_screen with no screen open would take this, and no committed click does
     struct be* b = be_of(screen_be);
-    if (!b) { stubbed = true; return boolean(false); }  // the player's inventory screen has no block entity, and the vanilla slot overlay-Test presses on it is not modelled, so that run is STUBBED
     double mx = a[1]._number - gui_geometry(0), my = a[2]._number - gui_geometry(1);
+    if (!b) {
+        // The player's inventory screen has no block entity. Of its slots only the helmet's is modelled,
+        // taking a carried diamond helmet with the left button (count_inventory_item_armor-Test). Any
+        // other press, such as the one overlay-Test makes, marks the run STUBBED.
+        if (screen_kind == SCREEN_INVENTORY  // SMOKETEST_EXCL_BRANCH@2026-12-25T06:10Z: the other screens with no block entity take no click from a committed test
+            && a[3]._number == 0  // SMOKETEST_EXCL_BRANCH@2026-12-25T06:10Z: no committed test presses the inventory screen with another button
+            && slot_hovered(mx, my, 8, 8)
+            && carried_has  // SMOKETEST_EXCL_BRANCH@2026-12-25T06:10Z: no committed test presses the helmet slot with an empty cursor
+            && !inv[INV_HELMET].has  // SMOKETEST_EXCL_BRANCH@2026-12-25T06:10Z: no committed test presses a filled helmet slot
+            && strcmp(objs[carried_item - 1].str, "minecraft:diamond_helmet") == 0) {  // SMOKETEST_EXCL_BRANCH@2026-12-25T06:10Z: no committed test presses the helmet slot with another item
+            inv[INV_HELMET] = (struct inv_slot){ true, carried_item, carried_count };
+            carried_has = false;
+        } else stubbed = true;
+        return boolean(false);
+    }
     struct slot* hit = NULL;
     if (screen_kind == SCREEN_CHEST) {
         // A chest's 27 slots start 8 pixels in and 18 down, one 18-pixel cell per slot, the layout

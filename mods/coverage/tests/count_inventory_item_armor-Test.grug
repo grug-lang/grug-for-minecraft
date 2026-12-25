@@ -3,8 +3,9 @@
 # cursor, and a press on the helmet slot, whose centre is 16 pixels right of and below the panel's
 # corner. The count never includes the cursor, so a count of one means the helmet is in that slot
 # and was counted there. The cursor is cleared afterwards rather than waited on, because an Alpha
-# dedicated server's copy of it never hears of the click its client made on its own inventory. 1.20.6 sits this out: its test player is in creative, whose inventory screen opens on the
-# item tabs with no armor slot under that point, and its count asks the whole inventory in one call.
+# dedicated server's copy of it never hears of the click its client made on its own inventory.
+# 1.20.6 sits this out: its test player is in creative, whose inventory screen opens on the item
+# tabs with no armor slot under that point, and its count asks the whole inventory in one call.
 step: number = 0
 waited: number = 0
 
