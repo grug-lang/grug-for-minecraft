@@ -27,6 +27,16 @@ class GrugExtendedIdsTest {
     }
 
     @Test
+    void onlyAnArrayWithASetBitIsSaved() {
+        byte[] blocks = new byte[CELLS];
+        assertNull(GrugExtendedIds.toSave(null));
+        byte[] high = GrugExtendedIds.set(blocks, null, CELLS - 1, 2304);
+        assertSame(high, GrugExtendedIds.toSave(high));
+        GrugExtendedIds.set(blocks, high, CELLS - 1, 1);
+        assertNull(GrugExtendedIds.toSave(high));
+    }
+
+    @Test
     void highIdsOfNeighbouringCellsDoNotOverlap() {
         byte[] blocks = new byte[CELLS];
         byte[] high = GrugExtendedIds.set(blocks, null, 6, 2304);
