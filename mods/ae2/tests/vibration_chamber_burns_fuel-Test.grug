@@ -44,7 +44,7 @@ export tick(ctx: TestTickContext) {
         grid: string = store.get_list_text("nodes", slot, "grid")
         key: string = String.concat("grid/", grid)
         t0 = chamber.get_saved_number("burn_time")
-        e0 = store.get_list_number(key, 0, "extra")
+        e0 = _held(store, key, level.get_block_entity(x, y, z).unwrap())
         step = 3
         ctx.not_done()
     } else if step == 3 {
@@ -54,7 +54,9 @@ export tick(ctx: TestTickContext) {
         key: string = String.concat("grid/", grid)
         ctx.assert(chamber.get_saved_number("burn_time") == t0 - 2.0, "burnSpeed 200 should burn two ticks of fuel a tick.")
         ctx.assert(chamber.get_saved_number("bar") == 18, "burnSpeed 200 should fill the whole bar.")
-        ctx.assert(store.get_list_number(key, 0, "extra") == e0 + 7.0, "burnSpeed 200 should make 10 and the controller should take 3.")
+        ctx.assert(_held(store, key, level.get_block_entity(x, y, z).unwrap()) == e0 + 7.0, "burnSpeed 200 should make 10 and the controller should take 3.")
+        controller: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        controller.set_saved_number("internalCurrentPower", 8000.0)
         store.set_list_number(key, 0, "extra", 995.0)
         step = 4
         ctx.not_done()
@@ -67,7 +69,7 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        ctx.assert(store.get_list_number(key, 0, "extra") <= 1000.0, "A grid with no storage should keep no more than 1000 AE.")
+        ctx.assert(store.get_list_number(key, 0, "extra") <= 1000.0, "A full grid should keep no more than 1000 AE beyond its storage.")
         level.place_block(x, y, z + 2, "grug:me_energy_cell")
         step = 5
         ctx.not_done()
@@ -90,4 +92,11 @@ export tick(ctx: TestTickContext) {
         }
         ctx.assert(equals(chamber.get_item_in_slot(0).unwrap(), item(resource_location("minecraft:bucket"))), "A burnt lava bucket should leave its bucket.")
     }
+}
+
+# The power the grid holds: its own, the controller's store, and what the last pass moved between them.
+local _held(store: Store, key: string, controller: BlockEntity) number {
+    slot: string = String.from_number(controller.get_saved_number("node_slot") - 1)
+    held: number = store.get_list_number(key, 0, "extra") + controller.get_saved_number("internalCurrentPower")
+    return held + store.get_number(String.concat("gain/", slot)) - store.get_number(String.concat("spend/", slot))
 }

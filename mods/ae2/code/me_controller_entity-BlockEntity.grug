@@ -10,6 +10,7 @@
 # second one. The structure check reads the world around the controller, so a neighbour that changes
 # has to rewrite the sides, and that is the one block entity here that exports on_neighbor_change.
 export init(ctx: BlockEntityInitContext) {
+    ctx.set_power_receiver(8000.0)
     _register()
 }
 
@@ -57,6 +58,7 @@ export render(ctx: RenderContext) {
 # A controller beats and publishes its idle draw, and it keeps its rendered state in step with the
 # grid: the root writes the grid's controller state on a rebuild, so a controller whose neighbours
 # did not change still learns a conflict another controller caused. TileController's idle draw is 3.
+# It stores 8000 AE as a cell of the grid and takes outside power into that store.
 export tick() {
     store: Store = me.get_store()
     slot: number = _node_ready(store)
@@ -64,6 +66,7 @@ export tick() {
         return
     }
     store.set_number(_idle_key(slot), 3.0)
+    _hold_power(store, slot)
     _state(store, slot)
     _channels_achievement(store, slot)
 }
@@ -88,6 +91,25 @@ local _node_ready(store: Store) number {
     store.set_list_number("nodes", slot, "loaded", 1)
     store.set_number(_beat_key(slot), store.get_number("tick_no") + 1)
     return slot
+}
+
+local _hold_power(store: Store, slot: number) {
+    stored: number = me.get_saved_number("internalCurrentPower")
+    stored = stored - store.get_number(_slot_key("spend/", slot)) + store.get_number(_slot_key("gain/", slot))
+    store.set_number(_slot_key("spend/", slot), 0.0)
+    store.set_number(_slot_key("gain/", slot), 0.0)
+    wanted: number = Math.floor((8000.0 - stored) / 5.0)
+    if wanted > 0 and me.get_energy_stored() > 0 {
+        stored = stored + me.extract_energy(Math.min(me.get_energy_stored(), wanted)) * 5.0
+    }
+    stored = Math.max(0.0, Math.min(8000.0, stored))
+    me.set_saved_number("internalCurrentPower", stored)
+    store.set_number(_slot_key("power/", slot), stored)
+    store.set_number(_slot_key("room/", slot), 8000.0 - stored)
+}
+
+local _slot_key(prefix: string, slot: number) string {
+    return String.concat(prefix, String.from_number(slot))
 }
 
 local _beat_key(slot: number) string {
