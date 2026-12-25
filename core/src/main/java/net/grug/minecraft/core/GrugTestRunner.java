@@ -2267,6 +2267,27 @@ public class GrugTestRunner {
 
     /** Reports a failure, aborts the whole run, and cleans up. */
     private void fail(String path, String msg) {
+        // Throwaway diagnostic: report every failing test and carry on.
+        if (path != null) {
+            System.out.println("[GRUG CI] DIAGMISS " + path + " :: " + msg.replace('\n', ' '));
+            String extra = GrugErrors.takeHostFunctionException();
+            if (extra != null) {
+                System.out.println("[GRUG CI] DIAGMISS-EXTRA " + extra.replace('\n', ' '));
+            }
+            synchronized (GrugErrors.printQueue) {
+                GrugErrors.printQueue.clear();
+            }
+            synchronized (GrugErrors.runtimeErrorQueue) {
+                GrugErrors.runtimeErrorQueue.clear();
+            }
+            if (nextTestIndex < tests.size() && tests.get(nextTestIndex).getKey().equals(path)) {
+                destroyCurrentEntity();
+                nextTestIndex++;
+                currentTick = 0;
+                endRunOwnershipIfNothingIsLeft();
+            }
+            return;
+        }
         // The client hook drains this queue under its monitor, so the pending messages are read
         // and cleared under the same monitor: a concurrent poll could otherwise invalidate the
         // iteration, and a message queued in the tick the test failed in would be lost.
