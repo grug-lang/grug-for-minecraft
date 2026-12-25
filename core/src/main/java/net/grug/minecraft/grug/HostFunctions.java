@@ -10850,4 +10850,70 @@ public class HostFunctions extends PendingHostFunctions {
                 GrugCore.getAdapter()
                         .viewerCount(HostFunctionHelpers.resolveBlockEntity(blockEntityId));
     }
+
+    public static long RenderContext_get_viewer(long contextId) {
+        if (!requireContext("RenderContext.get_viewer", contextId)) return 0;
+        GrugRenderPass.askViewer();
+        return entityOption(GrugEntityType.Player, GrugCore.getAdapter().meshViewer());
+    }
+
+    public static void RenderFrameContext_draw_flat_item(
+            long contextId,
+            long itemId,
+            double damage,
+            double face,
+            double u,
+            double v,
+            double size) {
+        String method = "RenderFrameContext.draw_flat_item";
+        if (!requireFaceDraw(method, contextId, face, u, v, size)) return;
+        if (!(damage >= 0 && damage <= Integer.MAX_VALUE && damage == Math.floor(damage))) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr, method + ": The damage has to be a whole number from 0 up.");
+            return;
+        }
+        withEntity(
+                method,
+                "item",
+                itemId,
+                item ->
+                        GrugRenderPass.recordFace(
+                                GrugFaceDraw.icon(item, (int) damage, (int) face, u, v, size)));
+    }
+
+    public static void RenderFrameContext_draw_text(
+            long contextId,
+            String text,
+            double face,
+            double u,
+            double v,
+            double height,
+            long colorId) {
+        String method = "RenderFrameContext.draw_text";
+        if (!requireFaceDraw(method, contextId, face, u, v, height)) return;
+        withEntity(
+                method,
+                "color",
+                colorId,
+                color ->
+                        GrugRenderPass.recordFace(
+                                GrugFaceDraw.line(
+                                        text, ((Color) color).getRGB(), (int) face, u, v, height)));
+    }
+
+    private static boolean requireFaceDraw(
+            String method, long contextId, double face, double u, double v, double size) {
+        if (!requireContext(method, contextId)) return false;
+        if (!GrugCore.getAdapter().drawsFaceOverlays()) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr, method + " is not implemented on this loader yet (#2439).");
+            return false;
+        }
+        String problem = GrugFaceDraw.problem(face, u, v, size);
+        if (problem != null) {
+            Grug.hostFunctionErrorHappened(Grug.statePtr, method + ": " + problem);
+            return false;
+        }
+        return true;
+    }
 }

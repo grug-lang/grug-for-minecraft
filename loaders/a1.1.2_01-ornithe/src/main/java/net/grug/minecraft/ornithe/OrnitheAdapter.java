@@ -1614,6 +1614,16 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
     }
 
     @Override
+    public boolean drawsFaceOverlays() {
+        return true;
+    }
+
+    @Override
+    public Object meshViewer() {
+        return MinecraftInstance.get().player;
+    }
+
+    @Override
     public Object testPlayer() {
         return MinecraftInstance.get().player;
     }

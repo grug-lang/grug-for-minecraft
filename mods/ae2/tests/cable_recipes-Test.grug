@@ -10,23 +10,26 @@ export tick(ctx: TestTickContext) {
     level.place_block(x, y, z, "grug:me_cable_bus")
     grid: BlockEntity = level.get_block_entity(x, y, z).unwrap()
 
-    # Eight mixed glass cables round a red dye.
-    slot: number = 5
-    while slot < 14 {
-        grid.set_item_in_slot(slot, item(resource_location("grug:me_cable_glass_white")), 1)
-        slot = slot + 1
-    }
-    grid.set_item_in_slot(5, item(resource_location("grug:me_cable_glass_blue")), 1)
-    grid.set_item_in_slot(9, item(resource_location("minecraft:red_dye")), 1)
-    grid.update_recipe_output(5)
-    made: ItemStack = grid.get_crafting_result_stack().unwrap()
-    ctx.assert(equals(made.item(), item(resource_location("grug:me_cable_glass_red"))), "A red dye should make red glass cable.")
-    ctx.assert(made.count() == 8, "One craft should dye eight cables.")
+    # Alpha has no dyes.
+    if find_item(resource_location("minecraft:red_dye")).has() {
+        # Eight mixed glass cables round a red dye.
+        slot: number = 5
+        while slot < 14 {
+            grid.set_item_in_slot(slot, item(resource_location("grug:me_cable_glass_white")), 1)
+            slot = slot + 1
+        }
+        grid.set_item_in_slot(5, item(resource_location("grug:me_cable_glass_blue")), 1)
+        grid.set_item_in_slot(9, item(resource_location("minecraft:red_dye")), 1)
+        grid.update_recipe_output(5)
+        made: ItemStack = grid.get_crafting_result_stack().unwrap()
+        ctx.assert(equals(made.item(), item(resource_location("grug:me_cable_glass_red"))), "A red dye should make red glass cable.")
+        ctx.assert(made.count() == 8, "One craft should dye eight cables.")
 
-    # Kinds do not mix.
-    grid.set_item_in_slot(5, item(resource_location("grug:me_cable_smart_blue")), 1)
-    grid.update_recipe_output(5)
-    ctx.assert(not grid.get_crafting_result_stack().has(), "Glass and smart cables should not dye together.")
+        # Kinds do not mix.
+        grid.set_item_in_slot(5, item(resource_location("grug:me_cable_smart_blue")), 1)
+        grid.update_recipe_output(5)
+        ctx.assert(not grid.get_crafting_result_stack().has(), "Glass and smart cables should not dye together.")
+    }
 
     level.place_block(x, y, z + 2, "grug:me_cable_bus")
     grid = level.get_block_entity(x, y, z + 2).unwrap()

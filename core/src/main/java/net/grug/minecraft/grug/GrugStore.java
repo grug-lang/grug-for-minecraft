@@ -6,6 +6,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.WeakHashMap;
 
 /**
@@ -103,6 +104,23 @@ public final class GrugStore {
     private static Map<String, Row> rowsOf(String id) {
         GrugStore store = id == null ? null : BY_BAG.get(id);
         return store == null ? Collections.<String, Row>emptyMap() : store.rows;
+    }
+
+    /** The rows of a stack data id as text, which differs once any of them changes. */
+    public static synchronized String signature(String id) {
+        StringBuilder text = new StringBuilder();
+        for (Map.Entry<String, Row> entry : new TreeMap<>(rowsOf(id)).entrySet()) {
+            Row row = entry.getValue();
+            text.append(entry.getKey()).append('=').append(row.number);
+            if (row.records != null) {
+                for (Record record : row.records) {
+                    text.append(record.numbers).append(record.texts);
+                    text.append(record.items).append(record.stacks);
+                }
+            }
+            text.append(';');
+        }
+        return text.toString();
     }
 
     /** Drops every mod's rows, so a test starts from none, as a fresh save does. */

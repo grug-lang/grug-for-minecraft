@@ -43,10 +43,10 @@ export tick(ctx: TestTickContext) {
         store.set_number("res_done/9001", 1)
         store.set_number("res_ext/9001", 4)
         # A refused return still waiting in the request queue.
-        _pending(bus, 9002, 5, item(resource_location("minecraft:carrot")))
+        _pending(bus, 9002, 5, item(resource_location("minecraft:apple")))
         at: number = store.list_append("request")
         store.set_list_text("request", at, "grid", "")
-        store.set_list_item("request", at, "item", item(resource_location("minecraft:carrot")))
+        store.set_list_item("request", at, "item", item(resource_location("minecraft:apple")))
         store.set_list_number("request", at, "damage", 0)
         store.set_list_number("request", at, "count", 6)
         store.set_list_number("request", at, "extract", 0)
@@ -60,7 +60,7 @@ export tick(ctx: TestTickContext) {
     ctx.assert(level.count_item_entities_of(x, y, z, 2, item(resource_location("minecraft:apple"))) == 1, "The refused returns should drop.")
     ctx.assert(level.count_item_entities_of(x, y, z, 2, item(resource_location("minecraft:bread"))) == 1, "The items waiting to be sent should drop.")
     ctx.assert(level.count_item_entities_of(x, y, z, 2, item(resource_location("minecraft:stick"))) == 1, "An answered extraction should drop.")
-    ctx.assert(level.count_item_entities_of(x, y, z, 2, item(resource_location("minecraft:carrot"))) == 1, "A queued return should drop.")
+    ctx.assert(level.count_item_entities_of(x, y, z, 2, item(resource_location("minecraft:apple"))) == 1, "A queued return should drop.")
     ctx.assert(store.list_size(_key("iface_slots", node)) == 0, "A broken part should leave no stock rows.")
     ctx.assert(store.list_size(_key("iface_inbox", node)) == 0, "A broken part should leave no inbox rows.")
 }

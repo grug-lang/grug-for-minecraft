@@ -1,6 +1,11 @@
 # Chest loot and villager trading (#2606): Registration.java's mineshaft entries and AETrading's
 # blacksmith trades.
 export tick(ctx: TestTickContext) {
+    # Alpha has no villagers, mineshafts or emeralds.
+    if me.loader_name() == "a1.1.2_01-ornithe" {
+        return
+    }
+
     crystal: Item = item(resource_location("grug:me_certus_quartz_crystal"))
     dust: Item = item(resource_location("grug:me_certus_quartz_dust"))
     silicon: Item = item(resource_location("grug:me_silicon"))

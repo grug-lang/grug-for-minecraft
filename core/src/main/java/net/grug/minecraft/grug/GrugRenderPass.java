@@ -188,6 +188,7 @@ public final class GrugRenderPass {
         FRAME_DRAWS.clear();
         MODEL_TEXTURES.clear();
         fullBright = false;
+        viewerAsked = false;
         frameCubes = 0;
         frame = isFrame;
         bounds = false;
@@ -425,6 +426,18 @@ public final class GrugRenderPass {
     }
 
     /** Gives the models the open pass draws from now on another texture for a variable. */
+    private static boolean viewerAsked;
+
+    /** Records that the open pass's export asked who is looking. */
+    public static void askViewer() {
+        viewerAsked = true;
+    }
+
+    /** Whether the last pass asked who is looking, so its block is redrawn when that changes. */
+    public static boolean viewerAsked() {
+        return viewerAsked;
+    }
+
     public static void setModelTexture(String key, String textureRef) {
         MODEL_TEXTURES.put(key, textureRef);
     }
@@ -650,6 +663,11 @@ public final class GrugRenderPass {
 
         FRAME_DRAWS.add(new GrugItemDraw(item, damage, count, x, y, z));
         return true;
+    }
+
+    /** Records an icon or a line of text on a block face for the frame pass. */
+    static void recordFace(GrugFaceDraw draw) {
+        FRAME_DRAWS.add(draw);
     }
 
     /**

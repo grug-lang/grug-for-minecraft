@@ -403,21 +403,6 @@ class PendingHostFunctions {
         unsupported("RenderContext.draw_decal");
     }
 
-    public static long RenderContext_get_viewer(long a0) {
-        unsupported("RenderContext.get_viewer");
-        return 0L;
-    }
-
-    public static void RenderFrameContext_draw_flat_item(
-            long a0, long a1, double a2, double a3, double a4, double a5, double a6) {
-        unsupported("RenderFrameContext.draw_flat_item");
-    }
-
-    public static void RenderFrameContext_draw_text(
-            long a0, String a1, double a2, double a3, double a4, double a5, long a6) {
-        unsupported("RenderFrameContext.draw_text");
-    }
-
     public static double TestTickContext_break_speed(
             long a0, long a1, double a2, double a3, double a4, double a5) {
         unsupported("TestTickContext.break_speed");

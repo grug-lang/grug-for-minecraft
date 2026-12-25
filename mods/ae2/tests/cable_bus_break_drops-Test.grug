@@ -23,7 +23,7 @@ export tick(ctx: TestTickContext) {
     bus: BlockEntity = level.get_block_entity(x, y, z).unwrap()
     # A view cell in the terminal and a pattern in the interface's slots.
     bus.set_item_in_slot(15, item(resource_location("minecraft:diamond")), 1)
-    bus.set_item_in_slot(168, item(resource_location("minecraft:emerald")), 1)
+    bus.set_item_in_slot(168, item(resource_location("minecraft:stick")), 1)
     ctx.break_block(level, x, y, z)
 
     ctx.assert(_drops(level, x, y, z, item(resource_location("grug:me_cable_glass_fluix"))) == 1, "The cable should drop.")
@@ -33,7 +33,7 @@ export tick(ctx: TestTickContext) {
     ctx.assert(_drops(level, x, y, z, item(resource_location("grug:me_p2p_tunnel_item"))) == 0, "The attuned tunnel item should not drop.")
     ctx.assert(_drops(level, x, y, z, item(resource_location("grug:me_cable_anchor"))) == 1, "The anchor should drop.")
     ctx.assert(_drops(level, x, y, z, item(resource_location("minecraft:diamond"))) == 1, "The view cell should drop.")
-    ctx.assert(_drops(level, x, y, z, item(resource_location("minecraft:emerald"))) == 1, "The pattern slot's item should drop.")
+    ctx.assert(_drops(level, x, y, z, item(resource_location("minecraft:stick"))) == 1, "The pattern slot's item should drop.")
 }
 
 local _drops(level: Level, x: number, y: number, z: number, it: Item) number {

@@ -4,6 +4,11 @@
 step: number = 0
 
 export tick(ctx: TestTickContext) {
+    # Alpha has no carpet, pane or clay to recolour.
+    if me.loader_name() == "a1.1.2_01-ornithe" {
+        return
+    }
+
     level: Level = ctx.get_client_level()
     origin: Vec3 = ctx.get_origin()
     x: number = Math.floor(origin.x())

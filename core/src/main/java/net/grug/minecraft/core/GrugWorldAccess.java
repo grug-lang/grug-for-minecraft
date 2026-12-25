@@ -1,6 +1,5 @@
 package net.grug.minecraft.core;
 
-
 /**
  * The world reads and writes that {@link ModLoaderAdapter} did not have before AE2 (#2439). A
  * loader answers {@link ModLoaderAdapter#worldAccess()} with one of these, and the host functions

@@ -2245,6 +2245,16 @@ public interface ModLoaderAdapter {
             double endY,
             double endZ);
 
+    /** Whether the frame pass draws {@link net.grug.minecraft.grug.GrugFaceDraw}s. */
+    default boolean drawsFaceOverlays() {
+        return false;
+    }
+
+    /** The player whose client is building a block's mesh, or null where it is for nobody. */
+    default Object meshViewer() {
+        return null;
+    }
+
     /** How many players have a screen open over this block entity's inventory. */
     default int viewerCount(Object blockEntity) {
         Grug.hostFunctionErrorHappened(
