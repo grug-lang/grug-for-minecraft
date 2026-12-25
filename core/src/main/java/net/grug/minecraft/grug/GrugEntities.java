@@ -230,16 +230,23 @@ public final class GrugEntities {
      * that can still use them. See #93.
      */
     public static void clearRoots(List<GrugObject> roots) {
-        List<GrugObject> released;
-        synchronized (roots) {
-            released = new ArrayList<>(roots);
-            roots.clear();
-        }
-        List<GrugObject> running = fnEntities;
-        if (running != roots && running != retainedFnEntities) {
-            synchronized (running) {
-                running.addAll(released);
+        // Under the lock for the reason addEntity is: another thread's temporary list would be
+        // handed the released entities, and a block entity's list keeps them for its lifetime.
+        GrugStateLock.lock();
+        try {
+            List<GrugObject> released;
+            synchronized (roots) {
+                released = new ArrayList<>(roots);
+                roots.clear();
             }
+            List<GrugObject> running = fnEntities;
+            if (running != roots && running != retainedFnEntities) {
+                synchronized (running) {
+                    running.addAll(released);
+                }
+            }
+        } finally {
+            GrugStateLock.unlock();
         }
     }
 

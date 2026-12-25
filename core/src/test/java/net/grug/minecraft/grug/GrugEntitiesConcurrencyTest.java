@@ -58,6 +58,18 @@ class GrugEntitiesConcurrencyTest {
     }
 
     @Test
+    void releasesNothingIntoAnotherThreadsTemporaryList() throws Exception {
+        List<GrugObject> roots = new ArrayList<>();
+        GrugEntities.addEntity(GrugEntityType.BlockUseContext, new Object(), roots);
+
+        List<GrugObject> temporary =
+                runWhileAnotherListIsSwappedIn(() -> GrugEntities.clearRoots(roots));
+
+        assertTrue(roots.isEmpty());
+        assertTrue(temporary.isEmpty());
+    }
+
+    @Test
     void givesEveryThreadItsOwnIds() throws Exception {
         List<Long> ids = Collections.synchronizedList(new ArrayList<>());
         CountDownLatch start = new CountDownLatch(1);
