@@ -2731,6 +2731,10 @@ local _view_publish(store: Store, node: number, side: number, grid: string) {
                 store.set_list_number(key, at, "count", store.get_list_number(plain, index, "count"))
             }
         }
+        stack_opt: Option[ItemStack] = store.get_list_stack(plain, index, "stack")
+        if stack_opt.has() {
+            _view_stack(store, side, key, stack_opt.unwrap(), store.get_list_number(plain, index, "count"), active, search)
+        }
         index = index + 1
     }
     # ViewItems.STORED hides what is only craftable.
@@ -2738,6 +2742,22 @@ local _view_publish(store: Store, node: number, side: number, grid: string) {
         _view_craftables(store, side, key, grid, active, search)
     }
     _view_sort(store, key, me.get_saved_number(String.concat("term_sort_", suffix)), me.get_saved_number(String.concat("term_dir_", suffix)) != 0)
+}
+
+# A stored stack with data is a row of its own, which also carries the stack for the click.
+local _view_stack(store: Store, side: number, key: string, stack: ItemStack, count: number, active: bool, search: string) {
+    held: Item = stack.item()
+    if not _view_matches(held, search) {
+        return
+    }
+    if active and not _view_listed(side, held, stack.damage()) {
+        return
+    }
+    at: number = store.list_append(key)
+    store.set_list_item(key, at, "item", held)
+    store.set_list_number(key, at, "damage", stack.damage())
+    store.set_list_number(key, at, "count", count)
+    store.set_list_stack(key, at, "stack", stack)
 }
 
 local _view_search(side: number) string {

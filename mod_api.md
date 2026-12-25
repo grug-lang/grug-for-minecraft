@@ -174,6 +174,7 @@ export tick(ctx: TestTickContext)
 .set_power_receiver(max_stored: number)
 
 ## BlockInitContext
+.add_listed_stack() Store
 .set_block_entity(entity_string: entity)
 .set_custom_render()
 .set_display_tick()
@@ -347,8 +348,10 @@ File.open(root: resource) File
 .get_custom_name() Option[string]
 .get_data() Store
 .item() Item
+.matches(other: ItemStack) bool
 .set_custom_name(name: string)
 .wear(amount: number) bool
+.with_count(count: number) ItemStack
 
 ## ItemTooltipContext
 .add_line(text: string)
@@ -586,6 +589,7 @@ Random.new_seeded(seed: number) Random
 .draw_decal(texture: resource, face: number, u: number, v: number, half: number, inset: number, color: Color, glowing: bool)
 .draw_model(model: resource, x: number, y: number, z: number, dx: number, dy: number, dz: number)
 .draw_oriented_model(model: resource, forward: number, up: number)
+.get_viewer() Option[Player]
 .set_full_bright(full: bool)
 .set_model_texture(key: string, texture: resource)
 
@@ -642,6 +646,7 @@ Screen.new() Screen
 ## Store
 .get_list_item(key: string, index: number, field: string) Option[Item]
 .get_list_number(key: string, index: number, field: string) number
+.get_list_stack(key: string, index: number, field: string) Option[ItemStack]
 .get_list_text(key: string, index: number, field: string) string
 .get_number(key: string) number
 .has(key: string) bool
@@ -651,6 +656,7 @@ Screen.new() Screen
 .remove(key: string)
 .set_list_item(key: string, index: number, field: string, item: Item)
 .set_list_number(key: string, index: number, field: string, value: number)
+.set_list_stack(key: string, index: number, field: string, stack: ItemStack)
 .set_list_text(key: string, index: number, field: string, text: string)
 .set_number(key: string, value: number)
 .sort_list(key: string, field: string, descending: bool)

@@ -148,6 +148,12 @@ local _publish(store: Store, bag: Store, key: string) {
             store.set_list_number(key, at, "damage", bag.get_list_number("rows", index, "damage"))
             store.set_list_number(key, at, "count", stored)
         }
+        stack_opt: Option[ItemStack] = bag.get_list_stack("rows", index, "stack")
+        if stack_opt.has() and stored > 0 {
+            row: number = store.list_append(key)
+            store.set_list_stack(key, row, "stack", stack_opt.unwrap())
+            store.set_list_number(key, row, "count", stored)
+        }
         index = index + 1
     }
 }
@@ -163,6 +169,12 @@ local _adopt(store: Store, bag: Store, key: string) {
             bag.set_list_item("rows", at, "item", item_opt.unwrap())
             bag.set_list_number("rows", at, "damage", store.get_list_number(key, index, "damage"))
             bag.set_list_number("rows", at, "count", store.get_list_number(key, index, "count"))
+        }
+        stack_opt: Option[ItemStack] = store.get_list_stack(key, index, "stack")
+        if stack_opt.has() {
+            row: number = bag.list_append("rows")
+            bag.set_list_stack("rows", row, "stack", stack_opt.unwrap())
+            bag.set_list_number("rows", row, "count", store.get_list_number(key, index, "count"))
         }
         index = index + 1
     }

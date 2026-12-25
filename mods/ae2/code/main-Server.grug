@@ -1451,7 +1451,17 @@ local _service(store: Store) {
         store.list_append("request_result")
         extracted: number = 0
         inserted: number = 0
-        if item_opt.has() and count > 0 {
+        stack_opt: Option[ItemStack] = store.get_list_stack("request", 0, "stack")
+        if stack_opt.has() and count > 0 {
+            if extract != 0 {
+                extracted = _extract_stack(store, grid, stack_opt.unwrap(), count)
+                store.set_list_number("request_result", 0, "extracted", extracted)
+            } else {
+                inserted = _insert_stack(store, grid, stack_opt.unwrap(), count)
+                store.set_list_number("request_result", 0, "inserted", inserted)
+                store.set_list_number("request_result", 0, "remaining", count - inserted)
+            }
+        } else if item_opt.has() and count > 0 {
             if extract != 0 {
                 extracted = _extract(store, grid, item_opt.unwrap(), damage, count, store.get_list_number("request", 0, "from_iface") != 0)
                 store.set_list_number("request_result", 0, "extracted", extracted)
@@ -1563,7 +1573,7 @@ local _insert(store: Store, grid: string, item: Item, damage: number, count: num
                 remaining = remaining - _insert_interface(store, node, slot, item, damage, remaining)
             }
         } else {
-            remaining = remaining - _insert_cell(store, node, slot, item, damage, remaining)
+            remaining = remaining - _insert_cell(store, node, slot, item, damage, remaining, Option.new())
         }
     }
     return count - remaining
@@ -1653,7 +1663,7 @@ local _better_cell(store: Store, index: number, than: number) bool {
 
 # One cell's share of an insertion: the arithmetic of CellInventory.injectItems, including its
 # refusal of a full cell and its byte rounding. Answers how many of the stack the cell took.
-local _insert_cell(store: Store, node: number, slot: number, item: Item, damage: number, count: number) number {
+local _insert_cell(store: Store, node: number, slot: number, item: Item, damage: number, count: number, stack: Option[ItemStack]) number {
     key: string = _cell_key(node, slot)
     if store.get_number(_creative_key(node, slot)) != 0 {
         # CreativeCellInventory.injectItems: an item the config names is swallowed whole, and any
@@ -1677,8 +1687,7 @@ local _insert_cell(store: Store, node: number, slot: number, item: Item, damage:
         if stored > 0 {
             types = types + 1
             items = items + stored
-            item_opt: Option[Item] = store.get_list_item(key, index, "item")
-            if item_opt.has() and equals(item_opt.unwrap(), item) and store.get_list_number(key, index, "damage") == damage {
+            if _row_holds(store, key, index, item, damage, stack) {
                 found = index
             }
         }
@@ -1716,12 +1725,89 @@ local _insert_cell(store: Store, node: number, slot: number, item: Item, damage:
         store.set_list_number(key, found, "count", store.get_list_number(key, found, "count") + take)
     } else {
         at: number = store.list_append(key)
-        store.set_list_item(key, at, "item", item)
-        store.set_list_number(key, at, "damage", damage)
+        if stack.has() {
+            store.set_list_stack(key, at, "stack", stack.unwrap())
+        } else {
+            store.set_list_item(key, at, "item", item)
+            store.set_list_number(key, at, "damage", damage)
+        }
         store.set_list_number(key, at, "count", take)
     }
     store.set_number(_apply_key(node, slot), 1)
     return take
+}
+
+# Whether the cell row is the one to add to: an equal stack for a stack with data, and otherwise the
+# plain row of the item and damage. A row with data has no item, so no plain lookup answers it.
+local _row_holds(store: Store, key: string, index: number, item: Item, damage: number, stack: Option[ItemStack]) bool {
+    if stack.has() {
+        held: Option[ItemStack] = store.get_list_stack(key, index, "stack")
+        return held.has() and held.unwrap().matches(stack.unwrap())
+    }
+    item_opt: Option[Item] = store.get_list_item(key, index, "item")
+    return item_opt.has() and equals(item_opt.unwrap(), item) and store.get_list_number(key, index, "damage") == damage
+}
+
+# A stack with data goes into storage cells only: buses, planes and interfaces take plain items.
+local _insert_stack(store: Store, grid: string, stack: ItemStack, count: number) number {
+    _collect_cells(store, grid)
+    remaining: number = count
+    while remaining > 0 {
+        best: number = _best_cell(store)
+        if best < 0 {
+            break
+        }
+        node: number = store.get_list_number("order", best, "node")
+        slot: number = store.get_list_number("order", best, "slot")
+        kind: number = store.get_list_number("order", best, "kind")
+        store.list_remove("order", best)
+        if kind == 0 and store.get_number(_creative_key(node, slot)) == 0 {
+            found: Option[ItemStack] = Option.new()
+            found.set(stack)
+            remaining = remaining - _insert_cell(store, node, slot, stack.item(), stack.damage(), remaining, found)
+        }
+    }
+    return count - remaining
+}
+
+local _extract_stack(store: Store, grid: string, stack: ItemStack, count: number) number {
+    _collect_cells(store, grid)
+    taken: number = 0
+    while taken < count {
+        best: number = _best_cell(store)
+        if best < 0 {
+            break
+        }
+        node: number = store.get_list_number("order", best, "node")
+        slot: number = store.get_list_number("order", best, "slot")
+        kind: number = store.get_list_number("order", best, "kind")
+        store.list_remove("order", best)
+        if kind == 0 {
+            taken = taken + _extract_cell_stack(store, node, slot, stack, count - taken)
+        }
+    }
+    return taken
+}
+
+local _extract_cell_stack(store: Store, node: number, slot: number, stack: ItemStack, count: number) number {
+    key: string = _cell_key(node, slot)
+    index: number = 0
+    while index < store.list_size(key) {
+        held: Option[ItemStack] = store.get_list_stack(key, index, "stack")
+        if held.has() and held.unwrap().matches(stack) {
+            stored: number = store.get_list_number(key, index, "count")
+            take: number = Math.min(stored, count)
+            if stored - take > 0 {
+                store.set_list_number(key, index, "count", stored - take)
+            } else {
+                store.list_remove(key, index)
+            }
+            store.set_number(_apply_key(node, slot), 1)
+            return take
+        }
+        index = index + 1
+    }
+    return 0
 }
 
 # The tool cells' blacklists. The applicator takes paint balls that are not lumen and snowballs (the
@@ -2178,6 +2264,10 @@ local _add_inventory(store: Store, key: string, cells: string) {
         if item_opt.has() and stored > 0 {
             _add_inventory_row(store, key, item_opt.unwrap(), store.get_list_number(cells, index, "damage"), stored)
         }
+        stack_opt: Option[ItemStack] = store.get_list_stack(cells, index, "stack")
+        if stack_opt.has() and stored > 0 {
+            _add_inventory_stack(store, key, stack_opt.unwrap(), stored)
+        }
         index = index + 1
     }
 }
@@ -2196,6 +2286,22 @@ local _add_inventory_row(store: Store, key: string, item: Item, damage: number, 
     at: number = store.list_append(key)
     store.set_list_item(key, at, "item", item)
     store.set_list_number(key, at, "damage", damage)
+    store.set_list_number(key, at, "count", count)
+}
+
+local _add_inventory_stack(store: Store, key: string, stack: ItemStack, count: number) {
+    index: number = 0
+    rows: number = store.list_size(key)
+    while index < rows {
+        held: Option[ItemStack] = store.get_list_stack(key, index, "stack")
+        if held.has() and held.unwrap().matches(stack) {
+            store.set_list_number(key, index, "count", store.get_list_number(key, index, "count") + count)
+            return
+        }
+        index = index + 1
+    }
+    at: number = store.list_append(key)
+    store.set_list_stack(key, at, "stack", stack)
     store.set_list_number(key, at, "count", count)
 }
 

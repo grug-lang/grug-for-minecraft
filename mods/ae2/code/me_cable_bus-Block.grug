@@ -1129,9 +1129,13 @@ local _term_insert(entity: BlockEntity, store: Store, node: number, side: number
     damage: number = held.damage()
     player.clear_cursor_stack()
     if rest > 0 {
-        player.set_cursor_stack(item_stack(item, damage, rest))
+        player.set_cursor_stack(held.with_count(rest))
     }
-    _term_request(entity, store, node, side, item, damage, count, 0, 2)
+    if _carries_data(held) {
+        _term_request_stack(entity, store, node, side, held, count, 0, 2)
+    } else {
+        _term_request(entity, store, node, side, item, damage, count, 0, 2)
+    }
 }
 
 # An empty cursor on a stored item: a stack to the cursor on the left button, half of it on the right,
@@ -1150,7 +1154,13 @@ local _term_take(entity: BlockEntity, store: Store, node: number, side: number, 
         return
     }
     # The view is published on the terminal's tick, so the amount is read from the network's list.
-    stored: number = _network_count(store, store.get_list_text("nodes", node, "grid"), item_opt.unwrap(), store.get_list_number(view, index, "damage"))
+    wanted: Option[ItemStack] = store.get_list_stack(view, index, "stack")
+    stored: number = 0
+    if wanted.has() {
+        stored = _network_stack_count(store, store.get_list_text("nodes", node, "grid"), wanted.unwrap())
+    } else {
+        stored = _network_count(store, store.get_list_text("nodes", node, "grid"), item_opt.unwrap(), store.get_list_number(view, index, "damage"))
+    }
     if stored <= 0 {
         return
     }
@@ -1169,7 +1179,11 @@ local _term_take(entity: BlockEntity, store: Store, node: number, side: number, 
     if not _may(entity, player, 2) {
         return
     }
-    _term_request(entity, store, node, side, item_opt.unwrap(), store.get_list_number(view, index, "damage"), count, 1, mode)
+    if wanted.has() {
+        _term_request_stack(entity, store, node, side, wanted.unwrap(), count, 1, mode)
+    } else {
+        _term_request(entity, store, node, side, item_opt.unwrap(), store.get_list_number(view, index, "damage"), count, 1, mode)
+    }
 }
 
 local _network_count(store: Store, grid: string, item: Item, damage: number) number {
@@ -1179,6 +1193,20 @@ local _network_count(store: Store, grid: string, item: Item, damage: number) num
     while index < store.list_size(key) {
         item_opt: Option[Item] = store.get_list_item(key, index, "item")
         if item_opt.has() and equals(item_opt.unwrap(), item) and store.get_list_number(key, index, "damage") == damage {
+            total = total + store.get_list_number(key, index, "count")
+        }
+        index = index + 1
+    }
+    return total
+}
+
+local _network_stack_count(store: Store, grid: string, wanted: ItemStack) number {
+    key: string = String.concat("inventory/", grid)
+    total: number = 0
+    index: number = 0
+    while index < store.list_size(key) {
+        stored: Option[ItemStack] = store.get_list_stack(key, index, "stack")
+        if stored.has() and stored.unwrap().matches(wanted) {
             total = total + store.get_list_number(key, index, "count")
         }
         index = index + 1
@@ -1202,7 +1230,11 @@ local _term_deposit(entity: BlockEntity, store: Store, node: number, side: numbe
     item: Item = held.unwrap().item()
     damage: number = held.unwrap().damage()
     count: number = player.take_inventory_items(from_opt.unwrap(), held.unwrap().count())
-    _term_request(entity, store, node, side, item, damage, count, 0, 2)
+    if _carries_data(held.unwrap()) {
+        _term_request_stack(entity, store, node, side, held.unwrap(), count, 0, 2)
+    } else {
+        _term_request(entity, store, node, side, item, damage, count, 0, 2)
+    }
 }
 
 # Posts a request to the root and remembers what to do with the answer: an extraction for the cursor
@@ -1225,6 +1257,23 @@ local _term_request(entity: BlockEntity, store: Store, node: number, side: numbe
     entity.set_saved_list_number("term_pending", record, "damage", damage)
 }
 
+# Whether a stack is more than its item and damage, and so has to travel as a whole stack.
+local _carries_data(stack: ItemStack) bool {
+    return not stack.matches(item_stack(stack.item(), stack.damage(), 1))
+}
+
+# The same request for a stack with data, which the root moves between cells only. The answer's
+# handing over reads the stack back from "held_stack/<tag>", because a block entity saves items and
+# not stacks.
+local _term_request_stack(entity: BlockEntity, store: Store, node: number, side: number, stack: ItemStack, count: number, extract: number, mode: number) {
+    _term_request(entity, store, node, side, stack.item(), stack.damage(), count, extract, mode)
+    store.set_list_stack("request", store.list_size("request") - 1, "stack", stack)
+    held: string = _tag_key("held_stack", store.get_number("next_tag"))
+    store.remove(held)
+    store.list_append(held)
+    store.set_list_stack(held, 0, "stack", stack)
+}
+
 # Hands over every answer that has arrived for this side. False when none had.
 local _term_collect(entity: BlockEntity, store: Store, side: number, player: Player) bool {
     any: bool = false
@@ -1240,7 +1289,15 @@ local _term_collect(entity: BlockEntity, store: Store, side: number, player: Pla
             item_opt: Option[Item] = entity.get_saved_list_item("term_pending", index)
             damage: number = entity.get_saved_list_number("term_pending", index, "damage")
             entity.remove_saved_list_record("term_pending", index)
-            if got > 0 and item_opt.has() {
+            held: string = _tag_key("held_stack", tag)
+            stack: Option[ItemStack] = Option.new()
+            if store.list_size(held) > 0 {
+                stack = store.get_list_stack(held, 0, "stack")
+                store.remove(held)
+            }
+            if got > 0 and stack.has() {
+                _hand_over_stack(entity, side, player, stack.unwrap(), got, mode)
+            } else if got > 0 and item_opt.has() {
                 _hand_over(entity, side, player, item_opt.unwrap(), damage, got, mode)
             }
             any = true
@@ -1277,6 +1334,34 @@ local _hand_over(entity: BlockEntity, side: number, player: Player, item: Item, 
         # Neither takes it, so it goes back to the network, which holds it until there is room.
         store: Store = entity.get_store()
         _term_request(entity, store, entity.get_saved_number("node_slot") - 1, side, item, damage, left, 0, 2)
+    }
+}
+
+# _hand_over for a stack with data: the cursor takes more only of an equal stack.
+local _hand_over_stack(entity: BlockEntity, side: number, player: Player, stack: ItemStack, count: number, mode: number) {
+    left: number = count
+    if mode != 1 {
+        carried: Option[ItemStack] = player.get_cursor_stack()
+        have: number = 0
+        fits: bool = true
+        if carried.has() {
+            have = carried.unwrap().count()
+            fits = carried.unwrap().matches(stack)
+        }
+        if fits {
+            moved: number = Math.min(left, item_max_stack(stack.item()) - have)
+            if moved > 0 {
+                player.set_cursor_stack(stack.with_count(have + moved))
+                left = left - moved
+            }
+        }
+    }
+    if left > 0 {
+        left = player.give_stack(stack.with_count(left))
+    }
+    if left > 0 {
+        store: Store = entity.get_store()
+        _term_request_stack(entity, store, entity.get_saved_number("node_slot") - 1, side, stack, left, 0, 2)
     }
 }
 
@@ -2780,9 +2865,13 @@ local _spill_terminal(world: Level, x: number, y: number, z: number, entity: Blo
             }
         }
         item_opt: Option[Item] = entity.get_saved_list_item("term_pending", record)
-        if amount > 0 and item_opt.has() {
+        held: string = _tag_key("held_stack", tag)
+        if amount > 0 and store.list_size(held) > 0 {
+            _drop(world, x, y, z, store.get_list_stack(held, 0, "stack").unwrap().with_count(amount))
+        } else if amount > 0 and item_opt.has() {
             _drop(world, x, y, z, item_stack(item_opt.unwrap(), entity.get_saved_list_number("term_pending", record, "damage"), amount))
         }
+        store.remove(held)
         record = record + 1
     }
 }

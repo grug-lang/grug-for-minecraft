@@ -2497,6 +2497,12 @@
 		"BlockInitContext": {
 			"description": "The context of a block's init(), passed to it. Everything a block declares about itself goes through it: how hard it is to mine, what it is made of, how many slots it has, which block entity it has, and how it draws. A context is only valid while its init() call is running: saving it in a member variable and using it later is refused, because the declarations were read when init() returned.",
 			"methods": {
+				"add_listed_stack": {
+					"description": "Lists one more stack of this block's item in the creative list, after the plain one, and answers that stack's data bag for init() to fill, as an energy cell lists a full copy of itself. A placed block reads the data from the placer's held stack in its placed() export. Forge's equivalent is Block.getSubBlocks, Fabric's is ItemGroupEvents.modifyEntriesEvent adding an ItemStack with data.",
+					"return_type": {
+						"name": "Store"
+					}
+				},
 				"set_block_entity": {
 					"description": "Declares the block entity script used by this block. Only legal on the context init() was passed, while that call is running: a context saved for later is refused.",
 					"parameters": [
@@ -2517,12 +2523,6 @@
 				},
 				"set_drops_nothing": {
 					"description": "Declares that breaking this block leaves nothing in the world: neither the block's own item nor any other drop. That is how a block that exists only as part of a structure behaves, such as a frame a machine builds, whose reference drops nothing. Only legal on the context init() was passed, while that call is running: a context saved for later is refused."
-				},
-				"add_listed_stack": {
-					"description": "Lists one more stack of this block's item in the creative list, after the plain one, and answers that stack's data bag for init() to fill, as an energy cell lists a full copy of itself. A placed block reads the data from the placer's held stack in its placed() export. Forge's equivalent is Block.getSubBlocks, Fabric's is ItemGroupEvents.modifyEntriesEvent adding an ItemStack with data.",
-					"return_type": {
-						"name": "Store"
-					}
 				},
 				"set_explosion_resistance": {
 					"description": "Sets the block's explosion resistance in the unit the game's getExplosionResistance reports it: the power a blast spends as it passes through the block, so one number means the same explosion on every loader even though the versions store the resistance in different units. A block that never calls this keeps the resistance its hardness implies. The value is from 0 up: the four older loaders report it back as it was declared while 1.20.6 clamps a negative one to 0, so a negative value is reported as a defect in the block and only the resistance its hardness implies is kept. Only legal on the context init() was passed, while that call is running: a context saved for later is refused.",
@@ -4734,20 +4734,6 @@
 						}
 					]
 				},
-				"with_count": {
-					"description": "A copy of this stack, data included, holding `count` items, which has to be a whole number from 1. Forge's equivalent is ItemStack.copy with stackSize set, Fabric's is ItemStack.copyWithCount.",
-					"return_type": {
-						"name": "ItemStack"
-					},
-					"parameters": [
-						{
-							"name": "count",
-							"type": {
-								"name": "number"
-							}
-						}
-					]
-				},
 				"set_custom_name": {
 					"description": "Gives the stack a name of its own, as an anvil does.",
 					"parameters": [
@@ -4767,6 +4753,20 @@
 					"parameters": [
 						{
 							"name": "amount",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
+				"with_count": {
+					"description": "A copy of this stack, data included, holding `count` items, which has to be a whole number from 1. Forge's equivalent is ItemStack.copy with stackSize set, Fabric's is ItemStack.copyWithCount.",
+					"return_type": {
+						"name": "ItemStack"
+					},
+					"parameters": [
+						{
+							"name": "count",
 							"type": {
 								"name": "number"
 							}
@@ -8927,6 +8927,37 @@
 						}
 					]
 				},
+				"get_list_stack": {
+					"description": "The whole stack stored under `field` in the record at `index`, with its damage, count and data, as a copy, or none when the record never stored one there. A record keeps stacks in their own namespace beside its items, numbers and text. The index is checked as list_remove checks it. Forge's equivalent is ItemStack.loadItemStackFromNBT on a list entry, Fabric's is ItemStack.fromNbt.",
+					"return_type": {
+						"name": "Option",
+						"generics": [
+							{
+								"name": "ItemStack"
+							}
+						]
+					},
+					"parameters": [
+						{
+							"name": "key",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "index",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "field",
+							"type": {
+								"name": "string"
+							}
+						}
+					]
+				},
 				"get_list_text": {
 					"description": "The text stored under `field` in the record at `index`, or an empty string when the record never stored that field, which is the default a fresh record answers. A record holds named numbers and named text in separate namespaces, so a number field of the same name is not read here. The index is checked as list_remove checks it: a fraction, a negative index, an index past a Java int and an index past the last record are reported.",
 					"return_type": {
@@ -9066,16 +9097,8 @@
 						}
 					]
 				},
-				"get_list_stack": {
-					"description": "The whole stack stored under `field` in the record at `index`, with its damage, count and data, as a copy, or none when the record never stored one there. A record keeps stacks in their own namespace beside its items, numbers and text. The index is checked as list_remove checks it. Forge's equivalent is ItemStack.loadItemStackFromNBT on a list entry, Fabric's is ItemStack.fromNbt.",
-					"return_type": {
-						"name": "Option",
-						"generics": [
-							{
-								"name": "ItemStack"
-							}
-						]
-					},
+				"set_list_number": {
+					"description": "Stores `value` under `field` in the record at `index`, replacing a number there and leaving a text field of the same name alone, because a record's numbers and text are separate namespaces. The index is checked as list_remove checks it: a fraction, a negative index, an index past a Java int and an index past the last record are reported.",
 					"parameters": [
 						{
 							"name": "key",
@@ -9093,6 +9116,12 @@
 							"name": "field",
 							"type": {
 								"name": "string"
+							}
+						},
+						{
+							"name": "value",
+							"type": {
+								"name": "number"
 							}
 						}
 					]
@@ -9122,35 +9151,6 @@
 							"name": "stack",
 							"type": {
 								"name": "ItemStack"
-							}
-						}
-					]
-				},
-				"set_list_number": {
-					"description": "Stores `value` under `field` in the record at `index`, replacing a number there and leaving a text field of the same name alone, because a record's numbers and text are separate namespaces. The index is checked as list_remove checks it: a fraction, a negative index, an index past a Java int and an index past the last record are reported.",
-					"parameters": [
-						{
-							"name": "key",
-							"type": {
-								"name": "string"
-							}
-						},
-						{
-							"name": "index",
-							"type": {
-								"name": "number"
-							}
-						},
-						{
-							"name": "field",
-							"type": {
-								"name": "string"
-							}
-						},
-						{
-							"name": "value",
-							"type": {
-								"name": "number"
 							}
 						}
 					]
