@@ -2498,6 +2498,10 @@ public interface ModLoaderAdapter {
      * Whether this loader acts on the block declaration {@code method}, one of those that only some
      * loaders apply so far.
      */
+    default boolean appliesItemDeclaration(String method) {
+        return false;
+    }
+
     default boolean appliesBlockDeclaration(String method) {
         return false;
     }

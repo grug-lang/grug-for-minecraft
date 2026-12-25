@@ -373,6 +373,9 @@ public class GrugBlock extends BlockWithBlockEntity {
      */
     @Override
     public HitResult rayTrace(World world, int x, int y, int z, Vec3d start, Vec3d end) {
+        if (blockData().untargetable) {
+            return null;
+        }
         GrugShape shape = shapeAt(world, x, y, z);
         if (shape == null) {
             return super.rayTrace(world, x, y, z, start, end);

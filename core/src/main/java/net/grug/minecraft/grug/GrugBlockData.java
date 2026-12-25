@@ -138,6 +138,15 @@ public class GrugBlockData {
     /** Whether the block is a stair as the game's stairs are, declared by set_stairs. */
     public boolean stairs = false;
 
+    /** Declared by set_replaceable: a placement may take this block's cell. */
+    public boolean replaceable = false;
+
+    /** Declared by set_untargetable: no crosshair ray hits the block. */
+    public boolean untargetable = false;
+
+    /** The data bags add_listed_stack answered, one for each extra creative list stack. */
+    public final java.util.List<GrugStore> listedStacks = new java.util.ArrayList<>();
+
     public GrugBlockData(String id) {
         this.id = id;
     }

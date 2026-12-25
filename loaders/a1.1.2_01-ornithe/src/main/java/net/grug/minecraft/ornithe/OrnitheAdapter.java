@@ -106,8 +106,16 @@ import java.util.Map;
 public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAdapter {
 
     @Override
+    public boolean appliesItemDeclaration(String method) {
+        return true;
+    }
+
+    @Override
     public boolean appliesBlockDeclaration(String method) {
-        return method.equals("BlockInitContext.set_harvest_tool")
+        return method.equals("BlockInitContext.add_listed_stack")
+                || method.equals("BlockInitContext.set_replaceable")
+                || method.equals("BlockInitContext.set_untargetable")
+                || method.equals("BlockInitContext.set_harvest_tool")
                 || method.equals("BlockInitContext.set_face_metadata");
     }
 

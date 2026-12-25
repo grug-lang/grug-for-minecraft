@@ -5918,6 +5918,7 @@ public class HostFunctions extends PendingHostFunctions {
     public static double BlockUseContext_get_face(long contextId) {
         String method = "BlockUseContext.get_face";
         if (!requireUseContext(method, contextId)) return -1;
+        if (GrugBlockUse.forcedFace() >= 0) return GrugBlockUse.forcedFace();
         Object player = clicker(method);
         GrugEntityAccess access = entityAccess(method);
         if (player == null || access == null) return -1;
@@ -9546,6 +9547,67 @@ public class HostFunctions extends PendingHostFunctions {
         if (block == null) return;
 
         block.stairs = true;
+    }
+
+    public static void ItemInitContext_set_part_host(long contextId, String block) {
+        GrugItemData item = requireItemDeclaration("ItemInitContext.set_part_host", contextId);
+        if (item == null) return;
+
+        item.partHost = block;
+    }
+
+    public static void ItemInitContext_set_dispenser_use(long contextId) {
+        GrugItemData item = requireItemDeclaration("ItemInitContext.set_dispenser_use", contextId);
+        if (item == null) return;
+
+        item.dispenserUse = true;
+    }
+
+    public static long ItemInitContext_add_listed_stack(long contextId) {
+        GrugItemData item = requireItemDeclaration("ItemInitContext.add_listed_stack", contextId);
+        if (item == null) return 0L;
+
+        GrugStore bag = new GrugStore();
+        item.listedStacks.add(bag);
+        return GrugEntities.addEntity(GrugEntityType.Store, bag);
+    }
+
+    public static long BlockInitContext_add_listed_stack(long contextId) {
+        GrugBlockData block =
+                requireLoaderDeclaration("BlockInitContext.add_listed_stack", contextId);
+        if (block == null) return 0L;
+
+        GrugStore bag = new GrugStore();
+        block.listedStacks.add(bag);
+        return GrugEntities.addEntity(GrugEntityType.Store, bag);
+    }
+
+    public static void BlockInitContext_set_replaceable(long contextId) {
+        GrugBlockData block =
+                requireLoaderDeclaration("BlockInitContext.set_replaceable", contextId);
+        if (block == null) return;
+
+        block.replaceable = true;
+    }
+
+    public static void BlockInitContext_set_untargetable(long contextId) {
+        GrugBlockData block =
+                requireLoaderDeclaration("BlockInitContext.set_untargetable", contextId);
+        if (block == null) return;
+
+        block.untargetable = true;
+    }
+
+    private static GrugItemData requireItemDeclaration(String method, long contextId) {
+        GrugItemData item = requireItemInitContext(method, contextId);
+        if (item == null) return null;
+
+        if (!GrugCore.getAdapter().appliesItemDeclaration(method)) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr, method + " is not implemented on this loader yet (#2439).");
+            return null;
+        }
+        return item;
     }
 
     /** Declares how many items one stack of this item holds. */

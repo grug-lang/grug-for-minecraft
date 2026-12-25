@@ -265,19 +265,6 @@ class PendingHostFunctions {
         return 0L;
     }
 
-    public static long BlockInitContext_add_listed_stack(long a0) {
-        unsupported("BlockInitContext.add_listed_stack");
-        return 0L;
-    }
-
-    public static void BlockInitContext_set_replaceable(long a0) {
-        unsupported("BlockInitContext.set_replaceable");
-    }
-
-    public static void BlockInitContext_set_untargetable(long a0) {
-        unsupported("BlockInitContext.set_untargetable");
-    }
-
     public static void BlockPlaceContext_refuse(long a0) {
         unsupported("BlockPlaceContext.refuse");
     }
@@ -354,19 +341,6 @@ class PendingHostFunctions {
     public static boolean ItemIconContext_is_shift_down(long a0) {
         unsupported("ItemIconContext.is_shift_down");
         return false;
-    }
-
-    public static long ItemInitContext_add_listed_stack(long a0) {
-        unsupported("ItemInitContext.add_listed_stack");
-        return 0L;
-    }
-
-    public static void ItemInitContext_set_dispenser_use(long a0) {
-        unsupported("ItemInitContext.set_dispenser_use");
-    }
-
-    public static void ItemInitContext_set_part_host(long a0, String a1) {
-        unsupported("ItemInitContext.set_part_host");
     }
 
     public static void ItemStack_clear_custom_name(long a0) {

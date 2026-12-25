@@ -10,6 +10,15 @@ public class GrugItemData {
     /** Declared by set_max_stack: how many one stack holds, before a durability counts. */
     public int maxStack = 64;
 
+    /** Declared by set_part_host: the block a click with this item places, or null. */
+    public String partHost = null;
+
+    /** Declared by set_dispenser_use: a dispenser uses the item instead of ejecting it. */
+    public boolean dispenserUse = false;
+
+    /** The data bags add_listed_stack answered, one for each extra creative list stack. */
+    public final java.util.List<GrugStore> listedStacks = new java.util.ArrayList<>();
+
     /** Declared by set_durability: the uses before the stack is gone, or 0 for no wear. */
     public int durability = 0;
 

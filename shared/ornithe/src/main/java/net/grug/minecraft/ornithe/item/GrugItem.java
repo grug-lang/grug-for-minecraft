@@ -21,7 +21,8 @@ public class GrugItem extends Item {
     @Override
     public boolean useOn(
             ItemStack stack, PlayerEntity player, World world, int x, int y, int z, int face) {
-        return GrugItemUse.useOnBlock(itemFileId, world, player, stack, x, y, z, face);
+        return GrugItemUse.useOnBlock(itemFileId, world, player, stack, x, y, z, face)
+                || GrugPartPlacement.place(itemFileId, world, player, x, y, z, face);
     }
 
     /** A click at the air, whose held stack the export may have replaced. */

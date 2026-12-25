@@ -45,6 +45,11 @@ public abstract class OrnitheWorldAccess implements GrugWorldAccess {
         return (int) Math.floor(value);
     }
 
+    /** The block in the cell, or null for air. */
+    public Block blockIn(World world, int x, int y, int z) {
+        return Block.BY_ID[blockId(world, x, y, z)];
+    }
+
     private Block blockAt(World world, double x, double y, double z) {
         return Block.BY_ID[blockId(world, floor(x), floor(y), floor(z))];
     }

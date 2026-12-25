@@ -40,7 +40,19 @@ public final class GrugBlockUse {
     private static Context context = null;
     private static boolean clientPrediction = false;
 
+    private static int forcedFace = -1;
+
     private GrugBlockUse() {}
+
+    /** The face a part placement gives the call it makes, or -1 to read it from the crosshair. */
+    static int forcedFace() {
+        return forcedFace;
+    }
+
+    /** Sets the face of the next calls, and -1 afterwards. */
+    public static void forceFace(int face) {
+        forcedFace = face;
+    }
 
     /** The context of the {@code use()} call that is open right now, or null between calls. */
     public static Context context() {
