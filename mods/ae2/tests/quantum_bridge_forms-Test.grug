@@ -17,6 +17,7 @@ export tick(ctx: TestTickContext) {
     if step == 0 {
         ctx.set_box_radius(8)
         _build(ctx, level, x, y, z)
+        level.place_block(x - 2, y, z, "grug:me_controller")
         step = 1
         ctx.not_done()
     } else if step == 1 {
@@ -35,6 +36,9 @@ export tick(ctx: TestTickContext) {
         ctx.assert(store.get_number(String.concat("idle/", String.from_number(slot))) == 22, "The bridge should draw 22 AE/tick.")
         ctx.assert(store.get_list_number("nodes", slot, "max_channels") == 32, "The bridge should carry a dense thirty-two channels.")
         ctx.assert(store.get_list_number("nodes", slot, "sides") == 63, "A formed bridge should connect on all six sides.")
+        controller: BlockEntity = level.get_block_entity(x - 2, y, z).unwrap()
+        hub: number = controller.get_saved_number("node_slot") - 1
+        ctx.assert(store.get_list_text("nodes", slot, "grid") == store.get_list_text("nodes", hub, "grid"), "The grid should reach the chamber through a ring.")
         ctx.break_block(level, x - 1, y, z - 1)
         ctx.notify_neighbors(level, x, y, z)
         ctx.notify_neighbors(level, x - 1, y, z + 1)

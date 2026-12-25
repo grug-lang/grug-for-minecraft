@@ -8,11 +8,8 @@
 # singularity bit 32 when slot 0 holds a stack and the powered bit 64 when the cluster is active
 # (TileQuantumBridge.onNetworkWriteEvent); the port keeps the position byte in saved state as
 # "constructed" and publishes the singularity and power facts in the store row.
-# The link chamber is the cluster's one grid node: TileQuantumBridge sets DENSE_CAPACITY and an idle
-# draw of 22, and the reference's cluster connects the network through its ring. The port registers
-# only the chamber, so the ring blocks are structure and state for the renderer; a cable joins the
-# bridge at the chamber, and that is a deviation recorded in the wave-4 pull request rather than a
-# claim that the ring carries the dense connection.
+# TileQuantumBridge sets DENSE_CAPACITY and an idle draw of 22 on the chamber, and the reference's
+# cluster connects the network through its ring, so a formed ring is a dense grid node too.
 # The singularity is read from slot 0's item data: EntitySingularity writes a freq when two
 # singularities are attuned, and QuantumCluster.updateStatus pairs two clusters by giving the first
 # -freq and the second freq. The port models the reference's locatable registry as the store row
@@ -92,15 +89,23 @@ export tick() {
         _sync_sides()
     }
     formed: bool = me.get_saved_number("formed") != 0
-    if chamber {
-        store: Store = me.get_store()
-        slot: number = _node_ready(store)
-        if slot >= 0 {
-            store.set_number(_idle_key(slot), 22.0)
+    # TileQuantumBridge.updateStatus: a formed ring is part of the grid too, so a cable joins the
+    # bridge at a ring as well as at the chamber.
+    if not chamber and formed and me.get_saved_number("node_slot") == 0 {
+        _register()
+    }
+    store: Store = me.get_store()
+    slot: number = _node_ready(store)
+    if slot >= 0 {
+        _sync_sides()
+        idle: number = 0.0
+        if chamber {
+            idle = 22.0
         }
-        if formed {
-            _pair()
-        }
+        store.set_number(_idle_key(slot), idle)
+    }
+    if chamber and formed {
+        _pair()
     }
     if formed {
         _publish()
@@ -325,16 +330,7 @@ local _found(x: number, y: number, z: number, cx: number, cy: number, cz: number
 # chamber's valid sides are all six once formed, which is what lets a cable reach it.
 local _announce(store: Store, x: number, y: number, z: number) {
     store.set_number("dirty", 1)
-    if me.get_saved_number("chamber") != 0 {
-        slot: number = me.get_saved_number("node_slot") - 1
-        if slot >= 0 {
-            if me.get_saved_number("formed") != 0 {
-                store.set_list_number("nodes", slot, "sides", 63)
-            } else {
-                store.set_list_number("nodes", slot, "sides", 0)
-            }
-        }
-    }
+    _sync_sides()
     _publish()
 }
 
@@ -484,7 +480,11 @@ local _register() {
     store.set_list_number("nodes", slot, "z", z)
     store.set_list_text("nodes", slot, "dim", dim)
     store.set_list_number("nodes", slot, "controller", 0)
-    store.set_list_number("nodes", slot, "require", 1)
+    required: number = 0
+    if me.get_saved_number("chamber") != 0 {
+        required = 1
+    }
+    store.set_list_number("nodes", slot, "require", required)
     store.set_list_number("nodes", slot, "colour", 16)
     store.set_list_number("nodes", slot, "max_channels", 32)
     store.set_list_number("nodes", slot, "sides", sides)
@@ -497,9 +497,6 @@ local _register() {
 }
 
 local _sync_sides() {
-    if me.get_saved_number("chamber") == 0 {
-        return
-    }
     slot: number = me.get_saved_number("node_slot") - 1
     if slot < 0 {
         return
