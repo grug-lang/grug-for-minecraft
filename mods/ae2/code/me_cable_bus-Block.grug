@@ -91,16 +91,13 @@ export init(ctx: BlockInitContext) {
     ctx.set_block_entity(e"me_cable_bus_entity")
     ctx.set_custom_render()
     ctx.set_drops_nothing()
-    # The five slots a terminal's view cells occupy, at the reference's 206, 8 + 18i, the nine the
-    # crafting terminal's grid occupies after them, and the pattern terminal's nine-slot grid (14 to
-    # 22), three processing outputs (23 to 25), blank pattern slot (26) and encoded pattern slot (27),
-    # and then nine pattern slots for an interface on each of the six sides (28 to 81), and one buffer
-    # slot per side for an item P2P tunnel's input (82 to 87), and five upgrade card slots per side
-    # (88 to 117).
     # A terminal is a part of this block, not a block entity of its own, so the block entity stands
-    # in for the part's inventories; a bus with two terminals of one kind shares them, which is a
-    # phase-two deviation.
-    ctx.set_inventory_size(118)
+    # in for every side's part inventories, each side with its own slots: five view cells (0 to 29),
+    # a crafting terminal's 3x3 grid (30 to 83), a pattern terminal's fourteen slots (84 to 167: the
+    # grid, three processing outputs, the blank and the encoded pattern), an interface's nine pattern
+    # slots (168 to 221), an item P2P tunnel input's buffer (222 to 227) and five upgrade cards (228
+    # to 257).
+    ctx.set_inventory_size(258)
 }
 
 # A broken bus leaves the network at once rather than at the next scan. The game breaks the block
@@ -119,7 +116,11 @@ export on_break(world: Level, x: number, y: number, z: number) {
     # What the parts' slots hold: view cells, the crafting and pattern grids, patterns and the
     # tunnels' buffers. The pattern terminal's grid and outputs are ghost copies, so they are
     # emptied first and drop nothing.
-    _clear_pattern(entity)
+    ghost_side: number = 0
+    while ghost_side < 6 {
+        _clear_pattern(entity, ghost_side)
+        ghost_side = ghost_side + 1
+    }
     drop_inventory(world, x, y, z)
     slot_plus_one: number = entity.get_saved_number("node_slot")
     if slot_plus_one == 0 {
@@ -704,7 +705,7 @@ local _open_part(ctx: BlockUseContext, world: Level, x: number, y: number, z: nu
         return
     }
     # A stack craft still waiting for the network ends with the screen it was made on.
-    _drop_craft(entity_opt.unwrap())
+    _drop_craft(entity_opt.unwrap(), ctx.get_face())
     if not _part_screen(entity_opt.unwrap(), ctx.get_face(), player) {
         ctx.decline_use()
     }
@@ -765,11 +766,10 @@ local _part_screen(entity: BlockEntity, side: number, player: Player) bool {
         # through those slots each tick as "terminalview/<node>/<side>", so the view follows a cell
         # put in or taken out while the screen is open, as ItemRepo.setViewCell does. The crafting
         # terminal's own 3x3 grid sits at 37, ySize - 155 and its result at 131, ySize - 137, the
-        # reference's ContainerCraftingTerm slots after GuiMEMonitorable repositions them, and it
-        # shares the bus's slots 5 to 13. The pattern terminal's slots follow ContainerPatternTerm:
+        # reference's ContainerCraftingTerm slots after GuiMEMonitorable repositions them. The pattern terminal's slots follow ContainerPatternTerm:
         # the grid at 18, ySize - 157, the processing outputs beside it, and the blank and encoded
-        # pattern slots at 147. The grid and outputs are the reference's fakes: the bus's slots 14 to
-        # 25 hold copies that only its press areas write.
+        # pattern slots at 147. The grid and outputs are the reference's fakes: their slots hold
+        # copies that only the press areas write.
         node: number = entity.get_saved_number("node_slot") - 1
         items: string = ""
         if node >= 0 {
@@ -787,7 +787,7 @@ local _part_screen(entity: BlockEntity, side: number, player: Player) bool {
             layout5.add_item_view(items, 9, 18, 9)
             _term_widgets(layout5, entity, side)
             _term_settings(layout5, entity, side)
-            _view_slots(layout5)
+            _view_slots(layout5, side)
             _craft_tabs(layout5, side)
             layout5.open(player, entity)
         } else if type == 18 {
@@ -798,16 +798,16 @@ local _part_screen(entity: BlockEntity, side: number, player: Player) bool {
             layout18.add_text("Inventory", 8, -93, ink)
             layout18.add_player_inventory(8, -83, 8, -25)
             layout18.add_item_view(items, 9, 18, 9)
-            layout18.add_crafting_grid(5, 37, -155)
+            layout18.add_crafting_grid(30 + side * 9, 37, -155)
             _craft_result(layout18, entity, side)
             layout18.add_button(_part_button(side, "gridclear"), "", 92, -156, 8, 8)
             _term_widgets(layout18, entity, side)
             _term_settings(layout18, entity, side)
-            _view_slots(layout18)
+            _view_slots(layout18, side)
             _craft_tabs(layout18, side)
             layout18.open(player, entity)
         } else {
-            processing: bool = entity.get_saved_number("pattern_processing") != 0
+            processing: bool = entity.get_saved_number(_side_number("pattern_processing_", side)) != 0
             layout19: GUI = gui(r"assets/grug/textures/gui/pattern.png")
             if processing {
                 layout19 = gui(r"assets/grug/textures/gui/pattern2.png")
@@ -818,7 +818,7 @@ local _part_screen(entity: BlockEntity, side: number, player: Player) bool {
             layout19.add_text("Inventory", 8, -93, ink)
             layout19.add_player_inventory(8, -83, 8, -25)
             layout19.add_item_view(items, 9, 18, 9)
-            _view_slots(layout19)
+            _view_slots(layout19, side)
             _pattern_slots(layout19, entity, side, processing)
             # After the pattern's ticker, which it replaces while the network owes an answer.
             _term_widgets(layout19, entity, side)
@@ -844,7 +844,7 @@ local _part_screen(entity: BlockEntity, side: number, player: Player) bool {
         layout21.add_player_inventory(8, 129, 8, 187)
         slot: number = 0
         while slot < 9 {
-            layout21.add_slot(28 + side * 9 + slot, 8 + slot * 18, 97)
+            layout21.add_slot(168 + side * 9 + slot, 8 + slot * 18, 97)
             slot = slot + 1
         }
         _part_config(layout21, entity, side, 21)
@@ -905,13 +905,14 @@ local _term_settings(layout: GUI, entity: BlockEntity, side: number) {
 # ticker that draws the screen again once the grid makes something else.
 local _craft_result(layout: GUI, entity: BlockEntity, side: number) {
     layout.add_press_area(_part_button(side, "result"), 131, -137, 16, 16)
-    entity.set_saved_number("shown_count", 0)
-    entity.set_saved_number("shown_damage", 0)
+    entity.set_saved_number(_side_number("shown_count_", side), 0)
+    entity.set_saved_number(_side_number("shown_damage_", side), 0)
+    entity.update_recipe_output(30 + side * 9)
     item_opt: Option[Item] = entity.get_crafting_result_item()
     if item_opt.has() {
         count: number = entity.get_crafting_result_count()
-        entity.set_saved_number("shown_count", count)
-        entity.set_saved_number("shown_damage", entity.get_crafting_result_damage())
+        entity.set_saved_number(_side_number("shown_count_", side), count)
+        entity.set_saved_number(_side_number("shown_damage_", side), entity.get_crafting_result_damage())
         layout.add_item(item_opt.unwrap(), entity.get_crafting_result_damage(), 131, -137, "")
         if count > 1 {
             layout.add_text(String.from_number(count), 139, -128, Color.rgb(255, 255, 255))
@@ -928,7 +929,7 @@ local _term_button(entity: BlockEntity, side: number, player: Player, verb: stri
     }
     # Any other press ends a stack craft still waiting for the network.
     if verb != "watch" and verb != "await" {
-        _drop_craft(entity)
+        _drop_craft(entity, side)
     }
     store: Store = entity.get_store()
     if verb == "pick" {
@@ -948,13 +949,14 @@ local _term_button(entity: BlockEntity, side: number, player: Player, verb: stri
         }
     } else if verb == "watch" {
         _craft_continue(entity, side, player)
+        entity.update_recipe_output(30 + side * 9)
         count: number = 0
         damage: number = 0
         if entity.get_crafting_result_item().has() {
             count = entity.get_crafting_result_count()
             damage = entity.get_crafting_result_damage()
         }
-        if count == entity.get_saved_number("shown_count") and damage == entity.get_saved_number("shown_damage") {
+        if count == entity.get_saved_number(_side_number("shown_count_", side)) and damage == entity.get_saved_number(_side_number("shown_damage_", side)) {
             return true
         }
     } else if verb == "result" {
@@ -1170,6 +1172,9 @@ local _hand_over(entity: BlockEntity, side: number, player: Player, item: Item, 
 # shift crafts a stack's worth into the inventory. Each craft stops when the grid no longer makes the
 # same thing.
 local _take_result(entity: BlockEntity, side: number, player: Player, button: string) {
+    entity.update_recipe_output(30 + side * 9)
+    # The take's output_taken export refills this side's grid.
+    entity.set_saved_number("taking_side", side)
     item_opt: Option[Item] = entity.get_crafting_result_item()
     if not item_opt.has() or button == "2" {
         return
@@ -1189,7 +1194,7 @@ local _take_result(entity: BlockEntity, side: number, player: Player, button: st
     if mode == 1 or button == "1" {
         crafts = Math.floor(item_max_stack(item) / per)
     }
-    _drop_craft(entity)
+    _drop_craft(entity, side)
     _craft_times(entity, side, player, item, damage, mode, crafts)
 }
 
@@ -1209,7 +1214,7 @@ local _craft_times(entity: BlockEntity, side: number, player: Player, item: Item
                     crafts = Math.min(crafts, Math.floor((item_max_stack(item) - carried.unwrap().count()) / per))
                 }
             }
-            if crafts > 0 and _refill_waiting(entity) {
+            if crafts > 0 and _refill_waiting(entity, side) {
                 _keep_craft(entity, side, player, item, damage, mode, crafts)
             }
             return
@@ -1238,14 +1243,16 @@ local _keep_craft(entity: BlockEntity, side: number, player: Player, item: Item,
     entity.set_saved_list_number("stack_craft", record, "crafts", crafts)
     entity.set_saved_list_item("stack_craft", record, item)
     entity.set_saved_list_number("stack_craft", record, "damage", damage)
-    entity.set_saved_string("stack_crafter", player.get_name())
+    entity.set_saved_string(_side_number("stack_crafter_", side), player.get_name())
 }
 
-# Whether a grid slot is still owed an item by the network.
-local _refill_waiting(entity: BlockEntity) bool {
+# Whether a slot of this side's grid is still owed an item by the network.
+local _refill_waiting(entity: BlockEntity, side: number) bool {
+    first: number = 30 + side * 9
     index: number = 0
     while index < entity.get_saved_list_size("bus_pending") {
-        if entity.get_saved_list_number("bus_pending", index, "slot") >= 5 {
+        slot: number = entity.get_saved_list_number("bus_pending", index, "slot")
+        if slot >= first and slot < first + 9 {
             return true
         }
         index = index + 1
@@ -1254,31 +1261,37 @@ local _refill_waiting(entity: BlockEntity) bool {
 }
 
 local _craft_continue(entity: BlockEntity, side: number, player: Player) {
-    if entity.get_saved_list_size("stack_craft") == 0 or _refill_waiting(entity) {
+    record: number = 0
+    while record < entity.get_saved_list_size("stack_craft") and entity.get_saved_list_number("stack_craft", record, "side") != side {
+        record = record + 1
+    }
+    if record == entity.get_saved_list_size("stack_craft") or _refill_waiting(entity, side) {
         return
     }
-    crafter: Option[string] = entity.get_saved_string("stack_crafter")
-    if entity.get_saved_list_number("stack_craft", 0, "side") != side or not crafter.has() {
+    crafter: Option[string] = entity.get_saved_string(_side_number("stack_crafter_", side))
+    if not crafter.has() or crafter.unwrap() != player.get_name() {
         return
     }
-    if crafter.unwrap() != player.get_name() {
-        return
-    }
-    item_opt: Option[Item] = entity.get_saved_list_item("stack_craft", 0)
-    damage: number = entity.get_saved_list_number("stack_craft", 0, "damage")
-    mode: number = entity.get_saved_list_number("stack_craft", 0, "mode")
-    crafts: number = entity.get_saved_list_number("stack_craft", 0, "crafts")
-    _drop_craft(entity)
-    # The refill has landed in the grid, whose result the bus may not have recomputed yet.
-    entity.update_recipe_output(5)
+    item_opt: Option[Item] = entity.get_saved_list_item("stack_craft", record)
+    damage: number = entity.get_saved_list_number("stack_craft", record, "damage")
+    mode: number = entity.get_saved_list_number("stack_craft", record, "mode")
+    crafts: number = entity.get_saved_list_number("stack_craft", record, "crafts")
+    _drop_craft(entity, side)
+    # The refill has landed in the grid.
+    entity.update_recipe_output(30 + side * 9)
+    entity.set_saved_number("taking_side", side)
     if item_opt.has() {
         _craft_times(entity, side, player, item_opt.unwrap(), damage, mode, crafts)
     }
 }
 
-local _drop_craft(entity: BlockEntity) {
-    while entity.get_saved_list_size("stack_craft") > 0 {
-        entity.remove_saved_list_record("stack_craft", 0)
+local _drop_craft(entity: BlockEntity, side: number) {
+    index: number = entity.get_saved_list_size("stack_craft") - 1
+    while index >= 0 {
+        if entity.get_saved_list_number("stack_craft", index, "side") == side {
+            entity.remove_saved_list_record("stack_craft", index)
+        }
+        index = index - 1
     }
 }
 
@@ -1301,8 +1314,8 @@ local _take_facade(entity: BlockEntity, player: Player) {
 
 # GuiCraftingTerm's clear button moves the grid back into the network.
 local _grid_clear(entity: BlockEntity, store: Store, node: number, side: number) {
-    slot: number = 5
-    while slot < 14 {
+    slot: number = 30 + side * 9
+    while slot < 39 + side * 9 {
         item_opt: Option[Item] = entity.get_item_in_slot(slot)
         if item_opt.has() {
             count: number = entity.get_item_count_in_slot(slot)
@@ -1312,34 +1325,34 @@ local _grid_clear(entity: BlockEntity, store: Store, node: number, side: number)
         }
         slot = slot + 1
     }
-    entity.update_recipe_output(5)
 }
 
 # The pattern terminal's ghost grid, then the crafting result in crafting mode or the three ghost
 # outputs in processing mode (ContainerPatternTerm), the two pattern slots and the buttons. A screen
 # already open is drawn again when a pattern put in the encoded slot rewrites the ghosts.
 local _pattern_slots(layout: GUI, entity: BlockEntity, side: number, processing: bool) {
+    first: number = 84 + side * 14
     cell: number = 0
     while cell < 9 {
-        _pattern_ghost(layout, entity, side, 14 + cell, 18 + Math.remainder(cell, 3) * 18, -157 + Math.floor(cell / 3) * 18)
+        _pattern_ghost(layout, entity, side, first + cell, 18 + Math.remainder(cell, 3) * 18, -157 + Math.floor(cell / 3) * 18)
         cell = cell + 1
     }
     if processing {
         row: number = 0
         while row < 3 {
-            _pattern_ghost(layout, entity, side, 23 + row, 110, -157 + row * 18)
+            _pattern_ghost(layout, entity, side, first + 9 + row, 110, -157 + row * 18)
             row = row + 1
         }
     } else {
         _pattern_result(layout, entity, side)
     }
-    layout.add_slot(26, 147, -162)
-    layout.add_slot(27, 147, -119)
+    layout.add_slot(first + 12, 147, -162)
+    layout.add_slot(first + 13, 147, -119)
     layout.add_button(_part_button(side, "tab"), "", 173, -177, 22, 22)
     layout.add_button(_part_button(side, "substitute"), "", 84, -163, 8, 8)
     layout.add_button(_part_button(side, "patclear"), "", 74, -163, 8, 8)
     layout.add_button(_part_button(side, "encode"), "", 147, -142, 16, 16)
-    layout.add_ticker(_part_button(side, String.concat("loaded", String.from_number(entity.get_saved_number("pattern_loads")))), 1)
+    layout.add_ticker(_part_button(side, String.concat("loaded", String.from_number(entity.get_saved_number(_side_number("pattern_loads_", side))))), 1)
 }
 
 local _pattern_ghost(layout: GUI, entity: BlockEntity, side: number, slot: number, x: number, y: number) {
@@ -1356,10 +1369,10 @@ local _pattern_ghost(layout: GUI, entity: BlockEntity, side: number, slot: numbe
 }
 
 # What the ghost grid makes, shown where SlotPatternTerm draws it. The bus has one cached crafting
-# result, which the crafting terminal's screen shows, so the crafting grid's is computed again.
+# result, so every reader computes its own grid's first.
 local _pattern_result(layout: GUI, entity: BlockEntity, side: number) {
     layout.add_press_area(_part_button(side, "patresult"), 110, -139, 16, 16)
-    entity.update_recipe_output(14)
+    entity.update_recipe_output(84 + side * 14)
     item_opt: Option[Item] = entity.get_crafting_result_item()
     if item_opt.has() {
         layout.add_item(item_opt.unwrap(), entity.get_crafting_result_damage(), 110, -139, "")
@@ -1368,15 +1381,14 @@ local _pattern_result(layout: GUI, entity: BlockEntity, side: number) {
             layout.add_text(String.from_number(count), 118, -130, Color.rgb(255, 255, 255))
         }
     }
-    entity.update_recipe_output(5)
 }
 
-# The five view-cell slots of a terminal, at the reference's 206, 8 + 18i, bound to this block
-# entity's five slots.
-local _view_slots(layout: GUI) {
+# The five view-cell slots of a terminal, at the reference's 206, 8 + 18i, bound to this side's
+# five slots.
+local _view_slots(layout: GUI, side: number) {
     index: number = 0
     while index < 5 {
-        layout.add_slot(index, 206, 8 + index * 18)
+        layout.add_slot(side * 5 + index, 206, 8 + index * 18)
         index = index + 1
     }
 }
@@ -1405,8 +1417,8 @@ local _part_config(layout: GUI, entity: BlockEntity, side: number, type: number)
     }
     upgrade: number = 0
     while upgrade < _upgrade_size(type) {
-        layout.add_slot(88 + side * 5 + upgrade, 187, 8 + upgrade * 18)
-        _card_filters(layout, type, 88 + side * 5 + upgrade)
+        layout.add_slot(228 + side * 5 + upgrade, 187, 8 + upgrade * 18)
+        _card_filters(layout, type, 228 + side * 5 + upgrade)
         upgrade = upgrade + 1
     }
     # A card put in by a press on its slot adds config slots, so the screen is drawn again then.
@@ -1584,8 +1596,8 @@ local _card_max(type: number, card: Item) number {
 # How many of a card sit in a side's upgrade slots.
 local _installed(entity: BlockEntity, side: number, card: Item) number {
     total: number = 0
-    slot: number = 88 + side * 5
-    while slot < 93 + side * 5 {
+    slot: number = 228 + side * 5
+    while slot < 233 + side * 5 {
         item_opt: Option[Item] = entity.get_item_in_slot(slot)
         if item_opt.has() and equals(item_opt.unwrap(), card) {
             total = total + entity.get_item_count_in_slot(slot)
@@ -1764,7 +1776,7 @@ local _config_shift(entity: BlockEntity, player: Player, type: number, side: num
     if _is_card(item) and _installed(entity, side, item) < _card_max(type, item) {
         upgrade: number = 0
         while upgrade < _upgrade_size(type) {
-            slot: number = 88 + side * 5 + upgrade
+            slot: number = 228 + side * 5 + upgrade
             if entity.get_item_count_in_slot(slot) == 0 {
                 entity.set_item_in_slot(slot, item, 1)
                 player.take_inventory_items(from_opt.unwrap(), 1)
@@ -2166,23 +2178,25 @@ local _at_key(dim: string, x: number, y: number, z: number) string {
 # screen because they change what it shows; encode changes only slots the open screen already reads.
 local _pattern_button(entity: BlockEntity, side: number, player: Player, verb: string, argument: string) {
     if verb == "encode" {
-        _encode_pattern(entity)
+        _encode_pattern(entity, side)
         return
     }
     if verb == "tab" {
-        entity.set_saved_number("pattern_processing", 1 - entity.get_saved_number("pattern_processing"))
-        if entity.get_saved_number("pattern_processing") == 0 {
-            _fix_grid(entity)
+        key: string = _side_number("pattern_processing_", side)
+        entity.set_saved_number(key, 1 - entity.get_saved_number(key))
+        if entity.get_saved_number(key) == 0 {
+            _fix_grid(entity, side)
         }
     } else if verb == "substitute" {
-        entity.set_saved_number("pattern_substitute", 1 - entity.get_saved_number("pattern_substitute"))
+        substitute: string = _side_number("pattern_substitute_", side)
+        entity.set_saved_number(substitute, 1 - entity.get_saved_number(substitute))
     } else if verb == "ghost" {
-        _pattern_press(entity, player, argument)
+        _pattern_press(entity, side, player, argument)
     } else if verb == "patclear" {
-        _clear_pattern(entity)
+        _clear_pattern(entity, side)
     } else if verb == "patresult" {
         _take_pattern_result(entity, side, player)
-    } else if verb == String.concat("loaded", String.from_number(entity.get_saved_number("pattern_loads"))) {
+    } else if verb == String.concat("loaded", String.from_number(entity.get_saved_number(_side_number("pattern_loads_", side)))) {
         return
     } else if String.index_of(verb, "loaded") != 0 {
         return
@@ -2193,7 +2207,7 @@ local _pattern_button(entity: BlockEntity, side: number, player: Player, verb: s
 # AEBaseContainer.doAction on a SlotFake: the left button copies the carried stack, count and all, or
 # empties the slot, and the right one adds or removes one. A crafting pattern's ingredients count
 # once, as PartPatternTerminal.fixCraftingRecipes keeps them.
-local _pattern_press(entity: BlockEntity, player: Player, argument: string) {
+local _pattern_press(entity: BlockEntity, side: number, player: Player, argument: string) {
     colon: number = String.index_of(argument, ":")
     if colon < 0 {
         return
@@ -2210,17 +2224,17 @@ local _pattern_press(entity: BlockEntity, player: Player, argument: string) {
         current: Item = entity.get_item_in_slot(slot).unwrap()
         damage: number = entity.get_item_damage_in_slot(slot)
         if not held.has() {
-            _set_ghost(entity, slot, current, damage, have - 1)
+            _set_ghost(entity, side, slot, current, damage, have - 1)
             return
         }
         if equals(current, held.unwrap().item()) and damage == held.unwrap().damage() {
-            _set_ghost(entity, slot, current, damage, Math.min(have + 1, item_max_stack(current)))
+            _set_ghost(entity, side, slot, current, damage, Math.min(have + 1, item_max_stack(current)))
             return
         }
     }
     if not held.has() {
         if button == "0" and have > 0 {
-            _set_ghost(entity, slot, entity.get_item_in_slot(slot).unwrap(), 0, 0)
+            _set_ghost(entity, side, slot, entity.get_item_in_slot(slot).unwrap(), 0, 0)
         }
         return
     }
@@ -2228,25 +2242,25 @@ local _pattern_press(entity: BlockEntity, player: Player, argument: string) {
     if button == "0" {
         count = held.unwrap().count()
     }
-    _set_ghost(entity, slot, held.unwrap().item(), held.unwrap().damage(), count)
+    _set_ghost(entity, side, slot, held.unwrap().item(), held.unwrap().damage(), count)
 }
 
-local _set_ghost(entity: BlockEntity, slot: number, item: Item, damage: number, count: number) {
+local _set_ghost(entity: BlockEntity, side: number, slot: number, item: Item, damage: number, count: number) {
     if count <= 0 {
         _empty_ghost(entity, slot)
         return
     }
     kept: number = count
-    if slot < 23 and entity.get_saved_number("pattern_processing") == 0 {
+    if slot < 93 + side * 14 and entity.get_saved_number(_side_number("pattern_processing_", side)) == 0 {
         kept = 1
     }
     entity.set_item_stack_in_slot(slot, item_stack(item, damage, kept))
 }
 
 # ContainerPatternTerm.clear.
-local _clear_pattern(entity: BlockEntity) {
-    slot: number = 14
-    while slot < 26 {
+local _clear_pattern(entity: BlockEntity, side: number) {
+    slot: number = 84 + side * 14
+    while slot < 96 + side * 14 {
         _empty_ghost(entity, slot)
         slot = slot + 1
     }
@@ -2262,11 +2276,11 @@ local _empty_ghost(entity: BlockEntity, slot: number) {
 }
 
 # Going back to the crafting tab counts every ingredient once again.
-local _fix_grid(entity: BlockEntity) {
-    slot: number = 14
-    while slot < 23 {
+local _fix_grid(entity: BlockEntity, side: number) {
+    slot: number = 84 + side * 14
+    while slot < 93 + side * 14 {
         if entity.get_item_count_in_slot(slot) > 1 {
-            _set_ghost(entity, slot, entity.get_item_in_slot(slot).unwrap(), entity.get_item_damage_in_slot(slot), 1)
+            _set_ghost(entity, side, slot, entity.get_item_in_slot(slot).unwrap(), entity.get_item_damage_in_slot(slot), 1)
         }
         slot = slot + 1
     }
@@ -2280,7 +2294,7 @@ local _take_pattern_result(entity: BlockEntity, side: number, player: Player) {
         return
     }
     store: Store = entity.get_store()
-    entity.update_recipe_output(14)
+    entity.update_recipe_output(84 + side * 14)
     item_opt: Option[Item] = entity.get_crafting_result_item()
     damage: number = 0
     count: number = 0
@@ -2288,7 +2302,6 @@ local _take_pattern_result(entity: BlockEntity, side: number, player: Player) {
         damage = entity.get_crafting_result_damage()
         count = entity.get_crafting_result_count()
     }
-    entity.update_recipe_output(5)
     if not item_opt.has() or _network_count(store, store.get_list_text("nodes", node, "grid"), item_opt.unwrap(), damage) < count {
         return
     }
@@ -2304,37 +2317,35 @@ local _take_pattern_result(entity: BlockEntity, side: number, player: Player) {
 # rewritten in place; an empty slot takes one blank (or encoded) pattern from the input slot first.
 # The pattern's NBT is the stack's data: the numbers "crafting" and "substitute", the list "in" of
 # nine item, damage and count records (an empty cell has a record with no item), and "out".
-local _encode_pattern(entity: BlockEntity) {
-    if not _grid_filled(entity) {
+local _encode_pattern(entity: BlockEntity, side: number) {
+    first: number = 84 + side * 14
+    if not _grid_filled(entity, side) {
         return
     }
     encoded: Item = item(resource_location("grug:me_encoded_pattern"))
-    current: Option[Item] = entity.get_item_in_slot(27)
+    current: Option[Item] = entity.get_item_in_slot(first + 13)
     if current.has() and not equals(current.unwrap(), encoded) {
         return
     }
-    processing: bool = entity.get_saved_number("pattern_processing") != 0
+    processing: bool = entity.get_saved_number(_side_number("pattern_processing_", side)) != 0
     result: Option[Item] = Option.new()
     result_damage: number = 0
     result_count: number = 0
     if processing {
-        if not _outputs_filled(entity) {
+        if not _outputs_filled(entity, side) {
             return
         }
     } else {
-        # The bus has one cached crafting result, which the crafting terminal's screen shows, so
-        # the crafting grid's result is computed again once the pattern grid's has been read.
-        entity.update_recipe_output(14)
+        entity.update_recipe_output(first)
         result = entity.get_crafting_result_item()
         result_damage = entity.get_crafting_result_damage()
         result_count = entity.get_crafting_result_count()
-        entity.update_recipe_output(5)
         if not result.has() {
             return
         }
     }
     if not current.has() {
-        blank: Option[Item] = entity.get_item_in_slot(26)
+        blank: Option[Item] = entity.get_item_in_slot(first + 12)
         if not blank.has() {
             return
         }
@@ -2342,21 +2353,21 @@ local _encode_pattern(entity: BlockEntity) {
         if not equals(blank_item, item(resource_location("grug:me_blank_pattern"))) and not equals(blank_item, encoded) {
             return
         }
-        entity.take_item_from_slot(26, 1)
-        entity.set_item_in_slot(27, encoded, 1)
+        entity.take_item_from_slot(first + 12, 1)
+        entity.set_item_in_slot(first + 13, encoded, 1)
     }
-    bag: Store = entity.get_item_stack_in_slot(27).unwrap().get_data()
+    bag: Store = entity.get_item_stack_in_slot(first + 13).unwrap().get_data()
     bag.remove("in")
     bag.remove("out")
     cell: number = 0
     while cell < 9 {
         row: number = bag.list_append("in")
-        _write_ingredient(entity, bag, "in", row, 14 + cell, processing)
+        _write_ingredient(entity, bag, "in", row, first + cell, processing)
         cell = cell + 1
     }
     if processing {
-        slot: number = 23
-        while slot < 26 {
+        slot: number = first + 9
+        while slot < first + 12 {
             if entity.get_item_count_in_slot(slot) > 0 {
                 out_row: number = bag.list_append("out")
                 _write_ingredient(entity, bag, "out", out_row, slot, true)
@@ -2371,8 +2382,8 @@ local _encode_pattern(entity: BlockEntity) {
         bag.set_list_number("out", made, "count", result_count)
         bag.set_number("crafting", 1)
     }
-    bag.set_number("substitute", entity.get_saved_number("pattern_substitute"))
-    entity.set_saved_number("pattern_seen", 1)
+    bag.set_number("substitute", entity.get_saved_number(_side_number("pattern_substitute_", side)))
+    entity.set_saved_number(_side_number("pattern_seen_", side), 1)
 }
 
 # One record of a pattern list from a slot. A crafting pattern's ingredient counts once, as
@@ -2391,9 +2402,9 @@ local _write_ingredient(entity: BlockEntity, bag: Store, list: string, row: numb
     bag.set_list_number(list, row, "count", count)
 }
 
-local _grid_filled(entity: BlockEntity) bool {
-    slot: number = 14
-    while slot < 23 {
+local _grid_filled(entity: BlockEntity, side: number) bool {
+    slot: number = 84 + side * 14
+    while slot < 93 + side * 14 {
         if entity.get_item_count_in_slot(slot) > 0 {
             return true
         }
@@ -2402,9 +2413,9 @@ local _grid_filled(entity: BlockEntity) bool {
     return false
 }
 
-local _outputs_filled(entity: BlockEntity) bool {
-    slot: number = 23
-    while slot < 26 {
+local _outputs_filled(entity: BlockEntity, side: number) bool {
+    slot: number = 93 + side * 14
+    while slot < 96 + side * 14 {
         if entity.get_item_count_in_slot(slot) > 0 {
             return true
         }
@@ -3578,7 +3589,7 @@ local _ifterm_add(entity: BlockEntity, store: Store, found: string, row: number,
     # A block keeps its patterns in slots 9 to 17, a part on a side in nine slots from 28.
     first: number = 9
     if side >= 0 {
-        first = 28 + side * 9
+        first = 168 + side * 9
     }
     if String.index_of(String.lowercase(name), term) < 0 and not _ifterm_makes(holder.unwrap(), first, term) {
         return

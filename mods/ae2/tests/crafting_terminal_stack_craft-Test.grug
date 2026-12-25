@@ -47,7 +47,7 @@ export tick(ctx: TestTickContext) {
             return
         }
         bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
-        bus.set_item_in_slot(5, log, 1)
+        bus.set_item_in_slot(57, log, 1)
         step = 2
         ctx.not_done()
         return
@@ -55,6 +55,7 @@ export tick(ctx: TestTickContext) {
 
     if step == 2 {
         bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+        bus.update_recipe_output(57)
         if not bus.get_crafting_result_item().has() {
             ctx.not_done()
             return
@@ -69,7 +70,7 @@ export tick(ctx: TestTickContext) {
     }
 
     bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
-    if _held(player, planks) < 64 or bus.get_item_count_in_slot(5) == 0 {
+    if _held(player, planks) < 64 or bus.get_item_count_in_slot(57) == 0 {
         ctx.not_done()
         return
     }

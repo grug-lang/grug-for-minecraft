@@ -70,7 +70,7 @@ export tick(ctx: TestTickContext) {
         }
         ctx.assert(equals(ctx.get_carried_item().unwrap(), bread), "The result press should take bread from the network.")
         ctx.assert(player.get_cursor_stack().unwrap().count() == 1, "It takes one result.")
-        ctx.assert(bus.get_item_count_in_slot(14) == 1, "The ghost grid stays.")
+        ctx.assert(bus.get_item_count_in_slot(126) == 1, "The ghost grid stays.")
         ctx.clear_carried_item()
         ctx.close_screen()
         ctx.break_block(level, x + 1, y, z)

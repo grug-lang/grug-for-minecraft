@@ -26,7 +26,7 @@ export tick(ctx: TestTickContext) {
         ctx.set_held_item(player, item(resource_location("grug:me_export_bus")))
         ctx.use_block_face(level, x + 1, y, z, 2)
         bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
-        bus.set_item_in_slot(98, item(resource_location("grug:me_capacity_card")), 1)
+        bus.set_item_in_slot(238, item(resource_location("grug:me_capacity_card")), 1)
         _open(ctx, level, x + 1, y, z, 2)
         ctx.click_screen(ctx.gui_left() - 10, ctx.gui_top() + 76, 0)
         ctx.assert(bus.get_saved_number("bus_scheduling_2") == 1, "One press should reach round robin.")

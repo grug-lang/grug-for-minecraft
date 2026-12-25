@@ -47,7 +47,7 @@ export tick(ctx: TestTickContext) {
             return
         }
         bus: BlockEntity = level.get_block_entity(bus_x, bus_y, bus_z).unwrap()
-        ctx.assert(bus.get_inventory_size() == 118, "A cable bus should hold the view cells, both terminals' slots, six sides of patterns and tunnel buffers and upgrade cards.")
+        ctx.assert(bus.get_inventory_size() == 258, "A cable bus should hold each side's view cells, terminal grids, patterns, tunnel buffer and upgrade cards.")
         step = 2
         ctx.not_done()
         return
@@ -82,15 +82,19 @@ export tick(ctx: TestTickContext) {
 
     if step == 3 {
         bus: BlockEntity = level.get_block_entity(bus_x, bus_y, bus_z).unwrap()
+        bus.update_recipe_output(57)
         bread: Option[Item] = bus.get_crafting_result_item()
         ctx.assert(bread.has(), "Three wheat in the grid's first row should give a result.")
         ctx.assert(equals(bread.unwrap(), item(resource_location("minecraft:bread"))), "Three wheat should give the reference's bread.")
+        bus.set_saved_number("taking_side", 3)
+        bus.update_recipe_output(57)
         ctx.assert(bus.take_crafting_result(1) == 1, "The result should be the one bread the recipe gives.")
-        ctx.assert(bus.get_item_count_in_slot(5) == 0, "A take should consume the first grid slot, as AppEngCraftingSlot does.")
-        ctx.assert(bus.get_item_count_in_slot(6) == 0, "A take should consume the second grid slot.")
-        ctx.assert(bus.get_item_count_in_slot(7) == 0, "A take should consume the third grid slot.")
+        ctx.assert(bus.get_item_count_in_slot(57) == 0, "A take should consume the first grid slot, as AppEngCraftingSlot does.")
+        ctx.assert(bus.get_item_count_in_slot(58) == 0, "A take should consume the second grid slot.")
+        ctx.assert(bus.get_item_count_in_slot(59) == 0, "A take should consume the third grid slot.")
+        bus.update_recipe_output(57)
         ctx.assert(not bus.get_crafting_result_item().has(), "The emptied grid should have no result.")
-        bus.set_item_in_slot(5, item(resource_location("minecraft:oak_log")), 1)
+        bus.set_item_in_slot(57, item(resource_location("minecraft:oak_log")), 1)
         step = 4
         ctx.not_done()
         return
@@ -99,11 +103,15 @@ export tick(ctx: TestTickContext) {
     if step == 4 {
         # One log is the shapeless four-plank recipe, so a take of four proves the recipe's count.
         bus: BlockEntity = level.get_block_entity(bus_x, bus_y, bus_z).unwrap()
+        bus.update_recipe_output(57)
         planks: Option[Item] = bus.get_crafting_result_item()
         ctx.assert(planks.has(), "A log in the grid should give a result.")
         ctx.assert(equals(planks.unwrap(), item(resource_location("minecraft:oak_planks"))), "A log should give oak planks.")
+        bus.set_saved_number("taking_side", 3)
+        bus.update_recipe_output(57)
         ctx.assert(bus.take_crafting_result(4) == 4, "One log should give the recipe's four planks.")
-        ctx.assert(bus.get_item_count_in_slot(5) == 0, "The take should consume the log.")
+        ctx.assert(bus.get_item_count_in_slot(57) == 0, "The take should consume the log.")
+        bus.update_recipe_output(57)
         ctx.assert(not bus.get_crafting_result_item().has(), "The emptied grid should have no result.")
         return
     }

@@ -65,7 +65,7 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
         } else {
             bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
-            bus.set_item_in_slot(103, item(resource_location("grug:me_inverter_card")), 1)
+            bus.set_item_in_slot(243, item(resource_location("grug:me_inverter_card")), 1)
             step = 5
             ctx.not_done()
         }

@@ -94,8 +94,8 @@ export tick(ctx: TestTickContext) {
         ctx.set_carried_item(view)
         ctx.assert(not ctx.click_screen(ctx.gui_left() + 214, ctx.gui_top() + 34, 0), "A press on a view-cell slot is a vanilla slot's, so no overlay should take it.")
         ctx.assert(not ctx.get_carried_item().has(), "A press with a carried cell on an empty view-cell slot should place it.")
-        ctx.assert(bus.get_item_count_in_slot(1) == 1, "A press that placed the carried cell should fill the second view-cell slot.")
-        ctx.assert(bus.get_item_count_in_slot(0) == 1, "Placing a cell in the second slot should leave the first slot's cell alone.")
+        ctx.assert(bus.get_item_count_in_slot(16) == 1, "A press that placed the carried cell should fill the second view-cell slot.")
+        ctx.assert(bus.get_item_count_in_slot(15) == 1, "Placing a cell in the second slot should leave the first slot's cell alone.")
         ctx.close_screen()
         bench: BlockEntity = level.get_block_entity(x + 2, y, z).unwrap()
         bench.set_item_in_slot(64, item(resource_location("grug:me_inverter_card")), 1)
@@ -157,7 +157,7 @@ local _row_in(bag: Store, name: string, damage: number, count: number) {
 local _put(level: Level, x: number, y: number, z: number, bench: BlockEntity) {
     stack: ItemStack = bench.get_item_stack_in_slot(0).unwrap()
     bus: BlockEntity = level.get_block_entity(x, y, z).unwrap()
-    bus.set_item_stack_in_slot(0, stack)
+    bus.set_item_stack_in_slot(15, stack)
 }
 
 local _open(ctx: TestTickContext, level: Level, x: number, y: number, z: number) {

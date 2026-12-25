@@ -72,7 +72,7 @@ export tick(ctx: TestTickContext) {
             return
         }
         ctx.assert(chest.count_item_in_inventory(wheat, 0) == 5, "The chest should hold exactly the five items.")
-        ctx.assert(input.get_item_count_in_slot(84) == 0, "The input should hold nothing.")
+        ctx.assert(input.get_item_count_in_slot(224) == 0, "The input should hold nothing.")
         ctx.break_block(level, x + 1, y, z)
         step = 4
         ctx.not_done()

@@ -47,8 +47,8 @@ export tick(ctx: TestTickContext) {
             return
         }
         bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
-        slot: number = 5
-        while slot < 14 {
+        slot: number = 57
+        while slot < 66 {
             bus.set_item_in_slot(slot, diamond, 1)
             slot = slot + 1
         }
@@ -60,10 +60,13 @@ export tick(ctx: TestTickContext) {
     bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
 
     if step == 2 {
+        bus.update_recipe_output(57)
         if not bus.get_crafting_result_item().has() {
             ctx.not_done()
             return
         }
+        bus.set_saved_number("taking_side", 3)
+        bus.update_recipe_output(57)
         ctx.assert(bus.take_crafting_result(1) == 1, "A full grid of diamonds should craft one diamond block.")
         ctx.assert(_filled(bus) == 0, "The take should consume every slot before the network answers.")
         step = 3
@@ -72,11 +75,14 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 3 {
+        bus.update_recipe_output(57)
         if _filled(bus) != 9 or _stock(store, node) != 3 or not bus.get_crafting_result_item().has() {
             ctx.not_done()
             return
         }
         # The next take finds three diamonds in the network, so three slots refill.
+        bus.set_saved_number("taking_side", 3)
+        bus.update_recipe_output(57)
         ctx.assert(bus.take_crafting_result(1) == 1, "The refilled grid should craft again.")
         step = 4
         ctx.not_done()
@@ -88,13 +94,14 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
+        bus.update_recipe_output(57)
         ctx.assert(not bus.get_crafting_result_item().has(), "Three diamonds in a row make no diamond block.")
         ctx.assert(bus.get_saved_list_size("bus_pending") == 0, "Every answered refill should be forgotten.")
         # A slot the player fills before the answer keeps its stack, and the diamond goes back.
         drive: BlockEntity = level.get_block_entity(x + 1, y + 1, z).unwrap()
         _fill(drive, 0, 20)
-        slot: number = 5
-        while slot < 14 {
+        slot: number = 57
+        while slot < 66 {
             bus.set_item_in_slot(slot, diamond, 1)
             slot = slot + 1
         }
@@ -104,12 +111,15 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 5 {
+        bus.update_recipe_output(57)
         if _stock(store, node) != 20 or not bus.get_crafting_result_item().has() {
             ctx.not_done()
             return
         }
+        bus.set_saved_number("taking_side", 3)
+        bus.update_recipe_output(57)
         bus.take_crafting_result(1)
-        bus.set_item_in_slot(5, item(resource_location("minecraft:stone")), 1)
+        bus.set_item_in_slot(57, item(resource_location("minecraft:stone")), 1)
         step = 6
         ctx.not_done()
         return
@@ -120,13 +130,13 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        kept: Item = bus.get_item_in_slot(5).unwrap()
+        kept: Item = bus.get_item_in_slot(57).unwrap()
         ctx.assert(equals(kept, item(resource_location("minecraft:stone"))), "A slot filled before the answer should keep its stack.")
-        ctx.assert(bus.get_item_count_in_slot(6) == 1, "The other emptied slots should still refill.")
+        ctx.assert(bus.get_item_count_in_slot(58) == 1, "The other emptied slots should still refill.")
         # A view cell that lists only stone keeps the refill from taking diamonds.
-        bus.set_item_in_slot(5, diamond, 1)
-        bus.set_item_in_slot(0, item(resource_location("grug:me_view_cell")), 1)
-        bag: Store = bus.get_item_stack_in_slot(0).unwrap().get_data()
+        bus.set_item_in_slot(57, diamond, 1)
+        bus.set_item_in_slot(15, item(resource_location("grug:me_view_cell")), 1)
+        bag: Store = bus.get_item_stack_in_slot(15).unwrap().get_data()
         at: number = bag.list_append("config")
         bag.set_list_item("config", at, "item", item(resource_location("minecraft:stone")))
         bag.set_list_number("config", at, "damage", 0)
@@ -136,10 +146,13 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 7 {
+        bus.update_recipe_output(57)
         if not bus.get_crafting_result_item().has() {
             ctx.not_done()
             return
         }
+        bus.set_saved_number("taking_side", 3)
+        bus.update_recipe_output(57)
         bus.take_crafting_result(1)
         ctx.assert(bus.get_saved_list_size("bus_pending") == 0, "A view cell that does not list diamonds should keep the refill from asking.")
         ctx.assert(_filled(bus) == 0, "The grid should empty.")
@@ -150,8 +163,8 @@ export tick(ctx: TestTickContext) {
 
 local _filled(bus: BlockEntity) number {
     filled: number = 0
-    slot: number = 5
-    while slot < 14 {
+    slot: number = 57
+    while slot < 66 {
         if bus.get_item_count_in_slot(slot) > 0 {
             filled = filled + 1
         }

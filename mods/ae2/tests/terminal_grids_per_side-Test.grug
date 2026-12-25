@@ -1,0 +1,74 @@
+# Two crafting terminals and a pattern terminal on one bus keep their own slots (#2589), as the
+# reference keeps them in each part. Side 2's grid starts at slot 48 and side 3's at 57: a take
+# through side 2's screen consumes its grid alone, and the pattern terminal on side 4 switches its
+# own tab.
+step: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x()) + 1
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        level.place_block(x - 1, y, z, "grug:me_controller")
+        level.place_block(x, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x, y, z)
+        ctx.set_held_item(player, item(resource_location("grug:me_crafting_terminal")))
+        ctx.use_block_face(level, x, y, z, 2)
+        ctx.set_held_item(player, item(resource_location("grug:me_crafting_terminal")))
+        ctx.use_block_face(level, x, y, z, 3)
+        ctx.set_held_item(player, item(resource_location("grug:me_pattern_terminal")))
+        ctx.use_block_face(level, x, y, z, 4)
+        ctx.clear_held_item(player)
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    bus: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    if step == 1 {
+        if bus.get_saved_number("node_slot") == 0 {
+            ctx.not_done()
+            return
+        }
+        wheat: Item = item(resource_location("minecraft:wheat"))
+        bus.set_item_in_slot(48, wheat, 1)
+        bus.set_item_in_slot(49, wheat, 1)
+        bus.set_item_in_slot(50, wheat, 1)
+        bus.set_item_in_slot(57, item(resource_location("minecraft:oak_log")), 1)
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        ctx.use_block_face(level, x, y, z, 2)
+        ctx.click_screen(ctx.gui_left() + 139, ctx.gui_top() + ctx.gui_height() - 129, 0)
+        ctx.assert(equals(ctx.get_carried_item().unwrap(), item(resource_location("minecraft:bread"))), "Side 2's result should be its own grid's bread.")
+        ctx.assert(bus.get_item_count_in_slot(48) == 0, "The take should consume side 2's grid.")
+        ctx.assert(bus.get_item_count_in_slot(57) == 1, "The take should leave side 3's grid alone.")
+        ctx.clear_carried_item()
+        ctx.close_screen()
+        ctx.use_block_face(level, x, y, z, 3)
+        ctx.click_screen(ctx.gui_left() + 139, ctx.gui_top() + ctx.gui_height() - 129, 0)
+        ctx.assert(equals(ctx.get_carried_item().unwrap(), item(resource_location("minecraft:oak_planks"))), "Side 3's result should be its own grid's planks.")
+        ctx.assert(bus.get_item_count_in_slot(57) == 0, "The take should consume side 3's grid.")
+        ctx.clear_carried_item()
+        ctx.close_screen()
+        ctx.use_block_face(level, x, y, z, 4)
+        ctx.click_screen(ctx.gui_left() + 174, ctx.gui_top() + ctx.gui_height() - 176, 0)
+        ctx.assert(bus.get_saved_number("pattern_processing_4") == 1, "Side 4's terminal should switch its own tab.")
+        ctx.assert(bus.get_saved_number("pattern_processing_3") == 0, "No other side's tab should switch.")
+        ctx.close_screen()
+        return
+    }
+    ctx.not_done()
+}

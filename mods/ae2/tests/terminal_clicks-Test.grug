@@ -103,6 +103,7 @@ export tick(ctx: TestTickContext) {
         ctx.not_done()
     } else if step == 7 {
         # The terminal works the grid's recipe out on its own tick.
+        level.get_block_entity(x + 1, y, z).unwrap().update_recipe_output(57)
         if not level.get_block_entity(x + 1, y, z).unwrap().get_crafting_result_item().has() {
             ctx.not_done()
             return
@@ -118,6 +119,7 @@ export tick(ctx: TestTickContext) {
         ctx.not_done()
     } else if step == 8 {
         # The two cells the last craft emptied are filled again from the network.
+        level.get_block_entity(x + 1, y, z).unwrap().update_recipe_output(57)
         if _grid(level, x + 1, y, z) != 2 or _owed(level, x + 1, y, z) != 0 or not level.get_block_entity(x + 1, y, z).unwrap().get_crafting_result_item().has() {
             ctx.not_done()
             return
@@ -135,6 +137,7 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
+        level.get_block_entity(x + 1, y, z).unwrap().update_recipe_output(57)
         if more.unwrap().count() < 64 or _grid(level, x + 1, y, z) != 2 or _owed(level, x + 1, y, z) != 0 or not level.get_block_entity(x + 1, y, z).unwrap().get_crafting_result_item().has() {
             ctx.not_done()
             return
@@ -177,7 +180,7 @@ export tick(ctx: TestTickContext) {
 # The planks in the two grid cells the test uses.
 local _grid(level: Level, x: number, y: number, z: number) number {
     bus: BlockEntity = level.get_block_entity(x, y, z).unwrap()
-    return bus.get_item_count_in_slot(5) + bus.get_item_count_in_slot(8)
+    return bus.get_item_count_in_slot(57) + bus.get_item_count_in_slot(60)
 }
 
 # The answers the terminal still waits for.

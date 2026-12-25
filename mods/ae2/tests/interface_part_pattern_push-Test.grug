@@ -33,7 +33,7 @@ export tick(ctx: TestTickContext) {
         ctx.clear_held_item(player)
         # A processing pattern in the north part's first slot.
         holder: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
-        _pattern(holder, 28 + 2 * 9, 0)
+        _pattern(holder, 168 + 2 * 9, 0)
         holder.set_saved_number("iface_priority_2", 5)
         step = 1
         ctx.not_done()

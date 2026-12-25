@@ -13,21 +13,15 @@
 # Part placement follows CableBusContainer.canAddPart: a cable needs the centre empty and every side
 # part to support a cable under it, and a side part needs its side empty. Every part the port
 # registers supports a cable, so only the empty-position rule is checked.
-# The crafting terminal also owns a 3x3 crafting grid and its result, which the reference keeps in
-# the part; the bus block entity stands in for the part's inventory here, so the grid is the bus's
-# slots 5 to 13 and the result is the bus's one cached crafting result. A bus with two crafting
-# terminals shares the grid, which is a phase-two deviation.
+# A crafting terminal also owns a 3x3 crafting grid and its result, which the reference keeps in
+# the part; the bus block entity stands in for the part's inventory here, so each side has its own
+# nine grid slots, from 30 + side * 9. The bus has one cached crafting result, so whoever reads or
+# takes it computes its side's grid first.
 # A take consumes one of each grid slot and refills the emptied slots from the network, as
 # SlotCraftingTerm does, filtered by the view cells. The network answers on a later tick, so the slot
 # is empty until then, and it is asked for the same item and damage, not for an ore-dictionary
 # substitute. A stack craft or shift click that empties the grid carries on from the screen's ticker
 # once the refill arrives.
-
-# Whether the crafting grid's result has been computed since this entity loaded. The result
-# container itself is not saved while the grid slots are, so the first tick after a chunk load has
-# to recompute it even when the slots read back unchanged; a member variable starts false on every
-# load, which is exactly that first tick.
-grid_synced: bool = false
 
 # Set while this entity asks its P2P outputs' neighbours, so a loop of tunnels answers nothing
 # instead of calling itself for ever, as PartP2PItems' and PartP2PLiquids' own guards do.
@@ -37,14 +31,14 @@ export init(ctx: BlockEntityInitContext) {
     _register()
 }
 
-# A take of the cached result. AppEngCraftingSlot.onPickupFromSlot consumes one of each grid slot,
+# A take of the cached result, of the side "taking_side" names. AppEngCraftingSlot.onPickupFromSlot consumes one of each grid slot,
 # the slots that empties ask the network for another of the same item, and the result is recomputed
 # from what is left.
 export output_taken(amount: number) {
-    _refill_request()
-    me.consume_crafting_ingredients(5)
-    me.update_recipe_output(5)
-    _remember_grid()
+    side: number = me.get_saved_number("taking_side")
+    _refill_request(side)
+    me.consume_crafting_ingredients(30 + side * 9)
+    me.update_recipe_output(30 + side * 9)
 }
 
 # PartP2PItems makes the input's face the chest of every output's neighbour. A pipe reaches it here:
@@ -56,7 +50,7 @@ export add_item(item: Item, damage: number, count: number, from_side: number, ad
         response.refuse()
         return
     }
-    buffer: number = 82 + from_side
+    buffer: number = 222 + from_side
     held: number = me.get_item_count_in_slot(buffer)
     if held > 0 {
         if not equals(me.get_item_in_slot(buffer).unwrap(), item) or me.get_item_damage_in_slot(buffer) != damage {
@@ -104,7 +98,6 @@ export tick() {
         me.set_saved_number("recheck", 0)
         _register()
     }
-    _sync_crafting_grid()
     _sync_pattern()
     _sync_upgrades()
     store: Store = me.get_store()
@@ -166,8 +159,8 @@ local _fuzzy_of(side: number) number {
 
 local _cards(side: number, name: string, limit: number) number {
     total: number = 0
-    slot: number = 88 + side * 5
-    while slot < 93 + side * 5 {
+    slot: number = 228 + side * 5
+    while slot < 233 + side * 5 {
         item_opt: Option[Item] = me.get_item_in_slot(slot)
         if item_opt.has() and equals(item_opt.unwrap(), item(resource_location(name))) {
             total = total + me.get_item_count_in_slot(slot)
@@ -2549,49 +2542,43 @@ local _panel_brightness(type: number) number {
     return 1
 }
 
-# The crafting terminal's result. ContainerCraftingTerm recomputes it from the nine slots whenever
-# the matrix changes (SlotCraftingMatrix calls onCraftMatrixChanged), and the port has no slot-change
-# hook, so the bus compares the nine slots with the values its last result was made from and asks
-# the host for a new one only when a count, an item or a damage differs. The result container is not
-# saved while the slots are, so the first tick after a chunk load always recomputes.
-local _sync_crafting_grid() {
-    if not _has_part(18) {
-        return
-    }
-    if grid_synced and not _grid_changed() {
-        return
-    }
-    me.update_recipe_output(5)
-    _remember_grid()
-}
-
 # PartPatternTerminal.onChangeInventory for the encoded pattern slot: a pattern put there sets the
 # terminal to the pattern's mode and substitution once. The reference also copies the pattern into
 # its fake grid and outputs, which the port's real slots cannot do without creating items.
 local _sync_pattern() {
-    if not _has_part(19) {
-        return
+    index: number = 0
+    while index < me.get_saved_list_size("parts") {
+        if me.get_saved_list_number("parts", index, "type") == 19 {
+            _sync_pattern_side(me.get_saved_list_number("parts", index, "side"))
+        }
+        index = index + 1
     }
-    current: Option[Item] = me.get_item_in_slot(27)
+}
+
+local _sync_pattern_side(side: number) {
+    first: number = 84 + side * 14
+    seen: string = _saved("pattern_seen", side)
+    current: Option[Item] = me.get_item_in_slot(first + 13)
     if not current.has() or not equals(current.unwrap(), item(resource_location("grug:me_encoded_pattern"))) {
-        me.set_saved_number("pattern_seen", 0)
+        me.set_saved_number(seen, 0)
         return
     }
-    if me.get_saved_number("pattern_seen") != 0 {
+    if me.get_saved_number(seen) != 0 {
         return
     }
-    me.set_saved_number("pattern_seen", 1)
-    bag: Store = me.get_item_stack_in_slot(27).unwrap().get_data()
+    me.set_saved_number(seen, 1)
+    bag: Store = me.get_item_stack_in_slot(first + 13).unwrap().get_data()
     if bag.list_size("in") == 0 or bag.list_size("out") == 0 {
         return
     }
-    me.set_saved_number("pattern_processing", 1 - bag.get_number("crafting"))
-    me.set_saved_number("pattern_substitute", bag.get_number("substitute"))
+    me.set_saved_number(_saved("pattern_processing", side), 1 - bag.get_number("crafting"))
+    me.set_saved_number(_saved("pattern_substitute", side), bag.get_number("substitute"))
     # PartPatternTerminal.onChangeInventory also writes the pattern's ingredients and outputs into
-    # the ghost slots, the grid at 14 to 22 and the outputs at 23 to 25.
-    _load_ghosts(bag, "in", 14, 9)
-    _load_ghosts(bag, "out", 23, 3)
-    me.set_saved_number("pattern_loads", me.get_saved_number("pattern_loads") + 1)
+    # the ghost slots, the grid first and the outputs after it.
+    _load_ghosts(bag, "in", first, 9)
+    _load_ghosts(bag, "out", first + 9, 3)
+    loads: string = _saved("pattern_loads", side)
+    me.set_saved_number(loads, me.get_saved_number(loads) + 1)
 }
 
 local _load_ghosts(bag: Store, list: string, first: number, size: number) {
@@ -2613,67 +2600,21 @@ local _load_ghosts(bag: Store, list: string, first: number, size: number) {
     }
 }
 
-# Whether a part of this type sits on any side of the bus.
-local _has_part(type: number) bool {
-    index: number = 0
-    while index < me.get_saved_list_size("parts") {
-        if me.get_saved_list_number("parts", index, "type") == type {
-            return true
-        }
-        index = index + 1
-    }
-    return false
-}
-
-# Whether one of the grid's nine slots differs from what the cached result was computed from. An
-# empty slot is compared by its count alone, because a saved record cannot drop its item.
-local _grid_changed() bool {
-    if me.get_saved_list_size("grid_last") != 9 {
-        return true
-    }
-    slot: number = 0
-    while slot < 9 {
-        count: number = me.get_item_count_in_slot(5 + slot)
-        if me.get_saved_list_number("grid_last", slot, "count") != count {
-            return true
-        }
-        if count > 0 {
-            item_opt: Option[Item] = me.get_item_in_slot(5 + slot)
-            last_opt: Option[Item] = me.get_saved_list_item("grid_last", slot)
-            if not item_opt.has() or not last_opt.has() {
-                return true
-            }
-            if not equals(item_opt.unwrap(), last_opt.unwrap()) {
-                return true
-            }
-            if me.get_saved_list_number("grid_last", slot, "damage") != me.get_item_damage_in_slot(5 + slot) {
-                return true
-            }
-        }
-        slot = slot + 1
-    }
-    return false
-}
-
 # Asks the network for one more of each grid item this take is about to use up. Only a crafting
 # terminal on an active grid asks, and only for what its view cells list.
-local _refill_request() {
-    side: number = 0
-    while side < 6 and _part_type(side) != 18 {
-        side = side + 1
-    }
+local _refill_request(side: number) {
     node: number = me.get_saved_number("node_slot") - 1
     store: Store = me.get_store()
-    if side == 6 or node < 0 or store.get_list_number("nodes", node, "active") == 0 {
+    if _part_type(side) != 18 or node < 0 or store.get_list_number("nodes", node, "active") == 0 {
         return
     }
     grid: string = store.get_list_text("nodes", node, "grid")
-    slot: number = 5
-    while slot < 14 {
+    slot: number = 30 + side * 9
+    while slot < 39 + side * 9 {
         item_opt: Option[Item] = me.get_item_in_slot(slot)
         if item_opt.has() and me.get_item_count_in_slot(slot) == 1 {
             damage: number = me.get_item_damage_in_slot(slot)
-            if not _view_active() or _view_listed(item_opt.unwrap(), damage) {
+            if not _view_active(side) or _view_listed(side, item_opt.unwrap(), damage) {
                 _post_request(store, grid, side, item_opt.unwrap(), damage, 1, 1, 8)
                 me.set_saved_list_number("bus_pending", me.get_saved_list_size("bus_pending") - 1, "slot", slot)
             }
@@ -2715,24 +2656,6 @@ local _refill_finish(store: Store) {
     }
 }
 
-# Writes the grid's present contents into the saved list the next tick compares against.
-local _remember_grid() {
-    while me.get_saved_list_size("grid_last") < 9 {
-        me.append_saved_list_record("grid_last")
-    }
-    slot: number = 0
-    while slot < 9 {
-        item_opt: Option[Item] = me.get_item_in_slot(5 + slot)
-        me.set_saved_list_number("grid_last", slot, "count", me.get_item_count_in_slot(5 + slot))
-        me.set_saved_list_number("grid_last", slot, "damage", me.get_item_damage_in_slot(5 + slot))
-        if item_opt.has() {
-            me.set_saved_list_item("grid_last", slot, item_opt.unwrap())
-        }
-        slot = slot + 1
-    }
-    grid_synced = true
-}
-
 # PartTerminal and the crafting, pattern and interface terminals: a terminal is its GUI, and every
 # one of them shows the grid's own item monitor, so the part publishes the grid it shows and its
 # kind. The GUI is phase two; this record is what it reads.
@@ -2757,7 +2680,7 @@ local _view_publish(store: Store, node: number, side: number, grid: string) {
     key: string = String.concat("terminalview/", String.from_number(node))
     key = String.concat(key, "/")
     key = String.concat(key, String.from_number(side))
-    active: bool = _view_active()
+    active: bool = _view_active(side)
     search: string = _view_search(side)
     suffix: string = String.from_number(side)
     mode: number = me.get_saved_number(String.concat("term_view_", suffix))
@@ -2770,7 +2693,7 @@ local _view_publish(store: Store, node: number, side: number, grid: string) {
         if item_opt.has() and _view_matches(item_opt.unwrap(), search) {
             item: Item = item_opt.unwrap()
             damage: number = store.get_list_number(plain, index, "damage")
-            if not active or _view_listed(item, damage) {
+            if not active or _view_listed(side, item, damage) {
                 at: number = store.list_append(key)
                 store.set_list_item(key, at, "item", item)
                 store.set_list_number(key, at, "damage", damage)
@@ -2781,7 +2704,7 @@ local _view_publish(store: Store, node: number, side: number, grid: string) {
     }
     # ViewItems.STORED hides what is only craftable.
     if mode != 1 {
-        _view_craftables(store, key, grid, active, search)
+        _view_craftables(store, side, key, grid, active, search)
     }
     _view_sort(store, key, me.get_saved_number(String.concat("term_sort_", suffix)), me.get_saved_number(String.concat("term_dir_", suffix)) != 0)
 }
@@ -2805,7 +2728,7 @@ local _view_matches(held: Item, search: string) bool {
 
 # The items an offered pattern of the grid makes that the view does not already list, at count 0,
 # which the view labels Craft: ItemRepo lists a craftable item whether or not any is stored.
-local _view_craftables(store: Store, key: string, grid: string, active: bool, search: string) {
+local _view_craftables(store: Store, side: number, key: string, grid: string, active: bool, search: string) {
     row: number = 0
     while row < store.list_size("patterns") {
         node: number = store.get_list_number("patterns", row, "node")
@@ -2820,7 +2743,7 @@ local _view_craftables(store: Store, key: string, grid: string, active: bool, se
                 item_opt: Option[Item] = store.get_list_item(outputs, index, "item")
                 damage: number = store.get_list_number(outputs, index, "damage")
                 if item_opt.has() and not _view_has(store, key, item_opt.unwrap(), damage) and _view_matches(item_opt.unwrap(), search) {
-                    if not active or _view_listed(item_opt.unwrap(), damage) {
+                    if not active or _view_listed(side, item_opt.unwrap(), damage) {
                         at: number = store.list_append(key)
                         store.set_list_item(key, at, "item", item_opt.unwrap())
                         store.set_list_number(key, at, "damage", damage)
@@ -2866,11 +2789,11 @@ local _view_sort(store: Store, key: string, order: number, descending: bool) {
     }
 }
 
-# Whether any of the five view-cell slots holds a view cell with a configured item, which is
+# Whether any of a side's five view-cell slots holds a view cell with a configured item, which is
 # ItemViewCell.createFilter's non-empty priority list.
-local _view_active() bool {
-    index: number = 0
-    while index < 5 {
+local _view_active(side: number) bool {
+    index: number = side * 5
+    while index < side * 5 + 5 {
         item_opt: Option[Item] = me.get_item_in_slot(index)
         if item_opt.has() and equals(item_opt.unwrap(), item(resource_location("grug:me_view_cell"))) {
             stack_opt: Option[ItemStack] = me.get_item_stack_in_slot(index)
@@ -2902,11 +2825,11 @@ local _view_configured(bag: Store) bool {
 
 # MergedPriorityList.isListed over the view cells: a blacklist (an inverter card) wins over any
 # whitelist, and with no whitelist an unlisted item passes.
-local _view_listed(item: Item, damage: number) bool {
+local _view_listed(side: number, item: Item, damage: number) bool {
     has_positive: bool = false
     positive: bool = false
-    index: number = 0
-    while index < 5 {
+    index: number = side * 5
+    while index < side * 5 + 5 {
         item_opt: Option[Item] = me.get_item_in_slot(index)
         if item_opt.has() and equals(item_opt.unwrap(), item(resource_location("grug:me_view_cell"))) {
             stack_opt: Option[ItemStack] = me.get_item_stack_in_slot(index)
@@ -3002,7 +2925,7 @@ local _record_index(list: string, side: number) number {
 # sets by pulling from the network. DualityInterface never pushes its stock into a neighbour: its
 # storage is an inventory the neighbour pulls from, and only crafted pattern results are pushed
 # (pushItemsOut over waitingToSend), so the part leaves the neighbour alone. Its nine pattern slots are
-# the bus's slots 28 + 9 * side, and it pushes into the one block it faces. A crafting card
+# the bus's slots 168 + 9 * side, and it pushes into the one block it faces. A crafting card
 # orders what the network lacks.
 local _interface(store: Store, node: number, side: number, grid: string) {
     store.set_number(_bus_key("iface_present", node, side), 1)
@@ -3168,7 +3091,7 @@ local _publish(store: Store, node: number, side: number, priority: number) {
     encoded: Item = item(resource_location("grug:me_encoded_pattern"))
     slot: number = 0
     while slot < 9 {
-        at: number = 28 + side * 9 + slot
+        at: number = 168 + side * 9 + slot
         if me.get_item_count_in_slot(at) > 0 and equals(me.get_item_in_slot(at).unwrap(), encoded) {
             bag: Store = me.get_item_stack_in_slot(at).unwrap().get_data()
             if bag.list_size("in") == 9 and bag.list_size("out") > 0 {
@@ -3631,7 +3554,7 @@ local _passed_light(store: Store, node: number, side: number) number {
 }
 
 local _forward_items(store: Store, node: number, side: number) {
-    buffer: number = 82 + side
+    buffer: number = 222 + side
     if me.get_item_count_in_slot(buffer) <= 0 {
         return
     }

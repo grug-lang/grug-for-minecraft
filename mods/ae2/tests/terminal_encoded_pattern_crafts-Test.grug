@@ -40,7 +40,7 @@ export tick(ctx: TestTickContext) {
         _press(ctx, 54, -157)
         _stow(ctx)
         _press(ctx, 147, -142)
-        ctx.assert(bus.get_item_count_in_slot(27) == 1, "The terminal should encode the wheat pattern.")
+        ctx.assert(bus.get_item_count_in_slot(139) == 1, "The terminal should encode the wheat pattern.")
         # The player takes the pattern out of the terminal and puts it in the interface's first
         # pattern slot, through the third hotbar slot.
         _press(ctx, 147, -119)
