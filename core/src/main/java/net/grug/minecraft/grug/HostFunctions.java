@@ -6142,6 +6142,80 @@ public class HostFunctions extends PendingHostFunctions {
                 false);
     }
 
+    public static void Level_add_bolt(
+            long levelId,
+            double x,
+            double y,
+            double z,
+            double toX,
+            double toY,
+            double toZ,
+            long colorId) {
+        String method = "Level.add_bolt";
+        if (!finite(method, x, y, z, toX, toY, toZ)) return;
+        withEntities(
+                method,
+                "level",
+                levelId,
+                "color",
+                colorId,
+                (level, color) ->
+                        GrugCore.getAdapter()
+                                .addBolt(
+                                        level,
+                                        new double[] {x, y, z},
+                                        new double[] {toX, toY, toZ},
+                                        ((Color) color).getRGB()));
+    }
+
+    public static void Level_add_glow_particle(
+            long levelId,
+            String texture,
+            double x,
+            double y,
+            double z,
+            double velocityX,
+            double velocityY,
+            double velocityZ,
+            long colorId,
+            double size,
+            double endSize,
+            double ticks) {
+        String method = "Level.add_glow_particle";
+        if (!finite(method, x, y, z, velocityX, velocityY, velocityZ, size, endSize)
+                || !wholeInRange(method, "tick count", ticks, 1, 1200)) {
+            return;
+        }
+        withEntities(
+                method,
+                "level",
+                levelId,
+                "color",
+                colorId,
+                (level, color) ->
+                        GrugCore.getAdapter()
+                                .addGlowParticle(
+                                        level,
+                                        texture,
+                                        new double[] {x, y, z},
+                                        new double[] {velocityX, velocityY, velocityZ},
+                                        ((Color) color).getRGB(),
+                                        (float) size,
+                                        (float) endSize,
+                                        (int) ticks));
+    }
+
+    private static boolean finite(String method, double... values) {
+        for (double value : values) {
+            if (Double.isNaN(value) || Double.isInfinite(value)) {
+                Grug.hostFunctionErrorHappened(
+                        Grug.statePtr, method + ": Every number has to be finite.");
+                return false;
+            }
+        }
+        return true;
+    }
+
     public static double ItemStack_count(long stackId) {
         return withStack("ItemStack.count", stackId, GrugCore.getAdapter()::getStackCount, 0.0);
     }

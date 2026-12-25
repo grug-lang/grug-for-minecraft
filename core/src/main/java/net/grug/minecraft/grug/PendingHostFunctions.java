@@ -212,27 +212,6 @@ class PendingHostFunctions {
         unsupported("ItemTooltipContext.set_bar");
     }
 
-    public static void Level_add_bolt(
-            long a0, double a1, double a2, double a3, double a4, double a5, double a6, long a7) {
-        unsupported("Level.add_bolt");
-    }
-
-    public static void Level_add_glow_particle(
-            long a0,
-            String a1,
-            double a2,
-            double a3,
-            double a4,
-            double a5,
-            double a6,
-            double a7,
-            long a8,
-            double a9,
-            double a10,
-            double a11) {
-        unsupported("Level.add_glow_particle");
-    }
-
     public static void PrimedBlock_discard(long a0) {
         unsupported("PrimedBlock.discard");
     }

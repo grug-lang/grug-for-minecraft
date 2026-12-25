@@ -169,6 +169,23 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
      * before the menu's contents, because a client applies contents only to a screen already up
      * under that window id.
      */
+    /** A dedicated server draws nothing, and no effect packet exists yet (#2439). */
+    @Override
+    @GrugGenerated("draws nothing")
+    public void addBolt(Object levelObj, double[] from, double[] to, int rgb) {}
+
+    @Override
+    @GrugGenerated("draws nothing")
+    public void addGlowParticle(
+            Object levelObj,
+            String texture,
+            double[] at,
+            double[] velocity,
+            int rgb,
+            float size,
+            float endSize,
+            int ticks) {}
+
     @Override
     public void openGui(Object playerObj, Object blockEntityObj, Object guiBuilderObj) {
         PlayerEntity player = (PlayerEntity) playerObj;

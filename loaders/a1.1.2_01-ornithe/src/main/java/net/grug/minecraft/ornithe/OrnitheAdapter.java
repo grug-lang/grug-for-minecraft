@@ -51,6 +51,7 @@ import net.grug.minecraft.ornithe.block.GrugBoxRenderer;
 import net.grug.minecraft.ornithe.block.entity.GrugBlockEntity;
 import net.grug.minecraft.ornithe.client.GrugClientPlayer;
 import net.grug.minecraft.ornithe.client.GrugDustParticle;
+import net.grug.minecraft.ornithe.client.GrugEffectParticle;
 import net.grug.minecraft.ornithe.client.GrugGuiScale;
 import net.grug.minecraft.ornithe.client.GrugOverlayHost;
 import net.grug.minecraft.ornithe.client.GrugScreen;
@@ -2937,6 +2938,28 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
                     operation + ": could not build an image from the readback: " + e);
             return null;
         }
+    }
+
+    @Override
+    @GrugGenerated("a CI client drops the effect")
+    public void addBolt(Object levelObj, double[] from, double[] to, int rgb) {
+        if (getSide() != GrugSide.CLIENT || "true".equals(System.getenv("GRUG_CI"))) return;
+        GrugEffectParticle.bolt((World) levelObj, from, to, rgb);
+    }
+
+    @Override
+    @GrugGenerated("a CI client drops the effect")
+    public void addGlowParticle(
+            Object levelObj,
+            String texture,
+            double[] at,
+            double[] velocity,
+            int rgb,
+            float size,
+            float endSize,
+            int ticks) {
+        if (getSide() != GrugSide.CLIENT || "true".equals(System.getenv("GRUG_CI"))) return;
+        GrugEffectParticle.glow((World) levelObj, texture, at, velocity, rgb, size, endSize, ticks);
     }
 
     @Override

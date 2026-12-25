@@ -139,6 +139,29 @@ public interface ModLoaderAdapter {
         return false;
     }
 
+    /** Draws Level.add_bolt (#2439). */
+    @GrugGenerated("the default of a loader that cannot draw it yet; no test reaches it")
+    default void addBolt(Object levelObj, double[] from, double[] to, int rgb) {
+        Grug.hostFunctionErrorHappened(
+                Grug.statePtr, "Level.add_bolt is not implemented on this loader yet (#2439).");
+    }
+
+    /** Draws Level.add_glow_particle (#2439). */
+    @GrugGenerated("the default of a loader that cannot draw it yet; no test reaches it")
+    default void addGlowParticle(
+            Object levelObj,
+            String texture,
+            double[] at,
+            double[] velocity,
+            int rgb,
+            float size,
+            float endSize,
+            int ticks) {
+        Grug.hostFunctionErrorHappened(
+                Grug.statePtr,
+                "Level.add_glow_particle is not implemented on this loader yet (#2439).");
+    }
+
     void openGui(Object playerObj, Object blockEntityObj, Object guiBuilderObj);
 
     // --- Logging Abstraction --- TODO: Give this section a better title
