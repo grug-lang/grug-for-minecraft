@@ -380,7 +380,6 @@ public class HostFunctions extends PendingHostFunctions {
      * The joined client's copy on a dedicated server, whose own copy holds a given item whether or
      * not the client was ever told of it (#3189), and the loader's own otherwise.
      */
-    @GrugGenerated("asks the adapter to read the game's own inventory: a unit test has no game")
     private static double inventoryCount(ModLoaderAdapter adapter, Object player, Object item) {
         GrugClientTestCalls.Forwarded client = adapter.forwardedClientTestCalls();
         if (client != null && client.hasJoinedClient()) {
@@ -393,7 +392,6 @@ public class HostFunctions extends PendingHostFunctions {
      * Test only: how many of the item the player's whole inventory holds, which is how a test sees
      * an item a click gave to a slot other than the hand.
      */
-    @GrugGenerated("asks the adapter to read the game's own inventory: a unit test has no game")
     public static double TestTickContext_count_inventory_item(
             long contextId, long playerId, long itemId) {
         String method = "TestTickContext.count_inventory_item";

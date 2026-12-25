@@ -273,6 +273,7 @@ struct impl { const char* cls; const char* name; host_fn fn; };
 // does in the game. The hotbar selection never moves and nothing else about the player is modelled
 // (the hotbar keys and the use of items wait for a committed test that needs them).
 #define INV_SLOTS 36
+#define INV_HELMET INV_SLOTS  // the worn helmet, after the slots a given or picked up item can go to
 // A hand slot also carries its stack's data bag index plus one, as a block entity's slot does, so
 // the stack a test fills through Player.get_held_stack keeps what it wrote for the item's own use and
 // for the next read.
@@ -610,7 +611,7 @@ void java_text(double v, bool single, char* out, size_t cap);
 
 // items.c
 uint64_t item_named(const char* name);
-extern struct inv_slot inv[INV_SLOTS];
+extern struct inv_slot inv[INV_SLOTS + 1];
 extern struct grug_files_slice* toy_files;
 void build_toy_items(void);
 double item_max_stack(const char* name);

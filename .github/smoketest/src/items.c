@@ -125,7 +125,7 @@ static union grug_value BlockPos_z(ARGS) {
 }
 REGISTER("BlockPos", "z", BlockPos_z);
 
-struct inv_slot inv[INV_SLOTS];
+struct inv_slot inv[INV_SLOTS + 1];
 static union grug_value TTC_get_player(ARGS) { UNUSED; return id(new_obj(K_PLAYER)); }
 REGISTER("TestTickContext", "get_player", TTC_get_player);
 static union grug_value TTC_set_held_item(ARGS) {
@@ -170,7 +170,7 @@ static union grug_value TTC_count_inventory_item(ARGS) {
     if (!get_obj(a[1]._id, K_PLAYER)) return fail("TestTickContext.count_inventory_item: not a Player");  // SMOKETEST_EXCL_BRANCH@2026-12-24T08:24Z: grug type-checks the player argument, so no test can pass another object and the refusal is untaken
     if (!get_obj(a[2]._id, K_ITEM)) return fail("TestTickContext.count_inventory_item: not an Item");  // SMOKETEST_EXCL_BRANCH@2026-12-24T08:24Z: grug type-checks the item argument, so no test can pass another object and the refusal is untaken
     double count = 0;
-    for (size_t i = 0; i < INV_SLOTS; i++)
+    for (size_t i = 0; i <= INV_HELMET; i++)
         if (inv[i].has && inv[i].item == a[2]._id) count += inv[i].count;
     return num(count);
 }
