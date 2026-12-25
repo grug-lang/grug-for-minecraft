@@ -12,14 +12,18 @@ public final class GrugBlockUse {
     /**
      * The context the open {@code use()} call was passed, which is what the context's methods check
      * before they act. A new one is made for every call and cleared when it returns, so a context
-     * saved in a member variable and used in a later click is refused.
+     * saved in a member variable and used in a later click is refused. It carries everything that
+     * belongs to the one call.
      */
     public static final class Context {
         private final Object player;
+        private final boolean prediction;
+        private boolean declined = false;
 
         @GrugGenerated("marker: only a use call makes one")
-        private Context(Object player) {
+        private Context(Object player, boolean prediction) {
             this.player = player;
+            this.prediction = prediction;
         }
 
         /** The player the click was made by, whose hand the context may change. */
@@ -28,31 +32,41 @@ public final class GrugBlockUse {
         }
     }
 
-    private static boolean declined = false;
-    private static Context context = null;
-    private static boolean clientPrediction = false;
+    /**
+     * The open call of each thread. A call's export and its host functions run on the thread that
+     * made it, while another thread's call may be waiting for the state lock: in 1.20.6 single
+     * player the client's prediction and the integrated server's run overlap like that, so state
+     * shared between threads would let one call read the other's (#3229).
+     */
+    private static final ThreadLocal<Context> CURRENT = new ThreadLocal<>();
 
     private GrugBlockUse() {}
 
-    /** The context of the {@code use()} call that is open right now, or null between calls. */
+    /** The context of this thread's open {@code use()} call, or null between calls. */
     public static Context context() {
-        return context;
+        return CURRENT.get();
     }
 
     /** Opens the context of one {@code use()} call, which is whose hand the click may change. */
     static Context openContext(Object player) {
-        context = new Context(player);
+        return openContext(player, false);
+    }
+
+    /** As {@link #openContext(Object)}, for a call that may be the client's prediction. */
+    static Context openContext(Object player, boolean prediction) {
+        Context context = new Context(player, prediction);
+        CURRENT.set(context);
         return context;
     }
 
     /** Closes it again, so a saved context no longer matches. */
     static void closeContext() {
-        context = null;
+        CURRENT.remove();
     }
 
     /** Called by the {@code BlockUseContext.decline_use} host function. */
     static void decline() {
-        declined = true;
+        CURRENT.get().declined = true;
     }
 
     /**
@@ -62,7 +76,8 @@ public final class GrugBlockUse {
      * client's own copy, exactly as the loaders that never mapped it did (#1919).
      */
     public static boolean inClientPrediction() {
-        return clientPrediction;
+        Context call = CURRENT.get();
+        return call != null && call.prediction;
     }
 
     /**
@@ -101,22 +116,19 @@ public final class GrugBlockUse {
             double z,
             long playerId,
             boolean prediction) {
-        declined = false;
-        clientPrediction = prediction;
         // The loaders add the player the click was made by just before the call, so the id roots
         // the object the context answers a held-item change with.
         GrugObject playerObject = GrugEntities.entityData.get(playerId);
         Object player = playerObject == null ? null : playerObject.object;
-        long contextHandle =
-                GrugEntities.addEntity(GrugEntityType.BlockUseContext, openContext(player));
+        Context call = openContext(player, prediction);
+        long contextHandle = GrugEntities.addEntity(GrugEntityType.BlockUseContext, call);
         try {
             boolean handled =
                     ExportFns.Block_use(blockHandle, contextHandle, worldId, x, y, z, playerId);
-            return handled && !declined;
+            return handled && !call.declined;
         } finally {
             GrugEntities.removeEntity(contextHandle);
             closeContext();
-            clientPrediction = false;
         }
     }
 }

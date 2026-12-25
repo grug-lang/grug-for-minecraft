@@ -360,6 +360,56 @@ class GrugHostFunctionExceptionTest {
     }
 
     @Test
+    void aPredictionWaitingForTheStateDoesNotMarkTheRunningUse() throws Exception {
+        // In 1.20.6 single player the client's prediction can start while the server's run of
+        // another click holds the state lock. The waiting call must not change what the running one
+        // reads (#3229). The running export asks the adapter for the item list, which is where the
+        // prediction is started and the running call's state read back.
+        long block = Grug.createEntity(compile("u-Block.grug"));
+        assertNotEquals(0, block, "the block entity was not created");
+        Thread server = Thread.currentThread();
+        Thread client = new Thread(() -> GrugBlockUse.useAsClientPrediction(block, 0, 0, 0, 0, 0));
+        List<Boolean> serverMarked = new ArrayList<>();
+        List<Boolean> clientMarked = new ArrayList<>();
+        List<Boolean> contextKept = new ArrayList<>();
+        Object plain = adapterField().get(null);
+        adapterField()
+                .set(
+                        null,
+                        Proxy.newProxyInstance(
+                                GrugHostFunctionExceptionTest.class.getClassLoader(),
+                                new Class<?>[] {ModLoaderAdapter.class},
+                                (proxy, method, args) -> {
+                                    if (!method.getName().equals("listedItemCount")) {
+                                        return null;
+                                    }
+                                    if (Thread.currentThread() != server) {
+                                        clientMarked.add(GrugBlockUse.inClientPrediction());
+                                        return 0;
+                                    }
+                                    GrugBlockUse.Context context = GrugBlockUse.context();
+                                    client.start();
+                                    while (client.getState() != Thread.State.TIMED_WAITING) {
+                                        assertTrue(client.isAlive(), "the prediction ended early");
+                                        Thread.yield();
+                                    }
+                                    serverMarked.add(GrugBlockUse.inClientPrediction());
+                                    contextKept.add(GrugBlockUse.context() == context);
+                                    return 0;
+                                }));
+        try {
+            assertTrue(GrugBlockUse.use(block, 0, 0, 0, 0, 0), "the server's use did not answer");
+            client.join(TimeUnit.SECONDS.toMillis(60));
+            assertFalse(client.isAlive(), "the prediction did not end");
+        } finally {
+            adapterField().set(null, plain);
+        }
+        assertEquals(List.of(false), serverMarked, "the server's run was marked as a prediction");
+        assertEquals(List.of(true), contextKept, "the server's run lost its context");
+        assertEquals(List.of(true), clientMarked, "the prediction lost its mark");
+    }
+
+    @Test
     void aHostErrorInAMemberInitializerStillFailsEntityCreation() {
         // Creating an entity runs its member scope in an initializer on grug's call stack. With the
         // thread marked, the throw has to fail the creation; unmarked, it would be recorded and the
