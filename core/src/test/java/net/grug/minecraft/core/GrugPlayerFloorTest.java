@@ -603,12 +603,17 @@ class GrugPlayerFloorTest {
         assertEquals(66.0, GrugPlayerFloor.restingFeet(level, -17.0, 66.0, -63.5));
     }
 
-    /** A block that reaches above the feet is not under them, and over the void nothing moves. */
+    /** Feet inside the block they sank into rest on its top, not on the floor further down. */
     @Test
     void feetSunkIntoAFloorRestOnItRatherThanUnderIt() {
         FakeLevel level = new FakeLevel();
         level.addSolid(-19, 65, -64);
         level.addSolid(-19, 61, -64);
         assertEquals(66.0, GrugPlayerFloor.restingFeet(level, -18.5, 65.9, -63.5));
+    }
+
+    @Test
+    void aPlayerOverTheVoidIsLeftWhereTheyAre() {
+        assertEquals(66.0, GrugPlayerFloor.restingFeet(new FakeLevel(), -18.5, 66.0, -63.5));
     }
 }
