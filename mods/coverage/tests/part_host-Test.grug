@@ -1,5 +1,7 @@
 # set_part_host (#2439): a click with a part places its host block and runs the host's use.
 export tick(ctx: TestTickContext) {
+    _face_named_by_click(ctx)
+
     # Only the a1 loader implements it so far.
     if me.loader_name() == "a1.1.2_01-ornithe" {
         _check(ctx)
@@ -30,4 +32,17 @@ local _check(ctx: TestTickContext) {
     level.place_block(x + 4, y + 1, z, "minecraft:dirt")
     ctx.use_block_face(level, x + 4, y, z, 1)
     ctx.assert(level.get_block(x + 4, y + 1, z) == "minecraft:dirt", "A part should not replace a block.")
+}
+
+# The block reads the face the test clicked, not the one the camera happens to look at.
+local _face_named_by_click(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x()) + 6
+    y: number = Math.floor(origin.y()) + 1
+    z: number = Math.floor(origin.z())
+
+    level.place_block(x, y, z, "grug:coverage_part_host")
+    ctx.use_block_face(level, x, y, z, 0)
+    ctx.assert(level.get_block(x, y + 1, z) == "minecraft:cobblestone", "A block should read the face the click named.")
 }

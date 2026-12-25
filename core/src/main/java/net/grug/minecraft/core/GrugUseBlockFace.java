@@ -52,6 +52,11 @@ public final class GrugUseBlockFace {
         forced = face;
     }
 
+    /** The face a test named for the click it is running, or -1 while none did. */
+    public static int forced() {
+        return forced;
+    }
+
     /**
      * The face a ray from {@code eye} to the centre of the block at the given position enters.
      *

@@ -128,7 +128,10 @@ local _batch_0(ctx: TestTickContext, level: Level, x: number, y: number, z: numb
     grid4.set_item_in_slot(6, item(resource_location("grug:me_pure_nether_quartz_crystal")), 1)
     grid4.set_item_in_slot(7, item(resource_location("grug:me_pure_nether_quartz_crystal")), 1)
     grid4.set_item_in_slot(8, item(resource_location("grug:me_pure_nether_quartz_crystal")), 1)
-    _check(ctx, grid4, 4, item(resource_location("minecraft:quartz_block")), 1)
+    # Alpha has no Nether quartz block for this recipe to make.
+    if find_item(resource_location("minecraft:quartz_block")).has() {
+        _check(ctx, grid4, 4, item(resource_location("minecraft:quartz_block")), 1)
+    }
 
     # 5: decorative_crystals_5.json
     grid5: BlockEntity = _grid(ctx, level, x - 6 + 5, y + 0, z - 6 + 0)

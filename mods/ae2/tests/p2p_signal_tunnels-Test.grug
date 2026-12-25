@@ -33,7 +33,12 @@ export tick(ctx: TestTickContext) {
         ctx.use_block_face(level, x + 1, y, z, 3)
         ctx.set_held_item(player, item(resource_location("minecraft:torch")))
         ctx.use_block_face(level, x, y, z, 3)
-        ctx.set_held_item(player, item(resource_location("minecraft:glowstone")))
+        # Alpha has no glowstone, so the torch attunes the second tunnel there.
+        if find_item(resource_location("minecraft:glowstone")).has() {
+            ctx.set_held_item(player, item(resource_location("minecraft:glowstone")))
+        } else {
+            ctx.set_held_item(player, item(resource_location("minecraft:torch")))
+        }
         ctx.use_block_face(level, x + 1, y, z, 3)
         level.place_block(x, y - 1, z - 1, "minecraft:stone")
         level.place_block(x, y, z - 1, "minecraft:redstone_torch")

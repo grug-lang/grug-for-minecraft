@@ -13,6 +13,10 @@ export tick(ctx: TestTickContext) {
     z: number = Math.floor(origin.z())
 
     if step == 0 {
+        # Alpha has one kind of planks, so nothing there can stand in for another.
+        if not find_item(resource_location("minecraft:birch_planks")).has() {
+            return
+        }
         oak: Item = item(resource_location("minecraft:oak_planks"))
         birch: Item = item(resource_location("minecraft:birch_planks"))
         ctx.assert(ore_matches(oak, 0, birch, 0), "Any planks stand in for planks.")

@@ -621,7 +621,7 @@ local _attuned(it: Item, held: Option[Item]) number {
         }
         return -1
     }
-    if equals(it, item(resource_location("grug:me_interface"))) or equals(it, item(resource_location("minecraft:chest"))) {
+    if equals(it, item(resource_location("grug:me_interface"))) or _is(it, "minecraft:chest") {
         return 24
     }
     # BuildCraftTransport.registerItemP2P, for the item pipes the BuildCraft port has. Its power pipes
@@ -629,16 +629,16 @@ local _attuned(it: Item, held: Option[Item]) number {
     if equals(it, item(resource_location("grug:wooden_pipe"))) or equals(it, item(resource_location("grug:cobblestone_pipe"))) or equals(it, item(resource_location("grug:stone_pipe"))) or equals(it, item(resource_location("grug:iron_pipe"))) or equals(it, item(resource_location("grug:golden_pipe"))) {
         return 24
     }
-    if equals(it, item(resource_location("minecraft:bucket"))) or equals(it, item(resource_location("minecraft:water_bucket"))) or equals(it, item(resource_location("minecraft:lava_bucket"))) {
+    if _is(it, "minecraft:bucket") or _is(it, "minecraft:water_bucket") or _is(it, "minecraft:lava_bucket") {
         return 25
     }
-    if equals(it, item(resource_location("minecraft:torch"))) or equals(it, item(resource_location("minecraft:glowstone"))) {
+    if _is(it, "minecraft:torch") or _is(it, "minecraft:glowstone") {
         return 29
     }
-    if equals(it, item(resource_location("minecraft:redstone"))) or equals(it, item(resource_location("minecraft:repeater"))) or equals(it, item(resource_location("minecraft:redstone_lamp"))) {
+    if _is(it, "minecraft:redstone") or _is(it, "minecraft:repeater") or _is(it, "minecraft:redstone_lamp") {
         return 28
     }
-    if equals(it, item(resource_location("minecraft:comparator"))) or equals(it, item(resource_location("minecraft:daylight_detector"))) or equals(it, item(resource_location("minecraft:redstone_block"))) or equals(it, item(resource_location("minecraft:lever"))) {
+    if _is(it, "minecraft:comparator") or _is(it, "minecraft:daylight_detector") or _is(it, "minecraft:redstone_block") or _is(it, "minecraft:lever") {
         return 28
     }
     return -1
@@ -4259,4 +4259,9 @@ local _name_row(store: Store, key: string, row: number, stack: ItemStack) {
     if not stack.matches(item_stack(stack.item(), stack.damage(), 1)) {
         store.set_list_stack(key, row, "stack", stack.with_count(1))
     }
+}
+
+local _is(it: Item, name: string) bool {
+    wanted: Option[Item] = find_item(resource_location(name))
+    return wanted.has() and equals(it, wanted.unwrap())
 }

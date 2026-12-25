@@ -146,25 +146,25 @@ local _turn_key(dim: string, x: number, y: number, z: number) string {
 # ingots whose dust exists, and the four grind.recipe rows. Coal, charcoal, obsidian and the other
 # mods' ores are registered by the reference but have no dust, so they match nothing.
 local _recipe(item: Item) number {
-    if equals(item, item(resource_location("minecraft:iron_ore"))) {
+    if _is(item, "minecraft:iron_ore") {
         return 1
     }
-    if equals(item, item(resource_location("minecraft:gold_ore"))) {
+    if _is(item, "minecraft:gold_ore") {
         return 2
     }
-    if equals(item, item(resource_location("minecraft:quartz_ore"))) {
+    if _is(item, "minecraft:quartz_ore") {
         return 3
     }
     if equals(item, item(resource_location("grug:me_certus_quartz_ore"))) {
         return 4
     }
-    if equals(item, item(resource_location("minecraft:iron_ingot"))) {
+    if _is(item, "minecraft:iron_ingot") {
         return 5
     }
-    if equals(item, item(resource_location("minecraft:gold_ingot"))) {
+    if _is(item, "minecraft:gold_ingot") {
         return 6
     }
-    if equals(item, item(resource_location("minecraft:quartz"))) {
+    if _is(item, "minecraft:quartz") {
         return 7
     }
     if equals(item, item(resource_location("grug:me_certus_quartz_crystal"))) {
@@ -173,19 +173,19 @@ local _recipe(item: Item) number {
     if equals(item, item(resource_location("grug:me_fluix_crystal"))) {
         return 9
     }
-    if equals(item, item(resource_location("minecraft:ender_pearl"))) {
+    if _is(item, "minecraft:ender_pearl") {
         return 10
     }
-    if equals(item, item(resource_location("minecraft:wheat"))) {
+    if _is(item, "minecraft:wheat") {
         return 11
     }
     if equals(item, item(resource_location("grug:me_sky_stone"))) {
         return 12
     }
-    if equals(item, item(resource_location("minecraft:gravel"))) {
+    if _is(item, "minecraft:gravel") {
         return 13
     }
-    if equals(item, item(resource_location("minecraft:bone"))) {
+    if _is(item, "minecraft:bone") {
         return 14
     }
     return 0
@@ -306,4 +306,9 @@ local _cost(kind: number) number {
         return 4.0
     }
     return 8.0
+}
+
+local _is(it: Item, name: string) bool {
+    wanted: Option[Item] = find_item(resource_location(name))
+    return wanted.has() and equals(it, wanted.unwrap())
 }

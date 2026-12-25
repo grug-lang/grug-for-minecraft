@@ -5947,6 +5947,8 @@ public class HostFunctions extends PendingHostFunctions {
         String method = "BlockUseContext.get_face";
         if (!requireUseContext(method, contextId)) return -1;
         if (GrugBlockUse.forcedFace() >= 0) return GrugBlockUse.forcedFace();
+        // A test names the face it clicks, since it has no camera to aim.
+        if (GrugUseBlockFace.forced() >= 0) return GrugUseBlockFace.forced();
         Object player = clicker(method);
         GrugEntityAccess access = entityAccess(method);
         if (player == null || access == null) return -1;
@@ -10449,7 +10451,7 @@ public class HostFunctions extends PendingHostFunctions {
     }
 
     public static void RenderFrameContext_draw_oriented_model(
-            long contextId, String modelPath, double spin, double forward, double up) {
+            long contextId, String modelPath, double forward, double up, double spin) {
         String method = "RenderFrameContext.draw_oriented_model";
         if (!requireContext(method, contextId)) return;
         String problem = GrugOrientation.problem(forward, up);

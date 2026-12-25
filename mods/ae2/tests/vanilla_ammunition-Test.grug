@@ -8,11 +8,14 @@ export tick(ctx: TestTickContext) {
     z: number = Math.floor(origin.z())
     player: Player = ctx.get_player()
 
-    level.place_block(x, y, z, "minecraft:wool")
-    ctx.set_held_item(player, item(resource_location("grug:me_color_applicator")))
-    _load(player, item(resource_location("minecraft:red_dye")))
-    ctx.use_block_face(level, x, y, z, 1)
-    ctx.assert(level.get_block_metadata(x, y, z) == 14, "A red dye should paint the wool red.")
+    # Alpha has no dyes and no coloured wool.
+    if find_item(resource_location("minecraft:red_dye")).has() {
+        level.place_block(x, y, z, "minecraft:wool")
+        ctx.set_held_item(player, item(resource_location("grug:me_color_applicator")))
+        _load(player, item(resource_location("minecraft:red_dye")))
+        ctx.use_block_face(level, x, y, z, 1)
+        ctx.assert(level.get_block_metadata(x, y, z) == 14, "A red dye should paint the wool red.")
+    }
 
     ctx.set_held_item(player, item(resource_location("grug:me_matter_cannon")))
     _load(player, item(resource_location("minecraft:gold_nugget")))
