@@ -118,6 +118,25 @@ class GrugTestPlayerSnapTest {
         assertNull(save.savedDimension());
     }
 
+    /**
+     * A player who dropped onto a lower floor during a test starts the next one at the held height,
+     * and is put back there when it ends (#3216).
+     */
+    @Test
+    void heldHeightReplacesTheHeightTheSnapFound() {
+        GrugTestPlayerSnap.ServerSave save = new GrugTestPlayerSnap.ServerSave();
+        save.holdHeight(70.00000001);
+
+        save.save(new Object(), 12.3, 67.0, -7.8, 0.0F, 0.0F, "overworld");
+
+        assertEquals(70.0, save.snappedY());
+        assertEquals(70.0, save.savedY());
+
+        save.save(new Object(), 12.3, 70.0, -7.8, 0.0F, 0.0F, "overworld");
+
+        assertEquals(70.0, save.snappedY());
+    }
+
     /** A server that has not snapped yet, or has already restored, has nothing to put back. */
     @Test
     void serverRestoreKnowsNothingBeforeASnap() {
