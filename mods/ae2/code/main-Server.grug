@@ -217,6 +217,11 @@ export tick() {
     store: Store = me.get_store()
     now: number = store.get_number("tick_no") + 1
     store.set_number("tick_no", now)
+    # CraftingCPUCluster.cancel stores a broken CPU's items while its grid is still whole.
+    if store.get_number("returns") != 0 {
+        store.set_number("returns", 0)
+        _service(store)
+    }
     if _stale(store, now) or store.get_number("dirty") != 0 {
         store.set_number("dirty", 0)
         _rebuild(store)
@@ -1477,6 +1482,19 @@ local _service(store: Store) {
                 }
                 store.set_list_number("request_result", 0, "inserted", inserted)
                 store.set_list_number("request_result", 0, "remaining", count - inserted)
+                # What a broken CPU's network refuses drops where the CPU stood.
+                level: Option[Level] = Option.new()
+                if inserted < count and store.get_list_number("request", 0, "returned") != 0 {
+                    level = me.get_level(store.get_list_text("request", 0, "dimension"))
+                }
+                if level.has() {
+                    x: number = store.get_list_number("request", 0, "x") + 0.5
+                    y: number = store.get_list_number("request", 0, "y") + 0.5
+                    z: number = store.get_list_number("request", 0, "z") + 0.5
+                    dropped: ItemEntity = item_entity(level.unwrap(), x, y, z, item_stack(item_opt.unwrap(), damage, count - inserted))
+                    dropped.set_pickup_delay(10)
+                    dropped.entity().spawn(level.unwrap())
+                }
             }
         }
         store.set_number(_res_key("res_ext", tag), extracted)

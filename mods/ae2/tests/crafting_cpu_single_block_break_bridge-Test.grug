@@ -1,7 +1,6 @@
 # CraftingCPUCluster.destroy (#3031), from Applied Energistics 2 rv3-beta-6: what the network cannot
-# take back drops at the broken tile. A one-tile CPU with cable on both sides may split its grid when
-# it breaks, so the port drops the cobblestone in flight there rather than insert into a grid id that
-# the split retires.
+# take back drops at the broken tile, and what it can goes back while its grid is still whole, even
+# from a one-tile CPU with cable on both sides whose removal splits the grid.
 step: number = 0
 
 export tick(ctx: TestTickContext) {
@@ -35,8 +34,8 @@ export tick(ctx: TestTickContext) {
         step = step + 1
         ctx.not_done()
     } else {
-        ctx.assert(level.count_item_entities_of(x + 2, y, z, 2, item(resource_location("minecraft:cobblestone"))) == 1, "The cobblestone in flight should drop.")
-        ctx.assert(_stored(store, level, x + 1, y + 1, z, "minecraft:cobblestone") == 4, "The rest should stay in the cell.")
+        ctx.assert(level.count_item_entities_of(x + 2, y, z, 2, item(resource_location("minecraft:cobblestone"))) == 0, "Nothing should drop when the network takes it back.")
+        ctx.assert(_stored(store, level, x + 1, y + 1, z, "minecraft:cobblestone") == 8, "The cobblestone in flight should return to the cell.")
         ctx.assert(store.list_size(_box(level, x + 2, y, z)) == 0, "A broken CPU should leave no job row.")
     }
 }

@@ -2341,6 +2341,25 @@
 				}
 			],
 			"methods": {
+				"get_level": {
+					"description": "The loaded level of a dimension, named as `Level.dimension` names it, or an empty Option when it is not loaded. It is how the server instance, which has no level of its own, reaches the world a row in its store names, for example to drop what a removed block's owner could not take back. Forge's equivalent is DimensionManager.getWorld, Fabric's is MinecraftServer.getWorld.",
+					"parameters": [
+						{
+							"name": "dimension",
+							"type": {
+								"name": "string"
+							}
+						}
+					],
+					"return_type": {
+						"name": "Option",
+						"generics": [
+							{
+								"name": "Level"
+							}
+						]
+					}
+				},
 				"get_store": {
 					"description": "The store this mod's rows live in, reached through the server instance so work that no block owns can keep its rows there. The store belongs to the mod, so the same rows are visible from every block entity, every test context and the server instance of that mod, and another mod's rows are never visible.",
 					"return_type": {

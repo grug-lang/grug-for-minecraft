@@ -142,6 +142,7 @@ export item_crafted(player: Player, stack: ItemStack)
 export item_picked_up(player: Player, stack: ItemStack)
 export tick()
 export villager_trades(ctx: VillagerTradeContext, profession: number)
+.get_level(dimension: string) Option[Level]
 .get_store() Store
 
 ## Test

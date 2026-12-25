@@ -777,6 +777,18 @@ static union grug_value Level_name(ARGS) { UNUSED; return str("smoketest"); }
 REGISTER("Level", "name", Level_name);
 static union grug_value Level_dimension(ARGS) { UNUSED; return str(player_dimension); }
 REGISTER("Level", "dimension", Level_dimension);
+// The toy world has one level, the one the player is in; a server asking for any other finds it unloaded.
+static union grug_value Server_get_level(ARGS) {
+    UNUSED;
+    uint64_t o = new_obj(K_OPTION);
+    if (!strcmp(a[1]._string, player_dimension)) {
+        uint64_t level = new_obj(K_LEVEL);
+        objs[o - 1].has = true;
+        objs[o - 1].val = id(level);
+    }
+    return id(o);
+}
+REGISTER("Server", "get_level", Server_get_level);
 
 void remove_tree(const char* path) {
     DIR* d = opendir(path);
