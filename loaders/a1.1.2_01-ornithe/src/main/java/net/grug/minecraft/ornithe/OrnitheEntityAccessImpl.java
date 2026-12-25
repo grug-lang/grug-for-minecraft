@@ -29,6 +29,12 @@ public class OrnitheEntityAccessImpl extends OrnitheEntityAccess {
     }
 
     @Override
+    public boolean sendMessage(Object player, String text) {
+        adapter.sendChatTo((PlayerEntity) player, text);
+        return true;
+    }
+
+    @Override
     public void closeScreen(Object player) {
         adapter.closeScreenOf(player);
     }

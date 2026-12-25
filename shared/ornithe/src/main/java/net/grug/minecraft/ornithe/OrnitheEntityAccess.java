@@ -1,10 +1,12 @@
 package net.grug.minecraft.ornithe;
 
 import net.grug.minecraft.core.GrugEntityAccess;
+import net.grug.minecraft.ornithe.item.GrugItem;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.ItemEntity;
 import net.minecraft.entity.mob.MobEntity;
 import net.minecraft.entity.mob.player.PlayerEntity;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
@@ -80,6 +82,15 @@ public abstract class OrnitheEntityAccess implements GrugEntityAccess {
     @Override
     public boolean isSneaking(Object player) {
         return ((PlayerEntity) player).isSneaking();
+    }
+
+    @Override
+    public boolean useHeldItem(Object player) {
+        PlayerEntity holder = (PlayerEntity) player;
+        ItemStack held = holder.inventory.getSelectedItem();
+        return held != null
+                && Item.BY_ID[held.id] instanceof GrugItem
+                && ((GrugItem) Item.BY_ID[held.id]).useInAir(held, worldOf(holder), holder);
     }
 
     @Override

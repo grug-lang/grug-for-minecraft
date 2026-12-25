@@ -202,17 +202,9 @@ class PendingHostFunctions {
         unsupported("TestTickContext.set_shift_down");
     }
 
-    public static void TestTickContext_set_sneaking(long a0, long a1, boolean a2) {
-        unsupported("TestTickContext.set_sneaking");
-    }
-
     public static double TestTickContext_sheep_color(long a0, long a1) {
         unsupported("TestTickContext.sheep_color");
         return 0;
-    }
-
-    public static void TestTickContext_use_held_item(long a0, long a1) {
-        unsupported("TestTickContext.use_held_item");
     }
 
     public static long TestTickContext_villager_trade_buy(long a0, double a1, double a2) {
@@ -347,16 +339,6 @@ class PendingHostFunctions {
         unsupported("ItemStack.clear_custom_name");
     }
 
-    public static boolean ItemStack_matches(long a0, long a1) {
-        unsupported("ItemStack.matches");
-        return false;
-    }
-
-    public static long ItemStack_with_count(long a0, double a1) {
-        unsupported("ItemStack.with_count");
-        return 0L;
-    }
-
     public static void ItemTooltipContext_add_line(long a0, String a1) {
         unsupported("ItemTooltipContext.add_line");
     }
@@ -426,11 +408,6 @@ class PendingHostFunctions {
         return false;
     }
 
-    public static void Level_play_sound(
-            long a0, double a1, double a2, double a3, String a4, double a5, double a6) {
-        unsupported("Level.play_sound");
-    }
-
     public static void Level_prime_tnt(long a0, double a1, double a2, double a3, double a4) {
         unsupported("Level.prime_tnt");
     }
@@ -438,10 +415,6 @@ class PendingHostFunctions {
     public static double Player_get_held_slot(long a0) {
         unsupported("Player.get_held_slot");
         return 0;
-    }
-
-    public static void Player_send_message(long a0, String a1) {
-        unsupported("Player.send_message");
     }
 
     public static void Player_set_inventory_stack(long a0, double a1, long a2) {
@@ -497,10 +470,6 @@ class PendingHostFunctions {
         unsupported("RenderContext.draw_decal");
     }
 
-    public static void RenderContext_draw_oriented_model(long a0, String a1, double a2, double a3) {
-        unsupported("RenderContext.draw_oriented_model");
-    }
-
     public static long RenderContext_get_viewer(long a0) {
         unsupported("RenderContext.get_viewer");
         return 0L;
@@ -519,28 +488,9 @@ class PendingHostFunctions {
         unsupported("RenderFrameContext.draw_flat_item");
     }
 
-    public static void RenderFrameContext_draw_oriented_model(
-            long a0, String a1, double a2, double a3, double a4) {
-        unsupported("RenderFrameContext.draw_oriented_model");
-    }
-
     public static void RenderFrameContext_draw_text(
             long a0, String a1, double a2, double a3, double a4, double a5, long a6) {
         unsupported("RenderFrameContext.draw_text");
-    }
-
-    public static void RenderFrameContext_draw_turned_model(
-            long a0, String a1, double a2, double a3, double a4, double a5, double a6, double a7) {
-        unsupported("RenderFrameContext.draw_turned_model");
-    }
-
-    public static long Store_get_list_stack(long a0, String a1, double a2, String a3) {
-        unsupported("Store.get_list_stack");
-        return 0L;
-    }
-
-    public static void Store_set_list_stack(long a0, String a1, double a2, String a3, long a4) {
-        unsupported("Store.set_list_stack");
     }
 
     public static double TestTickContext_break_speed(
@@ -557,16 +507,6 @@ class PendingHostFunctions {
     public static long TestTickContext_get_listed_stack(long a0, long a1, double a2) {
         unsupported("TestTickContext.get_listed_stack");
         return 0L;
-    }
-
-    public static double TestTickContext_heard_chat(long a0, String a1) {
-        unsupported("TestTickContext.heard_chat");
-        return 0;
-    }
-
-    public static double TestTickContext_heard_sounds(long a0, String a1) {
-        unsupported("TestTickContext.heard_sounds");
-        return 0;
     }
 
     public static double TestTickContext_item_bar(long a0, long a1) {
@@ -604,19 +544,9 @@ class PendingHostFunctions {
         unsupported("TestTickContext.shoot_arrow");
     }
 
-    public static double BlockEntity_get_forward(long a0) {
-        unsupported("BlockEntity.get_forward");
-        return 0;
-    }
-
     public static long BlockEntity_get_saved_list_stack(long a0, String a1, double a2) {
         unsupported("BlockEntity.get_saved_list_stack");
         return 0L;
-    }
-
-    public static double BlockEntity_get_up(long a0) {
-        unsupported("BlockEntity.get_up");
-        return 0;
     }
 
     public static double BlockEntity_get_viewer_count(long a0) {
@@ -624,20 +554,8 @@ class PendingHostFunctions {
         return 0;
     }
 
-    public static void BlockEntity_orient_to(long a0, long a1) {
-        unsupported("BlockEntity.orient_to");
-    }
-
-    public static void BlockEntity_set_orientation(long a0, double a1, double a2) {
-        unsupported("BlockEntity.set_orientation");
-    }
-
     public static void BlockEntity_set_saved_list_stack(long a0, String a1, double a2, long a3) {
         unsupported("BlockEntity.set_saved_list_stack");
-    }
-
-    public static void BlockEntity_turn(long a0, double a1) {
-        unsupported("BlockEntity.turn");
     }
 
     public static long Server_get_level(long a0, String a1) {

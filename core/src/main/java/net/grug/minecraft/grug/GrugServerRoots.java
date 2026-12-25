@@ -72,6 +72,9 @@ public final class GrugServerRoots {
 
     private static int[] recipesBefore = null;
 
+    /** Owns roots a restart made before the server's first tick, which that tick then adopts. */
+    private static final Object FIRST_SERVER = new Object();
+
     @GrugGenerated("utility class: never instantiated")
     private GrugServerRoots() {}
 
@@ -99,7 +102,9 @@ public final class GrugServerRoots {
     public static void tick(Object server) {
         GrugStateLock.lock();
         try {
-            if (server != owner) {
+            if (owner == FIRST_SERVER) {
+                owner = server;
+            } else if (server != owner) {
                 stop();
                 owner = server;
                 recipesBefore = GrugModRecipes.sizes();
@@ -115,13 +120,13 @@ public final class GrugServerRoots {
     /**
      * Replaces the instances of the running server with new ones whose {@code init()} has run, so
      * each test starts from the rows and the member state a fresh server has, as its empty store
-     * does.
+     * does. A run's first test can start before the server's first tick, so this makes the
+     * instances then too.
      */
     public static void restart() {
         GrugStateLock.lock();
         try {
-            Object server = owner;
-            if (server == null) return;
+            Object server = owner == null ? FIRST_SERVER : owner;
             stop();
             owner = server;
             recipesBefore = GrugModRecipes.sizes();

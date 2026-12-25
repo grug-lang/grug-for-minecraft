@@ -11,6 +11,7 @@ import net.grug.minecraft.grug.GrugEntities;
 import net.grug.minecraft.grug.GrugErrors;
 import net.grug.minecraft.grug.GrugFileIndex;
 import net.grug.minecraft.grug.GrugGenerated;
+import net.grug.minecraft.grug.GrugHeard;
 import net.grug.minecraft.grug.GrugModsWatcher;
 import net.grug.minecraft.grug.GrugReference;
 import net.grug.minecraft.grug.GrugReportedNumbers;
@@ -1422,6 +1423,8 @@ public class GrugTestRunner {
             // Every test starts from a store with no rows, as a fresh save has.
             GrugStore.clearAll();
             GrugAchievements.clearHeld();
+            GrugHeard.clear();
+            GrugTestState.forcedSneaking = null;
             GrugServerRoots.restart();
             // A skip that is only known once the first tick has been tried (a forwarded_ test on a
             // run that does not forward) settles the force's restore in skipForwarded, so a false

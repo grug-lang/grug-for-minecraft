@@ -8,6 +8,7 @@ export init(ctx: ItemInitContext) {
 
 export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
     ctx.get_store().set_number("item_use", 1)
+    ctx.get_store().set_number("item_use_sneaking", _flag(ctx.is_sneaking()))
     bag: Store = stack.get_data()
     index: number = bag.list_append("clicks")
     pos_opt: Option[BlockPos] = ctx.get_block_pos()

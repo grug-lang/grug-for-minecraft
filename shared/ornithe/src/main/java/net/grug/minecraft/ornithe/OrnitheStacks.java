@@ -35,6 +35,13 @@ public abstract class OrnitheStacks implements GrugStacks {
     }
 
     @Override
+    public Object withCount(Object stack, int count) {
+        ItemStack copy = copyOf(stack);
+        copy.size = count;
+        return copy;
+    }
+
+    @Override
     public Object stackInSlot(Object blockEntity, int slot) {
         return ((Inventory) blockEntity).getItem(slot);
     }

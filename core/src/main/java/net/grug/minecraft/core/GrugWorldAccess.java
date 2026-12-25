@@ -45,5 +45,14 @@ public interface GrugWorldAccess {
 
     void setLight(Object blockEntity, int light);
 
+    /**
+     * Plays a sound at a position for the players near enough, given the game's current sound event
+     * id without its {@code minecraft:} namespace. False when this loader has none to play.
+     */
+    default boolean playSound(
+            Object level, double x, double y, double z, String path, float volume, float pitch) {
+        return false;
+    }
+
     void setRedstoneOutput(Object blockEntity, int face, int strength);
 }

@@ -85,6 +85,55 @@ public final class GrugQuad {
         return result;
     }
 
+    /** The unit vector a side points along. */
+    static int[] normal(int side) {
+        return NORMALS[side].clone();
+    }
+
+    /** The side whose unit vector is {@code normal}. */
+    static int sideOf(int[] normal) {
+        if (normal[1] != 0) {
+            return normal[1] < 0 ? 0 : 1;
+        }
+        if (normal[2] != 0) {
+            return normal[2] < 0 ? 2 : 3;
+        }
+        return normal[0] < 0 ? 4 : 5;
+    }
+
+    /** Where a side points after {@link #turned} by the same quarter turns. */
+    static int turnedSide(int side, int xTurns, int yTurns, int zTurns) {
+        int result = side;
+        int[] turns = {xTurns, yTurns, zTurns};
+        for (int axis = 2; axis >= 0; axis--) {
+            for (int i = Math.floorMod(-turns[axis], 4); i > 0; i--) {
+                result = turnedSide(result, (axis + 1) % 3, (axis + 2) % 3);
+            }
+        }
+        return result;
+    }
+
+    /**
+     * This face turned about the block's centre by any angle about one axis, 0 for x, 1 for y and 2
+     * for z, clockwise seen from the axis's positive end. The side and cull side stay, so only a
+     * draw that is not lit by side may use an angle that is not whole quarter turns.
+     */
+    GrugQuad rotated(int axis, double degrees) {
+        int from = (axis + 1) % 3;
+        int to = (axis + 2) % 3;
+        double radians = Math.toRadians(degrees);
+        double cos = Math.cos(radians);
+        double sin = Math.sin(radians);
+        double[] turned = positions.clone();
+        for (int corner = 0; corner < 4; corner++) {
+            double a = positions[corner * 3 + from] - 0.5;
+            double b = positions[corner * 3 + to] - 0.5;
+            turned[corner * 3 + from] = 0.5 + a * cos + b * sin;
+            turned[corner * 3 + to] = 0.5 - a * sin + b * cos;
+        }
+        return new GrugQuad(texture, side, cullSide, turned, uvs);
+    }
+
     /**
      * This face moved by the given number of blocks along the world's axes, which is where a part
      * that slides along the way the model faces ends up whichever way the model was turned. The
@@ -126,13 +175,7 @@ public final class GrugQuad {
         int[] turned = normal.clone();
         turned[from] = -normal[to];
         turned[to] = normal[from];
-        if (turned[1] != 0) {
-            return turned[1] < 0 ? 0 : 1;
-        }
-        if (turned[2] != 0) {
-            return turned[2] < 0 ? 2 : 3;
-        }
-        return turned[0] < 0 ? 4 : 5;
+        return sideOf(turned);
     }
 
     public double x(int corner) {

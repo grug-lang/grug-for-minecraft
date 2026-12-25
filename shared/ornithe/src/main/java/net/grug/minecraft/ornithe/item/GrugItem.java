@@ -25,6 +25,11 @@ public class GrugItem extends Item {
                 || GrugPartPlacement.place(itemFileId, world, player, x, y, z, face);
     }
 
+    /** The click a test makes at the air, false for an item that exports no {@code use}. */
+    public boolean useInAir(ItemStack stack, World world, PlayerEntity player) {
+        return GrugItemUse.useInAir(itemFileId, world, player, stack);
+    }
+
     /** A click at the air, whose held stack the export may have replaced. */
     @Override
     public ItemStack startUsing(ItemStack stack, World world, PlayerEntity player) {

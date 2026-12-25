@@ -497,6 +497,59 @@ public final class GrugRenderPass {
         }
     }
 
+    /**
+     * {@link #recordFrameModel} for any finite turns, which the frame pass can draw because it
+     * lights nothing by the face's side.
+     */
+    static String recordTurnedFrameModel(
+            File modsDir,
+            String modelPath,
+            double xDegrees,
+            double yDegrees,
+            double zDegrees,
+            double dx,
+            double dy,
+            double dz) {
+        if (!isFrame()) {
+            return "It can only be called while a block entity's render_frame() is drawing.";
+        }
+        if (!(Double.isFinite(xDegrees) && Double.isFinite(yDegrees) && Double.isFinite(zDegrees))
+                || !(Double.isFinite(dx) && Double.isFinite(dy) && Double.isFinite(dz))) {
+            return "The angles and offsets have to be finite numbers.";
+        }
+        try {
+            List<GrugQuad> turned = new ArrayList<>();
+            for (GrugQuad quad : GrugModels.loadFrame(modsDir, modelPath)) {
+                turned.add(quad.rotated(2, zDegrees).rotated(1, yDegrees).rotated(0, xDegrees));
+            }
+            FRAME_DRAWS.add(new GrugModelDraw(turned, dx, dy, dz));
+            return null;
+        } catch (GrugModels.Defect defect) {
+            return defect.getMessage();
+        }
+    }
+
+    /** A model spun about its vertical axis and then turned by whole quarter turns. */
+    static String recordOrientedFrameModel(
+            File modsDir, String modelPath, double spin, int[] turns) {
+        if (!isFrame()) {
+            return "It can only be called while a block entity's render_frame() is drawing.";
+        }
+        if (!Double.isFinite(spin)) {
+            return "The spin has to be a finite number, but it was " + spin + ".";
+        }
+        try {
+            List<GrugQuad> turned = new ArrayList<>();
+            for (GrugQuad quad : GrugModels.loadFrame(modsDir, modelPath)) {
+                turned.add(quad.rotated(1, spin).turned(turns[0], turns[1], turns[2]));
+            }
+            FRAME_DRAWS.add(new GrugModelDraw(turned, 0, 0, 0));
+            return null;
+        } catch (GrugModels.Defect defect) {
+            return defect.getMessage();
+        }
+    }
+
     /** What is wrong with a draw_model call's numbers, or null when they can be drawn. */
     private static String modelProblem(
             double xDegrees, double yDegrees, double zDegrees, double dx, double dy, double dz) {

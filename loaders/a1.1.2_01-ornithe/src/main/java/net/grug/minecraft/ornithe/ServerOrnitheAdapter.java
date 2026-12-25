@@ -46,6 +46,7 @@ import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.network.Connection;
 import net.minecraft.network.PacketHandler;
+import net.minecraft.network.packet.ChatMessagePacket;
 import net.minecraft.network.packet.Packet;
 import net.minecraft.network.packet.PlayerInventoryPacket;
 import net.minecraft.network.packet.WorldChunkPacket;
@@ -1405,4 +1406,12 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
     /** This server has no menus for a player to hold open. */
     @Override
     protected void closeScreenOf(Object player) {}
+
+    @Override
+    protected void sendChatTo(PlayerEntity player, String text) {
+        Connection connection = GrugControlAlpha.connectionOfPlayer(player);
+        if (connection != null) {
+            connection.send(new ChatMessagePacket(text));
+        }
+    }
 }

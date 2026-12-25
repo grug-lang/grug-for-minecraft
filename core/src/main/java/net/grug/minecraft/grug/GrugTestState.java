@@ -278,6 +278,9 @@ public final class GrugTestState {
     // forces it instead of passing unforced. See GrugForcedNormalization.
     public static boolean forcedNormalization = false;
 
+    /** The sneak key a test holds or lets up, or null for the player's own (#2439). */
+    public static Boolean forcedSneaking = null;
+
     /**
      * Returns the origin captured for the running test, asking {@code capture} only on the first
      * call. A later call reuses the captured value, so a test that builds a fixture from the origin

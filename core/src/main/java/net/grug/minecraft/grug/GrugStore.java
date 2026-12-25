@@ -28,6 +28,15 @@ public final class GrugStore {
         final Map<String, Double> numbers = new HashMap<>();
         final Map<String, String> texts = new HashMap<>();
         final Map<String, Object> items = new HashMap<>();
+        final Map<String, Object> stacks = new HashMap<>();
+
+        private boolean sameAs(Record other) {
+            // A stack in a record compares by identity, so two copies of the same rows differ.
+            return numbers.equals(other.numbers)
+                    && texts.equals(other.texts)
+                    && items.equals(other.items)
+                    && stacks.equals(other.stacks);
+        }
     }
 
     private static final class Row {
@@ -38,6 +47,17 @@ public final class GrugStore {
 
         Row(List<Record> records) {
             this.records = records;
+        }
+
+        private boolean sameAs(Row other) {
+            if (records == null || other.records == null) {
+                return records == other.records && number == other.number;
+            }
+            if (records.size() != other.records.size()) return false;
+            for (int i = 0; i < records.size(); i++) {
+                if (!records.get(i).sameAs(other.records.get(i))) return false;
+            }
+            return true;
         }
     }
 
@@ -64,6 +84,25 @@ public final class GrugStore {
     /** The data of an entity, which lives as long as the entity does (#2439). */
     static synchronized GrugStore forEntity(Object entity) {
         return BY_ENTITY.computeIfAbsent(entity, key -> new GrugStore());
+    }
+
+    /**
+     * Whether two stack data ids hold the same rows. No id and no rows are the same, so a stack
+     * never given data matches one whose data is empty.
+     */
+    static synchronized boolean sameData(String first, String second) {
+        Map<String, Row> a = rowsOf(first);
+        Map<String, Row> b = rowsOf(second);
+        if (!a.keySet().equals(b.keySet())) return false;
+        for (Map.Entry<String, Row> entry : a.entrySet()) {
+            if (!entry.getValue().sameAs(b.get(entry.getKey()))) return false;
+        }
+        return true;
+    }
+
+    private static Map<String, Row> rowsOf(String id) {
+        GrugStore store = id == null ? null : BY_BAG.get(id);
+        return store == null ? Collections.<String, Row>emptyMap() : store.rows;
     }
 
     /** Drops every mod's rows, so a test starts from none, as a fresh save does. */
@@ -151,6 +190,15 @@ public final class GrugStore {
 
     void setListItem(String key, double index, String field, Object item) {
         record(key, index).items.put(field, item);
+    }
+
+    /** The stack under {@code field}, or null when the record never stored one there. */
+    Object getListStack(String key, double index, String field) {
+        return record(key, index).stacks.get(field);
+    }
+
+    void setListStack(String key, double index, String field, Object stack) {
+        record(key, index).stacks.put(field, stack);
     }
 
     /**

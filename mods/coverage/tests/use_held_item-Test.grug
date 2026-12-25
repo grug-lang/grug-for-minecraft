@@ -1,0 +1,20 @@
+# TestTickContext.use_held_item and set_sneaking (#2439).
+export tick(ctx: TestTickContext) {
+    # Only the a1 loader runs AE2's host functions so far.
+    if me.loader_name() == "a1.1.2_01-ornithe" {
+        _check(ctx)
+    }
+}
+
+local _check(ctx: TestTickContext) {
+    player: Player = ctx.get_player()
+    store: Store = ctx.get_store()
+    ctx.set_held_item(player, item(resource_location("grug:coverage_item_use_context")))
+    ctx.set_sneaking(player, true)
+    ctx.use_held_item(player)
+    ctx.assert(store.get_number("item_use") == 1, "The click at the air should run the item's use.")
+    ctx.assert(store.get_number("item_use_sneaking") == 1, "The held sneak key should be seen.")
+    ctx.set_sneaking(player, false)
+    ctx.use_held_item(player)
+    ctx.assert(store.get_number("item_use_sneaking") == 0, "The sneak key should be let up.")
+}

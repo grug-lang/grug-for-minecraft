@@ -166,6 +166,11 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
         return entityAccess;
     }
 
+    /** Puts a line in a player's chat: this client's own. The dedicated server overrides it. */
+    protected void sendChatTo(PlayerEntity player, String text) {
+        GrugClientHooks.sendChatLine(text);
+    }
+
     /** Closes a player's screen: this client's own. The dedicated server overrides it. */
     protected void closeScreenOf(Object player) {
         MinecraftInstance.get().openScreen(null);

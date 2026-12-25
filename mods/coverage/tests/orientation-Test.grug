@@ -1,0 +1,30 @@
+# Block entity orientation (#2439): directions are 0 down, 1 up, 2 north, 3 south, 4 west, 5 east.
+export tick(ctx: TestTickContext) {
+    # Only the a1 loader runs AE2's host functions so far.
+    if me.loader_name() == "a1.1.2_01-ornithe" {
+        _check(ctx)
+    }
+}
+
+local _check(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    level.place_block(x, y, z, "grug:coverage_block")
+    be: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    ctx.assert(be.get_forward() == 3 and be.get_up() == 1, "A new block entity faces south, top up.")
+    be.set_orientation(2, 1)
+    ctx.assert(be.get_forward() == 2 and be.get_up() == 1, "The orientation should be saved.")
+    be.turn(1)
+    ctx.assert(be.get_forward() == 4 and be.get_up() == 1, "A turn about up carries north to west.")
+    be.turn(4)
+    ctx.assert(be.get_forward() == 4, "A direction along the axis stays.")
+    ctx.set_player_rotation(0, 0)
+    be.orient_to(ctx.get_player())
+    ctx.assert(be.get_forward() == 2 and be.get_up() == 1, "A machine faces the player.")
+    ctx.set_player_rotation(0, 80)
+    be.orient_to(ctx.get_player())
+    ctx.assert(be.get_forward() == 1 and be.get_up() == 3, "A steep look down tips it over.")
+}

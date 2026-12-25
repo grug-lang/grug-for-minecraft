@@ -1,0 +1,32 @@
+# ItemStack.matches, with_count and the stacks a Store record keeps (#2439).
+export tick(ctx: TestTickContext) {
+    # Only the a1 loader runs AE2's host functions so far.
+    if me.loader_name() == "a1.1.2_01-ornithe" {
+        _check(ctx)
+    }
+}
+
+local _check(ctx: TestTickContext) {
+    coal: Item = item(resource_location("minecraft:coal"))
+    one: ItemStack = item_stack(coal, 0, 1)
+    five: ItemStack = one.with_count(5)
+    ctx.assert(five.count() == 5 and one.count() == 1, "with_count should leave the original alone.")
+    ctx.assert(one.matches(five), "Counts should not matter.")
+    ctx.assert(not one.matches(item_stack(coal, 1, 1)), "Damage should matter.")
+    named: ItemStack = item_stack(coal, 0, 1)
+    named.set_custom_name("Lump")
+    ctx.assert(not one.matches(named), "A custom name should matter.")
+    filled: ItemStack = item_stack(coal, 0, 1)
+    empty: Store = one.get_data()
+    ctx.assert(one.matches(filled), "Empty data is no data.")
+    filled.get_data().set_number("charge", 2)
+    ctx.assert(not one.matches(filled), "Data should matter.")
+
+    store: Store = ctx.get_store()
+    index: number = store.list_append("stacks")
+    none: Option[ItemStack] = store.get_list_stack("stacks", index, "stack")
+    ctx.assert(not none.has(), "A record starts without a stack.")
+    store.set_list_stack("stacks", index, "stack", five)
+    kept: Option[ItemStack] = store.get_list_stack("stacks", index, "stack")
+    ctx.assert(kept.unwrap().count() == 5 and kept.unwrap().matches(one), "The stack should be kept whole.")
+}

@@ -88,8 +88,6 @@ class GrugServerRootsTest {
                 file("a/code/main-Server.grug", 1),
                 file("a/code/other-Server.grug", 3),
                 file("a/code/main-Block.grug", 4));
-        GrugServerRoots.restart();
-        GrugServerRoots.stop();
         assertEquals(List.of(), calls);
 
         GrugServerRoots.tick("world");
@@ -128,6 +126,14 @@ class GrugServerRootsTest {
                         "create 1",
                         "init 10"),
                 calls);
+    }
+
+    @Test
+    void aRestartBeforeTheFirstTickMakesRootsThatTheTickKeeps() {
+        GrugServerRoots.register(file("a/code/main-Server.grug", 1));
+        GrugServerRoots.restart();
+        GrugServerRoots.tick("world");
+        assertEquals(List.of("create 1", "init 10", "tick 10"), calls);
     }
 
     @Test

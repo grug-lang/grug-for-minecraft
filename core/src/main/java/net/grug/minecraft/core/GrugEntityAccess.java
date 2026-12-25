@@ -34,6 +34,19 @@ public interface GrugEntityAccess {
 
     boolean isSneaking(Object player);
 
+    /** Puts a line in this player's chat. False when this loader cannot. */
+    default boolean sendMessage(Object player, String text) {
+        return false;
+    }
+
+    /**
+     * Right-clicks the air with the held stack of a grug item that exports {@code use}. False when
+     * the held item has nothing to run.
+     */
+    default boolean useHeldItem(Object player) {
+        return false;
+    }
+
     /** Takes one item off the selected hotbar stack, leaving an empty hand for the last. */
     void takeHeldItem(Object player);
 
