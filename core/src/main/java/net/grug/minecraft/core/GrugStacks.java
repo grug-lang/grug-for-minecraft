@@ -35,6 +35,9 @@ public interface GrugStacks {
     /** The name the block was given, or null. */
     String blockCustomName(Object blockEntity);
 
+    /** Names the block, as placing it from a named stack does. */
+    default void setBlockCustomName(Object blockEntity, String name) {}
+
     /** The stack in the selected hotbar slot, or null for an empty hand. */
     Object heldStack(Object player);
 

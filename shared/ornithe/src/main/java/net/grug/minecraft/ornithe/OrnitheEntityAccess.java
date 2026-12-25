@@ -42,6 +42,11 @@ public abstract class OrnitheEntityAccess implements GrugEntityAccess {
     }
 
     @Override
+    public boolean isOnFire(Object entity) {
+        return ((Entity) entity).onFireTimer > 0;
+    }
+
+    @Override
     public void setOnFire(Object entity, int seconds) {
         Entity burning = (Entity) entity;
         burning.onFireTimer = Math.max(burning.onFireTimer, seconds * TICKS_PER_SECOND);

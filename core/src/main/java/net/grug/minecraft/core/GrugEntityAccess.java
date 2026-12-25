@@ -17,6 +17,11 @@ public interface GrugEntityAccess {
 
     void setOnFire(Object entity, int seconds);
 
+    /** Whether the entity is burning. */
+    default boolean isOnFire(Object entity) {
+        return false;
+    }
+
     /** Dyes a sheep to a wool damage value from 0 to 15. Anything else is left alone. */
     void setSheepColor(Object entity, int color);
 

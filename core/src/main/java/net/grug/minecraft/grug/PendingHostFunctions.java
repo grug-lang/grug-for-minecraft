@@ -102,18 +102,9 @@ class PendingHostFunctions {
         unsupported("TestTickContext.generate_chunk");
     }
 
-    public static boolean TestTickContext_is_on_fire(long a0, long a1) {
-        unsupported("TestTickContext.is_on_fire");
-        return false;
-    }
-
     public static void TestTickContext_mine_block(
             long a0, long a1, double a2, double a3, double a4) {
         unsupported("TestTickContext.mine_block");
-    }
-
-    public static void TestTickContext_set_custom_name(long a0, long a1, String a2) {
-        unsupported("TestTickContext.set_custom_name");
     }
 
     public static double TestTickContext_sheep_color(long a0, long a1) {

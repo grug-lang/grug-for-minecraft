@@ -6141,6 +6141,22 @@ public class HostFunctions extends PendingHostFunctions {
                 0L);
     }
 
+    public static void TestTickContext_set_custom_name(
+            long contextId, long blockEntityId, String name) {
+        String method = "TestTickContext.set_custom_name";
+        if (!requireTickContext(method, contextId)) return;
+        worldChanged();
+        withStacks(
+                method,
+                "block entity",
+                blockEntityId,
+                (stacks, blockEntity) -> {
+                    stacks.setBlockCustomName(blockEntity, name);
+                    return null;
+                },
+                null);
+    }
+
     public static long ItemStack_get_data(long stackId) {
         return withStacks(
                 "ItemStack.get_data",
@@ -6541,6 +6557,12 @@ public class HostFunctions extends PendingHostFunctions {
 
     public static double Entity_health(long entityId) {
         return withAccess("Entity.health", "entity", entityId, GrugEntityAccess::health, 0.0);
+    }
+
+    public static boolean TestTickContext_is_on_fire(long contextId, long entityId) {
+        String method = "TestTickContext.is_on_fire";
+        if (!requireTickContext(method, contextId)) return false;
+        return withAccess(method, "entity", entityId, GrugEntityAccess::isOnFire, false);
     }
 
     public static void Entity_set_on_fire(long entityId, double seconds) {

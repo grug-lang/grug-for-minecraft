@@ -89,6 +89,13 @@ public abstract class OrnitheStacks implements GrugStacks {
     }
 
     @Override
+    public void setBlockCustomName(Object blockEntity, String name) {
+        if (blockEntity instanceof GrugBlockEntity) {
+            ((GrugBlockEntity) blockEntity).outputs().setCustomName(name);
+        }
+    }
+
+    @Override
     public String blockCustomName(Object blockEntity) {
         return blockEntity instanceof GrugBlockEntity
                 ? ((GrugBlockEntity) blockEntity).outputs().customName()
