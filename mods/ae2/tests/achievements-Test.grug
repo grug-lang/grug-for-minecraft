@@ -4,6 +4,7 @@
 step: number = 0
 
 export tick(ctx: TestTickContext) {
+    print2("DIAGSTEP", step)
     player: Player = ctx.get_player()
     level: Level = ctx.get_client_level()
     origin: Vec3 = ctx.get_origin()

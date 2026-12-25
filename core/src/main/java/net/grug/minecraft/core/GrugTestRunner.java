@@ -2270,6 +2270,7 @@ public class GrugTestRunner {
         // Throwaway diagnostic: report every failing test and carry on.
         if (path != null) {
             System.out.println("[GRUG CI] DIAGMISS " + path + " :: " + msg.replace('\n', ' '));
+            net.grug.minecraft.grug.GrugStore.diagDump();
             String extra = GrugErrors.takeHostFunctionException();
             if (extra != null) {
                 System.out.println("[GRUG CI] DIAGMISS-EXTRA " + extra.replace('\n', ' '));

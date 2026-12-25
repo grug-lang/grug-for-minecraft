@@ -152,6 +152,25 @@ public final class GrugStore {
         return text.toString();
     }
 
+    public static synchronized void diagDump() {
+        for (Map.Entry<String, GrugStore> mod : BY_MOD.entrySet()) {
+            for (Map.Entry<String, Row> entry : new TreeMap<>(mod.getValue().rows).entrySet()) {
+                Row row = entry.getValue();
+                StringBuilder text = new StringBuilder("[GRUG CI] DIAGSTORE ");
+                text.append(entry.getKey()).append('=');
+                if (row.records == null) {
+                    text.append(row.number);
+                } else {
+                    for (Record record : row.records) {
+                        text.append(record.numbers).append(record.texts).append(record.items);
+                        text.append(';');
+                    }
+                }
+                System.out.println(text);
+            }
+        }
+    }
+
     /** Drops every mod's rows, so a test starts from none, as a fresh save does. */
     public static synchronized void clearAll() {
         for (GrugStore store : BY_MOD.values()) {

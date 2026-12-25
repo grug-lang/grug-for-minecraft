@@ -16,6 +16,7 @@ required: number = 0.0
 waits: number = 0
 
 export tick(ctx: TestTickContext) {
+    print2("DIAGSTEP", step)
     level: Level = ctx.get_client_level()
     store: Store = ctx.get_store()
     origin: Vec3 = ctx.get_origin()

@@ -6,6 +6,7 @@
 step: number = 0
 
 export tick(ctx: TestTickContext) {
+    print2("DIAGSTEP", step)
     player: Player = ctx.get_player()
 
     if step == 0 {

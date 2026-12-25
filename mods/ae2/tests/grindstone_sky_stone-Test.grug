@@ -5,6 +5,7 @@ step: number = 0
 ticks: number = 0
 
 export tick(ctx: TestTickContext) {
+    print2("DIAGSTEP", step)
     # Alpha has no nether quartz ore.
     if me.loader_name() == "a1.1.2_01-ornithe" {
         return

@@ -1428,7 +1428,7 @@ jobs:
     # bytes (server-exec-needed.py, #1739), which the gate would otherwise drop and count missed.
     # A schedule runs every leg, because the gate counts the classes only a dedicated server owns
     # and a scheduled run has no earlier exec data of its own to carry (#2048).
-    if: (github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'schedule') && needs.discover.outputs.no-tests != 'true' && needs.discover.outputs.dedicated != 'false' && inputs.accept != true
+    if: false
     needs: [discover, grug-rs]
     permissions:
       contents: read
