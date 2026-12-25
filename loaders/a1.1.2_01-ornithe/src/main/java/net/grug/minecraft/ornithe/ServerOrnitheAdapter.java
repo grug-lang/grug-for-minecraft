@@ -1251,6 +1251,8 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
     private static void sendInventoryToPlayer(PlayerEntity player) {
         // The connection writes the packet later on its own thread, so it gets its own array.
         sendToPlayer(player, new PlayerInventoryPacket(-1, player.inventory.items.clone()));
+        // Type -3 is the worn armor, which a client keeps unless it is sent too (#3230).
+        sendToPlayer(player, new PlayerInventoryPacket(-3, player.inventory.armor.clone()));
     }
 
     /**

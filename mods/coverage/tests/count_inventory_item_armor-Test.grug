@@ -36,17 +36,30 @@ export tick(ctx: TestTickContext) {
         return
     }
 
-    if ctx.count_inventory_item(ctx.get_player(), helmet) != 1 {
-        _wait(ctx)
+    if step == 2 {
+        if ctx.count_inventory_item(ctx.get_player(), helmet) != 1 {
+            _wait(ctx)
+            return
+        }
+        ctx.clear_carried_item()
+        ctx.close_screen()
+        # The reset the runner makes between tests has to take the worn piece off too, or every later
+        # capture of the armor bar shows it. An Alpha dedicated server's client kept it.
+        ctx.clear_inventory()
+        waited = 0
+        step = 3
+        ctx.not_done()
         return
     }
-    ctx.clear_carried_item()
-    ctx.close_screen()
+
+    if ctx.count_inventory_item(ctx.get_player(), helmet) != 0 {
+        _wait(ctx)
+    }
 }
 
-# The budget ends a press that never put the helmet on, or a count that never saw it.
+# The budget ends a press that never put the helmet on, or a reset that never took it off.
 local _wait(ctx: TestTickContext) {
     waited = waited + 1
-    ctx.assert(waited < 200, "The worn helmet should be counted.")
+    ctx.assert(waited < 200, "The worn helmet should be counted, and then cleared.")
     ctx.not_done()
 }
