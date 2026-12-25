@@ -31,6 +31,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.src.EntityPlayerMP;
 import net.minecraft.src.NetworkManager;
 import net.minecraft.src.Packet;
+import net.minecraft.src.Packet53BlockChange;
 import net.minecraft.src.PlayerManager;
 import net.minecraft.src.World;
 import net.minecraft.src.WorldServer;
@@ -362,6 +363,35 @@ public final class GrugServerRun implements ITickHandler {
         if (changed.length > 0) {
             GrugModsWatcher.noteLoaderReloadFinished(GrugModsWatcher.takePendingReloadPaths());
         }
+    }
+
+    /**
+     * Sends the joined client the block {@code player} stands on and then their position (#3260).
+     * The player managers' queued changes go out as chunk data, which the connection writes from a
+     * second, slower queue, so a teleport overtakes the floor the room just put under the player.
+     * This one block is not chunk data, which keeps it ahead of the teleport that follows it.
+     */
+    public static void sendFloor(EntityPlayerMP player) {
+        GrugLinkArms.deliver(
+                player,
+                found -> {
+                    flushBlockChanges();
+                    Packet53BlockChange floor =
+                            new Packet53BlockChange(
+                                    (int) Math.floor(found.posX),
+                                    (int) Math.floor(found.boundingBox.minY) - 1,
+                                    (int) Math.floor(found.posZ),
+                                    found.worldObj);
+                    floor.isChunkDataPacket = false;
+                    found.playerNetServerHandler.sendPacket(floor);
+                    found.playerNetServerHandler.teleportTo(
+                            found.posX,
+                            found.posY,
+                            found.posZ,
+                            found.rotationYaw,
+                            found.rotationPitch);
+                    found.motionY = 0;
+                });
     }
 
     /**

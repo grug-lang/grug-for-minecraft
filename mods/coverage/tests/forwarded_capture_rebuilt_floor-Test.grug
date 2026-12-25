@@ -1,15 +1,14 @@
 # A joined client stands on the floor of a room that was rebuilt under it (#3260).
-# forwarded_capture_pinned_eye, which runs right before this test, leaves the block under the
-# player removed, so this test's room is rebuilt with the player already snapped above it. A beta
-# connection writes block changes after its ordinary queue, so the snap's teleport reaches the client
-# before the floor does: the client falls, the block arrives around it and the game pushes it
-# sideways off the single block. The stall leaves the client's own physics to run while the server
-# cannot correct it, so a client without its floor is seen low or aside.
-# Only b1.7.3-ornithe's pinned_eye removes the floor on a leg this can read, and a run that filters
-# out that test passes this one without having proved anything.
+# forwarded_capture_rebuild_removes_floor, which runs right before this test, leaves the block
+# under the player removed, so this test's room is rebuilt with the player already snapped above
+# it. A beta connection writes block changes after its ordinary queue, so the snap's teleport
+# reaches the client before the floor does: the client falls, the block arrives around it and the
+# game pushes it sideways off the single block. The stall leaves the client's own physics to run
+# while the server cannot correct it, so a client without its floor is seen low or aside. A run
+# that filters out the test before passes this one without having proved anything.
 
 export tick(ctx: TestTickContext) {
-    if me.loader_name() != "b1.7.3-ornithe" {
+    if me.loader_name() != "b1.7.3-ornithe" and me.loader_name() != "b1.7.3-stationapi" and me.loader_name() != "1.2.5-forge" {
         return
     }
     ctx.stall(1000)

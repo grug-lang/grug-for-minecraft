@@ -1288,6 +1288,11 @@ public class Grug125ServerAdapter extends Grug125Adapter {
     }
 
     @Override
+    public void sendTestFloorToClient() {
+        GrugServerRun.sendFloor((EntityPlayerMP) testPlayer());
+    }
+
+    @Override
     public void snapPlayerForTestOnServer() {
         GrugServerRun.snapToBlockCentre((EntityPlayerMP) testPlayer());
     }
