@@ -11,10 +11,13 @@ import net.grug.minecraft.grug.GrugDisplayTicks;
 import net.grug.minecraft.grug.GrugEntities;
 import net.grug.minecraft.grug.GrugEntityType;
 import net.grug.minecraft.grug.GrugGenerated;
+import net.grug.minecraft.grug.GrugQuad;
 import net.grug.minecraft.grug.GrugShape;
 import net.grug.minecraft.grug.GrugShapes;
+import net.grug.minecraft.grug.GrugSlabStairs;
 import net.grug.minecraft.ornithe.GrugStackData;
 import net.grug.minecraft.ornithe.block.entity.GrugBlockEntity;
+import net.minecraft.block.Block;
 import net.minecraft.block.BlockWithBlockEntity;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.block.material.Material;
@@ -27,6 +30,7 @@ import net.minecraft.world.World;
 import net.minecraft.world.WorldView;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Random;
 
@@ -109,7 +113,7 @@ public class GrugBlock extends BlockWithBlockEntity {
      */
     public boolean declaredSeeThrough() {
         GrugBlockData data = GrugDeclarations.blockDataByFileId.get(this.blockFileId);
-        return data != null && data.seeThrough();
+        return data != null && (data.seeThrough() || data.slab || data.stairs);
     }
 
     /** Whether the block declared set_liquid, which the mixins answer as not solid. */
@@ -279,11 +283,100 @@ public class GrugBlock extends BlockWithBlockEntity {
         super.randomDisplayTick(world, x, y, z, random);
     }
 
+    /** Whether the block is a slab or a stair, declared by set_slab or set_stairs (#2439). */
+    public boolean isSlabOrStairs() {
+        return blockData().slab || blockData().stairs;
+    }
+
+    /** The boxes of the slab or stair at a position, in block-local coordinates. */
+    public List<GrugBox> slabOrStairsBoxes(WorldView world, int x, int y, int z) {
+        int metadata = world.getBlockMetadata(x, y, z);
+        if (blockData().slab) {
+            return Collections.singletonList(GrugSlabStairs.slabBox(metadata));
+        }
+        return GrugSlabStairs.stairBoxes(
+                metadata, (dx, dz) -> stairMetadata(world, x + dx, y, z + dz));
+    }
+
+    private static int stairMetadata(WorldView world, int x, int y, int z) {
+        Block block = Block.BY_ID[world.getBlock(x, y, z) & 0xFF];
+        return block instanceof GrugBlock && ((GrugBlock) block).blockData().stairs
+                ? world.getBlockMetadata(x, y, z)
+                : -1;
+    }
+
+    /**
+     * Sets the metadata of a slab or stair a player placed by a click on {@code face}. This version
+     * passes no hit position, so a click on a side places the lower half.
+     */
+    public void grugShapePlaced(World world, int x, int y, int z, PlayerEntity placer, int face) {
+        if (blockData().slab) {
+            world.setBlockMetadata(x, y, z, GrugSlabStairs.slabPlacement(face, 0.5F));
+        } else if (blockData().stairs) {
+            world.setBlockMetadata(
+                    x,
+                    y,
+                    z,
+                    GrugSlabStairs.upsideDownBit(face, 0.5F)
+                            | GrugSlabStairs.stairFacing(placer.yaw));
+        }
+    }
+
+    /**
+     * Joins the held slab onto a half slab of the same kind, on the clicked block or in the cell
+     * the click would place into, and returns whether it did.
+     */
+    public boolean grugJoinSlab(ItemStack stack, World world, int x, int y, int z, int face) {
+        if (!blockData().slab) {
+            return false;
+        }
+        if (holds(world, x, y, z)
+                && GrugSlabStairs.joinsClickedSlab(
+                        ((WorldView) world).getBlockMetadata(x, y, z), face)) {
+            return join(stack, world, x, y, z);
+        }
+        int[] step = GrugQuad.normal(face);
+        int besideX = x + step[0];
+        int besideY = y + step[1];
+        int besideZ = z + step[2];
+        return holds(world, besideX, besideY, besideZ)
+                && ((WorldView) world).getBlockMetadata(besideX, besideY, besideZ)
+                        != GrugSlabStairs.DOUBLE_SLAB
+                && join(stack, world, besideX, besideY, besideZ);
+    }
+
+    private boolean holds(WorldView world, int x, int y, int z) {
+        return (world.getBlock(x, y, z) & 0xFF) == this.id;
+    }
+
+    private boolean join(ItemStack stack, World world, int x, int y, int z) {
+        world.setBlockMetadata(x, y, z, GrugSlabStairs.DOUBLE_SLAB);
+        stack.size--;
+        return true;
+    }
+
+    /** Whether {@code metadata} makes this a doubled slab. */
+    public boolean isDoubleSlab(int metadata) {
+        return blockData().slab && metadata == GrugSlabStairs.DOUBLE_SLAB;
+    }
+
+    /** A doubled slab drops the two it was made of. */
+    @Override
+    public void dropItems(World world, int x, int y, int z, int metadata, float chance) {
+        super.dropItems(world, x, y, z, metadata, chance);
+        if (isDoubleSlab(metadata)) {
+            super.dropItems(world, x, y, z, metadata, chance);
+        }
+    }
+
     /**
      * The boxes the script declared, or null when the block never declared a shape. One call per
      * query, and only for a block that called set_shape.
      */
     private GrugShape shapeAt(World world, int x, int y, int z) {
+        if (isSlabOrStairs()) {
+            return new GrugShape(slabOrStairsBoxes(world, x, y, z), Collections.emptyList());
+        }
         return GrugShapes.shape(this.blockFileId, world, x, y, z);
     }
 

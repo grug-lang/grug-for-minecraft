@@ -116,7 +116,9 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
                 || method.equals("BlockInitContext.set_replaceable")
                 || method.equals("BlockInitContext.set_untargetable")
                 || method.equals("BlockInitContext.set_harvest_tool")
-                || method.equals("BlockInitContext.set_face_metadata");
+                || method.equals("BlockInitContext.set_face_metadata")
+                || method.equals("BlockInitContext.set_slab")
+                || method.equals("BlockInitContext.set_stairs");
     }
 
     /**
@@ -1195,6 +1197,9 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
         // the reference's order nor its one stack, so it is not used.
         int itemId = block.getDropItem(metadata, world.random);
         int count = block.getBaseDropCount(world.random);
+        if (block instanceof GrugBlock && ((GrugBlock) block).isDoubleSlab(metadata)) {
+            count *= 2;
+        }
         return dropOrNothing(itemId, count);
     }
 

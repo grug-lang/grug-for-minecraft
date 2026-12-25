@@ -128,7 +128,7 @@ public final class GrugBlocks {
             int blockId = blockIds.take();
             Material mat = stringToMaterial(blockData.material);
             GrugBlock block = new GrugBlock(blockId, blockFileId, mat, blockData.hardness);
-            if (blockData.seeThrough()) {
+            if (blockData.seeThrough() || blockData.slab || blockData.stairs) {
                 // A block that draws its own geometry, or holds a liquid, is not a full opaque
                 // cube:
                 // it lets light through and does not hide its neighbours' faces. One that declared

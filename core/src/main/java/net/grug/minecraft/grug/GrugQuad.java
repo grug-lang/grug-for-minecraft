@@ -86,7 +86,7 @@ public final class GrugQuad {
     }
 
     /** The unit vector a side points along. */
-    static int[] normal(int side) {
+    public static int[] normal(int side) {
         return NORMALS[side].clone();
     }
 

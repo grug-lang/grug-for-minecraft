@@ -76,6 +76,17 @@ public final class GrugBoxRenderer {
             boolean overlay) {
         if (!(block instanceof GrugBlock)) return false;
         GrugBlock grugBlock = (GrugBlock) block;
+        if (grugBlock.isSlabOrStairs()) {
+            try {
+                for (GrugBox box : grugBlock.slabOrStairsBoxes(world, x, y, z)) {
+                    setShape(block, box);
+                    renderer.tesselateBlock(block, x, y, z);
+                }
+            } finally {
+                block.setShape(0.0F, 0.0F, 0.0F, 1.0F, 1.0F, 1.0F);
+            }
+            return true;
+        }
         if (!grugBlock.drawsCustomGeometry()) return false;
 
         // A block that declared set_frame_render draws all of its geometry per frame, so its chunk
