@@ -1,0 +1,11 @@
+# A block's name and a stack of it answer the same item, which Alpha keeps as two objects (#2439).
+export tick(ctx: TestTickContext) {
+    if ctx.current_tick() == 0 {
+        cobblestone: Item = item(resource_location("minecraft:cobblestone"))
+        stack: ItemStack = item_stack(cobblestone, 0, 1)
+        ctx.assert(equals(stack.item(), cobblestone), "A stack of cobblestone should hold cobblestone.")
+        stick: Item = item(resource_location("minecraft:stick"))
+        ctx.assert(equals(item_stack(stick, 0, 1).item(), stick), "A stack of sticks should hold sticks.")
+        ctx.assert(not equals(stick, cobblestone), "A stick is not cobblestone.")
+    }
+}

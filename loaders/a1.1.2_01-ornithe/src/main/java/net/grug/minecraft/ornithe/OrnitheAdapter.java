@@ -424,6 +424,17 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
         return gbe.getResultStack();
     }
 
+    /**
+     * A block's name answers the Block while a stack of it answers its BlockItem, which Alpha
+     * registers under the block's id.
+     */
+    @Override
+    public Object canonicalItem(Object itemObj) {
+        if (!(itemObj instanceof Item)) return itemObj;
+        int id = ((Item) itemObj).id;
+        return id < Block.BY_ID.length && Block.BY_ID[id] != null ? Block.BY_ID[id] : itemObj;
+    }
+
     @Override
     public Object getStackItem(Object stackObj) {
         return ((ItemStack) stackObj).getItem();

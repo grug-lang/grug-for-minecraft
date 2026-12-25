@@ -436,7 +436,7 @@ public class GrugScreen extends InventoryMenuScreen {
         return mouseX < guiLeft
                 || mouseY < guiTop
                 || mouseX >= guiLeft + backgroundWidth
-                || mouseY >= guiTop + backgroundWidth;
+                || mouseY >= guiTop + backgroundHeight;
     }
 
     /**

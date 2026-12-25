@@ -965,6 +965,14 @@ public interface ModLoaderAdapter {
     /** The Item in a result stack, for {@link #getResultStack} to read. */
     Object getStackItem(Object stackObj);
 
+    /**
+     * The one object {@code equals} compares for an item, on a loader where a name and a stack
+     * answer different objects for the same item.
+     */
+    default Object canonicalItem(Object itemObj) {
+        return itemObj;
+    }
+
     /** The damage of a result stack, for {@link #getResultStack} to read. */
     double getStackDamage(Object stackObj);
 

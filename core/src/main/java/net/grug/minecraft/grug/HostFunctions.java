@@ -4773,7 +4773,9 @@ public class HostFunctions extends PendingHostFunctions {
             GrugObject objA = GrugEntities.entityData.get(idA);
             GrugObject objB = GrugEntities.entityData.get(idB);
             if (objA != null && objB != null) {
-                return java.util.Objects.equals(objA.object, objB.object);
+                ModLoaderAdapter adapter = GrugCore.getAdapter();
+                return java.util.Objects.equals(
+                        adapter.canonicalItem(objA.object), adapter.canonicalItem(objB.object));
             }
         }
         return java.util.Objects.equals(a, b);
