@@ -168,7 +168,8 @@ public final class GrugSheetAnimator {
                     throw new IllegalArgumentException("'" + unsupported + "' is not supported");
                 }
             }
-            if (animation.has("interpolate") && animation.get("interpolate").getAsBoolean()) {
+            JsonElement interpolate = animation.get("interpolate");
+            if (interpolate != null && flag(interpolate, "interpolate")) {
                 throw new IllegalArgumentException("'interpolate' is not supported");
             }
             int side = sprite.getWidth();
@@ -221,6 +222,14 @@ public final class GrugSheetAnimator {
                     "The animation of " + name + " cannot be played: " + e.getMessage());
             return null;
         }
+    }
+
+    /** Gson reads a number or most strings as false, so only a JSON boolean is taken. */
+    private static boolean flag(JsonElement element, String key) {
+        if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isBoolean()) {
+            throw new IllegalArgumentException("'" + key + "' is not a boolean");
+        }
+        return element.getAsBoolean();
     }
 
     private static int whole(JsonElement element) {
