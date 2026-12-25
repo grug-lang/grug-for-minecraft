@@ -310,6 +310,42 @@ static union grug_value BE_get_saved_list_item(ARGS) {
     return id(o);
 }
 REGISTER("BlockEntity", "get_saved_list_item", BE_get_saved_list_item);
+static union grug_value BE_set_saved_list_stack(ARGS) {
+    UNUSED;
+    struct be* b = be_of(a[0]._id);
+    if (!b) return fail("BlockEntity.set_saved_list_stack: not a live block entity");  // SMOKETEST_EXCL_BRANCH@2026-12-25T00:00Z: grug never hands out a released block entity, so no committed test can pass one
+    if (!b->entity) return fail("Only a grug block entity saves lists");
+    struct obj* st = get_obj(a[3]._id, K_ITEM_STACK);
+    struct record* r = record_at(b, a[1]._string, a[2]._number);
+    if (r) {
+        r->has_stack = true;
+        r->stack_item = st->val._id;
+        r->stack_damage = st->x;
+        r->stack_count = st->y;
+        r->stack_data = copy_data((size_t)st->seed);
+    }
+    return none();
+}
+REGISTER("BlockEntity", "set_saved_list_stack", BE_set_saved_list_stack);
+static union grug_value BE_get_saved_list_stack(ARGS) {
+    UNUSED;
+    struct be* b = be_of(a[0]._id);
+    if (!b) return fail("BlockEntity.get_saved_list_stack: not a live block entity");  // SMOKETEST_EXCL_BRANCH@2026-12-25T00:00Z: grug never hands out a released block entity, so no committed test can pass one
+    if (!b->entity) return fail("Only a grug block entity saves lists");
+    struct record* r = record_at(b, a[1]._string, a[2]._number);
+    uint64_t o = new_obj(K_OPTION);
+    if (r && r->has_stack) {
+        uint64_t st = new_obj(K_ITEM_STACK);
+        objs[st - 1].val = id(r->stack_item);
+        objs[st - 1].x = r->stack_damage;
+        objs[st - 1].y = r->stack_count;
+        objs[st - 1].seed = copy_data(r->stack_data);
+        objs[o - 1].has = true;
+        objs[o - 1].val = id(st);
+    }
+    return id(o);
+}
+REGISTER("BlockEntity", "get_saved_list_stack", BE_get_saved_list_stack);
 
 // Saved text (saved_strings-Test, tank persistence). An empty string is stored and read as itself,
 // so get_saved_string tells it from a name that was never saved.
@@ -374,6 +410,11 @@ static struct list* saved_lists_copy(const struct list* src, size_t n) {
             d[i].r[j].n = saved_nums_copy(src[i].r[j].n, d[i].r[j].nn);
             d[i].r[j].has_item = src[i].r[j].has_item;
             d[i].r[j].item = src[i].r[j].item;
+            d[i].r[j].has_stack = src[i].r[j].has_stack;
+            d[i].r[j].stack_item = src[i].r[j].stack_item;
+            d[i].r[j].stack_count = src[i].r[j].stack_count;
+            d[i].r[j].stack_damage = src[i].r[j].stack_damage;
+            d[i].r[j].stack_data = src[i].r[j].has_stack ? copy_data(src[i].r[j].stack_data) : 0;
         }
     }
     return d;

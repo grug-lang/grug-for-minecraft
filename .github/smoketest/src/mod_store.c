@@ -675,7 +675,7 @@ static struct store_record* bag_append(struct store* s, const char* key) {
 }
 // The data bag index plus one of a copy of the bag `seed` names, or 0 for no bag. The table of
 // stores moves when a bag is made, so the source is looked up by index at every step.
-static size_t copy_data(size_t seed) {
+size_t copy_data(size_t seed) {
     if (!seed) return 0;
     size_t from = seed - 1, to = (size_t)(new_item_data_store() - stores);
     stores[to].custom_name = stores[from].custom_name;

@@ -68,6 +68,7 @@ export tick()
 .get_saved_list_item(name: string, index: number) Option[Item]
 .get_saved_list_number(name: string, index: number, key: string) number
 .get_saved_list_size(name: string) number
+.get_saved_list_stack(name: string, index: number) Option[ItemStack]
 .get_saved_number(name: string) number
 .get_saved_string(name: string) Option[string]
 .get_store() Store
@@ -93,6 +94,7 @@ export tick()
 .set_redstone_output(face: number, strength: number)
 .set_saved_list_item(name: string, index: number, item: Item)
 .set_saved_list_number(name: string, index: number, key: string, value: number)
+.set_saved_list_stack(name: string, index: number, stack: ItemStack)
 .set_saved_number(name: string, value: number)
 .set_saved_string(name: string, value: string)
 .take_crafting_result(amount: number) number

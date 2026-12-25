@@ -1294,9 +1294,18 @@ local _bus_config(store: Store, node: number, side: number) {
                 store.set_list_number(key, at, "slot", me.get_saved_list_number("bus_config", index, "slot"))
                 store.set_list_item(key, at, "item", item_opt.unwrap())
                 store.set_list_number(key, at, "damage", me.get_saved_list_number("bus_config", index, "damage"))
+                _keep_filter_data(store, key, at, "bus_config", index)
             }
         }
         index = index + 1
+    }
+}
+
+# A filter row keeps the configured stack's data, which a precise filter matches.
+local _keep_filter_data(store: Store, key: string, row: number, list: string, index: number) {
+    kept: Option[ItemStack] = me.get_saved_list_stack(list, index)
+    if kept.has() and _has_data(kept.unwrap()) {
+        store.set_list_stack(key, row, "stack", kept.unwrap())
     }
 }
 
@@ -1370,8 +1379,9 @@ local _import_work(store: Store, side: number, grid: string) bool {
                 configured = true
                 damage: number = me.get_saved_list_number("bus_config", index, "damage")
                 fuzzy: number = me.get_saved_number(_saved("bus_fuzzy", side))
+                wanted: ItemStack = _config_stack("bus_config", index)
                 if fuzzy == 0 {
-                    remaining = _import_damage(store, side, grid, target, item_opt.unwrap(), damage, remaining)
+                    remaining = _import_damage(store, side, grid, target, wanted, damage, remaining)
                 } else {
                     at: number = 0
                     while at < target.get_inventory_size() and remaining > 0 {
@@ -1379,7 +1389,7 @@ local _import_work(store: Store, side: number, grid: string) bool {
                         if target.is_slot_extractable(at) and held.has() and equals(held.unwrap(), item_opt.unwrap()) {
                             have: number = target.get_item_damage_in_slot(at)
                             if _fuzzy_damage(held.unwrap(), have, damage, fuzzy) {
-                                remaining = _import_damage(store, side, grid, target, item_opt.unwrap(), have, remaining)
+                                remaining = _import_damage(store, side, grid, target, wanted, have, remaining)
                             }
                         }
                         at = at + 1
@@ -1422,17 +1432,27 @@ local _import_work(store: Store, side: number, grid: string) bool {
     return remaining < send
 }
 
+# The stack a config record asks for: its own, or a plain one of its item and damage.
+local _config_stack(list: string, index: number) ItemStack {
+    kept: Option[ItemStack] = me.get_saved_list_stack(list, index)
+    if kept.has() {
+        return kept.unwrap()
+    }
+    return item_stack(me.get_saved_list_item(list, index).unwrap(), me.get_saved_list_number(list, index, "damage"), 1)
+}
+
 # Takes up to `remaining` of one item and damage from the chest and asks the network to hold them,
 # answering what is still to be taken.
-local _import_damage(store: Store, side: number, grid: string, target: BlockEntity, item: Item, damage: number, remaining: number) number {
+local _import_damage(store: Store, side: number, grid: string, target: BlockEntity, wanted: ItemStack, damage: number, remaining: number) number {
+    item: Item = wanted.item()
     left: number = remaining
     slot: number = 0
     while slot < target.get_inventory_size() and left > 0 {
         held: Option[ItemStack] = target.get_item_stack_in_slot(slot)
-        # A precise filter takes plain stacks alone; a stack with data needs the fuzzy card.
+        # A precise filter takes the data its slot was set with; the fuzzy card ignores data.
         if held.has() and target.is_slot_extractable(slot) and equals(held.unwrap().item(), item) and held.unwrap().damage() == damage {
             data: bool = _has_data(held.unwrap())
-            if not data or me.get_saved_number(_saved("bus_fuzzy", side)) != 0 {
+            if me.get_saved_number(_saved("bus_fuzzy", side)) != 0 or wanted.with_count(1).matches(held.unwrap().with_count(1)) {
                 stack: ItemStack = held.unwrap().with_count(1)
                 took: number = target.take_item_from_slot(slot, Math.min(left, 64))
                 if took > 0 {
@@ -1557,10 +1577,15 @@ local _export_work(store: Store, side: number, grid: string) bool {
             item_opt: Option[Item] = me.get_saved_list_item("bus_config", index)
             damage: number = me.get_saved_list_number("bus_config", index, "damage")
             if craft_only == 0 {
-                pushed = _export_item(store, side, grid, target, item_opt.unwrap(), damage, send)
+                wanted: ItemStack = _config_stack("bus_config", index)
+                if me.get_saved_number(_saved("bus_fuzzy", side)) == 0 and _has_data(wanted) {
+                    pushed = _export_stack(store, side, grid, target, wanted, send)
+                } else {
+                    pushed = _export_item(store, side, grid, target, item_opt.unwrap(), damage, send)
+                }
             }
             if not pushed and crafting > 0 {
-                _craft_request(store, grid, side, item_opt.unwrap(), damage, send)
+                _craft_request(store, grid, side, _config_stack("bus_config", index), send)
                 pushed = true
             }
         }
@@ -1649,20 +1674,18 @@ local _export_stack(store: Store, side: number, grid: string, target: BlockEntit
 
 # Records one open autocrafting request for the item, unless one is already open. The reference's
 # MultiCraftingTracker keeps a link per config slot, so a request is only made while none is pending.
-local _craft_request(store: Store, grid: string, side: number, item: Item, damage: number, count: number) {
+local _craft_request(store: Store, grid: string, side: number, want: ItemStack, count: number) {
     index: number = 0
     rows: number = store.list_size("craft_request")
     while index < rows {
-        item_opt: Option[Item] = store.get_list_item("craft_request", index, "item")
-        if store.get_list_text("craft_request", index, "grid") == grid and item_opt.has() and equals(item_opt.unwrap(), item) and store.get_list_number("craft_request", index, "damage") == damage {
+        if store.get_list_text("craft_request", index, "grid") == grid and _is_row(store, "craft_request", index, want) {
             return
         }
         index = index + 1
     }
     at: number = store.list_append("craft_request")
     store.set_list_text("craft_request", at, "grid", grid)
-    store.set_list_item("craft_request", at, "item", item)
-    store.set_list_number("craft_request", at, "damage", damage)
+    _name_row(store, "craft_request", at, want)
     store.set_list_number("craft_request", at, "count", count)
     store.set_list_number("craft_request", at, "bus_side", side)
 }
@@ -1887,10 +1910,14 @@ local _kb_key(node: number, slot: number) string {
 local _level_emitter(store: Store, node: number, side: number, grid: string) {
     cfg_index: number = _le_config_index(side)
     cfg: Option[Item] = Option.new()
+    wanted: Option[ItemStack] = Option.new()
     damage: number = 0
     if cfg_index >= 0 {
         cfg = me.get_saved_list_item("le_config", cfg_index)
         damage = me.get_saved_list_number("le_config", cfg_index, "damage")
+        if cfg.has() {
+            wanted.set(_config_stack("le_config", cfg_index))
+        }
     }
     threshold: number = me.get_saved_number(_saved("le_threshold", side))
     mode: number = me.get_saved_number(_saved("le_mode", side))
@@ -1907,7 +1934,7 @@ local _level_emitter(store: Store, node: number, side: number, grid: string) {
         if level_type == 1 {
             measured = store.get_list_number(_grid_key(grid), 0, "stored_power")
         } else {
-            measured = _net_count(store, grid, cfg, damage, fuzzy)
+            measured = _net_count(store, grid, wanted, fuzzy)
         }
         if mode == 1 {
             if threshold >= measured + 1 {
@@ -1925,8 +1952,8 @@ local _level_emitter(store: Store, node: number, side: number, grid: string) {
 
 # The amount a grid holds: every row of every installed cell and every visible slot of a readable
 # storage bus, the same handlers the root extracts from. A configured stack matches its item and, with
-# no fuzzy card, its damage; with a fuzzy card the damages its mode matches.
-local _net_count(store: Store, grid: string, cfg: Option[Item], damage: number, fuzzy: number) number {
+# no fuzzy card, its damage and data; with a fuzzy card the damages its mode matches.
+local _net_count(store: Store, grid: string, cfg: Option[ItemStack], fuzzy: number) number {
     total: number = 0
     node: number = 0
     count: number = store.list_size("nodes")
@@ -1940,7 +1967,7 @@ local _net_count(store: Store, grid: string, cfg: Option[Item], damage: number, 
                 row: number = 0
                 rows: number = store.list_size(key)
                 while row < rows {
-                    if _le_matches(store.get_list_item(key, row, "item"), store.get_list_number(key, row, "damage"), cfg, damage, fuzzy) {
+                    if _le_matches(store, key, row, cfg, fuzzy) {
                         total = total + store.get_list_number(key, row, "count")
                     }
                     row = row + 1
@@ -1955,21 +1982,10 @@ local _net_count(store: Store, grid: string, cfg: Option[Item], damage: number, 
                         row2: number = 0
                         rows2: number = store.list_size(cells)
                         while row2 < rows2 {
-                            if _part_bus_shows(store, node, side, row2) and _le_matches(store.get_list_item(cells, row2, "item"), store.get_list_number(cells, row2, "damage"), cfg, damage, fuzzy) {
+                            if _part_bus_shows(store, node, side, row2) and _le_matches(store, cells, row2, cfg, fuzzy) {
                                 total = total + store.get_list_number(cells, row2, "count")
                             }
                             row2 = row2 + 1
-                        }
-                    }
-                    if store.get_number(_bus_key("iface_present", node, side)) != 0 {
-                        cells2: string = _bus_key("iface_slots", node, side)
-                        row3: number = 0
-                        rows3: number = store.list_size(cells2)
-                        while row3 < rows3 {
-                            if _le_matches(store.get_list_item(cells2, row3, "item"), store.get_list_number(cells2, row3, "damage"), cfg, damage, fuzzy) {
-                                total = total + store.get_list_number(cells2, row3, "count")
-                            }
-                            row3 = row3 + 1
                         }
                     }
                     side = side + 1
@@ -1981,19 +1997,35 @@ local _net_count(store: Store, grid: string, cfg: Option[Item], damage: number, 
     return total
 }
 
-local _le_matches(row: Option[Item], row_damage: number, cfg: Option[Item], damage: number, fuzzy: number) bool {
-    if not row.has() {
+local _le_matches(store: Store, key: string, index: number, cfg: Option[ItemStack], fuzzy: number) bool {
+    kept: Option[ItemStack] = store.get_list_stack(key, index, "stack")
+    row: Option[Item] = store.get_list_item(key, index, "item")
+    if not kept.has() and not row.has() {
         return false
     }
-    if cfg.has() {
-        if not equals(row.unwrap(), cfg.unwrap()) {
-            return false
-        }
-        if not _fuzzy_damage(row.unwrap(), row_damage, damage, fuzzy) {
-            return false
-        }
+    if not cfg.has() {
+        return true
     }
-    return true
+    item: Item = cfg.unwrap().item()
+    row_damage: number = store.get_list_number(key, index, "damage")
+    if kept.has() {
+        row_damage = kept.unwrap().damage()
+        if not equals(kept.unwrap().item(), item) {
+            return false
+        }
+    } else if not equals(row.unwrap(), item) {
+        return false
+    }
+    if not _fuzzy_damage(item, row_damage, cfg.unwrap().damage(), fuzzy) {
+        return false
+    }
+    if fuzzy != 0 {
+        return true
+    }
+    if kept.has() {
+        return kept.unwrap().matches(cfg.unwrap())
+    }
+    return not _has_data(cfg.unwrap())
 }
 
 # Whether a stored stack's damage passes a configured one. Without a fuzzy card the two are equal.
@@ -2023,8 +2055,7 @@ local _craft_open(store: Store, grid: string, item: Item, damage: number) bool {
     rows: number = store.list_size("craft_request")
     while index < rows {
         if store.get_list_text("craft_request", index, "grid") == grid {
-            item_opt: Option[Item] = store.get_list_item("craft_request", index, "item")
-            if item_opt.has() and equals(item_opt.unwrap(), item) and store.get_list_number("craft_request", index, "damage") == damage {
+            if _is_row(store, "craft_request", index, item_stack(item, damage, 1)) {
                 return true
             }
         }
@@ -2375,6 +2406,7 @@ local _plane_publish(store: Store, node: number, side: number) {
                 at: number = store.list_append(key)
                 store.set_list_item(key, at, "item", item_opt.unwrap())
                 store.set_list_number(key, at, "damage", me.get_saved_list_number("plane_config", index, "damage"))
+                _keep_filter_data(store, key, at, "plane_config", index)
             }
         }
         index = index + 1
@@ -2386,14 +2418,15 @@ local _plane_apply(store: Store, node: number, side: number) {
     place: number = me.get_saved_number(_saved("plane_place", side))
     index: number = 0
     while index < store.list_size(key) {
-        item_opt: Option[Item] = store.get_list_item(key, index, "item")
-        if not item_opt.has() {
+        queued: Option[ItemStack] = _row_of(store, key, index)
+        if not queued.has() {
             store.list_remove(key, index)
         } else {
-            damage: number = store.get_list_number(key, index, "damage")
-            block: string = item_block(item_opt.unwrap(), damage)
-            stack: ItemStack = item_stack(item_opt.unwrap(), damage, store.get_list_number(key, index, "count"))
-            if place == 1 and block == "" and _plane_front_free(side) and _plane_place_item(side, stack) {
+            stack: ItemStack = queued.unwrap().with_count(store.get_list_number(key, index, "count"))
+            block: string = item_block(stack.item(), stack.damage())
+            # A block that carries data is used as an item, which keeps the data on what it places.
+            marked: bool = store.get_list_stack(key, index, "stack").has()
+            if place == 1 and (block == "" or marked) and _plane_front_free(side) and _plane_place_item(side, stack) {
                 store.list_remove(key, index)
             } else if place == 0 or block == "" {
                 # PartFormationPlane.doInject takes the items but drops nothing once the plane's
@@ -2404,7 +2437,7 @@ local _plane_apply(store: Store, node: number, side: number) {
                     _plane_drop(side, stack)
                 }
                 store.list_remove(key, index)
-            } else if _plane_front_free(side) {
+            } else if _plane_front_free(side) and not marked {
                 pos: BlockPos = me.block_pos()
                 centre: Vec3 = pos.center()
                 x: number = Math.floor(centre.x())
@@ -2547,7 +2580,9 @@ local _monitor(store: Store, node: number, side: number, grid: string, type: num
         return
     }
     damage: number = me.get_saved_list_number("monitor_config", index, "damage")
-    count: number = _net_count(store, grid, item_opt, damage, 0)
+    wanted: Option[ItemStack] = Option.new()
+    wanted.set(_config_stack("monitor_config", index))
+    count: number = _net_count(store, grid, wanted, 0)
     at: number = store.list_append(key)
     store.set_list_item(key, at, "item", item_opt.unwrap())
     store.set_list_number(key, at, "damage", damage)
@@ -2626,24 +2661,27 @@ local _monitor_finish(store: Store, side: number, mode: number) {
             amount = store.get_number(_res_key("res_rem", tag))
         }
         item_opt: Option[Item] = me.get_saved_list_item("bus_pending", index)
-        if amount > 0 and item_opt.has() and mode != 9 {
-            who: string = String.concat("monitor_who/", String.from_number(tag))
-            if store.list_size(who) > 0 {
-                player: Option[Player] = me.level().get_player(store.get_list_text(who, 0, "name"))
-                if player.has() {
-                    amount = player.unwrap().give_stack(item_stack(item_opt.unwrap(), me.get_saved_list_number("bus_pending", index, "damage"), amount))
+        if amount > 0 and item_opt.has() {
+            given: ItemStack = _held_stack(store, tag, item_opt.unwrap(), me.get_saved_list_number("bus_pending", index, "damage"), amount)
+            if mode != 9 {
+                who: string = String.concat("monitor_who/", String.from_number(tag))
+                if store.list_size(who) > 0 {
+                    player: Option[Player] = me.level().get_player(store.get_list_text(who, 0, "name"))
+                    if player.has() {
+                        amount = player.unwrap().give_stack(given.with_count(amount))
+                    }
+                    store.remove(who)
                 }
-                store.remove(who)
+            }
+            if amount > 0 {
+                centre: Vec3 = me.block_pos().center()
+                x: number = Math.floor(centre.x()) + _dx(side) + 0.5
+                y: number = Math.floor(centre.y()) + _dy(side) + 0.5
+                z: number = Math.floor(centre.z()) + _dz(side) + 0.2
+                item_entity(me.level(), x, y, z, given.with_count(amount)).entity().spawn(me.level())
             }
         }
-        if amount > 0 and item_opt.has() {
-            centre: Vec3 = me.block_pos().center()
-            x: number = Math.floor(centre.x()) + _dx(side) + 0.5
-            y: number = Math.floor(centre.y()) + _dy(side) + 0.5
-            z: number = Math.floor(centre.z()) + _dz(side) + 0.2
-            stack: ItemStack = item_stack(item_opt.unwrap(), me.get_saved_list_number("bus_pending", index, "damage"), amount)
-            item_entity(me.level(), x, y, z, stack).entity().spawn(me.level())
-        }
+        store.remove(_res_key("held_stack", tag))
         me.remove_saved_list_record("bus_pending", index)
     }
 }
@@ -2722,7 +2760,12 @@ local _load_ghosts(bag: Store, list: string, first: number, size: number) {
         }
         slot: number = first + row
         if item_opt.has() and count > 0 {
-            me.set_item_stack_in_slot(slot, item_stack(item_opt.unwrap(), bag.get_list_number(list, row, "damage"), count))
+            ghost: ItemStack = item_stack(item_opt.unwrap(), bag.get_list_number(list, row, "damage"), count)
+            marked: Option[ItemStack] = bag.get_list_stack(list, row, "stack")
+            if marked.has() {
+                ghost = marked.unwrap().with_count(count)
+            }
+            me.set_item_stack_in_slot(slot, ghost)
         } else if me.get_item_count_in_slot(slot) > 0 {
             me.take_item_from_slot(slot, me.get_item_count_in_slot(slot))
         }
@@ -3078,9 +3121,11 @@ local _record_index(list: string, side: number) number {
 # the bus's slots 168 + 9 * side, and it pushes into the one block it faces. A crafting card
 # orders what the network lacks.
 local _interface(store: Store, node: number, side: number, grid: string) {
-    store.set_number(_bus_key("iface_present", node, side), 1)
-    _iface_finish(store, node, side)
-    _returns(store, node, side)
+    moved: number = _iface_finish(store, node, side)
+    returned: number = _iface_returns(store, node, side)
+    if moved >= 0 or returned >= 0 {
+        _iface_back_off(side, Math.max(0, moved) + Math.max(0, returned))
+    }
     _inbox(store, node, side, grid)
     _send_waiting(side)
     _pushes(store, node, side)
@@ -3089,48 +3134,50 @@ local _interface(store: Store, node: number, side: number, grid: string) {
     _iface_plan(store, node, side, grid)
 }
 
-# Uses the extractions the network answered: the amount goes into this interface's own slots.
-local _iface_finish(store: Store, node: number, side: number) {
+# Uses the extractions the network answered: the amount goes into the slot that asked for it.
+# Answers how much arrived, or -1 when nothing was answered.
+local _iface_finish(store: Store, node: number, side: number) number {
+    moved: number = -1
     while true {
         index: number = _done_record(store, side, 3)
         if index < 0 {
             break
         }
         tag: number = me.get_saved_list_number("bus_pending", index, "tag")
+        slot: number = me.get_saved_list_number("bus_pending", index, "slot")
         got: number = store.get_number(_res_key("res_ext", tag))
-        item_opt: Option[Item] = me.get_saved_list_item("bus_pending", index)
-        _iface_back_off(side, got)
-        if got > 0 and item_opt.has() {
-            _iface_add(store, node, side, item_opt.unwrap(), me.get_saved_list_number("bus_pending", index, "damage"), got)
-        } else if item_opt.has() and me.get_saved_number(_saved("iface_crafting", side)) != 0 {
-            _iface_craft(store, node, side, item_opt.unwrap(), me.get_saved_list_number("bus_pending", index, "damage"))
+        moved = Math.max(0, moved) + got
+        stack: ItemStack = me.get_saved_list_stack("bus_pending", index).unwrap()
+        if got > 0 {
+            _iface_deposit(store, node, side, slot, stack.with_count(got))
+        } else if me.get_saved_number(_saved("iface_crafting", side)) != 0 {
+            _iface_craft(store, node, side, slot, stack)
         }
         me.remove_saved_list_record("bus_pending", index)
     }
+    return moved
 }
 
 # DualityInterface.handleCrafting: with a crafting card, a configured stock the network could not
 # supply is asked of the crafting CPUs.
-local _iface_craft(store: Store, node: number, side: number, item: Item, damage: number) {
-    slot: number = 0
-    while slot < 9 {
-        index: number = _iface_config_index(side, slot)
-        if index >= 0 {
-            item_opt: Option[Item] = me.get_saved_list_item("iface_config", index)
-            if item_opt.has() and equals(item_opt.unwrap(), item) and me.get_saved_list_number("iface_config", index, "damage") == damage {
-                short: number = me.get_saved_list_number("iface_config", index, "count") - _iface_stored(store, node, side, item, damage)
-                if short > 0 {
-                    _craft_request(store, store.get_list_text("nodes", node, "grid"), side, item, damage, short)
-                }
-                return
-            }
-        }
-        slot = slot + 1
+local _iface_craft(store: Store, node: number, side: number, slot: number, stack: ItemStack) {
+    short: number = _iface_wanted_count(side, slot) - _iface_held_of(store, node, side, slot, stack)
+    if short > 0 {
+        _craft_request(store, store.get_list_text("nodes", node, "grid"), side, stack.with_count(1), short)
     }
 }
 
-# Offers the first configured slot that holds less than its count one extraction request, one per
-# tick as a bus works its queue; the answered request is added to the slots by _iface_finish.
+# The count the slot's config asks for, 0 when it has none.
+local _iface_wanted_count(side: number, slot: number) number {
+    index: number = _iface_config_index(side, slot)
+    if index < 0 or not me.get_saved_list_item("iface_config", index).has() {
+        return 0
+    }
+    return me.get_saved_list_number("iface_config", index, "count")
+}
+
+# DualityInterface.updatePlan and usePlan over every slot, waiting for the answers before the next
+# pass.
 local _iface_plan(store: Store, node: number, side: number, grid: string) {
     if _iface_busy(side) {
         return
@@ -3142,52 +3189,144 @@ local _iface_plan(store: Store, node: number, side: number, grid: string) {
     }
     slot: number = 0
     while slot < 9 {
-        index: number = _iface_config_index(side, slot)
-        if index >= 0 {
-            item_opt: Option[Item] = me.get_saved_list_item("iface_config", index)
-            want: number = me.get_saved_list_number("iface_config", index, "count")
-            if item_opt.has() and want > 0 {
-                damage: number = me.get_saved_list_number("iface_config", index, "damage")
-                stored: number = _iface_stored(store, node, side, item_opt.unwrap(), damage)
-                if stored < want {
-                    _post_request(store, grid, side, item_opt.unwrap(), damage, want - stored, 1, 3)
-                    store.set_list_number("request", store.list_size("request") - 1, "from_iface", 1)
-                    return
-                }
-            }
-        }
+        _iface_plan_slot(store, node, side, grid, slot)
         slot = slot + 1
     }
 }
 
-# Adds to the interface's slots, filling rows of the same item first and then any free room, up to 64
-# each as a player's inventory row holds. Answers how much was added.
-local _iface_add(store: Store, node: number, side: number, item: Item, damage: number, count: number) number {
+local _iface_plan_slot(store: Store, node: number, side: number, grid: string, slot: number) {
+    want: number = _iface_wanted_count(side, slot)
+    row: number = _iface_row(store, node, side, slot)
+    if want <= 0 {
+        if row >= 0 {
+            held: ItemStack = _iface_row_stack(store, node, side, row)
+            _iface_return_slot(store, node, side, grid, slot, held.count())
+        }
+        return
+    }
+    wanted: ItemStack = _iface_wanted(_iface_config_index(side, slot), 1)
+    want = Math.min(want, item_max_stack(wanted.item()))
+    if row < 0 {
+        _iface_post_request(store, grid, side, slot, wanted.with_count(want))
+        return
+    }
+    held2: ItemStack = _iface_row_stack(store, node, side, row)
+    if not held2.matches(wanted) {
+        _iface_return_slot(store, node, side, grid, slot, held2.count())
+    } else if held2.count() < want {
+        _iface_post_request(store, grid, side, slot, wanted.with_count(want - held2.count()))
+    } else if held2.count() > want {
+        _iface_return_slot(store, node, side, grid, slot, held2.count() - want)
+    }
+}
+
+# The stack a configured slot asks for, with the config's data when it has any.
+local _iface_wanted(index: number, count: number) ItemStack {
+    kept: Option[ItemStack] = me.get_saved_list_stack("iface_config", index)
+    if kept.has() {
+        return kept.unwrap().with_count(count)
+    }
+    return item_stack(me.get_saved_list_item("iface_config", index).unwrap(), me.get_saved_list_number("iface_config", index, "damage"), count)
+}
+
+# Hands part of a slot back to the network; what it refuses comes back to the same slot.
+local _iface_return_slot(store: Store, node: number, side: number, grid: string, slot: number, count: number) {
+    row: number = _iface_row(store, node, side, slot)
+    stack: ItemStack = _iface_row_stack(store, node, side, row)
     key: string = _bus_key("iface_slots", node, side)
-    remaining: number = count
+    left: number = stack.count() - count
+    if left > 0 {
+        store.set_list_number(key, row, "count", left)
+    } else {
+        store.list_remove(key, row)
+    }
+    _iface_post_return(store, grid, side, slot, stack.with_count(count))
+}
+
+# The part's stock is a row a filled slot: "slot", "count", and "item" and "damage", or "stack" for
+# one with data.
+local _iface_row(store: Store, node: number, side: number, slot: number) number {
+    key: string = _bus_key("iface_slots", node, side)
     index: number = 0
-    while index < store.list_size(key) and remaining > 0 {
-        item_opt: Option[Item] = store.get_list_item(key, index, "item")
-        if item_opt.has() and equals(item_opt.unwrap(), item) and store.get_list_number(key, index, "damage") == damage {
-            have: number = store.get_list_number(key, index, "count")
-            room: number = 64 - have
-            if room > 0 {
-                put: number = Math.min(room, remaining)
-                store.set_list_number(key, index, "count", have + put)
-                remaining = remaining - put
-            }
+    count: number = store.list_size(key)
+    while index < count {
+        if store.get_list_number(key, index, "slot") == slot {
+            return index
         }
         index = index + 1
     }
-    while remaining > 0 and store.list_size(key) < 9 {
-        at: number = store.list_append(key)
-        put2: number = Math.min(64, remaining)
-        store.set_list_item(key, at, "item", item)
-        store.set_list_number(key, at, "damage", damage)
-        store.set_list_number(key, at, "count", put2)
-        remaining = remaining - put2
+    return -1
+}
+
+local _iface_row_stack(store: Store, node: number, side: number, row: number) ItemStack {
+    key: string = _bus_key("iface_slots", node, side)
+    count: number = store.get_list_number(key, row, "count")
+    kept: Option[ItemStack] = store.get_list_stack(key, row, "stack")
+    if kept.has() {
+        return kept.unwrap().with_count(count)
     }
-    return count - remaining
+    return item_stack(store.get_list_item(key, row, "item").unwrap(), store.get_list_number(key, row, "damage"), count)
+}
+
+local _iface_held_of(store: Store, node: number, side: number, slot: number, stack: ItemStack) number {
+    row: number = _iface_row(store, node, side, slot)
+    if row < 0 {
+        return 0
+    }
+    held: ItemStack = _iface_row_stack(store, node, side, row)
+    if not held.matches(stack) {
+        return 0
+    }
+    return held.count()
+}
+
+# Puts a stack into its slot, and whatever does not fit there into the inbox, to be offered again.
+local _iface_deposit(store: Store, node: number, side: number, slot: number, stack: ItemStack) {
+    left: number = stack.count()
+    max: number = item_max_stack(stack.item())
+    if _iface_row(store, node, side, slot) < 0 {
+        put: number = Math.min(max, left)
+        _iface_set_slot(store, node, side, slot, stack.with_count(put))
+        left = left - put
+    } else {
+        have: number = _iface_held_of(store, node, side, slot, stack)
+        put2: number = Math.min(max - have, left)
+        if have > 0 and put2 > 0 {
+            _iface_set_slot(store, node, side, slot, stack.with_count(have + put2))
+            left = left - put2
+        }
+    }
+    if left > 0 {
+        _iface_to_inbox(store, node, side, stack.with_count(left))
+    }
+}
+
+local _iface_set_slot(store: Store, node: number, side: number, slot: number, stack: ItemStack) {
+    key: string = _bus_key("iface_slots", node, side)
+    row: number = _iface_row(store, node, side, slot)
+    if row < 0 {
+        row = store.list_append(key)
+        store.set_list_number(key, row, "slot", slot)
+    }
+    if _has_data(stack) {
+        store.set_list_stack(key, row, "stack", stack)
+    } else {
+        store.set_list_item(key, row, "item", stack.item())
+        store.set_list_number(key, row, "damage", stack.damage())
+    }
+    store.set_list_number(key, row, "count", stack.count())
+}
+
+local _iface_to_inbox(store: Store, node: number, side: number, stack: ItemStack) {
+    key: string = _side_key("iface_inbox", node, side)
+    row: number = store.list_append(key)
+    if _has_data(stack) {
+        store.set_list_stack(key, row, "stack", stack)
+    } else {
+        store.set_list_item(key, row, "item", stack.item())
+        store.set_list_number(key, row, "damage", stack.damage())
+    }
+    store.set_list_number(key, row, "count", stack.count())
 }
 
 # Whether this side already waits on an interface request.
@@ -3195,12 +3334,53 @@ local _iface_busy(side: number) bool {
     index: number = 0
     count: number = me.get_saved_list_size("bus_pending")
     while index < count {
-        if me.get_saved_list_number("bus_pending", index, "side") == side and me.get_saved_list_number("bus_pending", index, "mode") == 3 {
-            return true
+        if me.get_saved_list_number("bus_pending", index, "side") == side {
+            mode: number = me.get_saved_list_number("bus_pending", index, "mode")
+            if mode == 3 or mode == 5 {
+                return true
+            }
         }
         index = index + 1
     }
     return false
+}
+
+local _iface_post_request(store: Store, grid: string, side: number, slot: number, stack: ItemStack) {
+    _iface_post(store, grid, stack, 1)
+    _iface_remember(store, side, slot, stack, 3)
+}
+
+local _iface_post_return(store: Store, grid: string, side: number, slot: number, stack: ItemStack) {
+    _iface_post(store, grid, stack, 0)
+    _iface_remember(store, side, slot, stack, 5)
+}
+
+local _iface_post(store: Store, grid: string, stack: ItemStack, extract: number) {
+    tag: number = store.get_number("next_tag") + 1
+    store.set_number("next_tag", tag)
+    at: number = store.list_append("request")
+    store.set_list_text("request", at, "grid", grid)
+    store.set_list_item("request", at, "item", stack.item())
+    store.set_list_number("request", at, "damage", stack.damage())
+    store.set_list_number("request", at, "count", stack.count())
+    store.set_list_number("request", at, "extract", extract)
+    store.set_list_number("request", at, "tag", tag)
+    if _has_data(stack) {
+        store.set_list_stack("request", at, "stack", stack)
+    }
+}
+
+# The pending record of the request just posted; slot -1 is a return of the inbox.
+local _iface_remember(store: Store, side: number, slot: number, stack: ItemStack, mode: number) {
+    record: number = me.append_saved_list_record("bus_pending")
+    me.set_saved_list_number("bus_pending", record, "tag", store.get_number("next_tag"))
+    me.set_saved_list_number("bus_pending", record, "mode", mode)
+    me.set_saved_list_number("bus_pending", record, "side", side)
+    me.set_saved_list_number("bus_pending", record, "slot", slot)
+    me.set_saved_list_item("bus_pending", record, stack.item())
+    me.set_saved_list_number("bus_pending", record, "damage", stack.damage())
+    me.set_saved_list_number("bus_pending", record, "count", stack.count())
+    me.set_saved_list_stack("bus_pending", record, stack)
 }
 
 # The config a DualityInterface keeps: nine slots whose rows name the item and the count to keep.
@@ -3214,22 +3394,6 @@ local _iface_config_index(side: number, slot: number) number {
         index = index + 1
     }
     return -1
-}
-
-# How much of an exact item the interface's nine slots hold.
-local _iface_stored(store: Store, node: number, side: number, item: Item, damage: number) number {
-    key: string = _bus_key("iface_slots", node, side)
-    total: number = 0
-    index: number = 0
-    count: number = store.list_size(key)
-    while index < count {
-        item_opt: Option[Item] = store.get_list_item(key, index, "item")
-        if item_opt.has() and equals(item_opt.unwrap(), item) and store.get_list_number(key, index, "damage") == damage {
-            total = total + store.get_list_number(key, index, "count")
-        }
-        index = index + 1
-    }
-    return total
 }
 
 # DualityInterface.updateCraftingList and provideCrafting: every encoded pattern in the nine pattern
@@ -3278,6 +3442,10 @@ local _copy_rows(from: Store, source: string, to: Store, target: string) {
         item_opt: Option[Item] = from.get_list_item(source, index, "item")
         if item_opt.has() {
             to.set_list_item(target, row, "item", item_opt.unwrap())
+        }
+        marked: Option[ItemStack] = from.get_list_stack(source, index, "stack")
+        if marked.has() {
+            to.set_list_stack(target, row, "stack", marked.unwrap())
         }
         to.set_list_number(target, row, "damage", from.get_list_number(source, index, "damage"))
         to.set_list_number(target, row, "count", from.get_list_number(source, index, "count"))
@@ -3358,8 +3526,9 @@ local _push_assembler(store: Store, assembler: BlockEntity, d: number, tag: numb
         item_opt: Option[Item] = store.get_list_item(cells, cell, "item")
         if count > 0 and item_opt.has() {
             damage: number = store.get_list_number(cells, cell, "damage")
-            assembler.set_item_in_slot(cell, item_opt.unwrap(), count)
-            assembler.set_item_damage_in_slot(cell, damage)
+            listed: ItemStack = _row_of(store, cells, cell).unwrap()
+            assembler.set_item_stack_in_slot(cell, listed.with_count(count))
+            assembler.set_saved_list_stack("plan", record, listed)
             assembler.set_saved_list_item("plan", record, item_opt.unwrap())
             assembler.set_saved_list_number("plan", record, "damage", damage)
             assembler.set_saved_list_number("plan", record, "count", count)
@@ -3369,6 +3538,7 @@ local _push_assembler(store: Store, assembler: BlockEntity, d: number, tag: numb
     out: number = assembler.append_saved_list_record("plan")
     made: Option[Item] = store.get_list_item(_tag_key("push_out", tag), 0, "item")
     assembler.set_saved_list_item("plan", out, made.unwrap())
+    assembler.set_saved_list_stack("plan", out, _row_of(store, _tag_key("push_out", tag), 0).unwrap())
     assembler.set_saved_number("plan_forced", 1)
     assembler.set_saved_number("push_dir", _opposite(d) + 1)
     return true
@@ -3384,7 +3554,7 @@ local _push_inventory(store: Store, target: BlockEntity, side: number, d: number
         count: number = store.get_list_number(cells, cell, "count")
         item_opt: Option[Item] = store.get_list_item(cells, cell, "item")
         if count > 0 and item_opt.has() {
-            if target.insert_item_into_inventory(item_opt.unwrap(), store.get_list_number(cells, cell, "damage"), count, from_side, false) < count {
+            if not _fits(target, _row_of(store, cells, cell).unwrap(), count, from_side) {
                 return false
             }
         }
@@ -3396,13 +3566,15 @@ local _push_inventory(store: Store, target: BlockEntity, side: number, d: number
         item_opt: Option[Item] = store.get_list_item(cells, cell, "item")
         if count > 0 and item_opt.has() {
             damage: number = store.get_list_number(cells, cell, "damage")
-            added: number = target.insert_item_into_inventory(item_opt.unwrap(), damage, count, from_side, true)
+            listed: ItemStack = _row_of(store, cells, cell).unwrap()
+            added: number = _put(target, listed, count, from_side)
             if added < count {
                 record: number = me.append_saved_list_record("iface_send")
                 me.set_saved_list_number("iface_send", record, "side", side)
                 me.set_saved_list_item("iface_send", record, item_opt.unwrap())
                 me.set_saved_list_number("iface_send", record, "damage", damage)
                 me.set_saved_list_number("iface_send", record, "count", count - added)
+                me.set_saved_list_stack("iface_send", record, listed)
             }
         }
         cell = cell + 1
@@ -3422,7 +3594,7 @@ local _send_waiting(side: number) {
                 if _faces(side, d) {
                     target: Option[BlockEntity] = _neighbour(d)
                     if target.has() and _neighbour_block(d) != "grug:me_cable_bus" {
-                        left = left - target.unwrap().insert_item_into_inventory(item_opt.unwrap(), me.get_saved_list_number("iface_send", index, "damage"), left, _opposite(d), true)
+                        left = left - _put(target.unwrap(), _sent(index), left, _opposite(d))
                     }
                 }
                 d = d + 1
@@ -3508,93 +3680,65 @@ local _pattern_key(prefix: string, node: number, side_of: number, slot: number) 
 }
 
 # Items the assembler put into this interface's storage. A configured stock keeps its share and
-# the rest goes back to the network, as updatePlan returns what a slot holds beyond its config; the
-# request is marked so no interface takes it straight back.
+# the rest goes back to the network, as updatePlan returns what a slot holds beyond its config.
 local _inbox(store: Store, node: number, side: number, grid: string) {
     key: string = _side_key("iface_inbox", node, side)
     while store.list_size(key) > 0 {
-        item_opt: Option[Item] = store.get_list_item(key, 0, "item")
         count: number = store.get_list_number(key, 0, "count")
-        damage: number = store.get_list_number(key, 0, "damage")
         stack_opt: Option[ItemStack] = store.get_list_stack(key, 0, "stack")
-        if stack_opt.has() and count > 0 {
-            # No configured slot asks for data, so it all goes back to the network.
-            _post_return(store, grid, side, stack_opt.unwrap().item(), stack_opt.unwrap().damage(), count)
-            _keep_stack(store, stack_opt.unwrap().with_count(count))
-        } else if item_opt.has() and count > 0 {
-            short: number = _short(store, node, side, item_opt.unwrap(), damage)
-            if short > 0 {
-                count = count - _iface_add(store, node, side, item_opt.unwrap(), damage, Math.min(short, count))
-            }
-            if count > 0 {
-                _post_return(store, grid, side, item_opt.unwrap(), damage, count)
-            }
-        }
+        item_opt: Option[Item] = store.get_list_item(key, 0, "item")
+        damage: number = store.get_list_number(key, 0, "damage")
         store.list_remove(key, 0)
-    }
-}
-
-local _post_return(store: Store, grid: string, side: number, item: Item, damage: number, count: number) {
-    tag: number = store.get_number("next_tag") + 1
-    store.set_number("next_tag", tag)
-    at: number = store.list_append("request")
-    store.set_list_text("request", at, "grid", grid)
-    store.set_list_item("request", at, "item", item)
-    store.set_list_number("request", at, "damage", damage)
-    store.set_list_number("request", at, "count", count)
-    store.set_list_number("request", at, "extract", 0)
-    store.set_list_number("request", at, "tag", tag)
-    store.set_list_number("request", at, "from_iface", 1)
-    record: number = me.append_saved_list_record("bus_pending")
-    me.set_saved_list_number("bus_pending", record, "tag", tag)
-    me.set_saved_list_number("bus_pending", record, "side", side)
-    me.set_saved_list_number("bus_pending", record, "mode", 5)
-    me.set_saved_list_item("bus_pending", record, item)
-    me.set_saved_list_number("bus_pending", record, "damage", damage)
-}
-
-# What the network would not take goes back to the inbox and is offered again.
-local _returns(store: Store, node: number, side: number) {
-    index: number = me.get_saved_list_size("bus_pending") - 1
-    while index >= 0 {
-        tag: number = me.get_saved_list_number("bus_pending", index, "tag")
-        if me.get_saved_list_number("bus_pending", index, "mode") == 5 and me.get_saved_list_number("bus_pending", index, "side") == side and store.get_number(_tag_key("res_done", tag)) != 0 {
-            left: number = store.get_number(_tag_key("res_rem", tag))
-            item_opt: Option[Item] = me.get_saved_list_item("bus_pending", index)
-            held_key: string = _res_key("held_stack", tag)
-            if left > 0 and store.list_size(held_key) > 0 {
-                key2: string = _side_key("iface_inbox", node, side)
-                row2: number = store.list_append(key2)
-                store.set_list_stack(key2, row2, "stack", store.get_list_stack(held_key, 0, "stack").unwrap())
-                store.set_list_number(key2, row2, "count", left)
-            } else if left > 0 and item_opt.has() {
-                key: string = _side_key("iface_inbox", node, side)
-                row: number = store.list_append(key)
-                store.set_list_item(key, row, "item", item_opt.unwrap())
-                store.set_list_number(key, row, "damage", me.get_saved_list_number("bus_pending", index, "damage"))
-                store.set_list_number(key, row, "count", left)
-            }
-            store.remove(held_key)
-            me.remove_saved_list_record("bus_pending", index)
+        if count > 0 and stack_opt.has() {
+            _inbox_stack(store, node, side, grid, stack_opt.unwrap().with_count(count))
+        } else if count > 0 and item_opt.has() {
+            _inbox_stack(store, node, side, grid, item_stack(item_opt.unwrap(), damage, count))
         }
-        index = index - 1
     }
 }
 
-local _short(store: Store, node: number, side: number, item: Item, damage: number) number {
-    want: number = 0
+local _inbox_stack(store: Store, node: number, side: number, grid: string, stack: ItemStack) {
+    left: number = stack.count()
     slot: number = 0
-    while slot < 9 {
-        index: number = _iface_config_index(side, slot)
-        if index >= 0 {
-            item_opt: Option[Item] = me.get_saved_list_item("iface_config", index)
-            if item_opt.has() and equals(item_opt.unwrap(), item) and me.get_saved_list_number("iface_config", index, "damage") == damage {
-                want = want + me.get_saved_list_number("iface_config", index, "count")
+    while slot < 9 and left > 0 {
+        want: number = Math.min(_iface_wanted_count(side, slot), item_max_stack(stack.item()))
+        if want > 0 and _iface_wanted(_iface_config_index(side, slot), 1).matches(stack) {
+            have: number = _iface_held_of(store, node, side, slot, stack)
+            put: number = Math.min(want - have, left)
+            if put > 0 and (have > 0 or _iface_row(store, node, side, slot) < 0) {
+                _iface_set_slot(store, node, side, slot, stack.with_count(have + put))
+                left = left - put
             }
         }
         slot = slot + 1
     }
-    return want - _iface_stored(store, node, side, item, damage)
+    if left > 0 {
+        _iface_post_return(store, grid, side, -1, stack.with_count(left))
+    }
+}
+
+# What the network would not take goes back where it came from, a slot or the inbox. Answers how
+# much the network took, or -1 when nothing was answered.
+local _iface_returns(store: Store, node: number, side: number) number {
+    moved: number = -1
+    while true {
+        index: number = _done_record(store, side, 5)
+        if index < 0 {
+            break
+        }
+        tag: number = me.get_saved_list_number("bus_pending", index, "tag")
+        slot: number = me.get_saved_list_number("bus_pending", index, "slot")
+        left: number = store.get_number(_res_key("res_rem", tag))
+        stack: ItemStack = me.get_saved_list_stack("bus_pending", index).unwrap()
+        moved = Math.max(0, moved) + stack.count() - left
+        if left > 0 and slot >= 0 {
+            _iface_deposit(store, node, side, slot, stack.with_count(left))
+        } else if left > 0 {
+            _iface_to_inbox(store, node, side, stack.with_count(left))
+        }
+        me.remove_saved_list_record("bus_pending", index)
+    }
+    return moved
 }
 
 # The P2P tunnel parts: 24 items, 25 fluids, 26 ME. PartP2PTunnel keeps a frequency and an output
@@ -4188,4 +4332,81 @@ local _stow(side: number, target: BlockEntity, stack: ItemStack) {
         slot = slot + 1
     }
     _spawn_overflow(side, stack)
+}
+
+# The stack a waiting record sends, one of it.
+local _sent(index: number) ItemStack {
+    kept: Option[ItemStack] = me.get_saved_list_stack("iface_send", index)
+    if kept.has() {
+        return kept.unwrap()
+    }
+    return item_stack(me.get_saved_list_item("iface_send", index).unwrap(), me.get_saved_list_number("iface_send", index, "damage"), 1)
+}
+
+# Whether the inventory takes all of it. A stack with data needs an empty insertable slot or one
+# holding the same.
+local _fits(target: BlockEntity, stack: ItemStack, count: number, from_side: number) bool {
+    if stack.matches(item_stack(stack.item(), stack.damage(), 1)) {
+        return target.insert_item_into_inventory(stack.item(), stack.damage(), count, from_side, false) >= count
+    }
+    return _data_slot(target, stack, count) >= 0
+}
+
+# Adds what fits and answers how many went in.
+local _put(target: BlockEntity, stack: ItemStack, count: number, from_side: number) number {
+    if stack.matches(item_stack(stack.item(), stack.damage(), 1)) {
+        return target.insert_item_into_inventory(stack.item(), stack.damage(), count, from_side, true)
+    }
+    slot: number = _data_slot(target, stack, count)
+    if slot < 0 {
+        return 0
+    }
+    total: number = count + target.get_item_count_in_slot(slot)
+    target.set_item_stack_in_slot(slot, stack.with_count(total))
+    return count
+}
+
+local _data_slot(target: BlockEntity, stack: ItemStack, count: number) number {
+    slot: number = 0
+    while slot < target.get_inventory_size() {
+        if target.is_slot_insertable(slot) {
+            held: Option[ItemStack] = target.get_item_stack_in_slot(slot)
+            if not held.has() and count <= item_max_stack(stack.item()) {
+                return slot
+            }
+            if held.has() and held.unwrap().with_count(1).matches(stack.with_count(1)) and target.get_item_count_in_slot(slot) + count <= item_max_stack(stack.item()) {
+                return slot
+            }
+        }
+        slot = slot + 1
+    }
+    return -1
+}
+
+# The stack a row names, one of it: its "stack" when it has data, else its item and damage.
+local _row_of(store: Store, key: string, row: number) Option[ItemStack] {
+    found: Option[ItemStack] = store.get_list_stack(key, row, "stack")
+    if found.has() {
+        found.set(found.unwrap().with_count(1))
+        return found
+    }
+    item_opt: Option[Item] = store.get_list_item(key, row, "item")
+    if item_opt.has() {
+        found.set(item_stack(item_opt.unwrap(), store.get_list_number(key, row, "damage"), 1))
+    }
+    return found
+}
+
+local _is_row(store: Store, key: string, row: number, want: ItemStack) bool {
+    found: Option[ItemStack] = _row_of(store, key, row)
+    return found.has() and found.unwrap().matches(want)
+}
+
+# Names the stack in a fresh row. Its data, if any, is what tells it from the plain item.
+local _name_row(store: Store, key: string, row: number, stack: ItemStack) {
+    store.set_list_item(key, row, "item", stack.item())
+    store.set_list_number(key, row, "damage", stack.damage())
+    if not stack.matches(item_stack(stack.item(), stack.damage(), 1)) {
+        store.set_list_stack(key, row, "stack", stack.with_count(1))
+    }
 }

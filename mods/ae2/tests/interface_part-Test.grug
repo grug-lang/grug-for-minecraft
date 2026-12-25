@@ -1,8 +1,8 @@
 # PartInterface (#2439), from Applied Energistics 2 rv3-beta-6. Its DualityInterface keeps nine slots
-# inside the network's item storage and stocks each configured slot to the count its GUI sets, pulling
-# from the network. The stock is the interface's own inventory, which a neighbour pulls from: the
+# of its own and stocks each configured slot to the count its GUI sets, pulling from the network. The
+# stock is the interface's own inventory, which a neighbour pulls from: the
 # reference pushes only crafted pattern results (waitingToSend), never its stock, so a chest beside
-# the part stays empty. The network sees the stock through InterfaceInventory and can extract it. The
+# the part stays empty. Its own network neither sees nor extracts the stock. The
 # reference's crafting card and a part's priority are deviations, and interface_part_pattern_push
 # covers its patterns.
 step: number = 0
@@ -52,16 +52,17 @@ export tick(ctx: TestTickContext) {
             grid = store.get_list_text("nodes", node, "grid")
             ctx.assert(_stored(store, node, 3) == 8, "The interface should stock eight planks in its own slots.")
             ctx.assert(_chest(ctx, level, x, y, z) == 0, "The interface should not push its stock into the chest.")
-            ctx.assert(_inventory(store, grid, "minecraft:oak_planks") == 8, "The network should see the interface's stock.")
+            ctx.assert(_inventory(store, grid, "minecraft:oak_planks") == 0, "The network should not see the interface's stock.")
             _request(store, grid, "minecraft:oak_planks", 3, 1, 1)
             step = 2
             ctx.not_done()
         }
     } else {
-        if store.get_list_number("request_result", 0, "extracted") != 3 {
+        if store.list_size("request") > 0 {
             ctx.not_done()
         } else {
-            ctx.assert(_stored(store, node, 3) == 5, "Extracting three planks should leave five in the interface.")
+            ctx.assert(_stored(store, node, 3) == 8, "The network should not extract from an interface.")
+            ctx.assert(store.get_list_number("request_result", 0, "extracted") == 0, "The extraction should find nothing.")
             ctx.assert(_chest(ctx, level, x, y, z) == 0, "An extraction should not move the stock into the chest.")
         }
     }

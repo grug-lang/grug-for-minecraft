@@ -146,6 +146,10 @@ local _save_config(bag: Store, entity: BlockEntity) {
             bag.set_list_number("config", row, "slot", entity.get_saved_list_number("iface_config", index, "slot"))
             bag.set_list_number("config", row, "count", entity.get_saved_list_number("iface_config", index, "count"))
             bag.set_list_number("config", row, "damage", entity.get_saved_list_number("iface_config", index, "damage"))
+            kept: Option[ItemStack] = entity.get_saved_list_stack("iface_config", index)
+            if kept.has() {
+                bag.set_list_stack("config", row, "stack", kept.unwrap())
+            }
         }
         index = index + 1
     }
@@ -170,6 +174,10 @@ local _load_config(bag: Store, entity: BlockEntity) {
             entity.set_saved_list_number("iface_config", at, "slot", bag.get_list_number("config", row, "slot"))
             entity.set_saved_list_number("iface_config", at, "count", bag.get_list_number("config", row, "count"))
             entity.set_saved_list_number("iface_config", at, "damage", bag.get_list_number("config", row, "damage"))
+            marked: Option[ItemStack] = bag.get_list_stack("config", row, "stack")
+            if marked.has() {
+                entity.set_saved_list_stack("iface_config", at, marked.unwrap())
+            }
         }
         row = row + 1
     }

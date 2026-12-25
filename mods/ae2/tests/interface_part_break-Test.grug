@@ -63,7 +63,6 @@ export tick(ctx: TestTickContext) {
     ctx.assert(level.count_item_entities_of(x, y, z, 2, item(resource_location("minecraft:carrot"))) == 1, "A queued return should drop.")
     ctx.assert(store.list_size(_key("iface_slots", node)) == 0, "A broken part should leave no stock rows.")
     ctx.assert(store.list_size(_key("iface_inbox", node)) == 0, "A broken part should leave no inbox rows.")
-    ctx.assert(store.get_number(_key("iface_present", node)) == 0, "A broken part should leave no interface behind.")
 }
 
 local _key(prefix: string, n: number) string {

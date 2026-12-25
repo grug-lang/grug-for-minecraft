@@ -431,6 +431,10 @@ local _save_part(entity: BlockEntity, side: number, type: number, bag: Store) {
             bag.set_list_number("config", config, "slot", entity.get_saved_list_number(list, index, "slot"))
             bag.set_list_number("config", config, "count", entity.get_saved_list_number(list, index, "count"))
             bag.set_list_number("config", config, "damage", entity.get_saved_list_number(list, index, "damage"))
+            kept: Option[ItemStack] = entity.get_saved_list_stack(list, index)
+            if kept.has() {
+                bag.set_list_stack("config", config, "stack", kept.unwrap())
+            }
         }
         index = index + 1
     }
@@ -456,7 +460,12 @@ local _load_part(entity: BlockEntity, side: number, type: number, bag: Store) {
     row: number = 0
     while row < bag.list_size("config") {
         item_opt: Option[Item] = bag.get_list_item("config", row, "item")
-        _config_set(entity, list, side, bag.get_list_number("config", row, "slot"), item_opt.unwrap(), bag.get_list_number("config", row, "damage"), bag.get_list_number("config", row, "count"))
+        stack: ItemStack = item_stack(item_opt.unwrap(), bag.get_list_number("config", row, "damage"), 1)
+        marked: Option[ItemStack] = bag.get_list_stack("config", row, "stack")
+        if marked.has() {
+            stack = marked.unwrap()
+        }
+        _config_set(entity, list, side, bag.get_list_number("config", row, "slot"), stack, bag.get_list_number("config", row, "count"))
         row = row + 1
     }
     Chat.send("Successfully loaded settings.")
@@ -702,6 +711,7 @@ local _monitor_configure(entity: BlockEntity, side: number, index: number, playe
     if stack.has() {
         entity.set_saved_list_item("monitor_config", record, stack.unwrap().item())
         entity.set_saved_list_number("monitor_config", record, "damage", stack.unwrap().damage())
+        entity.set_saved_list_stack("monitor_config", record, stack.unwrap().with_count(1))
     }
     entity.redraw()
 }
@@ -715,12 +725,15 @@ local _monitor_extract(entity: BlockEntity, store: Store, node: number, side: nu
     }
     damage: number = entity.get_saved_list_number("monitor_config", index, "damage")
     _monitor_request(entity, store, node, side, item_opt.unwrap(), damage, item_max_stack(item_opt.unwrap()), 1, 6, player)
+    wanted: ItemStack = _monitor_stack(entity, index)
+    if _carries_data(wanted) {
+        _monitor_keep(store, wanted)
+    }
 }
 
 # The held stack goes into the network, one take at a time because a stack's size cannot be read. A
-# stack that holds a cell's rows or a pattern's ingredients stays in the hand, since the network keeps
-# no stack data and a filled cell is refused anyway. An empty hand inserts every stack of the shown
-# item from the player's inventory.
+# storage cell that holds items stays in the hand, since a filled cell is not nested. An empty hand
+# inserts every stack of the shown item from the player's inventory.
 local _monitor_insert(ctx: BlockUseContext, player: Player, entity: BlockEntity, store: Store, node: number, side: number) {
     stack_opt: Option[ItemStack] = player.get_held_stack()
     if not stack_opt.has() {
@@ -728,21 +741,44 @@ local _monitor_insert(ctx: BlockUseContext, player: Player, entity: BlockEntity,
         return
     }
     stack: ItemStack = stack_opt.unwrap()
-    if _has_data(stack.get_data()) {
+    if stack.get_data().list_size("rows") > 0 {
         return
     }
     it: Item = stack.item()
+    kept: ItemStack = stack.with_count(1)
     damage: number = stack.damage()
     count: number = 0
     while count < 64 {
-        held: Option[Item] = player.get_held_item()
-        if not held.has() or not equals(held.unwrap(), it) {
+        held: Option[ItemStack] = player.get_held_stack()
+        if not held.has() or not held.unwrap().matches(kept) {
             break
         }
         ctx.take_held_item()
         count = count + 1
     }
     _monitor_request(entity, store, node, side, it, damage, count, 0, 7, player)
+    if _carries_data(kept) {
+        _monitor_keep(store, kept.with_count(count))
+    }
+}
+
+# The stack the monitor shows, data and all.
+local _monitor_stack(entity: BlockEntity, index: number) ItemStack {
+    kept: Option[ItemStack] = entity.get_saved_list_stack("monitor_config", index)
+    if kept.has() {
+        return kept.unwrap()
+    }
+    return item_stack(entity.get_saved_list_item("monitor_config", index).unwrap(), entity.get_saved_list_number("monitor_config", index, "damage"), 1)
+}
+
+# The request just posted carries the stack, and the answer's handing over reads it back from
+# "held_stack/<tag>".
+local _monitor_keep(store: Store, stack: ItemStack) {
+    store.set_list_stack("request", store.list_size("request") - 1, "stack", stack)
+    held: string = _tag_key("held_stack", store.get_number("next_tag"))
+    store.remove(held)
+    store.list_append(held)
+    store.set_list_stack(held, 0, "stack", stack)
 }
 
 local _monitor_insert_all(entity: BlockEntity, store: Store, node: number, side: number, player: Player) {
@@ -752,13 +788,14 @@ local _monitor_insert_all(entity: BlockEntity, store: Store, node: number, side:
         return
     }
     damage: number = entity.get_saved_list_number("monitor_config", index, "damage")
+    wanted: ItemStack = _monitor_stack(entity, index)
     count: number = 0
     slot: number = 0
     while slot < 36 {
         stack_opt: Option[ItemStack] = player.get_inventory_stack(slot)
         if stack_opt.has() {
             stack: ItemStack = stack_opt.unwrap()
-            if equals(stack.item(), item_opt.unwrap()) and stack.damage() == damage and not _has_data(stack.get_data()) {
+            if stack.matches(wanted) and stack.get_data().list_size("rows") == 0 {
                 count = count + player.take_inventory_items(slot, stack.count())
             }
         }
@@ -766,18 +803,10 @@ local _monitor_insert_all(entity: BlockEntity, store: Store, node: number, side:
     }
     if count > 0 {
         _monitor_request(entity, store, node, side, item_opt.unwrap(), damage, count, 0, 7, player)
-    }
-}
-
-local _has_data(bag: Store) bool {
-    index: number = 0
-    while index < bag.list_size("rows") {
-        if bag.get_list_number("rows", index, "count") > 0 {
-            return true
+        if _carries_data(wanted) {
+            _monitor_keep(store, wanted.with_count(count))
         }
-        index = index + 1
     }
-    return bag.list_size("in") > 0
 }
 
 # One request for the root, with the pending record the part's tick finishes.
@@ -1999,7 +2028,7 @@ local _config_shift(entity: BlockEntity, player: Player, type: number, side: num
             listed: Option[Item] = entity.get_saved_list_item(list, record)
             if not listed.has() {
                 free = at
-            } else if equals(listed.unwrap(), item) and entity.get_saved_list_number(list, record, "damage") == damage {
+            } else if _listed_as(entity, list, record, held.unwrap()) {
                 return
             }
         }
@@ -2010,7 +2039,7 @@ local _config_shift(entity: BlockEntity, player: Player, type: number, side: num
         if type == 21 {
             count = held.unwrap().count()
         }
-        _config_set(entity, list, side, free, item, damage, count)
+        _config_set(entity, list, side, free, held.unwrap(), count)
     }
 }
 
@@ -2018,13 +2047,23 @@ local _is_card(it: Item) bool {
     return equals(it, item(resource_location("grug:me_capacity_card"))) or equals(it, item(resource_location("grug:me_fuzzy_card"))) or equals(it, item(resource_location("grug:me_inverter_card"))) or equals(it, item(resource_location("grug:me_redstone_card"))) or equals(it, item(resource_location("grug:me_crafting_card"))) or equals(it, item(resource_location("grug:me_acceleration_card")))
 }
 
-local _config_set(entity: BlockEntity, list: string, side: number, slot: number, item: Item, damage: number, count: number) {
+# Whether a config record names this stack's item, damage and data.
+local _listed_as(entity: BlockEntity, list: string, record: number, stack: ItemStack) bool {
+    kept: Option[ItemStack] = entity.get_saved_list_stack(list, record)
+    if kept.has() {
+        return kept.unwrap().matches(stack)
+    }
+    return equals(entity.get_saved_list_item(list, record).unwrap(), stack.item()) and entity.get_saved_list_number(list, record, "damage") == stack.damage() and not _carries_data(stack)
+}
+
+local _config_set(entity: BlockEntity, list: string, side: number, slot: number, stack: ItemStack, count: number) {
     _config_clear(entity, list, side, slot)
     record: number = entity.append_saved_list_record(list)
     entity.set_saved_list_number(list, record, "side", side)
     entity.set_saved_list_number(list, record, "slot", slot)
-    entity.set_saved_list_item(list, record, item)
-    entity.set_saved_list_number(list, record, "damage", damage)
+    entity.set_saved_list_item(list, record, stack.item())
+    entity.set_saved_list_number(list, record, "damage", stack.damage())
+    entity.set_saved_list_stack(list, record, stack.with_count(1))
     entity.set_saved_list_number(list, record, "count", count)
 }
 
@@ -2047,7 +2086,7 @@ local _ghost_click(entity: BlockEntity, player: Player, type: number, side: numb
     held: Option[ItemStack] = player.get_cursor_stack()
     if type != 21 {
         if held.has() {
-            _config_set(entity, list, side, slot, held.unwrap().item(), held.unwrap().damage(), 1)
+            _config_set(entity, list, side, slot, held.unwrap(), 1)
         } else {
             _config_clear(entity, list, side, slot)
         }
@@ -2056,7 +2095,7 @@ local _ghost_click(entity: BlockEntity, player: Player, type: number, side: numb
     record: number = _config_record(entity, list, side, slot)
     if button == "0" {
         if held.has() {
-            _config_set(entity, list, side, slot, held.unwrap().item(), held.unwrap().damage(), held.unwrap().count())
+            _config_set(entity, list, side, slot, held.unwrap(), held.unwrap().count())
         } else {
             _config_clear(entity, list, side, slot)
         }
@@ -2073,13 +2112,13 @@ local _ghost_click(entity: BlockEntity, player: Player, type: number, side: numb
             return
         }
         item_opt: Option[Item] = entity.get_saved_list_item(list, record)
-        if item_opt.has() and equals(item_opt.unwrap(), held.unwrap().item()) and entity.get_saved_list_number(list, record, "damage") == held.unwrap().damage() {
+        if item_opt.has() and _listed_as(entity, list, record, held.unwrap()) {
             entity.set_saved_list_number(list, record, "count", Math.min(want + 1, item_max_stack(item_opt.unwrap())))
             return
         }
     }
     if held.has() {
-        _config_set(entity, list, side, slot, held.unwrap().item(), held.unwrap().damage(), 1)
+        _config_set(entity, list, side, slot, held.unwrap(), 1)
     }
 }
 
@@ -2428,17 +2467,17 @@ local _pattern_press(entity: BlockEntity, side: number, player: Player, argument
         current: Item = entity.get_item_in_slot(slot).unwrap()
         damage: number = entity.get_item_damage_in_slot(slot)
         if not held.has() {
-            _set_ghost(entity, side, slot, current, damage, have - 1)
+            _set_ghost(entity, side, slot, entity.get_item_stack_in_slot(slot).unwrap(), have - 1)
             return
         }
-        if equals(current, held.unwrap().item()) and damage == held.unwrap().damage() {
-            _set_ghost(entity, side, slot, current, damage, Math.min(have + 1, item_max_stack(current)))
+        if entity.get_item_stack_in_slot(slot).unwrap().with_count(1).matches(held.unwrap().with_count(1)) {
+            _set_ghost(entity, side, slot, held.unwrap(), Math.min(have + 1, item_max_stack(current)))
             return
         }
     }
     if not held.has() {
         if button == "0" and have > 0 {
-            _set_ghost(entity, side, slot, entity.get_item_in_slot(slot).unwrap(), 0, 0)
+            _empty_ghost(entity, slot)
         }
         return
     }
@@ -2446,10 +2485,10 @@ local _pattern_press(entity: BlockEntity, side: number, player: Player, argument
     if button == "0" {
         count = held.unwrap().count()
     }
-    _set_ghost(entity, side, slot, held.unwrap().item(), held.unwrap().damage(), count)
+    _set_ghost(entity, side, slot, held.unwrap(), count)
 }
 
-local _set_ghost(entity: BlockEntity, side: number, slot: number, item: Item, damage: number, count: number) {
+local _set_ghost(entity: BlockEntity, side: number, slot: number, stack: ItemStack, count: number) {
     if count <= 0 {
         _empty_ghost(entity, slot)
         return
@@ -2458,7 +2497,7 @@ local _set_ghost(entity: BlockEntity, side: number, slot: number, item: Item, da
     if slot < 93 + side * 14 and entity.get_saved_number(_side_number("pattern_processing_", side)) == 0 {
         kept = 1
     }
-    entity.set_item_stack_in_slot(slot, item_stack(item, damage, kept))
+    entity.set_item_stack_in_slot(slot, stack.with_count(kept))
 }
 
 # ContainerPatternTerm.clear.
@@ -2484,7 +2523,7 @@ local _fix_grid(entity: BlockEntity, side: number) {
     slot: number = 84 + side * 14
     while slot < 93 + side * 14 {
         if entity.get_item_count_in_slot(slot) > 1 {
-            _set_ghost(entity, side, slot, entity.get_item_in_slot(slot).unwrap(), entity.get_item_damage_in_slot(slot), 1)
+            _set_ghost(entity, side, slot, entity.get_item_stack_in_slot(slot).unwrap(), 1)
         }
         slot = slot + 1
     }
@@ -2520,7 +2559,8 @@ local _take_pattern_result(entity: BlockEntity, side: number, player: Player) {
 # output in crafting mode, a filled output slot in processing mode. The encoded slot's pattern is
 # rewritten in place; an empty slot takes one blank (or encoded) pattern from the input slot first.
 # The pattern's NBT is the stack's data: the numbers "crafting" and "substitute", the list "in" of
-# nine item, damage and count records (an empty cell has a record with no item), and "out".
+# nine item, damage and count records (an empty cell has a record with no item), and "out". A record
+# of a stack with data holds it in "stack" too.
 local _encode_pattern(entity: BlockEntity, side: number) {
     first: number = 84 + side * 14
     if not _grid_filled(entity, side) {
@@ -2584,6 +2624,10 @@ local _encode_pattern(entity: BlockEntity, side: number) {
         bag.set_list_item("out", made, "item", result.unwrap())
         bag.set_list_number("out", made, "damage", result_damage)
         bag.set_list_number("out", made, "count", result_count)
+        output: ItemStack = entity.get_crafting_result_stack().unwrap().with_count(1)
+        if not output.matches(item_stack(result.unwrap(), result_damage, 1)) {
+            bag.set_list_stack("out", made, "stack", output)
+        }
         bag.set_number("crafting", 1)
     }
     bag.set_number("substitute", entity.get_saved_number(_side_number("pattern_substitute_", side)))
@@ -2604,6 +2648,10 @@ local _write_ingredient(entity: BlockEntity, bag: Store, list: string, row: numb
     bag.set_list_item(list, row, "item", entity.get_item_in_slot(slot).unwrap())
     bag.set_list_number(list, row, "damage", entity.get_item_damage_in_slot(slot))
     bag.set_list_number(list, row, "count", count)
+    ghost: ItemStack = entity.get_item_stack_in_slot(slot).unwrap()
+    if not ghost.matches(item_stack(ghost.item(), ghost.damage(), ghost.count())) {
+        bag.set_list_stack(list, row, "stack", ghost.with_count(1))
+    }
 }
 
 local _grid_filled(entity: BlockEntity, side: number) bool {
@@ -2653,7 +2701,6 @@ local _spill(world: Level, x: number, y: number, z: number, entity: BlockEntity,
 local _spill_side_rows(world: Level, x: number, y: number, z: number, store: Store, node: number, side: number) {
     _spill_rows(world, x, y, z, store, _part_key("iface_slots", node, side))
     _spill_rows(world, x, y, z, store, _part_key("iface_inbox", node, side))
-    store.set_number(_part_key("iface_present", node, side), 0)
     _spill_rows(world, x, y, z, store, _part_key("plane_ops", node, side))
     _spill_bus_ops(world, x, y, z, store, _part_key("bus_ops", node, side))
     store.set_number(_part_key("plane_present", node, side), 0)
@@ -2665,7 +2712,13 @@ local _spill_iface_send(world: Level, x: number, y: number, z: number, entity: B
     while index >= 0 {
         item_opt: Option[Item] = entity.get_saved_list_item("iface_send", index)
         if item_opt.has() {
-            _drop(world, x, y, z, item_stack(item_opt.unwrap(), entity.get_saved_list_number("iface_send", index, "damage"), entity.get_saved_list_number("iface_send", index, "count")))
+            count: number = entity.get_saved_list_number("iface_send", index, "count")
+            sent: ItemStack = item_stack(item_opt.unwrap(), entity.get_saved_list_number("iface_send", index, "damage"), count)
+            kept: Option[ItemStack] = entity.get_saved_list_stack("iface_send", index)
+            if kept.has() {
+                sent = kept.unwrap().with_count(count)
+            }
+            _drop(world, x, y, z, sent)
         }
         entity.remove_saved_list_record("iface_send", index)
         index = index - 1
@@ -2879,7 +2932,10 @@ local _spill_terminal(world: Level, x: number, y: number, z: number, entity: Blo
 local _spill_rows(world: Level, x: number, y: number, z: number, store: Store, key: string) {
     while store.list_size(key) > 0 {
         item_opt: Option[Item] = store.get_list_item(key, 0, "item")
-        if item_opt.has() {
+        marked: Option[ItemStack] = store.get_list_stack(key, 0, "stack")
+        if marked.has() {
+            _drop(world, x, y, z, marked.unwrap().with_count(store.get_list_number(key, 0, "count")))
+        } else if item_opt.has() {
             _drop(world, x, y, z, item_stack(item_opt.unwrap(), store.get_list_number(key, 0, "damage"), store.get_list_number(key, 0, "count")))
         }
         store.list_remove(key, 0)
@@ -2926,7 +2982,13 @@ local _spill_pending(world: Level, x: number, y: number, z: number, entity: Bloc
         }
     }
     item_opt: Option[Item] = entity.get_saved_list_item("bus_pending", record)
-    if amount > 0 and item_opt.has() {
+    kept: Option[ItemStack] = entity.get_saved_list_stack("bus_pending", record)
+    held_key: string = _tag_key("held_stack", tag)
+    if amount > 0 and kept.has() {
+        _drop(world, x, y, z, kept.unwrap().with_count(amount))
+    } else if amount > 0 and store.list_size(held_key) > 0 {
+        _drop(world, x, y, z, store.get_list_stack(held_key, 0, "stack").unwrap().with_count(amount))
+    } else if amount > 0 and item_opt.has() {
         _drop(world, x, y, z, item_stack(item_opt.unwrap(), entity.get_saved_list_number("bus_pending", record, "damage"), amount))
     }
 }
@@ -3062,14 +3124,14 @@ local _pick_item(entity: BlockEntity, store: Store, node: number, side: number, 
     }
     damage: number = store.get_list_number(view, index, "damage")
     wanted: bool = button == "2" or button == "0" and store.get_list_number(view, index, "count") == 0
-    if not wanted or _best_pattern(store, store.get_list_text("nodes", node, "grid"), item_opt.unwrap(), damage, _screen_key("plan_none", node, side)) < 0 {
+    shown: ItemStack = _row_of(store, view, index).unwrap()
+    if not wanted or _best_pattern(store, store.get_list_text("nodes", node, "grid"), shown, _screen_key("plan_none", node, side)) < 0 {
         return false
     }
     pick: string = _screen_key("craftpick", node, side)
     store.remove(pick)
     at: number = store.list_append(pick)
-    store.set_list_item(pick, at, "item", item_opt.unwrap())
-    store.set_list_number(pick, at, "damage", damage)
+    _name_row(store, pick, at, shown)
     return true
 }
 
@@ -3186,30 +3248,29 @@ local _plan(entity: BlockEntity, store: Store, node: number, side: number) {
     if store.list_size(pick) == 0 or count < 1 {
         return
     }
-    item_opt: Option[Item] = store.get_list_item(pick, 0, "item")
-    damage: number = store.get_list_number(pick, 0, "damage")
+    want: ItemStack = _row_of(store, pick, 0).unwrap()
     grid: string = store.get_list_text("nodes", node, "grid")
-    if _best_pattern(store, grid, item_opt.unwrap(), damage, _screen_key("plan_none", node, side)) < 0 {
+    if _best_pattern(store, grid, want, _screen_key("plan_none", node, side)) < 0 {
         return
     }
     sim: string = _screen_key("plan_sim", node, side)
     store.remove(sim)
     entity.set_saved_number(_side_number("craft_bytes_", side), 8)
-    _plan_node(entity, store, node, side, item_opt.unwrap(), damage, count, 0)
+    _plan_node(entity, store, node, side, want, count, 0)
     store.remove(sim)
 }
 
-local _plan_node(entity: BlockEntity, store: Store, node: number, side: number, item: Item, damage: number, count: number, depth: number) {
+local _plan_node(entity: BlockEntity, store: Store, node: number, side: number, want: ItemStack, count: number, depth: number) {
     plan: string = _screen_key("plan", node, side)
     grid: string = store.get_list_text("nodes", node, "grid")
     sim: string = _screen_key("plan_sim", node, side)
     left: number = count
     if depth > 0 {
-        held: number = _listed_count(store, String.concat("inventory/", grid), item, damage) + _listed_count(store, sim, item, damage)
+        held: number = _listed_count(store, String.concat("inventory/", grid), want) + _listed_count(store, sim, want)
         used: number = Math.min(Math.max(held, 0), count)
         if used > 0 {
-            _add_distinct(store, sim, item, damage, -used)
-            _plan_add(store, plan, item, damage, "stored", used)
+            _add_distinct(store, sim, want, -used)
+            _plan_add(store, plan, want, "stored", used)
         }
         left = count - used
     }
@@ -3220,56 +3281,53 @@ local _plan_node(entity: BlockEntity, store: Store, node: number, side: number, 
     if depth == 0 {
         store.remove(chain)
     }
-    row: number = _best_pattern(store, grid, item, damage, chain)
+    row: number = _best_pattern(store, grid, want, chain)
     if row < 0 {
-        _plan_add(store, plan, item, damage, "missing", left)
+        _plan_add(store, plan, want, "missing", left)
         return
     }
-    out: number = _listed_count(store, _pattern_rows("pat_out", store, row), item, damage)
+    out: number = _listed_count(store, _pattern_rows("pat_out", store, row), want)
     crafts: number = Math.ceil(left / out)
-    _plan_add(store, plan, item, damage, "craft", crafts * out)
+    _plan_add(store, plan, want, "craft", crafts * out)
     condensed: string = String.concat(_screen_key("plan_in", node, side), String.from_number(depth))
     store.remove(condensed)
     cells: string = _pattern_rows("pat_in", store, row)
     index: number = 0
     while index < store.list_size(cells) {
-        cell_opt: Option[Item] = store.get_list_item(cells, index, "item")
+        listed: Option[ItemStack] = _row_of(store, cells, index)
         each: number = store.get_list_number(cells, index, "count")
-        if cell_opt.has() and each > 0 {
-            _add_distinct(store, condensed, cell_opt.unwrap(), store.get_list_number(cells, index, "damage"), each)
+        if listed.has() and each > 0 {
+            _add_distinct(store, condensed, listed.unwrap(), each)
         }
         index = index + 1
     }
     key: string = _side_number("craft_bytes_", side)
     entity.set_saved_number(key, entity.get_saved_number(key) + 8 * store.list_size(condensed) + crafts)
     at: number = store.list_append(chain)
-    store.set_list_item(chain, at, "item", item)
-    store.set_list_number(chain, at, "damage", damage)
+    _name_row(store, chain, at, want)
     index = 0
     while index < store.list_size(condensed) {
-        input_opt: Option[Item] = store.get_list_item(condensed, index, "item")
-        _plan_node(entity, store, node, side, input_opt.unwrap(), store.get_list_number(condensed, index, "damage"), store.get_list_number(condensed, index, "count") * crafts, depth + 1)
+        input: ItemStack = _row_of(store, condensed, index).unwrap()
+        _plan_node(entity, store, node, side, input, store.get_list_number(condensed, index, "count") * crafts, depth + 1)
         index = index + 1
     }
     store.remove(condensed)
     store.list_remove(chain, at)
-    _add_distinct(store, sim, item, damage, crafts * out - left)
+    _add_distinct(store, sim, want, crafts * out - left)
 }
 
 # Adds to one column of the item's row, which starts the row when the item is new to the plan.
-local _plan_add(store: Store, plan: string, item: Item, damage: number, field: string, count: number) {
+local _plan_add(store: Store, plan: string, want: ItemStack, field: string, count: number) {
     index: number = 0
     while index < store.list_size(plan) {
-        item_opt: Option[Item] = store.get_list_item(plan, index, "item")
-        if item_opt.has() and equals(item_opt.unwrap(), item) and store.get_list_number(plan, index, "damage") == damage {
+        if _is_row(store, plan, index, want) {
             break
         }
         index = index + 1
     }
     if index == store.list_size(plan) {
         store.list_append(plan)
-        store.set_list_item(plan, index, "item", item)
-        store.set_list_number(plan, index, "damage", damage)
+        _name_row(store, plan, index, want)
     }
     store.set_list_number(plan, index, field, store.get_list_number(plan, index, field) + count)
 }
@@ -3283,27 +3341,25 @@ local _pattern_rows(prefix: string, store: Store, row: number) string {
     return String.concat(key, String.from_number(store.get_list_number("patterns", row, "slot")))
 }
 
-local _add_distinct(store: Store, key: string, item: Item, damage: number, count: number) {
+local _add_distinct(store: Store, key: string, want: ItemStack, count: number) {
     index: number = 0
     while index < store.list_size(key) {
-        item_opt: Option[Item] = store.get_list_item(key, index, "item")
-        if item_opt.has() and equals(item_opt.unwrap(), item) and store.get_list_number(key, index, "damage") == damage {
+        if _is_row(store, key, index, want) {
             store.set_list_number(key, index, "count", store.get_list_number(key, index, "count") + count)
             return
         }
         index = index + 1
     }
     at: number = store.list_append(key)
-    store.set_list_item(key, at, "item", item)
-    store.set_list_number(key, at, "damage", damage)
+    _name_row(store, key, at, want)
     store.set_list_number(key, at, "count", count)
 }
 
-local _best_pattern(store: Store, grid: string, item: Item, damage: number, chain: string) number {
+local _best_pattern(store: Store, grid: string, want: ItemStack, chain: string) number {
     best: number = -1
     index: number = 0
     while index < store.list_size("patterns") {
-        if _pattern_offered(store, grid, index) and _listed_count(store, _pattern_rows("pat_out", store, index), item, damage) > 0 and not _leads_back(store, index, chain) {
+        if _pattern_offered(store, grid, index) and _listed_count(store, _pattern_rows("pat_out", store, index), want) > 0 and not _leads_back(store, index, chain) {
             if best < 0 or store.get_list_number("patterns", index, "priority") > store.get_list_number("patterns", best, "priority") {
                 best = index
             }
@@ -3317,9 +3373,8 @@ local _best_pattern(store: Store, grid: string, item: Item, damage: number, chai
 local _leads_back(store: Store, row: number, chain: string) bool {
     index: number = 0
     while index < store.list_size(chain) {
-        item_opt: Option[Item] = store.get_list_item(chain, index, "item")
-        damage: number = store.get_list_number(chain, index, "damage")
-        if _listed_count(store, _pattern_rows("pat_in", store, row), item_opt.unwrap(), damage) > 0 or _listed_count(store, _pattern_rows("pat_out", store, row), item_opt.unwrap(), damage) > 0 {
+        made: ItemStack = _row_of(store, chain, index).unwrap()
+        if _listed_count(store, _pattern_rows("pat_in", store, row), made) > 0 or _listed_count(store, _pattern_rows("pat_out", store, row), made) > 0 {
             return true
         }
         index = index + 1
@@ -3335,12 +3390,11 @@ local _pattern_offered(store: Store, grid: string, row: number) bool {
     return store.get_list_text("nodes", node, "grid") == grid and store.get_list_number("patterns", row, "seen") >= store.get_number("tick_no") - 1
 }
 
-local _listed_count(store: Store, list: string, item: Item, damage: number) number {
+local _listed_count(store: Store, list: string, want: ItemStack) number {
     total: number = 0
     index: number = 0
     while index < store.list_size(list) {
-        item_opt: Option[Item] = store.get_list_item(list, index, "item")
-        if item_opt.has() and equals(item_opt.unwrap(), item) and store.get_list_number(list, index, "damage") == damage {
+        if _is_row(store, list, index, want) {
             total = total + store.get_list_number(list, index, "count")
         }
         index = index + 1
@@ -3364,11 +3418,10 @@ local _start_job(entity: BlockEntity, store: Store, node: number, side: number) 
     if chosen >= 0 and chosen < store.list_size(choices) {
         cpu = store.get_list_text(choices, chosen, "key")
     }
-    item_opt: Option[Item] = store.get_list_item(plan, 0, "item")
+    want: ItemStack = _row_of(store, plan, 0).unwrap()
     at: number = store.list_append("craft_request")
     store.set_list_text("craft_request", at, "grid", store.get_list_text("nodes", node, "grid"))
-    store.set_list_item("craft_request", at, "item", item_opt.unwrap())
-    store.set_list_number("craft_request", at, "damage", store.get_list_number(plan, 0, "damage"))
+    _name_row(store, "craft_request", at, want)
     store.set_list_number("craft_request", at, "count", entity.get_saved_number(_side_number("craft_amount_", side)))
     store.set_list_number("craft_request", at, "bus_side", side)
     store.set_list_text("craft_request", at, "cpu", cpu)
@@ -4147,4 +4200,32 @@ local _toolbox_slots(layout: GUI, stack: ItemStack, top: number) {
     layout.add_stack_filter(item(resource_location("grug:me_fuzzy_card")))
     layout.add_stack_filter(item(resource_location("grug:me_inverter_card")))
     layout.add_stack_filter(item(resource_location("grug:me_crafting_card")))
+}
+
+# The stack a row names, one of it: its "stack" when it has data, else its item and damage.
+local _row_of(store: Store, key: string, row: number) Option[ItemStack] {
+    found: Option[ItemStack] = store.get_list_stack(key, row, "stack")
+    if found.has() {
+        found.set(found.unwrap().with_count(1))
+        return found
+    }
+    item_opt: Option[Item] = store.get_list_item(key, row, "item")
+    if item_opt.has() {
+        found.set(item_stack(item_opt.unwrap(), store.get_list_number(key, row, "damage"), 1))
+    }
+    return found
+}
+
+local _is_row(store: Store, key: string, row: number, want: ItemStack) bool {
+    found: Option[ItemStack] = _row_of(store, key, row)
+    return found.has() and found.unwrap().matches(want)
+}
+
+# Names the stack in a fresh row. Its data, if any, is what tells it from the plain item.
+local _name_row(store: Store, key: string, row: number, stack: ItemStack) {
+    store.set_list_item(key, row, "item", stack.item())
+    store.set_list_number(key, row, "damage", stack.damage())
+    if not stack.matches(item_stack(stack.item(), stack.damage(), 1)) {
+        store.set_list_stack(key, row, "stack", stack.with_count(1))
+    }
 }

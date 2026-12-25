@@ -151,6 +151,10 @@ local _load_plan() {
             me.set_saved_list_item("plan", record, item_opt.unwrap())
             me.set_saved_list_number("plan", record, "damage", bag.get_list_number("in", cell, "damage"))
             me.set_saved_list_number("plan", record, "count", 1)
+            marked: Option[ItemStack] = bag.get_list_stack("in", cell, "stack")
+            if marked.has() {
+                me.set_saved_list_stack("plan", record, marked.unwrap())
+            }
         }
         cell = cell + 1
     }
@@ -190,6 +194,10 @@ local _cell_fits(cell: number) bool {
     held: Item = me.get_item_in_slot(cell).unwrap()
     damage: number = me.get_item_damage_in_slot(cell)
     wanted: number = me.get_saved_list_number("plan", cell, "damage")
+    marked: Option[ItemStack] = me.get_saved_list_stack("plan", cell)
+    if marked.has() and not marked.unwrap().matches(item_stack(want.unwrap(), wanted, 1)) {
+        return me.get_item_stack_in_slot(cell).unwrap().with_count(1).matches(marked.unwrap().with_count(1))
+    }
     if equals(held, want.unwrap()) and damage == wanted {
         return true
     }

@@ -1,6 +1,5 @@
 # A broken or wrenched ME Interface drops what DualityInterface.addDrops names, the items still
-# waiting to be sent among them, and its stock rows leave the store with it, so a later node that
-# reuses its slot starts empty.
+# waiting to be sent among them, and what its own slots hold.
 step: number = 0
 slot: number = 0
 
@@ -25,11 +24,7 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        key: string = _stock_key(slot)
-        row: number = store.list_append(key)
-        store.set_list_item(key, row, "item", item(resource_location("minecraft:wheat")))
-        store.set_list_number(key, row, "damage", 0)
-        store.set_list_number(key, row, "count", 5)
+        iface.set_item_in_slot(0, item(resource_location("minecraft:wheat")), 5)
         record: number = iface.append_saved_list_record("iface_send")
         iface.set_saved_list_number("iface_send", record, "side", 0)
         iface.set_saved_list_item("iface_send", record, item(resource_location("minecraft:bread")))
@@ -42,10 +37,5 @@ export tick(ctx: TestTickContext) {
     }
     bread: Item = item(resource_location("minecraft:bread"))
     ctx.assert(level.count_item_entities_of(x, y, z, 2, bread) >= 1, "The items waiting to be sent should drop.")
-    ctx.assert(store.list_size(_stock_key(slot)) == 0, "A broken interface should leave no stock rows.")
-}
-
-local _stock_key(node: number) string {
-    key: string = String.concat("iface_slots/", String.from_number(node))
-    return String.concat(key, "/0")
+    ctx.assert(level.count_item_entities_of(x, y, z, 2, item(resource_location("minecraft:wheat"))) >= 1, "The stock should drop.")
 }

@@ -1,0 +1,42 @@
+# A stack with data goes into a formation plane (#967), which is the network's only storage here: an
+# unconfigured ME Interface slot hands it over and the plane drops it in front of itself.
+step: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(600)
+}
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 1
+    z: number = Math.floor(origin.z())
+    stick: Item = item(resource_location("minecraft:stick"))
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_controller")
+        level.place_block(x + 1, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(ctx.get_player(), item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x + 1, y, z)
+        ctx.set_held_item(ctx.get_player(), item(resource_location("grug:me_formation_plane")))
+        ctx.use_block_face(level, x + 1, y, z, 3)
+        level.place_block(x + 1, y + 1, z, "grug:me_interface")
+        step = 1
+        ctx.not_done()
+        return
+    }
+    if step == 1 {
+        stack: ItemStack = item_stack(stick, 0, 1)
+        stack.get_data().set_number("charge", 7)
+        level.get_block_entity(x + 1, y + 1, z).unwrap().set_item_stack_in_slot(0, stack)
+        step = 2
+        ctx.not_done()
+        return
+    }
+    if level.count_item_entities_of(x + 1, y, z + 1, 2, stick) == 0 {
+        ctx.not_done()
+        return
+    }
+    ctx.assert(not level.get_block_entity(x + 1, y + 1, z).unwrap().get_item_stack_in_slot(0).has(), "The interface should have handed the stick over.")
+}

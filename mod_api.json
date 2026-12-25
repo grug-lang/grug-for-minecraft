@@ -1215,6 +1215,31 @@
 						}
 					]
 				},
+				"get_saved_list_stack": {
+					"description": "The stack a record of a saved list holds, with its damage, count and data, if set_saved_list_stack put one there. Reported when the block entity has no such list, or the index is not a whole number from 0 to the list's size minus one. Forge's equivalent is ItemStack.loadItemStackFromNBT on a list entry, Fabric's is ItemStack.fromNbt.",
+					"return_type": {
+						"name": "Option",
+						"generics": [
+							{
+								"name": "ItemStack"
+							}
+						]
+					},
+					"parameters": [
+						{
+							"name": "name",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "index",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
+				},
 				"get_saved_number": {
 					"description": "The number a block entity saved under a name with set_saved_number, or 0 when it never saved one, which is the default a fresh save answers too. Only a grug block entity saves numbers; asking any other block entity is reported.",
 					"return_type": {
@@ -1620,6 +1645,29 @@
 							"name": "value",
 							"type": {
 								"name": "number"
+							}
+						}
+					]
+				},
+				"set_saved_list_stack": {
+					"description": "Keeps a copy of `stack`, with its damage, count and data, in a record of a saved list, beside the record's item and numbers, replacing a stack there. A filter or a plan that has to tell apart two stacks of one item by their data keeps the whole stack. Reported when the block entity has no such list, or the index is not a whole number from 0 to the list's size minus one. Forge's equivalent is ItemStack.writeToNBT into a list entry, Fabric's is ItemStack.writeNbt.",
+					"parameters": [
+						{
+							"name": "name",
+							"type": {
+								"name": "string"
+							}
+						},
+						{
+							"name": "index",
+							"type": {
+								"name": "number"
+							}
+						},
+						{
+							"name": "stack",
+							"type": {
+								"name": "ItemStack"
 							}
 						}
 					]

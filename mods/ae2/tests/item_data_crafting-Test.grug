@@ -1,5 +1,5 @@
-# A stack with data keeps it (#967) out of an ME Interface's slot through a
-# fuzzy export bus into a chest, and a molecular assembler pushes a made facade, data and all, into the chest beside it.
+# A stack with data keeps it (#967) from an unconfigured ME Interface slot into a drive, and on through
+# a precise export bus configured with that data into a chest, and a molecular assembler pushes a made facade, data and all, into the chest beside it.
 step: number = 0
 
 export init(ctx: TestInitContext) {
@@ -20,19 +20,23 @@ export tick(ctx: TestTickContext) {
         ctx.set_held_item(ctx.get_player(), item(resource_location("grug:me_cable_glass_fluix")))
         ctx.use_block(level, x + 1, y, z)
         level.place_block(x + 1, y + 1, z, "grug:me_interface")
+        level.place_block(x + 1, y, z + 1, "grug:me_drive")
+        drive: BlockEntity = level.get_block_entity(x + 1, y, z + 1).unwrap()
+        drive.set_item_in_slot(0, item(resource_location("grug:me_storage_cell_1k")), 1)
         level.place_block(x + 1, y, z - 1, "minecraft:chest")
         ctx.set_held_item(ctx.get_player(), item(resource_location("grug:me_export_bus")))
         ctx.use_block_face(level, x + 1, y, z, 2)
         planks: Item = item(resource_location("minecraft:oak_planks"))
         bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
-        bus.set_item_in_slot(238, item(resource_location("grug:me_fuzzy_card")), 1)
         # The planks go on the export bus's first config slot.
         player: Player = ctx.get_player()
         ctx.clear_inventory()
         ctx.clear_held_item(player)
         ctx.use_block_face(level, x + 1, y, z, 2)
         give_item(item(resource_location("minecraft:dirt")))
-        give_item(planks)
+        wanted: ItemStack = item_stack(planks, 0, 1)
+        wanted.get_data().set_number("charge", 7)
+        ctx.assert(player.give_stack(wanted) == 0, "The planks should fit.")
         ctx.click_screen(ctx.gui_left() + 34, ctx.gui_top() + 168, 0)
         ctx.click_screen(ctx.gui_left() + 88, ctx.gui_top() + 48, 0)
         ctx.close_screen()
@@ -80,14 +84,10 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        # The interface's stock is its store rows, which the root's item service reads.
+        # The interface puts what lands in an unconfigured slot into the network.
         marked: ItemStack = item_stack(item(resource_location("minecraft:oak_planks")), 0, 1)
         marked.get_data().set_number("charge", 7)
-        store: Store = ctx.get_store()
-        key: string = String.concat("iface_slots/", String.concat(String.from_number(node), "/0"))
-        row: number = store.list_append(key)
-        store.set_list_stack(key, row, "stack", marked)
-        store.set_list_number(key, row, "count", 1)
+        iface.set_item_stack_in_slot(0, marked)
         step = 2
         ctx.not_done()
         return

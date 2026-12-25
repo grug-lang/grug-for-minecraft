@@ -1,0 +1,169 @@
+# Item data (#967) through an autocrafting job: a processing pattern whose ingredient and result carry
+# data takes exactly that stack from the network, pushes it with its data and counts the result that
+# carries the pattern's data.
+step: number = 0
+grid: string = ""
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(600)
+}
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    cobble: Item = item(resource_location("minecraft:cobblestone"))
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_controller")
+        level.place_block(x + 1, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(ctx.get_player(), item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x + 1, y, z)
+        level.place_block(x + 1, y + 1, z, "grug:me_drive")
+        _cell(level, x + 1, y + 1, z, 8)
+        level.place_block(x + 1, y, z + 1, "grug:me_creative_energy_cell")
+        level.place_block(x + 2, y, z, "grug:me_crafting_unit")
+        level.place_block(x + 3, y, z, "grug:me_crafting_storage_1k")
+        level.place_block(x + 1, y, z - 2, "minecraft:chest")
+        level.place_block(x + 1, y, z - 1, "grug:me_interface")
+        interface: BlockEntity = level.get_block_entity(x + 1, y, z - 1).unwrap()
+        interface.set_item_in_slot(9, item(resource_location("grug:me_encoded_pattern")), 1)
+        bag: Store = interface.get_item_stack_in_slot(9).unwrap().get_data()
+        bag.set_number("crafting", 0)
+        cell: number = 0
+        while cell < 9 {
+            row: number = bag.list_append("in")
+            if cell == 0 {
+                _row(bag, row, "in", _marked(cobble, 7))
+            }
+            cell = cell + 1
+        }
+        out: number = bag.list_append("out")
+        _row(bag, out, "out", _marked(item(resource_location("minecraft:stone")), 9))
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        node: number = _slot(store, level, x + 2, y, z)
+        if node < 0 or store.get_list_number("nodes", node, "active") == 0 or store.list_size("patterns") < 1 {
+            ctx.not_done()
+            return
+        }
+        grid = store.get_list_text("nodes", node, "grid")
+        # An unconfigured slot hands this to the drive.
+        level.get_block_entity(x + 1, y, z - 1).unwrap().set_item_stack_in_slot(0, _marked(cobble, 7))
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        if level.get_block_entity(x + 1, y, z - 1).unwrap().get_item_stack_in_slot(0).has() {
+            ctx.not_done()
+            return
+        }
+        at: number = store.list_append("craft_request")
+        store.set_list_text("craft_request", at, "grid", grid)
+        store.set_list_item("craft_request", at, "item", item(resource_location("minecraft:stone")))
+        store.set_list_number("craft_request", at, "damage", 0)
+        store.set_list_stack("craft_request", at, "stack", _marked(item(resource_location("minecraft:stone")), 9))
+        store.set_list_number("craft_request", at, "count", 1)
+        store.set_list_number("craft_request", at, "bus_side", 0)
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    box: string = _box(level, x + 2, y, z)
+    if step == 3 {
+        chest: BlockEntity = level.get_block_entity(x + 1, y, z - 2).unwrap()
+        pushed: Option[ItemStack] = chest.get_item_stack_in_slot(0)
+        if not pushed.has() {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(pushed.unwrap().get_data().get_number("charge") == 7, "The pushed ingredient should keep its data.")
+        ctx.assert(_plain(store, grid) == 8, "The plain cobblestone should stay in the network.")
+        at: number = store.list_append("request")
+        store.set_list_text("request", at, "grid", grid)
+        store.set_list_stack("request", at, "stack", _marked(item(resource_location("minecraft:stone")), 9))
+        store.set_list_number("request", at, "count", 1)
+        store.set_list_number("request", at, "tag", 900000)
+        step = 4
+        ctx.not_done()
+        return
+    }
+
+    if store.get_list_number(box, 0, "busy") != 0 {
+        ctx.not_done()
+        return
+    }
+    ctx.assert(store.get_list_number(box, 0, "job_done") == 1, "The job should count the result with its data.")
+}
+
+local _marked(it: Item, charge: number) ItemStack {
+    stack: ItemStack = item_stack(it, 0, 1)
+    stack.get_data().set_number("charge", charge)
+    return stack
+}
+
+local _row(bag: Store, row: number, list: string, stack: ItemStack) {
+    bag.set_list_item(list, row, "item", stack.item())
+    bag.set_list_number(list, row, "damage", 0)
+    bag.set_list_number(list, row, "count", 1)
+    bag.set_list_stack(list, row, "stack", stack)
+}
+
+# The cobblestone without data the network holds.
+local _plain(store: Store, id: string) number {
+    key: string = String.concat("inventory/", id)
+    total: number = 0
+    index: number = 0
+    count: number = store.list_size(key)
+    while index < count {
+        item_opt: Option[Item] = store.get_list_item(key, index, "item")
+        if item_opt.has() and equals(item_opt.unwrap(), item(resource_location("minecraft:cobblestone"))) {
+            total = total + store.get_list_number(key, index, "count")
+        }
+        index = index + 1
+    }
+    return total
+}
+
+local _cell(level: Level, x: number, y: number, z: number, count: number) {
+    drive: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    drive.set_item_in_slot(0, item(resource_location("grug:me_storage_cell_1k")), 1)
+    bag: Store = drive.get_item_stack_in_slot(0).unwrap().get_data()
+    bag.remove("rows")
+    row: number = bag.list_append("rows")
+    bag.set_list_item("rows", row, "item", item(resource_location("minecraft:cobblestone")))
+    bag.set_list_number("rows", row, "damage", 0)
+    bag.set_list_number("rows", row, "count", count)
+}
+
+local _box(level: Level, x: number, y: number, z: number) string {
+    key: string = String.concat("cpu/", level.dimension())
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(z))
+}
+
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    dim: string = level.dimension()
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_number(key) - 1
+}

@@ -195,7 +195,7 @@ local _ghost_click(entity: BlockEntity, player: Player, argument: string) {
     record: number = _config_record(entity, slot)
     if button == "0" {
         if held.has() {
-            _config_set(entity, slot, held.unwrap().item(), held.unwrap().damage(), held.unwrap().count())
+            _config_set(entity, slot, held.unwrap(), held.unwrap().count())
         } else {
             _config_clear(entity, slot)
         }
@@ -212,13 +212,13 @@ local _ghost_click(entity: BlockEntity, player: Player, argument: string) {
             return
         }
         item_opt: Option[Item] = entity.get_saved_list_item("iface_config", record)
-        if item_opt.has() and equals(item_opt.unwrap(), held.unwrap().item()) and entity.get_saved_list_number("iface_config", record, "damage") == held.unwrap().damage() {
+        if item_opt.has() and _listed_as(entity, record, held.unwrap()) {
             entity.set_saved_list_number("iface_config", record, "count", Math.min(want + 1, item_max_stack(item_opt.unwrap())))
             return
         }
     }
     if held.has() {
-        _config_set(entity, slot, held.unwrap().item(), held.unwrap().damage(), 1)
+        _config_set(entity, slot, held.unwrap(), 1)
     }
 }
 
@@ -250,13 +250,23 @@ local _config_record(entity: BlockEntity, slot: number) number {
     return -1
 }
 
-local _config_set(entity: BlockEntity, slot: number, item: Item, damage: number, count: number) {
+# Whether a config record names this stack's item, damage and data.
+local _listed_as(entity: BlockEntity, record: number, stack: ItemStack) bool {
+    kept: Option[ItemStack] = entity.get_saved_list_stack("iface_config", record)
+    if kept.has() {
+        return kept.unwrap().matches(stack)
+    }
+    return equals(entity.get_saved_list_item("iface_config", record).unwrap(), stack.item()) and entity.get_saved_list_number("iface_config", record, "damage") == stack.damage() and stack.matches(item_stack(stack.item(), stack.damage(), 1))
+}
+
+local _config_set(entity: BlockEntity, slot: number, item_stack_held: ItemStack, count: number) {
     _config_clear(entity, slot)
     record: number = entity.append_saved_list_record("iface_config")
     entity.set_saved_list_number("iface_config", record, "side", 0)
     entity.set_saved_list_number("iface_config", record, "slot", slot)
-    entity.set_saved_list_item("iface_config", record, item)
-    entity.set_saved_list_number("iface_config", record, "damage", damage)
+    entity.set_saved_list_item("iface_config", record, item_stack_held.item())
+    entity.set_saved_list_number("iface_config", record, "damage", item_stack_held.damage())
+    entity.set_saved_list_stack("iface_config", record, item_stack_held.with_count(1))
     entity.set_saved_list_number("iface_config", record, "count", count)
 }
 
@@ -329,14 +339,24 @@ local _at_key(dim: string, x: number, y: number, z: number) string {
 }
 
 # DualityInterface.addDrops also drops what still waits to be sent, and the port's inbox of items the
-# network refused goes with it. The stock rows mirror the slots that drop with the block, so they are
-# only removed: a node that reuses this slot must not inherit them.
+# network refused goes with it. The stock is in the block's own slots, which drop with the block.
 local _spill(world: Level, x: number, y: number, z: number, entity: BlockEntity, store: Store, node: number) {
+    record: number = 0
+    while record < entity.get_saved_list_size("bus_pending") {
+        _spill_pending(world, x, y, z, entity, store, record)
+        record = record + 1
+    }
     index: number = 0
     while index < entity.get_saved_list_size("iface_send") {
         item_opt: Option[Item] = entity.get_saved_list_item("iface_send", index)
         if item_opt.has() {
-            _drop(world, x, y, z, item_stack(item_opt.unwrap(), entity.get_saved_list_number("iface_send", index, "damage"), entity.get_saved_list_number("iface_send", index, "count")))
+            count: number = entity.get_saved_list_number("iface_send", index, "count")
+            sent: ItemStack = item_stack(item_opt.unwrap(), entity.get_saved_list_number("iface_send", index, "damage"), count)
+            kept: Option[ItemStack] = entity.get_saved_list_stack("iface_send", index)
+            if kept.has() {
+                sent = kept.unwrap().with_count(count)
+            }
+            _drop(world, x, y, z, sent)
         }
         index = index + 1
     }
@@ -352,10 +372,35 @@ local _spill(world: Level, x: number, y: number, z: number, entity: BlockEntity,
         }
         store.list_remove(inbox, 0)
     }
-    stock: string = String.concat("iface_slots/", String.from_number(node))
-    stock = String.concat(stock, "/0")
-    while store.list_size(stock) > 0 {
-        store.list_remove(stock, 0)
+}
+
+# A request in flight holds its stack, unless it is an extraction the network has not answered yet:
+# that one is taken back, and so is a return the network has not taken.
+local _spill_pending(world: Level, x: number, y: number, z: number, entity: BlockEntity, store: Store, record: number) {
+    returning: bool = entity.get_saved_list_number("bus_pending", record, "mode") == 5
+    tag: number = entity.get_saved_list_number("bus_pending", record, "tag")
+    stack: ItemStack = entity.get_saved_list_stack("bus_pending", record).unwrap()
+    amount: number = 0
+    if store.get_number(String.concat("res_done/", String.from_number(tag))) != 0 {
+        if returning {
+            amount = store.get_number(String.concat("res_rem/", String.from_number(tag)))
+        } else {
+            amount = store.get_number(String.concat("res_ext/", String.from_number(tag)))
+        }
+    } else {
+        at: number = store.list_size("request") - 1
+        while at >= 0 {
+            if store.get_list_number("request", at, "tag") == tag {
+                if returning {
+                    amount = stack.count()
+                }
+                store.list_remove("request", at)
+            }
+            at = at - 1
+        }
+    }
+    if amount > 0 {
+        _drop(world, x, y, z, stack.with_count(amount))
     }
 }
 

@@ -319,7 +319,9 @@ struct store { char* mod; struct store_row* rows; size_t nrows; bool is_item_dat
 // the member scope already calls me.block_pos(). The ids start far above the object table's.
 #define BE_BASE (1ull << 40)
 struct kv { char* k; double v; };
-struct record { struct kv* n; size_t nn; uint64_t item; bool has_item; };
+size_t copy_data(size_t seed);
+// A saved record's numbers, its item, and the stack set_saved_list_stack keeps beside them.
+struct record { struct kv* n; size_t nn; uint64_t item; bool has_item; uint64_t stack_item; double stack_count, stack_damage; size_t stack_data; bool has_stack; };
 struct text { char* k; char* v; };
 struct list { char* name; struct record* r; size_t nr; };
 struct slot { bool has; uint64_t item; double count, damage; size_t data; };  // data + 1 names the stack's item data bag, 0 for a stack with none
