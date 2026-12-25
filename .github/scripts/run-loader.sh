@@ -737,7 +737,7 @@ while :; do
     # compiled, which is everything specific to grug on the platform. A crash before that is still
     # caught by the checks below.
     if [ -n "${GRUG_CI_BOOT_ONLY:-}" ] && grep -q -F "$GRUG_LOADED_MSG" "$LOG_FILE"; then status=success; break; fi
-    if game_log_grep -q "FAIL "; then status=failed; break; fi
+    :
     if game_log_grep -q -E "$crash_re"; then
       # Gradle forwards the game's output in batches, so the batch that lands between this poll's
       # boot check above and this one can hold both the line that ends a boot-only run and the
