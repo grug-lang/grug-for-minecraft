@@ -16,7 +16,9 @@ import net.minecraft.block.Block;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLiving;
 import net.minecraft.entity.item.EntityItem;
+import net.minecraft.item.Item;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.world.World;
 import net.minecraftforge.fml.common.FMLCommonHandler;
@@ -217,7 +219,7 @@ public class Forge1122Adapter implements ModLoaderAdapter {
 
     @Override
     public Object getItemFromRegistry(Object resourceLocationObj) {
-        throw unimplemented("getItemFromRegistry");
+        return Item.REGISTRY.getObject((ResourceLocation) resourceLocationObj);
     }
 
     @Override
@@ -283,7 +285,7 @@ public class Forge1122Adapter implements ModLoaderAdapter {
 
     @Override
     public Object createResourceLocation(String string) {
-        throw unimplemented("createResourceLocation");
+        return new ResourceLocation(string);
     }
 
     @Override
