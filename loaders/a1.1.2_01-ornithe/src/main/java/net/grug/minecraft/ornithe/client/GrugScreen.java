@@ -3,6 +3,7 @@ package net.grug.minecraft.ornithe.client;
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.ModLoaderAdapter;
 import net.grug.minecraft.grug.Grug;
+import net.grug.minecraft.grug.GrugItemView;
 import net.grug.minecraft.grug.GrugSavedNumbers;
 import net.grug.minecraft.grug.GrugSavedStrings;
 import net.grug.minecraft.grug.GrugScreenItemDraw;
@@ -13,12 +14,14 @@ import net.grug.minecraft.ornithe.GrugAlphaMenu;
 import net.grug.minecraft.ornithe.control.GrugControlAlphaClient;
 import net.grug.minecraft.ornithe.gui.GrugScreenClickPacket;
 import net.grug.minecraft.ornithe.gui.GrugScreenClosePacket;
+import net.grug.minecraft.ornithe.gui.GrugScreenContentPacket;
 import net.grug.minecraft.ornithe.gui.GrugScreenPressPacket;
 import net.minecraft.block.Block;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.mob.player.ClientPlayerEntity;
 import net.minecraft.client.entity.mob.player.LocalClientPlayerEntity;
+import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.inventory.menu.InventoryMenuScreen;
 import net.minecraft.client.gui.screen.inventory.menu.InventoryMenuSlot;
 import net.minecraft.client.render.Window;
@@ -36,6 +39,7 @@ import org.lwjgl.opengl.GL11;
 
 import java.awt.image.BufferedImage;
 import java.io.InputStream;
+import java.util.List;
 
 import javax.imageio.ImageIO;
 
@@ -83,6 +87,12 @@ public class GrugScreen extends InventoryMenuScreen {
         this.backgroundHeight = layout.height;
         this.windowId = menu.windowId;
         this.texturePath = toResourcePath(layout.texturePath);
+        for (GrugItemView view : layout.widgets.views) {
+            view.visibleRows = layout.widgets.fitRows;
+        }
+        if (windowId < 0) {
+            menu.refreshViews();
+        }
 
         for (GrugAlphaMenu.Slot slot : menu.slots) {
             if (slot.result) {
@@ -149,9 +159,17 @@ public class GrugScreen extends InventoryMenuScreen {
      * Applies the slot contents and the carried stack a server sent for this screen. A packet for a
      * menu it has already replaced is dropped: its window id is not this screen's.
      */
-    public void applyContents(int windowId, ItemStack cursor, ItemStack[] contents) {
+    public void applyContents(
+            int windowId,
+            ItemStack cursor,
+            ItemStack[] contents,
+            List<GrugScreenContentPacket.ViewContents> views) {
         if (this.windowId != windowId) {
             return;
+        }
+        for (int i = 0; i < views.size() && i < layout.widgets.views.size(); i++) {
+            layout.widgets.views.get(i).scroll = views.get(i).scroll;
+            layout.widgets.views.get(i).rows = views.get(i).rows;
         }
         GrugAlphaMenu.applyContents(menu, contents);
         if (minecraft != null && minecraft.player != null) {
@@ -188,6 +206,17 @@ public class GrugScreen extends InventoryMenuScreen {
         }
 
         fit(layout);
+        Screen old = MinecraftInstance.get().screen;
+        if (old instanceof GrugScreen) {
+            // A redraw keeps how far each view was scrolled.
+            for (GrugItemView view : layout.widgets.views) {
+                for (GrugItemView before : ((GrugScreen) old).layout.widgets.views) {
+                    if (before.list.equals(view.list)) {
+                        view.scroll = before.scroll;
+                    }
+                }
+            }
+        }
         BlockEntity blockEntity = (BlockEntity) inventory;
         // A redraw over the same block entity keeps the carried stack, which the closing screen
         // would otherwise drop.
@@ -334,6 +363,9 @@ public class GrugScreen extends InventoryMenuScreen {
     public void tick() {
         super.tick();
         GrugGuiWidgets widgets = layout.widgets;
+        if (windowId < 0) {
+            menu.refreshViews();
+        }
         if (!widgets.tickerName.isEmpty() && ++tickerAge >= widgets.tickerTicks) {
             tickerAge = 0;
             press(widgets.tickerName + ":");
@@ -462,7 +494,73 @@ public class GrugScreen extends InventoryMenuScreen {
                     image.height());
         }
         drawIcons(x, y);
+        drawViews(x, y);
         drawButtons(x, y);
+    }
+
+    /** Draws each view's visible records as a slot draws its stack, and the views' scrollbars. */
+    private void drawViews(int left, int top) {
+        for (GrugItemView view : layout.widgets.views) {
+            int viewTop = top + (view.y < 0 ? view.y + layout.height : view.y);
+            for (int cell = 0; cell < view.visibleRows * view.columns; cell++) {
+                GrugItemView.Row row = view.rowAt(cell);
+                Object item = row == null ? null : itemNamed(row.itemName);
+                if (item == null) continue;
+                int x = left + view.x + cell % view.columns * 18;
+                int y = viewTop + cell / view.columns * 18;
+                int count = (int) Math.max(1, Math.min(row.count, Integer.MAX_VALUE));
+                GrugOverlayHost.drawItem(
+                        minecraft, new GrugScreenItemDraw(item, count, row.damage, x, y));
+                if (row.count <= 0) {
+                    GL11.glDisable(GL11.GL_DEPTH_TEST);
+                    textRenderer.drawWithShadow("Craft", x, y + 9, 0xFFFFFF);
+                    GL11.glEnable(GL11.GL_DEPTH_TEST);
+                }
+            }
+            drawScrollbar(left + view.x + view.columns * 18, viewTop, view);
+        }
+    }
+
+    private void drawScrollbar(int x, int y, GrugItemView view) {
+        int height = view.visibleRows * 18 - 2;
+        int max = view.maxScroll();
+        int handle = max == 0 ? 0 : (height - 15) * view.scroll / max;
+        fill(x, y, x + 12, y + height, 0xFF8B8B8B);
+        fill(x, y + handle, x + 12, y + handle + 15, max == 0 ? 0xFF6E6E6E : 0xFFC6C6C6);
+        GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+    }
+
+    /** Scrolls the view under the pointer, answering whether one was there. */
+    public boolean wheel(int mouseX, int mouseY, int notches) {
+        int left = (width - backgroundWidth) / 2;
+        int top = (height - backgroundHeight) / 2;
+        for (int i = 0; i < layout.widgets.views.size(); i++) {
+            GrugItemView view = layout.widgets.views.get(i);
+            int viewTop = view.y < 0 ? view.y + layout.height : view.y;
+            if (view.cellAt(mouseX - left - view.x, mouseY - top - viewTop) < 0) {
+                continue;
+            }
+            if (windowId < 0) {
+                view.scrollBy(notches);
+            } else {
+                Connection connection = GrugControlAlphaClient.clientConnectionForScreens();
+                if (connection != null) {
+                    String press = GrugItemView.wheelPress(i, notches, view.visibleRows);
+                    connection.send(new GrugScreenPressPacket(windowId, press, false));
+                }
+            }
+            return true;
+        }
+        return false;
+    }
+
+    /** The rows a fitted panel got, 0 for a screen that is not fitted. */
+    public int terminalRows() {
+        return layout.widgets.fitRows;
+    }
+
+    public List<GrugItemView> itemViews() {
+        return layout.widgets.views;
     }
 
     /** Draws the slotless item icons; a client finds each by the name the server sent. */

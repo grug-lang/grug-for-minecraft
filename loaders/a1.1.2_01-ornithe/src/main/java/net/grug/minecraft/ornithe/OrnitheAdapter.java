@@ -36,6 +36,7 @@ import net.grug.minecraft.grug.GrugDeclarations;
 import net.grug.minecraft.grug.GrugDisplayTicks;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugInsertSlots;
+import net.grug.minecraft.grug.GrugItemView;
 import net.grug.minecraft.grug.GrugLevelKey;
 import net.grug.minecraft.grug.GrugMobCap;
 import net.grug.minecraft.grug.GrugScreenshots;
@@ -99,6 +100,7 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -2707,6 +2709,34 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
         Minecraft minecraft = MinecraftInstance.get();
         if (!(minecraft.screen instanceof GrugScreenGeometry)) return 0.0;
         return ((GrugScreenGeometry) minecraft.screen).grug$guiTop();
+    }
+
+    @Override
+    @GrugGenerated("the no-screen arm: a run measures the screen it just opened")
+    public double screenHeightForTest() {
+        if (refuseWithoutAClient("TestTickContext.screen_height")) return 0.0;
+        Minecraft minecraft = MinecraftInstance.get();
+        return minecraft.screen == null ? 0.0 : minecraft.screen.height;
+    }
+
+    @Override
+    @GrugGenerated("the no-screen arm: a run measures the screen it just opened")
+    public double terminalRowsForTest() {
+        if (refuseWithoutAClient("TestTickContext.gui_terminal_rows")) return 0.0;
+        Object screen = MinecraftInstance.get().screen;
+        return screen instanceof GrugScreen ? ((GrugScreen) screen).terminalRows() : 0.0;
+    }
+
+    @Override
+    @GrugGenerated("the no-screen arm: a run reads the screen it just opened")
+    public List<GrugItemView> openItemViews() {
+        if (refuseWithoutAClient("TestTickContext.gui_item_view_item")) {
+            return Collections.emptyList();
+        }
+        Object screen = MinecraftInstance.get().screen;
+        return screen instanceof GrugScreen
+                ? ((GrugScreen) screen).itemViews()
+                : Collections.<GrugItemView>emptyList();
     }
 
     @Override

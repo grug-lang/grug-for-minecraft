@@ -22,6 +22,7 @@ import net.grug.minecraft.core.GrugUseBlockFace;
 import net.grug.minecraft.core.GrugWorldRevision;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugGenerated;
+import net.grug.minecraft.grug.GrugItemView;
 import net.grug.minecraft.grug.GrugScreenshots;
 import net.grug.minecraft.grug.GrugTestState;
 import net.grug.minecraft.grug.Vec3;
@@ -57,6 +58,7 @@ import net.minecraft.world.World;
 
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -198,6 +200,10 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
                         blockEntity.z);
         menu.windowId = nextWindowId();
         menu.cursor = carried;
+        if (old != null) {
+            keepScroll(old.views, menu.views);
+        }
+        menu.refreshViews();
         MENUS.put(player, menu);
 
         Connection connection = GrugControlAlpha.connectionOfPlayer(player);
@@ -258,9 +264,47 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
         PlayerEntity player = GrugControlAlpha.playerOf(handler);
         GrugLinkArms.deliver(
                 liveMenu(player, windowId),
-                menu ->
-                        GrugAlphaMenu.press(
-                                menu.blockEntity, player, press, shift || GrugShiftKey.heldByTest));
+                menu -> {
+                    if (GrugItemView.applyWheel(menu.views, press)) {
+                        Connection connection = GrugControlAlpha.connectionOf(handler);
+                        GrugLinkArms.deliver(
+                                connection,
+                                joined -> joined.send(GrugScreenContentPacket.of(menu)));
+                        return;
+                    }
+                    GrugAlphaMenu.press(
+                            menu.blockEntity, player, press, shift || GrugShiftKey.heldByTest);
+                });
+    }
+
+    /** A redraw of a screen keeps how far each of its views was scrolled. */
+    private static void keepScroll(List<GrugItemView> old, List<GrugItemView> views) {
+        for (GrugItemView view : views) {
+            for (GrugItemView before : old) {
+                if (before.list.equals(view.list)) {
+                    view.scroll = before.scroll;
+                    view.visibleRows = before.visibleRows;
+                }
+            }
+        }
+    }
+
+    /** Sends each joined client the views whose lists changed since the last tick. */
+    public static void syncViews() {
+        for (Map.Entry<PlayerEntity, GrugAlphaMenu> entry : MENUS.entrySet()) {
+            GrugAlphaMenu menu = entry.getValue();
+            if (menu.refreshViews()) {
+                GrugLinkArms.deliver(
+                        GrugControlAlpha.connectionOfPlayer(entry.getKey()),
+                        joined -> joined.send(GrugScreenContentPacket.of(menu)));
+            }
+        }
+    }
+
+    @Override
+    public List<GrugItemView> openItemViews() {
+        GrugAlphaMenu menu = MENUS.get(testPlayer());
+        return menu == null ? Collections.<GrugItemView>emptyList() : menu.views;
     }
 
     /** The menu this server holds for {@code player} under {@code windowId}, or null when stale. */
@@ -908,6 +952,16 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
     }
 
     /** The client's GUI height, measured by the client of the player who started the run. */
+    @Override
+    public double screenHeightForTest() {
+        return screens.read(GrugScreenCalls.SCREEN_HEIGHT);
+    }
+
+    @Override
+    public double terminalRowsForTest() {
+        return screens.read(GrugScreenCalls.TERMINAL_ROWS);
+    }
+
     @Override
     public double guiHeightForTest() {
         return screens.read(GrugScreenCalls.GUI_HEIGHT);

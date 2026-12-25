@@ -1932,6 +1932,37 @@ public interface ModLoaderAdapter {
         return 0.0;
     }
 
+    /** Test only: the height of the open screen in scaled pixels. */
+    @GrugGenerated("default only: the loaders that draw a fitted panel override it")
+    default double screenHeightForTest() {
+        // Silent, because a geometry read asks every measurement at once.
+        return 0.0;
+    }
+
+    /** Test only: the rows the open screen's fitted panel got, 0 for none. */
+    @GrugGenerated("default only: the loaders that draw a fitted panel override it")
+    default double terminalRowsForTest() {
+        return 0.0;
+    }
+
+    /** Test only: the item views of the open screen, as the side that owns their data has them. */
+    @GrugGenerated("default only: the loaders that draw item views override it")
+    default java.util.List<net.grug.minecraft.grug.GrugItemView> openItemViews() {
+        return java.util.Collections.emptyList();
+    }
+
+    /** The item an item name names, or null. */
+    @GrugGenerated("asks the game's own registry: a unit test has no game")
+    default Object itemByName(String name) {
+        for (int index = 0; index < listedItemCount(); index++) {
+            Object item = listedItemByIndex(index);
+            if (name.equals(itemName(item))) {
+                return item;
+            }
+        }
+        return null;
+    }
+
     /** Test only: the height of the open container screen's GUI. */
     @GrugGenerated("default only: every current adapter measures a screen")
     default double guiHeightForTest() {

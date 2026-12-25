@@ -90,7 +90,7 @@ public final class GrugControlForge {
                         // while reading the request. #3189's call code 26 for the client
                         // inventory count took 21. The recipe transfer request takes 22, which an
                         // older server would refuse as an unknown message type.
-                        .networkProtocolVersion(22)
+                        .networkProtocolVersion(23)
                         .optional()
                         .simpleChannel()
                         .messageBuilder(Packet.class, NetworkProtocol.PLAY)

@@ -13,6 +13,7 @@ package net.grug.minecraft.grug;
 public final class GrugScreenItemDraw implements GrugOverlayElement {
     private final Object item;
     private final int count;
+    private final int damage;
     private final double x;
     private final double y;
 
@@ -23,6 +24,12 @@ public final class GrugScreenItemDraw implements GrugOverlayElement {
      * @param y the screen pixel of the icon's top-left corner, from the window's top-left
      */
     public GrugScreenItemDraw(Object item, int count, double x, double y) {
+        this(item, count, 0, x, y);
+    }
+
+    /** As the constructor above, for a stack of the item's damage value. */
+    public GrugScreenItemDraw(Object item, int count, int damage, double x, double y) {
+        this.damage = damage;
         this.item = item;
         this.count = count;
         this.x = x;
@@ -37,6 +44,11 @@ public final class GrugScreenItemDraw implements GrugOverlayElement {
     /** The stack size, at least 0, which the icon's corner shows above 1. */
     public int count() {
         return count;
+    }
+
+    /** The stack's damage value. */
+    public int damage() {
+        return damage;
     }
 
     /** The screen pixel of the icon's top-left corner, from the window's top-left. */

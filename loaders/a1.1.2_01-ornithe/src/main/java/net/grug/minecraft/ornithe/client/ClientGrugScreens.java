@@ -71,11 +71,16 @@ public final class ClientGrugScreens implements ClientModInitializer {
         }
     }
 
-    private static void queueContents(int windowId, ItemStack cursor, ItemStack[] slots) {
+    private static void queueContents(
+            int windowId,
+            ItemStack cursor,
+            ItemStack[] slots,
+            List<GrugScreenContentPacket.ViewContents> views) {
         Pending pending = new Pending();
         pending.windowId = windowId;
         pending.cursor = cursor;
         pending.slots = slots;
+        pending.views = views;
         synchronized (QUEUE) {
             QUEUE.add(pending);
         }
@@ -114,7 +119,8 @@ public final class ClientGrugScreens implements ClientModInitializer {
                     minecraft.player.inventory.cursorItem = pending.cursor;
                 }
             } else if (active != null) {
-                active.applyContents(pending.windowId, pending.cursor, pending.slots);
+                active.applyContents(
+                        pending.windowId, pending.cursor, pending.slots, pending.views);
             }
         }
     }
@@ -152,5 +158,6 @@ public final class ClientGrugScreens implements ClientModInitializer {
         GrugGuiBuilder layout;
         ItemStack cursor;
         ItemStack[] slots;
+        List<GrugScreenContentPacket.ViewContents> views;
     }
 }

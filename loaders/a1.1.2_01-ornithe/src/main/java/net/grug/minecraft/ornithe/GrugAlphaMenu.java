@@ -4,6 +4,7 @@ import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugLiveContainers;
 import net.grug.minecraft.core.GrugMenuClick;
 import net.grug.minecraft.grug.GrugGenerated;
+import net.grug.minecraft.grug.GrugItemView;
 import net.grug.minecraft.gui.GrugGuiBuilder;
 import net.grug.minecraft.ornithe.block.GrugBlock;
 import net.grug.minecraft.ornithe.block.entity.GrugBlockEntity;
@@ -14,6 +15,7 @@ import net.minecraft.inventory.Inventory;
 import net.minecraft.item.ItemStack;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -93,6 +95,18 @@ public final class GrugAlphaMenu {
     /** The window id the server installed this menu under, and -1 on a singleplayer client. */
     public int windowId = -1;
 
+    /** The layout's item views, whose rows the side that owns their data reads. */
+    public List<GrugItemView> views = Collections.emptyList();
+
+    /** Reads every view's list again, answering whether one changed. */
+    public boolean refreshViews() {
+        boolean changed = false;
+        for (GrugItemView view : views) {
+            changed |= view.refresh(GrugCore.getAdapter()::itemName);
+        }
+        return changed;
+    }
+
     /** The stack a server-held menu's next click carries; a client keeps its own. */
     public ItemStack cursor = null;
 
@@ -138,6 +152,7 @@ public final class GrugAlphaMenu {
                         y,
                         z);
         menu.layout = layout;
+        menu.views = layout.widgets.views;
 
         for (GrugGuiBuilder.CraftingGridDef grid : layout.craftingGrids) {
             for (int row = 0; row < 3; row++) {

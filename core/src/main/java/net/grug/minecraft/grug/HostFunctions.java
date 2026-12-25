@@ -3005,6 +3005,102 @@ public class HostFunctions extends PendingHostFunctions {
         addButton("GUI.add_cycle_button", guiId, name, label, x, y, w, h, false, true, false);
     }
 
+    public static void GUI_add_item_view(
+            long guiId, String list, double x, double y, double columns) {
+        String method = "GUI.add_item_view";
+        withEntity(
+                method,
+                "GUI",
+                guiId,
+                gui -> {
+                    GrugGuiWidgets widgets = ((GrugGuiBuilder) gui).widgets;
+                    if (widgets.views.size() >= GrugItemView.MAX_VIEWS
+                            || !layoutTextFits(method, list)
+                            || !wholeInRange(method, "x", x, -4096, 4096)
+                            || !wholeInRange(method, "y", y, -4096, 4096)
+                            || !wholeInRange(method, "column count", columns, 1, 9)) {
+                        if (widgets.views.size() >= GrugItemView.MAX_VIEWS) {
+                            Grug.hostFunctionErrorHappened(
+                                    Grug.statePtr, method + ": A GUI holds at most 8 item views.");
+                        }
+                        return;
+                    }
+                    widgets.views.add(
+                            new GrugItemView(
+                                    GrugStore.forMod(GrugScriptDispatch.runningMod()),
+                                    list,
+                                    (int) x,
+                                    (int) y,
+                                    (int) columns));
+                });
+    }
+
+    public static void GUI_set_item_view_button(long guiId, String name) {
+        String method = "GUI.set_item_view_button";
+        withEntity(
+                method,
+                "GUI",
+                guiId,
+                gui -> {
+                    if (layoutTextFits(method, name)) {
+                        ((GrugGuiBuilder) gui).widgets.viewButton = name;
+                    }
+                });
+    }
+
+    @GrugGenerated("asks the adapter about the game's own screen: a unit test has no game")
+    public static double TestTickContext_gui_item_view_count(
+            long contextId, double view, double cell) {
+        String method = "TestTickContext.gui_item_view_count";
+        if (!requireTickContext(method, contextId)) return 0.0;
+        GrugItemView.Row row = itemViewRow(method, view, cell);
+        return row == null ? 0.0 : row.count;
+    }
+
+    @GrugGenerated("asks the adapter about the game's own screen: a unit test has no game")
+    public static long TestTickContext_gui_item_view_item(
+            long contextId, double view, double cell) {
+        String method = "TestTickContext.gui_item_view_item";
+        if (!requireTickContext(method, contextId)) return 0;
+        GrugItemView.Row row = itemViewRow(method, view, cell);
+        Object item = row == null ? null : GrugCore.getAdapter().itemByName(row.itemName);
+        if (item == null) {
+            return GrugEntities.addEntity(GrugEntityType.Option, new GrugOption(null));
+        }
+        return GrugEntities.addEntity(
+                GrugEntityType.Option,
+                new GrugOption(GrugEntities.addEntity(GrugEntityType.Item, item)));
+    }
+
+    @GrugGenerated("asks the adapter about the game's own screen: a unit test has no game")
+    private static GrugItemView.Row itemViewRow(String method, double view, double cell) {
+        List<GrugItemView> views = GrugCore.getAdapter().openItemViews();
+        if (view < 0 || view >= views.size() || view != Math.floor(view)) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr, method + ": The open screen has no item view " + view + ".");
+            return null;
+        }
+        return views.get((int) view).rowAt((int) cell);
+    }
+
+    @GrugGenerated("asks the adapter about the game's own screen: a unit test has no game")
+    public static double TestTickContext_gui_terminal_rows(long contextId) {
+        if (!requireTickContext("TestTickContext.gui_terminal_rows", contextId)) return 0.0;
+        return GrugScreenCalls.read(GrugCore.getAdapter(), GrugScreenCalls.TERMINAL_ROWS);
+    }
+
+    @GrugGenerated("asks the adapter about the game's own screen: a unit test has no game")
+    public static double TestTickContext_screen_height(long contextId) {
+        if (!requireTickContext("TestTickContext.screen_height", contextId)) return 0.0;
+        double height = GrugScreenCalls.read(GrugCore.getAdapter(), GrugScreenCalls.SCREEN_HEIGHT);
+        if (height == 0.0) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "TestTickContext.screen_height: There is no screen this loader can measure.");
+        }
+        return height;
+    }
+
     public static void GUI_add_press_area(
             long guiId, String name, double x, double y, double w, double h) {
         addButton("GUI.add_press_area", guiId, name, "", x, y, w, h, false, true, true);
@@ -3396,6 +3492,13 @@ public class HostFunctions extends PendingHostFunctions {
                                         + ", but the block entity only has "
                                         + inventorySize
                                         + " inventory slots.");
+                        return;
+                    }
+
+                    if (!builder.widgets.views.isEmpty() && !builder.widgets.fit) {
+                        Grug.hostFunctionErrorHappened(
+                                Grug.statePtr,
+                                "GUI.open: An item view needs a GUI sized with set_terminal_size.");
                         return;
                     }
 

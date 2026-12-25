@@ -389,7 +389,7 @@ public final class GrugControlWire {
     public static final byte CALL_INVENTORY_COUNT = 26;
 
     /** The number of measurements a {@link #CALL_SCREEN_GEOMETRY} answers, in its one message. */
-    public static final int GEOMETRY_COUNT = 5;
+    public static final int GEOMETRY_COUNT = 7;
 
     /** The longest name a call or a give may carry, in bytes. */
     public static final int MAX_NAME = 256;

@@ -1,5 +1,7 @@
 package net.grug.minecraft.gui;
 
+import net.grug.minecraft.grug.GrugItemView;
+
 import java.io.DataInput;
 import java.io.DataInputStream;
 import java.io.DataOutput;
@@ -171,6 +173,14 @@ public final class GrugGuiLayoutCodec {
             out.writeInt(icon.y);
             writeText(out, icon.tooltip);
         }
+        writeText(out, widgets.viewButton);
+        writeCount(out, widgets.views.size(), "views");
+        for (GrugItemView view : widgets.views) {
+            writeText(out, view.list);
+            out.writeInt(view.x);
+            out.writeInt(view.y);
+            out.writeInt(view.columns);
+        }
     }
 
     private static void readWidgets(DataInputStream in, boolean keep, GrugGuiWidgets widgets)
@@ -218,6 +228,17 @@ public final class GrugGuiLayoutCodec {
             String tooltip = readText(in, keep);
             if (keep) {
                 widgets.icons.add(new GrugGuiWidgets.Icon(null, itemName, x, y, tooltip));
+            }
+        }
+        widgets.viewButton = readText(in, keep);
+        int views = readCount(in, "views");
+        for (int i = 0; i < views; i++) {
+            String list = readText(in, keep);
+            int x = in.readInt();
+            int y = in.readInt();
+            int columns = in.readInt();
+            if (keep) {
+                widgets.views.add(GrugItemView.sent(list, x, y, columns));
             }
         }
     }

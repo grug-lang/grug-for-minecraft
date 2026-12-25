@@ -36,10 +36,6 @@ class PendingHostFunctions {
         unsupported("GUI.add_item_slot");
     }
 
-    public static void GUI_add_item_view(long a0, String a1, double a2, double a3, double a4) {
-        unsupported("GUI.add_item_view");
-    }
-
     public static void GUI_add_scrollbar(
             long a0, String a1, double a2, double a3, double a4, double a5, double a6, double a7) {
         unsupported("GUI.add_scrollbar");
@@ -57,10 +53,6 @@ class PendingHostFunctions {
 
     public static void GUI_open_item(long a0, long a1, long a2) {
         unsupported("GUI.open_item");
-    }
-
-    public static void GUI_set_item_view_button(long a0, String a1) {
-        unsupported("GUI.set_item_view_button");
     }
 
     public static void HarvestContext_drop(long a0, long a1) {
@@ -120,21 +112,6 @@ class PendingHostFunctions {
         unsupported("TestTickContext.generate_chunk");
     }
 
-    public static double TestTickContext_gui_item_view_count(long a0, double a1, double a2) {
-        unsupported("TestTickContext.gui_item_view_count");
-        return 0;
-    }
-
-    public static long TestTickContext_gui_item_view_item(long a0, double a1, double a2) {
-        unsupported("TestTickContext.gui_item_view_item");
-        return 0L;
-    }
-
-    public static double TestTickContext_gui_terminal_rows(long a0) {
-        unsupported("TestTickContext.gui_terminal_rows");
-        return 0;
-    }
-
     public static boolean TestTickContext_is_on_fire(long a0, long a1) {
         unsupported("TestTickContext.is_on_fire");
         return false;
@@ -143,11 +120,6 @@ class PendingHostFunctions {
     public static void TestTickContext_mine_block(
             long a0, long a1, double a2, double a3, double a4) {
         unsupported("TestTickContext.mine_block");
-    }
-
-    public static double TestTickContext_screen_height(long a0) {
-        unsupported("TestTickContext.screen_height");
-        return 0;
     }
 
     public static void TestTickContext_set_custom_name(long a0, long a1, String a2) {

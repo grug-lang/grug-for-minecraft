@@ -1,6 +1,7 @@
 package net.grug.minecraft.gui;
 
 import net.grug.minecraft.grug.GrugGenerated;
+import net.grug.minecraft.grug.GrugItemView;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -116,6 +117,11 @@ public final class GrugGuiWidgets {
     }
 
     public final List<Icon> icons = new ArrayList<>();
+    public final List<GrugItemView> views = new ArrayList<>();
+
+    /** The name a press on a view's cell sends, or empty for none. */
+    public String viewButton = "";
+
     public final List<Button> buttons = new ArrayList<>();
     public final List<PressGrid> pressGrids = new ArrayList<>();
 
@@ -168,6 +174,13 @@ public final class GrugGuiWidgets {
             }
             if (button == 0) {
                 return b.name;
+            }
+        }
+        for (GrugItemView view : views) {
+            int top = view.y < 0 ? view.y + panelHeight : view.y;
+            int cell = view.cellAt(x - view.x, y - top);
+            if (cell >= 0 && !viewButton.isEmpty()) {
+                return view.press(viewButton, cell, button);
             }
         }
         for (PressGrid grid : pressGrids) {
