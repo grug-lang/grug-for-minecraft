@@ -13,7 +13,9 @@
 #   own use runs first (the reference's onItemUseFirst runs before it).
 # - The clicked face stands in for the reference's hit vector when it looks for a monitor.
 # - Machines are listed in the host item view's 18 pixel columns, with no Installed or Passive Drain
-#   tooltip and no power unit button.
+#   tooltip.
+# - The power unit is kept for each player on the server, where the reference keeps it in the client's
+#   config, and the button shows the unit's name rather than an icon.
 export init(ctx: ItemInitContext) {
     ctx.set_max_stack(1)
 }
@@ -58,6 +60,18 @@ export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
 export gui_button(ctx: ItemUseContext, player: Player, stack: ItemStack, button: string) {
     bag: Store = stack.get_data()
     if String.index_of(button, "status_live") == 0 {
+        _refresh_status(ctx, player, stack)
+        return
+    }
+    if String.index_of(button, "units") == 0 {
+        # GuiImgButton steps forwards on a left press and backwards on a right one.
+        step: number = 1
+        if String.index_of(button, ":1") >= 0 {
+            step = 4
+        }
+        key: string = String.concat("power_unit/", player.get_name())
+        units: Store = ctx.get_store()
+        units.set_number(key, Math.remainder(units.get_number(key) + step, 5))
         _refresh_status(ctx, player, stack)
         return
     }
@@ -138,13 +152,15 @@ local _open_status(level: Level, store: Store, player: Player, stack: ItemStack,
     layout: GUI = gui(r"assets/grug/textures/gui/networkstatus.png")
     layout.set_terminal_size(195, 81, 0, 4)
     ink: Color = Color.rgb(64, 64, 64)
+    unit: number = store.get_number(String.concat("power_unit/", player.get_name()))
     layout.add_text("Network Details", 8, 6, ink)
-    layout.add_text(String.concat("Stored Power: ", _power(store.get_list_number(row, 0, "stored_power"))), 13, 16, ink)
-    layout.add_text(String.concat("Max Power: ", _power(maximum)), 13, 26, ink)
-    usage: string = String.concat("Energy Usage: ", _power(store.get_list_number(row, 0, "average_drain")))
+    layout.add_text(String.concat("Stored Power: ", _power(store.get_list_number(row, 0, "stored_power"), unit)), 13, 16, ink)
+    layout.add_text(String.concat("Max Power: ", _power(maximum, unit)), 13, 26, ink)
+    usage: string = String.concat("Energy Usage: ", _power(store.get_list_number(row, 0, "average_drain"), unit))
     layout.add_text(String.concat(usage, "/t"), 13, 123, ink)
-    generated: string = String.concat("Energy Generation: ", _power(store.get_list_number(row, 0, "average_injection")))
+    generated: string = String.concat("Energy Generation: ", _power(store.get_list_number(row, 0, "average_injection"), unit))
     layout.add_text(String.concat(generated, "/t"), 13, 133, ink)
+    layout.add_cycle_button("units", _unit_name(unit), -18, 8, 16, 16)
     layout.add_item_view(list, 24, 42, 5)
     layout.add_ticker("status_live", 16)
     layout.open_item(player, stack)
@@ -184,8 +200,8 @@ local _row_name(store: Store, found: string, index: number) string {
 
 # Platform.formatPowerLong in AE: the value cut to hundredths, divided down by thousands, then
 # written with at most two decimals.
-local _power(value: number) string {
-    amount: number = Math.floor(value * 100) / 100
+local _power(value: number, unit: number) string {
+    amount: number = Math.floor(value * 100) / 100 * _ratio(unit)
     steps: number = 0
     while amount > 1000 and steps < 10 {
         amount = amount / 1000
@@ -194,10 +210,36 @@ local _power(value: number) string {
     text: string = String.from_number(Math.floor(amount * 100 + 0.5) / 100)
     text = String.concat(text, " ")
     text = String.concat(text, _prefix(steps))
-    return String.concat(text, "AE")
+    return String.concat(text, _unit_name(unit))
 }
 
 # The reference's own table, its repeated T and P included.
+# PowerUnits in order: AE, EU, WA, RF and MK, at AEConfig's default exchange rates.
+local _ratio(unit: number) number {
+    if unit == 1 {
+        return 0.5
+    } else if unit == 2 {
+        return 11256
+    } else if unit == 3 {
+        return 2
+    } else if unit == 4 {
+        return 5
+    }
+    return 1
+}
+
+# formatPowerLong writes RotaryCraft's watts and Mekanism's joules as J.
+local _unit_name(unit: number) string {
+    if unit == 1 {
+        return "EU"
+    } else if unit == 3 {
+        return "RF"
+    } else if unit == 2 or unit == 4 {
+        return "J"
+    }
+    return "AE"
+}
+
 local _prefix(steps: number) string {
     if steps == 1 {
         return "k"

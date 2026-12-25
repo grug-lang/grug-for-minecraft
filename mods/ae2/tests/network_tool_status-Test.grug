@@ -72,6 +72,11 @@ export tick(ctx: TestTickContext) {
         _expect(ctx, player, "grug:me_drive", 2)
         _expect(ctx, player, "grug:me_energy_cell", 0)
         _expect_sorted(ctx, player)
+        # The unit button cycles the power lines' unit.
+        ctx.click_screen(ctx.gui_left() - 10, ctx.gui_top() + 16, 0)
+        ctx.assert(ctx.get_store().get_number(String.concat("power_unit/", player.get_name())) == 1, "A press should move the unit from AE to EU.")
+        ctx.click_screen(ctx.gui_left() - 10, ctx.gui_top() + 16, 1)
+        ctx.assert(ctx.get_store().get_number(String.concat("power_unit/", player.get_name())) == 0, "A right press should move it back.")
         # A machine placed while the screen is open is listed on its next refresh.
         level.place_block(x + 1, y, z + 1, "grug:me_drive")
         step = 3
