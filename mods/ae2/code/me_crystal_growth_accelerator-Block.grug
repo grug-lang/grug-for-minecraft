@@ -1,7 +1,7 @@
 # BlockQuartzGrowthAccelerator (#2439): Material.stone with AEBaseBlock's default hardness 2.2 and
 # its block entity, which is the grid node. RenderQuartzGrowthAccelerator swaps the block's texture
-# while the grid is powered and draws beams and crystals over it; the port swaps the cube's texture
-# in the block entity's render; the beams are not drawn yet. The block is a full opaque cube, so
+# while the grid is powered; the block entity draws the animated powered cube, and the sparks are the
+# display tick's bolts. The block is a full opaque cube, so
 # the custom render keeps the faces of its neighbours hidden.
 # BlockQuartzGrowthAccelerator.randomDisplayTick: a spark off one of the four sides while powered.
 export display_tick(ctx: DisplayTickContext, world: Level, x: number, y: number, z: number) {

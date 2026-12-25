@@ -12,11 +12,27 @@ export init(ctx: BlockEntityInitContext) {
 # unpowered and the animated bright one while it is powered. The frame the animated texture starts
 # on is drawn, because the host has no animated textures, and the beams are the effect recorded as a
 # phase-two deviation.
+# The powered textures are four frame strips of four ticks each (their .mcmeta), so the powered cube
+# is drawn every frame with the model of the frame the world's time names.
 export render(ctx: RenderContext) {
-    if me.get_saved_number("powered") != 0 {
-        ctx.draw_oriented_model(r"assets/grug/models/block/me_crystal_growth_accelerator_on.json", me.get_forward(), me.get_up())
-    } else {
+    if me.get_saved_number("powered") == 0 {
         ctx.draw_oriented_model(r"assets/grug/models/block/me_crystal_growth_accelerator.json", me.get_forward(), me.get_up())
+    }
+}
+
+export render_frame(ctx: RenderFrameContext) {
+    if me.get_saved_number("powered") == 0 {
+        return
+    }
+    frame: number = Math.remainder(Math.floor(me.level().get_time() / 4), 4)
+    if frame == 0 {
+        ctx.draw_oriented_model(r"assets/grug/models/block/me_crystal_growth_accelerator_on.json", me.get_forward(), me.get_up(), 0)
+    } else if frame == 1 {
+        ctx.draw_oriented_model(r"assets/grug/models/block/me_crystal_growth_accelerator_on_1.json", me.get_forward(), me.get_up(), 0)
+    } else if frame == 2 {
+        ctx.draw_oriented_model(r"assets/grug/models/block/me_crystal_growth_accelerator_on_2.json", me.get_forward(), me.get_up(), 0)
+    } else {
+        ctx.draw_oriented_model(r"assets/grug/models/block/me_crystal_growth_accelerator_on_3.json", me.get_forward(), me.get_up(), 0)
     }
 }
 
