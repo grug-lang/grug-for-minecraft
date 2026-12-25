@@ -1,0 +1,50 @@
+# count_inventory_item counts every slot, the worn armor's included (#3230). The only way a test can
+# put an item on is the way a player does: the player's own inventory screen, with the helmet on the
+# cursor, and a press on the helmet slot, whose centre is 16 pixels right of and below the panel's
+# corner on every version. The release after the press is what 1.20.6 places a carried stack on. An
+# emptied cursor and a count of one then mean the helmet is in that slot and was counted there.
+step: number = 0
+waited: number = 0
+
+export tick(ctx: TestTickContext) {
+    helmet: Item = item(resource_location("minecraft:diamond_helmet"))
+
+    if step == 0 {
+        if not me.overlay_supported() {
+            return
+        }
+        ctx.open_inventory(ctx.get_player())
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        if not ctx.screen_open() {
+            _wait(ctx)
+            return
+        }
+        ctx.assert(ctx.count_inventory_item(ctx.get_player(), helmet) == 0, "The inventory should start without a helmet.")
+        ctx.set_carried_item(helmet)
+        x: number = ctx.gui_left() + 16
+        y: number = ctx.gui_top() + 16
+        ctx.click_screen(x, y, 0)
+        ctx.release_screen(x, y, 0)
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if ctx.get_carried_item().has() or ctx.count_inventory_item(ctx.get_player(), helmet) != 1 {
+        _wait(ctx)
+        return
+    }
+    ctx.close_screen()
+}
+
+# The budget ends a press that never put the helmet on, or a count that never saw it.
+local _wait(ctx: TestTickContext) {
+    waited = waited + 1
+    ctx.assert(waited < 200, "The worn helmet should leave the cursor and be counted.")
+    ctx.not_done()
+}

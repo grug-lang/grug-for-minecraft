@@ -1636,8 +1636,11 @@ public abstract class Grug125Adapter extends GrugRecipeBookAdapter implements Mo
 
     @Override
     public double countInventoryItem(Object playerObj, Object itemObj) {
+        net.minecraft.src.InventoryPlayer inventory = ((EntityPlayer) playerObj).inventory;
         int count = 0;
-        for (ItemStack stack : ((EntityPlayer) playerObj).inventory.mainInventory) {
+        // The slot walk, not mainInventory, because the worn armor is in the four slots after it.
+        for (int slot = 0; slot < inventory.getSizeInventory(); slot++) {
+            ItemStack stack = inventory.getStackInSlot(slot);
             if (stack != null && stack.getItem() == itemObj) count += stack.stackSize;
         }
         return count;
