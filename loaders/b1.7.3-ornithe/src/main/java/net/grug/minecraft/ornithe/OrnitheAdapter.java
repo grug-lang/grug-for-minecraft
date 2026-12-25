@@ -32,6 +32,7 @@ import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugBlockEntityNbt;
 import net.grug.minecraft.grug.GrugDeclarations;
 import net.grug.minecraft.grug.GrugDisplayTicks;
+import net.grug.minecraft.grug.GrugExtendedIds;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugIdPool;
 import net.grug.minecraft.grug.GrugInsertSlots;
@@ -1662,7 +1663,8 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
      * loaded arrow is still stuck after a tick. The arrow is never spawned into the level.
      */
     @GrugGenerated(
-            "its false answers need a broken arrow save or load, which a passing run cannot force")
+            "its false answers need a refused placement or a broken arrow save or load, which a"
+                    + " passing run cannot force")
     private static boolean arrowStaysStuck(
             net.minecraft.world.World world, int x, int y, int z, int id) {
         int before = world.getBlock(x, y, z);
@@ -1679,7 +1681,11 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
             loaded.tick();
             NbtCompound after = new NbtCompound();
             loaded.writeNbtWithoutId(after);
-            return saved.getByte("inGround") == 1 && after.getByte("inGround") == 1;
+            return GrugExtendedIds.arrowStayedStuck(
+                    world.getBlock(x, y, z),
+                    id,
+                    saved.getByte("inGround"),
+                    after.getByte("inGround"));
         } finally {
             world.setBlockWithMetadata(x, y, z, before, beforeMetadata);
         }

@@ -2,8 +2,10 @@ package net.grug.minecraft.grug;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
@@ -76,5 +78,15 @@ class GrugExtendedIdsTest {
         byte[] high = GrugExtendedIds.set(blocks, null, cell, 3000);
         assertSame(high, GrugExtendedIds.unpack(high, CELLS, data, 0, 4, 68, 5, 6, 76, 8));
         assertEquals(0, GrugExtendedIds.high(high, cell));
+    }
+
+    @Test
+    void anArrowCountsAsStuckOnlyInTheRequestedBlock() {
+        byte in = 1;
+        byte out = 0;
+        assertTrue(GrugExtendedIds.arrowStayedStuck(350, 350, in, in));
+        assertFalse(GrugExtendedIds.arrowStayedStuck(1, 350, in, in));
+        assertFalse(GrugExtendedIds.arrowStayedStuck(350, 350, out, in));
+        assertFalse(GrugExtendedIds.arrowStayedStuck(350, 350, in, out));
     }
 }
