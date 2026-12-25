@@ -236,21 +236,6 @@ class PendingHostFunctions {
         return 0;
     }
 
-    public static String item_block(long a0, double a1) {
-        unsupported("item_block");
-        return "";
-    }
-
-    public static double item_max_damage(long a0) {
-        unsupported("item_max_damage");
-        return 0;
-    }
-
-    public static boolean ore_matches(long a0, double a1, long a2, double a3) {
-        unsupported("ore_matches");
-        return false;
-    }
-
     public static long primed_block(
             long a0, String a1, double a2, double a3, double a4, double a5) {
         unsupported("primed_block");
@@ -330,10 +315,6 @@ class PendingHostFunctions {
         return false;
     }
 
-    public static void ItemStack_clear_custom_name(long a0) {
-        unsupported("ItemStack.clear_custom_name");
-    }
-
     public static void ItemTooltipContext_add_line(long a0, String a1) {
         unsupported("ItemTooltipContext.add_line");
     }
@@ -372,48 +353,10 @@ class PendingHostFunctions {
         unsupported("Level.add_glow_particle");
     }
 
-    public static double Level_count_entities_in_chunk(long a0, double a1, double a2) {
-        unsupported("Level.count_entities_in_chunk");
-        return 0;
-    }
-
-    public static void Level_damage_entities(
-            long a0, double a1, double a2, double a3, double a4, double a5) {
-        unsupported("Level.damage_entities");
-    }
-
-    public static double Level_get_light(long a0, double a1, double a2, double a3) {
-        unsupported("Level.get_light");
-        return 0;
-    }
-
-    public static double Level_get_light_opacity(long a0, double a1, double a2, double a3) {
-        unsupported("Level.get_light_opacity");
-        return 0;
-    }
-
-    public static boolean Level_is_raining_at(long a0, double a1, double a2, double a3) {
-        unsupported("Level.is_raining_at");
-        return false;
-    }
-
     public static boolean Level_place_item(
             long a0, double a1, double a2, double a3, double a4, long a5) {
         unsupported("Level.place_item");
         return false;
-    }
-
-    public static void Level_prime_tnt(long a0, double a1, double a2, double a3, double a4) {
-        unsupported("Level.prime_tnt");
-    }
-
-    public static double Player_get_held_slot(long a0) {
-        unsupported("Player.get_held_slot");
-        return 0;
-    }
-
-    public static void Player_set_inventory_stack(long a0, double a1, long a2) {
-        unsupported("Player.set_inventory_stack");
     }
 
     public static void PrimedBlock_discard(long a0) {
@@ -524,25 +467,6 @@ class PendingHostFunctions {
     public static void TestTickContext_shoot_arrow(
             long a0, long a1, double a2, double a3, double a4, boolean a5) {
         unsupported("TestTickContext.shoot_arrow");
-    }
-
-    public static long BlockEntity_get_saved_list_stack(long a0, String a1, double a2) {
-        unsupported("BlockEntity.get_saved_list_stack");
-        return 0L;
-    }
-
-    public static double BlockEntity_get_viewer_count(long a0) {
-        unsupported("BlockEntity.get_viewer_count");
-        return 0;
-    }
-
-    public static void BlockEntity_set_saved_list_stack(long a0, String a1, double a2, long a3) {
-        unsupported("BlockEntity.set_saved_list_stack");
-    }
-
-    public static long Server_get_level(long a0, String a1) {
-        unsupported("Server.get_level");
-        return 0L;
     }
 
     private static void unsupported(String name) {

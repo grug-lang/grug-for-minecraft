@@ -1,9 +1,11 @@
 package net.grug.minecraft.ornithe;
 
 import net.grug.minecraft.ornithe.mixin.FurnaceBlockEntityInvoker;
+import net.minecraft.block.Block;
 import net.minecraft.block.entity.FurnaceBlockEntity;
 import net.minecraft.entity.mob.player.PlayerEntity;
 import net.minecraft.inventory.Inventory;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 
 import java.util.Map;
@@ -30,6 +32,21 @@ public final class OrnitheStacksImpl extends OrnitheStacks {
     @Override
     protected void writeSlot(Inventory inventory, int slot, ItemStack stack) {
         GrugInventoryAccess.setItem(inventory, slot, stack);
+    }
+
+    @Override
+    public int maxDamage(Object item) {
+        return item instanceof Block ? 0 : ((Item) item).getMaxDamage();
+    }
+
+    @Override
+    public int heldSlot(Object player) {
+        return ((PlayerEntity) player).inventory.selectedSlot;
+    }
+
+    @Override
+    public void setInventoryStack(Object player, int slot, Object stack) {
+        ((PlayerEntity) player).inventory.items[slot] = copyOf(stack);
     }
 
     @Override

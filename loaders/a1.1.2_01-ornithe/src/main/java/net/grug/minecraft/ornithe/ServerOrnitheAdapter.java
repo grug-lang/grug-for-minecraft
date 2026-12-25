@@ -128,6 +128,18 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
      */
     private static final Map<PlayerEntity, ItemStack> CARRIED_ITEMS = new WeakHashMap<>();
 
+    @Override
+    @GrugGenerated("server only: the menus are the joined clients'")
+    public int viewerCount(Object blockEntity) {
+        int count = 0;
+        for (GrugAlphaMenu menu : MENUS.values()) {
+            if (menu.blockInventory == blockEntity) {
+                count++;
+            }
+        }
+        return count;
+    }
+
     /** The window id the next {@code GUI.open} installs its menu under, never 0. */
     private static int lastWindowId = 0;
 

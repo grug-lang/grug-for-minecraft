@@ -1,5 +1,6 @@
 package net.grug.minecraft.core;
 
+
 /**
  * The world reads and writes that {@link ModLoaderAdapter} did not have before AE2 (#2439). A
  * loader answers {@link ModLoaderAdapter#worldAccess()} with one of these, and the host functions
@@ -55,4 +56,40 @@ public interface GrugWorldAccess {
     }
 
     void setRedstoneOutput(Object blockEntity, int face, int strength);
+
+    /** The light a block sees now, 0 to 15, with the sky's share dimmed by night and weather. */
+    default int light(Object level, double x, double y, double z) {
+        GrugMissing.report("Level.get_light");
+        return 0;
+    }
+
+    /** How much light the block stops, 0 to 255. */
+    default int lightOpacity(Object level, double x, double y, double z) {
+        GrugMissing.report("Level.get_light_opacity");
+        return 0;
+    }
+
+    /** Whether rain falls at the block. */
+    default boolean rainingAt(Object level, double x, double y, double z) {
+        GrugMissing.report("Level.is_raining_at");
+        return false;
+    }
+
+    /** The number of entities in the chunk column that holds x, z. */
+    default int entityCountInChunk(Object level, double x, double z) {
+        GrugMissing.report("Level.count_entities_in_chunk");
+        return 0;
+    }
+
+    /** Hurts every living entity whose box meets the cube of this radius around the point. */
+    default void damageEntities(
+            Object level, double x, double y, double z, double radius, double amount) {
+        GrugMissing.report("Level.damage_entities");
+    }
+
+    /** Replaces a TNT block with primed TNT, or answers false for a cell that holds no TNT. */
+    default boolean primeTnt(Object level, double x, double y, double z, int fuse) {
+        GrugMissing.report("Level.prime_tnt");
+        return true;
+    }
 }

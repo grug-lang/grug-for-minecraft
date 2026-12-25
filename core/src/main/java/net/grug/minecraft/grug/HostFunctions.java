@@ -6693,12 +6693,14 @@ public class HostFunctions extends PendingHostFunctions {
     public static void RenderContext_set_model_texture(long contextId, String key, String texture) {
         String method = "RenderContext.set_model_texture";
         if (!requireContext(method, contextId)) return;
-        if (!texture.startsWith("assets/") || !texture.endsWith(".png")) {
+        // A resource string arrives with its mod's directory in front of assets/.
+        int assets = texture.startsWith("assets/") ? 0 : texture.indexOf("/assets/") + 1;
+        if (!texture.startsWith("assets/", assets) || !texture.endsWith(".png")) {
             Grug.hostFunctionErrorHappened(
                     Grug.statePtr, method + ": " + texture + " is not a PNG under assets/.");
             return;
         }
-        String reference = GrugModels.textureReference(texture);
+        String reference = GrugModels.textureReference(texture.substring(assets));
         File file =
                 GrugResourceIndex.assetsPath(GrugCore.getAdapter().getGrugModsDirectory(), texture);
         if (reference == null || file == null || !file.isFile()) {
@@ -10660,5 +10662,192 @@ public class HostFunctions extends PendingHostFunctions {
                     return null;
                 },
                 null);
+    }
+
+    public static double Level_get_light(long levelId, double x, double y, double z) {
+        return withWorld(
+                "Level.get_light",
+                "level",
+                levelId,
+                (access, level) -> (double) access.light(level, x, y, z),
+                0.0);
+    }
+
+    public static double Level_get_light_opacity(long levelId, double x, double y, double z) {
+        return withWorld(
+                "Level.get_light_opacity",
+                "level",
+                levelId,
+                (access, level) -> (double) access.lightOpacity(level, x, y, z),
+                0.0);
+    }
+
+    public static boolean Level_is_raining_at(long levelId, double x, double y, double z) {
+        return withWorld(
+                "Level.is_raining_at",
+                "level",
+                levelId,
+                (access, level) -> access.rainingAt(level, x, y, z),
+                false);
+    }
+
+    public static double Level_count_entities_in_chunk(long levelId, double x, double z) {
+        return withWorld(
+                "Level.count_entities_in_chunk",
+                "level",
+                levelId,
+                (access, level) -> (double) access.entityCountInChunk(level, x, z),
+                0.0);
+    }
+
+    public static void Level_damage_entities(
+            long levelId, double x, double y, double z, double radius, double amount) {
+        changeWorld(
+                "Level.damage_entities",
+                "level",
+                levelId,
+                (access, level) -> access.damageEntities(level, x, y, z, radius, amount));
+    }
+
+    public static void Level_prime_tnt(long levelId, double x, double y, double z, double fuse) {
+        changeWorld(
+                "Level.prime_tnt",
+                "level",
+                levelId,
+                (access, level) -> {
+                    if (!access.primeTnt(level, x, y, z, (int) fuse)) {
+                        Grug.hostFunctionErrorHappened(
+                                Grug.statePtr, "Level.prime_tnt: the block is not minecraft:tnt");
+                    }
+                });
+    }
+
+    public static long Server_get_level(long serverId, String dimension) {
+        ModLoaderAdapter adapter = GrugCore.getAdapter();
+        Object level = adapter.getLevel();
+        boolean loaded = level != null && dimension.equals(adapter.levelDimension(level));
+        Object handle = loaded ? GrugEntities.addEntity(GrugEntityType.Level, level) : null;
+        return GrugEntities.addEntity(GrugEntityType.Option, new GrugOption(handle));
+    }
+
+    public static double Player_get_held_slot(long playerId) {
+        return withStacks(
+                "Player.get_held_slot",
+                "player",
+                playerId,
+                (stacks, player) -> (double) stacks.heldSlot(player),
+                0.0);
+    }
+
+    public static void Player_set_inventory_stack(long playerId, double slot, long stackId) {
+        worldChanged();
+        withStacks(
+                "Player.set_inventory_stack",
+                "player",
+                playerId,
+                (stacks, player) ->
+                        withStack(
+                                "Player.set_inventory_stack",
+                                stackId,
+                                stack -> {
+                                    if (inventorySlot("Player.set_inventory_stack", slot)) {
+                                        stacks.setInventoryStack(player, (int) slot, stack);
+                                    }
+                                    return null;
+                                },
+                                null),
+                null);
+    }
+
+    public static String item_block(long itemId, double damage) {
+        return withWorld(
+                "item_block",
+                "item",
+                itemId,
+                (access, item) -> access.itemBlock(item, (int) damage),
+                "");
+    }
+
+    public static double item_max_damage(long itemId) {
+        return withStacks(
+                "item_max_damage",
+                "item",
+                itemId,
+                (stacks, item) -> (double) stacks.maxDamage(item),
+                0.0);
+    }
+
+    /** No ore dictionary before Forge's: an item matches itself at its damage alone. */
+    public static boolean ore_matches(
+            long itemId, double damage, long otherId, double otherDamage) {
+        return withEntity(
+                "ore_matches",
+                "item",
+                itemId,
+                item ->
+                        withEntity(
+                                "ore_matches",
+                                "item",
+                                otherId,
+                                other -> item == other && damage == otherDamage,
+                                false),
+                false);
+    }
+
+    public static void ItemStack_clear_custom_name(long stackId) {
+        worldChanged();
+        withStacks(
+                "ItemStack.clear_custom_name",
+                "item stack",
+                stackId,
+                (stacks, stack) -> {
+                    stacks.setCustomName(stack, null);
+                    return null;
+                },
+                null);
+    }
+
+    public static long BlockEntity_get_saved_list_stack(
+            long blockEntityId, String name, double index) {
+        return withSavedRecord(
+                "get_saved_list_stack",
+                blockEntityId,
+                name,
+                index,
+                (blockEntity, record) -> {
+                    GrugStacks stacks = stacks("BlockEntity.get_saved_list_stack");
+                    Object stack = record.stack();
+                    return stackOption(
+                            stack == null || stacks == null ? null : stacks.copyStack(stack));
+                },
+                () -> stackOption(null));
+    }
+
+    public static void BlockEntity_set_saved_list_stack(
+            long blockEntityId, String name, double index, long stackId) {
+        worldChanged();
+        withSavedRecord(
+                "set_saved_list_stack",
+                blockEntityId,
+                name,
+                index,
+                (blockEntity, record) ->
+                        withStacks(
+                                "BlockEntity.set_saved_list_stack",
+                                "item stack",
+                                stackId,
+                                (stacks, stack) -> {
+                                    GrugSavedLists.setStack(
+                                            blockEntity, record, stacks.copyStack(stack));
+                                    return null;
+                                },
+                                null),
+                NO_RESULT);
+    }
+
+    public static double BlockEntity_get_viewer_count(long blockEntityId) {
+        return (double)
+                GrugCore.getAdapter()
+                        .viewerCount(HostFunctionHelpers.resolveBlockEntity(blockEntityId));
     }
 }

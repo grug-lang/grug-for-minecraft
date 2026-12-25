@@ -2245,6 +2245,14 @@ public interface ModLoaderAdapter {
             double endY,
             double endZ);
 
+    /** How many players have a screen open over this block entity's inventory. */
+    default int viewerCount(Object blockEntity) {
+        Grug.hostFunctionErrorHappened(
+                Grug.statePtr,
+                "BlockEntity.get_viewer_count is not implemented on this loader yet (#2439).");
+        return 0;
+    }
+
     /** Redstone dust of this colour, given as 0xRRGGBB. Plain dust where a loader has no colour. */
     default void addColoredDust(Object level, double x, double y, double z, int rgb) {
         addRedstoneDust(level, x, y, z);

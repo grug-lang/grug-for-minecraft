@@ -266,6 +266,11 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
     }
 
     @Override
+    public int viewerCount(Object blockEntity) {
+        return getSide() == GrugSide.CLIENT && GrugScreen.isOpenOver(blockEntity) ? 1 : 0;
+    }
+
+    @Override
     public void consumeCraftingIngredients(Object blockEntityObj, double startSlot) {
         Inventory inv = (Inventory) blockEntityObj;
         // Alpha has no recipe remainders (like the empty bucket from a milk bucket)

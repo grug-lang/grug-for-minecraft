@@ -46,6 +46,13 @@ public class GrugScreen extends InventoryMenuScreen {
     private final int windowId;
 
     /** A GUI the client opens itself, in singleplayer, where it also owns the slots. */
+    /** Whether the screen now showing is over this inventory, for a lid that rises for it. */
+    public static boolean isOpenOver(Object inventory) {
+        Object screen = MinecraftInstance.get().screen;
+        return screen instanceof GrugScreen
+                && ((GrugScreen) screen).menu.blockInventory == inventory;
+    }
+
     public GrugScreen(
             PlayerInventory playerInventory,
             Inventory blockInventory,

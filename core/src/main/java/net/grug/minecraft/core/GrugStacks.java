@@ -1,5 +1,7 @@
 package net.grug.minecraft.core;
 
+import net.grug.minecraft.grug.Grug;
+
 /**
  * What a loader does with a whole item stack, beyond the item, damage and count that {@link
  * ModLoaderAdapter} already reads (#2439). A loader answers {@link ModLoaderAdapter#stacks()} with
@@ -67,4 +69,21 @@ public interface GrugStacks {
      * which is this recipe's own copy. A later recipe for the same input and damage replaces it.
      */
     void addSmeltingRecipe(Object item, int damage, Object output, float experience);
+
+    /** The damage the item breaks at, 0 for one that takes none. */
+    default int maxDamage(Object item) {
+        return 0;
+    }
+
+    /** The hotbar slot the player's hand is on, 0 to 8. */
+    default int heldSlot(Object player) {
+        return 0;
+    }
+
+    /** Puts a copy of the stack in inventory slot 0 to 35, replacing what was there. */
+    default void setInventoryStack(Object player, int slot, Object stack) {
+        Grug.hostFunctionErrorHappened(
+                Grug.statePtr,
+                "Player.set_inventory_stack is not implemented on this loader yet (#2439).");
+    }
 }
