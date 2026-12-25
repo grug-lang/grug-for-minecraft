@@ -148,11 +148,11 @@ class HostFunctionsEntityAccessTest {
     void theBlockContextReadsTheClickingPlayer() {
         long context = blockContext(player);
         assertTrue(HostFunctions.BlockUseContext_is_sneaking(context));
-        hit = GrugEntityAccess.RayHit.block(1, 2, 3, 4);
+        hit = GrugEntityAccess.RayHit.block(1, 2, 3, 4, 1.5, 2.0, 3.5);
         assertEquals(4, HostFunctions.BlockUseContext_get_face(context));
-        hit = GrugEntityAccess.RayHit.block(1, 2, 4, 4);
+        hit = GrugEntityAccess.RayHit.block(1, 2, 4, 4, 1.5, 2.0, 3.5);
         assertEquals(-1, HostFunctions.BlockUseContext_get_face(context));
-        hit = GrugEntityAccess.RayHit.entity(entity);
+        hit = GrugEntityAccess.RayHit.entity(entity, 4.0, 5.0, 6.0);
         assertEquals(-1, HostFunctions.BlockUseContext_get_face(context));
         hit = null;
         assertEquals(-1, HostFunctions.BlockUseContext_get_face(context));
@@ -282,13 +282,17 @@ class HostFunctionsEntityAccessTest {
     void rayTraceAndHits() {
         long id = id(GrugEntityType.Player, player);
         assertNull(unwrap(HostFunctions.Player_ray_trace(id, 5)));
-        hit = GrugEntityAccess.RayHit.block(1, 2, 3, 4);
+        hit = GrugEntityAccess.RayHit.block(1, 2, 3, 4, 1.5, 2.0, 3.5);
         Object blockHit = unwrap(HostFunctions.Player_ray_trace(id, 5));
         long blockId = id(GrugEntityType.RayHit, blockHit);
         assertEquals(new BlockPos(1, 2, 3), unwrap(HostFunctions.RayHit_block_pos(blockId)));
         assertNull(unwrap(HostFunctions.RayHit_entity(blockId)));
         assertEquals(4, HostFunctions.RayHit_face(blockId));
-        long entityHit = id(GrugEntityType.RayHit, GrugEntityAccess.RayHit.entity(entity));
+        assertEquals(
+                new Vec3(1.5, 2.0, 3.5),
+                GrugEntities.entityData.get(HostFunctions.RayHit_position(blockId)).object);
+        long entityHit =
+                id(GrugEntityType.RayHit, GrugEntityAccess.RayHit.entity(entity, 4.0, 5.0, 6.0));
         assertNull(unwrap(HostFunctions.RayHit_block_pos(entityHit)));
         assertSame(entity, unwrap(HostFunctions.RayHit_entity(entityHit)));
         assertEquals(-1, HostFunctions.RayHit_face(entityHit));

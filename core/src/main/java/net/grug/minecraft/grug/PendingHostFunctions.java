@@ -372,11 +372,6 @@ class PendingHostFunctions {
         unsupported("PrimedBlock.spawn");
     }
 
-    public static long RayHit_position(long a0) {
-        unsupported("RayHit.position");
-        return 0L;
-    }
-
     public static void RenderContext_draw_block_box(
             long a0,
             long a1,

@@ -103,6 +103,7 @@ public class Grug125EntityAccess implements GrugEntityAccess {
                         Vec3D.createVector(player.posX, player.posY, player.posZ), end);
         double nearest = block == null ? reach : eye.distanceTo(block.hitVec);
         Entity found = null;
+        Vec3D foundAt = null;
         AxisAlignedBB swept =
                 player.boundingBox
                         .addCoord(look.xCoord * reach, look.yCoord * reach, look.zCoord * reach)
@@ -116,11 +117,20 @@ public class Grug125EntityAccess implements GrugEntityAccess {
             if (hit != null && eye.distanceTo(hit.hitVec) < nearest) {
                 nearest = eye.distanceTo(hit.hitVec);
                 found = entity;
+                foundAt = hit.hitVec;
             }
         }
-        if (found != null) return RayHit.entity(found);
+        if (found != null)
+            return RayHit.entity(found, foundAt.xCoord, foundAt.yCoord, foundAt.zCoord);
         return block == null || block.typeOfHit != EnumMovingObjectType.TILE
                 ? null
-                : RayHit.block(block.blockX, block.blockY, block.blockZ, block.sideHit);
+                : RayHit.block(
+                        block.blockX,
+                        block.blockY,
+                        block.blockZ,
+                        block.sideHit,
+                        block.hitVec.xCoord,
+                        block.hitVec.yCoord,
+                        block.hitVec.zCoord);
     }
 }

@@ -1,6 +1,7 @@
 package net.grug.minecraft.core;
 
 import net.grug.minecraft.grug.BlockPos;
+import net.grug.minecraft.grug.Vec3;
 
 /**
  * What a loader does with players, entities and dropped items for AE2 (#2439). A loader answers
@@ -60,19 +61,22 @@ public interface GrugEntityAccess {
         public final BlockPos block;
         public final Object entity;
         public final int face;
+        public final Vec3 position;
 
-        private RayHit(BlockPos block, Object entity, int face) {
+        private RayHit(BlockPos block, Object entity, int face, Vec3 position) {
             this.block = block;
             this.entity = entity;
             this.face = face;
+            this.position = position;
         }
 
-        public static RayHit block(int x, int y, int z, int face) {
-            return new RayHit(new BlockPos(x, y, z), null, face);
+        public static RayHit block(
+                int x, int y, int z, int face, double hitX, double hitY, double hitZ) {
+            return new RayHit(new BlockPos(x, y, z), null, face, new Vec3(hitX, hitY, hitZ));
         }
 
-        public static RayHit entity(Object entity) {
-            return new RayHit(null, entity, -1);
+        public static RayHit entity(Object entity, double hitX, double hitY, double hitZ) {
+            return new RayHit(null, entity, -1, new Vec3(hitX, hitY, hitZ));
         }
     }
 }

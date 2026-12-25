@@ -99,6 +99,7 @@ final class GrugEntityAccess1710 implements GrugEntityAccess {
                 world.rayTraceBlocks(Vec3.createVectorHelper(player.posX, eyeY, player.posZ), end);
         double nearest = block == null ? reach : eye.distanceTo(block.hitVec);
         Entity found = null;
+        Vec3 foundAt = null;
         for (Object candidate :
                 world.getEntitiesWithinAABBExcludingEntity(
                         player,
@@ -116,11 +117,20 @@ final class GrugEntityAccess1710 implements GrugEntityAccess {
             if (hit != null && eye.distanceTo(hit.hitVec) < nearest) {
                 nearest = eye.distanceTo(hit.hitVec);
                 found = entity;
+                foundAt = hit.hitVec;
             }
         }
-        if (found != null) return RayHit.entity(found);
+        if (found != null)
+            return RayHit.entity(found, foundAt.xCoord, foundAt.yCoord, foundAt.zCoord);
         return block == null
                 ? null
-                : RayHit.block(block.blockX, block.blockY, block.blockZ, block.sideHit);
+                : RayHit.block(
+                        block.blockX,
+                        block.blockY,
+                        block.blockZ,
+                        block.sideHit,
+                        block.hitVec.xCoord,
+                        block.hitVec.yCoord,
+                        block.hitVec.zCoord);
     }
 }

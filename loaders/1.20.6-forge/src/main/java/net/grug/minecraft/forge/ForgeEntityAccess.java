@@ -107,11 +107,20 @@ public class ForgeEntityAccess implements GrugEntityAccess {
                         swept,
                         candidate -> candidate instanceof LivingEntity && candidate.isPickable(),
                         nearest);
-        if (entity != null) return RayHit.entity(entity.getEntity());
+        if (entity != null) {
+            Vec3 at = entity.getLocation();
+            return RayHit.entity(entity.getEntity(), at.x, at.y, at.z);
+        }
         if (block.getType() != HitResult.Type.BLOCK) return null;
         BlockHitResult hit = (BlockHitResult) block;
         BlockPos pos = hit.getBlockPos();
         return RayHit.block(
-                pos.getX(), pos.getY(), pos.getZ(), hit.getDirection().get3DDataValue());
+                pos.getX(),
+                pos.getY(),
+                pos.getZ(),
+                hit.getDirection().get3DDataValue(),
+                hit.getLocation().x,
+                hit.getLocation().y,
+                hit.getLocation().z);
     }
 }

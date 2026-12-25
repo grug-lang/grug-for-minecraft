@@ -6199,6 +6199,17 @@ public class HostFunctions extends PendingHostFunctions {
                 0L);
     }
 
+    public static long RayHit_position(long hitId) {
+        return withEntity(
+                "RayHit.position",
+                "ray hit",
+                hitId,
+                object ->
+                        GrugEntities.addEntity(
+                                GrugEntityType.Vec3, ((GrugEntityAccess.RayHit) object).position),
+                0L);
+    }
+
     public static double RayHit_face(long hitId) {
         return withEntity(
                 "RayHit.face",

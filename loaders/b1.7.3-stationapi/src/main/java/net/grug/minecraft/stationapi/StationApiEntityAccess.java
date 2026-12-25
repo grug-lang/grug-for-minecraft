@@ -107,6 +107,7 @@ public class StationApiEntityAccess implements GrugEntityAccess {
         HitResult block = player.world.raycast(Vec3d.create(player.x, eyeY, player.z), end);
         double nearest = block == null ? reach : eye.distanceTo(block.pos);
         Entity found = null;
+        Vec3d foundAt = null;
         Box swept =
                 player.boundingBox
                         .stretch(look.x * reach, look.y * reach, look.z * reach)
@@ -119,11 +120,19 @@ public class StationApiEntityAccess implements GrugEntityAccess {
             if (hit != null && eye.distanceTo(hit.pos) < nearest) {
                 nearest = eye.distanceTo(hit.pos);
                 found = entity;
+                foundAt = hit.pos;
             }
         }
-        if (found != null) return RayHit.entity(found);
+        if (found != null) return RayHit.entity(found, foundAt.x, foundAt.y, foundAt.z);
         return block == null || block.type != HitResultType.BLOCK
                 ? null
-                : RayHit.block(block.blockX, block.blockY, block.blockZ, block.side);
+                : RayHit.block(
+                        block.blockX,
+                        block.blockY,
+                        block.blockZ,
+                        block.side,
+                        block.pos.x,
+                        block.pos.y,
+                        block.pos.z);
     }
 }

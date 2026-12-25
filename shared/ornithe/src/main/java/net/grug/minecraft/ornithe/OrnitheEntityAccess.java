@@ -119,6 +119,7 @@ public abstract class OrnitheEntityAccess implements GrugEntityAccess {
         HitResult block = world.rayTrace(Vec3d.of(player.x, eyeY, player.z), end);
         double nearest = block == null ? reach : eye.distanceTo(block.facePos);
         Entity found = null;
+        Vec3d foundAt = null;
         Box swept =
                 player.shape
                         .expanded(look.x * reach, look.y * reach, look.z * reach)
@@ -131,11 +132,19 @@ public abstract class OrnitheEntityAccess implements GrugEntityAccess {
             if (hit != null && eye.distanceTo(hit.facePos) < nearest) {
                 nearest = eye.distanceTo(hit.facePos);
                 found = entity;
+                foundAt = hit.facePos;
             }
         }
-        if (found != null) return RayHit.entity(found);
+        if (found != null) return RayHit.entity(found, foundAt.x, foundAt.y, foundAt.z);
         return block == null || !isBlock(block)
                 ? null
-                : RayHit.block(block.x, block.y, block.z, block.face);
+                : RayHit.block(
+                        block.x,
+                        block.y,
+                        block.z,
+                        block.face,
+                        block.facePos.x,
+                        block.facePos.y,
+                        block.facePos.z);
     }
 }
