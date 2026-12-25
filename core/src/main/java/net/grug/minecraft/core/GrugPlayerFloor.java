@@ -114,7 +114,7 @@ public final class GrugPlayerFloor {
      * <p>A dedicated server holds a restored player where the teleport put them for as long as a
      * wait blocks its thread, while the joined client keeps ticking and falls. A position saved on
      * a block that the test then removed therefore never matches the client's camera, so the
-     * restore waits at the resting height.
+     * restore asks how far the client would fall before it waits.
      */
     public static double restingFeet(BlockSource blocks, double x, double feetY, double z) {
         double rest = Double.NEGATIVE_INFINITY;
