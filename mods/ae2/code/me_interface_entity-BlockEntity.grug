@@ -75,6 +75,7 @@ local _finish(store: Store, node: number) {
         tag: number = me.get_saved_list_number("bus_pending", index, "tag")
         got: number = store.get_number(_res_key("res_ext", tag))
         item_opt: Option[Item] = me.get_saved_list_item("bus_pending", index)
+        _back_off(got)
         if got > 0 and item_opt.has() {
             _add(store, node, item_opt.unwrap(), me.get_saved_list_number("bus_pending", index, "damage"), got)
         } else if item_opt.has() and me.get_item_count_in_slot(18) > 0 {
@@ -125,6 +126,11 @@ local _craft_request(store: Store, grid: string, item: Item, damage: number, cou
 # as a bus works its queue; the answered request is added to the slots by _finish.
 local _plan(store: Store, node: number, grid: string) {
     if _busy() {
+        return
+    }
+    wait: number = me.get_saved_number("plan_wait")
+    if wait > 0 {
+        me.set_saved_number("plan_wait", wait - 1)
         return
     }
     slot: number = 0
@@ -814,4 +820,15 @@ local _publish_name(store: Store, node: number) {
     }
     store.set_list_text("ifterm_rows", row, "name", name)
     store.set_list_number("ifterm_rows", row, "seen", store.get_number("tick_no"))
+}
+
+# TickRates.Interface is 5 to 120: a request the network answers with something is urgent and the next
+# goes in 5 ticks, and each one it answers with nothing slows the interval by a tick, up to 120.
+local _back_off(got: number) {
+    rate: number = 5
+    if got <= 0 {
+        rate = Math.min(120, Math.max(5, me.get_saved_number("plan_rate")) + 1)
+    }
+    me.set_saved_number("plan_rate", rate)
+    me.set_saved_number("plan_wait", rate - 1)
 }

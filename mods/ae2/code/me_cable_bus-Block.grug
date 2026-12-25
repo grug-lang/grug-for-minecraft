@@ -1947,6 +1947,7 @@ local _config_set(entity: BlockEntity, list: string, side: number, slot: number,
 # cursor empties it. An interface slot also keeps a count: the left button sets the carried stack's,
 # and the right one adds or removes one.
 local _ghost_click(entity: BlockEntity, player: Player, type: number, side: number, argument: string) {
+    entity.set_saved_number(String.concat("plan_wait_", String.from_number(side)), 0)
     colon: number = String.index_of(argument, ":")
     if colon < 0 {
         return

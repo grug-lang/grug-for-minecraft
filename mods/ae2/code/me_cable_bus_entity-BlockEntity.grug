@@ -2980,6 +2980,7 @@ local _iface_finish(store: Store, node: number, side: number) {
         tag: number = me.get_saved_list_number("bus_pending", index, "tag")
         got: number = store.get_number(_res_key("res_ext", tag))
         item_opt: Option[Item] = me.get_saved_list_item("bus_pending", index)
+        _iface_back_off(side, got)
         if got > 0 and item_opt.has() {
             _iface_add(store, node, side, item_opt.unwrap(), me.get_saved_list_number("bus_pending", index, "damage"), got)
         } else if item_opt.has() and me.get_saved_number(_saved("iface_crafting", side)) != 0 {
@@ -3013,6 +3014,11 @@ local _iface_craft(store: Store, node: number, side: number, item: Item, damage:
 # tick as a bus works its queue; the answered request is added to the slots by _iface_finish.
 local _iface_plan(store: Store, node: number, side: number, grid: string) {
     if _iface_busy(side) {
+        return
+    }
+    wait: number = me.get_saved_number(_saved("plan_wait", side))
+    if wait > 0 {
+        me.set_saved_number(_saved("plan_wait", side), wait - 1)
         return
     }
     slot: number = 0
@@ -3978,4 +3984,15 @@ local _slab(ctx: RenderContext, block: Item, meta: number, side: number, u1: num
     } else {
         ctx.draw_block_box(block, meta, near, v1, u1, far, v2, u2)
     }
+}
+
+# TickRates.Interface is 5 to 120: a request the network answers with something is urgent and the next
+# goes in 5 ticks, and each one it answers with nothing slows the interval by a tick, up to 120.
+local _iface_back_off(side: number, got: number) {
+    rate: number = 5
+    if got <= 0 {
+        rate = Math.min(120, Math.max(5, me.get_saved_number(_saved("plan_rate", side))) + 1)
+    }
+    me.set_saved_number(_saved("plan_rate", side), rate)
+    me.set_saved_number(_saved("plan_wait", side), rate - 1)
 }

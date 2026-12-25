@@ -178,6 +178,7 @@ local _iface_panel(player: Player, entity: BlockEntity) {
 # stack with its count, or clears the slot with an empty cursor, and the right one adds or removes
 # one. The middle button does nothing.
 local _ghost_click(entity: BlockEntity, player: Player, argument: string) {
+    entity.set_saved_number("plan_wait", 0)
     colon: number = String.index_of(argument, ":")
     if colon < 0 {
         return
