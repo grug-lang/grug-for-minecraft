@@ -14,9 +14,6 @@
 #   own use runs first (the reference's onItemUseFirst runs before it).
 # - The clicked face stands in for the reference's hit vector when it looks for a monitor.
 # - The status is a snapshot taken on the click; the reference refreshes it while it is open.
-# - No Energy Generation line, and usage is the last tick's draw, not the reference's average: the
-#   network keeps neither an injection rate nor an average.
-# - Maximum power counts the energy cells only, not the controller's own 8000 AE buffer.
 # - Machines are listed in node order, not by name, in the host item view's 18 pixel columns, with no
 #   scroll bar position, Installed or Passive Drain tooltip and no power unit button.
 export init(ctx: ItemInitContext) {
@@ -124,8 +121,10 @@ local _open_status(level: Level, store: Store, player: Player, stack: ItemStack,
     layout.add_text("Network Details", 8, 6, ink)
     layout.add_text(String.concat("Stored Power: ", _power(store.get_list_number(row, 0, "stored_power"))), 13, 16, ink)
     layout.add_text(String.concat("Max Power: ", _power(maximum)), 13, 26, ink)
-    usage: string = String.concat("Energy Usage: ", _power(store.get_list_number(row, 0, "drained")))
+    usage: string = String.concat("Energy Usage: ", _power(store.get_list_number(row, 0, "average_drain")))
     layout.add_text(String.concat(usage, "/t"), 13, 123, ink)
+    generated: string = String.concat("Energy Generation: ", _power(store.get_list_number(row, 0, "average_injection")))
+    layout.add_text(String.concat(generated, "/t"), 13, 133, ink)
     layout.add_item_view(list, 24, 42, 5)
     layout.open_item(player, stack)
 }
@@ -170,7 +169,9 @@ local _prefix(steps: number) string {
 # What each energy cell can hold, the same numbers its block entity caps its power at. The creative
 # cell's is Long.MAX_VALUE / 10000.
 local _capacity(block: string) number {
-    if block == "grug:me_energy_cell" {
+    if block == "grug:me_controller" {
+        return 8000
+    } else if block == "grug:me_energy_cell" {
         return 200000
     } else if block == "grug:me_dense_energy_cell" {
         return 1600000
