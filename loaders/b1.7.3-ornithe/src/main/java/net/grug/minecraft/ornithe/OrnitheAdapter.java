@@ -118,6 +118,13 @@ import java.util.Map;
 
 public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAdapter {
 
+    /** The item of {@code itemObj}, which is a block where the name resolved to one. */
+    private static Item asItem(Object itemObj) {
+        return itemObj instanceof Block
+                ? new ItemStack((Block) itemObj, 1).getItem()
+                : (Item) itemObj;
+    }
+
     @Override
     public boolean appliesBlockDeclaration(String method) {
         return method.equals("BlockInitContext.set_harvest_tool")
@@ -272,7 +279,7 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
     @Override
     public double countItemInInventory(Object blockEntityObj, Object itemObj, double damage) {
         Inventory inv = (Inventory) blockEntityObj;
-        Item item = (Item) itemObj;
+        Item item = asItem(itemObj);
         int total = 0;
         for (int i = 0; i < inv.getSize(); i++) {
             ItemStack stack = inv.getItem(i);
@@ -301,7 +308,7 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
     public double extractItemFromInventory(
             Object blockEntityObj, Object itemObj, double damage, double amount) {
         Inventory inv = (Inventory) blockEntityObj;
-        Item item = (Item) itemObj;
+        Item item = asItem(itemObj);
         int remainingToExtract = (int) amount;
         for (int i = 0; i < inv.getSize() && remainingToExtract > 0; i++) {
             if (!GrugSlotAccess.isExtractable(blockEntityObj, i)) continue;
@@ -331,7 +338,7 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
             return 0;
         }
         Inventory inv = (Inventory) blockEntityObj;
-        Item item = (Item) itemObj;
+        Item item = asItem(itemObj);
         int meta = (int) damage;
         int maxSize = new ItemStack(item, 1).getMaxSize();
         int remaining = (int) amount;
@@ -432,7 +439,7 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
             double amount,
             boolean commit) {
         Inventory inv = (Inventory) blockEntityObj;
-        Item item = (Item) itemObj;
+        Item item = asItem(itemObj);
         int meta = (int) damage;
         int maxSize = new ItemStack(item, 1).getMaxSize();
         ItemStack stack = inv.getItem((int) slot);
@@ -956,7 +963,7 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
             Item blockItem = itemForBlock((Block) itemObj);
             return blockItem == null ? null : blockItem.getTranslationKey();
         }
-        return ((Item) itemObj).getTranslationKey();
+        return asItem(itemObj).getTranslationKey();
     }
 
     /** The item the game keeps for a block at {@code block.id}, or null where the game has none. */
@@ -976,7 +983,7 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
             // grug mod when grug declared it, and to the game otherwise.
             return itemObj instanceof GrugBlock ? "grug" : null;
         }
-        Item item = (Item) itemObj;
+        Item item = asItem(itemObj);
         if (item instanceof GrugItem) {
             return "grug";
         }
@@ -996,12 +1003,12 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
             Item blockItem = itemForBlock((Block) itemObj);
             return blockItem == null ? null : blockItem.getDisplayName();
         }
-        return ((Item) itemObj).getDisplayName();
+        return asItem(itemObj).getDisplayName();
     }
 
     @Override
     public int getItemMaxStack(Object itemObj) {
-        return ((Item) itemObj).getMaxStackSize();
+        return asItem(itemObj).getMaxStackSize();
     }
 
     @Override
@@ -1021,7 +1028,7 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
             // block is not an item here, so it leaves no item behind.
             return null;
         }
-        return ((Item) itemObj).getRecipeRemainder();
+        return asItem(itemObj).getRecipeRemainder();
     }
 
     /**
@@ -1118,7 +1125,7 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
     public void setCarriedItem(Object itemObj) {
         PlayerEntity player = (PlayerEntity) testPlayer();
         if (player == null) return;
-        player.inventory.setCursorItem(itemObj == null ? null : new ItemStack((Item) itemObj));
+        player.inventory.setCursorItem(itemObj == null ? null : new ItemStack(asItem(itemObj)));
     }
 
     @Override
@@ -2304,7 +2311,7 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
     @GrugGenerated("item stack: the block form is not reachable from a grug item")
     private static ItemStack itemStack(Object itemObj) {
         if (itemObj instanceof Item) {
-            Item item = (Item) itemObj;
+            Item item = asItem(itemObj);
             return new ItemStack(item);
         }
         return new ItemStack((Block) itemObj);

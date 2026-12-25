@@ -452,7 +452,7 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
             double amount,
             boolean commit) {
         Inventory inv = (Inventory) blockEntityObj;
-        Item item = (Item) itemObj;
+        Item item = asItem(itemObj);
         int meta = (int) damage;
         int maxSize = new ItemStack(item, 1).getMaxSize();
         ItemStack stack = inv.getItem((int) slot);
@@ -1000,7 +1000,7 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
             int blockId = ((Block) itemObj).id;
             return itemObj instanceof GrugBlock ? blockName(blockId) : "vanilla:" + blockId;
         }
-        Item item = (Item) itemObj;
+        Item item = asItem(itemObj);
         if (item instanceof GrugItem) {
             net.grug.minecraft.grug.GrugItemData data =
                     GrugDeclarations.itemDataByFileId.get(((GrugItem) item).itemFileId);
@@ -1026,7 +1026,7 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
             // grug mod when grug declared it, and to the game otherwise.
             return itemObj instanceof GrugBlock ? "grug" : null;
         }
-        Item item = (Item) itemObj;
+        Item item = asItem(itemObj);
         if (item instanceof GrugItem) {
             return "grug";
         }
@@ -1036,7 +1036,7 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
 
     @Override
     public int getItemMaxStack(Object itemObj) {
-        return ((Item) itemObj).getMaxStackSize();
+        return asItem(itemObj).getMaxStackSize();
     }
 
     @Override
@@ -1146,7 +1146,7 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
     public void setCarriedItem(Object itemObj) {
         PlayerEntity player = (PlayerEntity) testPlayer();
         if (player == null) return;
-        player.inventory.cursorItem = itemObj == null ? null : new ItemStack((Item) itemObj);
+        player.inventory.cursorItem = itemObj == null ? null : new ItemStack(asItem(itemObj));
     }
 
     @Override
@@ -1893,7 +1893,7 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
     public Object createItemStack(Object itemObj, double damage, double count) {
         ItemStack stack;
         if (itemObj instanceof Item) {
-            Item item = (Item) itemObj;
+            Item item = asItem(itemObj);
             stack = new ItemStack(item, (int) count);
         } else {
             stack = new ItemStack((Block) itemObj, (int) count);

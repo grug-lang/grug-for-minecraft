@@ -89,6 +89,7 @@ export tick(ctx: TestTickContext) {
     }
 }
 
+# A recipe naming an item this version registers none of is skipped: it cannot be laid out.
 local _batch_0(ctx: TestTickContext, level: Level, x: number, y: number, z: number) {
     # 0: decorative_certus_0.json
     grid0: BlockEntity = _grid(ctx, level, x - 6 + 0, y + 0, z - 6 + 0)
@@ -119,17 +120,16 @@ local _batch_0(ctx: TestTickContext, level: Level, x: number, y: number, z: numb
     _check(ctx, grid3, 3, item(resource_location("grug:me_fluix_block")), 1)
 
     # 4: decorative_crystals_4.json
-    grid4: BlockEntity = _grid(ctx, level, x - 6 + 4, y + 0, z - 6 + 0)
-    grid4.set_item_in_slot(0, item(resource_location("grug:me_pure_nether_quartz_crystal")), 1)
-    grid4.set_item_in_slot(1, item(resource_location("grug:me_pure_nether_quartz_crystal")), 1)
-    grid4.set_item_in_slot(2, item(resource_location("grug:me_pure_nether_quartz_crystal")), 1)
-    grid4.set_item_in_slot(3, item(resource_location("grug:me_pure_nether_quartz_crystal")), 1)
-    grid4.set_item_in_slot(5, item(resource_location("grug:me_pure_nether_quartz_crystal")), 1)
-    grid4.set_item_in_slot(6, item(resource_location("grug:me_pure_nether_quartz_crystal")), 1)
-    grid4.set_item_in_slot(7, item(resource_location("grug:me_pure_nether_quartz_crystal")), 1)
-    grid4.set_item_in_slot(8, item(resource_location("grug:me_pure_nether_quartz_crystal")), 1)
-    # Alpha has no Nether quartz block for this recipe to make.
     if find_item(resource_location("minecraft:quartz_block")).has() {
+        grid4: BlockEntity = _grid(ctx, level, x - 6 + 4, y + 0, z - 6 + 0)
+        grid4.set_item_in_slot(0, item(resource_location("grug:me_pure_nether_quartz_crystal")), 1)
+        grid4.set_item_in_slot(1, item(resource_location("grug:me_pure_nether_quartz_crystal")), 1)
+        grid4.set_item_in_slot(2, item(resource_location("grug:me_pure_nether_quartz_crystal")), 1)
+        grid4.set_item_in_slot(3, item(resource_location("grug:me_pure_nether_quartz_crystal")), 1)
+        grid4.set_item_in_slot(5, item(resource_location("grug:me_pure_nether_quartz_crystal")), 1)
+        grid4.set_item_in_slot(6, item(resource_location("grug:me_pure_nether_quartz_crystal")), 1)
+        grid4.set_item_in_slot(7, item(resource_location("grug:me_pure_nether_quartz_crystal")), 1)
+        grid4.set_item_in_slot(8, item(resource_location("grug:me_pure_nether_quartz_crystal")), 1)
         _check(ctx, grid4, 4, item(resource_location("minecraft:quartz_block")), 1)
     }
 
@@ -164,10 +164,12 @@ local _batch_0(ctx: TestTickContext, level: Level, x: number, y: number, z: numb
     _check(ctx, grid7, 7, item(resource_location("grug:me_charged_quartz_fixture")), 2)
 
     # 8: decorative_fixtures_8.json
-    grid8: BlockEntity = _grid(ctx, level, x - 6 + 8, y + 0, z - 6 + 0)
-    grid8.set_item_in_slot(0, item(resource_location("minecraft:quartz")), 1)
-    grid8.set_item_in_slot(1, item(resource_location("minecraft:iron_ingot")), 1)
-    _check(ctx, grid8, 8, item(resource_location("grug:me_light_detecting_fixture")), 1)
+    if find_item(resource_location("minecraft:quartz")).has() {
+        grid8: BlockEntity = _grid(ctx, level, x - 6 + 8, y + 0, z - 6 + 0)
+        grid8.set_item_in_slot(0, item(resource_location("minecraft:quartz")), 1)
+        grid8.set_item_in_slot(1, item(resource_location("minecraft:iron_ingot")), 1)
+        _check(ctx, grid8, 8, item(resource_location("grug:me_light_detecting_fixture")), 1)
+    }
 
     # 9: decorative_fixtures_8_alt2.json
     grid9: BlockEntity = _grid(ctx, level, x - 6 + 9, y + 0, z - 6 + 0)
@@ -202,11 +204,13 @@ local _batch_0(ctx: TestTickContext, level: Level, x: number, y: number, z: numb
     _check(ctx, grid11, 11, item(resource_location("grug:me_quartz_glass")), 4)
 
     # 12: decorative_quartzglass_10.json
-    grid12: BlockEntity = _grid(ctx, level, x - 6 + 12, y + 0, z - 6 + 0)
-    grid12.set_item_in_slot(0, item(resource_location("minecraft:glowstone_dust")), 1)
-    grid12.set_item_in_slot(1, item(resource_location("grug:me_quartz_glass")), 1)
-    grid12.set_item_in_slot(2, item(resource_location("minecraft:glowstone_dust")), 1)
-    _check(ctx, grid12, 12, item(resource_location("grug:me_vibrant_quartz_glass")), 1)
+    if find_item(resource_location("minecraft:glowstone_dust")).has() {
+        grid12: BlockEntity = _grid(ctx, level, x - 6 + 12, y + 0, z - 6 + 0)
+        grid12.set_item_in_slot(0, item(resource_location("minecraft:glowstone_dust")), 1)
+        grid12.set_item_in_slot(1, item(resource_location("grug:me_quartz_glass")), 1)
+        grid12.set_item_in_slot(2, item(resource_location("minecraft:glowstone_dust")), 1)
+        _check(ctx, grid12, 12, item(resource_location("grug:me_vibrant_quartz_glass")), 1)
+    }
 
     # 13: decorative_skystone_11.json
     grid13: BlockEntity = _grid(ctx, level, x - 6 + 13, y + 0, z - 6 + 0)
@@ -404,22 +408,28 @@ local _batch_2(ctx: TestTickContext, level: Level, x: number, y: number, z: numb
     _check(ctx, grid36, 36, item(resource_location("grug:me_capacity_card")), 1)
 
     # 37: materials_cards_33.json
-    grid37: BlockEntity = _grid(ctx, level, x - 6 + 9, y + 0, z - 6 + 2)
-    grid37.set_item_in_slot(0, item(resource_location("grug:me_basic_card")), 1)
-    grid37.set_item_in_slot(1, item(resource_location("minecraft:redstone_torch")), 1)
-    _check(ctx, grid37, 37, item(resource_location("grug:me_redstone_card")), 1)
+    if find_item(resource_location("minecraft:redstone_torch")).has() {
+        grid37: BlockEntity = _grid(ctx, level, x - 6 + 9, y + 0, z - 6 + 2)
+        grid37.set_item_in_slot(0, item(resource_location("grug:me_basic_card")), 1)
+        grid37.set_item_in_slot(1, item(resource_location("minecraft:redstone_torch")), 1)
+        _check(ctx, grid37, 37, item(resource_location("grug:me_redstone_card")), 1)
+    }
 
     # 38: materials_cards_34.json
-    grid38: BlockEntity = _grid(ctx, level, x - 6 + 10, y + 0, z - 6 + 2)
-    grid38.set_item_in_slot(0, item(resource_location("grug:me_advanced_card")), 1)
-    grid38.set_item_in_slot(1, item(resource_location("minecraft:wool")), 1)
-    _check(ctx, grid38, 38, item(resource_location("grug:me_fuzzy_card")), 1)
+    if find_item(resource_location("minecraft:wool")).has() {
+        grid38: BlockEntity = _grid(ctx, level, x - 6 + 10, y + 0, z - 6 + 2)
+        grid38.set_item_in_slot(0, item(resource_location("grug:me_advanced_card")), 1)
+        grid38.set_item_in_slot(1, item(resource_location("minecraft:wool")), 1)
+        _check(ctx, grid38, 38, item(resource_location("grug:me_fuzzy_card")), 1)
+    }
 
     # 39: materials_cards_35.json
-    grid39: BlockEntity = _grid(ctx, level, x - 6 + 11, y + 0, z - 6 + 2)
-    grid39.set_item_in_slot(0, item(resource_location("grug:me_advanced_card")), 1)
-    grid39.set_item_in_slot(1, item(resource_location("minecraft:redstone_torch")), 1)
-    _check(ctx, grid39, 39, item(resource_location("grug:me_inverter_card")), 1)
+    if find_item(resource_location("minecraft:redstone_torch")).has() {
+        grid39: BlockEntity = _grid(ctx, level, x - 6 + 11, y + 0, z - 6 + 2)
+        grid39.set_item_in_slot(0, item(resource_location("grug:me_advanced_card")), 1)
+        grid39.set_item_in_slot(1, item(resource_location("minecraft:redstone_torch")), 1)
+        _check(ctx, grid39, 39, item(resource_location("grug:me_inverter_card")), 1)
+    }
 
     # 40: materials_cards_36.json
     grid40: BlockEntity = _grid(ctx, level, x - 6 + 12, y + 0, z - 6 + 2)
@@ -440,11 +450,13 @@ local _batch_2(ctx: TestTickContext, level: Level, x: number, y: number, z: numb
     _check(ctx, grid42, 42, item(resource_location("grug:me_crafting_card")), 1)
 
     # 43: materials_cores_38.json
-    grid43: BlockEntity = _grid(ctx, level, x - 6 + 1, y + 0, z - 6 + 3)
-    grid43.set_item_in_slot(0, item(resource_location("minecraft:quartz")), 1)
-    grid43.set_item_in_slot(1, item(resource_location("grug:me_fluix_dust")), 1)
-    grid43.set_item_in_slot(2, item(resource_location("grug:me_logic_processor")), 1)
-    _check(ctx, grid43, 43, item(resource_location("grug:me_annihilation_core")), 2)
+    if find_item(resource_location("minecraft:quartz")).has() {
+        grid43: BlockEntity = _grid(ctx, level, x - 6 + 1, y + 0, z - 6 + 3)
+        grid43.set_item_in_slot(0, item(resource_location("minecraft:quartz")), 1)
+        grid43.set_item_in_slot(1, item(resource_location("grug:me_fluix_dust")), 1)
+        grid43.set_item_in_slot(2, item(resource_location("grug:me_logic_processor")), 1)
+        _check(ctx, grid43, 43, item(resource_location("grug:me_annihilation_core")), 2)
+    }
 
     # 44: materials_cores_38_alt2.json
     grid44: BlockEntity = _grid(ctx, level, x - 6 + 2, y + 0, z - 6 + 3)
@@ -521,30 +533,34 @@ local _batch_3(ctx: TestTickContext, level: Level, x: number, y: number, z: numb
     _check(ctx, grid53, 53, item(resource_location("grug:me_fluix_crystal")), 4)
 
     # 54: misc_fluixpearl_46.json
-    grid54: BlockEntity = _grid(ctx, level, x - 6 + 12, y + 0, z - 6 + 3)
-    grid54.set_item_in_slot(0, item(resource_location("grug:me_fluix_dust")), 1)
-    grid54.set_item_in_slot(1, item(resource_location("grug:me_fluix_crystal")), 1)
-    grid54.set_item_in_slot(2, item(resource_location("grug:me_fluix_dust")), 1)
-    grid54.set_item_in_slot(3, item(resource_location("grug:me_fluix_crystal")), 1)
-    grid54.set_item_in_slot(4, item(resource_location("minecraft:ender_pearl")), 1)
-    grid54.set_item_in_slot(5, item(resource_location("grug:me_fluix_crystal")), 1)
-    grid54.set_item_in_slot(6, item(resource_location("grug:me_fluix_dust")), 1)
-    grid54.set_item_in_slot(7, item(resource_location("grug:me_fluix_crystal")), 1)
-    grid54.set_item_in_slot(8, item(resource_location("grug:me_fluix_dust")), 1)
-    _check(ctx, grid54, 54, item(resource_location("grug:me_fluix_pearl")), 1)
+    if find_item(resource_location("minecraft:ender_pearl")).has() {
+        grid54: BlockEntity = _grid(ctx, level, x - 6 + 12, y + 0, z - 6 + 3)
+        grid54.set_item_in_slot(0, item(resource_location("grug:me_fluix_dust")), 1)
+        grid54.set_item_in_slot(1, item(resource_location("grug:me_fluix_crystal")), 1)
+        grid54.set_item_in_slot(2, item(resource_location("grug:me_fluix_dust")), 1)
+        grid54.set_item_in_slot(3, item(resource_location("grug:me_fluix_crystal")), 1)
+        grid54.set_item_in_slot(4, item(resource_location("minecraft:ender_pearl")), 1)
+        grid54.set_item_in_slot(5, item(resource_location("grug:me_fluix_crystal")), 1)
+        grid54.set_item_in_slot(6, item(resource_location("grug:me_fluix_dust")), 1)
+        grid54.set_item_in_slot(7, item(resource_location("grug:me_fluix_crystal")), 1)
+        grid54.set_item_in_slot(8, item(resource_location("grug:me_fluix_dust")), 1)
+        _check(ctx, grid54, 54, item(resource_location("grug:me_fluix_pearl")), 1)
+    }
 
     # 55: misc_fluixpearl_46_alt2.json
-    grid55: BlockEntity = _grid(ctx, level, x - 6 + 13, y + 0, z - 6 + 3)
-    grid55.set_item_in_slot(0, item(resource_location("grug:me_fluix_dust")), 1)
-    grid55.set_item_in_slot(1, item(resource_location("grug:me_pure_fluix_crystal")), 1)
-    grid55.set_item_in_slot(2, item(resource_location("grug:me_fluix_dust")), 1)
-    grid55.set_item_in_slot(3, item(resource_location("grug:me_pure_fluix_crystal")), 1)
-    grid55.set_item_in_slot(4, item(resource_location("minecraft:ender_pearl")), 1)
-    grid55.set_item_in_slot(5, item(resource_location("grug:me_pure_fluix_crystal")), 1)
-    grid55.set_item_in_slot(6, item(resource_location("grug:me_fluix_dust")), 1)
-    grid55.set_item_in_slot(7, item(resource_location("grug:me_pure_fluix_crystal")), 1)
-    grid55.set_item_in_slot(8, item(resource_location("grug:me_fluix_dust")), 1)
-    _check(ctx, grid55, 55, item(resource_location("grug:me_fluix_pearl")), 1)
+    if find_item(resource_location("minecraft:ender_pearl")).has() {
+        grid55: BlockEntity = _grid(ctx, level, x - 6 + 13, y + 0, z - 6 + 3)
+        grid55.set_item_in_slot(0, item(resource_location("grug:me_fluix_dust")), 1)
+        grid55.set_item_in_slot(1, item(resource_location("grug:me_pure_fluix_crystal")), 1)
+        grid55.set_item_in_slot(2, item(resource_location("grug:me_fluix_dust")), 1)
+        grid55.set_item_in_slot(3, item(resource_location("grug:me_pure_fluix_crystal")), 1)
+        grid55.set_item_in_slot(4, item(resource_location("minecraft:ender_pearl")), 1)
+        grid55.set_item_in_slot(5, item(resource_location("grug:me_pure_fluix_crystal")), 1)
+        grid55.set_item_in_slot(6, item(resource_location("grug:me_fluix_dust")), 1)
+        grid55.set_item_in_slot(7, item(resource_location("grug:me_pure_fluix_crystal")), 1)
+        grid55.set_item_in_slot(8, item(resource_location("grug:me_fluix_dust")), 1)
+        _check(ctx, grid55, 55, item(resource_location("grug:me_fluix_pearl")), 1)
+    }
 
     # 56: misc_grindstone_47.json
     grid56: BlockEntity = _grid(ctx, level, x - 6 + 0, y + 0, z - 6 + 4)
@@ -577,17 +593,19 @@ local _batch_3(ctx: TestTickContext, level: Level, x: number, y: number, z: numb
     _check(ctx, grid58, 58, item(resource_location("grug:me_quartz_grindstone")), 1)
 
     # 59: misc_grindstone_49_alt2.json
-    grid59: BlockEntity = _grid(ctx, level, x - 6 + 3, y + 0, z - 6 + 4)
-    grid59.set_item_in_slot(0, item(resource_location("minecraft:stone")), 1)
-    grid59.set_item_in_slot(1, item(resource_location("grug:me_wooden_gear")), 1)
-    grid59.set_item_in_slot(2, item(resource_location("minecraft:stone")), 1)
-    grid59.set_item_in_slot(3, item(resource_location("minecraft:quartz")), 1)
-    grid59.set_item_in_slot(4, item(resource_location("minecraft:stone")), 1)
-    grid59.set_item_in_slot(5, item(resource_location("minecraft:quartz")), 1)
-    grid59.set_item_in_slot(6, item(resource_location("minecraft:cobblestone")), 1)
-    grid59.set_item_in_slot(7, item(resource_location("minecraft:quartz")), 1)
-    grid59.set_item_in_slot(8, item(resource_location("minecraft:cobblestone")), 1)
-    _check(ctx, grid59, 59, item(resource_location("grug:me_quartz_grindstone")), 1)
+    if find_item(resource_location("minecraft:quartz")).has() {
+        grid59: BlockEntity = _grid(ctx, level, x - 6 + 3, y + 0, z - 6 + 4)
+        grid59.set_item_in_slot(0, item(resource_location("minecraft:stone")), 1)
+        grid59.set_item_in_slot(1, item(resource_location("grug:me_wooden_gear")), 1)
+        grid59.set_item_in_slot(2, item(resource_location("minecraft:stone")), 1)
+        grid59.set_item_in_slot(3, item(resource_location("minecraft:quartz")), 1)
+        grid59.set_item_in_slot(4, item(resource_location("minecraft:stone")), 1)
+        grid59.set_item_in_slot(5, item(resource_location("minecraft:quartz")), 1)
+        grid59.set_item_in_slot(6, item(resource_location("minecraft:cobblestone")), 1)
+        grid59.set_item_in_slot(7, item(resource_location("minecraft:quartz")), 1)
+        grid59.set_item_in_slot(8, item(resource_location("minecraft:cobblestone")), 1)
+        _check(ctx, grid59, 59, item(resource_location("grug:me_quartz_grindstone")), 1)
+    }
 
     # 60: misc_grindstone_49_alt3.json
     grid60: BlockEntity = _grid(ctx, level, x - 6 + 4, y + 0, z - 6 + 4)
@@ -632,68 +650,80 @@ local _batch_4(ctx: TestTickContext, level: Level, x: number, y: number, z: numb
     _check(ctx, grid64, 64, item(resource_location("grug:me_fluix_seed")), 2)
 
     # 65: misc_tinytnt_54.json
-    grid65: BlockEntity = _grid(ctx, level, x - 6 + 9, y + 0, z - 6 + 4)
-    grid65.set_item_in_slot(0, item(resource_location("grug:me_certus_quartz_dust")), 1)
-    grid65.set_item_in_slot(1, item(resource_location("minecraft:gunpowder")), 1)
-    grid65.set_item_in_slot(3, item(resource_location("minecraft:gunpowder")), 1)
-    grid65.set_item_in_slot(4, item(resource_location("grug:me_certus_quartz_dust")), 1)
-    _check(ctx, grid65, 65, item(resource_location("grug:me_tiny_tnt")), 1)
+    if find_item(resource_location("minecraft:gunpowder")).has() {
+        grid65: BlockEntity = _grid(ctx, level, x - 6 + 9, y + 0, z - 6 + 4)
+        grid65.set_item_in_slot(0, item(resource_location("grug:me_certus_quartz_dust")), 1)
+        grid65.set_item_in_slot(1, item(resource_location("minecraft:gunpowder")), 1)
+        grid65.set_item_in_slot(3, item(resource_location("minecraft:gunpowder")), 1)
+        grid65.set_item_in_slot(4, item(resource_location("grug:me_certus_quartz_dust")), 1)
+        _check(ctx, grid65, 65, item(resource_location("grug:me_tiny_tnt")), 1)
+    }
 
     # 66: misc_tinytnt_54_alt2.json
-    grid66: BlockEntity = _grid(ctx, level, x - 6 + 10, y + 0, z - 6 + 4)
-    grid66.set_item_in_slot(0, item(resource_location("grug:me_nether_quartz_dust")), 1)
-    grid66.set_item_in_slot(1, item(resource_location("minecraft:gunpowder")), 1)
-    grid66.set_item_in_slot(3, item(resource_location("minecraft:gunpowder")), 1)
-    grid66.set_item_in_slot(4, item(resource_location("grug:me_nether_quartz_dust")), 1)
-    _check(ctx, grid66, 66, item(resource_location("grug:me_tiny_tnt")), 1)
+    if find_item(resource_location("minecraft:gunpowder")).has() {
+        grid66: BlockEntity = _grid(ctx, level, x - 6 + 10, y + 0, z - 6 + 4)
+        grid66.set_item_in_slot(0, item(resource_location("grug:me_nether_quartz_dust")), 1)
+        grid66.set_item_in_slot(1, item(resource_location("minecraft:gunpowder")), 1)
+        grid66.set_item_in_slot(3, item(resource_location("minecraft:gunpowder")), 1)
+        grid66.set_item_in_slot(4, item(resource_location("grug:me_nether_quartz_dust")), 1)
+        _check(ctx, grid66, 66, item(resource_location("grug:me_tiny_tnt")), 1)
+    }
 
     # 67: misc_vanilla_55.json
-    grid67: BlockEntity = _grid(ctx, level, x - 6 + 11, y + 0, z - 6 + 4)
-    grid67.set_item_in_slot(0, item(resource_location("minecraft:glass")), 1)
-    grid67.set_item_in_slot(1, item(resource_location("minecraft:glass")), 1)
-    grid67.set_item_in_slot(2, item(resource_location("minecraft:glass")), 1)
-    grid67.set_item_in_slot(3, item(resource_location("minecraft:quartz")), 1)
-    grid67.set_item_in_slot(4, item(resource_location("minecraft:quartz")), 1)
-    grid67.set_item_in_slot(5, item(resource_location("minecraft:quartz")), 1)
-    grid67.set_item_in_slot(6, item(resource_location("minecraft:wooden_slab")), 1)
-    grid67.set_item_in_slot(7, item(resource_location("minecraft:wooden_slab")), 1)
-    grid67.set_item_in_slot(8, item(resource_location("minecraft:wooden_slab")), 1)
-    _check(ctx, grid67, 67, item(resource_location("minecraft:daylight_detector")), 1)
+    if find_item(resource_location("minecraft:daylight_detector")).has() and find_item(resource_location("minecraft:quartz")).has() and find_item(resource_location("minecraft:wooden_slab")).has() {
+        grid67: BlockEntity = _grid(ctx, level, x - 6 + 11, y + 0, z - 6 + 4)
+        grid67.set_item_in_slot(0, item(resource_location("minecraft:glass")), 1)
+        grid67.set_item_in_slot(1, item(resource_location("minecraft:glass")), 1)
+        grid67.set_item_in_slot(2, item(resource_location("minecraft:glass")), 1)
+        grid67.set_item_in_slot(3, item(resource_location("minecraft:quartz")), 1)
+        grid67.set_item_in_slot(4, item(resource_location("minecraft:quartz")), 1)
+        grid67.set_item_in_slot(5, item(resource_location("minecraft:quartz")), 1)
+        grid67.set_item_in_slot(6, item(resource_location("minecraft:wooden_slab")), 1)
+        grid67.set_item_in_slot(7, item(resource_location("minecraft:wooden_slab")), 1)
+        grid67.set_item_in_slot(8, item(resource_location("minecraft:wooden_slab")), 1)
+        _check(ctx, grid67, 67, item(resource_location("minecraft:daylight_detector")), 1)
+    }
 
     # 68: misc_vanilla_55_alt2.json
-    grid68: BlockEntity = _grid(ctx, level, x - 6 + 12, y + 0, z - 6 + 4)
-    grid68.set_item_in_slot(0, item(resource_location("minecraft:glass")), 1)
-    grid68.set_item_in_slot(1, item(resource_location("minecraft:glass")), 1)
-    grid68.set_item_in_slot(2, item(resource_location("minecraft:glass")), 1)
-    grid68.set_item_in_slot(3, item(resource_location("grug:me_pure_nether_quartz_crystal")), 1)
-    grid68.set_item_in_slot(4, item(resource_location("grug:me_pure_nether_quartz_crystal")), 1)
-    grid68.set_item_in_slot(5, item(resource_location("grug:me_pure_nether_quartz_crystal")), 1)
-    grid68.set_item_in_slot(6, item(resource_location("minecraft:wooden_slab")), 1)
-    grid68.set_item_in_slot(7, item(resource_location("minecraft:wooden_slab")), 1)
-    grid68.set_item_in_slot(8, item(resource_location("minecraft:wooden_slab")), 1)
-    _check(ctx, grid68, 68, item(resource_location("minecraft:daylight_detector")), 1)
+    if find_item(resource_location("minecraft:daylight_detector")).has() and find_item(resource_location("minecraft:wooden_slab")).has() {
+        grid68: BlockEntity = _grid(ctx, level, x - 6 + 12, y + 0, z - 6 + 4)
+        grid68.set_item_in_slot(0, item(resource_location("minecraft:glass")), 1)
+        grid68.set_item_in_slot(1, item(resource_location("minecraft:glass")), 1)
+        grid68.set_item_in_slot(2, item(resource_location("minecraft:glass")), 1)
+        grid68.set_item_in_slot(3, item(resource_location("grug:me_pure_nether_quartz_crystal")), 1)
+        grid68.set_item_in_slot(4, item(resource_location("grug:me_pure_nether_quartz_crystal")), 1)
+        grid68.set_item_in_slot(5, item(resource_location("grug:me_pure_nether_quartz_crystal")), 1)
+        grid68.set_item_in_slot(6, item(resource_location("minecraft:wooden_slab")), 1)
+        grid68.set_item_in_slot(7, item(resource_location("minecraft:wooden_slab")), 1)
+        grid68.set_item_in_slot(8, item(resource_location("minecraft:wooden_slab")), 1)
+        _check(ctx, grid68, 68, item(resource_location("minecraft:daylight_detector")), 1)
+    }
 
     # 69: misc_vanilla_56.json
-    grid69: BlockEntity = _grid(ctx, level, x - 6 + 13, y + 0, z - 6 + 4)
-    grid69.set_item_in_slot(1, item(resource_location("minecraft:redstone_torch")), 1)
-    grid69.set_item_in_slot(3, item(resource_location("minecraft:redstone_torch")), 1)
-    grid69.set_item_in_slot(4, item(resource_location("minecraft:quartz")), 1)
-    grid69.set_item_in_slot(5, item(resource_location("minecraft:redstone_torch")), 1)
-    grid69.set_item_in_slot(6, item(resource_location("minecraft:stone")), 1)
-    grid69.set_item_in_slot(7, item(resource_location("minecraft:stone")), 1)
-    grid69.set_item_in_slot(8, item(resource_location("minecraft:stone")), 1)
-    _check(ctx, grid69, 69, item(resource_location("minecraft:comparator")), 1)
+    if find_item(resource_location("minecraft:comparator")).has() and find_item(resource_location("minecraft:quartz")).has() and find_item(resource_location("minecraft:redstone_torch")).has() {
+        grid69: BlockEntity = _grid(ctx, level, x - 6 + 13, y + 0, z - 6 + 4)
+        grid69.set_item_in_slot(1, item(resource_location("minecraft:redstone_torch")), 1)
+        grid69.set_item_in_slot(3, item(resource_location("minecraft:redstone_torch")), 1)
+        grid69.set_item_in_slot(4, item(resource_location("minecraft:quartz")), 1)
+        grid69.set_item_in_slot(5, item(resource_location("minecraft:redstone_torch")), 1)
+        grid69.set_item_in_slot(6, item(resource_location("minecraft:stone")), 1)
+        grid69.set_item_in_slot(7, item(resource_location("minecraft:stone")), 1)
+        grid69.set_item_in_slot(8, item(resource_location("minecraft:stone")), 1)
+        _check(ctx, grid69, 69, item(resource_location("minecraft:comparator")), 1)
+    }
 
     # 70: misc_vanilla_56_alt2.json
-    grid70: BlockEntity = _grid(ctx, level, x - 6 + 0, y + 0, z - 6 + 5)
-    grid70.set_item_in_slot(1, item(resource_location("minecraft:redstone_torch")), 1)
-    grid70.set_item_in_slot(3, item(resource_location("minecraft:redstone_torch")), 1)
-    grid70.set_item_in_slot(4, item(resource_location("grug:me_pure_nether_quartz_crystal")), 1)
-    grid70.set_item_in_slot(5, item(resource_location("minecraft:redstone_torch")), 1)
-    grid70.set_item_in_slot(6, item(resource_location("minecraft:stone")), 1)
-    grid70.set_item_in_slot(7, item(resource_location("minecraft:stone")), 1)
-    grid70.set_item_in_slot(8, item(resource_location("minecraft:stone")), 1)
-    _check(ctx, grid70, 70, item(resource_location("minecraft:comparator")), 1)
+    if find_item(resource_location("minecraft:comparator")).has() and find_item(resource_location("minecraft:redstone_torch")).has() {
+        grid70: BlockEntity = _grid(ctx, level, x - 6 + 0, y + 0, z - 6 + 5)
+        grid70.set_item_in_slot(1, item(resource_location("minecraft:redstone_torch")), 1)
+        grid70.set_item_in_slot(3, item(resource_location("minecraft:redstone_torch")), 1)
+        grid70.set_item_in_slot(4, item(resource_location("grug:me_pure_nether_quartz_crystal")), 1)
+        grid70.set_item_in_slot(5, item(resource_location("minecraft:redstone_torch")), 1)
+        grid70.set_item_in_slot(6, item(resource_location("minecraft:stone")), 1)
+        grid70.set_item_in_slot(7, item(resource_location("minecraft:stone")), 1)
+        grid70.set_item_in_slot(8, item(resource_location("minecraft:stone")), 1)
+        _check(ctx, grid70, 70, item(resource_location("minecraft:comparator")), 1)
+    }
 
     # 71: misc_vanilla_57.json
     grid71: BlockEntity = _grid(ctx, level, x - 6 + 1, y + 0, z - 6 + 5)
@@ -714,17 +744,19 @@ local _batch_4(ctx: TestTickContext, level: Level, x: number, y: number, z: numb
     _check(ctx, grid72, 72, item(resource_location("grug:me_iron_nugget")), 9)
 
     # 73: blocks_cellworkbench_59.json
-    grid73: BlockEntity = _grid(ctx, level, x - 6 + 3, y + 0, z - 6 + 5)
-    grid73.set_item_in_slot(0, item(resource_location("minecraft:wool")), 1)
-    grid73.set_item_in_slot(1, item(resource_location("grug:me_calculation_processor")), 1)
-    grid73.set_item_in_slot(2, item(resource_location("minecraft:wool")), 1)
-    grid73.set_item_in_slot(3, item(resource_location("minecraft:iron_ingot")), 1)
-    grid73.set_item_in_slot(4, item(resource_location("minecraft:chest")), 1)
-    grid73.set_item_in_slot(5, item(resource_location("minecraft:iron_ingot")), 1)
-    grid73.set_item_in_slot(6, item(resource_location("minecraft:iron_ingot")), 1)
-    grid73.set_item_in_slot(7, item(resource_location("minecraft:iron_ingot")), 1)
-    grid73.set_item_in_slot(8, item(resource_location("minecraft:iron_ingot")), 1)
-    _check(ctx, grid73, 73, item(resource_location("grug:me_cell_workbench")), 1)
+    if find_item(resource_location("minecraft:wool")).has() {
+        grid73: BlockEntity = _grid(ctx, level, x - 6 + 3, y + 0, z - 6 + 5)
+        grid73.set_item_in_slot(0, item(resource_location("minecraft:wool")), 1)
+        grid73.set_item_in_slot(1, item(resource_location("grug:me_calculation_processor")), 1)
+        grid73.set_item_in_slot(2, item(resource_location("minecraft:wool")), 1)
+        grid73.set_item_in_slot(3, item(resource_location("minecraft:iron_ingot")), 1)
+        grid73.set_item_in_slot(4, item(resource_location("minecraft:chest")), 1)
+        grid73.set_item_in_slot(5, item(resource_location("minecraft:iron_ingot")), 1)
+        grid73.set_item_in_slot(6, item(resource_location("minecraft:iron_ingot")), 1)
+        grid73.set_item_in_slot(7, item(resource_location("minecraft:iron_ingot")), 1)
+        grid73.set_item_in_slot(8, item(resource_location("minecraft:iron_ingot")), 1)
+        _check(ctx, grid73, 73, item(resource_location("grug:me_cell_workbench")), 1)
+    }
 
     # 74: blocks_controller_60.json
     grid74: BlockEntity = _grid(ctx, level, x - 6 + 4, y + 0, z - 6 + 5)
@@ -920,28 +952,32 @@ local _batch_5(ctx: TestTickContext, level: Level, x: number, y: number, z: numb
     _check(ctx, grid88, 88, item(resource_location("grug:me_dense_energy_cell")), 1)
 
     # 89: blocks_inscribers_67.json
-    grid89: BlockEntity = _grid(ctx, level, x - 6 + 5, y + 0, z - 6 + 6)
-    grid89.set_item_in_slot(0, item(resource_location("minecraft:iron_ingot")), 1)
-    grid89.set_item_in_slot(1, item(resource_location("minecraft:sticky_piston")), 1)
-    grid89.set_item_in_slot(2, item(resource_location("minecraft:iron_ingot")), 1)
-    grid89.set_item_in_slot(3, item(resource_location("grug:me_fluix_crystal")), 1)
-    grid89.set_item_in_slot(5, item(resource_location("minecraft:iron_ingot")), 1)
-    grid89.set_item_in_slot(6, item(resource_location("minecraft:iron_ingot")), 1)
-    grid89.set_item_in_slot(7, item(resource_location("minecraft:sticky_piston")), 1)
-    grid89.set_item_in_slot(8, item(resource_location("minecraft:iron_ingot")), 1)
-    _check(ctx, grid89, 89, item(resource_location("grug:me_inscriber")), 1)
+    if find_item(resource_location("minecraft:sticky_piston")).has() {
+        grid89: BlockEntity = _grid(ctx, level, x - 6 + 5, y + 0, z - 6 + 6)
+        grid89.set_item_in_slot(0, item(resource_location("minecraft:iron_ingot")), 1)
+        grid89.set_item_in_slot(1, item(resource_location("minecraft:sticky_piston")), 1)
+        grid89.set_item_in_slot(2, item(resource_location("minecraft:iron_ingot")), 1)
+        grid89.set_item_in_slot(3, item(resource_location("grug:me_fluix_crystal")), 1)
+        grid89.set_item_in_slot(5, item(resource_location("minecraft:iron_ingot")), 1)
+        grid89.set_item_in_slot(6, item(resource_location("minecraft:iron_ingot")), 1)
+        grid89.set_item_in_slot(7, item(resource_location("minecraft:sticky_piston")), 1)
+        grid89.set_item_in_slot(8, item(resource_location("minecraft:iron_ingot")), 1)
+        _check(ctx, grid89, 89, item(resource_location("grug:me_inscriber")), 1)
+    }
 
     # 90: blocks_inscribers_67_alt2.json
-    grid90: BlockEntity = _grid(ctx, level, x - 6 + 6, y + 0, z - 6 + 6)
-    grid90.set_item_in_slot(0, item(resource_location("minecraft:iron_ingot")), 1)
-    grid90.set_item_in_slot(1, item(resource_location("minecraft:sticky_piston")), 1)
-    grid90.set_item_in_slot(2, item(resource_location("minecraft:iron_ingot")), 1)
-    grid90.set_item_in_slot(3, item(resource_location("grug:me_pure_fluix_crystal")), 1)
-    grid90.set_item_in_slot(5, item(resource_location("minecraft:iron_ingot")), 1)
-    grid90.set_item_in_slot(6, item(resource_location("minecraft:iron_ingot")), 1)
-    grid90.set_item_in_slot(7, item(resource_location("minecraft:sticky_piston")), 1)
-    grid90.set_item_in_slot(8, item(resource_location("minecraft:iron_ingot")), 1)
-    _check(ctx, grid90, 90, item(resource_location("grug:me_inscriber")), 1)
+    if find_item(resource_location("minecraft:sticky_piston")).has() {
+        grid90: BlockEntity = _grid(ctx, level, x - 6 + 6, y + 0, z - 6 + 6)
+        grid90.set_item_in_slot(0, item(resource_location("minecraft:iron_ingot")), 1)
+        grid90.set_item_in_slot(1, item(resource_location("minecraft:sticky_piston")), 1)
+        grid90.set_item_in_slot(2, item(resource_location("minecraft:iron_ingot")), 1)
+        grid90.set_item_in_slot(3, item(resource_location("grug:me_pure_fluix_crystal")), 1)
+        grid90.set_item_in_slot(5, item(resource_location("minecraft:iron_ingot")), 1)
+        grid90.set_item_in_slot(6, item(resource_location("minecraft:iron_ingot")), 1)
+        grid90.set_item_in_slot(7, item(resource_location("minecraft:sticky_piston")), 1)
+        grid90.set_item_in_slot(8, item(resource_location("minecraft:iron_ingot")), 1)
+        _check(ctx, grid90, 90, item(resource_location("grug:me_inscriber")), 1)
+    }
 
     # 91: blocks_interfaces_68.json
     grid91: BlockEntity = _grid(ctx, level, x - 6 + 7, y + 0, z - 6 + 6)
@@ -1527,43 +1563,49 @@ local _batch_8(ctx: TestTickContext, level: Level, x: number, y: number, z: numb
     _check(ctx, grid137, 137, item(resource_location("grug:me_me_storage_housing")), 1)
 
     # 138: cells_spatial_components_81.json
-    grid138: BlockEntity = _grid(ctx, level, x - 6 + 12, y + 0, z - 6 + 9)
-    grid138.set_item_in_slot(0, item(resource_location("minecraft:glowstone_dust")), 1)
-    grid138.set_item_in_slot(1, item(resource_location("grug:me_fluix_pearl")), 1)
-    grid138.set_item_in_slot(2, item(resource_location("minecraft:glowstone_dust")), 1)
-    grid138.set_item_in_slot(3, item(resource_location("grug:me_fluix_pearl")), 1)
-    grid138.set_item_in_slot(4, item(resource_location("grug:me_engineering_processor")), 1)
-    grid138.set_item_in_slot(5, item(resource_location("grug:me_fluix_pearl")), 1)
-    grid138.set_item_in_slot(6, item(resource_location("minecraft:glowstone_dust")), 1)
-    grid138.set_item_in_slot(7, item(resource_location("grug:me_fluix_pearl")), 1)
-    grid138.set_item_in_slot(8, item(resource_location("minecraft:glowstone_dust")), 1)
-    _check(ctx, grid138, 138, item(resource_location("grug:me_2_cubed_spatial_component")), 1)
+    if find_item(resource_location("minecraft:glowstone_dust")).has() {
+        grid138: BlockEntity = _grid(ctx, level, x - 6 + 12, y + 0, z - 6 + 9)
+        grid138.set_item_in_slot(0, item(resource_location("minecraft:glowstone_dust")), 1)
+        grid138.set_item_in_slot(1, item(resource_location("grug:me_fluix_pearl")), 1)
+        grid138.set_item_in_slot(2, item(resource_location("minecraft:glowstone_dust")), 1)
+        grid138.set_item_in_slot(3, item(resource_location("grug:me_fluix_pearl")), 1)
+        grid138.set_item_in_slot(4, item(resource_location("grug:me_engineering_processor")), 1)
+        grid138.set_item_in_slot(5, item(resource_location("grug:me_fluix_pearl")), 1)
+        grid138.set_item_in_slot(6, item(resource_location("minecraft:glowstone_dust")), 1)
+        grid138.set_item_in_slot(7, item(resource_location("grug:me_fluix_pearl")), 1)
+        grid138.set_item_in_slot(8, item(resource_location("minecraft:glowstone_dust")), 1)
+        _check(ctx, grid138, 138, item(resource_location("grug:me_2_cubed_spatial_component")), 1)
+    }
 
     # 139: cells_spatial_components_82.json
-    grid139: BlockEntity = _grid(ctx, level, x - 6 + 13, y + 0, z - 6 + 9)
-    grid139.set_item_in_slot(0, item(resource_location("minecraft:glowstone_dust")), 1)
-    grid139.set_item_in_slot(1, item(resource_location("grug:me_2_cubed_spatial_component")), 1)
-    grid139.set_item_in_slot(2, item(resource_location("minecraft:glowstone_dust")), 1)
-    grid139.set_item_in_slot(3, item(resource_location("grug:me_2_cubed_spatial_component")), 1)
-    grid139.set_item_in_slot(4, item(resource_location("grug:me_engineering_processor")), 1)
-    grid139.set_item_in_slot(5, item(resource_location("grug:me_2_cubed_spatial_component")), 1)
-    grid139.set_item_in_slot(6, item(resource_location("minecraft:glowstone_dust")), 1)
-    grid139.set_item_in_slot(7, item(resource_location("grug:me_2_cubed_spatial_component")), 1)
-    grid139.set_item_in_slot(8, item(resource_location("minecraft:glowstone_dust")), 1)
-    _check(ctx, grid139, 139, item(resource_location("grug:me_16_cubed_spatial_component")), 1)
+    if find_item(resource_location("minecraft:glowstone_dust")).has() {
+        grid139: BlockEntity = _grid(ctx, level, x - 6 + 13, y + 0, z - 6 + 9)
+        grid139.set_item_in_slot(0, item(resource_location("minecraft:glowstone_dust")), 1)
+        grid139.set_item_in_slot(1, item(resource_location("grug:me_2_cubed_spatial_component")), 1)
+        grid139.set_item_in_slot(2, item(resource_location("minecraft:glowstone_dust")), 1)
+        grid139.set_item_in_slot(3, item(resource_location("grug:me_2_cubed_spatial_component")), 1)
+        grid139.set_item_in_slot(4, item(resource_location("grug:me_engineering_processor")), 1)
+        grid139.set_item_in_slot(5, item(resource_location("grug:me_2_cubed_spatial_component")), 1)
+        grid139.set_item_in_slot(6, item(resource_location("minecraft:glowstone_dust")), 1)
+        grid139.set_item_in_slot(7, item(resource_location("grug:me_2_cubed_spatial_component")), 1)
+        grid139.set_item_in_slot(8, item(resource_location("minecraft:glowstone_dust")), 1)
+        _check(ctx, grid139, 139, item(resource_location("grug:me_16_cubed_spatial_component")), 1)
+    }
 
     # 140: cells_spatial_components_83.json
-    grid140: BlockEntity = _grid(ctx, level, x - 6 + 0, y + 0, z - 6 + 10)
-    grid140.set_item_in_slot(0, item(resource_location("minecraft:glowstone_dust")), 1)
-    grid140.set_item_in_slot(1, item(resource_location("grug:me_16_cubed_spatial_component")), 1)
-    grid140.set_item_in_slot(2, item(resource_location("minecraft:glowstone_dust")), 1)
-    grid140.set_item_in_slot(3, item(resource_location("grug:me_16_cubed_spatial_component")), 1)
-    grid140.set_item_in_slot(4, item(resource_location("grug:me_engineering_processor")), 1)
-    grid140.set_item_in_slot(5, item(resource_location("grug:me_16_cubed_spatial_component")), 1)
-    grid140.set_item_in_slot(6, item(resource_location("minecraft:glowstone_dust")), 1)
-    grid140.set_item_in_slot(7, item(resource_location("grug:me_16_cubed_spatial_component")), 1)
-    grid140.set_item_in_slot(8, item(resource_location("minecraft:glowstone_dust")), 1)
-    _check(ctx, grid140, 140, item(resource_location("grug:me_128_cubed_spatial_component")), 1)
+    if find_item(resource_location("minecraft:glowstone_dust")).has() {
+        grid140: BlockEntity = _grid(ctx, level, x - 6 + 0, y + 0, z - 6 + 10)
+        grid140.set_item_in_slot(0, item(resource_location("minecraft:glowstone_dust")), 1)
+        grid140.set_item_in_slot(1, item(resource_location("grug:me_16_cubed_spatial_component")), 1)
+        grid140.set_item_in_slot(2, item(resource_location("minecraft:glowstone_dust")), 1)
+        grid140.set_item_in_slot(3, item(resource_location("grug:me_16_cubed_spatial_component")), 1)
+        grid140.set_item_in_slot(4, item(resource_location("grug:me_engineering_processor")), 1)
+        grid140.set_item_in_slot(5, item(resource_location("grug:me_16_cubed_spatial_component")), 1)
+        grid140.set_item_in_slot(6, item(resource_location("minecraft:glowstone_dust")), 1)
+        grid140.set_item_in_slot(7, item(resource_location("grug:me_16_cubed_spatial_component")), 1)
+        grid140.set_item_in_slot(8, item(resource_location("minecraft:glowstone_dust")), 1)
+        _check(ctx, grid140, 140, item(resource_location("grug:me_128_cubed_spatial_component")), 1)
+    }
 
     # 141: cells_spatial_84.json
     grid141: BlockEntity = _grid(ctx, level, x - 6 + 1, y + 0, z - 6 + 10)
@@ -1677,30 +1719,34 @@ local _batch_9(ctx: TestTickContext, level: Level, x: number, y: number, z: numb
     _check(ctx, grid150, 150, item(resource_location("grug:me_4k_me_storage_component")), 1)
 
     # 151: cells_storage_components_92.json
-    grid151: BlockEntity = _grid(ctx, level, x - 6 + 11, y + 0, z - 6 + 10)
-    grid151.set_item_in_slot(0, item(resource_location("minecraft:glowstone_dust")), 1)
-    grid151.set_item_in_slot(1, item(resource_location("grug:me_engineering_processor")), 1)
-    grid151.set_item_in_slot(2, item(resource_location("minecraft:glowstone_dust")), 1)
-    grid151.set_item_in_slot(3, item(resource_location("grug:me_4k_me_storage_component")), 1)
-    grid151.set_item_in_slot(4, item(resource_location("grug:me_quartz_glass")), 1)
-    grid151.set_item_in_slot(5, item(resource_location("grug:me_4k_me_storage_component")), 1)
-    grid151.set_item_in_slot(6, item(resource_location("minecraft:glowstone_dust")), 1)
-    grid151.set_item_in_slot(7, item(resource_location("grug:me_4k_me_storage_component")), 1)
-    grid151.set_item_in_slot(8, item(resource_location("minecraft:glowstone_dust")), 1)
-    _check(ctx, grid151, 151, item(resource_location("grug:me_16k_me_storage_component")), 1)
+    if find_item(resource_location("minecraft:glowstone_dust")).has() {
+        grid151: BlockEntity = _grid(ctx, level, x - 6 + 11, y + 0, z - 6 + 10)
+        grid151.set_item_in_slot(0, item(resource_location("minecraft:glowstone_dust")), 1)
+        grid151.set_item_in_slot(1, item(resource_location("grug:me_engineering_processor")), 1)
+        grid151.set_item_in_slot(2, item(resource_location("minecraft:glowstone_dust")), 1)
+        grid151.set_item_in_slot(3, item(resource_location("grug:me_4k_me_storage_component")), 1)
+        grid151.set_item_in_slot(4, item(resource_location("grug:me_quartz_glass")), 1)
+        grid151.set_item_in_slot(5, item(resource_location("grug:me_4k_me_storage_component")), 1)
+        grid151.set_item_in_slot(6, item(resource_location("minecraft:glowstone_dust")), 1)
+        grid151.set_item_in_slot(7, item(resource_location("grug:me_4k_me_storage_component")), 1)
+        grid151.set_item_in_slot(8, item(resource_location("minecraft:glowstone_dust")), 1)
+        _check(ctx, grid151, 151, item(resource_location("grug:me_16k_me_storage_component")), 1)
+    }
 
     # 152: cells_storage_components_93.json
-    grid152: BlockEntity = _grid(ctx, level, x - 6 + 12, y + 0, z - 6 + 10)
-    grid152.set_item_in_slot(0, item(resource_location("minecraft:glowstone_dust")), 1)
-    grid152.set_item_in_slot(1, item(resource_location("grug:me_engineering_processor")), 1)
-    grid152.set_item_in_slot(2, item(resource_location("minecraft:glowstone_dust")), 1)
-    grid152.set_item_in_slot(3, item(resource_location("grug:me_16k_me_storage_component")), 1)
-    grid152.set_item_in_slot(4, item(resource_location("grug:me_quartz_glass")), 1)
-    grid152.set_item_in_slot(5, item(resource_location("grug:me_16k_me_storage_component")), 1)
-    grid152.set_item_in_slot(6, item(resource_location("minecraft:glowstone_dust")), 1)
-    grid152.set_item_in_slot(7, item(resource_location("grug:me_16k_me_storage_component")), 1)
-    grid152.set_item_in_slot(8, item(resource_location("minecraft:glowstone_dust")), 1)
-    _check(ctx, grid152, 152, item(resource_location("grug:me_64k_me_storage_component")), 1)
+    if find_item(resource_location("minecraft:glowstone_dust")).has() {
+        grid152: BlockEntity = _grid(ctx, level, x - 6 + 12, y + 0, z - 6 + 10)
+        grid152.set_item_in_slot(0, item(resource_location("minecraft:glowstone_dust")), 1)
+        grid152.set_item_in_slot(1, item(resource_location("grug:me_engineering_processor")), 1)
+        grid152.set_item_in_slot(2, item(resource_location("minecraft:glowstone_dust")), 1)
+        grid152.set_item_in_slot(3, item(resource_location("grug:me_16k_me_storage_component")), 1)
+        grid152.set_item_in_slot(4, item(resource_location("grug:me_quartz_glass")), 1)
+        grid152.set_item_in_slot(5, item(resource_location("grug:me_16k_me_storage_component")), 1)
+        grid152.set_item_in_slot(6, item(resource_location("minecraft:glowstone_dust")), 1)
+        grid152.set_item_in_slot(7, item(resource_location("grug:me_16k_me_storage_component")), 1)
+        grid152.set_item_in_slot(8, item(resource_location("minecraft:glowstone_dust")), 1)
+        _check(ctx, grid152, 152, item(resource_location("grug:me_64k_me_storage_component")), 1)
+    }
 
     # 153: cells_storage_94.json
     grid153: BlockEntity = _grid(ctx, level, x - 6 + 13, y + 0, z - 6 + 10)
@@ -1954,43 +2000,49 @@ local _batch_11(ctx: TestTickContext, level: Level, x: number, y: number, z: num
     _check(ctx, grid178, 178, item(resource_location("grug:me_crafting_storage_64k")), 1)
 
     # 179: crafting_patterns_112.json
-    grid179: BlockEntity = _grid(ctx, level, x - 6 + 11, y + 0, z - 6 + 12)
-    grid179.set_item_in_slot(0, item(resource_location("grug:me_quartz_glass")), 1)
-    grid179.set_item_in_slot(1, item(resource_location("minecraft:glowstone_dust")), 1)
-    grid179.set_item_in_slot(2, item(resource_location("grug:me_quartz_glass")), 1)
-    grid179.set_item_in_slot(3, item(resource_location("minecraft:glowstone_dust")), 1)
-    grid179.set_item_in_slot(4, item(resource_location("grug:me_certus_quartz_crystal")), 1)
-    grid179.set_item_in_slot(5, item(resource_location("minecraft:glowstone_dust")), 1)
-    grid179.set_item_in_slot(6, item(resource_location("minecraft:iron_ingot")), 1)
-    grid179.set_item_in_slot(7, item(resource_location("minecraft:iron_ingot")), 1)
-    grid179.set_item_in_slot(8, item(resource_location("minecraft:iron_ingot")), 1)
-    _check(ctx, grid179, 179, item(resource_location("grug:me_blank_pattern")), 1)
+    if find_item(resource_location("minecraft:glowstone_dust")).has() {
+        grid179: BlockEntity = _grid(ctx, level, x - 6 + 11, y + 0, z - 6 + 12)
+        grid179.set_item_in_slot(0, item(resource_location("grug:me_quartz_glass")), 1)
+        grid179.set_item_in_slot(1, item(resource_location("minecraft:glowstone_dust")), 1)
+        grid179.set_item_in_slot(2, item(resource_location("grug:me_quartz_glass")), 1)
+        grid179.set_item_in_slot(3, item(resource_location("minecraft:glowstone_dust")), 1)
+        grid179.set_item_in_slot(4, item(resource_location("grug:me_certus_quartz_crystal")), 1)
+        grid179.set_item_in_slot(5, item(resource_location("minecraft:glowstone_dust")), 1)
+        grid179.set_item_in_slot(6, item(resource_location("minecraft:iron_ingot")), 1)
+        grid179.set_item_in_slot(7, item(resource_location("minecraft:iron_ingot")), 1)
+        grid179.set_item_in_slot(8, item(resource_location("minecraft:iron_ingot")), 1)
+        _check(ctx, grid179, 179, item(resource_location("grug:me_blank_pattern")), 1)
+    }
 
     # 180: crafting_patterns_112_alt2.json
-    grid180: BlockEntity = _grid(ctx, level, x - 6 + 12, y + 0, z - 6 + 12)
-    grid180.set_item_in_slot(0, item(resource_location("grug:me_quartz_glass")), 1)
-    grid180.set_item_in_slot(1, item(resource_location("minecraft:glowstone_dust")), 1)
-    grid180.set_item_in_slot(2, item(resource_location("grug:me_quartz_glass")), 1)
-    grid180.set_item_in_slot(3, item(resource_location("minecraft:glowstone_dust")), 1)
-    grid180.set_item_in_slot(4, item(resource_location("grug:me_charged_certus_quartz_crystal")), 1)
-    grid180.set_item_in_slot(5, item(resource_location("minecraft:glowstone_dust")), 1)
-    grid180.set_item_in_slot(6, item(resource_location("minecraft:iron_ingot")), 1)
-    grid180.set_item_in_slot(7, item(resource_location("minecraft:iron_ingot")), 1)
-    grid180.set_item_in_slot(8, item(resource_location("minecraft:iron_ingot")), 1)
-    _check(ctx, grid180, 180, item(resource_location("grug:me_blank_pattern")), 1)
+    if find_item(resource_location("minecraft:glowstone_dust")).has() {
+        grid180: BlockEntity = _grid(ctx, level, x - 6 + 12, y + 0, z - 6 + 12)
+        grid180.set_item_in_slot(0, item(resource_location("grug:me_quartz_glass")), 1)
+        grid180.set_item_in_slot(1, item(resource_location("minecraft:glowstone_dust")), 1)
+        grid180.set_item_in_slot(2, item(resource_location("grug:me_quartz_glass")), 1)
+        grid180.set_item_in_slot(3, item(resource_location("minecraft:glowstone_dust")), 1)
+        grid180.set_item_in_slot(4, item(resource_location("grug:me_charged_certus_quartz_crystal")), 1)
+        grid180.set_item_in_slot(5, item(resource_location("minecraft:glowstone_dust")), 1)
+        grid180.set_item_in_slot(6, item(resource_location("minecraft:iron_ingot")), 1)
+        grid180.set_item_in_slot(7, item(resource_location("minecraft:iron_ingot")), 1)
+        grid180.set_item_in_slot(8, item(resource_location("minecraft:iron_ingot")), 1)
+        _check(ctx, grid180, 180, item(resource_location("grug:me_blank_pattern")), 1)
+    }
 
     # 181: crafting_patterns_112_alt3.json
-    grid181: BlockEntity = _grid(ctx, level, x - 6 + 13, y + 0, z - 6 + 12)
-    grid181.set_item_in_slot(0, item(resource_location("grug:me_quartz_glass")), 1)
-    grid181.set_item_in_slot(1, item(resource_location("minecraft:glowstone_dust")), 1)
-    grid181.set_item_in_slot(2, item(resource_location("grug:me_quartz_glass")), 1)
-    grid181.set_item_in_slot(3, item(resource_location("minecraft:glowstone_dust")), 1)
-    grid181.set_item_in_slot(4, item(resource_location("grug:me_pure_certus_quartz_crystal")), 1)
-    grid181.set_item_in_slot(5, item(resource_location("minecraft:glowstone_dust")), 1)
-    grid181.set_item_in_slot(6, item(resource_location("minecraft:iron_ingot")), 1)
-    grid181.set_item_in_slot(7, item(resource_location("minecraft:iron_ingot")), 1)
-    grid181.set_item_in_slot(8, item(resource_location("minecraft:iron_ingot")), 1)
-    _check(ctx, grid181, 181, item(resource_location("grug:me_blank_pattern")), 1)
+    if find_item(resource_location("minecraft:glowstone_dust")).has() {
+        grid181: BlockEntity = _grid(ctx, level, x - 6 + 13, y + 0, z - 6 + 12)
+        grid181.set_item_in_slot(0, item(resource_location("grug:me_quartz_glass")), 1)
+        grid181.set_item_in_slot(1, item(resource_location("minecraft:glowstone_dust")), 1)
+        grid181.set_item_in_slot(2, item(resource_location("grug:me_quartz_glass")), 1)
+        grid181.set_item_in_slot(3, item(resource_location("minecraft:glowstone_dust")), 1)
+        grid181.set_item_in_slot(4, item(resource_location("grug:me_pure_certus_quartz_crystal")), 1)
+        grid181.set_item_in_slot(5, item(resource_location("minecraft:glowstone_dust")), 1)
+        grid181.set_item_in_slot(6, item(resource_location("minecraft:iron_ingot")), 1)
+        grid181.set_item_in_slot(7, item(resource_location("minecraft:iron_ingot")), 1)
+        grid181.set_item_in_slot(8, item(resource_location("minecraft:iron_ingot")), 1)
+        _check(ctx, grid181, 181, item(resource_location("grug:me_blank_pattern")), 1)
+    }
 
     # 182: parts_cable_anchor_113.json
     grid182: BlockEntity = _grid(ctx, level, x - 6 + 0, y + 0, z - 6 + 13)
@@ -2005,40 +2057,50 @@ local _batch_11(ctx: TestTickContext, level: Level, x: number, y: number, z: num
     _check(ctx, grid183, 183, item(resource_location("grug:me_cable_anchor")), 3)
 
     # 184: parts_emitters_114.json
-    grid184: BlockEntity = _grid(ctx, level, x - 6 + 2, y + 0, z - 6 + 13)
-    grid184.set_item_in_slot(0, item(resource_location("grug:me_calculation_processor")), 1)
-    grid184.set_item_in_slot(1, item(resource_location("minecraft:redstone_torch")), 1)
-    _check(ctx, grid184, 184, item(resource_location("grug:me_level_emitter")), 1)
+    if find_item(resource_location("minecraft:redstone_torch")).has() {
+        grid184: BlockEntity = _grid(ctx, level, x - 6 + 2, y + 0, z - 6 + 13)
+        grid184.set_item_in_slot(0, item(resource_location("grug:me_calculation_processor")), 1)
+        grid184.set_item_in_slot(1, item(resource_location("minecraft:redstone_torch")), 1)
+        _check(ctx, grid184, 184, item(resource_location("grug:me_level_emitter")), 1)
+    }
 
     # 185: parts_io_buses_115.json
-    grid185: BlockEntity = _grid(ctx, level, x - 6 + 3, y + 0, z - 6 + 13)
-    grid185.set_item_in_slot(0, item(resource_location("minecraft:iron_ingot")), 1)
-    grid185.set_item_in_slot(1, item(resource_location("grug:me_formation_core")), 1)
-    grid185.set_item_in_slot(2, item(resource_location("minecraft:iron_ingot")), 1)
-    grid185.set_item_in_slot(4, item(resource_location("minecraft:piston")), 1)
-    _check(ctx, grid185, 185, item(resource_location("grug:me_export_bus")), 1)
+    if find_item(resource_location("minecraft:piston")).has() {
+        grid185: BlockEntity = _grid(ctx, level, x - 6 + 3, y + 0, z - 6 + 13)
+        grid185.set_item_in_slot(0, item(resource_location("minecraft:iron_ingot")), 1)
+        grid185.set_item_in_slot(1, item(resource_location("grug:me_formation_core")), 1)
+        grid185.set_item_in_slot(2, item(resource_location("minecraft:iron_ingot")), 1)
+        grid185.set_item_in_slot(4, item(resource_location("minecraft:piston")), 1)
+        _check(ctx, grid185, 185, item(resource_location("grug:me_export_bus")), 1)
+    }
 
     # 186: parts_io_buses_116.json
-    grid186: BlockEntity = _grid(ctx, level, x - 6 + 4, y + 0, z - 6 + 13)
-    grid186.set_item_in_slot(1, item(resource_location("grug:me_annihilation_core")), 1)
-    grid186.set_item_in_slot(3, item(resource_location("minecraft:iron_ingot")), 1)
-    grid186.set_item_in_slot(4, item(resource_location("minecraft:sticky_piston")), 1)
-    grid186.set_item_in_slot(5, item(resource_location("minecraft:iron_ingot")), 1)
-    _check(ctx, grid186, 186, item(resource_location("grug:me_import_bus")), 1)
+    if find_item(resource_location("minecraft:sticky_piston")).has() {
+        grid186: BlockEntity = _grid(ctx, level, x - 6 + 4, y + 0, z - 6 + 13)
+        grid186.set_item_in_slot(1, item(resource_location("grug:me_annihilation_core")), 1)
+        grid186.set_item_in_slot(3, item(resource_location("minecraft:iron_ingot")), 1)
+        grid186.set_item_in_slot(4, item(resource_location("minecraft:sticky_piston")), 1)
+        grid186.set_item_in_slot(5, item(resource_location("minecraft:iron_ingot")), 1)
+        _check(ctx, grid186, 186, item(resource_location("grug:me_import_bus")), 1)
+    }
 
     # 187: parts_io_buses_117.json
-    grid187: BlockEntity = _grid(ctx, level, x - 6 + 5, y + 0, z - 6 + 13)
-    grid187.set_item_in_slot(0, item(resource_location("grug:me_interface")), 1)
-    grid187.set_item_in_slot(1, item(resource_location("minecraft:sticky_piston")), 1)
-    grid187.set_item_in_slot(2, item(resource_location("minecraft:piston")), 1)
-    _check(ctx, grid187, 187, item(resource_location("grug:me_storage_bus")), 1)
+    if find_item(resource_location("minecraft:piston")).has() and find_item(resource_location("minecraft:sticky_piston")).has() {
+        grid187: BlockEntity = _grid(ctx, level, x - 6 + 5, y + 0, z - 6 + 13)
+        grid187.set_item_in_slot(0, item(resource_location("grug:me_interface")), 1)
+        grid187.set_item_in_slot(1, item(resource_location("minecraft:sticky_piston")), 1)
+        grid187.set_item_in_slot(2, item(resource_location("minecraft:piston")), 1)
+        _check(ctx, grid187, 187, item(resource_location("grug:me_storage_bus")), 1)
+    }
 
     # 188: parts_io_buses_117_alt2.json
-    grid188: BlockEntity = _grid(ctx, level, x - 6 + 6, y + 0, z - 6 + 13)
-    grid188.set_item_in_slot(0, item(resource_location("grug:me_interface_part")), 1)
-    grid188.set_item_in_slot(1, item(resource_location("minecraft:sticky_piston")), 1)
-    grid188.set_item_in_slot(2, item(resource_location("minecraft:piston")), 1)
-    _check(ctx, grid188, 188, item(resource_location("grug:me_storage_bus")), 1)
+    if find_item(resource_location("minecraft:piston")).has() and find_item(resource_location("minecraft:sticky_piston")).has() {
+        grid188: BlockEntity = _grid(ctx, level, x - 6 + 6, y + 0, z - 6 + 13)
+        grid188.set_item_in_slot(0, item(resource_location("grug:me_interface_part")), 1)
+        grid188.set_item_in_slot(1, item(resource_location("minecraft:sticky_piston")), 1)
+        grid188.set_item_in_slot(2, item(resource_location("minecraft:piston")), 1)
+        _check(ctx, grid188, 188, item(resource_location("grug:me_storage_bus")), 1)
+    }
 
     # 189: parts_monitors_118.json
     grid189: BlockEntity = _grid(ctx, level, x - 6 + 7, y + 0, z - 6 + 13)
@@ -2068,15 +2130,17 @@ local _batch_12(ctx: TestTickContext, level: Level, x: number, y: number, z: num
     _check(ctx, grid192, 192, item(resource_location("grug:me_conversion_monitor")), 1)
 
     # 193: parts_panels_120.json
-    grid193: BlockEntity = _grid(ctx, level, x - 6 + 11, y + 0, z - 6 + 13)
-    grid193.set_item_in_slot(1, item(resource_location("minecraft:glowstone_dust")), 1)
-    grid193.set_item_in_slot(2, item(resource_location("grug:me_quartz_glass")), 1)
-    grid193.set_item_in_slot(3, item(resource_location("minecraft:iron_ingot")), 1)
-    grid193.set_item_in_slot(4, item(resource_location("minecraft:redstone")), 1)
-    grid193.set_item_in_slot(5, item(resource_location("grug:me_quartz_glass")), 1)
-    grid193.set_item_in_slot(7, item(resource_location("minecraft:glowstone_dust")), 1)
-    grid193.set_item_in_slot(8, item(resource_location("grug:me_quartz_glass")), 1)
-    _check(ctx, grid193, 193, item(resource_location("grug:me_illuminated_panel")), 3)
+    if find_item(resource_location("minecraft:glowstone_dust")).has() {
+        grid193: BlockEntity = _grid(ctx, level, x - 6 + 11, y + 0, z - 6 + 13)
+        grid193.set_item_in_slot(1, item(resource_location("minecraft:glowstone_dust")), 1)
+        grid193.set_item_in_slot(2, item(resource_location("grug:me_quartz_glass")), 1)
+        grid193.set_item_in_slot(3, item(resource_location("minecraft:iron_ingot")), 1)
+        grid193.set_item_in_slot(4, item(resource_location("minecraft:redstone")), 1)
+        grid193.set_item_in_slot(5, item(resource_location("grug:me_quartz_glass")), 1)
+        grid193.set_item_in_slot(7, item(resource_location("minecraft:glowstone_dust")), 1)
+        grid193.set_item_in_slot(8, item(resource_location("grug:me_quartz_glass")), 1)
+        _check(ctx, grid193, 193, item(resource_location("grug:me_illuminated_panel")), 3)
+    }
 
     # 194: parts_panels_121.json
     grid194: BlockEntity = _grid(ctx, level, x - 6 + 12, y + 0, z - 6 + 13)
@@ -2287,49 +2351,59 @@ local _batch_13(ctx: TestTickContext, level: Level, x: number, y: number, z: num
     _check(ctx, grid218, 218, item(resource_location("grug:me_pattern_terminal")), 1)
 
     # 219: parts_toggle_buses_134.json
-    grid219: BlockEntity = _grid(ctx, level, x - 6 + 9, y + 1, z - 6 + 1)
-    grid219.set_item_in_slot(1, item(resource_location("minecraft:redstone")), 1)
-    grid219.set_item_in_slot(3, item(resource_location("grug:me_cable_glass_fluix")), 1)
-    grid219.set_item_in_slot(4, item(resource_location("minecraft:lever")), 1)
-    grid219.set_item_in_slot(5, item(resource_location("grug:me_cable_glass_fluix")), 1)
-    grid219.set_item_in_slot(7, item(resource_location("minecraft:redstone")), 1)
-    _check(ctx, grid219, 219, item(resource_location("grug:me_toggle_bus")), 1)
+    if find_item(resource_location("minecraft:lever")).has() {
+        grid219: BlockEntity = _grid(ctx, level, x - 6 + 9, y + 1, z - 6 + 1)
+        grid219.set_item_in_slot(1, item(resource_location("minecraft:redstone")), 1)
+        grid219.set_item_in_slot(3, item(resource_location("grug:me_cable_glass_fluix")), 1)
+        grid219.set_item_in_slot(4, item(resource_location("minecraft:lever")), 1)
+        grid219.set_item_in_slot(5, item(resource_location("grug:me_cable_glass_fluix")), 1)
+        grid219.set_item_in_slot(7, item(resource_location("minecraft:redstone")), 1)
+        _check(ctx, grid219, 219, item(resource_location("grug:me_toggle_bus")), 1)
+    }
 
     # 220: parts_toggle_buses_134_alt2.json
-    grid220: BlockEntity = _grid(ctx, level, x - 6 + 10, y + 1, z - 6 + 1)
-    grid220.set_item_in_slot(1, item(resource_location("minecraft:redstone")), 1)
-    grid220.set_item_in_slot(3, item(resource_location("grug:me_cable_glass_white")), 1)
-    grid220.set_item_in_slot(4, item(resource_location("minecraft:lever")), 1)
-    grid220.set_item_in_slot(5, item(resource_location("grug:me_cable_glass_white")), 1)
-    grid220.set_item_in_slot(7, item(resource_location("minecraft:redstone")), 1)
-    _check(ctx, grid220, 220, item(resource_location("grug:me_toggle_bus")), 1)
+    if find_item(resource_location("minecraft:lever")).has() {
+        grid220: BlockEntity = _grid(ctx, level, x - 6 + 10, y + 1, z - 6 + 1)
+        grid220.set_item_in_slot(1, item(resource_location("minecraft:redstone")), 1)
+        grid220.set_item_in_slot(3, item(resource_location("grug:me_cable_glass_white")), 1)
+        grid220.set_item_in_slot(4, item(resource_location("minecraft:lever")), 1)
+        grid220.set_item_in_slot(5, item(resource_location("grug:me_cable_glass_white")), 1)
+        grid220.set_item_in_slot(7, item(resource_location("minecraft:redstone")), 1)
+        _check(ctx, grid220, 220, item(resource_location("grug:me_toggle_bus")), 1)
+    }
 
     # 221: parts_toggle_buses_134_alt3.json
-    grid221: BlockEntity = _grid(ctx, level, x - 6 + 11, y + 1, z - 6 + 1)
-    grid221.set_item_in_slot(1, item(resource_location("minecraft:redstone")), 1)
-    grid221.set_item_in_slot(3, item(resource_location("grug:me_cable_glass_black")), 1)
-    grid221.set_item_in_slot(4, item(resource_location("minecraft:lever")), 1)
-    grid221.set_item_in_slot(5, item(resource_location("grug:me_cable_glass_black")), 1)
-    grid221.set_item_in_slot(7, item(resource_location("minecraft:redstone")), 1)
-    _check(ctx, grid221, 221, item(resource_location("grug:me_toggle_bus")), 1)
+    if find_item(resource_location("minecraft:lever")).has() {
+        grid221: BlockEntity = _grid(ctx, level, x - 6 + 11, y + 1, z - 6 + 1)
+        grid221.set_item_in_slot(1, item(resource_location("minecraft:redstone")), 1)
+        grid221.set_item_in_slot(3, item(resource_location("grug:me_cable_glass_black")), 1)
+        grid221.set_item_in_slot(4, item(resource_location("minecraft:lever")), 1)
+        grid221.set_item_in_slot(5, item(resource_location("grug:me_cable_glass_black")), 1)
+        grid221.set_item_in_slot(7, item(resource_location("minecraft:redstone")), 1)
+        _check(ctx, grid221, 221, item(resource_location("grug:me_toggle_bus")), 1)
+    }
 
     # 222: parts_toggle_buses_134_alt4.json
-    grid222: BlockEntity = _grid(ctx, level, x - 6 + 12, y + 1, z - 6 + 1)
-    grid222.set_item_in_slot(1, item(resource_location("minecraft:redstone")), 1)
-    grid222.set_item_in_slot(3, item(resource_location("grug:me_cable_covered_fluix")), 1)
-    grid222.set_item_in_slot(4, item(resource_location("minecraft:lever")), 1)
-    grid222.set_item_in_slot(5, item(resource_location("grug:me_cable_covered_fluix")), 1)
-    grid222.set_item_in_slot(7, item(resource_location("minecraft:redstone")), 1)
-    _check(ctx, grid222, 222, item(resource_location("grug:me_toggle_bus")), 1)
+    if find_item(resource_location("minecraft:lever")).has() {
+        grid222: BlockEntity = _grid(ctx, level, x - 6 + 12, y + 1, z - 6 + 1)
+        grid222.set_item_in_slot(1, item(resource_location("minecraft:redstone")), 1)
+        grid222.set_item_in_slot(3, item(resource_location("grug:me_cable_covered_fluix")), 1)
+        grid222.set_item_in_slot(4, item(resource_location("minecraft:lever")), 1)
+        grid222.set_item_in_slot(5, item(resource_location("grug:me_cable_covered_fluix")), 1)
+        grid222.set_item_in_slot(7, item(resource_location("minecraft:redstone")), 1)
+        _check(ctx, grid222, 222, item(resource_location("grug:me_toggle_bus")), 1)
+    }
 
     # 223: parts_toggle_buses_134_alt5.json
-    grid223: BlockEntity = _grid(ctx, level, x - 6 + 13, y + 1, z - 6 + 1)
-    grid223.set_item_in_slot(1, item(resource_location("minecraft:redstone")), 1)
-    grid223.set_item_in_slot(3, item(resource_location("grug:me_cable_smart_fluix")), 1)
-    grid223.set_item_in_slot(4, item(resource_location("minecraft:lever")), 1)
-    grid223.set_item_in_slot(5, item(resource_location("grug:me_cable_smart_fluix")), 1)
-    grid223.set_item_in_slot(7, item(resource_location("minecraft:redstone")), 1)
-    _check(ctx, grid223, 223, item(resource_location("grug:me_toggle_bus")), 1)
+    if find_item(resource_location("minecraft:lever")).has() {
+        grid223: BlockEntity = _grid(ctx, level, x - 6 + 13, y + 1, z - 6 + 1)
+        grid223.set_item_in_slot(1, item(resource_location("minecraft:redstone")), 1)
+        grid223.set_item_in_slot(3, item(resource_location("grug:me_cable_smart_fluix")), 1)
+        grid223.set_item_in_slot(4, item(resource_location("minecraft:lever")), 1)
+        grid223.set_item_in_slot(5, item(resource_location("grug:me_cable_smart_fluix")), 1)
+        grid223.set_item_in_slot(7, item(resource_location("minecraft:redstone")), 1)
+        _check(ctx, grid223, 223, item(resource_location("grug:me_toggle_bus")), 1)
+    }
 }
 
 local _batch_14(ctx: TestTickContext, level: Level, x: number, y: number, z: number) {
@@ -2542,62 +2616,76 @@ local _batch_15(ctx: TestTickContext, level: Level, x: number, y: number, z: num
     _check(ctx, grid248, 248, item(resource_location("grug:me_entropy_manipulator")), 1)
 
     # 249: tools_nether_quartz_152.json
-    grid249: BlockEntity = _grid(ctx, level, x - 6 + 11, y + 1, z - 6 + 3)
-    grid249.set_item_in_slot(0, item(resource_location("minecraft:quartz")), 1)
-    grid249.set_item_in_slot(1, item(resource_location("minecraft:quartz")), 1)
-    grid249.set_item_in_slot(3, item(resource_location("minecraft:quartz")), 1)
-    grid249.set_item_in_slot(4, item(resource_location("minecraft:stick")), 1)
-    grid249.set_item_in_slot(7, item(resource_location("minecraft:stick")), 1)
-    _check(ctx, grid249, 249, item(resource_location("grug:me_nether_quartz_axe")), 1)
+    if find_item(resource_location("minecraft:quartz")).has() {
+        grid249: BlockEntity = _grid(ctx, level, x - 6 + 11, y + 1, z - 6 + 3)
+        grid249.set_item_in_slot(0, item(resource_location("minecraft:quartz")), 1)
+        grid249.set_item_in_slot(1, item(resource_location("minecraft:quartz")), 1)
+        grid249.set_item_in_slot(3, item(resource_location("minecraft:quartz")), 1)
+        grid249.set_item_in_slot(4, item(resource_location("minecraft:stick")), 1)
+        grid249.set_item_in_slot(7, item(resource_location("minecraft:stick")), 1)
+        _check(ctx, grid249, 249, item(resource_location("grug:me_nether_quartz_axe")), 1)
+    }
 
     # 250: tools_nether_quartz_153.json
-    grid250: BlockEntity = _grid(ctx, level, x - 6 + 12, y + 1, z - 6 + 3)
-    grid250.set_item_in_slot(0, item(resource_location("minecraft:quartz")), 1)
-    grid250.set_item_in_slot(1, item(resource_location("minecraft:quartz")), 1)
-    grid250.set_item_in_slot(2, item(resource_location("minecraft:quartz")), 1)
-    grid250.set_item_in_slot(4, item(resource_location("minecraft:stick")), 1)
-    grid250.set_item_in_slot(7, item(resource_location("minecraft:stick")), 1)
-    _check(ctx, grid250, 250, item(resource_location("grug:me_nether_quartz_pickaxe")), 1)
+    if find_item(resource_location("minecraft:quartz")).has() {
+        grid250: BlockEntity = _grid(ctx, level, x - 6 + 12, y + 1, z - 6 + 3)
+        grid250.set_item_in_slot(0, item(resource_location("minecraft:quartz")), 1)
+        grid250.set_item_in_slot(1, item(resource_location("minecraft:quartz")), 1)
+        grid250.set_item_in_slot(2, item(resource_location("minecraft:quartz")), 1)
+        grid250.set_item_in_slot(4, item(resource_location("minecraft:stick")), 1)
+        grid250.set_item_in_slot(7, item(resource_location("minecraft:stick")), 1)
+        _check(ctx, grid250, 250, item(resource_location("grug:me_nether_quartz_pickaxe")), 1)
+    }
 
     # 251: tools_nether_quartz_154.json
-    grid251: BlockEntity = _grid(ctx, level, x - 6 + 13, y + 1, z - 6 + 3)
-    grid251.set_item_in_slot(0, item(resource_location("minecraft:quartz")), 1)
-    grid251.set_item_in_slot(3, item(resource_location("minecraft:stick")), 1)
-    grid251.set_item_in_slot(6, item(resource_location("minecraft:stick")), 1)
-    _check(ctx, grid251, 251, item(resource_location("grug:me_nether_quartz_shovel")), 1)
+    if find_item(resource_location("minecraft:quartz")).has() {
+        grid251: BlockEntity = _grid(ctx, level, x - 6 + 13, y + 1, z - 6 + 3)
+        grid251.set_item_in_slot(0, item(resource_location("minecraft:quartz")), 1)
+        grid251.set_item_in_slot(3, item(resource_location("minecraft:stick")), 1)
+        grid251.set_item_in_slot(6, item(resource_location("minecraft:stick")), 1)
+        _check(ctx, grid251, 251, item(resource_location("grug:me_nether_quartz_shovel")), 1)
+    }
 
     # 252: tools_nether_quartz_155.json
-    grid252: BlockEntity = _grid(ctx, level, x - 6 + 0, y + 1, z - 6 + 4)
-    grid252.set_item_in_slot(0, item(resource_location("minecraft:quartz")), 1)
-    grid252.set_item_in_slot(3, item(resource_location("minecraft:quartz")), 1)
-    grid252.set_item_in_slot(6, item(resource_location("minecraft:stick")), 1)
-    _check(ctx, grid252, 252, item(resource_location("grug:me_nether_quartz_sword")), 1)
+    if find_item(resource_location("minecraft:quartz")).has() {
+        grid252: BlockEntity = _grid(ctx, level, x - 6 + 0, y + 1, z - 6 + 4)
+        grid252.set_item_in_slot(0, item(resource_location("minecraft:quartz")), 1)
+        grid252.set_item_in_slot(3, item(resource_location("minecraft:quartz")), 1)
+        grid252.set_item_in_slot(6, item(resource_location("minecraft:stick")), 1)
+        _check(ctx, grid252, 252, item(resource_location("grug:me_nether_quartz_sword")), 1)
+    }
 
     # 253: tools_nether_quartz_156.json
-    grid253: BlockEntity = _grid(ctx, level, x - 6 + 1, y + 1, z - 6 + 4)
-    grid253.set_item_in_slot(0, item(resource_location("minecraft:quartz")), 1)
-    grid253.set_item_in_slot(1, item(resource_location("minecraft:quartz")), 1)
-    grid253.set_item_in_slot(4, item(resource_location("minecraft:stick")), 1)
-    grid253.set_item_in_slot(7, item(resource_location("minecraft:stick")), 1)
-    _check(ctx, grid253, 253, item(resource_location("grug:me_nether_quartz_hoe")), 1)
+    if find_item(resource_location("minecraft:quartz")).has() {
+        grid253: BlockEntity = _grid(ctx, level, x - 6 + 1, y + 1, z - 6 + 4)
+        grid253.set_item_in_slot(0, item(resource_location("minecraft:quartz")), 1)
+        grid253.set_item_in_slot(1, item(resource_location("minecraft:quartz")), 1)
+        grid253.set_item_in_slot(4, item(resource_location("minecraft:stick")), 1)
+        grid253.set_item_in_slot(7, item(resource_location("minecraft:stick")), 1)
+        _check(ctx, grid253, 253, item(resource_location("grug:me_nether_quartz_hoe")), 1)
+    }
 
     # 254: tools_nether_quartz_157.json
-    grid254: BlockEntity = _grid(ctx, level, x - 6 + 2, y + 1, z - 6 + 4)
-    grid254.set_item_in_slot(0, item(resource_location("minecraft:quartz")), 1)
-    grid254.set_item_in_slot(2, item(resource_location("minecraft:quartz")), 1)
-    grid254.set_item_in_slot(4, item(resource_location("minecraft:quartz")), 1)
-    grid254.set_item_in_slot(6, item(resource_location("minecraft:quartz")), 1)
-    grid254.set_item_in_slot(8, item(resource_location("minecraft:quartz")), 1)
-    _check(ctx, grid254, 254, item(resource_location("grug:me_nether_quartz_wrench")), 1)
+    if find_item(resource_location("minecraft:quartz")).has() {
+        grid254: BlockEntity = _grid(ctx, level, x - 6 + 2, y + 1, z - 6 + 4)
+        grid254.set_item_in_slot(0, item(resource_location("minecraft:quartz")), 1)
+        grid254.set_item_in_slot(2, item(resource_location("minecraft:quartz")), 1)
+        grid254.set_item_in_slot(4, item(resource_location("minecraft:quartz")), 1)
+        grid254.set_item_in_slot(6, item(resource_location("minecraft:quartz")), 1)
+        grid254.set_item_in_slot(8, item(resource_location("minecraft:quartz")), 1)
+        _check(ctx, grid254, 254, item(resource_location("grug:me_nether_quartz_wrench")), 1)
+    }
 
     # 255: tools_nether_quartz_158.json
-    grid255: BlockEntity = _grid(ctx, level, x - 6 + 3, y + 1, z - 6 + 4)
-    grid255.set_item_in_slot(2, item(resource_location("minecraft:stick")), 1)
-    grid255.set_item_in_slot(3, item(resource_location("minecraft:iron_ingot")), 1)
-    grid255.set_item_in_slot(4, item(resource_location("minecraft:stick")), 1)
-    grid255.set_item_in_slot(6, item(resource_location("minecraft:quartz")), 1)
-    grid255.set_item_in_slot(7, item(resource_location("minecraft:quartz")), 1)
-    _check(ctx, grid255, 255, item(resource_location("grug:me_nether_quartz_cutting_knife")), 1)
+    if find_item(resource_location("minecraft:quartz")).has() {
+        grid255: BlockEntity = _grid(ctx, level, x - 6 + 3, y + 1, z - 6 + 4)
+        grid255.set_item_in_slot(2, item(resource_location("minecraft:stick")), 1)
+        grid255.set_item_in_slot(3, item(resource_location("minecraft:iron_ingot")), 1)
+        grid255.set_item_in_slot(4, item(resource_location("minecraft:stick")), 1)
+        grid255.set_item_in_slot(6, item(resource_location("minecraft:quartz")), 1)
+        grid255.set_item_in_slot(7, item(resource_location("minecraft:quartz")), 1)
+        _check(ctx, grid255, 255, item(resource_location("grug:me_nether_quartz_cutting_knife")), 1)
+    }
 }
 
 local _batch_16(ctx: TestTickContext, level: Level, x: number, y: number, z: number) {
@@ -2686,82 +2774,94 @@ local _batch_16(ctx: TestTickContext, level: Level, x: number, y: number, z: num
     _check(ctx, grid265, 265, item(resource_location("grug:me_color_applicator")), 1)
 
     # 266: tools_paintballs_164.json
-    grid266: BlockEntity = _grid(ctx, level, x - 6 + 0, y + 1, z - 6 + 5)
-    grid266.set_item_in_slot(0, item(resource_location("grug:me_matter_ball")), 1)
-    grid266.set_item_in_slot(1, item(resource_location("grug:me_matter_ball")), 1)
-    grid266.set_item_in_slot(2, item(resource_location("grug:me_matter_ball")), 1)
-    grid266.set_item_in_slot(3, item(resource_location("grug:me_matter_ball")), 1)
-    grid266.set_item_in_slot(4, item(resource_location("minecraft:white_dye")), 1)
-    grid266.set_item_in_slot(5, item(resource_location("grug:me_matter_ball")), 1)
-    grid266.set_item_in_slot(6, item(resource_location("grug:me_matter_ball")), 1)
-    grid266.set_item_in_slot(7, item(resource_location("grug:me_matter_ball")), 1)
-    grid266.set_item_in_slot(8, item(resource_location("grug:me_matter_ball")), 1)
-    _check(ctx, grid266, 266, item(resource_location("grug:me_paint_ball_white")), 8)
+    if find_item(resource_location("minecraft:white_dye")).has() {
+        grid266: BlockEntity = _grid(ctx, level, x - 6 + 0, y + 1, z - 6 + 5)
+        grid266.set_item_in_slot(0, item(resource_location("grug:me_matter_ball")), 1)
+        grid266.set_item_in_slot(1, item(resource_location("grug:me_matter_ball")), 1)
+        grid266.set_item_in_slot(2, item(resource_location("grug:me_matter_ball")), 1)
+        grid266.set_item_in_slot(3, item(resource_location("grug:me_matter_ball")), 1)
+        grid266.set_item_in_slot(4, item(resource_location("minecraft:white_dye")), 1)
+        grid266.set_item_in_slot(5, item(resource_location("grug:me_matter_ball")), 1)
+        grid266.set_item_in_slot(6, item(resource_location("grug:me_matter_ball")), 1)
+        grid266.set_item_in_slot(7, item(resource_location("grug:me_matter_ball")), 1)
+        grid266.set_item_in_slot(8, item(resource_location("grug:me_matter_ball")), 1)
+        _check(ctx, grid266, 266, item(resource_location("grug:me_paint_ball_white")), 8)
+    }
 
     # 267: tools_paintballs_165.json
-    grid267: BlockEntity = _grid(ctx, level, x - 6 + 1, y + 1, z - 6 + 5)
-    grid267.set_item_in_slot(0, item(resource_location("grug:me_matter_ball")), 1)
-    grid267.set_item_in_slot(1, item(resource_location("grug:me_matter_ball")), 1)
-    grid267.set_item_in_slot(2, item(resource_location("grug:me_matter_ball")), 1)
-    grid267.set_item_in_slot(3, item(resource_location("grug:me_matter_ball")), 1)
-    grid267.set_item_in_slot(4, item(resource_location("minecraft:black_dye")), 1)
-    grid267.set_item_in_slot(5, item(resource_location("grug:me_matter_ball")), 1)
-    grid267.set_item_in_slot(6, item(resource_location("grug:me_matter_ball")), 1)
-    grid267.set_item_in_slot(7, item(resource_location("grug:me_matter_ball")), 1)
-    grid267.set_item_in_slot(8, item(resource_location("grug:me_matter_ball")), 1)
-    _check(ctx, grid267, 267, item(resource_location("grug:me_paint_ball_black")), 8)
+    if find_item(resource_location("minecraft:black_dye")).has() {
+        grid267: BlockEntity = _grid(ctx, level, x - 6 + 1, y + 1, z - 6 + 5)
+        grid267.set_item_in_slot(0, item(resource_location("grug:me_matter_ball")), 1)
+        grid267.set_item_in_slot(1, item(resource_location("grug:me_matter_ball")), 1)
+        grid267.set_item_in_slot(2, item(resource_location("grug:me_matter_ball")), 1)
+        grid267.set_item_in_slot(3, item(resource_location("grug:me_matter_ball")), 1)
+        grid267.set_item_in_slot(4, item(resource_location("minecraft:black_dye")), 1)
+        grid267.set_item_in_slot(5, item(resource_location("grug:me_matter_ball")), 1)
+        grid267.set_item_in_slot(6, item(resource_location("grug:me_matter_ball")), 1)
+        grid267.set_item_in_slot(7, item(resource_location("grug:me_matter_ball")), 1)
+        grid267.set_item_in_slot(8, item(resource_location("grug:me_matter_ball")), 1)
+        _check(ctx, grid267, 267, item(resource_location("grug:me_paint_ball_black")), 8)
+    }
 
     # 268: tools_paintballs_166.json
-    grid268: BlockEntity = _grid(ctx, level, x - 6 + 2, y + 1, z - 6 + 5)
-    grid268.set_item_in_slot(0, item(resource_location("grug:me_matter_ball")), 1)
-    grid268.set_item_in_slot(1, item(resource_location("grug:me_matter_ball")), 1)
-    grid268.set_item_in_slot(2, item(resource_location("grug:me_matter_ball")), 1)
-    grid268.set_item_in_slot(3, item(resource_location("grug:me_matter_ball")), 1)
-    grid268.set_item_in_slot(4, item(resource_location("minecraft:red_dye")), 1)
-    grid268.set_item_in_slot(5, item(resource_location("grug:me_matter_ball")), 1)
-    grid268.set_item_in_slot(6, item(resource_location("grug:me_matter_ball")), 1)
-    grid268.set_item_in_slot(7, item(resource_location("grug:me_matter_ball")), 1)
-    grid268.set_item_in_slot(8, item(resource_location("grug:me_matter_ball")), 1)
-    _check(ctx, grid268, 268, item(resource_location("grug:me_paint_ball_red")), 8)
+    if find_item(resource_location("minecraft:red_dye")).has() {
+        grid268: BlockEntity = _grid(ctx, level, x - 6 + 2, y + 1, z - 6 + 5)
+        grid268.set_item_in_slot(0, item(resource_location("grug:me_matter_ball")), 1)
+        grid268.set_item_in_slot(1, item(resource_location("grug:me_matter_ball")), 1)
+        grid268.set_item_in_slot(2, item(resource_location("grug:me_matter_ball")), 1)
+        grid268.set_item_in_slot(3, item(resource_location("grug:me_matter_ball")), 1)
+        grid268.set_item_in_slot(4, item(resource_location("minecraft:red_dye")), 1)
+        grid268.set_item_in_slot(5, item(resource_location("grug:me_matter_ball")), 1)
+        grid268.set_item_in_slot(6, item(resource_location("grug:me_matter_ball")), 1)
+        grid268.set_item_in_slot(7, item(resource_location("grug:me_matter_ball")), 1)
+        grid268.set_item_in_slot(8, item(resource_location("grug:me_matter_ball")), 1)
+        _check(ctx, grid268, 268, item(resource_location("grug:me_paint_ball_red")), 8)
+    }
 
     # 269: tools_paintballs_167.json
-    grid269: BlockEntity = _grid(ctx, level, x - 6 + 3, y + 1, z - 6 + 5)
-    grid269.set_item_in_slot(0, item(resource_location("grug:me_matter_ball")), 1)
-    grid269.set_item_in_slot(1, item(resource_location("grug:me_matter_ball")), 1)
-    grid269.set_item_in_slot(2, item(resource_location("grug:me_matter_ball")), 1)
-    grid269.set_item_in_slot(3, item(resource_location("grug:me_matter_ball")), 1)
-    grid269.set_item_in_slot(4, item(resource_location("minecraft:green_dye")), 1)
-    grid269.set_item_in_slot(5, item(resource_location("grug:me_matter_ball")), 1)
-    grid269.set_item_in_slot(6, item(resource_location("grug:me_matter_ball")), 1)
-    grid269.set_item_in_slot(7, item(resource_location("grug:me_matter_ball")), 1)
-    grid269.set_item_in_slot(8, item(resource_location("grug:me_matter_ball")), 1)
-    _check(ctx, grid269, 269, item(resource_location("grug:me_paint_ball_green")), 8)
+    if find_item(resource_location("minecraft:green_dye")).has() {
+        grid269: BlockEntity = _grid(ctx, level, x - 6 + 3, y + 1, z - 6 + 5)
+        grid269.set_item_in_slot(0, item(resource_location("grug:me_matter_ball")), 1)
+        grid269.set_item_in_slot(1, item(resource_location("grug:me_matter_ball")), 1)
+        grid269.set_item_in_slot(2, item(resource_location("grug:me_matter_ball")), 1)
+        grid269.set_item_in_slot(3, item(resource_location("grug:me_matter_ball")), 1)
+        grid269.set_item_in_slot(4, item(resource_location("minecraft:green_dye")), 1)
+        grid269.set_item_in_slot(5, item(resource_location("grug:me_matter_ball")), 1)
+        grid269.set_item_in_slot(6, item(resource_location("grug:me_matter_ball")), 1)
+        grid269.set_item_in_slot(7, item(resource_location("grug:me_matter_ball")), 1)
+        grid269.set_item_in_slot(8, item(resource_location("grug:me_matter_ball")), 1)
+        _check(ctx, grid269, 269, item(resource_location("grug:me_paint_ball_green")), 8)
+    }
 
     # 270: tools_paintballs_168.json
-    grid270: BlockEntity = _grid(ctx, level, x - 6 + 4, y + 1, z - 6 + 5)
-    grid270.set_item_in_slot(0, item(resource_location("grug:me_matter_ball")), 1)
-    grid270.set_item_in_slot(1, item(resource_location("grug:me_matter_ball")), 1)
-    grid270.set_item_in_slot(2, item(resource_location("grug:me_matter_ball")), 1)
-    grid270.set_item_in_slot(3, item(resource_location("grug:me_matter_ball")), 1)
-    grid270.set_item_in_slot(4, item(resource_location("minecraft:brown_dye")), 1)
-    grid270.set_item_in_slot(5, item(resource_location("grug:me_matter_ball")), 1)
-    grid270.set_item_in_slot(6, item(resource_location("grug:me_matter_ball")), 1)
-    grid270.set_item_in_slot(7, item(resource_location("grug:me_matter_ball")), 1)
-    grid270.set_item_in_slot(8, item(resource_location("grug:me_matter_ball")), 1)
-    _check(ctx, grid270, 270, item(resource_location("grug:me_paint_ball_brown")), 8)
+    if find_item(resource_location("minecraft:brown_dye")).has() {
+        grid270: BlockEntity = _grid(ctx, level, x - 6 + 4, y + 1, z - 6 + 5)
+        grid270.set_item_in_slot(0, item(resource_location("grug:me_matter_ball")), 1)
+        grid270.set_item_in_slot(1, item(resource_location("grug:me_matter_ball")), 1)
+        grid270.set_item_in_slot(2, item(resource_location("grug:me_matter_ball")), 1)
+        grid270.set_item_in_slot(3, item(resource_location("grug:me_matter_ball")), 1)
+        grid270.set_item_in_slot(4, item(resource_location("minecraft:brown_dye")), 1)
+        grid270.set_item_in_slot(5, item(resource_location("grug:me_matter_ball")), 1)
+        grid270.set_item_in_slot(6, item(resource_location("grug:me_matter_ball")), 1)
+        grid270.set_item_in_slot(7, item(resource_location("grug:me_matter_ball")), 1)
+        grid270.set_item_in_slot(8, item(resource_location("grug:me_matter_ball")), 1)
+        _check(ctx, grid270, 270, item(resource_location("grug:me_paint_ball_brown")), 8)
+    }
 
     # 271: tools_paintballs_169.json
-    grid271: BlockEntity = _grid(ctx, level, x - 6 + 5, y + 1, z - 6 + 5)
-    grid271.set_item_in_slot(0, item(resource_location("grug:me_matter_ball")), 1)
-    grid271.set_item_in_slot(1, item(resource_location("grug:me_matter_ball")), 1)
-    grid271.set_item_in_slot(2, item(resource_location("grug:me_matter_ball")), 1)
-    grid271.set_item_in_slot(3, item(resource_location("grug:me_matter_ball")), 1)
-    grid271.set_item_in_slot(4, item(resource_location("minecraft:blue_dye")), 1)
-    grid271.set_item_in_slot(5, item(resource_location("grug:me_matter_ball")), 1)
-    grid271.set_item_in_slot(6, item(resource_location("grug:me_matter_ball")), 1)
-    grid271.set_item_in_slot(7, item(resource_location("grug:me_matter_ball")), 1)
-    grid271.set_item_in_slot(8, item(resource_location("grug:me_matter_ball")), 1)
-    _check(ctx, grid271, 271, item(resource_location("grug:me_paint_ball_blue")), 8)
+    if find_item(resource_location("minecraft:blue_dye")).has() {
+        grid271: BlockEntity = _grid(ctx, level, x - 6 + 5, y + 1, z - 6 + 5)
+        grid271.set_item_in_slot(0, item(resource_location("grug:me_matter_ball")), 1)
+        grid271.set_item_in_slot(1, item(resource_location("grug:me_matter_ball")), 1)
+        grid271.set_item_in_slot(2, item(resource_location("grug:me_matter_ball")), 1)
+        grid271.set_item_in_slot(3, item(resource_location("grug:me_matter_ball")), 1)
+        grid271.set_item_in_slot(4, item(resource_location("minecraft:blue_dye")), 1)
+        grid271.set_item_in_slot(5, item(resource_location("grug:me_matter_ball")), 1)
+        grid271.set_item_in_slot(6, item(resource_location("grug:me_matter_ball")), 1)
+        grid271.set_item_in_slot(7, item(resource_location("grug:me_matter_ball")), 1)
+        grid271.set_item_in_slot(8, item(resource_location("grug:me_matter_ball")), 1)
+        _check(ctx, grid271, 271, item(resource_location("grug:me_paint_ball_blue")), 8)
+    }
 }
 
 local _batch_17(ctx: TestTickContext, level: Level, x: number, y: number, z: number) {
@@ -2779,199 +2879,229 @@ local _batch_17(ctx: TestTickContext, level: Level, x: number, y: number, z: num
     _check(ctx, grid272, 272, item(resource_location("grug:me_paint_ball_purple")), 8)
 
     # 273: tools_paintballs_171.json
-    grid273: BlockEntity = _grid(ctx, level, x - 6 + 7, y + 1, z - 6 + 5)
-    grid273.set_item_in_slot(0, item(resource_location("grug:me_matter_ball")), 1)
-    grid273.set_item_in_slot(1, item(resource_location("grug:me_matter_ball")), 1)
-    grid273.set_item_in_slot(2, item(resource_location("grug:me_matter_ball")), 1)
-    grid273.set_item_in_slot(3, item(resource_location("grug:me_matter_ball")), 1)
-    grid273.set_item_in_slot(4, item(resource_location("minecraft:cyan_dye")), 1)
-    grid273.set_item_in_slot(5, item(resource_location("grug:me_matter_ball")), 1)
-    grid273.set_item_in_slot(6, item(resource_location("grug:me_matter_ball")), 1)
-    grid273.set_item_in_slot(7, item(resource_location("grug:me_matter_ball")), 1)
-    grid273.set_item_in_slot(8, item(resource_location("grug:me_matter_ball")), 1)
-    _check(ctx, grid273, 273, item(resource_location("grug:me_paint_ball_cyan")), 8)
+    if find_item(resource_location("minecraft:cyan_dye")).has() {
+        grid273: BlockEntity = _grid(ctx, level, x - 6 + 7, y + 1, z - 6 + 5)
+        grid273.set_item_in_slot(0, item(resource_location("grug:me_matter_ball")), 1)
+        grid273.set_item_in_slot(1, item(resource_location("grug:me_matter_ball")), 1)
+        grid273.set_item_in_slot(2, item(resource_location("grug:me_matter_ball")), 1)
+        grid273.set_item_in_slot(3, item(resource_location("grug:me_matter_ball")), 1)
+        grid273.set_item_in_slot(4, item(resource_location("minecraft:cyan_dye")), 1)
+        grid273.set_item_in_slot(5, item(resource_location("grug:me_matter_ball")), 1)
+        grid273.set_item_in_slot(6, item(resource_location("grug:me_matter_ball")), 1)
+        grid273.set_item_in_slot(7, item(resource_location("grug:me_matter_ball")), 1)
+        grid273.set_item_in_slot(8, item(resource_location("grug:me_matter_ball")), 1)
+        _check(ctx, grid273, 273, item(resource_location("grug:me_paint_ball_cyan")), 8)
+    }
 
     # 274: tools_paintballs_172.json
-    grid274: BlockEntity = _grid(ctx, level, x - 6 + 8, y + 1, z - 6 + 5)
-    grid274.set_item_in_slot(0, item(resource_location("grug:me_matter_ball")), 1)
-    grid274.set_item_in_slot(1, item(resource_location("grug:me_matter_ball")), 1)
-    grid274.set_item_in_slot(2, item(resource_location("grug:me_matter_ball")), 1)
-    grid274.set_item_in_slot(3, item(resource_location("grug:me_matter_ball")), 1)
-    grid274.set_item_in_slot(4, item(resource_location("minecraft:light_gray_dye")), 1)
-    grid274.set_item_in_slot(5, item(resource_location("grug:me_matter_ball")), 1)
-    grid274.set_item_in_slot(6, item(resource_location("grug:me_matter_ball")), 1)
-    grid274.set_item_in_slot(7, item(resource_location("grug:me_matter_ball")), 1)
-    grid274.set_item_in_slot(8, item(resource_location("grug:me_matter_ball")), 1)
-    _check(ctx, grid274, 274, item(resource_location("grug:me_paint_ball_light_gray")), 8)
+    if find_item(resource_location("minecraft:light_gray_dye")).has() {
+        grid274: BlockEntity = _grid(ctx, level, x - 6 + 8, y + 1, z - 6 + 5)
+        grid274.set_item_in_slot(0, item(resource_location("grug:me_matter_ball")), 1)
+        grid274.set_item_in_slot(1, item(resource_location("grug:me_matter_ball")), 1)
+        grid274.set_item_in_slot(2, item(resource_location("grug:me_matter_ball")), 1)
+        grid274.set_item_in_slot(3, item(resource_location("grug:me_matter_ball")), 1)
+        grid274.set_item_in_slot(4, item(resource_location("minecraft:light_gray_dye")), 1)
+        grid274.set_item_in_slot(5, item(resource_location("grug:me_matter_ball")), 1)
+        grid274.set_item_in_slot(6, item(resource_location("grug:me_matter_ball")), 1)
+        grid274.set_item_in_slot(7, item(resource_location("grug:me_matter_ball")), 1)
+        grid274.set_item_in_slot(8, item(resource_location("grug:me_matter_ball")), 1)
+        _check(ctx, grid274, 274, item(resource_location("grug:me_paint_ball_light_gray")), 8)
+    }
 
     # 275: tools_paintballs_173.json
-    grid275: BlockEntity = _grid(ctx, level, x - 6 + 9, y + 1, z - 6 + 5)
-    grid275.set_item_in_slot(0, item(resource_location("grug:me_matter_ball")), 1)
-    grid275.set_item_in_slot(1, item(resource_location("grug:me_matter_ball")), 1)
-    grid275.set_item_in_slot(2, item(resource_location("grug:me_matter_ball")), 1)
-    grid275.set_item_in_slot(3, item(resource_location("grug:me_matter_ball")), 1)
-    grid275.set_item_in_slot(4, item(resource_location("minecraft:gray_dye")), 1)
-    grid275.set_item_in_slot(5, item(resource_location("grug:me_matter_ball")), 1)
-    grid275.set_item_in_slot(6, item(resource_location("grug:me_matter_ball")), 1)
-    grid275.set_item_in_slot(7, item(resource_location("grug:me_matter_ball")), 1)
-    grid275.set_item_in_slot(8, item(resource_location("grug:me_matter_ball")), 1)
-    _check(ctx, grid275, 275, item(resource_location("grug:me_paint_ball_gray")), 8)
+    if find_item(resource_location("minecraft:gray_dye")).has() {
+        grid275: BlockEntity = _grid(ctx, level, x - 6 + 9, y + 1, z - 6 + 5)
+        grid275.set_item_in_slot(0, item(resource_location("grug:me_matter_ball")), 1)
+        grid275.set_item_in_slot(1, item(resource_location("grug:me_matter_ball")), 1)
+        grid275.set_item_in_slot(2, item(resource_location("grug:me_matter_ball")), 1)
+        grid275.set_item_in_slot(3, item(resource_location("grug:me_matter_ball")), 1)
+        grid275.set_item_in_slot(4, item(resource_location("minecraft:gray_dye")), 1)
+        grid275.set_item_in_slot(5, item(resource_location("grug:me_matter_ball")), 1)
+        grid275.set_item_in_slot(6, item(resource_location("grug:me_matter_ball")), 1)
+        grid275.set_item_in_slot(7, item(resource_location("grug:me_matter_ball")), 1)
+        grid275.set_item_in_slot(8, item(resource_location("grug:me_matter_ball")), 1)
+        _check(ctx, grid275, 275, item(resource_location("grug:me_paint_ball_gray")), 8)
+    }
 
     # 276: tools_paintballs_174.json
-    grid276: BlockEntity = _grid(ctx, level, x - 6 + 10, y + 1, z - 6 + 5)
-    grid276.set_item_in_slot(0, item(resource_location("grug:me_matter_ball")), 1)
-    grid276.set_item_in_slot(1, item(resource_location("grug:me_matter_ball")), 1)
-    grid276.set_item_in_slot(2, item(resource_location("grug:me_matter_ball")), 1)
-    grid276.set_item_in_slot(3, item(resource_location("grug:me_matter_ball")), 1)
-    grid276.set_item_in_slot(4, item(resource_location("minecraft:pink_dye")), 1)
-    grid276.set_item_in_slot(5, item(resource_location("grug:me_matter_ball")), 1)
-    grid276.set_item_in_slot(6, item(resource_location("grug:me_matter_ball")), 1)
-    grid276.set_item_in_slot(7, item(resource_location("grug:me_matter_ball")), 1)
-    grid276.set_item_in_slot(8, item(resource_location("grug:me_matter_ball")), 1)
-    _check(ctx, grid276, 276, item(resource_location("grug:me_paint_ball_pink")), 8)
+    if find_item(resource_location("minecraft:pink_dye")).has() {
+        grid276: BlockEntity = _grid(ctx, level, x - 6 + 10, y + 1, z - 6 + 5)
+        grid276.set_item_in_slot(0, item(resource_location("grug:me_matter_ball")), 1)
+        grid276.set_item_in_slot(1, item(resource_location("grug:me_matter_ball")), 1)
+        grid276.set_item_in_slot(2, item(resource_location("grug:me_matter_ball")), 1)
+        grid276.set_item_in_slot(3, item(resource_location("grug:me_matter_ball")), 1)
+        grid276.set_item_in_slot(4, item(resource_location("minecraft:pink_dye")), 1)
+        grid276.set_item_in_slot(5, item(resource_location("grug:me_matter_ball")), 1)
+        grid276.set_item_in_slot(6, item(resource_location("grug:me_matter_ball")), 1)
+        grid276.set_item_in_slot(7, item(resource_location("grug:me_matter_ball")), 1)
+        grid276.set_item_in_slot(8, item(resource_location("grug:me_matter_ball")), 1)
+        _check(ctx, grid276, 276, item(resource_location("grug:me_paint_ball_pink")), 8)
+    }
 
     # 277: tools_paintballs_175.json
-    grid277: BlockEntity = _grid(ctx, level, x - 6 + 11, y + 1, z - 6 + 5)
-    grid277.set_item_in_slot(0, item(resource_location("grug:me_matter_ball")), 1)
-    grid277.set_item_in_slot(1, item(resource_location("grug:me_matter_ball")), 1)
-    grid277.set_item_in_slot(2, item(resource_location("grug:me_matter_ball")), 1)
-    grid277.set_item_in_slot(3, item(resource_location("grug:me_matter_ball")), 1)
-    grid277.set_item_in_slot(4, item(resource_location("minecraft:lime_dye")), 1)
-    grid277.set_item_in_slot(5, item(resource_location("grug:me_matter_ball")), 1)
-    grid277.set_item_in_slot(6, item(resource_location("grug:me_matter_ball")), 1)
-    grid277.set_item_in_slot(7, item(resource_location("grug:me_matter_ball")), 1)
-    grid277.set_item_in_slot(8, item(resource_location("grug:me_matter_ball")), 1)
-    _check(ctx, grid277, 277, item(resource_location("grug:me_paint_ball_lime")), 8)
+    if find_item(resource_location("minecraft:lime_dye")).has() {
+        grid277: BlockEntity = _grid(ctx, level, x - 6 + 11, y + 1, z - 6 + 5)
+        grid277.set_item_in_slot(0, item(resource_location("grug:me_matter_ball")), 1)
+        grid277.set_item_in_slot(1, item(resource_location("grug:me_matter_ball")), 1)
+        grid277.set_item_in_slot(2, item(resource_location("grug:me_matter_ball")), 1)
+        grid277.set_item_in_slot(3, item(resource_location("grug:me_matter_ball")), 1)
+        grid277.set_item_in_slot(4, item(resource_location("minecraft:lime_dye")), 1)
+        grid277.set_item_in_slot(5, item(resource_location("grug:me_matter_ball")), 1)
+        grid277.set_item_in_slot(6, item(resource_location("grug:me_matter_ball")), 1)
+        grid277.set_item_in_slot(7, item(resource_location("grug:me_matter_ball")), 1)
+        grid277.set_item_in_slot(8, item(resource_location("grug:me_matter_ball")), 1)
+        _check(ctx, grid277, 277, item(resource_location("grug:me_paint_ball_lime")), 8)
+    }
 
     # 278: tools_paintballs_176.json
-    grid278: BlockEntity = _grid(ctx, level, x - 6 + 12, y + 1, z - 6 + 5)
-    grid278.set_item_in_slot(0, item(resource_location("grug:me_matter_ball")), 1)
-    grid278.set_item_in_slot(1, item(resource_location("grug:me_matter_ball")), 1)
-    grid278.set_item_in_slot(2, item(resource_location("grug:me_matter_ball")), 1)
-    grid278.set_item_in_slot(3, item(resource_location("grug:me_matter_ball")), 1)
-    grid278.set_item_in_slot(4, item(resource_location("minecraft:yellow_dye")), 1)
-    grid278.set_item_in_slot(5, item(resource_location("grug:me_matter_ball")), 1)
-    grid278.set_item_in_slot(6, item(resource_location("grug:me_matter_ball")), 1)
-    grid278.set_item_in_slot(7, item(resource_location("grug:me_matter_ball")), 1)
-    grid278.set_item_in_slot(8, item(resource_location("grug:me_matter_ball")), 1)
-    _check(ctx, grid278, 278, item(resource_location("grug:me_paint_ball_yellow")), 8)
+    if find_item(resource_location("minecraft:yellow_dye")).has() {
+        grid278: BlockEntity = _grid(ctx, level, x - 6 + 12, y + 1, z - 6 + 5)
+        grid278.set_item_in_slot(0, item(resource_location("grug:me_matter_ball")), 1)
+        grid278.set_item_in_slot(1, item(resource_location("grug:me_matter_ball")), 1)
+        grid278.set_item_in_slot(2, item(resource_location("grug:me_matter_ball")), 1)
+        grid278.set_item_in_slot(3, item(resource_location("grug:me_matter_ball")), 1)
+        grid278.set_item_in_slot(4, item(resource_location("minecraft:yellow_dye")), 1)
+        grid278.set_item_in_slot(5, item(resource_location("grug:me_matter_ball")), 1)
+        grid278.set_item_in_slot(6, item(resource_location("grug:me_matter_ball")), 1)
+        grid278.set_item_in_slot(7, item(resource_location("grug:me_matter_ball")), 1)
+        grid278.set_item_in_slot(8, item(resource_location("grug:me_matter_ball")), 1)
+        _check(ctx, grid278, 278, item(resource_location("grug:me_paint_ball_yellow")), 8)
+    }
 
     # 279: tools_paintballs_177.json
-    grid279: BlockEntity = _grid(ctx, level, x - 6 + 13, y + 1, z - 6 + 5)
-    grid279.set_item_in_slot(0, item(resource_location("grug:me_matter_ball")), 1)
-    grid279.set_item_in_slot(1, item(resource_location("grug:me_matter_ball")), 1)
-    grid279.set_item_in_slot(2, item(resource_location("grug:me_matter_ball")), 1)
-    grid279.set_item_in_slot(3, item(resource_location("grug:me_matter_ball")), 1)
-    grid279.set_item_in_slot(4, item(resource_location("minecraft:light_blue_dye")), 1)
-    grid279.set_item_in_slot(5, item(resource_location("grug:me_matter_ball")), 1)
-    grid279.set_item_in_slot(6, item(resource_location("grug:me_matter_ball")), 1)
-    grid279.set_item_in_slot(7, item(resource_location("grug:me_matter_ball")), 1)
-    grid279.set_item_in_slot(8, item(resource_location("grug:me_matter_ball")), 1)
-    _check(ctx, grid279, 279, item(resource_location("grug:me_paint_ball_light_blue")), 8)
+    if find_item(resource_location("minecraft:light_blue_dye")).has() {
+        grid279: BlockEntity = _grid(ctx, level, x - 6 + 13, y + 1, z - 6 + 5)
+        grid279.set_item_in_slot(0, item(resource_location("grug:me_matter_ball")), 1)
+        grid279.set_item_in_slot(1, item(resource_location("grug:me_matter_ball")), 1)
+        grid279.set_item_in_slot(2, item(resource_location("grug:me_matter_ball")), 1)
+        grid279.set_item_in_slot(3, item(resource_location("grug:me_matter_ball")), 1)
+        grid279.set_item_in_slot(4, item(resource_location("minecraft:light_blue_dye")), 1)
+        grid279.set_item_in_slot(5, item(resource_location("grug:me_matter_ball")), 1)
+        grid279.set_item_in_slot(6, item(resource_location("grug:me_matter_ball")), 1)
+        grid279.set_item_in_slot(7, item(resource_location("grug:me_matter_ball")), 1)
+        grid279.set_item_in_slot(8, item(resource_location("grug:me_matter_ball")), 1)
+        _check(ctx, grid279, 279, item(resource_location("grug:me_paint_ball_light_blue")), 8)
+    }
 
     # 280: tools_paintballs_178.json
-    grid280: BlockEntity = _grid(ctx, level, x - 6 + 0, y + 1, z - 6 + 6)
-    grid280.set_item_in_slot(0, item(resource_location("grug:me_matter_ball")), 1)
-    grid280.set_item_in_slot(1, item(resource_location("grug:me_matter_ball")), 1)
-    grid280.set_item_in_slot(2, item(resource_location("grug:me_matter_ball")), 1)
-    grid280.set_item_in_slot(3, item(resource_location("grug:me_matter_ball")), 1)
-    grid280.set_item_in_slot(4, item(resource_location("minecraft:magenta_dye")), 1)
-    grid280.set_item_in_slot(5, item(resource_location("grug:me_matter_ball")), 1)
-    grid280.set_item_in_slot(6, item(resource_location("grug:me_matter_ball")), 1)
-    grid280.set_item_in_slot(7, item(resource_location("grug:me_matter_ball")), 1)
-    grid280.set_item_in_slot(8, item(resource_location("grug:me_matter_ball")), 1)
-    _check(ctx, grid280, 280, item(resource_location("grug:me_paint_ball_magenta")), 8)
+    if find_item(resource_location("minecraft:magenta_dye")).has() {
+        grid280: BlockEntity = _grid(ctx, level, x - 6 + 0, y + 1, z - 6 + 6)
+        grid280.set_item_in_slot(0, item(resource_location("grug:me_matter_ball")), 1)
+        grid280.set_item_in_slot(1, item(resource_location("grug:me_matter_ball")), 1)
+        grid280.set_item_in_slot(2, item(resource_location("grug:me_matter_ball")), 1)
+        grid280.set_item_in_slot(3, item(resource_location("grug:me_matter_ball")), 1)
+        grid280.set_item_in_slot(4, item(resource_location("minecraft:magenta_dye")), 1)
+        grid280.set_item_in_slot(5, item(resource_location("grug:me_matter_ball")), 1)
+        grid280.set_item_in_slot(6, item(resource_location("grug:me_matter_ball")), 1)
+        grid280.set_item_in_slot(7, item(resource_location("grug:me_matter_ball")), 1)
+        grid280.set_item_in_slot(8, item(resource_location("grug:me_matter_ball")), 1)
+        _check(ctx, grid280, 280, item(resource_location("grug:me_paint_ball_magenta")), 8)
+    }
 
     # 281: tools_paintballs_179.json
-    grid281: BlockEntity = _grid(ctx, level, x - 6 + 1, y + 1, z - 6 + 6)
-    grid281.set_item_in_slot(0, item(resource_location("grug:me_matter_ball")), 1)
-    grid281.set_item_in_slot(1, item(resource_location("grug:me_matter_ball")), 1)
-    grid281.set_item_in_slot(2, item(resource_location("grug:me_matter_ball")), 1)
-    grid281.set_item_in_slot(3, item(resource_location("grug:me_matter_ball")), 1)
-    grid281.set_item_in_slot(4, item(resource_location("minecraft:orange_dye")), 1)
-    grid281.set_item_in_slot(5, item(resource_location("grug:me_matter_ball")), 1)
-    grid281.set_item_in_slot(6, item(resource_location("grug:me_matter_ball")), 1)
-    grid281.set_item_in_slot(7, item(resource_location("grug:me_matter_ball")), 1)
-    grid281.set_item_in_slot(8, item(resource_location("grug:me_matter_ball")), 1)
-    _check(ctx, grid281, 281, item(resource_location("grug:me_paint_ball_orange")), 8)
+    if find_item(resource_location("minecraft:orange_dye")).has() {
+        grid281: BlockEntity = _grid(ctx, level, x - 6 + 1, y + 1, z - 6 + 6)
+        grid281.set_item_in_slot(0, item(resource_location("grug:me_matter_ball")), 1)
+        grid281.set_item_in_slot(1, item(resource_location("grug:me_matter_ball")), 1)
+        grid281.set_item_in_slot(2, item(resource_location("grug:me_matter_ball")), 1)
+        grid281.set_item_in_slot(3, item(resource_location("grug:me_matter_ball")), 1)
+        grid281.set_item_in_slot(4, item(resource_location("minecraft:orange_dye")), 1)
+        grid281.set_item_in_slot(5, item(resource_location("grug:me_matter_ball")), 1)
+        grid281.set_item_in_slot(6, item(resource_location("grug:me_matter_ball")), 1)
+        grid281.set_item_in_slot(7, item(resource_location("grug:me_matter_ball")), 1)
+        grid281.set_item_in_slot(8, item(resource_location("grug:me_matter_ball")), 1)
+        _check(ctx, grid281, 281, item(resource_location("grug:me_paint_ball_orange")), 8)
+    }
 
     # 282: tools_paintballs_180.json
-    grid282: BlockEntity = _grid(ctx, level, x - 6 + 2, y + 1, z - 6 + 6)
-    grid282.set_item_in_slot(0, item(resource_location("grug:me_paint_ball_white")), 1)
-    grid282.set_item_in_slot(1, item(resource_location("grug:me_paint_ball_white")), 1)
-    grid282.set_item_in_slot(2, item(resource_location("grug:me_paint_ball_white")), 1)
-    grid282.set_item_in_slot(3, item(resource_location("grug:me_paint_ball_white")), 1)
-    grid282.set_item_in_slot(4, item(resource_location("minecraft:glowstone_dust")), 1)
-    grid282.set_item_in_slot(5, item(resource_location("grug:me_paint_ball_white")), 1)
-    grid282.set_item_in_slot(6, item(resource_location("grug:me_paint_ball_white")), 1)
-    grid282.set_item_in_slot(7, item(resource_location("grug:me_paint_ball_white")), 1)
-    grid282.set_item_in_slot(8, item(resource_location("grug:me_paint_ball_white")), 1)
-    _check(ctx, grid282, 282, item(resource_location("grug:me_lumen_paint_ball_white")), 8)
+    if find_item(resource_location("minecraft:glowstone_dust")).has() {
+        grid282: BlockEntity = _grid(ctx, level, x - 6 + 2, y + 1, z - 6 + 6)
+        grid282.set_item_in_slot(0, item(resource_location("grug:me_paint_ball_white")), 1)
+        grid282.set_item_in_slot(1, item(resource_location("grug:me_paint_ball_white")), 1)
+        grid282.set_item_in_slot(2, item(resource_location("grug:me_paint_ball_white")), 1)
+        grid282.set_item_in_slot(3, item(resource_location("grug:me_paint_ball_white")), 1)
+        grid282.set_item_in_slot(4, item(resource_location("minecraft:glowstone_dust")), 1)
+        grid282.set_item_in_slot(5, item(resource_location("grug:me_paint_ball_white")), 1)
+        grid282.set_item_in_slot(6, item(resource_location("grug:me_paint_ball_white")), 1)
+        grid282.set_item_in_slot(7, item(resource_location("grug:me_paint_ball_white")), 1)
+        grid282.set_item_in_slot(8, item(resource_location("grug:me_paint_ball_white")), 1)
+        _check(ctx, grid282, 282, item(resource_location("grug:me_lumen_paint_ball_white")), 8)
+    }
 
     # 283: tools_paintballs_181.json
-    grid283: BlockEntity = _grid(ctx, level, x - 6 + 3, y + 1, z - 6 + 6)
-    grid283.set_item_in_slot(0, item(resource_location("grug:me_paint_ball_black")), 1)
-    grid283.set_item_in_slot(1, item(resource_location("grug:me_paint_ball_black")), 1)
-    grid283.set_item_in_slot(2, item(resource_location("grug:me_paint_ball_black")), 1)
-    grid283.set_item_in_slot(3, item(resource_location("grug:me_paint_ball_black")), 1)
-    grid283.set_item_in_slot(4, item(resource_location("minecraft:glowstone_dust")), 1)
-    grid283.set_item_in_slot(5, item(resource_location("grug:me_paint_ball_black")), 1)
-    grid283.set_item_in_slot(6, item(resource_location("grug:me_paint_ball_black")), 1)
-    grid283.set_item_in_slot(7, item(resource_location("grug:me_paint_ball_black")), 1)
-    grid283.set_item_in_slot(8, item(resource_location("grug:me_paint_ball_black")), 1)
-    _check(ctx, grid283, 283, item(resource_location("grug:me_lumen_paint_ball_black")), 8)
+    if find_item(resource_location("minecraft:glowstone_dust")).has() {
+        grid283: BlockEntity = _grid(ctx, level, x - 6 + 3, y + 1, z - 6 + 6)
+        grid283.set_item_in_slot(0, item(resource_location("grug:me_paint_ball_black")), 1)
+        grid283.set_item_in_slot(1, item(resource_location("grug:me_paint_ball_black")), 1)
+        grid283.set_item_in_slot(2, item(resource_location("grug:me_paint_ball_black")), 1)
+        grid283.set_item_in_slot(3, item(resource_location("grug:me_paint_ball_black")), 1)
+        grid283.set_item_in_slot(4, item(resource_location("minecraft:glowstone_dust")), 1)
+        grid283.set_item_in_slot(5, item(resource_location("grug:me_paint_ball_black")), 1)
+        grid283.set_item_in_slot(6, item(resource_location("grug:me_paint_ball_black")), 1)
+        grid283.set_item_in_slot(7, item(resource_location("grug:me_paint_ball_black")), 1)
+        grid283.set_item_in_slot(8, item(resource_location("grug:me_paint_ball_black")), 1)
+        _check(ctx, grid283, 283, item(resource_location("grug:me_lumen_paint_ball_black")), 8)
+    }
 
     # 284: tools_paintballs_182.json
-    grid284: BlockEntity = _grid(ctx, level, x - 6 + 4, y + 1, z - 6 + 6)
-    grid284.set_item_in_slot(0, item(resource_location("grug:me_paint_ball_red")), 1)
-    grid284.set_item_in_slot(1, item(resource_location("grug:me_paint_ball_red")), 1)
-    grid284.set_item_in_slot(2, item(resource_location("grug:me_paint_ball_red")), 1)
-    grid284.set_item_in_slot(3, item(resource_location("grug:me_paint_ball_red")), 1)
-    grid284.set_item_in_slot(4, item(resource_location("minecraft:glowstone_dust")), 1)
-    grid284.set_item_in_slot(5, item(resource_location("grug:me_paint_ball_red")), 1)
-    grid284.set_item_in_slot(6, item(resource_location("grug:me_paint_ball_red")), 1)
-    grid284.set_item_in_slot(7, item(resource_location("grug:me_paint_ball_red")), 1)
-    grid284.set_item_in_slot(8, item(resource_location("grug:me_paint_ball_red")), 1)
-    _check(ctx, grid284, 284, item(resource_location("grug:me_lumen_paint_ball_red")), 8)
+    if find_item(resource_location("minecraft:glowstone_dust")).has() {
+        grid284: BlockEntity = _grid(ctx, level, x - 6 + 4, y + 1, z - 6 + 6)
+        grid284.set_item_in_slot(0, item(resource_location("grug:me_paint_ball_red")), 1)
+        grid284.set_item_in_slot(1, item(resource_location("grug:me_paint_ball_red")), 1)
+        grid284.set_item_in_slot(2, item(resource_location("grug:me_paint_ball_red")), 1)
+        grid284.set_item_in_slot(3, item(resource_location("grug:me_paint_ball_red")), 1)
+        grid284.set_item_in_slot(4, item(resource_location("minecraft:glowstone_dust")), 1)
+        grid284.set_item_in_slot(5, item(resource_location("grug:me_paint_ball_red")), 1)
+        grid284.set_item_in_slot(6, item(resource_location("grug:me_paint_ball_red")), 1)
+        grid284.set_item_in_slot(7, item(resource_location("grug:me_paint_ball_red")), 1)
+        grid284.set_item_in_slot(8, item(resource_location("grug:me_paint_ball_red")), 1)
+        _check(ctx, grid284, 284, item(resource_location("grug:me_lumen_paint_ball_red")), 8)
+    }
 
     # 285: tools_paintballs_183.json
-    grid285: BlockEntity = _grid(ctx, level, x - 6 + 5, y + 1, z - 6 + 6)
-    grid285.set_item_in_slot(0, item(resource_location("grug:me_paint_ball_green")), 1)
-    grid285.set_item_in_slot(1, item(resource_location("grug:me_paint_ball_green")), 1)
-    grid285.set_item_in_slot(2, item(resource_location("grug:me_paint_ball_green")), 1)
-    grid285.set_item_in_slot(3, item(resource_location("grug:me_paint_ball_green")), 1)
-    grid285.set_item_in_slot(4, item(resource_location("minecraft:glowstone_dust")), 1)
-    grid285.set_item_in_slot(5, item(resource_location("grug:me_paint_ball_green")), 1)
-    grid285.set_item_in_slot(6, item(resource_location("grug:me_paint_ball_green")), 1)
-    grid285.set_item_in_slot(7, item(resource_location("grug:me_paint_ball_green")), 1)
-    grid285.set_item_in_slot(8, item(resource_location("grug:me_paint_ball_green")), 1)
-    _check(ctx, grid285, 285, item(resource_location("grug:me_lumen_paint_ball_green")), 8)
+    if find_item(resource_location("minecraft:glowstone_dust")).has() {
+        grid285: BlockEntity = _grid(ctx, level, x - 6 + 5, y + 1, z - 6 + 6)
+        grid285.set_item_in_slot(0, item(resource_location("grug:me_paint_ball_green")), 1)
+        grid285.set_item_in_slot(1, item(resource_location("grug:me_paint_ball_green")), 1)
+        grid285.set_item_in_slot(2, item(resource_location("grug:me_paint_ball_green")), 1)
+        grid285.set_item_in_slot(3, item(resource_location("grug:me_paint_ball_green")), 1)
+        grid285.set_item_in_slot(4, item(resource_location("minecraft:glowstone_dust")), 1)
+        grid285.set_item_in_slot(5, item(resource_location("grug:me_paint_ball_green")), 1)
+        grid285.set_item_in_slot(6, item(resource_location("grug:me_paint_ball_green")), 1)
+        grid285.set_item_in_slot(7, item(resource_location("grug:me_paint_ball_green")), 1)
+        grid285.set_item_in_slot(8, item(resource_location("grug:me_paint_ball_green")), 1)
+        _check(ctx, grid285, 285, item(resource_location("grug:me_lumen_paint_ball_green")), 8)
+    }
 
     # 286: tools_paintballs_184.json
-    grid286: BlockEntity = _grid(ctx, level, x - 6 + 6, y + 1, z - 6 + 6)
-    grid286.set_item_in_slot(0, item(resource_location("grug:me_paint_ball_brown")), 1)
-    grid286.set_item_in_slot(1, item(resource_location("grug:me_paint_ball_brown")), 1)
-    grid286.set_item_in_slot(2, item(resource_location("grug:me_paint_ball_brown")), 1)
-    grid286.set_item_in_slot(3, item(resource_location("grug:me_paint_ball_brown")), 1)
-    grid286.set_item_in_slot(4, item(resource_location("minecraft:glowstone_dust")), 1)
-    grid286.set_item_in_slot(5, item(resource_location("grug:me_paint_ball_brown")), 1)
-    grid286.set_item_in_slot(6, item(resource_location("grug:me_paint_ball_brown")), 1)
-    grid286.set_item_in_slot(7, item(resource_location("grug:me_paint_ball_brown")), 1)
-    grid286.set_item_in_slot(8, item(resource_location("grug:me_paint_ball_brown")), 1)
-    _check(ctx, grid286, 286, item(resource_location("grug:me_lumen_paint_ball_brown")), 8)
+    if find_item(resource_location("minecraft:glowstone_dust")).has() {
+        grid286: BlockEntity = _grid(ctx, level, x - 6 + 6, y + 1, z - 6 + 6)
+        grid286.set_item_in_slot(0, item(resource_location("grug:me_paint_ball_brown")), 1)
+        grid286.set_item_in_slot(1, item(resource_location("grug:me_paint_ball_brown")), 1)
+        grid286.set_item_in_slot(2, item(resource_location("grug:me_paint_ball_brown")), 1)
+        grid286.set_item_in_slot(3, item(resource_location("grug:me_paint_ball_brown")), 1)
+        grid286.set_item_in_slot(4, item(resource_location("minecraft:glowstone_dust")), 1)
+        grid286.set_item_in_slot(5, item(resource_location("grug:me_paint_ball_brown")), 1)
+        grid286.set_item_in_slot(6, item(resource_location("grug:me_paint_ball_brown")), 1)
+        grid286.set_item_in_slot(7, item(resource_location("grug:me_paint_ball_brown")), 1)
+        grid286.set_item_in_slot(8, item(resource_location("grug:me_paint_ball_brown")), 1)
+        _check(ctx, grid286, 286, item(resource_location("grug:me_lumen_paint_ball_brown")), 8)
+    }
 
     # 287: tools_paintballs_185.json
-    grid287: BlockEntity = _grid(ctx, level, x - 6 + 7, y + 1, z - 6 + 6)
-    grid287.set_item_in_slot(0, item(resource_location("grug:me_paint_ball_blue")), 1)
-    grid287.set_item_in_slot(1, item(resource_location("grug:me_paint_ball_blue")), 1)
-    grid287.set_item_in_slot(2, item(resource_location("grug:me_paint_ball_blue")), 1)
-    grid287.set_item_in_slot(3, item(resource_location("grug:me_paint_ball_blue")), 1)
-    grid287.set_item_in_slot(4, item(resource_location("minecraft:glowstone_dust")), 1)
-    grid287.set_item_in_slot(5, item(resource_location("grug:me_paint_ball_blue")), 1)
-    grid287.set_item_in_slot(6, item(resource_location("grug:me_paint_ball_blue")), 1)
-    grid287.set_item_in_slot(7, item(resource_location("grug:me_paint_ball_blue")), 1)
-    grid287.set_item_in_slot(8, item(resource_location("grug:me_paint_ball_blue")), 1)
-    _check(ctx, grid287, 287, item(resource_location("grug:me_lumen_paint_ball_blue")), 8)
+    if find_item(resource_location("minecraft:glowstone_dust")).has() {
+        grid287: BlockEntity = _grid(ctx, level, x - 6 + 7, y + 1, z - 6 + 6)
+        grid287.set_item_in_slot(0, item(resource_location("grug:me_paint_ball_blue")), 1)
+        grid287.set_item_in_slot(1, item(resource_location("grug:me_paint_ball_blue")), 1)
+        grid287.set_item_in_slot(2, item(resource_location("grug:me_paint_ball_blue")), 1)
+        grid287.set_item_in_slot(3, item(resource_location("grug:me_paint_ball_blue")), 1)
+        grid287.set_item_in_slot(4, item(resource_location("minecraft:glowstone_dust")), 1)
+        grid287.set_item_in_slot(5, item(resource_location("grug:me_paint_ball_blue")), 1)
+        grid287.set_item_in_slot(6, item(resource_location("grug:me_paint_ball_blue")), 1)
+        grid287.set_item_in_slot(7, item(resource_location("grug:me_paint_ball_blue")), 1)
+        grid287.set_item_in_slot(8, item(resource_location("grug:me_paint_ball_blue")), 1)
+        _check(ctx, grid287, 287, item(resource_location("grug:me_lumen_paint_ball_blue")), 8)
+    }
 }
 
 local _batch_18(ctx: TestTickContext, level: Level, x: number, y: number, z: number) {
@@ -2989,161 +3119,191 @@ local _batch_18(ctx: TestTickContext, level: Level, x: number, y: number, z: num
     _check(ctx, grid288, 288, item(resource_location("grug:me_lumen_paint_ball_purple")), 8)
 
     # 289: tools_paintballs_187.json
-    grid289: BlockEntity = _grid(ctx, level, x - 6 + 9, y + 1, z - 6 + 6)
-    grid289.set_item_in_slot(0, item(resource_location("grug:me_paint_ball_cyan")), 1)
-    grid289.set_item_in_slot(1, item(resource_location("grug:me_paint_ball_cyan")), 1)
-    grid289.set_item_in_slot(2, item(resource_location("grug:me_paint_ball_cyan")), 1)
-    grid289.set_item_in_slot(3, item(resource_location("grug:me_paint_ball_cyan")), 1)
-    grid289.set_item_in_slot(4, item(resource_location("minecraft:glowstone_dust")), 1)
-    grid289.set_item_in_slot(5, item(resource_location("grug:me_paint_ball_cyan")), 1)
-    grid289.set_item_in_slot(6, item(resource_location("grug:me_paint_ball_cyan")), 1)
-    grid289.set_item_in_slot(7, item(resource_location("grug:me_paint_ball_cyan")), 1)
-    grid289.set_item_in_slot(8, item(resource_location("grug:me_paint_ball_cyan")), 1)
-    _check(ctx, grid289, 289, item(resource_location("grug:me_lumen_paint_ball_cyan")), 8)
+    if find_item(resource_location("minecraft:glowstone_dust")).has() {
+        grid289: BlockEntity = _grid(ctx, level, x - 6 + 9, y + 1, z - 6 + 6)
+        grid289.set_item_in_slot(0, item(resource_location("grug:me_paint_ball_cyan")), 1)
+        grid289.set_item_in_slot(1, item(resource_location("grug:me_paint_ball_cyan")), 1)
+        grid289.set_item_in_slot(2, item(resource_location("grug:me_paint_ball_cyan")), 1)
+        grid289.set_item_in_slot(3, item(resource_location("grug:me_paint_ball_cyan")), 1)
+        grid289.set_item_in_slot(4, item(resource_location("minecraft:glowstone_dust")), 1)
+        grid289.set_item_in_slot(5, item(resource_location("grug:me_paint_ball_cyan")), 1)
+        grid289.set_item_in_slot(6, item(resource_location("grug:me_paint_ball_cyan")), 1)
+        grid289.set_item_in_slot(7, item(resource_location("grug:me_paint_ball_cyan")), 1)
+        grid289.set_item_in_slot(8, item(resource_location("grug:me_paint_ball_cyan")), 1)
+        _check(ctx, grid289, 289, item(resource_location("grug:me_lumen_paint_ball_cyan")), 8)
+    }
 
     # 290: tools_paintballs_188.json
-    grid290: BlockEntity = _grid(ctx, level, x - 6 + 10, y + 1, z - 6 + 6)
-    grid290.set_item_in_slot(0, item(resource_location("grug:me_paint_ball_light_gray")), 1)
-    grid290.set_item_in_slot(1, item(resource_location("grug:me_paint_ball_light_gray")), 1)
-    grid290.set_item_in_slot(2, item(resource_location("grug:me_paint_ball_light_gray")), 1)
-    grid290.set_item_in_slot(3, item(resource_location("grug:me_paint_ball_light_gray")), 1)
-    grid290.set_item_in_slot(4, item(resource_location("minecraft:glowstone_dust")), 1)
-    grid290.set_item_in_slot(5, item(resource_location("grug:me_paint_ball_light_gray")), 1)
-    grid290.set_item_in_slot(6, item(resource_location("grug:me_paint_ball_light_gray")), 1)
-    grid290.set_item_in_slot(7, item(resource_location("grug:me_paint_ball_light_gray")), 1)
-    grid290.set_item_in_slot(8, item(resource_location("grug:me_paint_ball_light_gray")), 1)
-    _check(ctx, grid290, 290, item(resource_location("grug:me_lumen_paint_ball_light_gray")), 8)
+    if find_item(resource_location("minecraft:glowstone_dust")).has() {
+        grid290: BlockEntity = _grid(ctx, level, x - 6 + 10, y + 1, z - 6 + 6)
+        grid290.set_item_in_slot(0, item(resource_location("grug:me_paint_ball_light_gray")), 1)
+        grid290.set_item_in_slot(1, item(resource_location("grug:me_paint_ball_light_gray")), 1)
+        grid290.set_item_in_slot(2, item(resource_location("grug:me_paint_ball_light_gray")), 1)
+        grid290.set_item_in_slot(3, item(resource_location("grug:me_paint_ball_light_gray")), 1)
+        grid290.set_item_in_slot(4, item(resource_location("minecraft:glowstone_dust")), 1)
+        grid290.set_item_in_slot(5, item(resource_location("grug:me_paint_ball_light_gray")), 1)
+        grid290.set_item_in_slot(6, item(resource_location("grug:me_paint_ball_light_gray")), 1)
+        grid290.set_item_in_slot(7, item(resource_location("grug:me_paint_ball_light_gray")), 1)
+        grid290.set_item_in_slot(8, item(resource_location("grug:me_paint_ball_light_gray")), 1)
+        _check(ctx, grid290, 290, item(resource_location("grug:me_lumen_paint_ball_light_gray")), 8)
+    }
 
     # 291: tools_paintballs_189.json
-    grid291: BlockEntity = _grid(ctx, level, x - 6 + 11, y + 1, z - 6 + 6)
-    grid291.set_item_in_slot(0, item(resource_location("grug:me_paint_ball_gray")), 1)
-    grid291.set_item_in_slot(1, item(resource_location("grug:me_paint_ball_gray")), 1)
-    grid291.set_item_in_slot(2, item(resource_location("grug:me_paint_ball_gray")), 1)
-    grid291.set_item_in_slot(3, item(resource_location("grug:me_paint_ball_gray")), 1)
-    grid291.set_item_in_slot(4, item(resource_location("minecraft:glowstone_dust")), 1)
-    grid291.set_item_in_slot(5, item(resource_location("grug:me_paint_ball_gray")), 1)
-    grid291.set_item_in_slot(6, item(resource_location("grug:me_paint_ball_gray")), 1)
-    grid291.set_item_in_slot(7, item(resource_location("grug:me_paint_ball_gray")), 1)
-    grid291.set_item_in_slot(8, item(resource_location("grug:me_paint_ball_gray")), 1)
-    _check(ctx, grid291, 291, item(resource_location("grug:me_lumen_paint_ball_gray")), 8)
+    if find_item(resource_location("minecraft:glowstone_dust")).has() {
+        grid291: BlockEntity = _grid(ctx, level, x - 6 + 11, y + 1, z - 6 + 6)
+        grid291.set_item_in_slot(0, item(resource_location("grug:me_paint_ball_gray")), 1)
+        grid291.set_item_in_slot(1, item(resource_location("grug:me_paint_ball_gray")), 1)
+        grid291.set_item_in_slot(2, item(resource_location("grug:me_paint_ball_gray")), 1)
+        grid291.set_item_in_slot(3, item(resource_location("grug:me_paint_ball_gray")), 1)
+        grid291.set_item_in_slot(4, item(resource_location("minecraft:glowstone_dust")), 1)
+        grid291.set_item_in_slot(5, item(resource_location("grug:me_paint_ball_gray")), 1)
+        grid291.set_item_in_slot(6, item(resource_location("grug:me_paint_ball_gray")), 1)
+        grid291.set_item_in_slot(7, item(resource_location("grug:me_paint_ball_gray")), 1)
+        grid291.set_item_in_slot(8, item(resource_location("grug:me_paint_ball_gray")), 1)
+        _check(ctx, grid291, 291, item(resource_location("grug:me_lumen_paint_ball_gray")), 8)
+    }
 
     # 292: tools_paintballs_190.json
-    grid292: BlockEntity = _grid(ctx, level, x - 6 + 12, y + 1, z - 6 + 6)
-    grid292.set_item_in_slot(0, item(resource_location("grug:me_paint_ball_pink")), 1)
-    grid292.set_item_in_slot(1, item(resource_location("grug:me_paint_ball_pink")), 1)
-    grid292.set_item_in_slot(2, item(resource_location("grug:me_paint_ball_pink")), 1)
-    grid292.set_item_in_slot(3, item(resource_location("grug:me_paint_ball_pink")), 1)
-    grid292.set_item_in_slot(4, item(resource_location("minecraft:glowstone_dust")), 1)
-    grid292.set_item_in_slot(5, item(resource_location("grug:me_paint_ball_pink")), 1)
-    grid292.set_item_in_slot(6, item(resource_location("grug:me_paint_ball_pink")), 1)
-    grid292.set_item_in_slot(7, item(resource_location("grug:me_paint_ball_pink")), 1)
-    grid292.set_item_in_slot(8, item(resource_location("grug:me_paint_ball_pink")), 1)
-    _check(ctx, grid292, 292, item(resource_location("grug:me_lumen_paint_ball_pink")), 8)
+    if find_item(resource_location("minecraft:glowstone_dust")).has() {
+        grid292: BlockEntity = _grid(ctx, level, x - 6 + 12, y + 1, z - 6 + 6)
+        grid292.set_item_in_slot(0, item(resource_location("grug:me_paint_ball_pink")), 1)
+        grid292.set_item_in_slot(1, item(resource_location("grug:me_paint_ball_pink")), 1)
+        grid292.set_item_in_slot(2, item(resource_location("grug:me_paint_ball_pink")), 1)
+        grid292.set_item_in_slot(3, item(resource_location("grug:me_paint_ball_pink")), 1)
+        grid292.set_item_in_slot(4, item(resource_location("minecraft:glowstone_dust")), 1)
+        grid292.set_item_in_slot(5, item(resource_location("grug:me_paint_ball_pink")), 1)
+        grid292.set_item_in_slot(6, item(resource_location("grug:me_paint_ball_pink")), 1)
+        grid292.set_item_in_slot(7, item(resource_location("grug:me_paint_ball_pink")), 1)
+        grid292.set_item_in_slot(8, item(resource_location("grug:me_paint_ball_pink")), 1)
+        _check(ctx, grid292, 292, item(resource_location("grug:me_lumen_paint_ball_pink")), 8)
+    }
 
     # 293: tools_paintballs_191.json
-    grid293: BlockEntity = _grid(ctx, level, x - 6 + 13, y + 1, z - 6 + 6)
-    grid293.set_item_in_slot(0, item(resource_location("grug:me_paint_ball_lime")), 1)
-    grid293.set_item_in_slot(1, item(resource_location("grug:me_paint_ball_lime")), 1)
-    grid293.set_item_in_slot(2, item(resource_location("grug:me_paint_ball_lime")), 1)
-    grid293.set_item_in_slot(3, item(resource_location("grug:me_paint_ball_lime")), 1)
-    grid293.set_item_in_slot(4, item(resource_location("minecraft:glowstone_dust")), 1)
-    grid293.set_item_in_slot(5, item(resource_location("grug:me_paint_ball_lime")), 1)
-    grid293.set_item_in_slot(6, item(resource_location("grug:me_paint_ball_lime")), 1)
-    grid293.set_item_in_slot(7, item(resource_location("grug:me_paint_ball_lime")), 1)
-    grid293.set_item_in_slot(8, item(resource_location("grug:me_paint_ball_lime")), 1)
-    _check(ctx, grid293, 293, item(resource_location("grug:me_lumen_paint_ball_lime")), 8)
+    if find_item(resource_location("minecraft:glowstone_dust")).has() {
+        grid293: BlockEntity = _grid(ctx, level, x - 6 + 13, y + 1, z - 6 + 6)
+        grid293.set_item_in_slot(0, item(resource_location("grug:me_paint_ball_lime")), 1)
+        grid293.set_item_in_slot(1, item(resource_location("grug:me_paint_ball_lime")), 1)
+        grid293.set_item_in_slot(2, item(resource_location("grug:me_paint_ball_lime")), 1)
+        grid293.set_item_in_slot(3, item(resource_location("grug:me_paint_ball_lime")), 1)
+        grid293.set_item_in_slot(4, item(resource_location("minecraft:glowstone_dust")), 1)
+        grid293.set_item_in_slot(5, item(resource_location("grug:me_paint_ball_lime")), 1)
+        grid293.set_item_in_slot(6, item(resource_location("grug:me_paint_ball_lime")), 1)
+        grid293.set_item_in_slot(7, item(resource_location("grug:me_paint_ball_lime")), 1)
+        grid293.set_item_in_slot(8, item(resource_location("grug:me_paint_ball_lime")), 1)
+        _check(ctx, grid293, 293, item(resource_location("grug:me_lumen_paint_ball_lime")), 8)
+    }
 
     # 294: tools_paintballs_192.json
-    grid294: BlockEntity = _grid(ctx, level, x - 6 + 0, y + 1, z - 6 + 7)
-    grid294.set_item_in_slot(0, item(resource_location("grug:me_paint_ball_yellow")), 1)
-    grid294.set_item_in_slot(1, item(resource_location("grug:me_paint_ball_yellow")), 1)
-    grid294.set_item_in_slot(2, item(resource_location("grug:me_paint_ball_yellow")), 1)
-    grid294.set_item_in_slot(3, item(resource_location("grug:me_paint_ball_yellow")), 1)
-    grid294.set_item_in_slot(4, item(resource_location("minecraft:glowstone_dust")), 1)
-    grid294.set_item_in_slot(5, item(resource_location("grug:me_paint_ball_yellow")), 1)
-    grid294.set_item_in_slot(6, item(resource_location("grug:me_paint_ball_yellow")), 1)
-    grid294.set_item_in_slot(7, item(resource_location("grug:me_paint_ball_yellow")), 1)
-    grid294.set_item_in_slot(8, item(resource_location("grug:me_paint_ball_yellow")), 1)
-    _check(ctx, grid294, 294, item(resource_location("grug:me_lumen_paint_ball_yellow")), 8)
+    if find_item(resource_location("minecraft:glowstone_dust")).has() {
+        grid294: BlockEntity = _grid(ctx, level, x - 6 + 0, y + 1, z - 6 + 7)
+        grid294.set_item_in_slot(0, item(resource_location("grug:me_paint_ball_yellow")), 1)
+        grid294.set_item_in_slot(1, item(resource_location("grug:me_paint_ball_yellow")), 1)
+        grid294.set_item_in_slot(2, item(resource_location("grug:me_paint_ball_yellow")), 1)
+        grid294.set_item_in_slot(3, item(resource_location("grug:me_paint_ball_yellow")), 1)
+        grid294.set_item_in_slot(4, item(resource_location("minecraft:glowstone_dust")), 1)
+        grid294.set_item_in_slot(5, item(resource_location("grug:me_paint_ball_yellow")), 1)
+        grid294.set_item_in_slot(6, item(resource_location("grug:me_paint_ball_yellow")), 1)
+        grid294.set_item_in_slot(7, item(resource_location("grug:me_paint_ball_yellow")), 1)
+        grid294.set_item_in_slot(8, item(resource_location("grug:me_paint_ball_yellow")), 1)
+        _check(ctx, grid294, 294, item(resource_location("grug:me_lumen_paint_ball_yellow")), 8)
+    }
 
     # 295: tools_paintballs_193.json
-    grid295: BlockEntity = _grid(ctx, level, x - 6 + 1, y + 1, z - 6 + 7)
-    grid295.set_item_in_slot(0, item(resource_location("grug:me_paint_ball_light_blue")), 1)
-    grid295.set_item_in_slot(1, item(resource_location("grug:me_paint_ball_light_blue")), 1)
-    grid295.set_item_in_slot(2, item(resource_location("grug:me_paint_ball_light_blue")), 1)
-    grid295.set_item_in_slot(3, item(resource_location("grug:me_paint_ball_light_blue")), 1)
-    grid295.set_item_in_slot(4, item(resource_location("minecraft:glowstone_dust")), 1)
-    grid295.set_item_in_slot(5, item(resource_location("grug:me_paint_ball_light_blue")), 1)
-    grid295.set_item_in_slot(6, item(resource_location("grug:me_paint_ball_light_blue")), 1)
-    grid295.set_item_in_slot(7, item(resource_location("grug:me_paint_ball_light_blue")), 1)
-    grid295.set_item_in_slot(8, item(resource_location("grug:me_paint_ball_light_blue")), 1)
-    _check(ctx, grid295, 295, item(resource_location("grug:me_lumen_paint_ball_light_blue")), 8)
+    if find_item(resource_location("minecraft:glowstone_dust")).has() {
+        grid295: BlockEntity = _grid(ctx, level, x - 6 + 1, y + 1, z - 6 + 7)
+        grid295.set_item_in_slot(0, item(resource_location("grug:me_paint_ball_light_blue")), 1)
+        grid295.set_item_in_slot(1, item(resource_location("grug:me_paint_ball_light_blue")), 1)
+        grid295.set_item_in_slot(2, item(resource_location("grug:me_paint_ball_light_blue")), 1)
+        grid295.set_item_in_slot(3, item(resource_location("grug:me_paint_ball_light_blue")), 1)
+        grid295.set_item_in_slot(4, item(resource_location("minecraft:glowstone_dust")), 1)
+        grid295.set_item_in_slot(5, item(resource_location("grug:me_paint_ball_light_blue")), 1)
+        grid295.set_item_in_slot(6, item(resource_location("grug:me_paint_ball_light_blue")), 1)
+        grid295.set_item_in_slot(7, item(resource_location("grug:me_paint_ball_light_blue")), 1)
+        grid295.set_item_in_slot(8, item(resource_location("grug:me_paint_ball_light_blue")), 1)
+        _check(ctx, grid295, 295, item(resource_location("grug:me_lumen_paint_ball_light_blue")), 8)
+    }
 
     # 296: tools_paintballs_194.json
-    grid296: BlockEntity = _grid(ctx, level, x - 6 + 2, y + 1, z - 6 + 7)
-    grid296.set_item_in_slot(0, item(resource_location("grug:me_paint_ball_magenta")), 1)
-    grid296.set_item_in_slot(1, item(resource_location("grug:me_paint_ball_magenta")), 1)
-    grid296.set_item_in_slot(2, item(resource_location("grug:me_paint_ball_magenta")), 1)
-    grid296.set_item_in_slot(3, item(resource_location("grug:me_paint_ball_magenta")), 1)
-    grid296.set_item_in_slot(4, item(resource_location("minecraft:glowstone_dust")), 1)
-    grid296.set_item_in_slot(5, item(resource_location("grug:me_paint_ball_magenta")), 1)
-    grid296.set_item_in_slot(6, item(resource_location("grug:me_paint_ball_magenta")), 1)
-    grid296.set_item_in_slot(7, item(resource_location("grug:me_paint_ball_magenta")), 1)
-    grid296.set_item_in_slot(8, item(resource_location("grug:me_paint_ball_magenta")), 1)
-    _check(ctx, grid296, 296, item(resource_location("grug:me_lumen_paint_ball_magenta")), 8)
+    if find_item(resource_location("minecraft:glowstone_dust")).has() {
+        grid296: BlockEntity = _grid(ctx, level, x - 6 + 2, y + 1, z - 6 + 7)
+        grid296.set_item_in_slot(0, item(resource_location("grug:me_paint_ball_magenta")), 1)
+        grid296.set_item_in_slot(1, item(resource_location("grug:me_paint_ball_magenta")), 1)
+        grid296.set_item_in_slot(2, item(resource_location("grug:me_paint_ball_magenta")), 1)
+        grid296.set_item_in_slot(3, item(resource_location("grug:me_paint_ball_magenta")), 1)
+        grid296.set_item_in_slot(4, item(resource_location("minecraft:glowstone_dust")), 1)
+        grid296.set_item_in_slot(5, item(resource_location("grug:me_paint_ball_magenta")), 1)
+        grid296.set_item_in_slot(6, item(resource_location("grug:me_paint_ball_magenta")), 1)
+        grid296.set_item_in_slot(7, item(resource_location("grug:me_paint_ball_magenta")), 1)
+        grid296.set_item_in_slot(8, item(resource_location("grug:me_paint_ball_magenta")), 1)
+        _check(ctx, grid296, 296, item(resource_location("grug:me_lumen_paint_ball_magenta")), 8)
+    }
 
     # 297: tools_paintballs_195.json
-    grid297: BlockEntity = _grid(ctx, level, x - 6 + 3, y + 1, z - 6 + 7)
-    grid297.set_item_in_slot(0, item(resource_location("grug:me_paint_ball_orange")), 1)
-    grid297.set_item_in_slot(1, item(resource_location("grug:me_paint_ball_orange")), 1)
-    grid297.set_item_in_slot(2, item(resource_location("grug:me_paint_ball_orange")), 1)
-    grid297.set_item_in_slot(3, item(resource_location("grug:me_paint_ball_orange")), 1)
-    grid297.set_item_in_slot(4, item(resource_location("minecraft:glowstone_dust")), 1)
-    grid297.set_item_in_slot(5, item(resource_location("grug:me_paint_ball_orange")), 1)
-    grid297.set_item_in_slot(6, item(resource_location("grug:me_paint_ball_orange")), 1)
-    grid297.set_item_in_slot(7, item(resource_location("grug:me_paint_ball_orange")), 1)
-    grid297.set_item_in_slot(8, item(resource_location("grug:me_paint_ball_orange")), 1)
-    _check(ctx, grid297, 297, item(resource_location("grug:me_lumen_paint_ball_orange")), 8)
+    if find_item(resource_location("minecraft:glowstone_dust")).has() {
+        grid297: BlockEntity = _grid(ctx, level, x - 6 + 3, y + 1, z - 6 + 7)
+        grid297.set_item_in_slot(0, item(resource_location("grug:me_paint_ball_orange")), 1)
+        grid297.set_item_in_slot(1, item(resource_location("grug:me_paint_ball_orange")), 1)
+        grid297.set_item_in_slot(2, item(resource_location("grug:me_paint_ball_orange")), 1)
+        grid297.set_item_in_slot(3, item(resource_location("grug:me_paint_ball_orange")), 1)
+        grid297.set_item_in_slot(4, item(resource_location("minecraft:glowstone_dust")), 1)
+        grid297.set_item_in_slot(5, item(resource_location("grug:me_paint_ball_orange")), 1)
+        grid297.set_item_in_slot(6, item(resource_location("grug:me_paint_ball_orange")), 1)
+        grid297.set_item_in_slot(7, item(resource_location("grug:me_paint_ball_orange")), 1)
+        grid297.set_item_in_slot(8, item(resource_location("grug:me_paint_ball_orange")), 1)
+        _check(ctx, grid297, 297, item(resource_location("grug:me_lumen_paint_ball_orange")), 8)
+    }
 
     # 298: network_cables_covered_196.json
-    grid298: BlockEntity = _grid(ctx, level, x - 6 + 4, y + 1, z - 6 + 7)
-    grid298.set_item_in_slot(0, item(resource_location("grug:me_cable_glass_fluix")), 1)
-    grid298.set_item_in_slot(1, item(resource_location("minecraft:wool")), 1)
-    _check(ctx, grid298, 298, item(resource_location("grug:me_cable_covered_fluix")), 1)
+    if find_item(resource_location("minecraft:wool")).has() {
+        grid298: BlockEntity = _grid(ctx, level, x - 6 + 4, y + 1, z - 6 + 7)
+        grid298.set_item_in_slot(0, item(resource_location("grug:me_cable_glass_fluix")), 1)
+        grid298.set_item_in_slot(1, item(resource_location("minecraft:wool")), 1)
+        _check(ctx, grid298, 298, item(resource_location("grug:me_cable_covered_fluix")), 1)
+    }
 
     # 299: network_cables_covered_196_alt2.json
-    grid299: BlockEntity = _grid(ctx, level, x - 6 + 5, y + 1, z - 6 + 7)
-    grid299.set_item_in_slot(0, item(resource_location("grug:me_cable_glass_white")), 1)
-    grid299.set_item_in_slot(1, item(resource_location("minecraft:wool")), 1)
-    _check(ctx, grid299, 299, item(resource_location("grug:me_cable_covered_fluix")), 1)
+    if find_item(resource_location("minecraft:wool")).has() {
+        grid299: BlockEntity = _grid(ctx, level, x - 6 + 5, y + 1, z - 6 + 7)
+        grid299.set_item_in_slot(0, item(resource_location("grug:me_cable_glass_white")), 1)
+        grid299.set_item_in_slot(1, item(resource_location("minecraft:wool")), 1)
+        _check(ctx, grid299, 299, item(resource_location("grug:me_cable_covered_fluix")), 1)
+    }
 
     # 300: network_cables_covered_196_alt3.json
-    grid300: BlockEntity = _grid(ctx, level, x - 6 + 6, y + 1, z - 6 + 7)
-    grid300.set_item_in_slot(0, item(resource_location("grug:me_cable_glass_black")), 1)
-    grid300.set_item_in_slot(1, item(resource_location("minecraft:wool")), 1)
-    _check(ctx, grid300, 300, item(resource_location("grug:me_cable_covered_fluix")), 1)
+    if find_item(resource_location("minecraft:wool")).has() {
+        grid300: BlockEntity = _grid(ctx, level, x - 6 + 6, y + 1, z - 6 + 7)
+        grid300.set_item_in_slot(0, item(resource_location("grug:me_cable_glass_black")), 1)
+        grid300.set_item_in_slot(1, item(resource_location("minecraft:wool")), 1)
+        _check(ctx, grid300, 300, item(resource_location("grug:me_cable_covered_fluix")), 1)
+    }
 
     # 301: network_cables_covered_197.json
-    grid301: BlockEntity = _grid(ctx, level, x - 6 + 7, y + 1, z - 6 + 7)
-    grid301.set_item_in_slot(0, item(resource_location("grug:me_cable_covered_fluix")), 1)
-    grid301.set_item_in_slot(1, item(resource_location("minecraft:water_bucket")), 1)
-    _check(ctx, grid301, 301, item(resource_location("grug:me_cable_covered_fluix")), 1)
+    if find_item(resource_location("minecraft:water_bucket")).has() {
+        grid301: BlockEntity = _grid(ctx, level, x - 6 + 7, y + 1, z - 6 + 7)
+        grid301.set_item_in_slot(0, item(resource_location("grug:me_cable_covered_fluix")), 1)
+        grid301.set_item_in_slot(1, item(resource_location("minecraft:water_bucket")), 1)
+        _check(ctx, grid301, 301, item(resource_location("grug:me_cable_covered_fluix")), 1)
+    }
 
     # 302: network_cables_dense_198.json
-    grid302: BlockEntity = _grid(ctx, level, x - 6 + 8, y + 1, z - 6 + 7)
-    grid302.set_item_in_slot(0, item(resource_location("grug:me_cable_covered_fluix")), 1)
-    grid302.set_item_in_slot(1, item(resource_location("grug:me_cable_covered_fluix")), 1)
-    grid302.set_item_in_slot(2, item(resource_location("grug:me_cable_covered_fluix")), 1)
-    grid302.set_item_in_slot(3, item(resource_location("grug:me_cable_covered_fluix")), 1)
-    grid302.set_item_in_slot(4, item(resource_location("minecraft:redstone")), 1)
-    grid302.set_item_in_slot(5, item(resource_location("minecraft:glowstone_dust")), 1)
-    _check(ctx, grid302, 302, item(resource_location("grug:me_cable_dense_fluix")), 1)
+    if find_item(resource_location("minecraft:glowstone_dust")).has() {
+        grid302: BlockEntity = _grid(ctx, level, x - 6 + 8, y + 1, z - 6 + 7)
+        grid302.set_item_in_slot(0, item(resource_location("grug:me_cable_covered_fluix")), 1)
+        grid302.set_item_in_slot(1, item(resource_location("grug:me_cable_covered_fluix")), 1)
+        grid302.set_item_in_slot(2, item(resource_location("grug:me_cable_covered_fluix")), 1)
+        grid302.set_item_in_slot(3, item(resource_location("grug:me_cable_covered_fluix")), 1)
+        grid302.set_item_in_slot(4, item(resource_location("minecraft:redstone")), 1)
+        grid302.set_item_in_slot(5, item(resource_location("minecraft:glowstone_dust")), 1)
+        _check(ctx, grid302, 302, item(resource_location("grug:me_cable_dense_fluix")), 1)
+    }
 
     # 303: network_cables_dense_199.json
-    grid303: BlockEntity = _grid(ctx, level, x - 6 + 9, y + 1, z - 6 + 7)
-    grid303.set_item_in_slot(0, item(resource_location("grug:me_cable_dense_fluix")), 1)
-    grid303.set_item_in_slot(1, item(resource_location("minecraft:water_bucket")), 1)
-    _check(ctx, grid303, 303, item(resource_location("grug:me_cable_dense_fluix")), 1)
+    if find_item(resource_location("minecraft:water_bucket")).has() {
+        grid303: BlockEntity = _grid(ctx, level, x - 6 + 9, y + 1, z - 6 + 7)
+        grid303.set_item_in_slot(0, item(resource_location("grug:me_cable_dense_fluix")), 1)
+        grid303.set_item_in_slot(1, item(resource_location("minecraft:water_bucket")), 1)
+        _check(ctx, grid303, 303, item(resource_location("grug:me_cable_dense_fluix")), 1)
+    }
 }
 
 local _batch_19(ctx: TestTickContext, level: Level, x: number, y: number, z: number) {
@@ -3162,113 +3322,135 @@ local _batch_19(ctx: TestTickContext, level: Level, x: number, y: number, z: num
     _check(ctx, grid305, 305, item(resource_location("grug:me_cable_glass_fluix")), 4)
 
     # 306: network_cables_glass_201.json
-    grid306: BlockEntity = _grid(ctx, level, x - 6 + 12, y + 1, z - 6 + 7)
-    grid306.set_item_in_slot(0, item(resource_location("grug:me_cable_glass_fluix")), 1)
-    grid306.set_item_in_slot(1, item(resource_location("minecraft:water_bucket")), 1)
-    _check(ctx, grid306, 306, item(resource_location("grug:me_cable_glass_fluix")), 1)
+    if find_item(resource_location("minecraft:water_bucket")).has() {
+        grid306: BlockEntity = _grid(ctx, level, x - 6 + 12, y + 1, z - 6 + 7)
+        grid306.set_item_in_slot(0, item(resource_location("grug:me_cable_glass_fluix")), 1)
+        grid306.set_item_in_slot(1, item(resource_location("minecraft:water_bucket")), 1)
+        _check(ctx, grid306, 306, item(resource_location("grug:me_cable_glass_fluix")), 1)
+    }
 
     # 307: network_cables_glass_201_alt2.json
-    grid307: BlockEntity = _grid(ctx, level, x - 6 + 13, y + 1, z - 6 + 7)
-    grid307.set_item_in_slot(0, item(resource_location("grug:me_cable_glass_white")), 1)
-    grid307.set_item_in_slot(1, item(resource_location("minecraft:water_bucket")), 1)
-    _check(ctx, grid307, 307, item(resource_location("grug:me_cable_glass_fluix")), 1)
+    if find_item(resource_location("minecraft:water_bucket")).has() {
+        grid307: BlockEntity = _grid(ctx, level, x - 6 + 13, y + 1, z - 6 + 7)
+        grid307.set_item_in_slot(0, item(resource_location("grug:me_cable_glass_white")), 1)
+        grid307.set_item_in_slot(1, item(resource_location("minecraft:water_bucket")), 1)
+        _check(ctx, grid307, 307, item(resource_location("grug:me_cable_glass_fluix")), 1)
+    }
 
     # 308: network_cables_glass_201_alt3.json
-    grid308: BlockEntity = _grid(ctx, level, x - 6 + 0, y + 1, z - 6 + 8)
-    grid308.set_item_in_slot(0, item(resource_location("grug:me_cable_glass_black")), 1)
-    grid308.set_item_in_slot(1, item(resource_location("minecraft:water_bucket")), 1)
-    _check(ctx, grid308, 308, item(resource_location("grug:me_cable_glass_fluix")), 1)
+    if find_item(resource_location("minecraft:water_bucket")).has() {
+        grid308: BlockEntity = _grid(ctx, level, x - 6 + 0, y + 1, z - 6 + 8)
+        grid308.set_item_in_slot(0, item(resource_location("grug:me_cable_glass_black")), 1)
+        grid308.set_item_in_slot(1, item(resource_location("minecraft:water_bucket")), 1)
+        _check(ctx, grid308, 308, item(resource_location("grug:me_cable_glass_fluix")), 1)
+    }
 
     # 309: network_cables_glass_202.json
-    grid309: BlockEntity = _grid(ctx, level, x - 6 + 1, y + 1, z - 6 + 8)
-    grid309.set_item_in_slot(0, item(resource_location("grug:me_cable_glass_fluix")), 1)
-    grid309.set_item_in_slot(1, item(resource_location("grug:me_cable_glass_fluix")), 1)
-    grid309.set_item_in_slot(2, item(resource_location("grug:me_cable_glass_fluix")), 1)
-    grid309.set_item_in_slot(3, item(resource_location("grug:me_cable_glass_fluix")), 1)
-    grid309.set_item_in_slot(4, item(resource_location("minecraft:white_dye")), 1)
-    grid309.set_item_in_slot(5, item(resource_location("grug:me_cable_glass_fluix")), 1)
-    grid309.set_item_in_slot(6, item(resource_location("grug:me_cable_glass_fluix")), 1)
-    grid309.set_item_in_slot(7, item(resource_location("grug:me_cable_glass_fluix")), 1)
-    grid309.set_item_in_slot(8, item(resource_location("grug:me_cable_glass_fluix")), 1)
-    _check(ctx, grid309, 309, item(resource_location("grug:me_cable_glass_white")), 8)
+    if find_item(resource_location("minecraft:white_dye")).has() {
+        grid309: BlockEntity = _grid(ctx, level, x - 6 + 1, y + 1, z - 6 + 8)
+        grid309.set_item_in_slot(0, item(resource_location("grug:me_cable_glass_fluix")), 1)
+        grid309.set_item_in_slot(1, item(resource_location("grug:me_cable_glass_fluix")), 1)
+        grid309.set_item_in_slot(2, item(resource_location("grug:me_cable_glass_fluix")), 1)
+        grid309.set_item_in_slot(3, item(resource_location("grug:me_cable_glass_fluix")), 1)
+        grid309.set_item_in_slot(4, item(resource_location("minecraft:white_dye")), 1)
+        grid309.set_item_in_slot(5, item(resource_location("grug:me_cable_glass_fluix")), 1)
+        grid309.set_item_in_slot(6, item(resource_location("grug:me_cable_glass_fluix")), 1)
+        grid309.set_item_in_slot(7, item(resource_location("grug:me_cable_glass_fluix")), 1)
+        grid309.set_item_in_slot(8, item(resource_location("grug:me_cable_glass_fluix")), 1)
+        _check(ctx, grid309, 309, item(resource_location("grug:me_cable_glass_white")), 8)
+    }
 
     # 310: network_cables_glass_202_alt2.json
-    grid310: BlockEntity = _grid(ctx, level, x - 6 + 2, y + 1, z - 6 + 8)
-    grid310.set_item_in_slot(0, item(resource_location("grug:me_cable_glass_white")), 1)
-    grid310.set_item_in_slot(1, item(resource_location("grug:me_cable_glass_white")), 1)
-    grid310.set_item_in_slot(2, item(resource_location("grug:me_cable_glass_white")), 1)
-    grid310.set_item_in_slot(3, item(resource_location("grug:me_cable_glass_white")), 1)
-    grid310.set_item_in_slot(4, item(resource_location("minecraft:white_dye")), 1)
-    grid310.set_item_in_slot(5, item(resource_location("grug:me_cable_glass_white")), 1)
-    grid310.set_item_in_slot(6, item(resource_location("grug:me_cable_glass_white")), 1)
-    grid310.set_item_in_slot(7, item(resource_location("grug:me_cable_glass_white")), 1)
-    grid310.set_item_in_slot(8, item(resource_location("grug:me_cable_glass_white")), 1)
-    _check(ctx, grid310, 310, item(resource_location("grug:me_cable_glass_white")), 8)
+    if find_item(resource_location("minecraft:white_dye")).has() {
+        grid310: BlockEntity = _grid(ctx, level, x - 6 + 2, y + 1, z - 6 + 8)
+        grid310.set_item_in_slot(0, item(resource_location("grug:me_cable_glass_white")), 1)
+        grid310.set_item_in_slot(1, item(resource_location("grug:me_cable_glass_white")), 1)
+        grid310.set_item_in_slot(2, item(resource_location("grug:me_cable_glass_white")), 1)
+        grid310.set_item_in_slot(3, item(resource_location("grug:me_cable_glass_white")), 1)
+        grid310.set_item_in_slot(4, item(resource_location("minecraft:white_dye")), 1)
+        grid310.set_item_in_slot(5, item(resource_location("grug:me_cable_glass_white")), 1)
+        grid310.set_item_in_slot(6, item(resource_location("grug:me_cable_glass_white")), 1)
+        grid310.set_item_in_slot(7, item(resource_location("grug:me_cable_glass_white")), 1)
+        grid310.set_item_in_slot(8, item(resource_location("grug:me_cable_glass_white")), 1)
+        _check(ctx, grid310, 310, item(resource_location("grug:me_cable_glass_white")), 8)
+    }
 
     # 311: network_cables_glass_202_alt3.json
-    grid311: BlockEntity = _grid(ctx, level, x - 6 + 3, y + 1, z - 6 + 8)
-    grid311.set_item_in_slot(0, item(resource_location("grug:me_cable_glass_black")), 1)
-    grid311.set_item_in_slot(1, item(resource_location("grug:me_cable_glass_black")), 1)
-    grid311.set_item_in_slot(2, item(resource_location("grug:me_cable_glass_black")), 1)
-    grid311.set_item_in_slot(3, item(resource_location("grug:me_cable_glass_black")), 1)
-    grid311.set_item_in_slot(4, item(resource_location("minecraft:white_dye")), 1)
-    grid311.set_item_in_slot(5, item(resource_location("grug:me_cable_glass_black")), 1)
-    grid311.set_item_in_slot(6, item(resource_location("grug:me_cable_glass_black")), 1)
-    grid311.set_item_in_slot(7, item(resource_location("grug:me_cable_glass_black")), 1)
-    grid311.set_item_in_slot(8, item(resource_location("grug:me_cable_glass_black")), 1)
-    _check(ctx, grid311, 311, item(resource_location("grug:me_cable_glass_white")), 8)
+    if find_item(resource_location("minecraft:white_dye")).has() {
+        grid311: BlockEntity = _grid(ctx, level, x - 6 + 3, y + 1, z - 6 + 8)
+        grid311.set_item_in_slot(0, item(resource_location("grug:me_cable_glass_black")), 1)
+        grid311.set_item_in_slot(1, item(resource_location("grug:me_cable_glass_black")), 1)
+        grid311.set_item_in_slot(2, item(resource_location("grug:me_cable_glass_black")), 1)
+        grid311.set_item_in_slot(3, item(resource_location("grug:me_cable_glass_black")), 1)
+        grid311.set_item_in_slot(4, item(resource_location("minecraft:white_dye")), 1)
+        grid311.set_item_in_slot(5, item(resource_location("grug:me_cable_glass_black")), 1)
+        grid311.set_item_in_slot(6, item(resource_location("grug:me_cable_glass_black")), 1)
+        grid311.set_item_in_slot(7, item(resource_location("grug:me_cable_glass_black")), 1)
+        grid311.set_item_in_slot(8, item(resource_location("grug:me_cable_glass_black")), 1)
+        _check(ctx, grid311, 311, item(resource_location("grug:me_cable_glass_white")), 8)
+    }
 
     # 312: network_cables_glass_203.json
-    grid312: BlockEntity = _grid(ctx, level, x - 6 + 4, y + 1, z - 6 + 8)
-    grid312.set_item_in_slot(0, item(resource_location("grug:me_cable_glass_fluix")), 1)
-    grid312.set_item_in_slot(1, item(resource_location("grug:me_cable_glass_fluix")), 1)
-    grid312.set_item_in_slot(2, item(resource_location("grug:me_cable_glass_fluix")), 1)
-    grid312.set_item_in_slot(3, item(resource_location("grug:me_cable_glass_fluix")), 1)
-    grid312.set_item_in_slot(4, item(resource_location("minecraft:black_dye")), 1)
-    grid312.set_item_in_slot(5, item(resource_location("grug:me_cable_glass_fluix")), 1)
-    grid312.set_item_in_slot(6, item(resource_location("grug:me_cable_glass_fluix")), 1)
-    grid312.set_item_in_slot(7, item(resource_location("grug:me_cable_glass_fluix")), 1)
-    grid312.set_item_in_slot(8, item(resource_location("grug:me_cable_glass_fluix")), 1)
-    _check(ctx, grid312, 312, item(resource_location("grug:me_cable_glass_black")), 8)
+    if find_item(resource_location("minecraft:black_dye")).has() {
+        grid312: BlockEntity = _grid(ctx, level, x - 6 + 4, y + 1, z - 6 + 8)
+        grid312.set_item_in_slot(0, item(resource_location("grug:me_cable_glass_fluix")), 1)
+        grid312.set_item_in_slot(1, item(resource_location("grug:me_cable_glass_fluix")), 1)
+        grid312.set_item_in_slot(2, item(resource_location("grug:me_cable_glass_fluix")), 1)
+        grid312.set_item_in_slot(3, item(resource_location("grug:me_cable_glass_fluix")), 1)
+        grid312.set_item_in_slot(4, item(resource_location("minecraft:black_dye")), 1)
+        grid312.set_item_in_slot(5, item(resource_location("grug:me_cable_glass_fluix")), 1)
+        grid312.set_item_in_slot(6, item(resource_location("grug:me_cable_glass_fluix")), 1)
+        grid312.set_item_in_slot(7, item(resource_location("grug:me_cable_glass_fluix")), 1)
+        grid312.set_item_in_slot(8, item(resource_location("grug:me_cable_glass_fluix")), 1)
+        _check(ctx, grid312, 312, item(resource_location("grug:me_cable_glass_black")), 8)
+    }
 
     # 313: network_cables_glass_203_alt2.json
-    grid313: BlockEntity = _grid(ctx, level, x - 6 + 5, y + 1, z - 6 + 8)
-    grid313.set_item_in_slot(0, item(resource_location("grug:me_cable_glass_white")), 1)
-    grid313.set_item_in_slot(1, item(resource_location("grug:me_cable_glass_white")), 1)
-    grid313.set_item_in_slot(2, item(resource_location("grug:me_cable_glass_white")), 1)
-    grid313.set_item_in_slot(3, item(resource_location("grug:me_cable_glass_white")), 1)
-    grid313.set_item_in_slot(4, item(resource_location("minecraft:black_dye")), 1)
-    grid313.set_item_in_slot(5, item(resource_location("grug:me_cable_glass_white")), 1)
-    grid313.set_item_in_slot(6, item(resource_location("grug:me_cable_glass_white")), 1)
-    grid313.set_item_in_slot(7, item(resource_location("grug:me_cable_glass_white")), 1)
-    grid313.set_item_in_slot(8, item(resource_location("grug:me_cable_glass_white")), 1)
-    _check(ctx, grid313, 313, item(resource_location("grug:me_cable_glass_black")), 8)
+    if find_item(resource_location("minecraft:black_dye")).has() {
+        grid313: BlockEntity = _grid(ctx, level, x - 6 + 5, y + 1, z - 6 + 8)
+        grid313.set_item_in_slot(0, item(resource_location("grug:me_cable_glass_white")), 1)
+        grid313.set_item_in_slot(1, item(resource_location("grug:me_cable_glass_white")), 1)
+        grid313.set_item_in_slot(2, item(resource_location("grug:me_cable_glass_white")), 1)
+        grid313.set_item_in_slot(3, item(resource_location("grug:me_cable_glass_white")), 1)
+        grid313.set_item_in_slot(4, item(resource_location("minecraft:black_dye")), 1)
+        grid313.set_item_in_slot(5, item(resource_location("grug:me_cable_glass_white")), 1)
+        grid313.set_item_in_slot(6, item(resource_location("grug:me_cable_glass_white")), 1)
+        grid313.set_item_in_slot(7, item(resource_location("grug:me_cable_glass_white")), 1)
+        grid313.set_item_in_slot(8, item(resource_location("grug:me_cable_glass_white")), 1)
+        _check(ctx, grid313, 313, item(resource_location("grug:me_cable_glass_black")), 8)
+    }
 
     # 314: network_cables_glass_203_alt3.json
-    grid314: BlockEntity = _grid(ctx, level, x - 6 + 6, y + 1, z - 6 + 8)
-    grid314.set_item_in_slot(0, item(resource_location("grug:me_cable_glass_black")), 1)
-    grid314.set_item_in_slot(1, item(resource_location("grug:me_cable_glass_black")), 1)
-    grid314.set_item_in_slot(2, item(resource_location("grug:me_cable_glass_black")), 1)
-    grid314.set_item_in_slot(3, item(resource_location("grug:me_cable_glass_black")), 1)
-    grid314.set_item_in_slot(4, item(resource_location("minecraft:black_dye")), 1)
-    grid314.set_item_in_slot(5, item(resource_location("grug:me_cable_glass_black")), 1)
-    grid314.set_item_in_slot(6, item(resource_location("grug:me_cable_glass_black")), 1)
-    grid314.set_item_in_slot(7, item(resource_location("grug:me_cable_glass_black")), 1)
-    grid314.set_item_in_slot(8, item(resource_location("grug:me_cable_glass_black")), 1)
-    _check(ctx, grid314, 314, item(resource_location("grug:me_cable_glass_black")), 8)
+    if find_item(resource_location("minecraft:black_dye")).has() {
+        grid314: BlockEntity = _grid(ctx, level, x - 6 + 6, y + 1, z - 6 + 8)
+        grid314.set_item_in_slot(0, item(resource_location("grug:me_cable_glass_black")), 1)
+        grid314.set_item_in_slot(1, item(resource_location("grug:me_cable_glass_black")), 1)
+        grid314.set_item_in_slot(2, item(resource_location("grug:me_cable_glass_black")), 1)
+        grid314.set_item_in_slot(3, item(resource_location("grug:me_cable_glass_black")), 1)
+        grid314.set_item_in_slot(4, item(resource_location("minecraft:black_dye")), 1)
+        grid314.set_item_in_slot(5, item(resource_location("grug:me_cable_glass_black")), 1)
+        grid314.set_item_in_slot(6, item(resource_location("grug:me_cable_glass_black")), 1)
+        grid314.set_item_in_slot(7, item(resource_location("grug:me_cable_glass_black")), 1)
+        grid314.set_item_in_slot(8, item(resource_location("grug:me_cable_glass_black")), 1)
+        _check(ctx, grid314, 314, item(resource_location("grug:me_cable_glass_black")), 8)
+    }
 
     # 315: network_cables_smart_204.json
-    grid315: BlockEntity = _grid(ctx, level, x - 6 + 7, y + 1, z - 6 + 8)
-    grid315.set_item_in_slot(0, item(resource_location("grug:me_cable_covered_fluix")), 1)
-    grid315.set_item_in_slot(1, item(resource_location("minecraft:redstone")), 1)
-    grid315.set_item_in_slot(2, item(resource_location("minecraft:glowstone_dust")), 1)
-    _check(ctx, grid315, 315, item(resource_location("grug:me_cable_smart_fluix")), 1)
+    if find_item(resource_location("minecraft:glowstone_dust")).has() {
+        grid315: BlockEntity = _grid(ctx, level, x - 6 + 7, y + 1, z - 6 + 8)
+        grid315.set_item_in_slot(0, item(resource_location("grug:me_cable_covered_fluix")), 1)
+        grid315.set_item_in_slot(1, item(resource_location("minecraft:redstone")), 1)
+        grid315.set_item_in_slot(2, item(resource_location("minecraft:glowstone_dust")), 1)
+        _check(ctx, grid315, 315, item(resource_location("grug:me_cable_smart_fluix")), 1)
+    }
 
     # 316: network_cables_smart_205.json
-    grid316: BlockEntity = _grid(ctx, level, x - 6 + 8, y + 1, z - 6 + 8)
-    grid316.set_item_in_slot(0, item(resource_location("grug:me_cable_smart_fluix")), 1)
-    grid316.set_item_in_slot(1, item(resource_location("minecraft:water_bucket")), 1)
-    _check(ctx, grid316, 316, item(resource_location("grug:me_cable_smart_fluix")), 1)
+    if find_item(resource_location("minecraft:water_bucket")).has() {
+        grid316: BlockEntity = _grid(ctx, level, x - 6 + 8, y + 1, z - 6 + 8)
+        grid316.set_item_in_slot(0, item(resource_location("grug:me_cable_smart_fluix")), 1)
+        grid316.set_item_in_slot(1, item(resource_location("minecraft:water_bucket")), 1)
+        _check(ctx, grid316, 316, item(resource_location("grug:me_cable_smart_fluix")), 1)
+    }
 }
 
 # The coverage block's block entity has the nine slots a crafting grid reads, as the pipe
