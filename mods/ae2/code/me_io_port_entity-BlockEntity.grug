@@ -73,7 +73,22 @@ local _apply(store: Store, items: number) {
         item_opt: Option[Item] = me.get_saved_list_item("io_pending", record)
         damage: number = me.get_saved_list_number("io_pending", record, "damage")
         took: number = 0.0
-        if item_opt.has() {
+        held_key: string = _res_key("held_stack", tag)
+        if store.list_size(held_key) > 0 {
+            holder: Option[ItemStack] = me.get_item_stack_in_slot(slot)
+            if holder.has() {
+                data: Store = holder.unwrap().get_data()
+                marked: ItemStack = store.get_list_stack(held_key, 0, "stack").unwrap()
+                if mode == 0 {
+                    took = store.get_number(_res_key("res_ins", tag))
+                    _cell_remove_stack(data, marked, took)
+                } else {
+                    took = store.get_number(_res_key("res_ext", tag))
+                    _cell_add_stack(data, marked, took)
+                }
+            }
+            store.remove(held_key)
+        } else if item_opt.has() {
             stack_opt: Option[ItemStack] = me.get_item_stack_in_slot(slot)
             if stack_opt.has() {
                 bag: Store = stack_opt.unwrap().get_data()
@@ -164,6 +179,13 @@ local _post_empty(store: Store, grid: string, slot: number, bag: Store, items: n
             _post_request(store, grid, slot, 0, item_opt.unwrap(), bag.get_list_number("rows", index, "damage"), ask)
             budget = budget - ask
         }
+        marked: Option[ItemStack] = bag.get_list_stack("rows", index, "stack")
+        if marked.has() and stored > 0 and budget > 0 {
+            ask2: number = Math.min(stored, budget)
+            _post_request(store, grid, slot, 0, marked.unwrap().item(), marked.unwrap().damage(), ask2)
+            _keep_stack(store, marked.unwrap().with_count(ask2))
+            budget = budget - ask2
+        }
         index = index + 1
     }
 }
@@ -192,6 +214,21 @@ local _post_fill(store: Store, grid: string, slot: number, bag: Store, cell: Ite
                 budget = budget - ask
                 held = held + ask
                 if not found {
+                    types = types + 1
+                }
+            }
+        }
+        marked: Option[ItemStack] = store.get_list_stack(key, index, "stack")
+        # A cell that holds items goes into no cell.
+        if marked.has() and stored > 0 and budget > 0 and _accepts(cell, marked.unwrap().item()) and marked.unwrap().get_data().list_size("rows") == 0 {
+            known: bool = _cell_find_stack(bag, marked.unwrap()) >= 0
+            ask2: number = Math.min(Math.min(stored, _room_of(cell, types, held, known)), budget)
+            if ask2 > 0 {
+                _post_request(store, grid, slot, 1, marked.unwrap().item(), marked.unwrap().damage(), ask2)
+                _keep_stack(store, marked.unwrap().with_count(ask2))
+                budget = budget - ask2
+                held = held + ask2
+                if not known {
                     types = types + 1
                 }
             }
@@ -296,6 +333,9 @@ local _should_move(slot: number) bool {
         first_opt: Option[Item] = bag.get_list_item("rows", index, "item")
         if first_opt.has() and bag.get_list_number("rows", index, "count") > 0 {
             return _room(bag, cell, first_opt.unwrap(), bag.get_list_number("rows", index, "damage")) <= 0
+        }
+        if bag.get_list_stack("rows", index, "stack").has() and bag.get_list_number("rows", index, "count") > 0 {
+            return _room_of(cell, _cell_types(bag), _cell_items(bag), true) <= 0
         }
         index = index + 1
     }
@@ -820,4 +860,54 @@ local _dye_name(colour: number) string {
 local _gold_nugget(held: Item) bool {
     nugget: Option[Item] = find_item(resource_location("minecraft:gold_nugget"))
     return nugget.has() and equals(held, nugget.unwrap())
+}
+
+# A pending record holds an item alone, so the stack of the request just posted, data and all, goes
+# in the store under its tag and on the request itself.
+local _keep_stack(store: Store, stack: ItemStack) {
+    store.set_list_stack("request", store.list_size("request") - 1, "stack", stack)
+    key: string = _res_key("held_stack", store.get_number("next_tag"))
+    store.list_append(key)
+    store.set_list_stack(key, 0, "stack", stack)
+}
+
+# The cell's row for an equal stack with data, or -1.
+local _cell_find_stack(bag: Store, stack: ItemStack) number {
+    index: number = 0
+    count: number = bag.list_size("rows")
+    while index < count {
+        held: Option[ItemStack] = bag.get_list_stack("rows", index, "stack")
+        if held.has() and held.unwrap().matches(stack) {
+            return index
+        }
+        index = index + 1
+    }
+    return -1
+}
+
+local _cell_remove_stack(bag: Store, stack: ItemStack, count: number) {
+    at: number = _cell_find_stack(bag, stack)
+    if count <= 0 or at < 0 {
+        return
+    }
+    stored: number = bag.get_list_number("rows", at, "count")
+    if stored > count {
+        bag.set_list_number("rows", at, "count", stored - count)
+    } else {
+        bag.list_remove("rows", at)
+    }
+}
+
+local _cell_add_stack(bag: Store, stack: ItemStack, count: number) {
+    if count <= 0 {
+        return
+    }
+    at: number = _cell_find_stack(bag, stack)
+    if at >= 0 {
+        bag.set_list_number("rows", at, "count", bag.get_list_number("rows", at, "count") + count)
+        return
+    }
+    row: number = bag.list_append("rows")
+    bag.set_list_stack("rows", row, "stack", stack)
+    bag.set_list_number("rows", row, "count", count)
 }

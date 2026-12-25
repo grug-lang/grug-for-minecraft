@@ -12,6 +12,13 @@ export init(ctx: BlockInitContext) {
     ctx.set_opaque_cube()
 }
 
+export on_break(world: Level, x: number, y: number, z: number) {
+    # AEBaseTileBlock.breakBlock drops what TileEntity.getDrops names: everything the block holds.
+    if world.get_block_entity(x, y, z).has() {
+        drop_inventory(world, x, y, z)
+    }
+}
+
 # AEBaseItemBlock.placeBlockAt: the machine faces the player who placed it.
 export placed(world: Level, x: number, y: number, z: number, placer: Player) {
     world.get_block_entity(x, y, z).unwrap().orient_to(placer)

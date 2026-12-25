@@ -1,0 +1,78 @@
+# A stack with data keeps it (#967) from a chest through an import bus into the network's only
+# storage, a storage bus on a second chest, and out again through a fuzzy export bus into a third.
+step: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(600)
+}
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+    planks: Item = item(resource_location("minecraft:oak_planks"))
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_controller")
+        level.place_block(x, y + 1, z, "grug:me_creative_energy_cell")
+        level.place_block(x + 1, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x + 1, y, z)
+        level.place_block(x + 1, y, z - 1, "minecraft:chest")
+        level.place_block(x + 1, y, z + 1, "minecraft:chest")
+        level.place_block(x + 2, y, z, "minecraft:chest")
+        _part(ctx, level, x + 1, y, z, 3, "grug:me_storage_bus")
+        _part(ctx, level, x + 1, y, z, 2, "grug:me_import_bus")
+        marked: ItemStack = item_stack(planks, 0, 1)
+        marked.get_data().set_number("charge", 7)
+        source: BlockEntity = level.get_block_entity(x + 1, y, z - 1).unwrap()
+        source.set_item_stack_in_slot(0, marked)
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        if _charged(level, x + 1, y, z + 1) == 0 {
+            ctx.not_done()
+            return
+        }
+        source: BlockEntity = level.get_block_entity(x + 1, y, z - 1).unwrap()
+        ctx.assert(not source.get_item_in_slot(0).has(), "The import bus should empty the source chest.")
+        _part(ctx, level, x + 1, y, z, 5, "grug:me_export_bus")
+        bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+        bus.set_item_in_slot(253, item(resource_location("grug:me_fuzzy_card")), 1)
+        # The planks go on the export bus's first config slot.
+        ctx.clear_inventory()
+        ctx.clear_held_item(player)
+        ctx.use_block_face(level, x + 1, y, z, 5)
+        give_item(item(resource_location("minecraft:dirt")))
+        give_item(planks)
+        ctx.click_screen(ctx.gui_left() + 34, ctx.gui_top() + 168, 0)
+        ctx.click_screen(ctx.gui_left() + 88, ctx.gui_top() + 48, 0)
+        ctx.close_screen()
+        step = 2
+        ctx.not_done()
+    } else {
+        if _charged(level, x + 2, y, z) == 0 {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(_charged(level, x + 1, y, z + 1) == 0, "The planks should leave the storage bus's chest.")
+    }
+}
+
+# The planks with their data in the chest's first slot.
+local _charged(level: Level, x: number, y: number, z: number) number {
+    chest: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    stack: Option[ItemStack] = chest.get_item_stack_in_slot(0)
+    if stack.has() and stack.unwrap().get_data().get_number("charge") == 7 {
+        return stack.unwrap().count()
+    }
+    return 0
+}
+
+local _part(ctx: TestTickContext, level: Level, x: number, y: number, z: number, side: number, name: string) {
+    ctx.set_held_item(ctx.get_player(), item(resource_location(name)))
+    ctx.use_block_face(level, x, y, z, side)
+}

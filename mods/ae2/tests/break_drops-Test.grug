@@ -1,0 +1,33 @@
+# AEBaseTileBlock.breakBlock drops what TileEntity.getDrops names: a broken drive or chest drops what
+# it holds. BlockCellWorkbench drops only its cell, which keeps the upgrade card the workbench's
+# slots mirror, so the card is not dropped beside it.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 1
+    z: number = Math.floor(origin.z())
+    cell: Item = item(resource_location("grug:me_storage_cell_1k"))
+    card: Item = item(resource_location("grug:me_advanced_card"))
+    wheat: Item = item(resource_location("minecraft:wheat"))
+
+    level.place_block(x, y, z, "grug:me_drive")
+    drive: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    drive.set_item_in_slot(0, cell, 1)
+    ctx.break_block(level, x, y, z)
+    ctx.assert(level.count_item_entities_of(x, y, z, 2, cell) == 1, "A broken drive should drop its cell.")
+
+    level.place_block(x + 5, y, z, "grug:me_matter_condenser")
+    condenser: BlockEntity = level.get_block_entity(x + 5, y, z).unwrap()
+    condenser.set_item_in_slot(2, wheat, 1)
+    ctx.break_block(level, x + 5, y, z)
+    ctx.assert(level.count_item_entities_of(x + 5, y, z, 2, wheat) == 1, "A broken condenser should drop its storage component slot.")
+
+    level.place_block(x + 10, y, z, "grug:me_cell_workbench")
+    bench: BlockEntity = level.get_block_entity(x + 10, y, z).unwrap()
+    bench.set_item_in_slot(0, cell, 1)
+    bench.set_item_in_slot(64, card, 1)
+    ctx.break_block(level, x + 10, y, z)
+    ctx.assert(level.count_item_entities_of(x + 10, y, z, 2, cell) == 1, "A broken workbench should drop its cell.")
+    ctx.assert(level.count_item_entities_of(x + 10, y, z, 2, card) == 0, "The upgrade stays in the cell.")
+}

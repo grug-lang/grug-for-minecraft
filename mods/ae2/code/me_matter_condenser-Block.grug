@@ -24,6 +24,13 @@ export init(ctx: BlockInitContext) {
     ctx.set_inventory_size(3)
 }
 
+export on_break(world: Level, x: number, y: number, z: number) {
+    # AEBaseTileBlock.breakBlock drops what TileEntity.getDrops names: everything the block holds.
+    if world.get_block_entity(x, y, z).has() {
+        drop_inventory(world, x, y, z)
+    }
+}
+
 # BlockCondenser.onActivated opens GUI_CONDENSER: a 176 by 197 screen titled "Matter
 # Condenser" with the player's inventory at 8, 115. Its trash slot is at (51, 52), its output at
 # (105, 52) and its storage component at (101, 26), as ContainerCondenser binds them; its stored

@@ -44,7 +44,6 @@ local _dismantle(level: Level, x: number, y: number, z: number, name: string) {
     if max > 0 {
         power = level.get_block_entity(x, y, z).unwrap().get_saved_number("internalCurrentPower")
     }
-    _empty(level, x, y, z, name)
     level.place_block(x, y, z, "minecraft:air")
     if drop_opt.has() {
         drop: BlockDrop = drop_opt.unwrap()
@@ -54,24 +53,6 @@ local _dismantle(level: Level, x: number, y: number, z: number, name: string) {
             dropped.get_data().set_number("internalMaxPower", max)
         }
         _drop_stack(level, x, y, z, dropped)
-    }
-}
-
-# The contents leave with the block. A cell workbench's config and upgrade slots are copies of what
-# its cell holds (the reference's are fake slots), so only the cell in slot 0 drops from it.
-local _empty(level: Level, x: number, y: number, z: number, name: string) {
-    entity_opt: Option[BlockEntity] = level.get_block_entity(x, y, z)
-    if not entity_opt.has() {
-        return
-    }
-    entity: BlockEntity = entity_opt.unwrap()
-    if name == "grug:me_cell_workbench" {
-        cell_opt: Option[ItemStack] = entity.get_item_stack_in_slot(0)
-        if cell_opt.has() {
-            _drop_stack(level, x, y, z, cell_opt.unwrap())
-        }
-    } else if entity.get_inventory_size() > 0 {
-        drop_inventory(level, x, y, z)
     }
 }
 

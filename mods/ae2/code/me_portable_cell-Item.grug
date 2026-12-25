@@ -126,16 +126,17 @@ local _pick(store: Store, player: Player, bag: Store, argument: string) {
         if held.unwrap().get_data().list_size("rows") > 0 {
             return
         }
-        storable: number = Math.min(count, _room(bag, item, damage))
+        carried: ItemStack = held.unwrap().with_count(rest)
+        storable: number = Math.min(count, _room(bag, carried))
         moved: number = _powered(bag, storable)
         if moved <= 0 {
             return
         }
         _drain(bag, storable)
-        _add(bag, item, damage, moved)
+        _add(bag, carried, moved)
         player.clear_cursor_stack()
         if rest > moved {
-            player.set_cursor_stack(item_stack(item, damage, rest - moved))
+            player.set_cursor_stack(carried.with_count(rest - moved))
         }
         return
     }
@@ -151,10 +152,16 @@ local _pick(store: Store, player: Player, bag: Store, argument: string) {
 }
 
 local _take(player: Player, bag: Store, row: number, button: string) {
-    item: Item = bag.get_list_item("rows", row, "item").unwrap()
-    damage: number = bag.get_list_number("rows", row, "damage")
+    marked: Option[ItemStack] = bag.get_list_stack("rows", row, "stack")
+    plain: Option[Item] = bag.get_list_item("rows", row, "item")
+    stack: ItemStack = item_stack(item(resource_location("minecraft:stone")), 0, 1)
+    if marked.has() {
+        stack = marked.unwrap()
+    } else {
+        stack = item_stack(plain.unwrap(), bag.get_list_number("rows", row, "damage"), 1)
+    }
     stored: number = bag.get_list_number("rows", row, "count")
-    wanted: number = Math.min(stored, item_max_stack(item))
+    wanted: number = Math.min(stored, item_max_stack(stack.item()))
     shift: bool = player.is_shift_down()
     if button == "1" {
         if shift {
@@ -168,13 +175,13 @@ local _take(player: Player, bag: Store, row: number, button: string) {
         return
     }
     if shift and button == "0" {
-        moved = moved - player.give_stack(item_stack(item, damage, moved))
+        moved = moved - player.give_stack(stack.with_count(moved))
         if moved <= 0 {
             return
         }
         _drain(bag, moved)
     } else {
-        player.set_cursor_stack(item_stack(item, damage, moved))
+        player.set_cursor_stack(stack.with_count(moved))
         _drain(bag, wanted)
     }
     bag.set_list_number("rows", row, "count", stored - moved)
@@ -190,15 +197,15 @@ local _deposit(player: Player, bag: Store, argument: string) {
     if not held.has() or held.unwrap().get_data().list_size("rows") > 0 {
         return
     }
-    item: Item = held.unwrap().item()
-    damage: number = held.unwrap().damage()
-    storable: number = Math.min(held.unwrap().count(), _room(bag, item, damage))
+    # A copy, because taking the items empties the slot's own stack.
+    stack: ItemStack = held.unwrap().with_count(held.unwrap().count())
+    storable: number = Math.min(stack.count(), _room(bag, stack))
     moved: number = _powered(bag, storable)
     if moved <= 0 {
         return
     }
     _drain(bag, storable)
-    _add(bag, item, damage, player.take_inventory_items(from_opt.unwrap(), moved))
+    _add(bag, stack, player.take_inventory_items(from_opt.unwrap(), moved))
 }
 
 # How many of the wanted items the battery moves.
@@ -214,6 +221,10 @@ local _row_of_view(store: Store, player: Player, bag: Store, shown: number) numb
     }
     wanted: Item = store.get_list_item(view, shown, "item").unwrap()
     damage: number = store.get_list_number(view, shown, "damage")
+    marked: Option[ItemStack] = store.get_list_stack(view, shown, "stack")
+    if marked.has() {
+        return _stack_row(bag, marked.unwrap())
+    }
     index: number = 0
     while index < bag.list_size("rows") {
         item_opt: Option[Item] = bag.get_list_item("rows", index, "item")
@@ -226,23 +237,19 @@ local _row_of_view(store: Store, player: Player, bag: Store, shown: number) numb
 }
 
 # CellInventory's room for one item: 8 items a byte, 8 bytes a type, 27 types, 512 bytes.
-local _room(bag: Store, item: Item, damage: number) number {
+local _room(bag: Store, stack: ItemStack) number {
     types: number = 0
     items: number = 0
-    found: bool = false
     index: number = 0
     while index < bag.list_size("rows") {
         count: number = bag.get_list_number("rows", index, "count")
-        item_opt: Option[Item] = bag.get_list_item("rows", index, "item")
-        if item_opt.has() and count > 0 {
+        if count > 0 {
             types = types + 1
             items = items + count
-            if equals(item_opt.unwrap(), item) and bag.get_list_number("rows", index, "damage") == damage {
-                found = true
-            }
         }
         index = index + 1
     }
+    found: bool = _stack_row(bag, stack) >= 0
     unused: number = 8 - Math.remainder(items, 8)
     if unused == 8 {
         unused = 0
@@ -258,20 +265,38 @@ local _room(bag: Store, item: Item, damage: number) number {
     return Math.max(free * 8 + unused - 64, 0)
 }
 
-local _add(bag: Store, item: Item, damage: number, count: number) {
+local _add(bag: Store, stack: ItemStack, count: number) {
+    at: number = _stack_row(bag, stack)
+    if at >= 0 {
+        bag.set_list_number("rows", at, "count", bag.get_list_number("rows", at, "count") + count)
+        return
+    }
+    row: number = bag.list_append("rows")
+    if stack.matches(item_stack(stack.item(), stack.damage(), 1)) {
+        bag.set_list_item("rows", row, "item", stack.item())
+        bag.set_list_number("rows", row, "damage", stack.damage())
+    } else {
+        bag.set_list_stack("rows", row, "stack", stack)
+    }
+    bag.set_list_number("rows", row, "count", count)
+}
+
+# The cell's row holding this stack, or -1. A stack with data only matches a row with equal data.
+local _stack_row(bag: Store, stack: ItemStack) number {
+    plain: bool = stack.matches(item_stack(stack.item(), stack.damage(), 1))
     index: number = 0
     while index < bag.list_size("rows") {
         item_opt: Option[Item] = bag.get_list_item("rows", index, "item")
-        if item_opt.has() and equals(item_opt.unwrap(), item) and bag.get_list_number("rows", index, "damage") == damage {
-            bag.set_list_number("rows", index, "count", bag.get_list_number("rows", index, "count") + count)
-            return
+        marked: Option[ItemStack] = bag.get_list_stack("rows", index, "stack")
+        if plain and item_opt.has() and equals(item_opt.unwrap(), stack.item()) and bag.get_list_number("rows", index, "damage") == stack.damage() {
+            return index
+        }
+        if marked.has() and marked.unwrap().matches(stack) {
+            return index
         }
         index = index + 1
     }
-    row: number = bag.list_append("rows")
-    bag.set_list_item("rows", row, "item", item)
-    bag.set_list_number("rows", row, "damage", damage)
-    bag.set_list_number("rows", row, "count", count)
+    return -1
 }
 
 # GuiMEMonitorable's search box and its sort order, view mode and sort direction buttons, with the
@@ -341,11 +366,21 @@ local _view_publish(store: Store, source: Store, rows: string, view: string, bag
     index: number = 0
     while bag.get_number("viewMode") != 2 and index < source.list_size(rows) {
         item_opt: Option[Item] = source.get_list_item(rows, index, "item")
+        stack_opt: Option[ItemStack] = source.get_list_stack(rows, index, "stack")
+        # A stack with data is its own row, which the view draws whole.
+        if stack_opt.has() {
+            item_opt.set(stack_opt.unwrap().item())
+        }
         count: number = source.get_list_number(rows, index, "count")
         if item_opt.has() and count > 0 and _view_matches(item_opt.unwrap(), search) {
             row: number = store.list_append(view)
             store.set_list_item(view, row, "item", item_opt.unwrap())
-            store.set_list_number(view, row, "damage", source.get_list_number(rows, index, "damage"))
+            if stack_opt.has() {
+                store.set_list_number(view, row, "damage", stack_opt.unwrap().damage())
+                store.set_list_stack(view, row, "stack", stack_opt.unwrap())
+            } else {
+                store.set_list_number(view, row, "damage", source.get_list_number(rows, index, "damage"))
+            }
             store.set_list_number(view, row, "count", count)
             store.set_list_text(view, row, "name", String.lowercase(item_name(item_opt.unwrap())))
             store.set_list_text(view, row, "mod", String.lowercase(item_mod_name(item_opt.unwrap())))

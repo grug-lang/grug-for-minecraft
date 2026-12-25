@@ -244,11 +244,21 @@ local _view_publish(store: Store, source: Store, rows: string, view: string, bag
     index: number = 0
     while bag.get_number("viewMode") != 2 and index < source.list_size(rows) {
         item_opt: Option[Item] = source.get_list_item(rows, index, "item")
+        stack_opt: Option[ItemStack] = source.get_list_stack(rows, index, "stack")
+        # A stack with data is its own row, which the view draws whole.
+        if stack_opt.has() {
+            item_opt.set(stack_opt.unwrap().item())
+        }
         count: number = source.get_list_number(rows, index, "count")
         if item_opt.has() and count > 0 and _view_matches(item_opt.unwrap(), search) {
             row: number = store.list_append(view)
             store.set_list_item(view, row, "item", item_opt.unwrap())
-            store.set_list_number(view, row, "damage", source.get_list_number(rows, index, "damage"))
+            if stack_opt.has() {
+                store.set_list_number(view, row, "damage", stack_opt.unwrap().damage())
+                store.set_list_stack(view, row, "stack", stack_opt.unwrap())
+            } else {
+                store.set_list_number(view, row, "damage", source.get_list_number(rows, index, "damage"))
+            }
             store.set_list_number(view, row, "count", count)
             store.set_list_text(view, row, "name", String.lowercase(item_name(item_opt.unwrap())))
             store.set_list_text(view, row, "mod", String.lowercase(item_mod_name(item_opt.unwrap())))

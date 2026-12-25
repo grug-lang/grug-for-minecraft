@@ -54,6 +54,8 @@ export on_break(world: Level, x: number, y: number, z: number) {
         return
     }
     entity: BlockEntity = entity_opt.unwrap()
+    # AEBaseTileBlock.breakBlock drops what TileEntity.getDrops names: everything the block holds.
+    drop_inventory(world, x, y, z)
     slot_plus_one: number = entity.get_saved_number("node_slot")
     if slot_plus_one == 0 {
         return

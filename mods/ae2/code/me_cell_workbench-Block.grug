@@ -31,6 +31,26 @@ export init(ctx: BlockInitContext) {
     ctx.set_opaque_cube()
 }
 
+# TileCellWorkbench.getDrops names the cell alone, which carries its own config and upgrades. The
+# upgrade slots are copies while a cell is in, so they are emptied first, with the hooks held off so
+# the cell keeps its cards. Cards put in without a cell are real and drop.
+export on_break(world: Level, x: number, y: number, z: number) {
+    entity_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if not entity_opt.has() {
+        return
+    }
+    entity: BlockEntity = entity_opt.unwrap()
+    if entity.get_saved_number("cw_cell") != 0 {
+        entity.set_saved_number("cw_busy", 1)
+        slot: number = 64
+        while slot < 68 {
+            entity.take_item_from_slot(slot, 1)
+            slot = slot + 1
+        }
+    }
+    drop_inventory(world, x, y, z)
+}
+
 # AEBaseItemBlock.placeBlockAt: the machine faces the player who placed it.
 export placed(world: Level, x: number, y: number, z: number, placer: Player) {
     world.get_block_entity(x, y, z).unwrap().orient_to(placer)

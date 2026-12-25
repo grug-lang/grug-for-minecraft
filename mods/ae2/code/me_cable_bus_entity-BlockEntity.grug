@@ -1176,7 +1176,13 @@ local _storage_bus(store: Store, node: number, side: number) {
         store.set_list_number(key, at, "slot", index)
         item_opt: Option[Item] = target.get_item_in_slot(index)
         count: number = target.get_item_count_in_slot(index)
-        if item_opt.has() and count > 0 {
+        if item_opt.has() and count > 0 and _has_data(target.get_item_stack_in_slot(index).unwrap()) {
+            # A stack with data is no plain row, so no plain lookup moves it.
+            store.set_list_stack(key, at, "stack", target.get_item_stack_in_slot(index).unwrap())
+            store.set_list_number(key, at, "damage", target.get_item_damage_in_slot(index))
+            store.set_list_number(key, at, "count", count)
+            store.set_list_number(key, at, "has", 1)
+        } else if item_opt.has() and count > 0 {
             store.set_list_item(key, at, "item", item_opt.unwrap())
             store.set_list_number(key, at, "damage", target.get_item_damage_in_slot(index))
             store.set_list_number(key, at, "count", count)
@@ -1214,7 +1220,10 @@ local _bus_apply(store: Store, node: number, side: number) {
     while index < count {
         item_opt: Option[Item] = store.get_list_item(ops, index, "item")
         amount: number = store.get_list_number(ops, index, "count")
-        if item_opt.has() and amount > 0 and target_opt.has() {
+        stack_opt: Option[ItemStack] = store.get_list_stack(ops, index, "stack")
+        if stack_opt.has() and amount > 0 and target_opt.has() {
+            _bus_apply_stack(side, target_opt.unwrap(), stack_opt.unwrap(), store.get_list_number(ops, index, "insert"), amount, store.get_list_number(ops, index, "slot"))
+        } else if item_opt.has() and amount > 0 and target_opt.has() {
             target: BlockEntity = target_opt.unwrap()
             if store.get_list_number(ops, index, "insert") != 0 {
                 target.insert_item_into_inventory(item_opt.unwrap(), store.get_list_number(ops, index, "damage"), amount, _opposite(side), true)
@@ -1229,6 +1238,28 @@ local _bus_apply(store: Store, node: number, side: number) {
         index = index + 1
     }
     store.remove(ops)
+}
+
+# Moves a stack with data into or out of the named slot. A slot the chest's owner changed since the
+# bus published it keeps its stack, and what was to go in drops in front of the bus.
+local _bus_apply_stack(side: number, target: BlockEntity, stack: ItemStack, insert: number, amount: number, slot: number) {
+    held: Option[ItemStack] = target.get_item_stack_in_slot(slot)
+    if insert == 0 {
+        if held.has() and held.unwrap().matches(stack) {
+            target.take_item_from_slot(slot, amount)
+        }
+    } else if not held.has() {
+        target.set_item_stack_in_slot(slot, stack.with_count(amount))
+    } else if held.unwrap().matches(stack) {
+        target.set_item_stack_in_slot(slot, stack.with_count(held.unwrap().count() + amount))
+    } else {
+        _spawn_overflow(side, stack.with_count(amount))
+    }
+}
+
+# Whether a stack carries data, which makes it its own kind (#967).
+local _has_data(stack: ItemStack) bool {
+    return not stack.matches(item_stack(stack.item(), stack.damage(), 1))
 }
 
 # The flags the root reads for a storage bus: its access restriction, priority, capacity, fuzzy and
@@ -1371,11 +1402,15 @@ local _import_work(store: Store, side: number, grid: string) bool {
                 item_opt2: Option[Item] = target.get_item_in_slot(slot2)
                 count2: number = target.get_item_count_in_slot(slot2)
                 if item_opt2.has() and count2 > 0 {
+                    # A copy, because taking the items empties the slot's own stack.
+                    held2: ItemStack = target.get_item_stack_in_slot(slot2).unwrap().with_count(1)
                     damage2: number = target.get_item_damage_in_slot(slot2)
-                    want2: number = Math.min(remaining, 64)
-                    took2: number = target.extract_item_from_inventory(item_opt2.unwrap(), damage2, want2)
+                    took2: number = target.take_item_from_slot(slot2, Math.min(remaining, 64))
                     if took2 > 0 {
                         _post_request(store, grid, side, item_opt2.unwrap(), damage2, took2, 0, 1)
+                        if _has_data(held2) {
+                            _keep_stack(store, held2.with_count(took2))
+                        }
                         remaining = remaining - took2
                         progress = true
                     }
@@ -1391,15 +1426,36 @@ local _import_work(store: Store, side: number, grid: string) bool {
 # answering what is still to be taken.
 local _import_damage(store: Store, side: number, grid: string, target: BlockEntity, item: Item, damage: number, remaining: number) number {
     left: number = remaining
-    while left > 0 {
-        took: number = target.extract_item_from_inventory(item, damage, Math.min(left, 64))
-        if took <= 0 {
-            break
+    slot: number = 0
+    while slot < target.get_inventory_size() and left > 0 {
+        held: Option[ItemStack] = target.get_item_stack_in_slot(slot)
+        # A precise filter takes plain stacks alone; a stack with data needs the fuzzy card.
+        if held.has() and target.is_slot_extractable(slot) and equals(held.unwrap().item(), item) and held.unwrap().damage() == damage {
+            data: bool = _has_data(held.unwrap())
+            if not data or me.get_saved_number(_saved("bus_fuzzy", side)) != 0 {
+                stack: ItemStack = held.unwrap().with_count(1)
+                took: number = target.take_item_from_slot(slot, Math.min(left, 64))
+                if took > 0 {
+                    _post_request(store, grid, side, item, damage, took, 0, 1)
+                    if data {
+                        _keep_stack(store, stack.with_count(took))
+                    }
+                    left = left - took
+                }
+            }
         }
-        _post_request(store, grid, side, item, damage, took, 0, 1)
-        left = left - took
+        slot = slot + 1
     }
     return left
+}
+
+# A pending record holds an item alone, so the stack of the request just posted, data and all, goes
+# in the store under its tag and on the request itself.
+local _keep_stack(store: Store, stack: ItemStack) {
+    store.set_list_stack("request", store.list_size("request") - 1, "stack", stack)
+    key: string = _res_key("held_stack", store.get_number("next_tag"))
+    store.list_append(key)
+    store.set_list_stack(key, 0, "stack", stack)
 }
 
 # Returns every answered import to the chest. The root wrote "res_done/<tag>" and "res_rem/<tag>"
@@ -1415,12 +1471,16 @@ local _bus_return(store: Store, side: number) {
         tag: number = me.get_saved_list_number("bus_pending", index, "tag")
         remaining: number = store.get_number(_res_key("res_rem", tag))
         item_opt: Option[Item] = me.get_saved_list_item("bus_pending", index)
+        held_key: string = _res_key("held_stack", tag)
         if remaining > 0 and item_opt.has() {
             target_opt: Option[BlockEntity] = _target(side)
-            if target_opt.has() {
+            if target_opt.has() and store.list_size(held_key) > 0 {
+                _stow(side, target_opt.unwrap(), _held_stack(store, tag, item_opt.unwrap(), 0, remaining))
+            } else if target_opt.has() {
                 target_opt.unwrap().insert_item_into_inventory(item_opt.unwrap(), me.get_saved_list_number("bus_pending", index, "damage"), remaining, _opposite(side), true)
             }
         }
+        store.remove(held_key)
         me.remove_saved_list_record("bus_pending", index)
     }
 }
@@ -1542,6 +1602,13 @@ local _export_item(store: Store, side: number, grid: string, target: BlockEntity
                 return true
             }
         }
+        # The reference's fuzzy search ignores data, so a stack with data goes out whole.
+        marked: Option[ItemStack] = store.get_list_stack(key, row, "stack")
+        if marked.has() and equals(marked.unwrap().item(), item) and _fuzzy_damage(item, marked.unwrap().damage(), damage, fuzzy) {
+            if _export_stack(store, side, grid, target, marked.unwrap(), Math.min(send, store.get_list_number(key, row, "count"))) {
+                return true
+            }
+        }
         row = row + 1
     }
     return false
@@ -1553,6 +1620,30 @@ local _export_damage(store: Store, side: number, grid: string, target: BlockEnti
         return false
     }
     _post_request(store, grid, side, item, damage, fits, 1, 2)
+    return true
+}
+
+# A stack with data needs an empty insertable slot, or an equal stack with room.
+local _export_stack(store: Store, side: number, grid: string, target: BlockEntity, stack: ItemStack, send: number) bool {
+    fits: number = 0
+    slot: number = 0
+    while slot < target.get_inventory_size() and fits == 0 {
+        if target.is_slot_insertable(slot) {
+            held: Option[ItemStack] = target.get_item_stack_in_slot(slot)
+            if not held.has() {
+                fits = item_max_stack(stack.item())
+            } else if held.unwrap().matches(stack) {
+                fits = item_max_stack(stack.item()) - held.unwrap().count()
+            }
+        }
+        slot = slot + 1
+    }
+    amount: number = Math.min(send, fits)
+    if amount <= 0 {
+        return false
+    }
+    _post_request(store, grid, side, stack.item(), stack.damage(), amount, 1, 2)
+    _keep_stack(store, stack.with_count(amount))
     return true
 }
 
@@ -1627,12 +1718,16 @@ local _export_apply(store: Store, side: number) {
         tag: number = me.get_saved_list_number("bus_pending", index, "tag")
         got: number = store.get_number(_res_key("res_ext", tag))
         item_opt: Option[Item] = me.get_saved_list_item("bus_pending", index)
+        held_key: string = _res_key("held_stack", tag)
         if got > 0 and item_opt.has() {
             target_opt: Option[BlockEntity] = _target(side)
-            if target_opt.has() {
+            if target_opt.has() and store.list_size(held_key) > 0 {
+                _stow(side, target_opt.unwrap(), _held_stack(store, tag, item_opt.unwrap(), 0, got))
+            } else if target_opt.has() {
                 _insert_into(target_opt.unwrap(), item_opt.unwrap(), me.get_saved_list_number("bus_pending", index, "damage"), got, _opposite(side), true)
             }
         }
+        store.remove(held_key)
         me.remove_saved_list_record("bus_pending", index)
     }
 }
@@ -2127,6 +2222,9 @@ local _plane_pickup(store: Store, grid: string, side: number) bool {
         if _plane_touches(entity.position(), x, y, z, side) and _grid_takes(store, grid) {
             stack: ItemStack = entity.stack()
             _post_request(store, grid, side, stack.item(), stack.damage(), stack.count(), 0, 4)
+            if _has_data(stack) {
+                _keep_stack(store, stack)
+            }
             at: Vec3 = entity.position()
             _plane_transition(at.x(), at.y(), at.z(), side, 8, false)
             entity.discard()
@@ -2214,8 +2312,9 @@ local _plane_finish(store: Store, side: number) {
         remaining: number = store.get_number(_res_key("res_rem", tag))
         item_opt: Option[Item] = me.get_saved_list_item("bus_pending", index)
         if remaining > 0 and item_opt.has() {
-            _spawn_overflow(side, item_stack(item_opt.unwrap(), me.get_saved_list_number("bus_pending", index, "damage"), remaining))
+            _spawn_overflow(side, _held_stack(store, tag, item_opt.unwrap(), me.get_saved_list_number("bus_pending", index, "damage"), remaining))
         }
+        store.remove(_res_key("held_stack", tag))
         me.remove_saved_list_record("bus_pending", index)
     }
 }
@@ -3417,7 +3516,12 @@ local _inbox(store: Store, node: number, side: number, grid: string) {
         item_opt: Option[Item] = store.get_list_item(key, 0, "item")
         count: number = store.get_list_number(key, 0, "count")
         damage: number = store.get_list_number(key, 0, "damage")
-        if item_opt.has() and count > 0 {
+        stack_opt: Option[ItemStack] = store.get_list_stack(key, 0, "stack")
+        if stack_opt.has() and count > 0 {
+            # No configured slot asks for data, so it all goes back to the network.
+            _post_return(store, grid, side, stack_opt.unwrap().item(), stack_opt.unwrap().damage(), count)
+            _keep_stack(store, stack_opt.unwrap().with_count(count))
+        } else if item_opt.has() and count > 0 {
             short: number = _short(store, node, side, item_opt.unwrap(), damage)
             if short > 0 {
                 count = count - _iface_add(store, node, side, item_opt.unwrap(), damage, Math.min(short, count))
@@ -3457,13 +3561,20 @@ local _returns(store: Store, node: number, side: number) {
         if me.get_saved_list_number("bus_pending", index, "mode") == 5 and me.get_saved_list_number("bus_pending", index, "side") == side and store.get_number(_tag_key("res_done", tag)) != 0 {
             left: number = store.get_number(_tag_key("res_rem", tag))
             item_opt: Option[Item] = me.get_saved_list_item("bus_pending", index)
-            if left > 0 and item_opt.has() {
+            held_key: string = _res_key("held_stack", tag)
+            if left > 0 and store.list_size(held_key) > 0 {
+                key2: string = _side_key("iface_inbox", node, side)
+                row2: number = store.list_append(key2)
+                store.set_list_stack(key2, row2, "stack", store.get_list_stack(held_key, 0, "stack").unwrap())
+                store.set_list_number(key2, row2, "count", left)
+            } else if left > 0 and item_opt.has() {
                 key: string = _side_key("iface_inbox", node, side)
                 row: number = store.list_append(key)
                 store.set_list_item(key, row, "item", item_opt.unwrap())
                 store.set_list_number(key, row, "damage", me.get_saved_list_number("bus_pending", index, "damage"))
                 store.set_list_number(key, row, "count", left)
             }
+            store.remove(held_key)
             me.remove_saved_list_record("bus_pending", index)
         }
         index = index - 1
@@ -4046,4 +4157,35 @@ local _iface_back_off(side: number, got: number) {
     }
     me.set_saved_number(_saved("plan_rate", side), rate)
     me.set_saved_number(_saved("plan_wait", side), rate - 1)
+}
+
+# The stack a tag kept, or the plain one of its item.
+local _held_stack(store: Store, tag: number, item: Item, damage: number, count: number) ItemStack {
+    key: string = _res_key("held_stack", tag)
+    if store.list_size(key) == 0 {
+        return item_stack(item, damage, count)
+    }
+    kept: ItemStack = store.get_list_stack(key, 0, "stack").unwrap().with_count(count)
+    store.remove(key)
+    return kept
+}
+
+# Puts a stack back into the first insertable slot that takes it whole, or drops it in front.
+local _stow(side: number, target: BlockEntity, stack: ItemStack) {
+    slot: number = 0
+    while slot < target.get_inventory_size() {
+        if target.is_slot_insertable(slot) {
+            held: Option[ItemStack] = target.get_item_stack_in_slot(slot)
+            if not held.has() {
+                target.set_item_stack_in_slot(slot, stack)
+                return
+            }
+            if held.unwrap().matches(stack) and held.unwrap().count() + stack.count() <= item_max_stack(stack.item()) {
+                target.set_item_stack_in_slot(slot, stack.with_count(held.unwrap().count() + stack.count()))
+                return
+            }
+        }
+        slot = slot + 1
+    }
+    _spawn_overflow(side, stack)
 }

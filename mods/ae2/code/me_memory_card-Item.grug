@@ -3,16 +3,16 @@
 # and a sneaking right-click on anything that is not an AE2 machine, or on the air, clears the card.
 # The settings are the ones the port's machines keep: the priority of the ME Chest, Drive and
 # Interface, the Interface's nine config slots, the Condenser's output, the IO Port's three modes and
-# the Cell Workbench's copy mode. Those blocks leave a click with the card to this item.
+# the Cell Workbench's copy mode and config. Those blocks leave a click with the card to this item.
 # The card's data is the reference's NBT: "card" holds one record with the machine's name, the
-# settings are numbers under the machine's own saved names, and "config" holds the Interface's slots.
+# settings are numbers under the machine's own saved names, and "config" holds the Interface's or the
+# Cell Workbench's slots.
 # A P2P tunnel, a bus, a plane, the level emitter and the part Interface are copied by the cable
 # bus, which writes the same card, with a part's fuzzy and scheduling modes. Upgrade cards are never
 # copied, as in the reference.
 # Deviations: the settings of the Molecular Assembler and Security Terminal and a terminal's view
-# settings (which the port does not keep) are not copied; the Cell Workbench's config slots are real
-# slots here, so pasting them would copy items; the card stacks; and a sneaking click on an AE2
-# machine with no settings does nothing where the reference opens it.
+# settings (which the port does not keep) are not copied; and a sneaking click on an AE2 machine with
+# no settings does nothing where the reference opens it.
 export init(ctx: ItemInitContext) {
     ctx.set_max_stack(1)
 }
@@ -112,6 +112,7 @@ local _save(bag: Store, name: string, entity: BlockEntity) {
         bag.set_number("io_rs_mode", entity.get_saved_number("io_rs_mode"))
     } else {
         bag.set_number("cw_copy", entity.get_saved_number("cw_copy"))
+        _save_partition(bag, entity)
     }
 }
 
@@ -129,6 +130,7 @@ local _load(bag: Store, name: string, entity: BlockEntity) {
         entity.set_saved_number("io_rs_mode", bag.get_number("io_rs_mode"))
     } else {
         entity.set_saved_number("cw_copy", bag.get_number("cw_copy"))
+        _load_partition(bag, entity)
     }
 }
 
@@ -171,4 +173,40 @@ local _load_config(bag: Store, entity: BlockEntity) {
         }
         row = row + 1
     }
+}
+
+# The Cell Workbench's fake config slots, records of the saved list "config".
+local _save_partition(bag: Store, entity: BlockEntity) {
+    index: number = 0
+    while index < entity.get_saved_list_size("config") {
+        item_opt: Option[Item] = entity.get_saved_list_item("config", index)
+        if item_opt.has() {
+            row: number = bag.list_append("config")
+            bag.set_list_item("config", row, "item", item_opt.unwrap())
+            bag.set_list_number("config", row, "slot", entity.get_saved_list_number("config", index, "slot"))
+            bag.set_list_number("config", row, "damage", entity.get_saved_list_number("config", index, "damage"))
+        }
+        index = index + 1
+    }
+}
+
+local _load_partition(bag: Store, entity: BlockEntity) {
+    index: number = entity.get_saved_list_size("config") - 1
+    while index >= 0 {
+        entity.remove_saved_list_record("config", index)
+        index = index - 1
+    }
+    row: number = 0
+    while row < bag.list_size("config") {
+        item_opt: Option[Item] = bag.get_list_item("config", row, "item")
+        if item_opt.has() {
+            at: number = entity.append_saved_list_record("config")
+            entity.set_saved_list_item("config", at, item_opt.unwrap())
+            entity.set_saved_list_number("config", at, "slot", bag.get_list_number("config", row, "slot"))
+            entity.set_saved_list_number("config", at, "damage", bag.get_list_number("config", row, "damage"))
+        }
+        row = row + 1
+    }
+    # The workbench's next tick writes its config into the cell.
+    entity.set_saved_number("cw_action", 3)
 }

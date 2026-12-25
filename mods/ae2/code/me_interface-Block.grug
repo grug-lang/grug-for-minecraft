@@ -54,6 +54,8 @@ export on_break(world: Level, x: number, y: number, z: number) {
         return
     }
     entity: BlockEntity = entity_opt.unwrap()
+    # AEBaseTileBlock.breakBlock drops what TileEntity.getDrops names: everything the block holds.
+    drop_inventory(world, x, y, z)
     slot_plus_one: number = entity.get_saved_number("node_slot")
     if slot_plus_one == 0 {
         return
@@ -342,7 +344,10 @@ local _spill(world: Level, x: number, y: number, z: number, entity: BlockEntity,
     inbox = String.concat(inbox, "/0")
     while store.list_size(inbox) > 0 {
         returned: Option[Item] = store.get_list_item(inbox, 0, "item")
-        if returned.has() {
+        marked: Option[ItemStack] = store.get_list_stack(inbox, 0, "stack")
+        if marked.has() {
+            _drop(world, x, y, z, marked.unwrap().with_count(store.get_list_number(inbox, 0, "count")))
+        } else if returned.has() {
             _drop(world, x, y, z, item_stack(returned.unwrap(), store.get_list_number(inbox, 0, "damage"), store.get_list_number(inbox, 0, "count")))
         }
         store.list_remove(inbox, 0)

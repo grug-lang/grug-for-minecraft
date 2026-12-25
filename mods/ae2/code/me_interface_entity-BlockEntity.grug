@@ -191,6 +191,12 @@ local _mirror(store: Store, node: number) {
     while index < 9 {
         if index < store.list_size(key) {
             item_opt: Option[Item] = store.get_list_item(key, index, "item")
+            stack_opt: Option[ItemStack] = store.get_list_stack(key, index, "stack")
+            if stack_opt.has() {
+                me.set_item_stack_in_slot(index, stack_opt.unwrap().with_count(store.get_list_number(key, index, "count")))
+                index = index + 1
+                continue
+            }
             if item_opt.has() {
                 me.set_item_stack_in_slot(index, item_stack(item_opt.unwrap(), store.get_list_number(key, index, "damage"), store.get_list_number(key, index, "count")))
                 index = index + 1
@@ -718,7 +724,12 @@ local _inbox(store: Store, node: number, grid: string) {
         item_opt: Option[Item] = store.get_list_item(key, 0, "item")
         count: number = store.get_list_number(key, 0, "count")
         damage: number = store.get_list_number(key, 0, "damage")
-        if item_opt.has() and count > 0 {
+        stack_opt: Option[ItemStack] = store.get_list_stack(key, 0, "stack")
+        if stack_opt.has() and count > 0 {
+            # No configured slot asks for data, so it all goes back to the network.
+            _post_return(store, grid, stack_opt.unwrap().item(), stack_opt.unwrap().damage(), count)
+            _keep_stack(store, stack_opt.unwrap().with_count(count))
+        } else if item_opt.has() and count > 0 {
             short: number = _short(store, node, item_opt.unwrap(), damage)
             if short > 0 {
                 count = count - _add(store, node, item_opt.unwrap(), damage, Math.min(short, count))
@@ -758,13 +769,20 @@ local _returns(store: Store, node: number) {
         if me.get_saved_list_number("bus_pending", index, "mode") == 5 and me.get_saved_list_number("bus_pending", index, "side") == 0 and store.get_number(_tag_key("res_done", tag)) != 0 {
             left: number = store.get_number(_tag_key("res_rem", tag))
             item_opt: Option[Item] = me.get_saved_list_item("bus_pending", index)
-            if left > 0 and item_opt.has() {
+            held_key: string = _tag_key("held_stack", tag)
+            if left > 0 and store.list_size(held_key) > 0 {
+                key2: string = _side_key("iface_inbox", node, 0)
+                row2: number = store.list_append(key2)
+                store.set_list_stack(key2, row2, "stack", store.get_list_stack(held_key, 0, "stack").unwrap())
+                store.set_list_number(key2, row2, "count", left)
+            } else if left > 0 and item_opt.has() {
                 key: string = _side_key("iface_inbox", node, 0)
                 row: number = store.list_append(key)
                 store.set_list_item(key, row, "item", item_opt.unwrap())
                 store.set_list_number(key, row, "damage", me.get_saved_list_number("bus_pending", index, "damage"))
                 store.set_list_number(key, row, "count", left)
             }
+            store.remove(held_key)
             me.remove_saved_list_record("bus_pending", index)
         }
         index = index - 1
@@ -831,4 +849,13 @@ local _back_off(got: number) {
     }
     me.set_saved_number("plan_rate", rate)
     me.set_saved_number("plan_wait", rate - 1)
+}
+
+# A pending record holds an item alone, so the stack of the return just posted, data and all, goes
+# in the store under its tag and on the request itself.
+local _keep_stack(store: Store, stack: ItemStack) {
+    store.set_list_stack("request", store.list_size("request") - 1, "stack", stack)
+    key: string = _tag_key("held_stack", store.get_number("next_tag"))
+    store.list_append(key)
+    store.set_list_stack(key, 0, "stack", stack)
 }

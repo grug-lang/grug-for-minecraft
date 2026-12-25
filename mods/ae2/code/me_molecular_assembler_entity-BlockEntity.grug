@@ -201,17 +201,16 @@ local _cell_fits(cell: number) bool {
 # The result goes to slot 9, one set of ingredients is consumed, leaving a bucket behind where the
 # reference does, and a pushed plan ends with its craft.
 local _craft() {
-    result: Option[Item] = me.get_crafting_result_item()
+    # The whole stack, so a result that carries data, such as a facade, keeps it (#967).
+    result: Option[ItemStack] = me.get_crafting_result_stack()
     if not result.has() {
         return
     }
-    damage: number = me.get_crafting_result_damage()
     taken: number = me.take_crafting_result(64.0)
     if taken <= 0 {
         return
     }
-    me.set_item_in_slot(9, result.unwrap(), taken)
-    me.set_item_damage_in_slot(9, damage)
+    me.set_item_stack_in_slot(9, result.unwrap().with_count(taken))
     me.consume_crafting_ingredients(0)
     _push_out()
     if me.get_item_count_in_slot(10) == 0 {
@@ -231,8 +230,7 @@ local _eject() {
     while slot < 9 {
         if me.get_item_count_in_slot(slot) > 0 {
             if me.get_saved_list_size("plan") == 0 or not _cell_fits(slot) {
-                me.set_item_in_slot(9, me.get_item_in_slot(slot).unwrap(), me.get_item_count_in_slot(slot))
-                me.set_item_damage_in_slot(9, me.get_item_damage_in_slot(slot))
+                me.set_item_stack_in_slot(9, me.get_item_stack_in_slot(slot).unwrap())
                 me.take_item_from_slot(slot, me.get_item_count_in_slot(slot))
                 return
             }
@@ -270,6 +268,8 @@ local _push_to(d: number) {
     count: number = me.get_item_count_in_slot(9)
     damage: number = me.get_item_damage_in_slot(9)
     made: Item = me.get_item_in_slot(9).unwrap()
+    stack: ItemStack = me.get_item_stack_in_slot(9).unwrap()
+    data: bool = not stack.matches(item_stack(made, damage, 1))
     if block == "grug:me_interface" or block == "grug:me_cable_bus" {
         side: number = 0
         if block == "grug:me_cable_bus" {
@@ -287,19 +287,48 @@ local _push_to(d: number) {
         key = String.concat(key, "/")
         key = String.concat(key, String.from_number(side))
         row: number = store.list_append(key)
-        store.set_list_item(key, row, "item", made)
-        store.set_list_number(key, row, "damage", damage)
+        if data {
+            store.set_list_stack(key, row, "stack", stack)
+        } else {
+            store.set_list_item(key, row, "item", made)
+            store.set_list_number(key, row, "damage", damage)
+        }
         store.set_list_number(key, row, "count", count)
         me.take_item_from_slot(9, me.get_item_count_in_slot(9))
         return
     }
-    added: number = target.unwrap().insert_item_into_inventory(made, damage, count, _opposite(d), true)
+    added: number = 0
+    if data {
+        added = _insert_data(target.unwrap(), stack)
+    } else {
+        added = target.unwrap().insert_item_into_inventory(made, damage, count, _opposite(d), true)
+    }
     if added >= count {
         me.take_item_from_slot(9, me.get_item_count_in_slot(9))
     } else if added > 0 {
-        me.set_item_in_slot(9, made, count - added)
-        me.set_item_damage_in_slot(9, damage)
+        me.set_item_stack_in_slot(9, stack.with_count(count - added))
     }
+}
+
+# A stack with data goes whole into the first insertable slot that is empty or takes it.
+local _insert_data(target: BlockEntity, stack: ItemStack) number {
+    slot: number = 0
+    while slot < target.get_inventory_size() {
+        if target.is_slot_insertable(slot) {
+            held: Option[ItemStack] = target.get_item_stack_in_slot(slot)
+            if not held.has() {
+                target.set_item_stack_in_slot(slot, stack)
+                return stack.count()
+            }
+            if held.unwrap().matches(stack) and held.unwrap().count() < item_max_stack(stack.item()) {
+                add: number = Math.min(item_max_stack(stack.item()) - held.unwrap().count(), stack.count())
+                target.set_item_stack_in_slot(slot, stack.with_count(held.unwrap().count() + add))
+                return add
+            }
+        }
+        slot = slot + 1
+    }
+    return 0
 }
 
 local _has_interface(bus: BlockEntity, side: number) bool {

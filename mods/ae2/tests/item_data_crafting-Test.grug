@@ -1,0 +1,107 @@
+# A stack with data keeps it (#967) out of an ME Interface's slot through a
+# fuzzy export bus into a chest, and a molecular assembler pushes a made facade, data and all, into the chest beside it.
+step: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(600)
+}
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    anchor: Item = item(resource_location("grug:me_cable_anchor"))
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_controller")
+        level.place_block(x + 1, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(ctx.get_player(), item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x + 1, y, z)
+        level.place_block(x + 1, y + 1, z, "grug:me_interface")
+        level.place_block(x + 1, y, z - 1, "minecraft:chest")
+        ctx.set_held_item(ctx.get_player(), item(resource_location("grug:me_export_bus")))
+        ctx.use_block_face(level, x + 1, y, z, 2)
+        planks: Item = item(resource_location("minecraft:oak_planks"))
+        bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+        bus.set_item_in_slot(238, item(resource_location("grug:me_fuzzy_card")), 1)
+        # The planks go on the export bus's first config slot.
+        player: Player = ctx.get_player()
+        ctx.clear_inventory()
+        ctx.clear_held_item(player)
+        ctx.use_block_face(level, x + 1, y, z, 2)
+        give_item(item(resource_location("minecraft:dirt")))
+        give_item(planks)
+        ctx.click_screen(ctx.gui_left() + 34, ctx.gui_top() + 168, 0)
+        ctx.click_screen(ctx.gui_left() + 88, ctx.gui_top() + 48, 0)
+        ctx.close_screen()
+
+        level.place_block(x + 6, y, z, "grug:me_molecular_assembler")
+        level.place_block(x + 6, y, z + 1, "minecraft:chest")
+        assembler: BlockEntity = level.get_block_entity(x + 6, y, z).unwrap()
+        stone: Item = item(resource_location("minecraft:stone"))
+        assembler.set_item_in_slot(1, anchor, 1)
+        assembler.set_item_in_slot(3, anchor, 1)
+        assembler.set_item_in_slot(4, stone, 1)
+        assembler.set_item_in_slot(5, anchor, 1)
+        assembler.set_item_in_slot(7, anchor, 1)
+        assembler.set_item_in_slot(10, item(resource_location("grug:me_encoded_pattern")), 1)
+        bag: Store = assembler.get_item_stack_in_slot(10).unwrap().get_data()
+        bag.remove("in")
+        bag.remove("out")
+        bag.set_number("crafting", 1)
+        cell: number = 0
+        while cell < 9 {
+            row: number = bag.list_append("in")
+            if cell == 4 {
+                bag.set_list_item("in", row, "item", stone)
+                bag.set_list_number("in", row, "count", 1)
+            } else if cell == 1 or cell == 3 or cell == 5 or cell == 7 {
+                bag.set_list_item("in", row, "item", anchor)
+                bag.set_list_number("in", row, "count", 1)
+            }
+            cell = cell + 1
+        }
+        out: number = bag.list_append("out")
+        bag.set_list_item("out", out, "item", item(resource_location("grug:me_cable_facade")))
+        bag.set_list_number("out", out, "damage", 0)
+        bag.set_list_number("out", out, "count", 4)
+        assembler.receive_energy(1500.0)
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        iface: BlockEntity = level.get_block_entity(x + 1, y + 1, z).unwrap()
+        node: number = iface.get_saved_number("node_slot") - 1
+        if node < 0 {
+            ctx.not_done()
+            return
+        }
+        # The interface's stock is its store rows, which the root's item service reads.
+        marked: ItemStack = item_stack(item(resource_location("minecraft:oak_planks")), 0, 1)
+        marked.get_data().set_number("charge", 7)
+        store: Store = ctx.get_store()
+        key: string = String.concat("iface_slots/", String.concat(String.from_number(node), "/0"))
+        row: number = store.list_append(key)
+        store.set_list_stack(key, row, "stack", marked)
+        store.set_list_number(key, row, "count", 1)
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    target: BlockEntity = level.get_block_entity(x + 1, y, z - 1).unwrap()
+    chest: BlockEntity = level.get_block_entity(x + 6, y, z + 1).unwrap()
+    held: Option[ItemStack] = target.get_item_stack_in_slot(0)
+    made: Option[ItemStack] = chest.get_item_stack_in_slot(0)
+    if not held.has() or not made.has() {
+        ctx.not_done()
+        return
+    }
+    ctx.assert(held.unwrap().get_data().get_number("charge") == 7, "The exported planks should keep their data.")
+    ctx.assert(made.unwrap().count() == 4, "The assembler should make four facades.")
+    ctx.assert(made.unwrap().get_data().list_size("facade") == 1, "The facades should keep the block they cover.")
+}

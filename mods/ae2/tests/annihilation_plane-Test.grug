@@ -82,6 +82,22 @@ export tick(ctx: TestTickContext) {
             ctx.assert(level.count_item_entities_of(x + 1.5, y + 0.5, z + 1.1, 0.4, item(resource_location("minecraft:dirt"))) == 0, "The plane takes the item it touches.")
             ctx.assert(level.count_item_entities_of(x + 1.5, y + 0.5, z + 2.5, 0.4, item(resource_location("minecraft:gravel"))) == 1, "An item away from the face stays.")
             ctx.assert(_stored(store, key, "minecraft:gravel") == 0, "Only a touching item is taken.")
+            marked: ItemStack = item_stack(item(resource_location("minecraft:stick")), 0, 1)
+            marked.get_data().set_number("charge", 7)
+            item_entity(level, x + 1.5, y + 0.5, z + 1.1, marked).entity().spawn(level)
+            step = 5
+            ctx.not_done()
+        } else {
+            # A stack with data keeps it when the plane picks it up (#967).
+            index = 0
+            while index < store.list_size(key) {
+                stack: Option[ItemStack] = store.get_list_stack(key, index, "stack")
+                if stack.has() and stack.unwrap().get_data().get_number("charge") == 7 {
+                    return
+                }
+                index = index + 1
+            }
+            ctx.not_done()
         }
     }
 }

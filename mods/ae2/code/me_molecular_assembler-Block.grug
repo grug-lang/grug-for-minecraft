@@ -12,6 +12,13 @@ export init(ctx: BlockInitContext) {
     ctx.set_inventory_size(16)
 }
 
+export on_break(world: Level, x: number, y: number, z: number) {
+    # AEBaseTileBlock.breakBlock drops what TileEntity.getDrops names: everything the block holds.
+    if world.get_block_entity(x, y, z).has() {
+        drop_inventory(world, x, y, z)
+    }
+}
+
 # BlockMolecularAssembler.onActivated opens GUI_MAC: a 211 by 197 screen titled "Molecular
 # Assembler" with the player's inventory at 8, 115. Its nine pattern slots fill a three by three grid
 # from (29, 30), its pattern-gate slot is inventory slot 10 at (126, 16) and its output is slot 9 at

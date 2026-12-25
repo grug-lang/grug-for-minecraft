@@ -69,6 +69,7 @@ export tick(ctx: TestTickContext) {
         ctx.assert(ctx.gui_width() == 185, "GuiWirelessTerm is the standard 185 wide.")
         ctx.assert(ctx.gui_height() == 115 + ctx.gui_terminal_rows() * 18, "The wireless panel should be the rows plus 115 with no reserved space.")
         ctx.assert(ctx.gui_item_view_count(0, 0) == 1, "The wireless view should show the grid's first row.")
+        ctx.assert(ctx.gui_item_view_count(0, 0) + ctx.gui_item_view_count(0, 1) == 6, "The wireless view should show the row with data.")
         first: Option[Item] = ctx.gui_item_view_item(0, 0)
         ctx.assert(first.has(), "The wireless view should show the grid's first item.")
         if first.has() {
@@ -242,6 +243,12 @@ local _fill(entity: BlockEntity) {
     bag.set_list_item("rows", row, "item", item(resource_location("minecraft:stone")))
     bag.set_list_number("rows", row, "damage", 0)
     bag.set_list_number("rows", row, "count", 1)
+    # A stack with data is a row of its own (#967).
+    marked: ItemStack = item_stack(item(resource_location("minecraft:torch")), 0, 5)
+    marked.get_data().set_number("charge", 7)
+    row = bag.list_append("rows")
+    bag.set_list_stack("rows", row, "stack", marked)
+    bag.set_list_number("rows", row, "count", 5)
 }
 
 local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
