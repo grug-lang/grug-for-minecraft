@@ -40,7 +40,10 @@ export tick(ctx: TestTickContext) {
             ctx.assert(bag.get_list_number("input", 0, "count") == 1, "Cutting a press should use one ingot.")
         }
         ctx.close_screen()
-        ctx.assert(ctx.count_inventory_item(player, item(resource_location("minecraft:iron_ingot"))) == 1, "Closing should give the ingot back.")
+        iron: Item = item(resource_location("minecraft:iron_ingot"))
+        ctx.assert(ctx.count_inventory_item(player, iron) == 0, "Closing should not put the ingot in the inventory.")
+        at: Vec3 = player.position()
+        ctx.assert(level.count_item_entities_of(Math.floor(at.x()), Math.floor(at.y()) + 1, Math.floor(at.z()), 2, iron) == 1, "Closing should throw the ingot out.")
         _load(level, ctx.get_origin())
         step = 1
         ctx.not_done()

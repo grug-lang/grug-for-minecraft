@@ -11,8 +11,6 @@ export init(ctx: ItemInitContext) {
 # it uses one ingot and one point of the knife's durability (ContainerQuartzKnife.makePlate). The
 # metal slot takes iron ingots only: the reference also takes the ore dictionary's copper, tin, lead
 # and other ingots, which no vanilla version has.
-# The ingot goes back to the player when the screen closes, where the reference drops it at the
-# player's feet to be picked up.
 # Deviations: a shift-click does not take the press; the output takes a press only onto an empty cursor.
 export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
     bag: Store = stack.get_data()
@@ -41,7 +39,7 @@ export gui_button(ctx: ItemUseContext, player: Player, stack: ItemStack, button:
         data.set_list_text("inscribe", row, "name", _name(bag))
         bag.set_list_number("input", 0, "count", bag.get_list_number("input", 0, "count") - 1)
         if stack.wear(1) {
-            _give_back(player, bag)
+            _throw_out(ctx.get_level(), player, bag)
             player.close_screen()
             player.set_cursor_stack(press)
             return
@@ -55,7 +53,7 @@ export gui_button(ctx: ItemUseContext, player: Player, stack: ItemStack, button:
 }
 
 export gui_closed(ctx: ItemUseContext, player: Player, stack: ItemStack) {
-    _give_back(player, stack.get_data())
+    _throw_out(ctx.get_level(), player, stack.get_data())
 }
 
 local _open(player: Player, stack: ItemStack) {
@@ -76,12 +74,16 @@ local _open(player: Player, stack: ItemStack) {
     layout.open_item(player, stack)
 }
 
-local _give_back(player: Player, bag: Store) {
+# ContainerQuartzKnife.onContainerClosed throws the ingots left in the slot out of the player, even
+# with room in the inventory.
+local _throw_out(level: Level, player: Player, bag: Store) {
     if bag.list_size("input") > 0 {
         count: number = bag.get_list_number("input", 0, "count")
         if count > 0 {
-            left: number = player.give_stack(item_stack(item(resource_location("minecraft:iron_ingot")), 0, count))
-            bag.set_list_number("input", 0, "count", left)
+            ingots: ItemStack = item_stack(item(resource_location("minecraft:iron_ingot")), 0, count)
+            at: Vec3 = player.position()
+            item_entity(level, at.x(), at.y() + 1, at.z(), ingots).entity().spawn(level)
+            bag.set_list_number("input", 0, "count", 0)
         }
     }
 }
