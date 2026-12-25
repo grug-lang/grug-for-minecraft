@@ -42,10 +42,10 @@ public final class GrugTestPlayerSnap {
      *
      * <p>It holds what the snap writes as well as what it found, so every loader's server half asks
      * the same object for both and the values cannot drift apart: the centre of the saved block on
-     * x and z, the saved height (the floor hold owns that), a level view, and the dimension the
-     * player was in. The dimension is kept because a test that ends outside the one it started in
-     * would otherwise be put back at the start's coordinates inside the wrong level, and the next
-     * test's room would be built there (#2302).
+     * x and z, the saved or held height, a level view, and the dimension the player was in. The
+     * dimension is kept because a test that ends outside the one it started in would otherwise be
+     * put back at the start's coordinates inside the wrong level, and the next test's room would be
+     * built there (#2302).
      */
     public static final class ServerSave {
         private final boolean fixedStart;
@@ -59,6 +59,8 @@ public final class GrugTestPlayerSnap {
         private float yaw;
         private float pitch;
         private String dimension;
+        private boolean heightHeld;
+        private double heldY;
 
         /** A save whose snap goes to the centre of the block the player was found in. */
         public ServerSave() {
@@ -82,11 +84,27 @@ public final class GrugTestPlayerSnap {
         }
 
         /**
+         * Makes every later {@link #save} keep {@code feetY}, rounded to a millionth, as the
+         * player's height, so both the snap and the restore put the player there. A server that
+         * does not hold its player's height every tick calls this as its run starts: a player who
+         * dropped onto a lower floor during one test would otherwise start every later test there,
+         * and the same room drawn at another absolute height differs by a pixel from its golden
+         * (#3216).
+         */
+        public void holdHeight(double feetY) {
+            this.heightHeld = true;
+            this.heldY = GrugServerRunArms.roundedHeight(feetY);
+            System.out.println("[GRUG CI] every test starts at feet " + heldY);
+        }
+
+        /**
          * Saves the player as the game reports them, before the snap moves them. {@code owner} is
          * the player object the values belong to, compared by reference in {@link #claimRestore},
          * so the saved position is never put on another player (#1308). {@code dimension} is the
          * key {@link net.grug.minecraft.grug.GrugLevelKey} gives the level the player is in, which
-         * the restore travels back to before it puts the position back (#2302).
+         * the restore travels back to before it puts the position back (#2302). Once {@link
+         * #holdHeight} was called, the held height is saved instead of {@code y}, and a height that
+         * was off it is reported, because the test before this one is what moved the player.
          */
         public void save(
                 Object owner,
@@ -98,7 +116,14 @@ public final class GrugTestPlayerSnap {
                 String dimension) {
             this.owner = owner;
             this.x = x;
-            this.y = y;
+            if (heightHeld && Math.abs(y - heldY) > GrugPlayerFloor.TOLERANCE) {
+                System.out.println(
+                        "[GRUG CI] the test player was at feet "
+                                + y
+                                + ", starting the test at "
+                                + heldY);
+            }
+            this.y = heightHeld ? heldY : y;
             this.z = z;
             this.yaw = yaw;
             this.pitch = pitch;
@@ -138,7 +163,7 @@ public final class GrugTestPlayerSnap {
         }
 
         /**
-         * The y the snap writes: the saved height, because the floor hold owns the player's height.
+         * The y the snap writes: the saved height, which is the held one after {@link #holdHeight}.
          */
         public double snappedY() {
             return y;
@@ -170,7 +195,10 @@ public final class GrugTestPlayerSnap {
             return x;
         }
 
-        /** The y the restore writes: exactly the height the player stood at before the snap. */
+        /**
+         * The y the restore writes: the height the player stood at before the snap, or the held
+         * one.
+         */
         public double savedY() {
             return y;
         }

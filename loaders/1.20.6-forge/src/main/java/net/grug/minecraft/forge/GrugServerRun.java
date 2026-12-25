@@ -120,6 +120,7 @@ public final class GrugServerRun {
                         "[GRUG CI] CI mode active & player loaded after "
                                 + (System.currentTimeMillis() - waitStartMillis)
                                 + " ms. Firing tests!");
+                SNAP.holdHeight(((ServerPlayer) testPlayer).getY());
                 runner = new GrugTestRunner();
                 moveStrangersAway(server);
             } else {
