@@ -173,6 +173,35 @@ public final class GrugGuiLayoutCodec {
             out.writeInt(icon.y);
             writeText(out, icon.tooltip);
         }
+        writeCount(out, widgets.overlayRects.size(), "overlay rectangles");
+        for (GrugGuiBuilder.RectDef rect : widgets.overlayRects) {
+            out.writeInt(rect.x());
+            out.writeInt(rect.y());
+            out.writeInt(rect.width());
+            out.writeInt(rect.height());
+            out.writeInt(rect.color());
+        }
+        writeCount(out, widgets.sheets.size(), "textures");
+        for (GrugGuiWidgets.Sheet sheet : widgets.sheets) {
+            writeText(out, sheet.path);
+            out.writeInt(sheet.x);
+            out.writeInt(sheet.y);
+            out.writeInt(sheet.u);
+            out.writeInt(sheet.v);
+            out.writeInt(sheet.width);
+            out.writeInt(sheet.height);
+        }
+        GrugTextField field = widgets.textField;
+        out.writeBoolean(field != null);
+        if (field != null) {
+            writeText(out, field.name);
+            writeText(out, field.text);
+            out.writeInt(field.x);
+            out.writeInt(field.y);
+            out.writeInt(field.width);
+            out.writeInt(field.height);
+            out.writeBoolean(field.search);
+        }
         writeText(out, widgets.viewButton);
         writeCount(out, widgets.views.size(), "views");
         for (GrugItemView view : widgets.views) {
@@ -228,6 +257,42 @@ public final class GrugGuiLayoutCodec {
             String tooltip = readText(in, keep);
             if (keep) {
                 widgets.icons.add(new GrugGuiWidgets.Icon(null, itemName, x, y, tooltip));
+            }
+        }
+        int overlays = readCount(in, "overlay rectangles");
+        for (int i = 0; i < overlays; i++) {
+            int x = in.readInt();
+            int y = in.readInt();
+            int width = in.readInt();
+            int height = in.readInt();
+            int color = in.readInt();
+            if (keep) {
+                widgets.overlayRects.add(new GrugGuiBuilder.RectDef(x, y, width, height, color));
+            }
+        }
+        int sheets = readCount(in, "textures");
+        for (int i = 0; i < sheets; i++) {
+            String path = readText(in, keep);
+            int x = in.readInt();
+            int y = in.readInt();
+            int u = in.readInt();
+            int v = in.readInt();
+            int width = in.readInt();
+            int height = in.readInt();
+            if (keep) {
+                widgets.sheets.add(new GrugGuiWidgets.Sheet(path, x, y, u, v, width, height));
+            }
+        }
+        if (in.readBoolean()) {
+            String name = readText(in, keep);
+            String text = readText(in, keep);
+            int x = in.readInt();
+            int y = in.readInt();
+            int width = in.readInt();
+            int height = in.readInt();
+            boolean search = in.readBoolean();
+            if (keep) {
+                widgets.textField = new GrugTextField(name, text, x, y, width, height, search);
             }
         }
         widgets.viewButton = readText(in, keep);

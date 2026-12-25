@@ -22,6 +22,28 @@ public final class GrugGuiWidgets {
     /** The edge of one cell of a press grid, which is a slot's pitch. */
     private static final int CELL = 18;
 
+    /** A rectangle of another sheet, drawn at a position of the panel. */
+    @GrugGenerated("record-equivalent: a value holder with no decisions")
+    public static final class Sheet {
+        public final String path;
+        public final int x;
+        public final int y;
+        public final int u;
+        public final int v;
+        public final int width;
+        public final int height;
+
+        public Sheet(String path, int x, int y, int u, int v, int width, int height) {
+            this.path = path;
+            this.x = x;
+            this.y = y;
+            this.u = u;
+            this.v = v;
+            this.width = width;
+            this.height = height;
+        }
+    }
+
     /** A button, or with {@code any} a button or area that takes every mouse button. */
     @GrugGenerated("record-equivalent: a value holder with no decisions")
     public static final class Button {
@@ -117,6 +139,16 @@ public final class GrugGuiWidgets {
     }
 
     public final List<Icon> icons = new ArrayList<>();
+
+    /** Washes drawn over everything the panel draws, slot and view contents included. */
+    public final List<GrugGuiBuilder.RectDef> overlayRects = new ArrayList<>();
+
+    /** Images from other sheets, drawn over the background and the buttons. */
+    public final List<Sheet> sheets = new ArrayList<>();
+
+    /** The GUI's one text field, or null for none. */
+    public GrugTextField textField;
+
     public final List<GrugItemView> views = new ArrayList<>();
 
     /** The name a press on a view's cell sends, or empty for none. */

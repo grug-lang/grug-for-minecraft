@@ -33,6 +33,7 @@ import net.grug.minecraft.gui.GrugGuiBuilder;
 import net.grug.minecraft.gui.GrugGuiLayoutCodec;
 import net.grug.minecraft.gui.GrugGuiWidgets;
 import net.grug.minecraft.gui.GrugShiftKey;
+import net.grug.minecraft.gui.GrugTextField;
 
 import java.awt.image.BufferedImage;
 import java.io.File;
@@ -3407,6 +3408,119 @@ public class HostFunctions extends PendingHostFunctions {
                                                     (int) height,
                                                     ((Color) color).getRGB()));
                                 }));
+    }
+
+    public static void GUI_add_overlay_rect(
+            long guiId, double x, double y, double width, double height, long colorId) {
+        String method = "GUI.add_overlay_rect";
+        withEntity(
+                method,
+                "GUI",
+                guiId,
+                gui ->
+                        withEntity(
+                                method,
+                                "color",
+                                colorId,
+                                color -> {
+                                    GrugGuiWidgets widgets = ((GrugGuiBuilder) gui).widgets;
+                                    if (!layoutRecordFits(
+                                            method,
+                                            widgets.overlayRects.size(),
+                                            "overlay rectangles")) {
+                                        return;
+                                    }
+                                    widgets.overlayRects.add(
+                                            new GrugGuiBuilder.RectDef(
+                                                    (int) x,
+                                                    (int) y,
+                                                    (int) width,
+                                                    (int) height,
+                                                    ((Color) color).getRGB()));
+                                }));
+    }
+
+    public static void GUI_add_texture(
+            long guiId,
+            String path,
+            double x,
+            double y,
+            double u,
+            double v,
+            double width,
+            double height) {
+        String method = "GUI.add_texture";
+        withEntity(
+                method,
+                "GUI",
+                guiId,
+                gui -> {
+                    GrugGuiWidgets widgets = ((GrugGuiBuilder) gui).widgets;
+                    if (!layoutRecordFits(method, widgets.sheets.size(), "textures")
+                            || !layoutTextFits(method, path)) {
+                        return;
+                    }
+                    widgets.sheets.add(
+                            new GrugGuiWidgets.Sheet(
+                                    path,
+                                    (int) x,
+                                    (int) y,
+                                    (int) u,
+                                    (int) v,
+                                    (int) width,
+                                    (int) height));
+                });
+    }
+
+    public static void GUI_add_text_field(
+            long guiId, String name, String text, double x, double y, double w, double h) {
+        addField("GUI.add_text_field", guiId, name, text, x, y, w, h, false);
+    }
+
+    public static void GUI_add_search_field(
+            long guiId, String name, String text, double x, double y, double w, double h) {
+        addField("GUI.add_search_field", guiId, name, text, x, y, w, h, true);
+    }
+
+    private static void addField(
+            String method,
+            long guiId,
+            String name,
+            String text,
+            double x,
+            double y,
+            double width,
+            double height,
+            boolean search) {
+        withEntity(
+                method,
+                "GUI",
+                guiId,
+                gui -> {
+                    GrugGuiWidgets widgets = ((GrugGuiBuilder) gui).widgets;
+                    if (widgets.textField != null) {
+                        Grug.hostFunctionErrorHappened(
+                                Grug.statePtr, method + ": A GUI holds one text field.");
+                        return;
+                    }
+                    if (!layoutTextFits(method, name)
+                            || !layoutTextFits(method, text)
+                            || !wholeInRange(method, "x", x, -4096, 4096)
+                            || !wholeInRange(method, "y", y, -4096, 4096)
+                            || !wholeInRange(method, "width", width, 1, 4096)
+                            || !wholeInRange(method, "height", height, 1, 4096)) {
+                        return;
+                    }
+                    widgets.textField =
+                            new GrugTextField(
+                                    name,
+                                    text,
+                                    (int) x,
+                                    (int) y,
+                                    (int) width,
+                                    (int) height,
+                                    search);
+                });
     }
 
     public static void GUI_add_aligned_text(

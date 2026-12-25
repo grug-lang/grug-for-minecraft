@@ -10,6 +10,7 @@ import net.grug.minecraft.grug.GrugScreenItemDraw;
 import net.grug.minecraft.gui.GrugGuiBuilder;
 import net.grug.minecraft.gui.GrugGuiWidgets;
 import net.grug.minecraft.gui.GrugShiftKey;
+import net.grug.minecraft.gui.GrugTextField;
 import net.grug.minecraft.ornithe.GrugAlphaMenu;
 import net.grug.minecraft.ornithe.control.GrugControlAlphaClient;
 import net.grug.minecraft.ornithe.gui.GrugScreenClickPacket;
@@ -39,7 +40,9 @@ import org.lwjgl.opengl.GL11;
 
 import java.awt.image.BufferedImage;
 import java.io.InputStream;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import javax.imageio.ImageIO;
 
@@ -50,6 +53,7 @@ public class GrugScreen extends InventoryMenuScreen {
     private final String texturePath;
     private boolean textureLoaded;
     private int textureId = -1;
+    private final Map<String, Integer> sheetIds = new HashMap<>();
 
     /** The game ticks since the ticker last pressed. */
     private int tickerAge;
@@ -138,6 +142,9 @@ public class GrugScreen extends InventoryMenuScreen {
         // The menu carries its position, so a bar reads the block entity the client holds now
         // rather than the placeholder this screen opened on (#3037).
         fit(layout);
+        if (MinecraftInstance.get().screen instanceof GrugScreen) {
+            keepFocus((GrugScreen) MinecraftInstance.get().screen, layout);
+        }
         GrugAlphaMenu menu =
                 GrugAlphaMenu.build(
                         player.inventory,
@@ -208,7 +215,8 @@ public class GrugScreen extends InventoryMenuScreen {
         fit(layout);
         Screen old = MinecraftInstance.get().screen;
         if (old instanceof GrugScreen) {
-            // A redraw keeps how far each view was scrolled.
+            // A redraw keeps how far each view was scrolled, and the keyboard.
+            keepFocus((GrugScreen) old, layout);
             for (GrugItemView view : layout.widgets.views) {
                 for (GrugItemView before : ((GrugScreen) old).layout.widgets.views) {
                     if (before.list.equals(view.list)) {
@@ -240,6 +248,12 @@ public class GrugScreen extends InventoryMenuScreen {
         }
     }
 
+    private static void keepFocus(GrugScreen old, GrugGuiBuilder layout) {
+        if (layout.widgets.textField != null) {
+            layout.widgets.textField.keepFocus(old.layout.widgets.textField);
+        }
+    }
+
     /** Fits a terminal's panel to the window the screen opens on. */
     private static void fit(GrugGuiBuilder layout) {
         GrugGuiWidgets widgets = layout.widgets;
@@ -267,6 +281,19 @@ public class GrugScreen extends InventoryMenuScreen {
      */
     @Override
     protected void mouseClicked(int mouseX, int mouseY, int button) {
+        GrugTextField field = layout.widgets.textField;
+        if (field != null) {
+            String said =
+                    field.press(
+                            mouseX - (width - backgroundWidth) / 2,
+                            mouseY - (height - backgroundHeight) / 2,
+                            button,
+                            backgroundHeight);
+            if (said != null) {
+                if (!said.isEmpty()) press(said);
+                return;
+            }
+        }
         String press =
                 layout.widgets.pressAt(
                         mouseX - (width - backgroundWidth) / 2,
@@ -306,6 +333,22 @@ public class GrugScreen extends InventoryMenuScreen {
         if (connection != null) {
             connection.send(new GrugScreenClickPacket(windowId, slot, button, shiftDown()));
         }
+    }
+
+    /**
+     * A focused text field takes every key that types or erases, so the game's own handler, which
+     * closes the screen on the inventory key, sees only the others.
+     */
+    @Override
+    protected void keyPressed(char character, int key) {
+        GrugTextField field = layout.widgets.textField;
+        if (field == null || !field.focused || key == Keyboard.KEY_ESCAPE) {
+            super.keyPressed(character, key);
+            return;
+        }
+        if (GrugOverlayHost.key(this, character, key)) return;
+        String said = field.type(character, key == Keyboard.KEY_BACK);
+        if (said != null) press(said);
     }
 
     private static boolean shiftDown() {
@@ -404,7 +447,7 @@ public class GrugScreen extends InventoryMenuScreen {
      * the script's err rather than the host's: {@code GUI.open} reports it and the screen opens
      * without a background instead of the mod being broken by a path it never named.
      */
-    private int loadTexture() {
+    private int loadTexture(String texturePath) {
         try (InputStream is = ResourceManager.client().getResource(texturePath)) {
             BufferedImage image = ImageIO.read(is);
             if (image == null) {
@@ -431,7 +474,7 @@ public class GrugScreen extends InventoryMenuScreen {
     protected void renderMenuBackground(float tickDelta) {
         if (!textureLoaded) {
             textureLoaded = true;
-            textureId = loadTexture();
+            textureId = loadTexture(texturePath);
         }
         if (textureId < 0) {
             return;
@@ -496,6 +539,32 @@ public class GrugScreen extends InventoryMenuScreen {
         drawIcons(x, y);
         drawViews(x, y);
         drawButtons(x, y);
+        drawSheets(x, y);
+        drawField(x, y);
+    }
+
+    private void drawSheets(int left, int top) {
+        for (GrugGuiWidgets.Sheet sheet : layout.widgets.sheets) {
+            Integer id = sheetIds.get(sheet.path);
+            if (id == null) {
+                id = loadTexture(toResourcePath(sheet.path));
+                sheetIds.put(sheet.path, id);
+            }
+            if (id < 0) continue;
+            GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+            minecraft.textureManager.bind(id);
+            int y = sheet.y < 0 ? sheet.y + layout.height : sheet.y;
+            drawTexture(left + sheet.x, top + y, sheet.u, sheet.v, sheet.width, sheet.height);
+        }
+    }
+
+    private void drawField(int left, int top) {
+        GrugTextField field = layout.widgets.textField;
+        if (field == null) return;
+        int y = field.y < 0 ? field.y + layout.height : field.y;
+        String shown = field.focused ? field.text + "_" : field.text;
+        textRenderer.drawWithShadow(shown, left + field.x, top + y, 0xFFFFFF);
+        GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
     }
 
     /** Draws each view's visible records as a slot draws its stack, and the views' scrollbars. */
@@ -687,6 +756,13 @@ public class GrugScreen extends InventoryMenuScreen {
 
     @Override
     protected void renderLabels() {
+        GL11.glDisable(GL11.GL_DEPTH_TEST);
+        for (GrugGuiBuilder.RectDef rect : layout.widgets.overlayRects) {
+            int y = rect.y() < 0 ? rect.y() + layout.height : rect.y();
+            fill(rect.x(), y, rect.x() + rect.width(), y + rect.height(), rect.color());
+        }
+        GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+        GL11.glEnable(GL11.GL_DEPTH_TEST);
         for (GrugGuiBuilder.TextDef text : layout.texts) {
             textRenderer.draw(text.text(), text.x(), text.y(), text.color());
         }
@@ -727,5 +803,9 @@ public class GrugScreen extends InventoryMenuScreen {
             minecraft.textureManager.release(textureId);
             textureId = -1;
         }
+        for (Integer id : sheetIds.values()) {
+            if (minecraft != null && id >= 0) minecraft.textureManager.release(id);
+        }
+        sheetIds.clear();
     }
 }

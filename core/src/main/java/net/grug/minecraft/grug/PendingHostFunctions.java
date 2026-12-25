@@ -41,16 +41,6 @@ class PendingHostFunctions {
         unsupported("GUI.add_scrollbar");
     }
 
-    public static void GUI_add_search_field(
-            long a0, String a1, String a2, double a3, double a4, double a5, double a6) {
-        unsupported("GUI.add_search_field");
-    }
-
-    public static void GUI_add_text_field(
-            long a0, String a1, String a2, double a3, double a4, double a5, double a6) {
-        unsupported("GUI.add_text_field");
-    }
-
     public static void GUI_open_item(long a0, long a1, long a2) {
         unsupported("GUI.open_item");
     }
@@ -184,11 +174,6 @@ class PendingHostFunctions {
         unsupported("BreakSpeedContext.set_speed");
     }
 
-    public static void GUI_add_overlay_rect(
-            long a0, double a1, double a2, double a3, double a4, long a5) {
-        unsupported("GUI.add_overlay_rect");
-    }
-
     public static void GUI_add_stack_filter(long a0, long a1) {
         unsupported("GUI.add_stack_filter");
     }
@@ -196,11 +181,6 @@ class PendingHostFunctions {
     public static void GUI_add_stack_slot(
             long a0, long a1, String a2, double a3, double a4, double a5) {
         unsupported("GUI.add_stack_slot");
-    }
-
-    public static void GUI_add_texture(
-            long a0, String a1, double a2, double a3, double a4, double a5, double a6, double a7) {
-        unsupported("GUI.add_texture");
     }
 
     public static void ItemIconContext_add_block_box(
