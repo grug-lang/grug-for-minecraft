@@ -2,6 +2,7 @@ package net.grug.minecraft.ornithe.mixin;
 
 import com.llamalad7.mixinextras.sugar.Local;
 
+import net.grug.minecraft.grug.GrugExtendedIds;
 import net.grug.minecraft.ornithe.GrugHighBlocks;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.world.World;
@@ -25,7 +26,7 @@ public class AlphaChunkStorageExtendedIdsMixin {
     @Inject(method = "saveChunkToNbt", at = @At("TAIL"))
     private static void grug$saveHighBlocks(
             WorldChunk chunk, World world, NbtCompound nbt, CallbackInfo ci) {
-        byte[] high = ((GrugHighBlocks) chunk).grug$getHighBlocks();
+        byte[] high = GrugExtendedIds.toSave(((GrugHighBlocks) chunk).grug$getHighBlocks());
         if (high != null) {
             nbt.putByteArray("Add", high);
         }
