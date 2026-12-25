@@ -92,8 +92,9 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
     @Override
     public void onFrameRendered() {
         Minecraft minecraft = minecraft();
+        // The renderer has no chunk dispatcher to ask until it has been given a world.
         boolean chunkPending =
-                minecraft.renderGlobal != null && !minecraft.renderGlobal.hasNoChunkUpdates();
+                minecraft.world != null && !minecraft.renderGlobal.hasNoChunkUpdates();
         renderSettle.onFrame(
                 GrugRenderSettle.frameHadPendingWork(
                                 minecraft.displayWidth,
