@@ -144,6 +144,10 @@ export on_break(world: Level, x: number, y: number, z: number) {
 # put a part where one already sits is consumed and changes nothing, as canAddPart refuses the
 # placement and the reference's item returns without placing anything.
 export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
+    if ctx.is_sneaking() and _is_wrench(player.get_held_item()) {
+        _dismantle(world, x, y, z, ctx.get_face())
+        return
+    }
     if _monitor_click(ctx, world, x, y, z, player) {
         return
     }
@@ -190,6 +194,108 @@ export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, 
     # PartPlacement plays the bus block's placing sound.
     world.play_sound(x + 0.5, y + 0.5, z + 0.5, "minecraft:block.stone.place", 1.0, 0.8)
     ctx.take_held_item()
+}
+
+# PartPlacement's sneaking wrench takes off the one thing the click hit: a facade on that face,
+# else the part on it, else the cable. The part drops with what its slots and the root's rows hold,
+# and the bus goes with its last part.
+local _dismantle(world: Level, x: number, y: number, z: number, face: number) {
+    entity_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if not entity_opt.has() {
+        return
+    }
+    entity: BlockEntity = entity_opt.unwrap()
+    facade: number = _facade_at(entity, face)
+    if facade >= 0 {
+        _drop_facade(world, x, y, z, entity, facade)
+        entity.remove_saved_list_record("facades", facade)
+    } else if _has_part(entity, face) {
+        _remove_part(world, x, y, z, entity, face)
+    } else if _has_part(entity, 6) {
+        _remove_part(world, x, y, z, entity, 6)
+    } else {
+        return
+    }
+    if entity.get_saved_list_size("parts") == 0 and entity.get_saved_list_size("facades") == 0 {
+        world.place_block(x, y, z, "minecraft:air")
+        return
+    }
+    entity.set_saved_number("recheck", 1)
+    entity.redraw()
+}
+
+local _remove_part(world: Level, x: number, y: number, z: number, entity: BlockEntity, side: number) {
+    index: number = entity.get_saved_list_size("parts") - 1
+    type: number = -1
+    while index >= 0 {
+        if entity.get_saved_list_number("parts", index, "side") == side {
+            type = entity.get_saved_list_number("parts", index, "type")
+            _drop_part(world, x, y, z, entity, index)
+            entity.remove_saved_list_record("parts", index)
+        }
+        index = index - 1
+    }
+    if side == 6 {
+        _leave_network(world, x, y, z, entity)
+        return
+    }
+    _forget_side(entity, "le_config", side)
+    _forget_side(entity, "bus_config", side)
+    _forget_side(entity, "plane_config", side)
+    _forget_side(entity, "iface_config", side)
+    _forget_side(entity, "monitor_config", side)
+    _drop_craft(entity, side)
+    _spill_side_slots(world, x, y, z, entity, side)
+    _drop_tunnel(entity, side)
+    node: number = entity.get_saved_number("node_slot") - 1
+    if node < 0 {
+        return
+    }
+    store: Store = entity.get_store()
+    _spill_side_rows(world, x, y, z, store, node, side)
+    record: number = entity.get_saved_list_size("bus_pending") - 1
+    while record >= 0 {
+        if entity.get_saved_list_number("bus_pending", record, "side") == side {
+            _spill_pending(world, x, y, z, entity, store, record)
+            entity.remove_saved_list_record("bus_pending", record)
+        }
+        record = record - 1
+    }
+    if type == 21 {
+        _spill_iface_send(world, x, y, z, entity)
+    }
+}
+
+local _forget_side(entity: BlockEntity, list: string, side: number) {
+    index: number = entity.get_saved_list_size(list) - 1
+    while index >= 0 {
+        if entity.get_saved_list_number(list, index, "side") == side {
+            entity.remove_saved_list_record(list, index)
+        }
+        index = index - 1
+    }
+}
+
+local _spill_side_slots(world: Level, x: number, y: number, z: number, entity: BlockEntity, side: number) {
+    _spill_slots(world, x, y, z, entity, side * 5, 5)
+    _spill_slots(world, x, y, z, entity, 30 + side * 9, 9)
+    _clear_pattern(entity, side)
+    _spill_slots(world, x, y, z, entity, 84 + side * 14, 14)
+    _spill_slots(world, x, y, z, entity, 168 + side * 9, 9)
+    _spill_slots(world, x, y, z, entity, 222 + side, 1)
+    _spill_slots(world, x, y, z, entity, 228 + side * 5, 5)
+}
+
+local _spill_slots(world: Level, x: number, y: number, z: number, entity: BlockEntity, first: number, count: number) {
+    slot: number = first
+    while slot < first + count {
+        stack: Option[ItemStack] = entity.get_item_stack_in_slot(slot)
+        if stack.has() {
+            _drop(world, x, y, z, stack.unwrap())
+            entity.set_item_count_in_slot(slot, 0)
+        }
+        slot = slot + 1
+    }
 }
 
 # AbstractPartMonitor.onPartActivate and PartConversionMonitor.onPartShiftActivate, which take a
@@ -2434,28 +2540,37 @@ local _outputs_filled(entity: BlockEntity, side: number) bool {
 local _spill(world: Level, x: number, y: number, z: number, entity: BlockEntity, store: Store, node: number) {
     side: number = 0
     while side < 6 {
-        _spill_rows(world, x, y, z, store, _part_key("iface_slots", node, side))
-        _spill_rows(world, x, y, z, store, _part_key("iface_inbox", node, side))
-        store.set_number(_part_key("iface_present", node, side), 0)
-        _spill_rows(world, x, y, z, store, _part_key("plane_ops", node, side))
-        _spill_bus_ops(world, x, y, z, store, _part_key("bus_ops", node, side))
-        store.set_number(_part_key("plane_present", node, side), 0)
-        store.set_number(_part_key("bus_present", node, side), 0)
+        _spill_side_rows(world, x, y, z, store, node, side)
         side = side + 1
     }
-    index: number = 0
-    while index < entity.get_saved_list_size("iface_send") {
-        item_opt: Option[Item] = entity.get_saved_list_item("iface_send", index)
-        if item_opt.has() {
-            _drop(world, x, y, z, item_stack(item_opt.unwrap(), entity.get_saved_list_number("iface_send", index, "damage"), entity.get_saved_list_number("iface_send", index, "count")))
-        }
-        index = index + 1
-    }
+    _spill_iface_send(world, x, y, z, entity)
     _spill_terminal(world, x, y, z, entity, store)
     record: number = 0
     while record < entity.get_saved_list_size("bus_pending") {
         _spill_pending(world, x, y, z, entity, store, record)
         record = record + 1
+    }
+}
+
+local _spill_side_rows(world: Level, x: number, y: number, z: number, store: Store, node: number, side: number) {
+    _spill_rows(world, x, y, z, store, _part_key("iface_slots", node, side))
+    _spill_rows(world, x, y, z, store, _part_key("iface_inbox", node, side))
+    store.set_number(_part_key("iface_present", node, side), 0)
+    _spill_rows(world, x, y, z, store, _part_key("plane_ops", node, side))
+    _spill_bus_ops(world, x, y, z, store, _part_key("bus_ops", node, side))
+    store.set_number(_part_key("plane_present", node, side), 0)
+    store.set_number(_part_key("bus_present", node, side), 0)
+}
+
+local _spill_iface_send(world: Level, x: number, y: number, z: number, entity: BlockEntity) {
+    index: number = entity.get_saved_list_size("iface_send") - 1
+    while index >= 0 {
+        item_opt: Option[Item] = entity.get_saved_list_item("iface_send", index)
+        if item_opt.has() {
+            _drop(world, x, y, z, item_stack(item_opt.unwrap(), entity.get_saved_list_number("iface_send", index, "damage"), entity.get_saved_list_number("iface_send", index, "count")))
+        }
+        entity.remove_saved_list_record("iface_send", index)
+        index = index - 1
     }
 }
 
@@ -2465,15 +2580,19 @@ local _spill(world: Level, x: number, y: number, z: number, entity: BlockEntity,
 local _drop_parts(world: Level, x: number, y: number, z: number, entity: BlockEntity) {
     index: number = 0
     while index < entity.get_saved_list_size("parts") {
-        part: Item = _part_item(entity.get_saved_list_number("parts", index, "type"), entity.get_saved_list_number("parts", index, "colour"))
-        stack: ItemStack = item_stack(part, 0, 1)
-        name: string = _part_name(entity, entity.get_saved_list_number("parts", index, "side"))
-        if name != "" {
-            stack.set_custom_name(name)
-        }
-        _drop(world, x, y, z, stack)
+        _drop_part(world, x, y, z, entity, index)
         index = index + 1
     }
+}
+
+local _drop_part(world: Level, x: number, y: number, z: number, entity: BlockEntity, index: number) {
+    part: Item = _part_item(entity.get_saved_list_number("parts", index, "type"), entity.get_saved_list_number("parts", index, "colour"))
+    stack: ItemStack = item_stack(part, 0, 1)
+    name: string = _part_name(entity, entity.get_saved_list_number("parts", index, "side"))
+    if name != "" {
+        stack.set_custom_name(name)
+    }
+    _drop(world, x, y, z, stack)
 }
 
 local _part_item(type: number, colour: number) Item {
@@ -2556,30 +2675,57 @@ local _part_item(type: number, colour: number) Item {
 local _drop_facades(world: Level, x: number, y: number, z: number, entity: BlockEntity) {
     index: number = 0
     while index < entity.get_saved_list_size("facades") {
-        stack: ItemStack = item_stack(item(resource_location("grug:me_cable_facade")), 0, 1)
-        bag: Store = stack.get_data()
-        row: number = bag.list_append("facade")
-        bag.set_list_item("facade", row, "item", entity.get_saved_list_item("facades", index).unwrap())
-        bag.set_list_number("facade", row, "meta", entity.get_saved_list_number("facades", index, "meta"))
-        _drop(world, x, y, z, stack)
+        _drop_facade(world, x, y, z, entity, index)
         index = index + 1
     }
+}
+
+local _drop_facade(world: Level, x: number, y: number, z: number, entity: BlockEntity, index: number) {
+    stack: ItemStack = item_stack(item(resource_location("grug:me_cable_facade")), 0, 1)
+    bag: Store = stack.get_data()
+    row: number = bag.list_append("facade")
+    bag.set_list_item("facade", row, "item", entity.get_saved_list_item("facades", index).unwrap())
+    bag.set_list_number("facade", row, "meta", entity.get_saved_list_number("facades", index, "meta"))
+    _drop(world, x, y, z, stack)
 }
 
 local _drop_tunnels(entity: BlockEntity, store: Store) {
     side: number = 0
     while side < 6 {
-        suffix: string = String.from_number(side)
-        row: number = entity.get_saved_number(String.concat("p2p_row_", suffix)) - 1
-        if row >= 0 {
-            store.set_list_number("p2p", row, "alive", 0)
-        }
-        outer: number = entity.get_saved_number(String.concat("p2p_outer_", suffix)) - 1
-        if outer >= 0 {
-            _drop_outer(store, outer, side)
-        }
+        _drop_tunnel(entity, side)
         side = side + 1
     }
+}
+
+local _drop_tunnel(entity: BlockEntity, side: number) {
+    store: Store = entity.get_store()
+    suffix: string = String.from_number(side)
+    row: number = entity.get_saved_number(String.concat("p2p_row_", suffix)) - 1
+    if row >= 0 {
+        store.set_list_number("p2p", row, "alive", 0)
+        entity.set_saved_number(String.concat("p2p_row_", suffix), 0)
+    }
+    outer: number = entity.get_saved_number(String.concat("p2p_outer_", suffix)) - 1
+    if outer >= 0 {
+        _drop_outer(store, outer, side)
+        entity.set_saved_number(String.concat("p2p_outer_", suffix), 0)
+    }
+}
+
+# The cable carries the bus's grid node, so without it the node is dead and its position is free.
+local _leave_network(world: Level, x: number, y: number, z: number, entity: BlockEntity) {
+    node: number = entity.get_saved_number("node_slot") - 1
+    if node < 0 {
+        return
+    }
+    store: Store = entity.get_store()
+    store.set_list_number("nodes", node, "alive", 0)
+    store.set_list_number("nodes", node, "channels", 0)
+    store.set_list_number("nodes", node, "active", 0)
+    store.set_list_text("nodes", node, "grid", "")
+    store.remove(_at_key(world.dimension(), x, y, z))
+    store.set_number("dirty", 1)
+    entity.set_saved_number("node_slot", 0)
 }
 
 local _drop_outer(store: Store, slot: number, side: number) {
