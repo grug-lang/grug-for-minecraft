@@ -460,4 +460,24 @@ class GrugGuiLayoutCodecTest {
     private static void skip(byte[] bytes) throws IOException {
         GrugGuiLayoutCodec.skip(new DataInputStream(new ByteArrayInputStream(bytes)));
     }
+
+    @Test
+    void roundTripsAScrollbar() throws IOException {
+        GrugGuiBuilder layout = new GrugGuiBuilder("");
+        layout.widgets.scrollbar = new GrugGuiWidgets.Scrollbar("row", 1, 2, 30, 4, 3, 2);
+
+        GrugGuiWidgets.Scrollbar read = roundTrip(layout).widgets.scrollbar;
+
+        assertEquals("row", read.name);
+        assertEquals(1, read.x);
+        assertEquals(2, read.y);
+        assertEquals(30, read.height);
+        assertEquals(4, read.last);
+        assertEquals(3, read.value);
+        assertEquals(2, read.step);
+
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        GrugGuiLayoutCodec.write(new DataOutputStream(bytes), layout);
+        GrugGuiLayoutCodec.skip(new DataInputStream(new ByteArrayInputStream(bytes.toByteArray())));
+    }
 }

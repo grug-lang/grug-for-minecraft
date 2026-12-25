@@ -103,6 +103,68 @@ public final class GrugGuiWidgets {
         }
     }
 
+    /** The game's scrollbar, a 12 pixel track with its handle at {@code value} of {@code last}. */
+    @GrugGenerated("record-equivalent: a value holder with no decisions")
+    public static final class Scrollbar {
+        public static final int WIDTH = 12;
+        public static final int HANDLE = 15;
+
+        public final String name;
+        public final int x;
+        public final int y;
+        public final int height;
+        public final int last;
+        public final int value;
+        public final int step;
+
+        public Scrollbar(String name, int x, int y, int height, int last, int value, int step) {
+            this.name = name;
+            this.x = x;
+            this.y = y;
+            this.height = height;
+            this.last = last;
+            this.value = value;
+            this.step = step;
+        }
+
+        /** How far below the track's top the handle is drawn. */
+        public int handle() {
+            return last <= 0 ? 0 : Math.max(0, height - HANDLE) * value / last;
+        }
+
+        private String moveTo(int row) {
+            return name + ":" + Math.max(0, Math.min(last, row));
+        }
+    }
+
+    /** The GUI's one scrollbar, or null for none. */
+    public Scrollbar scrollbar;
+
+    /** What a wheel turn of {@code notches} rows down says, or null with no scrollbar to move. */
+    public String wheelScrollbar(int notches) {
+        if (scrollbar == null || scrollbar.last <= 0 || notches == 0) {
+            return null;
+        }
+        return scrollbar.moveTo(scrollbar.value + Integer.signum(notches) * scrollbar.step);
+    }
+
+    /** What a left press on the scrollbar's track says, or null when the press is elsewhere. */
+    private String pressScrollbar(int x, int y, int button, int panelHeight) {
+        if (scrollbar == null || scrollbar.last <= 0 || button != 0) {
+            return null;
+        }
+        int top = scrollbar.y < 0 ? scrollbar.y + panelHeight : scrollbar.y;
+        if (x < scrollbar.x
+                || x >= scrollbar.x + Scrollbar.WIDTH
+                || y < top
+                || y >= top + scrollbar.height) {
+            return null;
+        }
+        int travel = Math.max(1, scrollbar.height - Scrollbar.HANDLE);
+        float at = (y - top - Scrollbar.HANDLE / 2.0F) / travel;
+        return scrollbar.moveTo(Math.round(at * scrollbar.last));
+    }
+
     /** One item a filtered slot lists, and how many the filtered slots may hold of it. */
     @GrugGenerated("record-equivalent: a value holder with no decisions")
     /** One item's icon, drawn with no slot behind it. */
@@ -196,6 +258,10 @@ public final class GrugGuiWidgets {
      * null when it presses nothing here.
      */
     public String pressAt(int x, int y, int button, int panelHeight) {
+        String scrolled = pressScrollbar(x, y, button, panelHeight);
+        if (scrolled != null) {
+            return scrolled;
+        }
         for (Button b : buttons) {
             int top = b.y < 0 && !b.top ? b.y + panelHeight : b.y;
             if (x < b.x || x >= b.x + b.width || y < top || y >= top + b.height) {

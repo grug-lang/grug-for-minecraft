@@ -36,11 +36,6 @@ class PendingHostFunctions {
         unsupported("GUI.add_item_slot");
     }
 
-    public static void GUI_add_scrollbar(
-            long a0, String a1, double a2, double a3, double a4, double a5, double a6, double a7) {
-        unsupported("GUI.add_scrollbar");
-    }
-
     public static void GUI_open_item(long a0, long a1, long a2) {
         unsupported("GUI.open_item");
     }

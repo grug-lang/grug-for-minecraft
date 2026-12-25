@@ -159,6 +159,17 @@ public final class GrugGuiLayoutCodec {
             out.writeInt(grid.columns);
             out.writeInt(grid.rows);
         }
+        GrugGuiWidgets.Scrollbar bar = widgets.scrollbar;
+        out.writeBoolean(bar != null);
+        if (bar != null) {
+            writeText(out, bar.name);
+            out.writeInt(bar.x);
+            out.writeInt(bar.y);
+            out.writeInt(bar.height);
+            out.writeInt(bar.last);
+            out.writeInt(bar.value);
+            out.writeInt(bar.step);
+        }
         writeText(out, widgets.shiftClickButton);
         writeText(out, widgets.tickerName);
         out.writeInt(widgets.tickerTicks);
@@ -240,6 +251,19 @@ public final class GrugGuiLayoutCodec {
             int rows = in.readInt();
             if (keep) {
                 widgets.pressGrids.add(new GrugGuiWidgets.PressGrid(name, x, y, columns, rows));
+            }
+        }
+        if (in.readBoolean()) {
+            String name = readText(in, keep);
+            int x = in.readInt();
+            int y = in.readInt();
+            int height = in.readInt();
+            int last = in.readInt();
+            int value = in.readInt();
+            int step = in.readInt();
+            if (keep) {
+                widgets.scrollbar =
+                        new GrugGuiWidgets.Scrollbar(name, x, y, height, last, value, step);
             }
         }
         widgets.shiftClickButton = readText(in, keep);

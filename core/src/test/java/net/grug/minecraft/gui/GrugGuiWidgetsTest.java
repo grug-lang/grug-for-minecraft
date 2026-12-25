@@ -88,4 +88,29 @@ class GrugGuiWidgetsTest {
         assertEquals(6, read.fitMaxRows);
         GrugGuiLayoutCodec.skip(new DataInputStream(new ByteArrayInputStream(bytes.toByteArray())));
     }
+
+    @Test
+    void aScrollbarAnswersPressesAndWheelTurns() {
+        GrugGuiWidgets widgets = new GrugGuiWidgets();
+        assertNull(widgets.wheelScrollbar(1));
+        widgets.scrollbar = new GrugGuiWidgets.Scrollbar("row", 100, 20, 115, 10, 5, 3);
+        assertEquals(50, widgets.scrollbar.handle());
+        assertEquals("row:8", widgets.wheelScrollbar(1));
+        assertEquals("row:2", widgets.wheelScrollbar(-2));
+        assertNull(widgets.wheelScrollbar(0));
+        assertEquals("row:0", widgets.pressAt(100, 20, 0, 0));
+        assertEquals("row:10", widgets.pressAt(111, 134, 0, 0));
+        assertNull(widgets.pressAt(100, 20, 1, 0));
+        assertNull(widgets.pressAt(99, 20, 0, 0));
+        assertNull(widgets.pressAt(112, 20, 0, 0));
+        assertNull(widgets.pressAt(100, 19, 0, 0));
+        assertNull(widgets.pressAt(100, 135, 0, 0));
+        widgets.scrollbar = new GrugGuiWidgets.Scrollbar("row", 100, -20, 15, 4, 4, 1);
+        assertEquals("row:0", widgets.pressAt(100, 87, 0, 100));
+        assertEquals("row:4", widgets.wheelScrollbar(1));
+        widgets.scrollbar = new GrugGuiWidgets.Scrollbar("row", 100, 20, 115, 0, 0, 1);
+        assertEquals(0, widgets.scrollbar.handle());
+        assertNull(widgets.wheelScrollbar(1));
+        assertNull(widgets.pressAt(100, 20, 0, 0));
+    }
 }

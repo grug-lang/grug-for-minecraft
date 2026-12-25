@@ -3199,6 +3199,48 @@ public class HostFunctions extends PendingHostFunctions {
                 });
     }
 
+    public static void GUI_add_scrollbar(
+            long guiId,
+            String name,
+            double x,
+            double y,
+            double height,
+            double last,
+            double value,
+            double step) {
+        String method = "GUI.add_scrollbar";
+        withEntity(
+                method,
+                "GUI",
+                guiId,
+                gui -> {
+                    GrugGuiWidgets widgets = ((GrugGuiBuilder) gui).widgets;
+                    if (widgets.scrollbar != null) {
+                        Grug.hostFunctionErrorHappened(
+                                Grug.statePtr, method + ": A GUI holds one scrollbar.");
+                        return;
+                    }
+                    if (!layoutTextFits(method, name)
+                            || !wholeInRange(method, "x", x, -4096, 4096)
+                            || !wholeInRange(method, "y", y, -4096, 4096)
+                            || !wholeInRange(method, "height", height, 15, 4096)
+                            || !wholeInRange(method, "last row", last, 0, 1000000)
+                            || !wholeInRange(method, "value", value, 0, (int) last)
+                            || !wholeInRange(method, "step", step, 1, 1000000)) {
+                        return;
+                    }
+                    widgets.scrollbar =
+                            new GrugGuiWidgets.Scrollbar(
+                                    name,
+                                    (int) x,
+                                    (int) y,
+                                    (int) height,
+                                    (int) last,
+                                    (int) value,
+                                    (int) step);
+                });
+    }
+
     public static void GUI_add_ticker(long guiId, String name, double ticks) {
         withEntity(
                 "GUI.add_ticker",

@@ -538,6 +538,7 @@ public class GrugScreen extends InventoryMenuScreen {
         }
         drawIcons(x, y);
         drawViews(x, y);
+        drawLayoutScrollbar(x, y);
         drawButtons(x, y);
         drawSheets(x, y);
         drawField(x, y);
@@ -599,6 +600,17 @@ public class GrugScreen extends InventoryMenuScreen {
         GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
     }
 
+    private void drawLayoutScrollbar(int left, int top) {
+        GrugGuiWidgets.Scrollbar bar = layout.widgets.scrollbar;
+        if (bar == null) return;
+        int x = left + bar.x;
+        int y = top + (bar.y < 0 ? bar.y + layout.height : bar.y);
+        int handle = y + bar.handle();
+        fill(x, y, x + 12, y + bar.height, 0xFF8B8B8B);
+        fill(x, handle, x + 12, handle + 15, bar.last == 0 ? 0xFF6E6E6E : 0xFFC6C6C6);
+        GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+    }
+
     /** Scrolls the view under the pointer, answering whether one was there. */
     public boolean wheel(int mouseX, int mouseY, int notches) {
         int left = (width - backgroundWidth) / 2;
@@ -618,6 +630,12 @@ public class GrugScreen extends InventoryMenuScreen {
                     connection.send(new GrugScreenPressPacket(windowId, press, false));
                 }
             }
+            return true;
+        }
+        String scrolled =
+                outsidePanel(mouseX, mouseY) ? null : layout.widgets.wheelScrollbar(notches);
+        if (scrolled != null) {
+            press(scrolled);
             return true;
         }
         return false;
