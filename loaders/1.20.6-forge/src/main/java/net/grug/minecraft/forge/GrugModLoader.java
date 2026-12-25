@@ -771,6 +771,8 @@ public class GrugModLoader {
                 // After the tick, so it includes GameRenderer.tick's ItemInHandRenderer.tick, which
                 // is where the hand's equip pair moves. See ClientForgeAdapter.noteClientTickHand.
                 ClientForgeAdapter.noteClientTickHand();
+                ClientForgeAdapter.levelViewAfterTick(
+                        Minecraft.getInstance().player, GrugControlClientForge.capturePending());
                 return;
             }
             if (event.phase == TickEvent.Phase.START) {

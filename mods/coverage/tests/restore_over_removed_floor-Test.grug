@@ -1,0 +1,45 @@
+# The runner's restore after a test that travelled waits for the joined client to reach the saved
+# position, while the server holds the player still. This test removes the block under the position it
+# started at and ends in the nether, so the restore travels back and teleports the client over the
+# hole (#3239). The wait times out unless the restore puts a block back under the saved position.
+
+# Only the b1.7.3 Ornithe restore waits for the client's camera, so only that loader removes the
+# block: on 1.20.6 a test that leaves the start unsupported moved the player in later captures.
+# The block goes back after the restore, which is what place_temporary_block is for. The test ends in
+# the nether, as restore_dimension_a_leaves_nether-Test.grug does, so the travel back is the
+# restore's own: a travel back inside the test left the joined b1.7.3 client with a stale copy of
+# the room two tests later.
+step: number = 0
+
+export init(ctx: TestInitContext) {
+    if me.loader_name() == "b1.7.3-ornithe" {
+        # The travel and the world it arrives in need more than the default 200 ticks.
+        ctx.set_max_ticks(1200)
+    }
+}
+
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "b1.7.3-ornithe" {
+        return
+    }
+    if step == 0 {
+        start: Vec3 = ctx.get_player().position()
+        # Feet on a whole block can read a hair under it.
+        y: number = Math.floor(start.y() + 0.1)
+        # The room's stand block, with the room's cleared air below it.
+        ctx.place_temporary_block(Math.floor(start.x()), y - 1, Math.floor(start.z()), "minecraft:air")
+        step = 1
+        ctx.not_done()
+        return
+    }
+    if step == 1 {
+        ctx.assert(ctx.set_dimension("the_nether"), "The travel to the nether answers true.")
+        step = 2
+        ctx.not_done()
+        return
+    }
+    # The settle wait every travel test makes, so the restore's travel back meets a settled world.
+    if not ctx.world_settled() {
+        ctx.not_done()
+    }
+}

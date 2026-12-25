@@ -157,15 +157,12 @@ class HostFunctionsBlockUseContextTest {
     void aPredictedClickOnAStackOnlyShrinksIt() throws Exception {
         Hand hand = new Hand(3);
         install(hand);
-        long context = hand.context();
-        Field prediction = GrugBlockUse.class.getDeclaredField("clientPrediction");
-        prediction.setAccessible(true);
-        prediction.set(null, true);
-        try {
-            HostFunctions.BlockUseContext_replace_held_item(context, hand.item());
-        } finally {
-            prediction.set(null, false);
-        }
+        long context =
+                GrugEntities.addEntity(
+                        GrugEntityType.BlockUseContext,
+                        GrugBlockUse.openContext(hand.player, true));
+
+        HostFunctions.BlockUseContext_replace_held_item(context, hand.item());
 
         assertEquals(List.of("count 2"), hand.calls);
     }

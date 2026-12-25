@@ -31,9 +31,20 @@ class GrugSettleReportTest {
     }
 
     @Test
-    void aSettledAnswerForgetsTheFalseOneBeforeIt() {
+    void aSettledAnswerKeepsTheFalseOneBeforeIt() {
         GrugSettleReport.hand();
         assertTrue(GrugSettleReport.client(false, false, true, true, true, 0));
+        assertTrue(GrugSettleReport.client(false, false, true, true, true, 0));
+        assertEquals(
+                " The last false world_settled answer, followed by 2 settled ones, was false"
+                        + " because the hand moved"
+                        + COUNTS
+                        + "hand 1.",
+                GrugSettleReport.suffix());
+        // A new false answer is the last one again, and a new test starts with none.
+        GrugSettleReport.hand();
+        assertTrue(GrugSettleReport.suffix().startsWith(PREFIX + "the hand moved."));
+        GrugSettleReport.reset();
         assertEquals("", GrugSettleReport.suffix());
     }
 

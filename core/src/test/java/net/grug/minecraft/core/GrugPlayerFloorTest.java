@@ -579,4 +579,41 @@ class GrugPlayerFloorTest {
         assertFalse(GrugPlayerFloor.offHeldPose(n, 64.0, n, 999.0, 64.0, -999.0));
         assertTrue(GrugPlayerFloor.offHeldPose(n, 64.0, n, 999.0, 63.0, -999.0));
     }
+
+    /**
+     * Run 51652198438: the restore put the server's player at 66 over a portal whose frame the next
+     * room had taken, and the client fell to 62 on every resend of that position.
+     */
+    @Test
+    void anUnsupportedPlayerRestsOnTheFloorTheClientFallsTo() {
+        FakeLevel level = new FakeLevel();
+        level.addSolid(-18, 61, -64);
+        level.addSolid(-17, 61, -64);
+
+        assertEquals(62.0, GrugPlayerFloor.restingFeet(level, -17.0, 66.0, -63.5));
+    }
+
+    /** A box that overhangs its column rests on the neighbour that holds it, and stays put. */
+    @Test
+    void aPlayerHeldByTheNeighbouringColumnRestsWhereTheyAre() {
+        FakeLevel level = new FakeLevel();
+        level.addSolid(-18, 65, -64);
+        level.addSolid(-17, 61, -64);
+
+        assertEquals(66.0, GrugPlayerFloor.restingFeet(level, -17.0, 66.0, -63.5));
+    }
+
+    /** Feet inside the block they sank into rest on its top, not on the floor further down. */
+    @Test
+    void feetSunkIntoAFloorRestOnItRatherThanUnderIt() {
+        FakeLevel level = new FakeLevel();
+        level.addSolid(-19, 65, -64);
+        level.addSolid(-19, 61, -64);
+        assertEquals(66.0, GrugPlayerFloor.restingFeet(level, -18.5, 65.9, -63.5));
+    }
+
+    @Test
+    void aPlayerOverTheVoidIsLeftWhereTheyAre() {
+        assertEquals(66.0, GrugPlayerFloor.restingFeet(new FakeLevel(), -18.5, 66.0, -63.5));
+    }
 }

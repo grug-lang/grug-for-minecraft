@@ -101,6 +101,44 @@ public final class GrugPlayerFloor {
     }
 
     /**
+     * Half the width of a player's collision box, a hair under it so a box that only touches the
+     * next block does not count as resting on it.
+     */
+    private static final double FOOTPRINT = 0.2999;
+
+    /**
+     * Where a player put at these feet comes to rest: the highest collision top under any corner of
+     * their box, reading from the block the feet are in downwards, or the feet themselves over the
+     * void. Feet sunk into a floor rest on its top rather than on whatever is under it.
+     *
+     * <p>A dedicated server holds a restored player where the teleport put them for as long as a
+     * wait blocks its thread, while the joined client keeps ticking and falls. A position saved on
+     * a block that the test then removed therefore never matches the client's camera, so the
+     * restore asks how far the client would fall before it waits.
+     */
+    public static double restingFeet(BlockSource blocks, double x, double feetY, double z) {
+        double rest = Double.NEGATIVE_INFINITY;
+        for (double pointX : new double[] {x - FOOTPRINT, x + FOOTPRINT}) {
+            for (double pointZ : new double[] {z - FOOTPRINT, z + FOOTPRINT}) {
+                rest = Math.max(rest, surfaceBelow(blocks, pointX, feetY, pointZ));
+            }
+        }
+        return rest == Double.NEGATIVE_INFINITY ? feetY : rest;
+    }
+
+    private static double surfaceBelow(BlockSource blocks, double x, double feetY, double z) {
+        int blockX = (int) Math.floor(x);
+        int blockZ = (int) Math.floor(z);
+        for (int y = Math.min((int) Math.floor(feetY), SCAN_TOP); y >= SCAN_BOTTOM; y--) {
+            double top = blocks.collisionTop(blockX, y, blockZ, x, z);
+            if (top != BlockSource.NO_COLLISION) {
+                return y + top;
+            }
+        }
+        return Double.NEGATIVE_INFINITY;
+    }
+
+    /**
      * Whether the feet are below the floor, which is when the server puts the player back on it. A
      * player exactly on it, or a millionth above it, is left alone so the hold cannot fight the
      * client's own position.

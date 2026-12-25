@@ -1302,7 +1302,17 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
         reportFailure(
                 caller
                         + ": the joined client did not reach the position the"
-                        + " server holds within 20 seconds");
+                        + " server holds within 20 seconds (server eye "
+                        + eye.x()
+                        + ", "
+                        + eye.y()
+                        + ", "
+                        + eye.z()
+                        + ", last client camera "
+                        + (previous == null
+                                ? "none"
+                                : previous.x() + ", " + previous.y() + ", " + previous.z())
+                        + ")");
         return false;
     }
 
@@ -1478,6 +1488,17 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
     private void awaitRestoredClient(PlayerEntity player) {
         if (player == null) {
             return;
+        }
+        // The wait holds this server's player still while the client falls, so a player saved on a
+        // block the test removed gets that block first: the stand block the next room build puts
+        // under them (GrugTestBox). The player stays at the saved height, so no later test starts
+        // lower.
+        double feet = feetY(player);
+        double rest =
+                GrugPlayerFloor.restingFeet(solidBlocks(player.world), player.x, feet, player.z);
+        if (feet - rest > DESTINATION_EYE_TOLERANCE) {
+            double standY = Math.floor(feet + GrugPlayerFloor.TOLERANCE) - 1;
+            placeBlock(player.world, player.x, standY, player.z, "minecraft:stone");
         }
         awaitClientDestinationInWait(player, player.dimension, true, "The test runner");
     }
