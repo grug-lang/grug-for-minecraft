@@ -65,7 +65,7 @@ export tick(ctx: TestTickContext) {
         ctx.notify_neighbors(level, x + 9, y, z)
         step = 4
         ctx.not_done()
-    } else {
+    } else if step == 4 {
         first: number = _row(store, level, x + 8, y, z)
         second: number = _row(store, level, x + 9, y, z)
         ctx.assert(store.get_list_number("spatial_pylons", first, "axis") == 0, "Two pylons in a row are an X line.")
@@ -77,6 +77,14 @@ export tick(ctx: TestTickContext) {
         slot = _node(store, level, x + 9, y, z)
         ctx.assert(store.get_list_number("nodes", slot, "require") == 0, "The rest of the line needs none.")
         ctx.assert(store.get_list_number("nodes", slot, "sides") == 63, "A formed pylon connects on all six sides.")
+        level.place_block(x + 9, y + 1, z, "grug:me_spatial_pylon")
+        ctx.notify_neighbors(level, x + 9, y + 1, z)
+        step = 5
+        ctx.not_done()
+    } else {
+        if store.get_list_number("spatial_pylons", _row(store, level, x + 8, y, z), "axis") != -1 {
+            ctx.not_done()
+        }
     }
 }
 

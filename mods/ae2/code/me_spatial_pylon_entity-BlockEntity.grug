@@ -114,10 +114,8 @@ export tick() {
 
 # The straight line this block belongs to. Each axis is walked both ways while the block is another
 # pylon, so min and max are the line's ends and a bend in the line leaves two axes different, which
-# checkMultiblockScale refuses exactly as the reference does. The reference also refuses a line that
-# touches a pylon of another line along a face (MBCalculator.verifyUnownedRegion); the port does not
-# scan those six slabs, so two touching lines stay two clusters. The spatial cache still refuses the
-# region they would form, because its box is then only one block wide on an axis it needs to be two.
+# checkMultiblockScale refuses exactly as the reference does. It also refuses a line that touches
+# another pylon along a face (MBCalculator.verifyUnownedRegion).
 # The scan writes min, max, axis, length and leader into every row of the line it found.
 local _scan(store: Store) {
     level: Level = me.level()
@@ -166,10 +164,12 @@ local _scan(store: Store) {
     if axis < 0 {
         row: number = me.get_saved_number("pylon_slot") - 1
         if row >= 0 {
+            _drop_line(store, dim, row)
             _write_geometry(store, row, x, y, z, x, y, z, -1, 1, 0)
         }
         return
     }
+    touched: bool = _touched(level, min_x, min_y, min_z, axis, length)
     index: number = 0
     while index < length {
         bx: number = x
@@ -188,10 +188,79 @@ local _scan(store: Store) {
             if index == 0 {
                 leader = 1
             }
-            _write_geometry(store, row, min_x, min_y, min_z, max_x, max_y, max_z, axis, length, leader)
+            if touched {
+                _drop_line(store, dim, row)
+                _write_geometry(store, row, bx, by, bz, bx, by, bz, -1, 1, 0)
+            } else {
+                _write_geometry(store, row, min_x, min_y, min_z, max_x, max_y, max_z, axis, length, leader)
+            }
         }
         index = index + 1
     }
+}
+
+# MBCalculator.disconnect takes down the whole cluster of a pylon that is in no line any more, so
+# every row of the line this row was in stops being one.
+local _drop_line(store: Store, dim: string, row: number) {
+    axis: number = store.get_list_number("spatial_pylons", row, "axis")
+    if axis < 0 {
+        return
+    }
+    x: number = store.get_list_number("spatial_pylons", row, "min_x")
+    y: number = store.get_list_number("spatial_pylons", row, "min_y")
+    z: number = store.get_list_number("spatial_pylons", row, "min_z")
+    length: number = store.get_list_number("spatial_pylons", row, "len")
+    index: number = 0
+    while index < length {
+        bx: number = x
+        by: number = y
+        bz: number = z
+        if axis == 0 {
+            bx = x + index
+        } else if axis == 1 {
+            by = y + index
+        } else {
+            bz = z + index
+        }
+        other: number = store.get_number(_line_key(dim, bx, by, bz)) - 1
+        if other >= 0 {
+            _write_geometry(store, other, bx, by, bz, bx, by, bz, -1, 1, 0)
+        }
+        index = index + 1
+    }
+}
+
+# Whether a pylon sits against a side of the line. Its two ends are free, because the walk stopped
+# at them.
+local _touched(level: Level, x: number, y: number, z: number, axis: number, length: number) bool {
+    index: number = 0
+    while index < length {
+        bx: number = x
+        by: number = y
+        bz: number = z
+        if axis == 0 {
+            bx = x + index
+        } else if axis == 1 {
+            by = y + index
+        } else {
+            bz = z + index
+        }
+        if axis != 0 and (_is_pylon(level, bx - 1, by, bz) or _is_pylon(level, bx + 1, by, bz)) {
+            return true
+        }
+        if axis != 1 and (_is_pylon(level, bx, by - 1, bz) or _is_pylon(level, bx, by + 1, bz)) {
+            return true
+        }
+        if axis != 2 and (_is_pylon(level, bx, by, bz - 1) or _is_pylon(level, bx, by, bz + 1)) {
+            return true
+        }
+        index = index + 1
+    }
+    return false
+}
+
+local _is_pylon(level: Level, x: number, y: number, z: number) bool {
+    return level.get_block(x, y, z) == "grug:me_spatial_pylon"
 }
 
 # The four corners, the axis, the length and the leader flag a row carries. A row that already holds
