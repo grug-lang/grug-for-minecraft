@@ -2790,10 +2790,20 @@ local _refill_request(side: number) {
             if not _view_active(side) or _view_listed(side, item_opt.unwrap(), damage) {
                 _post_request(store, grid, side, item_opt.unwrap(), damage, 1, 1, 8)
                 me.set_saved_list_number("bus_pending", me.get_saved_list_size("bus_pending") - 1, "slot", slot)
+                # extractItemsByRecipe asks for the exact stack in the slot first, data and all.
+                kept: ItemStack = me.get_item_stack_in_slot(slot).unwrap()
+                if _carries_data(kept) {
+                    _keep_stack(store, kept.with_count(1))
+                }
             }
         }
         slot = slot + 1
     }
+}
+
+# Whether a stack is more than its item and damage, and so has to travel as a whole stack.
+local _carries_data(stack: ItemStack) bool {
+    return not stack.matches(item_stack(stack.item(), stack.damage(), 1))
 }
 
 # Puts what the network gave into the grid slot that asked. A slot the player has filled in the
@@ -2812,12 +2822,25 @@ local _refill_finish(store: Store) {
             damage: number = me.get_saved_list_number("bus_pending", index, "damage")
             slot: number = me.get_saved_list_number("bus_pending", index, "slot")
             me.remove_saved_list_record("bus_pending", index)
+            held: string = _res_key("held_stack", tag)
+            stack: Option[ItemStack] = Option.new()
+            if store.list_size(held) > 0 {
+                stack = store.get_list_stack(held, 0, "stack")
+                store.remove(held)
+            }
             if got > 0 and item_opt.has() {
+                given: ItemStack = item_stack(item_opt.unwrap(), damage, got)
+                if stack.has() {
+                    given = stack.unwrap().with_count(got)
+                }
                 if me.get_item_count_in_slot(slot) == 0 {
-                    me.set_item_stack_in_slot(slot, item_stack(item_opt.unwrap(), damage, got))
+                    me.set_item_stack_in_slot(slot, given)
                 } else {
                     grid: string = store.get_list_text("nodes", me.get_saved_number("node_slot") - 1, "grid")
                     _post_request(store, grid, side, item_opt.unwrap(), damage, got, 0, 9)
+                    if stack.has() {
+                        _keep_stack(store, given)
+                    }
                 }
             }
         }
