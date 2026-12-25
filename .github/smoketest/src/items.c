@@ -336,7 +336,7 @@ void clear_item_defs(void) { nitemdefs = 0; }
 struct itemdef item_def(const char* name) {
     for (size_t i = 0; i < nitemdefs; i++)
         if (!strcmp(itemdefs[i].name, name)) return itemdefs[i];
-    struct itemdef def = {keep(xstrdup(name)), 64, 0, 0, 1, 1, "", false, NULL};
+    struct itemdef def = {keep(xstrdup(name)), 64, 0, 0, 1, 1, "", false, NULL, {0}, 0};
     static const struct { const char* name; double level, speed, durability; } pickaxes[] = {
         {"minecraft:wooden_pickaxe", 0, 2, 59}, {"minecraft:stone_pickaxe", 1, 4, 131},
         {"minecraft:iron_pickaxe", 2, 6, 250}, {"minecraft:diamond_pickaxe", 3, 8, 1561},
@@ -375,6 +375,35 @@ static union grug_value IIC_set_dispenser_use(ARGS) { UNUSED; cur_idef.dispenser
 REGISTER("ItemInitContext", "set_dispenser_use", IIC_set_dispenser_use);
 static union grug_value IIC_set_part_host(ARGS) { UNUSED; cur_idef.part_host = keep(xstrdup(a[1]._string)); return none(); }
 REGISTER("ItemInitContext", "set_part_host", IIC_set_part_host);
+// ItemInitContext.add_listed_stack (listed_stacks-Test): one more stack of the item in the creative
+// list, with its own data bag, which TestTickContext.get_listed_stack reads back.
+static union grug_value IIC_add_listed_stack(ARGS) {
+    UNUSED;
+    if (cur_idef.nlisted >= 4) return fail("ItemInitContext.add_listed_stack: An item lists at most 4 extra stacks.");  // SMOKETEST_EXCL@2026-12-25T00:00Z: a fifth listed stack fails the run at the declaration, and every committed item lists at most one
+    struct store* s = new_item_data_store();
+    cur_idef.listed[cur_idef.nlisted++] = (uint64_t)(s - stores) + 1;
+    uint64_t o = new_obj(K_STORE);
+    objs[o - 1].x = (double)(s - stores);
+    return id(o);
+}
+REGISTER("ItemInitContext", "add_listed_stack", IIC_add_listed_stack);
+static union grug_value ST_get_listed_stack(ARGS) {
+    UNUSED;
+    struct obj* item = get_obj(a[1]._id, K_ITEM);
+    struct itemdef def = item_def(item->str);
+    double index = a[2]._number;
+    uint64_t o = new_obj(K_OPTION);
+    if (index >= 0 && index < def.nlisted && index == floor(index)) {
+        uint64_t st = new_obj(K_ITEM_STACK);  // after the option, because it can move the object table
+        objs[st - 1].val = a[1];
+        objs[st - 1].y = 1;
+        objs[st - 1].seed = def.listed[(int)index];
+        objs[o - 1].has = true;
+        objs[o - 1].val = id(st);
+    }
+    return id(o);
+}
+REGISTER("TestTickContext", "get_listed_stack", ST_get_listed_stack);
 static union grug_value IIC_set_durability(ARGS) {
     UNUSED;
     if (!(a[1]._number >= 1)) return fail("ItemInitContext.set_durability: the uses have to be at least 1, and were %g.", a[1]._number);

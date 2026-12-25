@@ -19,6 +19,10 @@
 # player leaves every access point's range or the battery runs out. A Charger fills the battery.
 export init(ctx: ItemInitContext) {
     ctx.set_max_stack(1)
+    # AERootPoweredItem.getCheckedSubItems lists a full one after the empty one.
+    charged: Store = ctx.add_listed_stack()
+    charged.set_number("internalCurrentPower", 1600000.0)
+    charged.set_number("internalMaxPower", 1600000.0)
 }
 
 export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {

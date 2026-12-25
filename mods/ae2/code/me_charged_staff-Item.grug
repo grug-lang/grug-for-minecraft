@@ -4,6 +4,10 @@
 
 export init(ctx: ItemInitContext) {
     ctx.set_max_stack(1)
+    # AERootPoweredItem.getCheckedSubItems lists a full one after the empty one.
+    charged: Store = ctx.add_listed_stack()
+    charged.set_number("internalCurrentPower", 8000.0)
+    charged.set_number("internalMaxPower", 8000.0)
 }
 
 export hit_entity(level: Level, target: Entity, player: Player, stack: ItemStack) {

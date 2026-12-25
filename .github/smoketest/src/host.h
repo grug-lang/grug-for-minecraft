@@ -608,7 +608,7 @@ extern struct grug_files_slice* toy_files;
 void build_toy_items(void);
 double item_max_stack(const char* name);
 // What an item's init() declared, and the defaults of a plain item.
-struct itemdef { const char* name; double max_stack, durability, level, speed, attack; char tool[10]; bool dispenser_use; const char* part_host; };
+struct itemdef { const char* name; double max_stack, durability, level, speed, attack; char tool[10]; bool dispenser_use; const char* part_host; uint64_t listed[4]; int nlisted; };
 struct itemdef item_def(const char* name);
 void clear_item_defs(void);
 // Wears the tool a slot holds, removing one of it when it breaks, and answers whether it did.

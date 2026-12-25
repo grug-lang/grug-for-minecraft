@@ -1031,7 +1031,7 @@ static union grug_value TTC_mine_block(ARGS) {
     const struct blockdef* def = def_of_block(b->name);
     double hardness = block_hardness(b->name);
     if (hardness < 0) return none();
-    struct itemdef tool = {"", 64, 0, 0, 1, 1, "", false, NULL};
+    struct itemdef tool = {"", 64, 0, 0, 1, 1, "", false, NULL, {0}, 0};
     double fortune = 0;
     bool silk = false;
     if (inv[0].has) {

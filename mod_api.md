@@ -329,6 +329,7 @@ File.open(root: resource) File
 .is_shift_down() bool
 
 ## ItemInitContext
+.add_listed_stack() Store
 .set_attack_damage(damage: number)
 .set_dispenser_use()
 .set_durability(uses: number)
@@ -716,6 +717,7 @@ String.trim(text: string) string
 .get_config() Config
 .get_day_time(level: Level) number
 .get_held_count(player: Player) number
+.get_listed_stack(item: Item, index: number) Option[ItemStack]
 .get_origin() Vec3
 .get_player() Player
 .get_player_dimension() string

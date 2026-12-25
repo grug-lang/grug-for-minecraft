@@ -4542,6 +4542,12 @@
 		"ItemInitContext": {
 			"description": "The context of an item's init(), passed to it. What an item declares about itself goes through it. A context is only valid while its init() call is running: saving it in a member variable and using it later is refused, because the declarations were read when init() returned.",
 			"methods": {
+				"add_listed_stack": {
+					"description": "Lists one more stack of this item in the creative list, after the plain one, and answers that stack's data bag for init() to fill, as a powered item lists a charged copy of itself. Forge's equivalent is Item.getSubItems, Fabric's is ItemGroupEvents.modifyEntriesEvent adding an ItemStack with data.",
+					"return_type": {
+						"name": "Store"
+					}
+				},
 				"set_attack_damage": {
 					"description": "Sets the damage one melee hit with the item does, in half hearts. Only legal on the context init() was passed, while that call is running: a context saved for later is refused.",
 					"parameters": [
@@ -10190,6 +10196,31 @@
 					"return_type": {
 						"name": "number"
 					}
+				},
+				"get_listed_stack": {
+					"description": "One of the extra stacks an item's init() listed with ItemInitContext.add_listed_stack, counting from 0, or an empty Option past the last, so a test can read what the creative list shows. Forge's and Fabric's tests read the list their creative tab fills.",
+					"return_type": {
+						"name": "Option",
+						"generics": [
+							{
+								"name": "ItemStack"
+							}
+						]
+					},
+					"parameters": [
+						{
+							"name": "item",
+							"type": {
+								"name": "Item"
+							}
+						},
+						{
+							"name": "index",
+							"type": {
+								"name": "number"
+							}
+						}
+					]
 				},
 				"get_origin": {
 					"description": "Gets the origin coordinates for running isolated tests: the camera's position plus 3, the same on every loader. The runner snaps the player to the centre of their block and levels their view at the start of every test, so the first call in a test captures that position and every later call in the same test returns it, which is what keeps a fixture and its check on one row. On a side with no test player to measure from, as on a dedicated server nobody has joined, the call reports an error naming `TestTickContext.get_origin` rather than answering a position, the way `TestTickContext.get_client_level` and `TestTickContext.get_player` report without a level or a player. See #188. Only legal on the context tick() was passed, while that call is running: a context saved for later is refused.",

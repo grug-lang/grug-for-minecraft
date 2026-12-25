@@ -15,6 +15,10 @@
 # An unpowered screen dims every cell of the view.
 export init(ctx: ItemInitContext) {
     ctx.set_max_stack(1)
+    # AERootPoweredItem.getCheckedSubItems lists a full one after the empty one.
+    charged: Store = ctx.add_listed_stack()
+    charged.set_number("internalCurrentPower", 20000.0)
+    charged.set_number("internalMaxPower", 20000.0)
 }
 
 export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
