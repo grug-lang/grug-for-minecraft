@@ -553,7 +553,7 @@ jobs:
           && (inputs.base != '' || inputs.mods != '') && inputs.accept != true
         env:
           GH_TOKEN: ${{ github.token }}
-        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/cancel-red.py --own-job "${{ github.job }}"
+        run: 'true'
 
       - id: narrow
         env:
@@ -651,7 +651,7 @@ jobs:
           && (inputs.base != '' || inputs.mods != '') && inputs.accept != true
         env:
           GH_TOKEN: ${{ github.token }}
-        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/cancel-red.py --own-job "${{ github.job }}"
+        run: 'true'
 
   # The adapter as a Windows DLL (#528). Built on its own runner, with grug-rs compiled there for the
   # MSVC target (Rust's default on Windows, and the one grug-rs's own CI uses), because a static
@@ -713,7 +713,7 @@ jobs:
           && (inputs.base != '' || inputs.mods != '') && inputs.accept != true
         env:
           GH_TOKEN: ${{ github.token }}
-        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/cancel-red.py --own-job "${{ github.job }}"
+        run: 'true'
 
   core:
     name: core tests
@@ -876,7 +876,7 @@ jobs:
           && (inputs.base != '' || inputs.mods != '') && inputs.accept != true
         env:
           GH_TOKEN: ${{ github.token }}
-        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/cancel-red.py --own-job "${{ github.job }}"
+        run: 'true'
 
   # Core's release jar, with gson relocated, which the universal job puts at the root of the
   # universal jar once for every loader. A job of its own, not a step of the core job after its tests:
@@ -945,7 +945,7 @@ jobs:
           && (inputs.base != '' || inputs.mods != '') && inputs.accept != true
         env:
           GH_TOKEN: ${{ github.token }}
-        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/cancel-red.py --own-job "${{ github.job }}"
+        run: 'true'
 
   # This loader's layer of the universal jar: it compiles the loader and uploads the layer, and
   # nothing waits for a game to run. The universal job needs this matrix and not the build matrix
@@ -1407,7 +1407,7 @@ jobs:
           && (inputs.base != '' || inputs.mods != '') && inputs.accept != true
         env:
           GH_TOKEN: ${{ github.token }}
-        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/cancel-red.py --own-job "${{ github.job }}"
+        run: 'true'
 
   # The suite on a dedicated server with a real client connected to it (umbrella #36): the loader's
   # runServer drives the tests from the server's tick and a runClient joins it through quick play, so
@@ -1642,7 +1642,7 @@ jobs:
           && (inputs.base != '' || inputs.mods != '') && inputs.accept != true
         env:
           GH_TOKEN: ${{ github.token }}
-        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/cancel-red.py --own-job "${{ github.job }}"
+        run: 'true'
 
   # The multiplayer path from the universal jar alone, on both sides (#1065): a dedicated server a
   # player would set up with the jar in its mods folder, and a client installed the way the
@@ -1734,7 +1734,7 @@ jobs:
           && (inputs.base != '' || inputs.mods != '') && inputs.accept != true
         env:
           GH_TOKEN: ${{ github.token }}
-        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/cancel-red.py --own-job "${{ github.job }}"
+        run: 'true'
 
   # The smoketest (#1589, part of #1548): the C host under .github/smoketest/ runs the mods/coverage/
   # logic tests on grug-rs's C API in about a second, so a porting agent gets a hint before the real
@@ -1998,7 +1998,7 @@ jobs:
           && (inputs.base != '' || inputs.mods != '') && inputs.accept != true
         env:
           GH_TOKEN: ${{ github.token }}
-        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/cancel-red.py --own-job "${{ github.job }}"
+        run: 'true'
 
   # Loaders on Windows (#530, #531): a1.1.2_01-ornithe, whose Windows setup is least like the others,
   # and the other five, so the DLL, JNI, and core's Windows paths are exercised by a game that really
@@ -2466,7 +2466,7 @@ jobs:
           && (inputs.base != '' || inputs.mods != '') && inputs.accept != true
         env:
           GH_TOKEN: ${{ github.token }}
-        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/cancel-red.py --own-job "${{ github.job }}"
+        run: 'true'
 
   # The suite again, in a game installed the way a player installs one, with the universal jar as its
   # only grug: no repository mods, no GRUG_MODS_DIR and no development classpath. Every loader runs
@@ -2713,7 +2713,7 @@ jobs:
           && (inputs.base != '' || inputs.mods != '') && inputs.accept != true
         env:
           GH_TOKEN: ${{ github.token }}
-        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/cancel-red.py --own-job "${{ github.job }}"
+        run: 'true'
 
   # The suite again in an installed 1.20.6 Forge, with JEI beside the universal jar: grug next to a
   # non-grug mod that reads and renders every registered item, grug's included, and draws over the
@@ -2879,7 +2879,7 @@ jobs:
           && (inputs.base != '' || inputs.mods != '') && inputs.accept != true
         env:
           GH_TOKEN: ${{ github.token }}
-        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/cancel-red.py --own-job "${{ github.job }}"
+        run: 'true'
 
   # Boots one game per mechanism a mod loader reads the jar by, among the games grug has no layer for,
   # with the universal jar as its only mod. Where grug's code runs, the game has to stop with grug's
@@ -3254,7 +3254,7 @@ jobs:
           && (inputs.base != '' || inputs.mods != '') && inputs.accept != true
         env:
           GH_TOKEN: ${{ github.token }}
-        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/cancel-red.py --own-job "${{ github.job }}"
+        run: 'true'
 
   # The one check the ruleset requires of a pull request's Build (#638). The loader jobs are a
   # matrix whose members `discover` picks, so a loader a diff does not reach has no job and no
