@@ -3932,11 +3932,42 @@ local _plane_transition(x: number, y: number, z: number, side: number, count: nu
 # Where a part sits on that side the slab leaves a hole round it, and where none does a post of the
 # anchor's texture holds the slab from the cable.
 local _draw_facades(ctx: RenderContext) {
+    if _facades_hidden(ctx) {
+        return
+    }
     index: number = 0
     while index < me.get_saved_list_size("facades") {
         _draw_facade(ctx, index)
         index = index + 1
     }
+}
+
+# ServerHelper.getRenderMode: a network tool anywhere in the viewer's hotbar with hideFacades set
+# puts that viewer in the cable view, which draws no facade.
+local _facades_hidden(ctx: RenderContext) bool {
+    viewer: Option[Player] = ctx.get_viewer()
+    if not viewer.has() {
+        return false
+    }
+    slot: number = 0
+    while slot < 9 {
+        if _hides_facades(viewer.unwrap().get_inventory_stack(slot)) {
+            return true
+        }
+        slot = slot + 1
+    }
+    return false
+}
+
+local _hides_facades(stack: Option[ItemStack]) bool {
+    if not stack.has() {
+        return false
+    }
+    held: ItemStack = stack.unwrap()
+    if not equals(held.item(), item(resource_location("grug:me_network_tool"))) {
+        return false
+    }
+    return held.get_data().get_number("hideFacades") != 0
 }
 
 local _draw_facade(ctx: RenderContext, index: number) {

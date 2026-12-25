@@ -261,7 +261,7 @@ struct blockdef* blockdefs;
 size_t nblockdefs;
 // Block.init's own results. Block.init can place another undefined block, whose init nests inside
 // this one, so find_blockdef saves and restores it and keeps no pointer into `blockdefs`.
-struct binit { long be_file; long slots; const char* mod; bool shape; bool drops_nothing; bool custom_render; bool opaque_cube; bool display_tick; bool frame_render_bounds; float hardness; bool has_resistance; float resistance; float light; bool slab; bool stairs; bool face_meta; bool needs_pickaxe; char harvest_tool[10]; double harvest_level; const char* liquid; bool replaceable; bool untargetable; };
+struct binit { long be_file; long slots; const char* mod; bool shape; bool drops_nothing; bool custom_render; bool opaque_cube; bool display_tick; bool frame_render_bounds; float hardness; bool has_resistance; float resistance; float light; bool slab; bool stairs; bool face_meta; bool needs_pickaxe; char harvest_tool[10]; double harvest_level; const char* liquid; bool replaceable; bool untargetable; uint64_t listed[4]; int nlisted; };
 static struct binit cur_binit;
 // A block that draws its own geometry is solid but see-through unless it declared set_opaque_cube;
 // a block with a model blocks light as its full cube does. The declarations are recorded here, so
@@ -298,6 +298,18 @@ REGISTER("BlockInitContext", "set_block_entity", BIC_set_block_entity);
 static union grug_value BIC_declare(ARGS) { UNUSED; return none(); }
 // inventory_size-Test, set_item_out_of_range-Test and block_entity_me-Test read the size back. The
 // 1024 cap is this host's, not the game's, so a bigger size fails by name instead of allocating.
+// BlockInitContext.add_listed_stack (energy_cell_charged_copy-Test): the block item's
+// ItemInitContext.add_listed_stack.
+static union grug_value BIC_add_listed_stack(ARGS) {
+    UNUSED;
+    if (cur_binit.nlisted >= 4) return fail("BlockInitContext.add_listed_stack: A block lists at most 4 extra stacks.");  // SMOKETEST_EXCL@2026-12-25T12:00Z: a fifth listed stack fails the run at the declaration, and every committed block lists at most one
+    struct store* s = new_item_data_store();
+    cur_binit.listed[cur_binit.nlisted++] = (uint64_t)(s - stores) + 1;
+    uint64_t o = new_obj(K_STORE);
+    objs[o - 1].x = (double)(s - stores);
+    return id(o);
+}
+REGISTER("BlockInitContext", "add_listed_stack", BIC_add_listed_stack);
 static union grug_value BIC_set_inventory_size(ARGS) {
     UNUSED;
     double n = a[1]._number;
@@ -476,6 +488,7 @@ long resolve_block(const char* name) {
         cur_binit.liquid = NULL;
         cur_binit.replaceable = false;
         cur_binit.untargetable = false;
+        cur_binit.nlisted = 0;
         cur_binit.mod = fi->mod_name;
         union grug_value arg = id(new_obj(K_CTX));
         call_contained(ent, G.block_init, &arg, 1);
@@ -496,6 +509,8 @@ long resolve_block(const char* name) {
         blockdefs[idx].harvest_level = cur_binit.harvest_level;
         blockdefs[idx].hardness = hardness;
         const char* liquid = cur_binit.liquid;
+        memcpy(blockdefs[idx].listed, cur_binit.listed, sizeof cur_binit.listed);
+        blockdefs[idx].nlisted = cur_binit.nlisted;
         blockdefs[idx].replaceable = cur_binit.replaceable;
         blockdefs[idx].untargetable = cur_binit.untargetable;
         cur_binit = outer;

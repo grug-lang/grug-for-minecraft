@@ -294,7 +294,10 @@ struct draw_list { struct draw* d; size_t n, cap; };
 struct store_num { char* key; double value; };
 struct store_text { char* key; char* value; };
 struct store_item { char* key; uint64_t value; };  // an item field: the Item's handle, not the name
+// A stack field of a record (Store.set_list_stack): its own copy of the stack and its data.
+struct store_stack { char* key; uint64_t item; double damage, count; size_t data; };
 struct store_record {
+    struct store_stack* stacks; size_t nstacks;
     struct store_num* nums; size_t nnums;
     struct store_text* texts; size_t ntexts;
     struct store_item* items; size_t nitems;
@@ -353,6 +356,8 @@ struct be {
     bool custom_render, has_render, has_render_frame;
     bool frame_render_bounds;  // the block declared set_frame_render_bounds, so render_bounds decides
     bool chunk_dirty;         // a rebuild is owed: the entity is new or its script asked for one
+    bool viewer_asked;        // the cached draws asked RenderContext.get_viewer,
+    uint64_t viewer_hotbar;   // and were built while the hotbar hashed to this
     long built_world_rev;     // the world revision the cached draws were built from
     uint64_t chunk_hash;      // what the cached chunk draws hashed to
 };
@@ -382,7 +387,7 @@ struct files_ref {
 // The host stores hardness, resistance and light as a float (HostFunctions.BlockInitContext_set_*),
 // and every loader computes the light level from that float, so the model keeps the same width: a
 // double 0.33333333 times 15 truncates to 4 where the game's float times 15 gives 5 (#2130).
-struct blockdef { const char* name; long be_file; long slots; bool shape; bool drops_nothing; bool custom_render; bool opaque_cube; bool display_tick; bool frame_render_bounds; float resistance; float light; bool slab; bool stairs; bool face_meta; float hardness; bool needs_pickaxe; char harvest_tool[10]; double harvest_level; const char* liquid; bool replaceable; bool untargetable; };
+struct blockdef { const char* name; long be_file; long slots; bool shape; bool drops_nothing; bool custom_render; bool opaque_cube; bool display_tick; bool frame_render_bounds; float resistance; float light; bool slab; bool stairs; bool face_meta; float hardness; uint64_t listed[4]; int nlisted; bool needs_pickaxe; char harvest_tool[10]; double harvest_level; const char* liquid; bool replaceable; bool untargetable; };
 enum { BLOCK_UNRESOLVED = -2, BLOCK_NO_ENTITY = -1 };  // anything else is the BlockEntity file's index
 // LiquidResponse's three answers (the liquidity rules in mods/coverage/tests). r->x holds an
 // amount and r->str a liquid name; r->z is the answer's kind.

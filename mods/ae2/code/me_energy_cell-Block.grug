@@ -8,6 +8,10 @@ export init(ctx: BlockInitContext) {
     ctx.set_custom_render()
     # BlockEnergyCell is a full cube (AEBaseBlock.isFullSize).
     ctx.set_opaque_cube()
+    # BlockEnergyCell.getCheckedSubBlocks lists a full copy after the empty one.
+    charged: Store = ctx.add_listed_stack()
+    charged.set_number("internalCurrentPower", 200000.0)
+    charged.set_number("internalMaxPower", 200000.0)
 }
 
 # A broken node leaves the network at once rather than at the next scan. The game breaks the block
@@ -32,6 +36,17 @@ export on_break(world: Level, x: number, y: number, z: number) {
     store.set_list_text("nodes", slot, "grid", "")
     store.remove(_at_key(world.dimension(), x, y, z))
     store.set_number("dirty", 1)
+}
+
+# AEBaseTile.onPlacement hands the item's internalCurrentPower to TileEnergyCell. The held stack is
+# still in the hand here.
+export placed(world: Level, x: number, y: number, z: number, placer: Player) {
+    held: Option[ItemStack] = placer.get_held_stack()
+    entity: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if held.has() and entity.has() {
+        power: number = held.unwrap().get_data().get_number("internalCurrentPower")
+        entity.unwrap().set_saved_number("internalCurrentPower", power)
+    }
 }
 
 local _at_key(dim: string, x: number, y: number, z: number) string {

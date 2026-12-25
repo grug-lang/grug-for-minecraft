@@ -346,6 +346,11 @@ struct itemdef item_def(const char* name) {
             strcpy(def.tool, "pickaxe");
             def.level = pickaxes[i].level; def.speed = pickaxes[i].speed; def.durability = pickaxes[i].durability; def.max_stack = 1;
         }
+    struct blockdef* block = strncmp(name, "grug:", 5) ? NULL : blockdef_named(name);
+    if (block) {
+        memcpy(def.listed, block->listed, sizeof def.listed);
+        def.nlisted = block->nlisted;
+    }
     for (size_t i = 0; i < G.f.len && !strncmp(name, "grug:", 5); i++) {
         struct grug_file_info* fi = &G.f.ptr[i];
         if (fi->file_id == UINT64_MAX || !fi->entity_type) continue;

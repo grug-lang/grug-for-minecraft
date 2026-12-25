@@ -6,7 +6,7 @@
 # Deviations: a block with its own use export takes the click first on a loader that does not skip it
 # for a sneaking player, so it opens its screen instead; a cable bus keeps its parts, because
 # PartPlacement's part removal belongs to the cable bus; the dropped block carries none of the tile's
-# settings or stored power; there is no build permission to consult.
+# settings but an energy cell's power; there is no build permission to consult.
 export init(ctx: ItemInitContext) {
     ctx.set_max_stack(1)
 }
@@ -33,11 +33,27 @@ export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
 
 local _dismantle(level: Level, x: number, y: number, z: number, name: string) {
     drop_opt: Option[BlockDrop] = level.get_block_drop(x, y, z)
+    # TileEnergyCell.downloadSettings: a dismantled cell keeps its power on the item.
+    power: number = 0
+    max: number = 0
+    if name == "grug:me_energy_cell" {
+        max = 200000.0
+    } else if name == "grug:me_dense_energy_cell" {
+        max = 1600000.0
+    }
+    if max > 0 {
+        power = level.get_block_entity(x, y, z).unwrap().get_saved_number("internalCurrentPower")
+    }
     _empty(level, x, y, z, name)
     level.place_block(x, y, z, "minecraft:air")
     if drop_opt.has() {
         drop: BlockDrop = drop_opt.unwrap()
-        _drop_stack(level, x, y, z, item_stack(drop.item(), drop.damage(), drop.count()))
+        dropped: ItemStack = item_stack(drop.item(), drop.damage(), drop.count())
+        if power > 0 {
+            dropped.get_data().set_number("internalCurrentPower", power)
+            dropped.get_data().set_number("internalMaxPower", max)
+        }
+        _drop_stack(level, x, y, z, dropped)
     }
 }
 

@@ -56,8 +56,15 @@ export tick(ctx: TestTickContext) {
 
     bench.take_item_from_slot(0, 1)
     ctx.assert(bench.get_saved_list_size("config") == 3, "KEEP_ON_REMOVE should keep the config.")
+    ctx.assert(not bench.get_item_in_slot(64).has(), "The upgrades leave with their cell, not copied.")
     bench.set_item_stack_in_slot(0, held)
     ctx.assert(equals(bench.get_item_in_slot(64).unwrap(), card), "A cell with upgrades should load them into the workbench.")
+
+    # A cell swapped in over another takes none of its upgrades.
+    bench.set_item_in_slot(0, cell, 1)
+    ctx.assert(not bench.get_item_in_slot(64).has(), "A swapped in cell should not copy the old upgrades.")
+    ctx.assert(bench.get_item_stack_in_slot(0).unwrap().get_data().list_size("upgrades") == 0, "A fresh cell should stay without upgrades.")
+    bench.set_item_stack_in_slot(0, held)
 
     bench.take_item_from_slot(0, 1)
     bench.set_item_in_slot(0, dirt, 1)

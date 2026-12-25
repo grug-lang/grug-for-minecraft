@@ -70,6 +70,39 @@ static union grug_value RenderContext_draw_box(ARGS) {
     return none();
 }
 REGISTER("RenderContext", "draw_box", RenderContext_draw_box);
+// RenderContext.get_viewer (facade_hiding-Test): the one test player is who sees every chunk pass.
+static bool viewer_asked;
+// What a mesh that asked for its viewer was built from: the nine hotbar stacks and their data.
+static uint64_t hotbar_hash(void) {
+    uint64_t h = 1469598103934665603ULL;
+    for (int i = 0; i < 9; i++) {
+        if (!inv[i].has) { h = draws_mix(h, 0); continue; }
+        h = draws_mix(h, inv[i].item);
+        h = draws_mix(h, (uint64_t)inv[i].damage);
+        h = draws_mix(h, (uint64_t)inv[i].count);
+        if (!inv[i].data) continue;
+        const struct store* s = &stores[inv[i].data - 1];
+        for (size_t r = 0; r < s->nrows; r++) {
+            for (const char* c = s->rows[r].key; *c; c++) h = draws_mix(h, (uint64_t)(unsigned char)*c);
+            uint64_t bits;
+            memcpy(&bits, &s->rows[r].number, sizeof bits);
+            h = draws_mix(h, bits);
+            h = draws_mix(h, s->rows[r].nrecords);
+        }
+    }
+    return h;
+}
+static union grug_value RenderContext_get_viewer(ARGS) {
+    UNUSED;
+    if (!pass_ctx(a, K_RENDER_CTX, "RenderContext.get_viewer", "render")) return none();
+    viewer_asked = true;
+    uint64_t o = new_obj(K_OPTION);
+    uint64_t player = new_obj(K_PLAYER);  // after the option, because it can move the object table
+    objs[o - 1].has = true;
+    objs[o - 1].val = id(player);
+    return id(o);
+}
+REGISTER("RenderContext", "get_viewer", RenderContext_get_viewer);
 static union grug_value RenderContext_draw_block_box(ARGS) {
     UNUSED;
     if (!pass_ctx(a, K_RENDER_CTX, "RenderContext.draw_block_box", "render")) return none();
@@ -232,6 +265,7 @@ static void build_chunk(size_t idx) {
     long rev = world_rev;
     bes[idx].chunk_dirty = false;
     cur_chunk = &chunk_draws;
+    viewer_asked = false;
     world_pass_serial = ++world_pass_count;
     uint64_t ctx = new_obj(K_RENDER_CTX);
     objs[ctx - 1].x = world_pass_serial;
@@ -246,6 +280,8 @@ static void build_chunk(size_t idx) {
     if (bes[idx].live) {
         bes[idx].chunk_hash = draws_hash(&chunk_draws);
         bes[idx].built_world_rev = rev;
+        bes[idx].viewer_asked = viewer_asked;
+        if (viewer_asked) bes[idx].viewer_hotbar = hotbar_hash();
     }
 }
 
@@ -273,7 +309,8 @@ void frame_pass(void) {
     for (size_t i = 0; i < nbes; i++) {
         struct be* b = &bes[i];
         if (!b->live || !b->entity || !b->custom_render || !b->has_render) continue;
-        if (!b->chunk_dirty && b->built_world_rev == world_rev) continue;
+        if (!b->chunk_dirty && b->built_world_rev == world_rev
+            && !(b->viewer_asked && b->viewer_hotbar != hotbar_hash())) continue;
         build_chunk(i);
     }
     for (size_t i = 0; i < nbes; i++) {

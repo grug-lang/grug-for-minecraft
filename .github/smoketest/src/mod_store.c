@@ -23,6 +23,8 @@ static void free_store_record(struct store_record* r) {
     free(r->texts);
     for (size_t i = 0; i < r->nitems; i++) free(r->items[i].key);
     free(r->items);
+    for (size_t i = 0; i < r->nstacks; i++) free(r->stacks[i].key);
+    free(r->stacks);
     memset(r, 0, sizeof *r);
 }
 static void free_store_row(struct store_row* row) {
@@ -658,3 +660,167 @@ static union grug_value BE_get_item_stack_in_slot(ARGS) {
     return id(o);
 }
 REGISTER("BlockEntity", "get_item_stack_in_slot", BE_get_item_stack_in_slot);
+
+// Stack values in records (#967). A stack in a record is a copy, as writing NBT is, and so is the
+// stack a read answers, so neither shares data with the stack it came from.
+static struct store_record* bag_append(struct store* s, const char* key) {
+    struct store_row* row = find_store_row(s, key);
+    if (!row) {
+        row = add_store_row(s, key);
+        row->is_list = true;
+    }
+    row->records = xrealloc(row->records, (row->nrecords + 1) * sizeof *row->records);
+    memset(&row->records[row->nrecords], 0, sizeof *row->records);
+    return &row->records[row->nrecords++];
+}
+// The data bag index plus one of a copy of the bag `seed` names, or 0 for no bag. The table of
+// stores moves when a bag is made, so the source is looked up by index at every step.
+static size_t copy_data(size_t seed) {
+    if (!seed) return 0;
+    size_t from = seed - 1, to = (size_t)(new_item_data_store() - stores);
+    stores[to].custom_name = stores[from].custom_name;
+    stores[to].fortune = stores[from].fortune;
+    stores[to].silk_touch = stores[from].silk_touch;
+    for (size_t i = 0; i < stores[from].nrows; i++) {
+        struct store_row* in = &stores[from].rows[i];
+        struct store_row* out = add_store_row(&stores[to], in->key);
+        out->is_list = in->is_list;
+        out->number = in->number;
+        for (size_t j = 0; j < stores[from].rows[i].nrecords; j++) {
+            struct store_record* r = bag_append(&stores[to], stores[from].rows[i].key);
+            struct store_record* f = &stores[from].rows[i].records[j];
+            r->nnums = f->nnums; r->ntexts = f->ntexts; r->nitems = f->nitems; r->nstacks = f->nstacks;
+            r->nums = xrealloc(NULL, (f->nnums + 1) * sizeof *r->nums);
+            r->texts = xrealloc(NULL, (f->ntexts + 1) * sizeof *r->texts);
+            r->items = xrealloc(NULL, (f->nitems + 1) * sizeof *r->items);
+            r->stacks = xrealloc(NULL, (f->nstacks + 1) * sizeof *r->stacks);
+            for (size_t k = 0; k < f->nnums; k++) { r->nums[k] = f->nums[k]; r->nums[k].key = xstrdup(f->nums[k].key); }
+            for (size_t k = 0; k < f->ntexts; k++) { r->texts[k].key = xstrdup(f->texts[k].key); r->texts[k].value = xstrdup(f->texts[k].value); }
+            for (size_t k = 0; k < f->nitems; k++) { r->items[k] = f->items[k]; r->items[k].key = xstrdup(f->items[k].key); }
+            for (size_t k = 0; k < f->nstacks; k++) {
+                struct store_stack held = stores[from].rows[i].records[j].stacks[k];
+                held.key = xstrdup(held.key);
+                held.data = copy_data(held.data);
+                // The recursive copy can move the table, so the record is looked up again.
+                stores[to].rows[i].records[j].stacks[k] = held;
+            }
+        }
+    }
+    return to + 1;
+}
+static bool same_bag(size_t a, size_t b);
+static bool same_record(const struct store_record* a, const struct store_record* b) {
+    if (a->nnums != b->nnums || a->ntexts != b->ntexts || a->nitems != b->nitems || a->nstacks != b->nstacks) return false;
+    for (size_t i = 0; i < a->nnums; i++) {
+        size_t k = 0;
+        while (k < b->nnums && strcmp(a->nums[i].key, b->nums[k].key)) k++;
+        if (k == b->nnums || a->nums[i].value != b->nums[k].value) return false;
+    }
+    for (size_t i = 0; i < a->ntexts; i++) {
+        size_t k = 0;
+        while (k < b->ntexts && strcmp(a->texts[i].key, b->texts[k].key)) k++;
+        if (k == b->ntexts || strcmp(a->texts[i].value, b->texts[k].value)) return false;
+    }
+    for (size_t i = 0; i < a->nitems; i++) {
+        size_t k = 0;
+        while (k < b->nitems && strcmp(a->items[i].key, b->items[k].key)) k++;
+        if (k == b->nitems || strcmp(objs[a->items[i].value - 1].str, objs[b->items[k].value - 1].str)) return false;
+    }
+    for (size_t i = 0; i < a->nstacks; i++) {
+        size_t k = 0;
+        while (k < b->nstacks && strcmp(a->stacks[i].key, b->stacks[k].key)) k++;
+        if (k == b->nstacks || strcmp(objs[a->stacks[i].item - 1].str, objs[b->stacks[k].item - 1].str)
+            || a->stacks[i].damage != b->stacks[k].damage || a->stacks[i].count != b->stacks[k].count
+            || !same_bag(a->stacks[i].data, b->stacks[k].data)) return false;
+    }
+    return true;
+}
+// Whether two stacks carry the same data. No bag and an empty bag are both none.
+static bool same_bag(size_t a, size_t b) {
+    static const struct store none_bag;
+    const struct store* x = a ? &stores[a - 1] : &none_bag;
+    const struct store* y = b ? &stores[b - 1] : &none_bag;
+    if (strcmp(x->custom_name ? x->custom_name : "", y->custom_name ? y->custom_name : "")) return false;
+    if (x->fortune != y->fortune || x->silk_touch != y->silk_touch) return false;
+    // An emptied list is no data, so only rows with content count.
+    size_t nx = 0, ny = 0;
+    for (size_t i = 0; i < y->nrows; i++) if (!y->rows[i].is_list || y->rows[i].nrecords) ny++;
+    for (size_t i = 0; i < x->nrows; i++) {
+        const struct store_row* r = &x->rows[i];
+        if (r->is_list && !r->nrecords) continue;
+        nx++;
+        size_t k = 0;
+        while (k < y->nrows && strcmp(r->key, y->rows[k].key)) k++;
+        if (k == y->nrows) return false;
+        const struct store_row* o = &y->rows[k];
+        if (r->is_list != o->is_list || r->number != o->number || r->nrecords != o->nrecords) return false;
+        for (size_t j = 0; j < r->nrecords; j++) if (!same_record(&r->records[j], &o->records[j])) return false;
+    }
+    return nx == ny;
+}
+static union grug_value ST_set_list_stack(ARGS) {
+    UNUSED;
+    struct store* s = store_of(a[0]._id);
+    size_t at = (size_t)(s - stores);
+    struct store_row* row;
+    if (!store_record_at(s, a[1]._string, a[2]._number, &row)) return none();
+    struct obj* st = get_obj(a[4]._id, K_ITEM_STACK);
+    struct store_stack held = {NULL, st->val._id, st->x, st->y, copy_data((size_t)st->seed)};
+    struct store_record* r = store_record_at(&stores[at], a[1]._string, a[2]._number, &row);
+    size_t i = 0;
+    while (i < r->nstacks && strcmp(r->stacks[i].key, a[3]._string)) i++;
+    if (i == r->nstacks) {
+        r->stacks = xrealloc(r->stacks, (r->nstacks + 1) * sizeof *r->stacks);
+        r->stacks[r->nstacks++].key = xstrdup(a[3]._string);
+    }
+    held.key = r->stacks[i].key;
+    r->stacks[i] = held;
+    return none();
+}
+REGISTER("Store", "set_list_stack", ST_set_list_stack);
+static uint64_t stack_of(uint64_t item, double damage, double count, size_t data) {
+    uint64_t item_id = item;
+    uint64_t st = new_obj(K_ITEM_STACK);
+    objs[st - 1].val = id(item_id);
+    objs[st - 1].x = damage;
+    objs[st - 1].y = count;
+    objs[st - 1].seed = data;
+    return st;
+}
+static union grug_value ST_get_list_stack(ARGS) {
+    UNUSED;
+    struct store* s = store_of(a[0]._id);
+    struct store_row* row;
+    struct store_record* r = store_record_at(s, a[1]._string, a[2]._number, &row);
+    uint64_t o = new_obj(K_OPTION);
+    if (!r) return id(o);
+    for (size_t i = 0; i < r->nstacks; i++)
+        if (!strcmp(r->stacks[i].key, a[3]._string)) {
+            struct store_stack held = r->stacks[i];
+            uint64_t st = stack_of(held.item, held.damage, held.count, copy_data(held.data));
+            objs[o - 1].has = true;
+            objs[o - 1].val = id(st);
+            return id(o);
+        }
+    return id(o);
+}
+REGISTER("Store", "get_list_stack", ST_get_list_stack);
+static union grug_value ItemStack_matches(ARGS) {
+    UNUSED;
+    struct obj* x = get_obj(a[0]._id, K_ITEM_STACK);
+    struct obj* y = get_obj(a[1]._id, K_ITEM_STACK);
+    return boolean(!strcmp(objs[x->val._id - 1].str, objs[y->val._id - 1].str) && x->x == y->x
+                   && same_bag((size_t)x->seed, (size_t)y->seed));
+}
+REGISTER("ItemStack", "matches", ItemStack_matches);
+static union grug_value ItemStack_with_count(ARGS) {
+    UNUSED;
+    struct obj* x = get_obj(a[0]._id, K_ITEM_STACK);
+    double count = a[1]._number;
+    if (!(count >= 1 && is_whole(count))) return fail("ItemStack.with_count: The count has to be a whole number from 1, and was %g.", count);
+    uint64_t item = x->val._id;
+    double damage = x->x;
+    size_t data = copy_data((size_t)x->seed);
+    return id(stack_of(item, damage, count, data));
+}
+REGISTER("ItemStack", "with_count", ItemStack_with_count);
