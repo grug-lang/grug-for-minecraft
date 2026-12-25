@@ -1219,10 +1219,10 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
     }
 
     /**
-     * Gives the server's player the held item and sends the main inventory to its joined client.
-     * Alpha's server never mirrors a change to the player's own inventory by itself (it sends the
-     * inventory only when an item is picked up), so a joined client's hand would stay empty and a
-     * capture of it would show the bare arm.
+     * Gives the server's player the held item and sends the main inventory to its joined client,
+     * leaving the client's armor alone. Alpha's server never mirrors a change to the player's own
+     * inventory by itself (it sends the inventory only when an item is picked up), so a joined
+     * client's hand would stay empty and a capture of it would show the bare arm.
      */
     @Override
     public void setHeldItem(Object playerObj, Object itemObj) {
@@ -1247,12 +1247,14 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
         sendInventoryToPlayer((PlayerEntity) playerObj);
     }
 
-    /** Sends the main inventory of {@code player} to its joined client, when it has one. */
+    /**
+     * Sends the main inventory of {@code player} to its joined client, when it has one. The worn
+     * armor is not part of it: a run drops the client's inventory reports (#1981), so the server
+     * never hears of a piece put on there, and sending its own armor would strip it.
+     */
     private static void sendInventoryToPlayer(PlayerEntity player) {
         // The connection writes the packet later on its own thread, so it gets its own array.
         sendToPlayer(player, new PlayerInventoryPacket(-1, player.inventory.items.clone()));
-        // Type -3 is the worn armor, which a client keeps unless it is sent too (#3230).
-        sendToPlayer(player, new PlayerInventoryPacket(-3, player.inventory.armor.clone()));
     }
 
     /**
@@ -1270,6 +1272,8 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
         CARRIED_ITEMS.remove(player);
         sendCursorToPlayer(player, null);
         sendInventoryToPlayer(player);
+        // Type -3 is the worn armor, which a client keeps unless it is sent too (#3230).
+        sendToPlayer(player, new PlayerInventoryPacket(-3, player.inventory.armor.clone()));
     }
 
     /**

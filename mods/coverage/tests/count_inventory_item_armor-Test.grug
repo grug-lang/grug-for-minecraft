@@ -44,6 +44,13 @@ export tick(ctx: TestTickContext) {
         }
         ctx.clear_carried_item()
         ctx.close_screen()
+        # A set sends the server's inventory to a joined client, and an Alpha dedicated server never
+        # heard of the helmet, so the send must leave the armor the client wears alone. The count
+        # asks the client after it has taken the send.
+        stick: Item = item(resource_location("minecraft:stick"))
+        ctx.set_held_item(ctx.get_player(), stick)
+        ctx.assert(ctx.count_inventory_item(ctx.get_player(), stick) == 1, "The stick should be in the hand.")
+        ctx.assert(ctx.count_inventory_item(ctx.get_player(), helmet) == 1, "Setting the held item should keep the worn helmet.")
         # The reset the runner makes between tests has to take the worn piece off too, or every later
         # capture of the armor bar shows it. An Alpha dedicated server's client kept it.
         ctx.clear_inventory()
