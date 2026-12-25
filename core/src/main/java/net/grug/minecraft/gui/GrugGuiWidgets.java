@@ -82,6 +82,27 @@ public final class GrugGuiWidgets {
 
     /** One item a filtered slot lists, and how many the filtered slots may hold of it. */
     @GrugGenerated("record-equivalent: a value holder with no decisions")
+    /** One item's icon, drawn with no slot behind it. */
+    public static final class Icon {
+        /** The game's item, or null on a client that reads it by {@link #itemName}. */
+        public final Object item;
+
+        /** The name the two sides know the item by. */
+        public final String itemName;
+
+        public final int x;
+        public final int y;
+        public final String tooltip;
+
+        public Icon(Object item, String itemName, int x, int y, String tooltip) {
+            this.item = item;
+            this.itemName = itemName;
+            this.x = x;
+            this.y = y;
+            this.tooltip = tooltip;
+        }
+    }
+
     public static final class Filter {
         final int slot;
         final Object item;
@@ -94,6 +115,7 @@ public final class GrugGuiWidgets {
         }
     }
 
+    public final List<Icon> icons = new ArrayList<>();
     public final List<Button> buttons = new ArrayList<>();
     public final List<PressGrid> pressGrids = new ArrayList<>();
 

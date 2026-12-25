@@ -32,10 +32,6 @@ class PendingHostFunctions {
         unsupported("GUI.add_filtered_block_slot");
     }
 
-    public static void GUI_add_item(long a0, long a1, double a2, double a3, double a4, String a5) {
-        unsupported("GUI.add_item");
-    }
-
     public static void GUI_add_item_slot(long a0, String a1, double a2, double a3, double a4) {
         unsupported("GUI.add_item_slot");
     }

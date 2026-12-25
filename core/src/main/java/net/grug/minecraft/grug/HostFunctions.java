@@ -3226,6 +3226,36 @@ public class HostFunctions extends PendingHostFunctions {
         GrugShiftKey.heldByTest = shift;
     }
 
+    public static void GUI_add_item(
+            long guiId, long itemId, double damage, double x, double y, String tooltip) {
+        withEntity(
+                "GUI.add_item",
+                "GUI",
+                guiId,
+                gui ->
+                        withEntity(
+                                "GUI.add_item",
+                                "item",
+                                itemId,
+                                item -> {
+                                    GrugGuiBuilder builder = (GrugGuiBuilder) gui;
+                                    if (!layoutRecordFits(
+                                            "GUI.add_item",
+                                            builder.widgets.icons.size(),
+                                            "items")) {
+                                        return;
+                                    }
+                                    String name = GrugCore.getAdapter().itemName(item);
+                                    builder.widgets.icons.add(
+                                            new GrugGuiWidgets.Icon(
+                                                    item,
+                                                    name == null ? "" : name,
+                                                    (int) x,
+                                                    (int) y,
+                                                    tooltip));
+                                }));
+    }
+
     public static void GUI_set_size(long guiId, double width, double height) {
         withEntity(
                 "GUI.set_size",

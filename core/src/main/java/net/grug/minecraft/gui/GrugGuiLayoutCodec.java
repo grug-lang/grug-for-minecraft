@@ -164,6 +164,13 @@ public final class GrugGuiLayoutCodec {
         out.writeInt(widgets.fitBase);
         out.writeInt(widgets.fitReserved);
         out.writeInt(widgets.fitMaxRows);
+        writeCount(out, widgets.icons.size(), "icons");
+        for (GrugGuiWidgets.Icon icon : widgets.icons) {
+            writeText(out, icon.itemName);
+            out.writeInt(icon.x);
+            out.writeInt(icon.y);
+            writeText(out, icon.tooltip);
+        }
     }
 
     private static void readWidgets(DataInputStream in, boolean keep, GrugGuiWidgets widgets)
@@ -203,6 +210,16 @@ public final class GrugGuiLayoutCodec {
         widgets.fitBase = in.readInt();
         widgets.fitReserved = in.readInt();
         widgets.fitMaxRows = in.readInt();
+        int icons = readCount(in, "icons");
+        for (int i = 0; i < icons; i++) {
+            String itemName = readText(in, keep);
+            int x = in.readInt();
+            int y = in.readInt();
+            String tooltip = readText(in, keep);
+            if (keep) {
+                widgets.icons.add(new GrugGuiWidgets.Icon(null, itemName, x, y, tooltip));
+            }
+        }
     }
 
     /** Reads what {@link #write} wrote, refusing a text length no layout can hold. */

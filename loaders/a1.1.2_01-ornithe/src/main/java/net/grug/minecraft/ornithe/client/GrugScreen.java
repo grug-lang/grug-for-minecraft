@@ -1,8 +1,11 @@
 package net.grug.minecraft.ornithe.client;
 
+import net.grug.minecraft.core.GrugCore;
+import net.grug.minecraft.core.ModLoaderAdapter;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugSavedNumbers;
 import net.grug.minecraft.grug.GrugSavedStrings;
+import net.grug.minecraft.grug.GrugScreenItemDraw;
 import net.grug.minecraft.gui.GrugGuiBuilder;
 import net.grug.minecraft.gui.GrugGuiWidgets;
 import net.grug.minecraft.gui.GrugShiftKey;
@@ -458,7 +461,67 @@ public class GrugScreen extends InventoryMenuScreen {
                     image.width(),
                     image.height());
         }
+        drawIcons(x, y);
         drawButtons(x, y);
+    }
+
+    /** Draws the slotless item icons; a client finds each by the name the server sent. */
+    private void drawIcons(int left, int top) {
+        for (GrugGuiWidgets.Icon icon : layout.widgets.icons) {
+            Object item = icon.item != null ? icon.item : itemNamed(icon.itemName);
+            if (item != null) {
+                int y = icon.y < 0 ? icon.y + layout.height : icon.y;
+                GrugOverlayHost.drawItem(
+                        minecraft, new GrugScreenItemDraw(item, 1, left + icon.x, top + y));
+            }
+        }
+    }
+
+    private static Object itemNamed(String name) {
+        ModLoaderAdapter adapter = GrugCore.getAdapter();
+        int count = adapter.listedItemCount();
+        for (int index = 0; index < count; index++) {
+            Object item = adapter.listedItemByIndex(index);
+            if (name.equals(adapter.itemName(item))) {
+                return item;
+            }
+        }
+        return null;
+    }
+
+    /** The tooltip of the icon under the pointer, one line per {@code |}. */
+    private void drawIconTooltip(int mouseX, int mouseY) {
+        int left = (width - backgroundWidth) / 2;
+        int top = (height - backgroundHeight) / 2;
+        for (GrugGuiWidgets.Icon icon : layout.widgets.icons) {
+            int y = icon.y < 0 ? icon.y + layout.height : icon.y;
+            if (icon.tooltip.isEmpty()
+                    || mouseX < left + icon.x
+                    || mouseX >= left + icon.x + 16
+                    || mouseY < top + y
+                    || mouseY >= top + y + 16) {
+                continue;
+            }
+            String[] lines = icon.tooltip.split("\\|");
+            for (int line = 0; line < lines.length; line++) {
+                int textY = mouseY - 12 + line * 10;
+                fill(
+                        mouseX + 9,
+                        textY - 2,
+                        mouseX + 15 + textRenderer.getWidth(lines[line]),
+                        textY + 9,
+                        0xC0000000);
+                textRenderer.drawWithShadow(lines[line], mouseX + 12, textY, 0xFFFFFF);
+            }
+        }
+    }
+
+    @Override
+    public void render(int mouseX, int mouseY, float tickDelta) {
+        super.render(mouseX, mouseY, tickDelta);
+        GL11.glDisable(GL11.GL_DEPTH_TEST);
+        drawIconTooltip(mouseX, mouseY);
+        GL11.glEnable(GL11.GL_DEPTH_TEST);
     }
 
     /** Draws the buttons as the game's own, from its GUI sheet, with their labels. */

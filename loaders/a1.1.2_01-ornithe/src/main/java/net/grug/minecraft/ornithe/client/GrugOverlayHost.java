@@ -242,7 +242,7 @@ public final class GrugOverlayHost {
      * Set white before the icon, so it does not depend on the frame or on an earlier one, and put
      * the frame's own colour back in the finally below.
      */
-    private static void drawItem(Minecraft minecraft, GrugScreenItemDraw item) {
+    static void drawItem(Minecraft minecraft, GrugScreenItemDraw item) {
         if (item.count() == 0) return;
         Item drawn = drawnItem(item.item());
         if (drawn == null) return;
