@@ -347,6 +347,9 @@ fi
 # skipped less, or more, than it was asked to. The list is only a carry-over when a pull
 # request's base has the recorded map; a push to main, a dispatch and the fallbacks all leave it
 # empty, which changes nothing.
+#
+# A test the leg's own GRUG_CI_TESTS names is never carried over: it is what this leg is there to
+# run on its adapter, and carrying it over would leave the leg expecting and passing no test (#3237).
 GRUG_CI_COVERAGE_CARRY_OVER="${GRUG_CI_COVERAGE_CARRY_OVER:-}"
 if [ -n "${GRUG_CI_COVERAGE_CARRY_OVER//[[:space:]]/}" ]; then
   # Every carried name, which the message reports and the no-coverage guard counts.
@@ -354,6 +357,8 @@ if [ -n "${GRUG_CI_COVERAGE_CARRY_OVER//[[:space:]]/}" ]; then
   # The carried names the expected count above includes, which is what the count loses.
   carried=0
   carried_tests=" "
+  kept_carry_over=()
+  leg_tests=",${GRUG_CI_TESTS//[[:space:]]/},"
   # The comma appended here keeps read from dropping a last empty entry, such as the one in "a,".
   IFS=, read -r -a carry_over_list <<< "${GRUG_CI_COVERAGE_CARRY_OVER},"
   for test in "${carry_over_list[@]}"; do
@@ -376,6 +381,13 @@ if [ -n "${GRUG_CI_COVERAGE_CARRY_OVER//[[:space:]]/}" ]; then
     fi
     # A name repeated in the list counts once, as the runner treats it.
     case "$carried_tests" in *" ${test} "*) continue ;; esac
+    case "$leg_tests" in
+      *",${test},"*)
+        echo "==> ${test} is one of this leg's own GRUG_CI_TESTS, so it runs rather than being carried over"
+        continue
+        ;;
+    esac
+    kept_carry_over+=("$test")
     carried_tests="${carried_tests}${test} "
     carried_total=$((carried_total + 1))
     # A forwarded_ test is not in the expected count above, because a client's run skips it.
@@ -387,6 +399,9 @@ if [ -n "${GRUG_CI_COVERAGE_CARRY_OVER//[[:space:]]/}" ]; then
     esac
     carried=$((carried + 1))
   done
+  # The runner skips what this names, so it has to lose the leg's own tests too.
+  GRUG_CI_COVERAGE_CARRY_OVER=$(IFS=,; echo "${kept_carry_over[*]}")
+  export GRUG_CI_COVERAGE_CARRY_OVER
   # The carry-over subtracts only when the coverage mod's tests are counted at all: the mods
   # selection above may have left them out, in which case there is nothing to carry over.
   counting_coverage=true
@@ -450,8 +465,6 @@ if [ -n "${GRUG_CI_TESTS//[[:space:]]/}" ]; then
     # A name repeated in the list counts once, as the runner treats it.
     case "$selected_tests" in *" ${test} "*) continue ;; esac
     selected_tests="${selected_tests}${test} "
-    # A carried-over test is not run at all, so a selection that names one cannot count it.
-    case "${carried_tests:-}" in *" ${test} "*) continue ;; esac
     # A forwarded_ test runs only on a dedicated server that forwards client calls, as the initial
     # count above says.
     case "$test" in
@@ -459,6 +472,12 @@ if [ -n "${GRUG_CI_TESTS//[[:space:]]/}" ]; then
     esac
     selected_test_count=$((selected_test_count + 1))
   done
+  # `ALL 0 TESTS PASSED` would pass a leg that checked nothing. A leg that is meant to run none is
+  # boot-only, which leg-selection.py decides above and which empties GRUG_CI_TESTS.
+  if [ "$selected_test_count" -eq 0 ]; then
+    echo "==> ERROR: GRUG_CI_TESTS selects no test this run executes:${selected_tests}" >&2
+    exit 2
+  fi
   EXPECTED_TESTS=$selected_test_count
   echo "==> GRUG_CI_TESTS selects the tests of:${selected_tests}(${EXPECTED_TESTS} tests)"
 fi

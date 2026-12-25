@@ -1425,6 +1425,40 @@ class RunLoaderTest(unittest.TestCase):
         self.assertIn("carries over 1 coverage test(s)", result.stdout)
         self.assertIn("coverage/tests/a-Test.grug", result.stdout)
 
+    def test_a_legs_own_test_is_run_rather_than_carried_over(self):
+        # A pull request can carry over the very test a narrowed leg is there to run, which left the
+        # leg expecting 0 tests and passing having run none (#3237).
+        self.add_coverage_tests(["a", "b"])
+        shutil.copy(SCRIPTS / "leg-selection.py", self.tmp / ".github" / "scripts")
+        env = {
+            "GRUG_CI_TESTS": "coverage/tests/a-Test.grug",
+            "GRUG_CI_COVERAGE_CARRY_OVER": "coverage/tests/a-Test.grug,coverage/tests/b-Test.grug",
+        }
+        game = 'echo "carry-over=[$GRUG_CI_COVERAGE_CARRY_OVER]"\ncat "$FAKE_GRADLE_LOG"'
+        gradlew = self.tmp / "gradlew"
+        gradlew.write_text(GRADLE.replace('cat "$FAKE_GRADLE_LOG"', game))
+
+        result = self.run_script(self.selected_log(1), 0, env)
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("(1 tests)", result.stdout)
+        self.assertIn("carry-over=[coverage/tests/b-Test.grug]", result.stdout)
+
+        result = self.run_script(self.selected_log(0), 0, env)
+
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+
+    def test_a_test_selection_that_executes_nothing_fails(self):
+        self.add_coverage_tests(["forwarded_a"])
+        shutil.copy(SCRIPTS / "leg-selection.py", self.tmp / ".github" / "scripts")
+
+        result = self.run_script(
+            self.selected_log(0), 0, {"GRUG_CI_TESTS": "coverage/tests/forwarded_a-Test.grug"}
+        )
+
+        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assertIn("selects no test this run executes", result.stderr)
+
     def test_a_carried_over_forwarded_test_is_not_subtracted_from_the_expected_count(self):
         # The expected count leaves a forwarded_ test out, because a client's run never counts it.
         # Carrying one over has to subtract nothing then: the game skips it either way, so
