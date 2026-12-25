@@ -8,8 +8,7 @@
 # the block and opens neither, and a click on a storage or conversion monitor opens neither, as
 # AbstractPartMonitor.showNetworkInfo answers false.
 # Deviations from the reference:
-# - Other machines' screens do not show the tool's upgrade slots, and hiding facades changes
-#   nothing until a renderer reads it.
+# - Hiding facades changes nothing until a renderer reads the flag.
 # - A click on a part with a screen opens that screen instead of the status, since the cable bus's
 #   own use runs first (the reference's onItemUseFirst runs before it).
 # - The clicked face stands in for the reference's hit vector when it looks for a monitor.
