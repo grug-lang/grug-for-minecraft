@@ -6112,6 +6112,35 @@ public class HostFunctions extends PendingHostFunctions {
                 0.0);
     }
 
+    /** One of the extra stacks an item or block listed in init(), or empty past the last. */
+    public static long TestTickContext_get_listed_stack(long contextId, long itemId, double index) {
+        String method = "TestTickContext.get_listed_stack";
+        if (!requireTickContext(method, contextId)) return stackOption(null);
+        return withStacks(
+                method,
+                "item",
+                itemId,
+                (stacks, item) -> {
+                    String name = GrugCore.getAdapter().itemName(item);
+                    GrugItemData items = GrugDeclarations.declaredItems.get(name);
+                    GrugBlockData blocks = GrugDeclarations.declaredBlocks.get(name);
+                    List<GrugStore> listed =
+                            items != null && !items.listedStacks.isEmpty()
+                                    ? items.listedStacks
+                                    : blocks != null ? blocks.listedStacks : null;
+                    if (listed == null
+                            || index < 0
+                            || index >= listed.size()
+                            || index != Math.floor(index)) {
+                        return stackOption(null);
+                    }
+                    Object stack = GrugCore.getAdapter().createItemStack(item, 0, 1);
+                    stacks.setDataId(stack, GrugStore.newBag(listed.get((int) index)));
+                    return stackOption(stack);
+                },
+                0L);
+    }
+
     public static long ItemStack_get_data(long stackId) {
         return withStacks(
                 "ItemStack.get_data",

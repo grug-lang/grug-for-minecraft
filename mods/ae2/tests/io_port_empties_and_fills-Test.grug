@@ -48,6 +48,8 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
         } else {
             ctx.assert(port.get_item_in_slot(0).has(), "An unpowered HIGH_SIGNAL port must not move its cell.")
+            # Alpha drops a torch with nothing under it.
+            level.place_block(x, y - 2, z + 1, "minecraft:stone")
             level.place_block(x, y - 1, z + 1, "minecraft:redstone_torch")
             guard = 0
             step = 2

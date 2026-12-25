@@ -131,6 +131,9 @@ export tick(ctx: TestTickContext) {
     # Cooling lava leaves obsidian.
     if step == 9 {
         _charge(ctx, player, 200000.0)
+        # The water placed above has spread, and Alpha hardens lava beside it at once.
+        level.place_block(x + 3, y, z + 1, "minecraft:stone")
+        level.place_block(x + 2, y, z + 2, "minecraft:stone")
         level.place_block(x + 2, y, z + 1, "minecraft:lava")
         ctx.use_block_face(level, x + 2, y, z + 1, 1)
         step = 10

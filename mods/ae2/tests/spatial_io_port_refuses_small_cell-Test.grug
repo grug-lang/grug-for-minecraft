@@ -38,6 +38,8 @@ export tick(ctx: TestTickContext) {
                 level.place_block(x + 1, y + 1, z + 1, "minecraft:stone")
                 port.set_item_in_slot(0, item(resource_location("grug:me_2_cubed_spatial_storage_cell")), 1)
                 port.set_saved_number("buffer", 1617717.0)
+                # Alpha drops a torch with nothing under it.
+                level.place_block(x - 1, y - 2, z, "minecraft:stone")
                 level.place_block(x - 1, y - 1, z, "minecraft:redstone_torch")
                 step = 2
                 ctx.not_done()

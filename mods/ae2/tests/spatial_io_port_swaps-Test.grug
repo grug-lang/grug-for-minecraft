@@ -43,6 +43,8 @@ export tick(ctx: TestTickContext) {
                 ctx.assert(required == 66607, "The reference's power formula asks for 66607 AE.")
                 _stone(level, x, y, z)
                 port.set_item_in_slot(0, item(resource_location("grug:me_2_cubed_spatial_storage_cell")), 1)
+                # Alpha drops a torch with nothing under it.
+                level.place_block(x - 1, y - 2, z, "minecraft:stone")
                 level.place_block(x - 1, y - 1, z, "minecraft:redstone_torch")
                 step = 2
                 ctx.not_done()

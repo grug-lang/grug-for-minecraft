@@ -53,6 +53,8 @@ export tick(ctx: TestTickContext) {
         } else {
             chest: BlockEntity = level.get_block_entity(x + 1, y, z - 1).unwrap()
             ctx.assert(chest.count_item_in_inventory(item(resource_location("minecraft:oak_planks")), 0) == 10, "An unpowered HIGH_SIGNAL bus should sleep.")
+            # Alpha drops a torch with nothing under it.
+            level.place_block(x + 1, y - 2, z, "minecraft:stone")
             level.place_block(x + 1, y - 1, z, "minecraft:redstone_torch")
             step = 3
             ctx.not_done()

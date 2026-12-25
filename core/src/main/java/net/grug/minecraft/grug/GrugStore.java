@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.UUID;
 import java.util.WeakHashMap;
 
 /**
@@ -78,6 +79,34 @@ public final class GrugStore {
      */
     static synchronized GrugStore forBag(String id) {
         return BY_BAG.computeIfAbsent(id, name -> new GrugStore());
+    }
+
+    /**
+     * Gives a new stack data id its own copy of {@code source}'s rows, which is how an extra listed
+     * stack starts with the data its item declared.
+     */
+    static synchronized String newBag(GrugStore source) {
+        String id = UUID.randomUUID().toString();
+        GrugStore bag = forBag(id);
+        for (Map.Entry<String, Row> entry : source.rows.entrySet()) {
+            Row from = entry.getValue();
+            List<Record> records = null;
+            if (from.records != null) {
+                records = new ArrayList<>();
+                for (Record record : from.records) {
+                    Record copy = new Record();
+                    copy.numbers.putAll(record.numbers);
+                    copy.texts.putAll(record.texts);
+                    copy.items.putAll(record.items);
+                    copy.stacks.putAll(record.stacks);
+                    records.add(copy);
+                }
+            }
+            Row row = new Row(records);
+            row.number = from.number;
+            bag.rows.put(entry.getKey(), row);
+        }
+        return id;
     }
 
     private static final Map<Object, GrugStore> BY_ENTITY = new WeakHashMap<>();

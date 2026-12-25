@@ -2866,17 +2866,19 @@ local _batch_16(ctx: TestTickContext, level: Level, x: number, y: number, z: num
 
 local _batch_17(ctx: TestTickContext, level: Level, x: number, y: number, z: number) {
     # 272: tools_paintballs_170.json
-    grid272: BlockEntity = _grid(ctx, level, x - 6 + 6, y + 1, z - 6 + 5)
-    grid272.set_item_in_slot(0, item(resource_location("grug:me_matter_ball")), 1)
-    grid272.set_item_in_slot(1, item(resource_location("grug:me_matter_ball")), 1)
-    grid272.set_item_in_slot(2, item(resource_location("grug:me_matter_ball")), 1)
-    grid272.set_item_in_slot(3, item(resource_location("grug:me_matter_ball")), 1)
-    grid272.set_item_in_slot(4, item(resource_location("minecraft:purple_dye")), 1)
-    grid272.set_item_in_slot(5, item(resource_location("grug:me_matter_ball")), 1)
-    grid272.set_item_in_slot(6, item(resource_location("grug:me_matter_ball")), 1)
-    grid272.set_item_in_slot(7, item(resource_location("grug:me_matter_ball")), 1)
-    grid272.set_item_in_slot(8, item(resource_location("grug:me_matter_ball")), 1)
-    _check(ctx, grid272, 272, item(resource_location("grug:me_paint_ball_purple")), 8)
+    if find_item(resource_location("minecraft:purple_dye")).has() {
+        grid272: BlockEntity = _grid(ctx, level, x - 6 + 6, y + 1, z - 6 + 5)
+        grid272.set_item_in_slot(0, item(resource_location("grug:me_matter_ball")), 1)
+        grid272.set_item_in_slot(1, item(resource_location("grug:me_matter_ball")), 1)
+        grid272.set_item_in_slot(2, item(resource_location("grug:me_matter_ball")), 1)
+        grid272.set_item_in_slot(3, item(resource_location("grug:me_matter_ball")), 1)
+        grid272.set_item_in_slot(4, item(resource_location("minecraft:purple_dye")), 1)
+        grid272.set_item_in_slot(5, item(resource_location("grug:me_matter_ball")), 1)
+        grid272.set_item_in_slot(6, item(resource_location("grug:me_matter_ball")), 1)
+        grid272.set_item_in_slot(7, item(resource_location("grug:me_matter_ball")), 1)
+        grid272.set_item_in_slot(8, item(resource_location("grug:me_matter_ball")), 1)
+        _check(ctx, grid272, 272, item(resource_location("grug:me_paint_ball_purple")), 8)
+    }
 
     # 273: tools_paintballs_171.json
     if find_item(resource_location("minecraft:cyan_dye")).has() {

@@ -303,11 +303,6 @@ class PendingHostFunctions {
         unsupported("TestTickContext.dispense");
     }
 
-    public static long TestTickContext_get_listed_stack(long a0, long a1, double a2) {
-        unsupported("TestTickContext.get_listed_stack");
-        return 0L;
-    }
-
     public static double TestTickContext_item_bar(long a0, long a1) {
         unsupported("TestTickContext.item_bar");
         return 0;
