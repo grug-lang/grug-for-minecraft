@@ -2421,6 +2421,14 @@ public class GrugTestRunner {
     public void abandon() {
         finished = true;
         GrugTestState.testRunActive = false;
+        GrugEntities.endTestEntities();
+        if (currentEntityHandle != 0) {
+            ops.destroyEntity(currentEntityHandle);
+            currentEntityHandle = 0;
+            currentTickFnId = Grug.INVALID_GRUG_EXPORT_FN_ID;
+        }
+        // The next world's player is not held at the pose of a room that is gone.
+        GrugTestPlayerPin.release();
         GrugTestState.testExpectedError = null;
         GrugTestState.testOrigin = null;
         GrugTestState.movedEye = null;
