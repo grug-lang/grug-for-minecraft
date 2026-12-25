@@ -9,7 +9,9 @@ import java.util.function.IntPredicate;
  * above 255, a second array with one nibble per cell for the rest. The nibble of an even cell is
  * the low half of its byte, as in the game's own block metadata arrays, so a region of the one
  * array is found at the same offsets as a region of the other. A chunk without such a block has no
- * second array (null), so it saves and behaves as it did before (#3196).
+ * second array (null), so it saves and behaves as it did before (#3196). A second array whose
+ * nibbles have all returned to zero is kept in memory, and {@link #toSave} leaves it out of the
+ * save.
  */
 public final class GrugExtendedIds {
     @GrugGenerated("utility class: never instantiated")
@@ -68,6 +70,14 @@ public final class GrugExtendedIds {
         int shift = (cell & 1) << 2;
         high[cell >> 1] = (byte) ((high[cell >> 1] & ~(0xF << shift)) | ((id >> 8) << shift));
         return high;
+    }
+
+    /**
+     * The high array a chunk's save has to write: none once no cell has a high bit left, so such a
+     * chunk is saved like one that never held a block above 255 (#3232).
+     */
+    public static byte[] toSave(byte[] high) {
+        return high != null && anySet(high, 0, high.length) ? high : null;
     }
 
     /**

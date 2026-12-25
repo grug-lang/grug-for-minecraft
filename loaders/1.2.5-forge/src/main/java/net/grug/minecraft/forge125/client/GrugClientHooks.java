@@ -23,6 +23,7 @@ import net.grug.minecraft.grug.GrugModsWatcher;
 import net.grug.minecraft.grug.GrugOwnedScreens;
 import net.grug.minecraft.grug.GrugReference;
 import net.grug.minecraft.grug.GrugScreenshots;
+import net.grug.minecraft.grug.GrugSheetAnimator;
 import net.minecraft.client.Minecraft;
 import net.minecraft.src.EntityPlayer;
 import net.minecraft.src.GrugTitleButton;
@@ -236,7 +237,8 @@ public class GrugClientHooks implements ITickHandler {
         savedRenderDistance = -1;
         restoreParticlesAfterRun(minecraft);
         System.clearProperty(FOG_PROPERTY);
-        if (minecraft.renderGlobal != null) {
+        // A run abandoned on the title screen has no world to rebuild the renderers for.
+        if (minecraft.renderGlobal != null && minecraft.theWorld != null) {
             minecraft.renderGlobal.loadRenderers();
         }
     }
@@ -437,6 +439,12 @@ public class GrugClientHooks implements ITickHandler {
         if (minecraft.renderEngine != null) {
             GrugTextures.register(minecraft.renderEngine);
             GrugItemRenderer.register();
+            // A held sprite goes back to its first frame even while the game is paused, which a
+            // headless run always is, and otherwise a pause stops it as it stops water (#3224).
+            boolean held =
+                    GrugSheetAnimator.held(
+                            GrugReference.isAnimationFrozen(), testRunner != null, controlRun);
+            if (held || !minecraft.isGamePaused) GrugTextures.tick(held);
         }
 
         if ("true".equals(System.getenv("GRUG_CI")) && !ciTestsRan) {
@@ -478,6 +486,8 @@ public class GrugClientHooks implements ITickHandler {
         // between passes leaves the world without a player for a moment, and a tick with no player
         // is not a test's tick: the runner holds its own boundary until the world is back (#2145).
         if (testRunner != null) {
+            // Quitting to the title screen ends the run, which the end below then cleans up.
+            testRunner.abandonOnLostWorld(minecraft.theWorld != null);
             if (minecraft.thePlayer != null) {
                 testRunner.tick(minecraft.thePlayer);
             } else {

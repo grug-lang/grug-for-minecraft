@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * The host entities a game object stands behind: the weak table every entity id resolves through,
@@ -17,7 +18,7 @@ public final class GrugEntities {
     private GrugEntities() {}
 
     public static final WeakGrugValueMap entityData = new WeakGrugValueMap();
-    private static final Map<GrugEntityType, Integer> nextEntityIndices = new HashMap<>();
+    private static final Map<GrugEntityType, Integer> nextEntityIndices = new ConcurrentHashMap<>();
 
     public static Object currentlyInitializingBlockEntity = null;
 
@@ -81,8 +82,21 @@ public final class GrugEntities {
         }
     }
 
+    /**
+     * Creates a host entity rooted in {@link #fnEntities}, under the state lock.
+     *
+     * <p>{@link #fnEntities} is swapped only inside the lock, so reading it outside could root the
+     * entity in another thread's temporary list, which is dropped when that call returns. In 1.20.6
+     * single player the client's prediction of a block use adds its entities while the integrated
+     * server's calls run (#3254).
+     */
     public static long addEntity(GrugEntityType type, Object object) {
-        return addEntity(type, object, fnEntities);
+        GrugStateLock.lock();
+        try {
+            return addEntity(type, object, fnEntities);
+        } finally {
+            GrugStateLock.unlock();
+        }
     }
 
     /**
@@ -96,8 +110,8 @@ public final class GrugEntities {
      */
     public static long addEntity(GrugEntityType type, Object object, List<GrugObject> roots) {
         GrugObject grugObject = new GrugObject(type, object);
-        int index = nextEntityIndices.get(type);
-        nextEntityIndices.put(type, index + 1);
+        // Atomic because a caller with its own root list does not take the state lock.
+        int index = nextEntityIndices.merge(type, 1, Integer::sum) - 1;
         long id = hostEntityId(type, index);
 
         entityData.put(id, grugObject);
@@ -161,7 +175,14 @@ public final class GrugEntities {
      * removing its id is what makes a saved context stale rather than a context from a later pass.
      */
     public static void removeEntity(long id) {
-        removeEntity(id, fnEntities);
+        // Under the lock for the reason addEntity is: another thread's temporary list would be
+        // unrooted from instead, leaving the entity rooted for the session.
+        GrugStateLock.lock();
+        try {
+            removeEntity(id, fnEntities);
+        } finally {
+            GrugStateLock.unlock();
+        }
     }
 
     /**
@@ -209,16 +230,23 @@ public final class GrugEntities {
      * that can still use them. See #93.
      */
     public static void clearRoots(List<GrugObject> roots) {
-        List<GrugObject> released;
-        synchronized (roots) {
-            released = new ArrayList<>(roots);
-            roots.clear();
-        }
-        List<GrugObject> running = fnEntities;
-        if (running != roots && running != retainedFnEntities) {
-            synchronized (running) {
-                running.addAll(released);
+        // Under the lock for the reason addEntity is: another thread's temporary list would be
+        // handed the released entities, and a block entity's list keeps them for its lifetime.
+        GrugStateLock.lock();
+        try {
+            List<GrugObject> released;
+            synchronized (roots) {
+                released = new ArrayList<>(roots);
+                roots.clear();
             }
+            List<GrugObject> running = fnEntities;
+            if (running != roots && running != retainedFnEntities) {
+                synchronized (running) {
+                    running.addAll(released);
+                }
+            }
+        } finally {
+            GrugStateLock.unlock();
         }
     }
 

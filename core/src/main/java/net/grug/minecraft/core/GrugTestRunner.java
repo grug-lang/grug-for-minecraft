@@ -2424,15 +2424,47 @@ public class GrugTestRunner {
      * that quits to the title screen (#1276).
      *
      * <p>Nothing of a finished run happens here: no test is failed or passed, no times are written
-     * and the room is not destroyed, because the world it was built in is gone. What it does is
-     * stop the run from owning anything a live run owns, so a host function error that arrives
-     * afterwards is reported to the log and chat instead of being recorded for a run that will
-     * never tick again and left for the next run's first test to inherit. See {@link
-     * GrugTestState#testRunActive}.
+     * and nothing in the world is touched, because the world it was built in is gone. What it does
+     * is stop the run from owning anything a live run owns, such as the fast game clock and the
+     * blocks it would put back, so a host function error that arrives afterwards is reported to the
+     * log and chat instead of being recorded for a run that will never tick again and left for the
+     * next run's first test to inherit. See {@link GrugTestState#testRunActive}.
      */
     public void abandon() {
         finished = true;
         GrugTestState.testRunActive = false;
+        GrugEntities.endTestEntities();
+        if (currentEntityHandle != 0) {
+            ops.destroyEntity(currentEntityHandle);
+            currentEntityHandle = 0;
+            currentTickFnId = Grug.INVALID_GRUG_EXPORT_FN_ID;
+        }
+        // The next world's player is not held at the pose of a room that is gone.
+        GrugTestPlayerPin.release();
+        GrugTestState.testExpectedError = null;
+        GrugTestState.testOrigin = null;
+        GrugTestState.movedEye = null;
+        GrugTestState.maxTestTicks = DEFAULT_MAX_TEST_TICKS;
+        GrugTestState.testStartNanos = -1;
+        GrugRunWindow.forgetParkPoint();
+        GrugFrameRequest.endTest();
+        restoreGameSpeed();
+        restoreForcedNormalization();
+        GrugUnloadedBlockEntities.clear();
+        GrugTemporaryBlocks.forget();
+    }
+
+    /**
+     * Abandons a run that drives the client's own game once that game has no world, which is what
+     * quitting to the title screen leaves (#3235), and answers whether it did. A reload the runner
+     * asked for takes the world away on purpose, so it keeps the run. A loader calls this on every
+     * tick of its run and then ends the run the way it ends a finished one.
+     */
+    public boolean abandonOnLostWorld(boolean worldPresent) {
+        if (finished || worldPresent || boxBuilder.levelReloadPending()) return false;
+        System.out.println("[GRUG CI] The world is gone, so the run is abandoned");
+        abandon();
+        return true;
     }
 
     /**

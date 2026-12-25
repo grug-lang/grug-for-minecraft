@@ -522,7 +522,14 @@ public class ClientForgeAdapter extends ForgeAdapter {
         // A dedicated server has no client timer, and its tick rate is the server's own to set.
         if (getSide() != GrugSide.CLIENT) return false;
         MinecraftServer server = Minecraft.getInstance().getSingleplayerServer();
-        if (server == null) return false;
+        if (server == null) {
+            // A run abandoned because its server is gone still gives the client its clock back.
+            if (speed <= 1) {
+                GrugGameClock.speed = 1.0F;
+                GrugGameClock.LOCKSTEP.stop();
+            }
+            return false;
+        }
         if (speed > 1) {
             GrugGameClock.LOCKSTEP.start();
             GrugGameClock.speed = (float) speed;

@@ -187,11 +187,15 @@ public class GrugResourcePack extends AbstractFileResourcePack {
                 File targetDir = new File(modDir, baseDir + "/" + namespace + "/" + diskPrefix);
                 if (targetDir.exists() && targetDir.isDirectory()) {
                     try (java.util.stream.Stream<Path> stream = Files.walk(targetDir.toPath())) {
+                        // A listed texture gets its animation only from a .mcmeta listed with
+                        // it, so those are listed too (#3224).
                         stream.filter(Files::isRegularFile)
                                 .filter(
                                         p -> {
                                             String str = p.toString();
-                                            return str.endsWith(".png") || str.endsWith(".json");
+                                            return str.endsWith(".png")
+                                                    || str.endsWith(".png.mcmeta")
+                                                    || str.endsWith(".json");
                                         })
                                 .forEach(
                                         p -> {

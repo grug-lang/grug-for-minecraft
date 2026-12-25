@@ -241,7 +241,8 @@ public class GrugClientHooks {
         }
         minecraft.options.viewDistance = savedViewDistance;
         savedViewDistance = -1;
-        if (minecraft.worldRenderer != null) {
+        // A run abandoned on the title screen has no world to rebuild the renderers for.
+        if (minecraft.worldRenderer != null && minecraft.world != null) {
             minecraft.worldRenderer.reload();
         }
     }
@@ -446,6 +447,8 @@ public class GrugClientHooks {
         // without a player for a moment, and a tick with no player is not a test's tick: the runner
         // holds its own boundary until the world is back (#2145).
         if (testRunner != null) {
+            // Quitting to the title screen ends the run, which the end below then cleans up.
+            testRunner.abandonOnLostWorld(minecraft.world != null);
             if (minecraft.player != null) {
                 testRunner.tick(minecraft.player);
             } else {

@@ -91,6 +91,17 @@ public final class GrugTextures {
     }
 
     /**
+     * Advances the animated sprites one game tick.
+     *
+     * @param held whether they stay on their first frame
+     */
+    public static void tick(boolean held) {
+        for (GrugStaticTexture texture : REGISTERED) {
+            texture.tick(held);
+        }
+    }
+
+    /**
      * Draws every item texture onto its tile of grug's own sheets and uploads each sheet under its
      * name. The game finds no file of that name, so {@code getTexture} only makes the id, and
      * {@code setupTexture} fills it. A later {@code refreshTextures} finds no file either and

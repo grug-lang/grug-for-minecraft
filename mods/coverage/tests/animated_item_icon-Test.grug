@@ -1,7 +1,8 @@
-# An animated item texture on the grug sheets of Alpha and Beta (#3064). The texture's .png.mcmeta
-# lists its frames as [1, 0], and a test run holds the first listed frame, so the icon is the
-# image's lower half: green beside blue. The red upper half means the file was not read. The
-# playing order and the timing are pinned by GrugSheetAnimatorTest, because a test run holds the sprite.
+# An animated item texture on the loaders that did not play it: the grug sheets of Alpha and Beta
+# (#3064), the atlas tile of 1.2.5 and StationAPI's atlas (#3224). The texture's .png.mcmeta lists its
+# frames as [1, 0], and a test run holds the first listed frame, so the icon is the image's lower
+# half: green beside blue. The red upper half means the file was not read. The playing order and the
+# timing are pinned by GrugSheetAnimatorTest, because a test run holds the sprite.
 
 export tick(ctx: TestTickContext) {
     if ctx.current_tick() == 0 {
@@ -17,8 +18,8 @@ export tick(ctx: TestTickContext) {
         # The panel is only on screen once a frame holding it has been drawn, as in the other GUI tests.
         ctx.not_done()
     } else {
-        # Only Alpha and Beta draw this sprite from a grug sheet, so only they have goldens here.
-        if me.loader_name() == "a1.1.2_01-ornithe" or me.loader_name() == "b1.7.3-ornithe" {
+        # The Forge loaders after 1.2.5 hand the file to the game, so they have no goldens here.
+        if me.loader_name() == "a1.1.2_01-ornithe" or me.loader_name() == "b1.7.3-ornithe" or me.loader_name() == "b1.7.3-stationapi" or me.loader_name() == "1.2.5-forge" {
             ctx.screenshot().equals(r"screenshots/animated_item_icon", 466, 162, 514, 210)
         }
         ctx.close_screen()
