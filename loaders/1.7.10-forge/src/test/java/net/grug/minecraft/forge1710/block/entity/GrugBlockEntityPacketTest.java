@@ -61,6 +61,24 @@ class GrugBlockEntityPacketTest {
         assertFalse(packet.getNbtCompound().getBoolean("GrugRedraw"));
     }
 
+    @Test
+    void onlyADescriptionPacketRedrawsTheClientCopy() {
+        GrugBlockEntity server = new GrugBlockEntity();
+        final int[] redraws = {0};
+        GrugBlockEntity client =
+                new GrugBlockEntity() {
+                    @Override
+                    public void redraw() {
+                        redraws[0]++;
+                    }
+                };
+
+        client.onDataPacket(null, server.savedDataPackets(false).get(0));
+        assertEquals(0, redraws[0]);
+        client.onDataPacket(null, (S35PacketUpdateTileEntity) server.getDescriptionPacket());
+        assertEquals(1, redraws[0]);
+    }
+
     /**
      * The game writes a packet's compressed NBT length as a signed short (#3184), so this runs each
      * packet through the game's own encode and decode.
