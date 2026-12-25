@@ -216,6 +216,18 @@ public final class GrugModels {
         return "assets/" + namespace + "/textures/" + path + ".png";
     }
 
+    /**
+     * The reference {@link #texturePath} answers {@code path} for, or null when it is not a PNG
+     * under a namespace's textures.
+     */
+    static String textureReference(String path) {
+        String[] parts = path.split("/", 4);
+        if (parts.length < 4 || !parts[2].equals("textures") || !path.endsWith(".png")) {
+            return null;
+        }
+        return parts[1] + ":" + parts[3].substring(0, parts[3].length() - ".png".length());
+    }
+
     /** Forgets every parsed model, so the next draw reads the files again. */
     public static synchronized void clearCache() {
         CACHE.clear();
@@ -456,7 +468,10 @@ public final class GrugModels {
             uvs[corner * 2] = (turned < 2 ? uv[0] : uv[2]) / 16.0;
             uvs[corner * 2 + 1] = (turned == 1 || turned == 2 ? uv[3] : uv[1]) / 16.0;
         }
-        return new GrugQuad(texture, side, cullSide, positions, uvs);
+        JsonElement written = face.get("texture");
+        String key =
+                written.getAsString().startsWith("#") ? written.getAsString().substring(1) : null;
+        return new GrugQuad(texture, side, cullSide, positions, uvs, key, false);
     }
 
     /**

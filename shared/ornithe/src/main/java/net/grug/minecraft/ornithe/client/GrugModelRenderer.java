@@ -180,12 +180,16 @@ public final class GrugModelRenderer {
                                 quad.cullSide())) {
                     continue;
                 }
-                float[][] lit = flat ? null : litCorners(renderer, block, x, y, z, quad);
+                boolean bright = quad.bright();
+                float[][] lit =
+                        flat || bright ? null : litCorners(renderer, block, x, y, z, quad);
                 if (lit == null) {
                     float light =
-                            flat
-                                    ? block.getBrightness(world, x, y, z)
-                                    : block.getBrightness(world, nx, ny, nz) * SHADE[side];
+                            bright
+                                    ? 1.0F
+                                    : flat
+                                            ? block.getBrightness(world, x, y, z)
+                                            : block.getBrightness(world, nx, ny, nz) * SHADE[side];
                     tesselator.color(light, light, light);
                 }
                 double maxU =
@@ -251,7 +255,8 @@ public final class GrugModelRenderer {
                     continue;
                 }
                 tesselator.begin();
-                tesselator.color(brightness, brightness, brightness);
+                float light = quad.bright() ? 1.0F : brightness;
+                tesselator.color(light, light, light);
                 for (int corner = 0; corner < 4; corner++) {
                     int submitted = quad.submittedCorner(corner);
                     tesselator.vertex(

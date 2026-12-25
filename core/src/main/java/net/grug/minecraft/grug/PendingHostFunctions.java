@@ -465,14 +465,6 @@ class PendingHostFunctions {
         return 0L;
     }
 
-    public static void RenderContext_set_full_bright(long a0, boolean a1) {
-        unsupported("RenderContext.set_full_bright");
-    }
-
-    public static void RenderContext_set_model_texture(long a0, String a1, String a2) {
-        unsupported("RenderContext.set_model_texture");
-    }
-
     public static void RenderFrameContext_draw_flat_item(
             long a0, long a1, double a2, double a3, double a4, double a5, double a6) {
         unsupported("RenderFrameContext.draw_flat_item");

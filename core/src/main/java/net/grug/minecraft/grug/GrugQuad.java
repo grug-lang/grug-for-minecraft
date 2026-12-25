@@ -1,5 +1,7 @@
 package net.grug.minecraft.grug;
 
+import java.util.Map;
+
 /**
  * One textured face of a model element, as the draw_model host function recorded it during a block
  * entity's render pass.
@@ -28,6 +30,11 @@ public final class GrugQuad {
     private final double[] positions;
     private final double[] uvs;
 
+    /** The texture variable the face names, without its {@code #}, or null when it names a file. */
+    private final String key;
+
+    private final boolean bright;
+
     /**
      * @param texture the texture reference, namespace and all, such as {@code
      *     grug:block/redstone_engine_base}
@@ -35,11 +42,48 @@ public final class GrugQuad {
      * @param uvs the four corners' u and v, eight numbers in corner order
      */
     public GrugQuad(String texture, int side, int cullSide, double[] positions, double[] uvs) {
+        this(texture, side, cullSide, positions, uvs, null, false);
+    }
+
+    GrugQuad(
+            String texture,
+            int side,
+            int cullSide,
+            double[] positions,
+            double[] uvs,
+            String key,
+            boolean bright) {
         this.texture = texture;
         this.side = side;
         this.cullSide = cullSide;
         this.positions = positions.clone();
         this.uvs = uvs.clone();
+        this.key = key;
+        this.bright = bright;
+    }
+
+    /** Whether the face is drawn at full brightness, whatever the world's light. */
+    public boolean bright() {
+        return bright;
+    }
+
+    /**
+     * This face with the texture a render pass gave its variable, and full bright when the pass
+     * asked for that.
+     */
+    GrugQuad dressed(Map<String, String> textures, boolean fullBright) {
+        String replaced = key == null ? null : textures.get(key);
+        if (replaced == null && !fullBright) {
+            return this;
+        }
+        return new GrugQuad(
+                replaced == null ? texture : replaced,
+                side,
+                cullSide,
+                positions,
+                uvs,
+                key,
+                bright || fullBright);
     }
 
     /** The texture reference, such as {@code grug:block/redstone_engine_base}. */
@@ -131,7 +175,7 @@ public final class GrugQuad {
             turned[corner * 3 + from] = 0.5 + a * cos + b * sin;
             turned[corner * 3 + to] = 0.5 - a * sin + b * cos;
         }
-        return new GrugQuad(texture, side, cullSide, turned, uvs);
+        return new GrugQuad(texture, side, cullSide, turned, uvs, key, bright);
     }
 
     /**
@@ -146,7 +190,7 @@ public final class GrugQuad {
             moved[corner * 3 + 1] += dy;
             moved[corner * 3 + 2] += dz;
         }
-        return new GrugQuad(texture, side, cullSide, moved, uvs);
+        return new GrugQuad(texture, side, cullSide, moved, uvs, key, bright);
     }
 
     /** One counter-clockwise quarter turn about the axis, 0 for x, 1 for y and 2 for z. */
@@ -161,7 +205,13 @@ public final class GrugQuad {
             turned[corner * 3 + to] = 0.5 + a;
         }
         return new GrugQuad(
-                texture, turnedSide(side, from, to), turnedSide(cullSide, from, to), turned, uvs);
+                texture,
+                turnedSide(side, from, to),
+                turnedSide(cullSide, from, to),
+                turned,
+                uvs,
+                key,
+                bright);
     }
 
     /**

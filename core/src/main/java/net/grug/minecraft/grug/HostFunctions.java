@@ -6690,6 +6690,29 @@ public class HostFunctions extends PendingHostFunctions {
         }
     }
 
+    public static void RenderContext_set_model_texture(long contextId, String key, String texture) {
+        String method = "RenderContext.set_model_texture";
+        if (!requireContext(method, contextId)) return;
+        if (!texture.startsWith("assets/") || !texture.endsWith(".png")) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr, method + ": " + texture + " is not a PNG under assets/.");
+            return;
+        }
+        String reference = GrugModels.textureReference(texture);
+        File file = GrugResourceIndex.assetsPath(GrugCore.getAdapter().getGrugModsDirectory(), texture);
+        if (reference == null || file == null || !file.isFile()) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr, method + ": There is no texture at " + texture + ".");
+            return;
+        }
+        GrugRenderPass.setModelTexture(key, reference);
+    }
+
+    public static void RenderContext_set_full_bright(long contextId, boolean full) {
+        if (!requireContext("RenderContext.set_full_bright", contextId)) return;
+        GrugRenderPass.setFullBright(full);
+    }
+
     /**
      * Draws a model JSON's elements, each face with the texture the model names for it, turned
      * about the block's centre by multiples of 90 degrees, which is how a model renderer faces one
