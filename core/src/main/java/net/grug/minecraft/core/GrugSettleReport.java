@@ -38,8 +38,15 @@ public final class GrugSettleReport {
     /** How many false answers each part has been in since the test started. */
     private static final Map<Arm, Integer> COUNTS = new EnumMap<>(Arm.class);
 
-    /** What made the last answer false, or null when it was settled or nothing has reported. */
+    /** What made the last false answer false, or null when this test has had none. */
     private static String last;
+
+    /**
+     * The settled answers given since {@link #last}. A wait that holds for several settled answers
+     * in a row, such as redstone_engine_facing_stages' first one, can trip its bound on one of
+     * them, so the false answer that kept restarting it is not forgotten by a settled one (#3130).
+     */
+    private static long settledSince;
 
     /** What kept the frames from counting as idle last: a busy frame, or a call between two. */
     private static String lastBusy = "none seen";
@@ -135,7 +142,7 @@ public final class GrugSettleReport {
                                 framesIdleForScreen,
                                 blocksIdle);
         if (settled) {
-            last = null;
+            settledSince++;
             return true;
         }
         StringJoiner busy = new StringJoiner(", ");
@@ -202,7 +209,7 @@ public final class GrugSettleReport {
         }
     }
 
-    /** What a failed assertion appends: empty unless the last settle answer was false. */
+    /** What a failed assertion appends: empty unless this test has had a false settle answer. */
     public static synchronized String suffix() {
         if (last == null) {
             return "";
@@ -211,7 +218,13 @@ public final class GrugSettleReport {
         for (Map.Entry<Arm, Integer> arm : COUNTS.entrySet()) {
             counts.add(arm.getKey().label + " " + arm.getValue());
         }
-        return " The last world_settled answer was false because "
+        String which =
+                settledSince == 0
+                        ? " The last world_settled answer was false because "
+                        : " The last false world_settled answer, followed by "
+                                + settledSince
+                                + " settled ones, was false because ";
+        return which
                 + last
                 + ". First failing stage of the false answers since the test started, as later"
                 + " stages are not read: "
@@ -227,6 +240,7 @@ public final class GrugSettleReport {
 
     private static void answeredFalse(String why) {
         last = why;
+        settledSince = 0;
         framesAtFalse = frames;
     }
 
