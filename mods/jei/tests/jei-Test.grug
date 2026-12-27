@@ -56,7 +56,7 @@ export tick(ctx: TestTickContext) {
         # The pointer is parked off the lists, so a key pressed after a click reads no hovered item,
         # whatever the game's own pointer was doing when the screen opened.
         # A dedicated server has no pointer of its own and reports the call.
-        if not ctx.on_dedicated_server() {
+        if not me.on_dedicated_server() {
             ctx.set_mouse_position(0, 0)
         }
         opened = true
