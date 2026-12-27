@@ -355,6 +355,10 @@ public final class GrugServerRun {
         for (int step = 0; step < gameSpeed; step++) {
             if (step > 0) {
                 advance(tickedWorld, 1);
+                // A mod's root ticks with every world tick, as it does on a client, so a grid it
+                // builds is there as soon as a test expects it.
+                net.grug.minecraft.grug.GrugServerRoots.tick(Boolean.TRUE);
+                ServerOrnitheAdapter.syncViews();
             }
             Object testPlayer = GrugCore.getAdapter().testPlayer();
             GrugLinkArms.applyTo(testPlayer, PlayerEntity.class, GrugServerRun::holdPlayer);

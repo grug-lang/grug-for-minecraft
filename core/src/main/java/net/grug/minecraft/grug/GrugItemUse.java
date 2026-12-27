@@ -76,6 +76,24 @@ public final class GrugItemUse {
         return run(itemFileId, level, player, stack, null, -1);
     }
 
+    /** Runs the item's {@code hit_entity} export, after the hit's own damage. */
+    @GrugGenerated("needs a grug item script, which only a game run has")
+    public static void hit(
+            long itemFileId, Object level, Object target, Object player, Object stack) {
+        long itemHandle = Grug.createEntity(itemFileId);
+        if (itemHandle == 0) return;
+        try {
+            ExportFns.Item_hit_entity(
+                    itemHandle,
+                    GrugEntities.addEntity(GrugEntityType.Level, level),
+                    GrugEntities.addEntity(GrugEntityType.Entity, target),
+                    GrugEntities.addEntity(GrugEntityType.Player, player),
+                    GrugEntities.addEntity(GrugEntityType.ItemStack, stack));
+        } finally {
+            Grug.destroyEntity(itemHandle);
+        }
+    }
+
     @GrugGenerated("needs a grug item script, which only a game run has")
     private static boolean run(
             long itemFileId, Object level, Object player, Object stack, BlockPos pos, int face) {

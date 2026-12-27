@@ -1,9 +1,12 @@
 package net.grug.minecraft.ornithe.item;
 
+import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.grug.GrugItemData;
+import net.grug.minecraft.grug.GrugItemUse;
 import net.minecraft.block.Block;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.mob.MobEntity;
+import net.minecraft.entity.mob.player.PlayerEntity;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 
@@ -86,10 +89,22 @@ public class GrugDeclaredItem extends GrugItem {
         }
     }
 
+    /** A client's hit, which runs after the game dealt the item's damage. */
     @Override
     public void attack(ItemStack stack, MobEntity target) {
+        hit(stack, target, (PlayerEntity) GrugCore.getAdapter().testPlayer());
         if (data.toolClass != null) {
             vanilla(data.wearClass()).attack(stack, target);
         }
+    }
+
+    /** The damage a hit with this item deals where the game's own answer is not there. */
+    public int declaredAttackDamage() {
+        return data.attackDamage != null ? data.attackDamage : 1;
+    }
+
+    /** Runs the item's {@code hit_entity} export. */
+    public void hit(ItemStack stack, MobEntity target, PlayerEntity player) {
+        GrugItemUse.hit(itemFileId, GrugCore.getAdapter().getLevel(), target, player, stack);
     }
 }

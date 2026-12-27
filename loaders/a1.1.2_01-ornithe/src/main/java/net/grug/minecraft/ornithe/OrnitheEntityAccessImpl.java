@@ -1,10 +1,14 @@
 package net.grug.minecraft.ornithe;
 
+import net.fabricmc.api.EnvType;
+import net.fabricmc.loader.api.FabricLoader;
+import net.grug.minecraft.ornithe.item.GrugDeclaredItem;
 import net.minecraft.block.Block;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.mob.MobEntity;
 import net.minecraft.entity.mob.animal.SheepEntity;
 import net.minecraft.entity.mob.player.PlayerEntity;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.math.Box;
 import net.minecraft.world.HitResult;
@@ -57,9 +61,13 @@ public class OrnitheEntityAccessImpl extends OrnitheEntityAccess {
 
     @Override
     public void attack(Object player, Object entity) {
-        // ClientPlayerEntity.attack's steps, which a dedicated server's player does not have.
         PlayerEntity attacker = (PlayerEntity) player;
         Entity target = (Entity) entity;
+        if (FabricLoader.getInstance().getEnvironmentType() == EnvType.SERVER) {
+            attackOnServer(attacker, target);
+            return;
+        }
+        // ClientPlayerEntity.attack's steps.
         int damage = attacker.inventory.getAttackDamage(target);
         if (damage <= 0) return;
         target.takeDamage(attacker, damage);
@@ -68,6 +76,22 @@ public class OrnitheEntityAccessImpl extends OrnitheEntityAccess {
         held.attack((MobEntity) target);
         if (held.size <= 0) {
             attacker.inventory.setItem(attacker.inventory.selectedSlot, null);
+        }
+    }
+
+    /**
+     * The same on a dedicated server, whose game has no attack damage or weapon wear of its own: a
+     * grug item deals its declared damage and runs {@code hit_entity}, and anything else deals 1.
+     */
+    private void attackOnServer(PlayerEntity attacker, Entity target) {
+        ItemStack held = attacker.inventory.getSelectedItem();
+        GrugDeclaredItem item =
+                held != null && Item.BY_ID[held.id] instanceof GrugDeclaredItem
+                        ? (GrugDeclaredItem) Item.BY_ID[held.id]
+                        : null;
+        target.takeDamage(attacker, item == null ? 1 : item.declaredAttackDamage());
+        if (item != null && target instanceof MobEntity) {
+            item.hit(held, (MobEntity) target, attacker);
         }
     }
 
