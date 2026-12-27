@@ -64,18 +64,13 @@ public final class GrugBoxRenderer {
      * @param renderer the renderer whose world, lighting and texture atlas to use
      * @param world the world the renderer is drawing, which is where the block entity comes from
      * @param block the block being drawn, whose shape each box is set on
-     * @param overlay whether this is the mining overlay's pass, which is recorded for a test to ask
-     *     about
+     * @param crack the destroy stage sprite when this is the mining overlay's pass, which is
+     *     recorded for a test to ask about, and -1 otherwise
      * @return false when the block does not draw its own geometry, so the caller draws its cube
      */
     public static boolean render(
-            BlockRenderer renderer,
-            WorldView world,
-            Block block,
-            int x,
-            int y,
-            int z,
-            boolean overlay) {
+            BlockRenderer renderer, WorldView world, Block block, int x, int y, int z, int crack) {
+        boolean overlay = crack >= 0;
         if (!(block instanceof GrugBlock)) return false;
         GrugBlock grugBlock = (GrugBlock) block;
         if (grugBlock.isSlabOrStairs()) {
@@ -131,7 +126,12 @@ public final class GrugBoxRenderer {
 
         // After the boxes, with the shape back to a full cube, because a model face's cullface asks
         // the block whether the neighbour hides a full face.
-        GrugModelRenderer.drawInWorld(renderer, world, block, x, y, z, geometry.quads());
+        if (!overlay) {
+            GrugModelRenderer.drawInWorld(renderer, world, block, x, y, z, geometry.quads());
+        } else if (!geometry.quads().isEmpty()) {
+            GrugModelRenderer.drawCrack(world, block, x, y, z, geometry.quads(), crack);
+            overlayDrew = true;
+        }
 
         return true;
     }

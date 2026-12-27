@@ -216,6 +216,36 @@ public final class GrugModelRenderer {
     }
 
     /**
+     * Draws the destroy stage {@code sprite} of the terrain atlas over {@code quads}, into the
+     * tesselator the mining overlay already began, as the overlay draws a cube's faces.
+     */
+    public static void drawCrack(
+            WorldView world, Block block, int x, int y, int z, List<GrugQuad> quads, int sprite) {
+        Tesselator tesselator = Tesselator.INSTANCE;
+        for (GrugQuad quad : quads) {
+            int cull = quad.cullSide();
+            if (cull >= 0
+                    && !block.shouldRenderFace(
+                            world,
+                            x + OFFSET[cull][0],
+                            y + OFFSET[cull][1],
+                            z + OFFSET[cull][2],
+                            cull)) {
+                continue;
+            }
+            for (int corner = 0; corner < 4; corner++) {
+                tesselator.vertex(
+                        x + quad.x(corner),
+                        y + quad.y(corner),
+                        z + quad.z(corner),
+                        (sprite % 16 * 16 + 15.99 * Math.min(1, Math.max(0, quad.u(corner)))) / 256,
+                        (sprite / 16 * 16 + 15.99 * Math.min(1, Math.max(0, quad.v(corner))))
+                                / 256);
+            }
+        }
+    }
+
+    /**
      * Draws {@code quads} at the camera-relative block origin the frame renderer was handed, with
      * the model's own offset already applied to the matrix, the way a reference's block entity
      * renderer draws its model boxes.
