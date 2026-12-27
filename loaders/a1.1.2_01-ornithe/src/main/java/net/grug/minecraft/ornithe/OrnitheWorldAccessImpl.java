@@ -61,7 +61,8 @@ final class OrnitheWorldAccessImpl extends OrnitheWorldAccess {
 
     @Override
     protected boolean opaque(Block block) {
-        return block.isSolid();
+        // The table a block clears for itself, which a see-through grug block does.
+        return Block.IS_SOLID[block.id];
     }
 
     @Override

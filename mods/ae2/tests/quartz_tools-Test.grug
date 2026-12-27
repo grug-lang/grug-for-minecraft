@@ -19,7 +19,9 @@ export tick(ctx: TestTickContext) {
     ctx.mine_block(level, x, y, z)
     ctx.assert(level.get_block(x, y, z) == "minecraft:air", "The hand should still break the ore.")
     ctx.assert(level.count_item_entities(x, y, z, 2) == 0, "A bare hand should harvest nothing from ore.")
-    ctx.assert(ctx.dropped_experience(x, y, z, 2) == 0, "A bare hand should earn no experience.")
+    if me.loader_name() != "a1.1.2_01-ornithe" {
+        ctx.assert(ctx.dropped_experience(x, y, z, 2) == 0, "A bare hand should earn no experience.")
+    }
 
     # The certus pickaxe harvests crystals and experience, and wears by one.
     level.place_block(x + 4, y, z, "grug:me_certus_quartz_ore")

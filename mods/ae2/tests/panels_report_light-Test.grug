@@ -48,6 +48,10 @@ export tick(ctx: TestTickContext) {
         off = _slot(store, level, x + 1, y, z)
         if store.get_list_number("nodes", on, "active") == 0 or store.get_number(_key("panel_light", on, 2)) == 0 or store.get_number(_key("panel_light", off, 2)) == 0 {
             ctx.not_done()
+        } else if level.get_block_light(x + 1, y + 1, z + 4) != 14 and wait < 40 {
+            # The world spreads a new light source over later ticks.
+            wait = wait + 1
+            ctx.not_done()
         } else {
             ctx.assert(store.get_list_number("nodes", on, "require") == 1, "The terminal alone should need one channel.")
             ctx.assert(store.get_number(_idle_key(on)) == 0.6875, "A terminal draws half a unit and three panels a sixteenth each.")
@@ -62,6 +66,7 @@ export tick(ctx: TestTickContext) {
             ctx.notify_neighbors(level, x + 2, y, z)
             ctx.notify_neighbors(level, x, y, z)
             step = 2
+            wait = 0
             ctx.not_done()
         }
     } else if step == 2 {

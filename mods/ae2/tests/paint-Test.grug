@@ -75,6 +75,10 @@ export tick(ctx: TestTickContext) {
         _charge(ctx, player, 10000.0)
         ctx.use_held_item(player)
         ctx.assert(level.get_block(x, y, z + 2) == "grug:me_paint", "A paint ball should paint the face once more.")
+        # Alpha has no weather.
+        if me.loader_name() == "a1.1.2_01-ornithe" {
+            return
+        }
         ctx.set_raining(level, true)
         step = 4
         ctx.not_done()

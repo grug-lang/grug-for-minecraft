@@ -10,7 +10,7 @@ export tick(ctx: TestTickContext) {
     grid: BlockEntity = level.get_block_entity(x, y, z).unwrap()
     grid.update_recipe_output(0)
     ctx.assert(not grid.get_crafting_result_stack().has(), "An empty grid should make nothing.")
-    grid.set_item_in_slot(4, item(resource_location("minecraft:bone")), 1)
+    grid.set_item_in_slot(4, item(resource_location("minecraft:flint")), 1)
     grid.update_recipe_output(0)
     made: ItemStack = grid.get_crafting_result_stack().unwrap()
     ctx.assert(equals(made.item(), item(resource_location("minecraft:coal"))), "The server root should answer the grid it knows.")

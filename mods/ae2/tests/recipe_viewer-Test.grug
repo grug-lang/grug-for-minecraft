@@ -5,7 +5,12 @@ export tick(ctx: TestTickContext) {
     ore: Item = item(resource_location("minecraft:iron_ore"))
     dust: Item = item(resource_location("grug:me_iron_dust"))
     grinder_count: number = recipe_count(grinder)
-    ctx.assert(grinder_count == 14, String.concat("The grinder should list its 14 recipes. got ", String.from_number(grinder_count)))
+    grinder_expected: number = 14
+    # Alpha lacks four of the things the grinder takes.
+    if me.loader_name() == "a1.1.2_01-ornithe" {
+        grinder_expected = 10
+    }
+    ctx.assert(grinder_count == grinder_expected, String.concat("The grinder should list its recipes. got ", String.from_number(grinder_count)))
     ctx.assert(recipe_count_for(grinder, ore, true) == 1, "Iron ore should be ground.")
     ctx.assert(equals(recipe_slot_item(grinder, recipe_index_for(grinder, ore, 0, true), 1, 0), dust), "Iron ore should grind into iron dust.")
 

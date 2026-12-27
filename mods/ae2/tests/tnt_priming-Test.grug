@@ -33,7 +33,10 @@ export tick(ctx: TestTickContext) {
         }
         ctx.assert(ctx.primed_block_count(level, "minecraft:tnt", x, y, z, 3) == 1, "The blast should prime the TNT beside it.")
         level.place_block(x - 4, y, z, "minecraft:tnt")
-        level.place_block(x - 4, y, z + 3, "minecraft:stone_bricks")
+        # Alpha has no stone bricks, so the heating of a block is left out there.
+        if me.loader_name() != "a1.1.2_01-ornithe" {
+            level.place_block(x - 4, y, z + 3, "minecraft:stone_bricks")
+        }
         ctx.set_held_item(player, tool)
         player.get_held_stack().unwrap().get_data().set_number("internalCurrentPower", 200000.0)
         ctx.use_block_face(level, x - 4, y, z, 1)
@@ -49,6 +52,9 @@ export tick(ctx: TestTickContext) {
         ctx.assert(ctx.primed_block_count(level, "minecraft:tnt", x - 4, y, z, 1) == 1, "The manipulator should prime TNT.")
         power: number = player.get_held_stack().unwrap().get_data().get_number("internalCurrentPower")
         ctx.assert(power == 200000.0, "Priming TNT costs the manipulator nothing.")
+        if me.loader_name() == "a1.1.2_01-ornithe" {
+            return
+        }
         ctx.set_sneaking(player, true)
         ctx.use_block_face(level, x - 4, y, z + 3, 1)
         step = 3
