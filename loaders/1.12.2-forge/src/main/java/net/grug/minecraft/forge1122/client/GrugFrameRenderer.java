@@ -182,6 +182,9 @@ public final class GrugFrameRenderer extends TileEntitySpecialRenderer<GrugBlock
                             scatter[1] * 0.2 / scale,
                             scatter[2] * 0.2 / scale);
                 }
+                // The call turns the model a quarter about y and draws it from a corner, so this
+                // centres it, as the reference's block renderer does.
+                GlStateManager.translate(-0.5F, -0.5F, 0.5F);
                 minecraft.getBlockRendererDispatcher().renderBlockBrightness(state, 1.0F);
                 GlStateManager.popMatrix();
             }
