@@ -1,0 +1,69 @@
+# An ordinary grug block, one that declares neither custom nor frame rendering, is drawn in the
+# world. The assertion is that placing it changes the frame: what it looks like is each loader's own
+# business (the 1.12.2 Forge loader draws the missing model until it serves the mods' models), so two
+# captures of one session are compared and this needs no golden. A loader that leaves the block's
+# geometry out of the chunk shows the wall behind it unchanged and fails.
+before: Option[Screenshot] = Option.new()
+
+# The runner tick the block was placed on, and 0 while it is not placed yet.
+placed_tick: number = 0
+
+# How many captures have already shown the frame from before the block was placed.
+attempts: number = 0
+
+export init(ctx: TestInitContext) {
+    # Eight captures 30 ticks apart, beside the setup and settle.
+    ctx.set_max_ticks(800)
+}
+
+export tick(ctx: TestTickContext) {
+    if ctx.current_tick() == 0 {
+        _setup(ctx)
+        ctx.not_done()
+    } else if not ctx.world_settled() {
+        ctx.not_done()
+    } else if placed_tick == 0 {
+        before.set(ctx.screenshot().capture(400, 120, 880, 600))
+        _place(ctx)
+        placed_tick = ctx.current_tick()
+        ctx.not_done()
+    } else if ctx.current_tick() < placed_tick + 30 {
+        ctx.not_done()
+    } else {
+        after: Screenshot = ctx.screenshot().capture(400, 120, 880, 600)
+        # The block covers well over this share of the crop, and a frame without it stays at 0.
+        if after.change_from(before.unwrap()) < 3 {
+            attempts = attempts + 1
+            ctx.assert(attempts < 8, "The placed block was never drawn.")
+            placed_tick = ctx.current_tick()
+            ctx.not_done()
+        }
+    }
+}
+
+local _place(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    level.place_block(origin.x(), origin.y() - 1.88, origin.z() + 3, "grug:coverage_block_layer")
+}
+
+local _setup(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    ctx.set_box_radius(6)
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y()
+    z: number = origin.z()
+
+    # The wall behind the block, the size the frame tests use, so no sky and no drifting cloud can
+    # change the crop on its own.
+    wy: number = y - 9
+    while wy < y + 4 {
+        wx: number = x - 6
+        while wx < x + 7 {
+            level.place_block(wx, wy, z + 5, "minecraft:stone")
+            wx = wx + 1
+        }
+        wy = wy + 1
+    }
+}
