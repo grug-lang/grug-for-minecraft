@@ -3,6 +3,7 @@ package net.grug.minecraft.forge1122.block.entity;
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.forge1122.block.GrugBlock;
+import net.grug.minecraft.grug.ExportFns;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugEntities;
 import net.grug.minecraft.grug.GrugEntityHolder;
@@ -18,6 +19,7 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.ITickable;
+import net.minecraft.util.NonNullList;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -26,8 +28,8 @@ import java.util.Map;
 
 /**
  * The tile entity behind every {@link GrugBlock}: a grug-scripted tick hook and the saved data its
- * script keeps (#3168). It follows the 1.7.10 layer's. The inventory, the client's copy over the
- * network and the render hooks land with the stages that test them.
+ * script keeps (#3168). It follows the 1.7.10 layer's. The rest of the inventory, the client's copy
+ * over the network and the render hooks land with the stages that test them.
  */
 public class GrugBlockEntity extends TileEntity
         implements ITickable,
@@ -45,6 +47,55 @@ public class GrugBlockEntity extends TileEntity
      * as long as the block entity and are freed with it.
      */
     public final List<GrugObject> childEntities = new ArrayList<GrugObject>();
+
+    /**
+     * The slots a script keeps items in, made when first asked for, once the block that says how
+     * many there are is in the world. It is no IInventory yet: the game neither drops nor moves
+     * what is in it.
+     */
+    private NonNullList<ItemStack> slots = null;
+
+    /** The slots read from a save, held until the block is there to size the inventory. */
+    private final Map<Integer, ItemStack> loadedSlots = new HashMap<Integer, ItemStack>();
+
+    /** The stack in a slot, or an empty one for a slot the block does not declare. */
+    public ItemStack getSlot(int slot) {
+        NonNullList<ItemStack> items = slots();
+        return slot >= 0 && slot < items.size() ? items.get(slot) : ItemStack.EMPTY;
+    }
+
+    /** Puts a stack in a slot. False for a slot the block does not declare. */
+    public boolean setSlot(int slot, ItemStack stack) {
+        NonNullList<ItemStack> items = slots();
+        if (slot < 0 || slot >= items.size()) return false;
+        items.set(slot, stack);
+        markDirty();
+        return true;
+    }
+
+    private NonNullList<ItemStack> slots() {
+        if (slots == null) {
+            Block block = world.getBlockState(pos).getBlock();
+            int size = block instanceof GrugBlock ? ((GrugBlock) block).getInventorySize() : 0;
+            slots = NonNullList.withSize(size, ItemStack.EMPTY);
+            for (Map.Entry<Integer, ItemStack> entry : loadedSlots.entrySet()) {
+                if (entry.getKey() < size) slots.set(entry.getKey(), entry.getValue());
+            }
+            loadedSlots.clear();
+        }
+        return slots;
+    }
+
+    /** A neighbouring block changed, so the script can look again instead of polling. */
+    public void notifyNeighborChanged() {
+        initGrug();
+
+        if (entityHandle != 0
+                && Grug.getExportFnId("BlockEntity", "on_neighbor_change")
+                        != Grug.INVALID_GRUG_EXPORT_FN_ID) {
+            ExportFns.BlockEntity_on_neighbor_change(entityHandle);
+        }
+    }
 
     private void initGrug() {
         if (entityHandle != 0 || initStarted) return;
@@ -182,6 +233,7 @@ public class GrugBlockEntity extends TileEntity
         readSavedNumbers(nbt);
         readSavedLists(nbt);
         readSavedStrings(nbt);
+        readSlots(nbt);
         GrugPower.load(this, nbt.getDouble("GrugEnergy"));
     }
 
@@ -191,8 +243,36 @@ public class GrugBlockEntity extends TileEntity
         writeSavedNumbers(nbt);
         writeSavedLists(nbt);
         writeSavedStrings(nbt);
+        writeSlots(nbt);
         nbt.setDouble("GrugEnergy", GrugPower.stored(this));
         return nbt;
+    }
+
+    private void writeSlots(NBTTagCompound nbt) {
+        Map<Integer, ItemStack> stacks = new HashMap<Integer, ItemStack>(loadedSlots);
+        if (slots != null) {
+            for (int slot = 0; slot < slots.size(); slot++) {
+                stacks.put(slot, slots.get(slot));
+            }
+        }
+        NBTTagList list = new NBTTagList();
+        for (Map.Entry<Integer, ItemStack> entry : stacks.entrySet()) {
+            if (entry.getValue().isEmpty()) continue;
+            NBTTagCompound item = entry.getValue().writeToNBT(new NBTTagCompound());
+            item.setInteger("Slot", entry.getKey());
+            list.appendTag(item);
+        }
+        nbt.setTag("Items", list);
+    }
+
+    private void readSlots(NBTTagCompound nbt) {
+        slots = null;
+        loadedSlots.clear();
+        NBTTagList list = nbt.getTagList("Items", 10);
+        for (int i = 0; i < list.tagCount(); i++) {
+            NBTTagCompound item = list.getCompoundTagAt(i);
+            loadedSlots.put(item.getInteger("Slot"), new ItemStack(item));
+        }
     }
 
     /**

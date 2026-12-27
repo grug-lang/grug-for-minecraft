@@ -218,7 +218,7 @@ public class Forge1122Adapter implements ModLoaderAdapter {
 
     @Override
     public double getItemCountInSlot(Object blockEntityObj, double slot) {
-        throw unimplemented("getItemCountInSlot");
+        return ((GrugBlockEntity) blockEntityObj).getSlot((int) slot).getCount();
     }
 
     @Override
@@ -322,7 +322,11 @@ public class Forge1122Adapter implements ModLoaderAdapter {
 
     @Override
     public void setItemInSlot(Object blockEntityObj, double slot, Object itemObj, double count) {
-        throw unimplemented("setItemInSlot");
+        ItemStack stack = new ItemStack((Item) itemObj, (int) count);
+        if (!((GrugBlockEntity) blockEntityObj).setSlot((int) slot, stack)) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr, "set_item_in_slot: The block has no slot " + (int) slot);
+        }
     }
 
     @Override
@@ -481,7 +485,9 @@ public class Forge1122Adapter implements ModLoaderAdapter {
 
     @Override
     public void notifyNeighbors(Object levelObj, double x, double y, double z) {
-        throw unimplemented("notifyNeighbors");
+        World world = (World) levelObj;
+        net.minecraft.util.math.BlockPos pos = at(x, y, z);
+        world.notifyNeighborsOfStateChange(pos, world.getBlockState(pos).getBlock(), false);
     }
 
     @Override

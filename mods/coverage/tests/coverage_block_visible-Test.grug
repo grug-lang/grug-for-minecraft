@@ -1,6 +1,6 @@
 # An ordinary grug block, one that declares neither custom nor frame rendering, is drawn in the
 # world. The assertion is that placing it changes the frame: what it looks like is each loader's own
-# business (the 1.12.2 Forge loader draws the missing model until it serves the mods' models), so two
+# business and block_sheet_beside_vanilla pins that, so two
 # The block is coverage_block because it has a texture of its own: what a textureless one draws is
 # not asked here.
 # captures of one session are compared and this needs no golden. A loader that leaves the block's
