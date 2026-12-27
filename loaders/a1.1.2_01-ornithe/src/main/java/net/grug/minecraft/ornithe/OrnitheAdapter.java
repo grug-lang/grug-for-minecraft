@@ -1455,7 +1455,8 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
             double dx = item.x - x;
             double dy = item.y - y;
             double dz = item.z - z;
-            if (item.item.getItem() == itemObj && dx * dx + dy * dy + dz * dz <= radiusSquared) {
+            if (item.item.getItem() == asItem(itemObj)
+                    && dx * dx + dy * dy + dz * dz <= radiusSquared) {
                 count++;
             }
         }
