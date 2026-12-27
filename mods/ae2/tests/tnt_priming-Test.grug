@@ -53,6 +53,8 @@ export tick(ctx: TestTickContext) {
         power: number = player.get_held_stack().unwrap().get_data().get_number("internalCurrentPower")
         ctx.assert(power == 200000.0, "Priming TNT costs the manipulator nothing.")
         if me.loader_name() == "a1.1.2_01-ornithe" {
+            step = 4
+            ctx.not_done()
             return
         }
         ctx.set_sneaking(player, true)
@@ -61,7 +63,15 @@ export tick(ctx: TestTickContext) {
         ctx.not_done()
         return
     }
-    if level.get_block(x - 4, y, z + 3) != "minecraft:cracked_stone_bricks" {
+    if step == 3 {
+        if level.get_block(x - 4, y, z + 3) != "minecraft:cracked_stone_bricks" {
+            ctx.not_done()
+            return
+        }
+        step = 4
+    }
+    # The lit TNT goes off here rather than in the next test's room.
+    if ctx.primed_block_count(level, "minecraft:tnt", x, y, z, 16) > 0 {
         ctx.not_done()
     }
 }

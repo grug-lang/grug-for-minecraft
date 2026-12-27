@@ -81,5 +81,12 @@ export tick(ctx: TestTickContext) {
         }
         power: number = player.get_held_stack().unwrap().get_data().get_number("internalCurrentPower")
         ctx.assert(power == 200000.0, "Priming Tiny TNT costs the manipulator nothing.")
+        step = 6
+        ctx.not_done()
+        return
+    }
+    # The lit blocks go off here rather than in the next test's room.
+    if ctx.primed_block_count(level, "grug:me_tiny_tnt", x, y, z, 16) > 0 {
+        ctx.not_done()
     }
 }
