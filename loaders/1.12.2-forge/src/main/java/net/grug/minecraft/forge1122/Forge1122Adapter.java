@@ -15,6 +15,7 @@ import net.grug.minecraft.grug.GrugBlockEntityNbt;
 import net.grug.minecraft.grug.GrugDeclarations;
 import net.grug.minecraft.grug.GrugDisplayTicks;
 import net.grug.minecraft.grug.GrugInsertSlots;
+import net.grug.minecraft.grug.GrugLevelKey;
 import net.grug.minecraft.grug.GrugModsDirectory;
 import net.grug.minecraft.grug.GrugSlotAccess;
 import net.grug.minecraft.grug.GrugVanillaBlocks;
@@ -143,6 +144,22 @@ public class Forge1122Adapter implements ModLoaderAdapter {
             matrix.setInventorySlotContents(i, inventory.getStackInSlot(start + i).copy());
         }
         return matrix;
+    }
+
+    /** The registry name, which starts with the namespace of the mod that registered the item. */
+    @Override
+    public String itemName(Object itemObj) {
+        return String.valueOf(((Item) itemObj).getRegistryName());
+    }
+
+    @Override
+    public int getItemMaxStack(Object itemObj) {
+        return ((Item) itemObj).getItemStackLimit();
+    }
+
+    @Override
+    public String levelDimension(Object levelObj) {
+        return GrugLevelKey.ofNumber(((World) levelObj).provider.getDimension());
     }
 
     private static UnsupportedOperationException unimplemented(String call) {
