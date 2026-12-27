@@ -70,6 +70,18 @@ no_early_window() {
   printf 'earlyWindowControl = false\n' >"${GAME_DIR}/config/fml.toml"
 }
 
+# Forge 1.16.5 is the one game here whose FMLConfig watches config/fml.toml for changes. On a fresh
+# game directory it copies its default, which lacks defaultConfigPath, then corrects the file while
+# the watcher reloads it on another thread, which can end the launch with a
+# ConcurrentModificationException before the game starts (#3273). Its correction also removes unknown
+# keys, so this is exactly the set of keys it defines, each with its default, and it corrects nothing.
+# The later Forge and NeoForge FMLConfig watch nothing, so their partial file above is safe.
+complete_fml_config_1_16() {
+  mkdir -p "${GAME_DIR}/config"
+  printf 'splashscreen = true\nmaxThreads = -1\nversionCheck = true\ndefaultConfigPath = "defaultconfigs"\n' \
+    >"${GAME_DIR}/config/fml.toml"
+}
+
 # Patches ModLoader into a copy of the vanilla b1.7.3 client jar, the way a player installed it:
 # ModLoader's classes replace the game's, and META-INF goes, since its signature no longer matches.
 install_modloader() {
@@ -105,7 +117,7 @@ launch() {
   local recipe="$1"
   case "$recipe" in
     forge-1.21.1) no_early_window && start --jvm-policy mojang "forge::1.21.1-52.1.0" ;;
-    forge-1.16.5) start --jvm-policy mojang "forge::1.16.5-36.2.34" ;;
+    forge-1.16.5) complete_fml_config_1_16 && start --jvm-policy mojang "forge::1.16.5-36.2.34" ;;
     forge-1.11.2) start --jvm-policy mojang "forge::1.11.2-13.20.1.2588" ;;
     forge-1.6.4) start --jvm-policy mojang "forge::1.6.4-9.11.1.1345" ;;
     neoforge-20.4) no_early_window && start --jvm-policy mojang "neoforge::20.4.253" ;;
