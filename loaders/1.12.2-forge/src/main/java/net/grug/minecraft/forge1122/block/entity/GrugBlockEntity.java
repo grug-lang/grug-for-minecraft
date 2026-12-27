@@ -14,6 +14,8 @@ import net.grug.minecraft.grug.GrugSavedLists;
 import net.grug.minecraft.grug.GrugSavedNumbers;
 import net.grug.minecraft.grug.GrugSavedStrings;
 import net.minecraft.block.Block;
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.inventory.IInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
@@ -32,7 +34,8 @@ import java.util.Map;
  * over the network and the render hooks land with the stages that test them.
  */
 public class GrugBlockEntity extends TileEntity
-        implements ITickable,
+        implements IInventory,
+                ITickable,
                 GrugSavedNumbers.Holder,
                 GrugSavedStrings.Holder,
                 GrugSavedLists.Holder,
@@ -50,40 +53,160 @@ public class GrugBlockEntity extends TileEntity
 
     /**
      * The slots a script keeps items in, made when first asked for, once the block that says how
-     * many there are is in the world. It is no IInventory yet: the game neither drops nor moves
-     * what is in it.
+     * many there are is in the world.
      */
     private NonNullList<ItemStack> slots = null;
 
-    /** The slots read from a save, held until the block is there to size the inventory. */
-    private final Map<Integer, ItemStack> loadedSlots = new HashMap<Integer, ItemStack>();
-
-    /** The stack in a slot, or an empty one for a slot the block does not declare. */
-    public ItemStack getSlot(int slot) {
-        NonNullList<ItemStack> items = slots();
-        return slot >= 0 && slot < items.size() ? items.get(slot) : ItemStack.EMPTY;
-    }
-
-    /** Puts a stack in a slot. False for a slot the block does not declare. */
-    public boolean setSlot(int slot, ItemStack stack) {
-        NonNullList<ItemStack> items = slots();
-        if (slot < 0 || slot >= items.size()) return false;
-        items.set(slot, stack);
-        markDirty();
-        return true;
-    }
+    /** The crafting result the script last asked for, which is not one of the slots. */
+    private ItemStack result = ItemStack.EMPTY;
 
     private NonNullList<ItemStack> slots() {
         if (slots == null) {
+            if (world == null) return NonNullList.create();
             Block block = world.getBlockState(pos).getBlock();
             int size = block instanceof GrugBlock ? ((GrugBlock) block).getInventorySize() : 0;
             slots = NonNullList.withSize(size, ItemStack.EMPTY);
-            for (Map.Entry<Integer, ItemStack> entry : loadedSlots.entrySet()) {
-                if (entry.getKey() < size) slots.set(entry.getKey(), entry.getValue());
-            }
-            loadedSlots.clear();
         }
         return slots;
+    }
+
+    private boolean hasSlot(int slot) {
+        return slot >= 0 && slot < slots().size();
+    }
+
+    @Override
+    public int getSizeInventory() {
+        return slots().size();
+    }
+
+    @Override
+    public boolean isEmpty() {
+        for (ItemStack stack : slots()) {
+            if (!stack.isEmpty()) return false;
+        }
+        return true;
+    }
+
+    @Override
+    public ItemStack getStackInSlot(int slot) {
+        return hasSlot(slot) ? slots().get(slot) : ItemStack.EMPTY;
+    }
+
+    @Override
+    public ItemStack decrStackSize(int slot, int amount) {
+        if (!hasSlot(slot) || slots().get(slot).isEmpty()) return ItemStack.EMPTY;
+
+        ItemStack removed = slots().get(slot).splitStack(amount);
+        markDirty();
+        initGrug();
+        if (entityHandle != 0 && exports("item_extracted")) {
+            ExportFns.BlockEntity_item_extracted(entityHandle, slot, amount);
+        }
+        return removed;
+    }
+
+    @Override
+    public ItemStack removeStackFromSlot(int slot) {
+        if (!hasSlot(slot)) return ItemStack.EMPTY;
+        return slots().set(slot, ItemStack.EMPTY);
+    }
+
+    @Override
+    public void setInventorySlotContents(int slot, ItemStack stack) {
+        if (!hasSlot(slot)) {
+            // The caller has usually taken the stack from its source already, so dropping the
+            // write silently would destroy it.
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "Grug block entity write: slot "
+                            + slot
+                            + " is outside the inventory of "
+                            + getSizeInventory()
+                            + " slots.");
+            return;
+        }
+        if (stack.getCount() > getInventoryStackLimit()) {
+            stack.setCount(getInventoryStackLimit());
+        }
+        slots().set(slot, stack);
+        markDirty();
+        initGrug();
+        if (entityHandle != 0 && exports("item_inserted")) {
+            ExportFns.BlockEntity_item_inserted(entityHandle, slot, stack.getCount());
+        }
+    }
+
+    private boolean exports(String name) {
+        return Grug.getExportFnId("BlockEntity", name) != Grug.INVALID_GRUG_EXPORT_FN_ID;
+    }
+
+    @Override
+    public int getInventoryStackLimit() {
+        return 64;
+    }
+
+    @Override
+    public boolean isUsableByPlayer(EntityPlayer player) {
+        return world.getTileEntity(pos) == this
+                && player.getDistanceSq(pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D)
+                        <= 64.0D;
+    }
+
+    @Override
+    public void openInventory(EntityPlayer player) {}
+
+    @Override
+    public void closeInventory(EntityPlayer player) {}
+
+    @Override
+    public boolean isItemValidForSlot(int slot, ItemStack stack) {
+        return true;
+    }
+
+    @Override
+    public int getField(int id) {
+        return 0;
+    }
+
+    @Override
+    public void setField(int id, int value) {}
+
+    @Override
+    public int getFieldCount() {
+        return 0;
+    }
+
+    @Override
+    public void clear() {
+        slots().clear();
+    }
+
+    @Override
+    public String getName() {
+        return "Grug Inventory";
+    }
+
+    @Override
+    public boolean hasCustomName() {
+        return false;
+    }
+
+    /** The cached crafting result, or an empty stack. */
+    public ItemStack getResultStack() {
+        return result;
+    }
+
+    public void setResultStack(ItemStack stack) {
+        result = stack;
+        markDirty();
+    }
+
+    /** A player, or a script standing in for one, took from the crafting result. */
+    public void notifyOutputTaken(int amount) {
+        initGrug();
+        if (entityHandle != 0 && exports("output_taken")) {
+            ExportFns.BlockEntity_output_taken(entityHandle, amount);
+        }
     }
 
     /** A neighbouring block changed, so the script can look again instead of polling. */
@@ -248,30 +371,37 @@ public class GrugBlockEntity extends TileEntity
         return nbt;
     }
 
+    /**
+     * The size is saved beside the stacks, so a loaded inventory does not ask the world for its
+     * block: on_break reads its slots when the world already holds air.
+     */
     private void writeSlots(NBTTagCompound nbt) {
-        Map<Integer, ItemStack> stacks = new HashMap<Integer, ItemStack>(loadedSlots);
         if (slots != null) {
+            NBTTagList list = new NBTTagList();
             for (int slot = 0; slot < slots.size(); slot++) {
-                stacks.put(slot, slots.get(slot));
+                if (slots.get(slot).isEmpty()) continue;
+                NBTTagCompound item = slots.get(slot).writeToNBT(new NBTTagCompound());
+                item.setInteger("Slot", slot);
+                list.appendTag(item);
             }
+            nbt.setInteger("InventorySize", slots.size());
+            nbt.setTag("Items", list);
         }
-        NBTTagList list = new NBTTagList();
-        for (Map.Entry<Integer, ItemStack> entry : stacks.entrySet()) {
-            if (entry.getValue().isEmpty()) continue;
-            NBTTagCompound item = entry.getValue().writeToNBT(new NBTTagCompound());
-            item.setInteger("Slot", entry.getKey());
-            list.appendTag(item);
+        if (!result.isEmpty()) {
+            nbt.setTag("Result", result.writeToNBT(new NBTTagCompound()));
         }
-        nbt.setTag("Items", list);
     }
 
     private void readSlots(NBTTagCompound nbt) {
+        result = new ItemStack(nbt.getCompoundTag("Result"));
         slots = null;
-        loadedSlots.clear();
+        if (!nbt.hasKey("InventorySize")) return;
+
+        slots = NonNullList.withSize(nbt.getInteger("InventorySize"), ItemStack.EMPTY);
         NBTTagList list = nbt.getTagList("Items", 10);
         for (int i = 0; i < list.tagCount(); i++) {
             NBTTagCompound item = list.getCompoundTagAt(i);
-            loadedSlots.put(item.getInteger("Slot"), new ItemStack(item));
+            slots.set(item.getInteger("Slot"), new ItemStack(item));
         }
     }
 

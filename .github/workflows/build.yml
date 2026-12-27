@@ -1096,7 +1096,7 @@ jobs:
           # run-loader.sh selects (#2438). For both, .github/scripts/leg-selection.py keeps the
           # leg's tests, or only boots the game when a dispatch narrows the selection to other
           # mods (#3059).
-          GRUG_CI_TESTS: ${{ matrix.dir == '1.12.2-forge' && 'coverage/tests/level_get_time-Test.grug,coverage/tests/inventory_reset-Test.grug,coverage/tests/block_layer-Test.grug,coverage/tests/block_shape-Test.grug,coverage/tests/display_tick-Test.grug,coverage/tests/coverage_block_visible-Test.grug,coverage/tests/coverage_frame-Test.grug,coverage/tests/block_sheet_beside_vanilla-Test.grug,coverage/tests/neighbor_change-Test.grug' || '' }}
+          GRUG_CI_TESTS: ${{ matrix.dir == '1.12.2-forge' && 'coverage/tests/level_get_time-Test.grug,coverage/tests/inventory_reset-Test.grug,coverage/tests/block_layer-Test.grug,coverage/tests/block_shape-Test.grug,coverage/tests/display_tick-Test.grug,coverage/tests/coverage_block_visible-Test.grug,coverage/tests/coverage_frame-Test.grug,coverage/tests/block_sheet_beside_vanilla-Test.grug,coverage/tests/neighbor_change-Test.grug,coverage/tests/item_max_stack-Test.grug,coverage/tests/item_mod_name-Test.grug,coverage/tests/registry_lookups-Test.grug,coverage/tests/block_registry-Test.grug,coverage/tests/inventory_insert-Test.grug,coverage/tests/item_count-Test.grug,coverage/tests/inventory_slot_edges-Test.grug,coverage/tests/placed-Test.grug' || '' }}
           GRUG_PREBUILT_GRUG_RS: ${{ github.workspace }}/.grug-ci/libgruggers.a
           # How many times the suite runs in one test run. A dispatch input wins, then the
           # repository variable GRUG_CI_REPEATS, then 1, which is what pull request runs use
@@ -2688,7 +2688,7 @@ jobs:
           # development client, so a golden this loader accepts is compared by an installed launch
           # too (#2438), and only boots the game when the selection names other mods (#3059).
           # 1.12.2-forge's installed game runs what its development client leg runs (#3168).
-          GRUG_CI_TESTS: ${{ matrix.dir == '1.12.2-forge' && 'coverage/tests/level_get_time-Test.grug,coverage/tests/inventory_reset-Test.grug,coverage/tests/block_layer-Test.grug,coverage/tests/block_shape-Test.grug,coverage/tests/display_tick-Test.grug,coverage/tests/coverage_block_visible-Test.grug,coverage/tests/coverage_frame-Test.grug,coverage/tests/block_sheet_beside_vanilla-Test.grug,coverage/tests/neighbor_change-Test.grug' || '' }}
+          GRUG_CI_TESTS: ${{ matrix.dir == '1.12.2-forge' && 'coverage/tests/level_get_time-Test.grug,coverage/tests/inventory_reset-Test.grug,coverage/tests/block_layer-Test.grug,coverage/tests/block_shape-Test.grug,coverage/tests/display_tick-Test.grug,coverage/tests/coverage_block_visible-Test.grug,coverage/tests/coverage_frame-Test.grug,coverage/tests/block_sheet_beside_vanilla-Test.grug,coverage/tests/neighbor_change-Test.grug,coverage/tests/item_max_stack-Test.grug,coverage/tests/item_mod_name-Test.grug,coverage/tests/registry_lookups-Test.grug,coverage/tests/block_registry-Test.grug,coverage/tests/inventory_insert-Test.grug,coverage/tests/item_count-Test.grug,coverage/tests/inventory_slot_edges-Test.grug,coverage/tests/placed-Test.grug' || '' }}
           # The game's own limit. The launcher's install has its own, GRUG_CI_INSTALL_TIMEOUT (600 s
           # by default), so a slow download there cannot spend this time (#725). This run executes
           # the same suite as the development client job, so it takes the same cap, 2700 s, which

@@ -60,6 +60,8 @@ public class GrugModLoader {
                 GrugModsWatcher.fileIds.put(file.path(), file.fileId());
                 if ("Block".equals(entry.entityType())) {
                     GrugBlocks1122.blockFiles.put(entry.cleanName(), file.fileId());
+                } else if ("Item".equals(entry.entityType())) {
+                    GrugBlocks1122.itemFiles.put(entry.cleanName(), file.fileId());
                 } else if ("BlockEntity".equals(entry.entityType())) {
                     GrugEntities.entityFileIdsByName.put(entry.cleanName(), file.fileId());
                 }

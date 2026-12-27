@@ -1,9 +1,11 @@
 package net.grug.minecraft.forge1122.block;
 
 import net.grug.minecraft.forge1122.block.entity.GrugBlockEntity;
+import net.grug.minecraft.forge1122.item.GrugItem1122;
 import net.grug.minecraft.grug.GrugBlockData;
 import net.grug.minecraft.grug.GrugDeclarations;
 import net.grug.minecraft.grug.GrugGenerated;
+import net.grug.minecraft.grug.GrugItemData;
 import net.minecraft.block.Block;
 import net.minecraft.block.material.Material;
 import net.minecraft.item.Item;
@@ -26,7 +28,15 @@ public final class GrugBlocks1122 {
     /** The compiled block scripts by their clean name, in the order they are registered. */
     public static final Map<String, Long> blockFiles = new TreeMap<String, Long>();
 
+    public static final Map<String, Long> itemFiles = new TreeMap<String, Long>();
+    private static final List<Item> ITEMS = new ArrayList<Item>();
+
     private static final List<Block> BLOCKS = new ArrayList<Block>();
+
+    /** Every grug item that is not a block's, registered so far. */
+    public static List<Item> registeredItems() {
+        return ITEMS;
+    }
 
     /** Every block registered so far. */
     public static List<Block> registered() {
@@ -65,6 +75,25 @@ public final class GrugBlocks1122 {
         for (Block block : BLOCKS) {
             event.getRegistry()
                     .register(new ItemBlock(block).setRegistryName(block.getRegistryName()));
+        }
+
+        for (Map.Entry<String, Long> entry : itemFiles.entrySet()) {
+            String cleanName = entry.getKey();
+            long itemFileId = entry.getValue();
+
+            String fullId = "grug:" + cleanName;
+            GrugItemData itemData = new GrugItemData(fullId);
+            GrugDeclarations.initializeItem(itemData, itemFileId);
+
+            GrugDeclarations.declaredItems.put(fullId, itemData);
+            GrugDeclarations.itemDataByFileId.put(itemFileId, itemData);
+
+            Item item = new GrugItem1122(itemFileId);
+            item.setMaxStackSize(itemData.maxStack);
+            item.setTranslationKey("grug." + cleanName);
+            item.setRegistryName(new ResourceLocation("grug", cleanName));
+            event.getRegistry().register(item);
+            ITEMS.add(item);
         }
     }
 
