@@ -444,6 +444,11 @@ public class GrugScreen extends InventoryMenuScreen {
         minecraft.player.inventory.cursorItem = menu.cursor;
     }
 
+    /** Whether a server installed this screen's menu under {@code id}. */
+    boolean isWindow(int id) {
+        return windowId == id;
+    }
+
     @Override
     public void tick() {
         super.tick();
@@ -451,7 +456,8 @@ public class GrugScreen extends InventoryMenuScreen {
         if (windowId < 0) {
             menu.refreshViews();
         }
-        if (!widgets.tickerName.isEmpty() && ++tickerAge >= widgets.tickerTicks) {
+        // A server-held screen's ticker is pressed by the server, on its own ticks.
+        if (windowId < 0 && !widgets.tickerName.isEmpty() && ++tickerAge >= widgets.tickerTicks) {
             tickerAge = 0;
             press(widgets.tickerName + ":");
         }

@@ -4,6 +4,7 @@ import net.grug.minecraft.core.GrugClientLight;
 import net.grug.minecraft.core.GrugClientSavedNumbers;
 import net.grug.minecraft.core.GrugClientTestCalls;
 import net.grug.minecraft.core.GrugControlServer;
+import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugLightResend;
 import net.grug.minecraft.core.GrugLightSync;
 import net.grug.minecraft.core.GrugLinkArms;
@@ -21,11 +22,10 @@ import net.grug.minecraft.core.GrugTestPlayerMove;
 import net.grug.minecraft.core.GrugUseBlockFace;
 import net.grug.minecraft.core.GrugWorldRevision;
 import net.grug.minecraft.grug.Grug;
-import net.grug.minecraft.core.GrugCore;
-import net.grug.minecraft.grug.GrugStore;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugItemView;
 import net.grug.minecraft.grug.GrugScreenshots;
+import net.grug.minecraft.grug.GrugStore;
 import net.grug.minecraft.grug.GrugTestState;
 import net.grug.minecraft.grug.Vec3;
 import net.grug.minecraft.gui.GrugGuiBuilder;
@@ -34,6 +34,7 @@ import net.grug.minecraft.ornithe.block.GrugBlock;
 import net.grug.minecraft.ornithe.block.entity.GrugBlockEntity;
 import net.grug.minecraft.ornithe.control.GrugControlAlpha;
 import net.grug.minecraft.ornithe.gui.GrugHotbarDataPacket;
+import net.grug.minecraft.ornithe.gui.GrugScreenClosePacket;
 import net.grug.minecraft.ornithe.gui.GrugScreenContentPacket;
 import net.grug.minecraft.ornithe.gui.GrugScreenOpenPacket;
 import net.grug.minecraft.ornithe.gui.GrugUseBlockPacket;
@@ -167,10 +168,34 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
      */
     private static void number(GrugAlphaMenu menu, GrugAlphaMenu same) {
         menu.windowId = nextWindowId();
+        boolean redraw = same != null && menu.redraws(same);
         menu.firstWindowId =
-                same != null && menu.redraws(same)
+                redraw
                         ? GrugLinkArms.firstWindowId(same.firstWindowId, menu.windowId)
                         : menu.windowId;
+        // A redraw is the same open screen, so its ticker keeps counting.
+        menu.tickerAge = redraw ? same.tickerAge : 0;
+    }
+
+    /**
+     * Presses each open menu's ticker, counted in this server's world ticks, as the reference's
+     * container works on each server tick. The joined client's screen leaves its ticker alone, so a
+     * press cannot land while a test's call waits on the client.
+     */
+    public void tickMenus() {
+        for (Map.Entry<PlayerEntity, GrugAlphaMenu> entry :
+                new java.util.ArrayList<>(MENUS.entrySet())) {
+            PlayerEntity player = entry.getKey();
+            GrugAlphaMenu menu = entry.getValue();
+            if (!menu.tickerDue()) {
+                continue;
+            }
+            if (menu.lostItem()) {
+                closeScreenOf(player);
+            } else {
+                menu.press(player, menu.tickerVerb() + ":", GrugShiftKey.heldByTest);
+            }
+        }
     }
 
     /**
@@ -1638,9 +1663,17 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
         }
     }
 
-    /** This server has no menus for a player to hold open. */
+    /** Closes the menu a script closed, here and on the joined client. */
     @Override
-    protected void closeScreenOf(Object player) {}
+    protected void closeScreenOf(Object playerObj) {
+        PlayerEntity player = (PlayerEntity) playerObj;
+        GrugAlphaMenu menu = MENUS.get(player);
+        if (menu == null) {
+            return;
+        }
+        closeMenu(player);
+        sendToPlayer(player, new GrugScreenClosePacket(menu.windowId));
+    }
 
     /** A server script's chat goes to the player of the run, over their connection. */
     @Override

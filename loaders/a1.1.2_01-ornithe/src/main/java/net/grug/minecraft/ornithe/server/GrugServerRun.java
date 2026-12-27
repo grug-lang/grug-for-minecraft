@@ -153,6 +153,7 @@ public final class GrugServerRun {
         // A menu holds the player's inventory, which holds the player, so the menu's own value
         // keeps its key alive in the weak map; a player who left would leave the entry behind.
         ServerOrnitheAdapter.forgetMenusOfMissingPlayers(tickedWorld.players);
+        ((ServerOrnitheAdapter) GrugCore.getAdapter()).tickMenus();
         ServerOrnitheAdapter.syncViews();
         ServerOrnitheAdapter.syncHotbarData(GrugCore.getAdapter().testPlayer());
         ticking = tickedWorld;
@@ -361,6 +362,7 @@ public final class GrugServerRun {
                 // builds is there as soon as a test expects it.
                 net.grug.minecraft.grug.GrugServerRoots.tick(Boolean.TRUE);
                 ServerOrnitheAdapter.syncViews();
+                ((ServerOrnitheAdapter) GrugCore.getAdapter()).tickMenus();
                 ServerOrnitheAdapter.syncHotbarData(GrugCore.getAdapter().testPlayer());
             }
             Object testPlayer = GrugCore.getAdapter().testPlayer();

@@ -49,8 +49,7 @@ class GrugStoreTest {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         GrugStore.writeBag("from", new DataOutputStream(bytes));
         GrugStore.forBag("to").setNumber("stale", 1);
-        GrugStore.readBag(
-                "to", new DataInputStream(new ByteArrayInputStream(bytes.toByteArray())));
+        GrugStore.readBag("to", new DataInputStream(new ByteArrayInputStream(bytes.toByteArray())));
         GrugStore copy = GrugStore.forBag("to");
         assertFalse(copy.has("stale"));
         assertEquals(2, copy.getNumber("n"));

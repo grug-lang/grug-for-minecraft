@@ -4,6 +4,7 @@ import net.fabricmc.api.ClientModInitializer;
 import net.grug.minecraft.core.GrugControlClient;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.gui.GrugGuiBuilder;
+import net.grug.minecraft.ornithe.gui.GrugScreenClosePacket;
 import net.grug.minecraft.ornithe.gui.GrugScreenContentPacket;
 import net.grug.minecraft.ornithe.gui.GrugScreenOpenPacket;
 import net.grug.minecraft.ornithe.gui.GrugUseBlockPacket;
@@ -41,6 +42,7 @@ public final class ClientGrugScreens implements ClientModInitializer {
         GrugScreenContentPacket.clientHandler = ClientGrugScreens::queueContents;
         GrugUseBlockPacket.clientHandler = ClientGrugScreens::queueUseBlock;
         ClientHotbarData.install();
+        GrugScreenClosePacket.clientHandler = ClientGrugScreens::queueClose;
     }
 
     /**
@@ -54,6 +56,15 @@ public final class ClientGrugScreens implements ClientModInitializer {
         pending.x = x;
         pending.y = y;
         pending.z = z;
+        synchronized (QUEUE) {
+            QUEUE.add(pending);
+        }
+    }
+
+    private static void queueClose(int windowId) {
+        Pending pending = new Pending();
+        pending.close = true;
+        pending.windowId = windowId;
         synchronized (QUEUE) {
             QUEUE.add(pending);
         }
@@ -108,6 +119,10 @@ public final class ClientGrugScreens implements ClientModInitializer {
         for (Pending pending : ready) {
             if (pending.useBlock) {
                 GrugClientPlayer.useBlock(pending.x, pending.y, pending.z);
+            } else if (pending.close) {
+                if (active != null && active.isWindow(pending.windowId)) {
+                    minecraft.openScreen(null);
+                }
             } else if (pending.open) {
                 active =
                         GrugScreen.openFromServer(
@@ -152,6 +167,7 @@ public final class ClientGrugScreens implements ClientModInitializer {
     private static final class Pending {
         boolean open;
         boolean useBlock;
+        boolean close;
         int x;
         int y;
         int z;

@@ -1287,11 +1287,13 @@ local _term_deposit(entity: BlockEntity, store: Store, node: number, side: numbe
     if not _may(entity, player, 1) {
         return
     }
-    item: Item = held.unwrap().item()
-    damage: number = held.unwrap().damage()
-    count: number = player.take_inventory_items(from_opt.unwrap(), held.unwrap().count())
-    if _carries_data(held.unwrap()) {
-        _term_request_stack(entity, store, node, side, held.unwrap(), count, 0, 2)
+    # A copy, because taking the items empties the slot's own stack.
+    stack: ItemStack = held.unwrap().with_count(held.unwrap().count())
+    item: Item = stack.item()
+    damage: number = stack.damage()
+    count: number = player.take_inventory_items(from_opt.unwrap(), stack.count())
+    if _carries_data(stack) {
+        _term_request_stack(entity, store, node, side, stack, count, 0, 2)
     } else {
         _term_request(entity, store, node, side, item, damage, count, 0, 2)
     }

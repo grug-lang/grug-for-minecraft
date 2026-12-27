@@ -106,8 +106,34 @@ public final class GrugAlphaMenu {
                 && tickerVerb().equals(old.tickerVerb());
     }
 
-    private String tickerVerb() {
+    /** The name the screen's ticker presses, or empty for a screen without one. */
+    public String tickerVerb() {
         return layout.widgets.tickerName;
+    }
+
+    /** The world ticks since this server's menu last pressed its ticker. */
+    public int tickerAge;
+
+    /** Whether this is a tick the ticker presses on, counting one world tick. */
+    public boolean tickerDue() {
+        if (tickerVerb().isEmpty() || ++tickerAge < layout.widgets.tickerTicks) {
+            return false;
+        }
+        tickerAge = 0;
+        return true;
+    }
+
+    /** Whether an item's screen outlived the stack it was opened from. */
+    public boolean lostItem() {
+        if (!itemScreen()) {
+            return false;
+        }
+        for (net.minecraft.item.ItemStack stack : playerInventory.items) {
+            if (stack == layout.itemStack) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** The layout's item views, whose rows the side that owns their data reads. */
