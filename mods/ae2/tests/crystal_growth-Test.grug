@@ -35,8 +35,13 @@ export tick(ctx: TestTickContext) {
             return
         }
         _drop(level, x + 0.5, y + 0.5, z + 0.5, "grug:me_certus_quartz_seed", 3)
-        # A stone holds the dry seed up, which would otherwise fall into the water.
+        # A stone holds the dry seed up, which would otherwise fall into the water, and walls keep
+        # the throw of a new item from carrying it off that stone.
         level.place_block(x, y + 2, z, "minecraft:stone")
+        level.place_block(x - 1, y + 3, z, "minecraft:stone")
+        level.place_block(x + 1, y + 3, z, "minecraft:stone")
+        level.place_block(x, y + 3, z - 1, "minecraft:stone")
+        level.place_block(x, y + 3, z + 1, "minecraft:stone")
         _drop(level, x + 0.5, y + 3.5, z + 0.5, "grug:me_nether_quartz_seed", 1)
         ticks = 0
         step = 2

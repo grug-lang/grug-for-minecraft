@@ -2255,12 +2255,12 @@ class GrugControlTest {
         // Only the calls that can make the client send a packet ask the server to drain.
         assertTrue(GrugControlWire.sendsPacket(GrugControlWire.CALL_CLICK_SCREEN));
         assertTrue(GrugControlWire.sendsPacket(GrugControlWire.CALL_PRESS_SCREEN_KEY));
+        assertTrue(GrugControlWire.sendsPacket(GrugControlWire.CALL_SCROLL_SCREEN));
         assertTrue(GrugControlWire.sendsPacket(GrugControlWire.CALL_CLOSE_SCREEN));
         assertTrue(GrugControlWire.sendsPacket(GrugControlWire.CALL_OPEN_INVENTORY));
         assertFalse(GrugControlWire.sendsPacket(GrugControlWire.CALL_SCREEN_OPEN));
         assertFalse(GrugControlWire.sendsPacket(GrugControlWire.CALL_SCREEN_READ));
         assertFalse(GrugControlWire.sendsPacket(GrugControlWire.CALL_SCREEN_GEOMETRY));
-        assertFalse(GrugControlWire.sendsPacket(GrugControlWire.CALL_SCROLL_SCREEN));
         assertFalse(GrugControlWire.sendsPacket(GrugControlWire.CALL_HAS_SOUND));
         assertFalse(GrugControlWire.sendsPacket(GrugControlWire.CALL_WORLD_SETTLED));
         assertFalse(GrugControlWire.sendsPacket(GrugControlWire.CALL_CAMERA));
