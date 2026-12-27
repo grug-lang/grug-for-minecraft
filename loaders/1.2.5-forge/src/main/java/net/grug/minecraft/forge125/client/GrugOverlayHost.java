@@ -1035,7 +1035,7 @@ public final class GrugOverlayHost {
                                     // the player can bind it.
                                     declared.key().code() < 0
                                             ? Keyboard.KEY_NONE
-                                            : declared.key().code())));
+                                            : keyIndex(declared.key().code()))));
         }
     }
 

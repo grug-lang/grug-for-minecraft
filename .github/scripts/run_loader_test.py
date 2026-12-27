@@ -1448,6 +1448,33 @@ class RunLoaderTest(unittest.TestCase):
 
         self.assertNotEqual(result.returncode, 0, result.stdout)
 
+    def write_skip_list(self) -> None:
+        shutil.copy(SCRIPTS / "leg-selection.py", self.tmp / ".github" / "scripts")
+        skips = self.tmp / "loaders" / "fake-loader" / "ci-skip-tests.txt"
+        skips.write_text("# why\n\nb-Test.grug\n")
+
+    def test_a_loaders_skip_list_selects_every_other_coverage_test(self):
+        self.add_coverage_tests(["a", "b", "forwarded_c"])
+        self.write_skip_list()
+        game = 'echo "tests=[$GRUG_CI_TESTS]"\ncat "$FAKE_GRADLE_LOG"'
+        (self.tmp / "gradlew").write_text(GRADLE.replace('cat "$FAKE_GRADLE_LOG"', game))
+
+        result = self.run_script(self.selected_log(1), 0)
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("tests=[coverage/tests/a-Test.grug]", result.stdout)
+
+    def test_a_skip_list_leaves_a_mods_directory_without_coverage_tests_alone(self):
+        # A reference run stages its own mods directory, which holds no coverage test (#2438).
+        self.add_coverage_tests(["a"])
+        self.write_skip_list()
+        harness = self.tmp / "harness"
+        shutil.copytree(self.tmp / "mods" / "fake", harness / "fake")
+
+        result = self.run_script(self.selected_log(1), 0, {"GRUG_MODS_DIR": str(harness)})
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_a_test_selection_that_executes_nothing_fails(self):
         self.add_coverage_tests(["forwarded_a"])
         shutil.copy(SCRIPTS / "leg-selection.py", self.tmp / ".github" / "scripts")

@@ -34,7 +34,6 @@ overlay_texture-Test.grug
 # updates neighbours, liquids, redstone or light there, and the player cannot change dimension.
 block_entity_tick-Test.grug
 decline_use_places-Test.grug
-expect_block_drop_unloaded_chunk-Test.grug
 expect_inventory_insert_side_above-Test.grug
 expect_inventory_insert_side_below-Test.grug
 expect_inventory_insert_side_fraction-Test.grug
