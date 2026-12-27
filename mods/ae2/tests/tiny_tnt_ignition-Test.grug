@@ -40,6 +40,8 @@ export tick(ctx: TestTickContext) {
         }
         ctx.assert(ctx.primed_block_count(level, "grug:me_tiny_tnt", x, y, z, 2) == 1, "A lit Tiny TNT should be a primed block.")
         level.place_block(x + 5, y, z, "grug:me_tiny_tnt")
+        # The torch needs a floor, because it cannot attach to the Tiny TNT beside it.
+        level.place_block(x + 6, y - 1, z, "minecraft:stone")
         level.place_block(x + 6, y, z, "minecraft:redstone_torch")
         step = 3
         ctx.not_done()
@@ -51,6 +53,7 @@ export tick(ctx: TestTickContext) {
             return
         }
         # A block placed beside a source already there is primed as well.
+        level.place_block(x - 6, y - 1, z, "minecraft:stone")
         level.place_block(x - 6, y, z, "minecraft:redstone_torch")
         level.place_block(x - 5, y, z, "grug:me_tiny_tnt")
         step = 4
