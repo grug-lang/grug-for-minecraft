@@ -471,6 +471,10 @@ Ornithe servers load `GrugControl<X>` at boot, so the client half lives in `Grug
 and the server classes name only the shared one, because a client type on that path fails the boot
 with `NoClassDefFoundError` (#1246).
 
+- A new or unfinished loader starts from the finished loaders of the neighbouring game versions, whose
+  code is likely very similar (1.2.5 and 1.20.6 around 1.7.10 and 1.12.2, say): port it, moving what
+  is shared into `core/`, rather than writing from scratch, and check each copy against the target
+  version's decompiled code, because copies carry defects over.
 - `run-loader.sh` is the only supported way: it resets `run/saves`, sets `GRUG_CI=true`, and
   publishes `grug-core` to `build/maven` first, which the four standalone loaders resolve. The 1.2.5
   loader fetches the pinned 170 MB MCP snapshot into `loaders/1.2.5-forge/mcp125`, which a CI cache
