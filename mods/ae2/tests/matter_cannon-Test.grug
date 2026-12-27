@@ -39,6 +39,8 @@ export tick(ctx: TestTickContext) {
         ctx.assert(level.get_block(x, y, z + 6) == "grug:me_paint", "A paint ball should leave paint on the obsidian's face.")
         ctx.assert(level.get_block_metadata(x, y, z + 6) == 1, "The paint should be orange.")
 
+        # The sheep needs ground, or it falls out of reach in the ticks the test waits.
+        _floor(level, x, y - 1, z)
         ctx.spawn_world_mob(level, "minecraft:sheep", x + 0.5, y, z + 2.5)
         sheep: Entity = ctx.find_mob(level, x + 0.5, y, z + 2.5, 1).unwrap()
         # A sheep's full health is not the same in every version.
@@ -98,6 +100,18 @@ export tick(ctx: TestTickContext) {
     target: Entity = ctx.find_mob(level, x + 0.5, y, z + 1.5, 1).unwrap()
     ctx.use_held_item(player)
     ctx.assert(target.get_delta_movement().z() > 0, "A shot should push a living entity away from the shooter.")
+}
+
+local _floor(level: Level, x: number, y: number, z: number) {
+    dx: number = -2
+    while dx <= 2 {
+        dz: number = 1
+        while dz <= 4 {
+            level.place_block(x + dx, y, z + dz, "minecraft:stone")
+            dz = dz + 1
+        }
+        dx = dx + 1
+    }
 }
 
 local _load(ctx: TestTickContext, player: Player, ball: Item, count: number) {
