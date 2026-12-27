@@ -7678,6 +7678,89 @@ public class HostFunctions extends PendingHostFunctions {
         }
     }
 
+    public static void RenderContext_draw_block_box(
+            long contextId,
+            long itemId,
+            double damage,
+            double x1,
+            double y1,
+            double z1,
+            double x2,
+            double y2,
+            double z2) {
+        String method = "RenderContext.draw_block_box";
+        if (!requireContext(method, contextId) || !requireBlockBoxes(method)) return;
+        withEntity(
+                method,
+                "item",
+                itemId,
+                item -> {
+                    Object block = GrugCore.getAdapter().blockOfItem(item);
+                    if (block == null) {
+                        Grug.hostFunctionErrorHappened(
+                                Grug.statePtr, method + ": The item has no block form.");
+                    } else if (!GrugRenderPass.recordBlockBox(
+                            block, (int) damage, x1, y1, z1, x2, y2, z2)) {
+                        Grug.hostFunctionErrorHappened(
+                                Grug.statePtr,
+                                method
+                                        + ": The box was not recorded. Its corners have to be the"
+                                        + " right way round.");
+                    }
+                });
+    }
+
+    public static void RenderContext_draw_decal(
+            long contextId,
+            String texture,
+            double face,
+            double u,
+            double v,
+            double half,
+            double inset,
+            long colorId,
+            boolean glowing) {
+        String method = "RenderContext.draw_decal";
+        if (!requireContext(method, contextId) || !requireBlockBoxes(method)) return;
+        if (face < 0 || face > 5 || face != Math.floor(face)) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr, method + ": " + face + " is not a face from 0 to 5.");
+            return;
+        }
+        int assets = texture.startsWith("assets/") ? 0 : texture.indexOf("/assets/") + 1;
+        String reference = GrugModels.textureReference(texture.substring(assets));
+        if (reference == null) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr, method + ": " + texture + " is not a PNG under assets/.");
+            return;
+        }
+        withEntity(
+                method,
+                "color",
+                colorId,
+                color -> {
+                    if (!GrugRenderPass.recordDecal(
+                            reference,
+                            (int) face,
+                            u,
+                            v,
+                            half,
+                            inset,
+                            ((Color) color).getRGB(),
+                            glowing)) {
+                        Grug.hostFunctionErrorHappened(
+                                Grug.statePtr, method + ": It is only legal in render().");
+                    }
+                });
+    }
+
+    private static boolean requireBlockBoxes(String method) {
+        if (GrugCore.getAdapter().drawsBlockBoxesAndDecals()) return true;
+        Grug.hostFunctionErrorHappened(
+                Grug.statePtr, method + " is not implemented on this loader yet (#2439).");
+        return false;
+    }
+
     public static void RenderContext_set_model_texture(long contextId, String key, String texture) {
         String method = "RenderContext.set_model_texture";
         if (!requireContext(method, contextId)) return;

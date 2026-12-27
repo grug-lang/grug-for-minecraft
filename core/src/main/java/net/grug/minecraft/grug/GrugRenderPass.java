@@ -71,6 +71,7 @@ public final class GrugRenderPass {
 
     private static final List<GrugBox> BOXES = new ArrayList<>();
     private static final List<GrugQuad> QUADS = new ArrayList<>();
+    private static final List<GrugBlockBox> BLOCK_BOXES = new ArrayList<>();
     private static final List<GrugFrameDraw> FRAME_DRAWS = new ArrayList<>();
     // What set_model_texture and set_full_bright asked for in the open pass.
     private static final Map<String, String> MODEL_TEXTURES = new HashMap<>();
@@ -185,6 +186,7 @@ public final class GrugRenderPass {
         }
         BOXES.clear();
         QUADS.clear();
+        BLOCK_BOXES.clear();
         FRAME_DRAWS.clear();
         MODEL_TEXTURES.clear();
         fullBright = false;
@@ -384,7 +386,11 @@ public final class GrugRenderPass {
                     "A block entity render pass was closed as a chunk pass while it was a frame"
                             + " pass.");
         }
-        GrugGeometry geometry = new GrugGeometry(new ArrayList<>(BOXES), new ArrayList<>(QUADS));
+        GrugGeometry geometry =
+                new GrugGeometry(
+                        new ArrayList<>(BOXES),
+                        new ArrayList<>(QUADS),
+                        new ArrayList<>(BLOCK_BOXES));
         finish();
         return geometry;
     }
@@ -413,6 +419,7 @@ public final class GrugRenderPass {
     private static void finish() {
         BOXES.clear();
         QUADS.clear();
+        BLOCK_BOXES.clear();
         FRAME_DRAWS.clear();
         frameCubes = 0;
         frame = false;
@@ -635,6 +642,43 @@ public final class GrugRenderPass {
      *     nothing, so the author reads about the refusal and about the empty result, and both are
      *     true.
      */
+    /** Records a box drawn with another block's textures, under {@link #record}'s rules. */
+    public static boolean recordBlockBox(
+            Object block,
+            int damage,
+            double x1,
+            double y1,
+            double z1,
+            double x2,
+            double y2,
+            double z2) {
+        GrugBox box = new GrugBox(x1, y1, z1, x2, y2, z2);
+        if (!open || frame || !isOrdered(box)) {
+            return false;
+        }
+        BLOCK_BOXES.add(new GrugBlockBox(block, damage, box));
+        return true;
+    }
+
+    /** Records a textured square for the chunk's geometry, and answers false outside one. */
+    public static boolean recordDecal(
+            String texture,
+            int face,
+            double u,
+            double v,
+            double half,
+            double inset,
+            int rgb,
+            boolean glowing) {
+        if (!open || frame || bounds) {
+            return false;
+        }
+        QUADS.add(
+                GrugModels.decal(texture, face, u, v, half, inset)
+                        .tinted(rgb, glowing || fullBright));
+        return true;
+    }
+
     public static boolean record(double x1, double y1, double z1, double x2, double y2, double z2) {
         if (!open || frame) {
             return false;

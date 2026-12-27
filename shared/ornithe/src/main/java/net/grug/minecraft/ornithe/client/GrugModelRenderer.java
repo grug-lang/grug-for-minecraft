@@ -189,7 +189,7 @@ public final class GrugModelRenderer {
                                     : flat
                                             ? block.getBrightness(world, x, y, z)
                                             : block.getBrightness(world, nx, ny, nz) * SHADE[side];
-                    tesselator.color(light, light, light);
+                    colour(tesselator, quad, light, light, light);
                 }
                 double maxU =
                         Math.max(Math.max(quad.u(0), quad.u(1)), Math.max(quad.u(2), quad.u(3)));
@@ -198,7 +198,7 @@ public final class GrugModelRenderer {
                 double inset = flat ? 0.0 : BLOCK_FACE_INSET;
                 for (int corner = 0; corner < 4; corner++) {
                     if (lit != null) {
-                        tesselator.color(lit[corner][0], lit[corner][1], lit[corner][2]);
+                        colour(tesselator, quad, lit[corner][0], lit[corner][1], lit[corner][2]);
                     }
                     tesselator.vertex(
                             x + quad.x(corner),
@@ -213,6 +213,15 @@ public final class GrugModelRenderer {
 
         GL11.glPopAttrib();
         tesselator.begin();
+    }
+
+    private static void colour(
+            Tesselator tesselator, GrugQuad quad, float red, float green, float blue) {
+        int tint = quad.tint();
+        tesselator.color(
+                red * ((tint >> 16 & 255) / 255.0F),
+                green * ((tint >> 8 & 255) / 255.0F),
+                blue * ((tint & 255) / 255.0F));
     }
 
     /**

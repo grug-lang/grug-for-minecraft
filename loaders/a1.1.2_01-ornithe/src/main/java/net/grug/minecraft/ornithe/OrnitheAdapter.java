@@ -3388,4 +3388,18 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
         }
         return Block.BY_ID[blockId];
     }
+
+    @Override
+    public boolean drawsBlockBoxesAndDecals() {
+        return true;
+    }
+
+    @Override
+    public Object blockOfItem(Object item) {
+        if (item instanceof Block) return item;
+        if (item instanceof Item && ((Item) item).id < Block.BY_ID.length) {
+            return Block.BY_ID[((Item) item).id];
+        }
+        return null;
+    }
 }

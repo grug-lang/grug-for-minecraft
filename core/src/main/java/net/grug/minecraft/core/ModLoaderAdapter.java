@@ -2628,4 +2628,17 @@ public interface ModLoaderAdapter {
     default boolean appliesBlockDeclaration(String method) {
         return false;
     }
+
+    /**
+     * The block an item places, or null when it has no block form or this loader cannot draw it
+     * with draw_block_box yet.
+     */
+    default Object blockOfItem(Object item) {
+        return null;
+    }
+
+    /** Whether this loader draws draw_block_box and draw_decal (#2439). */
+    default boolean drawsBlockBoxesAndDecals() {
+        return false;
+    }
 }

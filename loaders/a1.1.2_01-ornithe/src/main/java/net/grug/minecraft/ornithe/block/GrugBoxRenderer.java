@@ -1,6 +1,7 @@
 package net.grug.minecraft.ornithe.block;
 
 import net.grug.minecraft.core.GrugSavedDataSync;
+import net.grug.minecraft.grug.GrugBlockBox;
 import net.grug.minecraft.grug.GrugBlockData;
 import net.grug.minecraft.grug.GrugBlockGeometry;
 import net.grug.minecraft.grug.GrugBox;
@@ -122,6 +123,17 @@ public final class GrugBoxRenderer {
             }
         } finally {
             block.setShape(0.0F, 0.0F, 0.0F, 1.0F, 1.0F, 1.0F);
+        }
+
+        for (GrugBlockBox drawn : geometry.blockBoxes()) {
+            Block other = (Block) drawn.block();
+            try {
+                setShape(other, drawn.box());
+                renderer.tesselateBlock(other, x, y, z);
+            } finally {
+                other.setShape(0.0F, 0.0F, 0.0F, 1.0F, 1.0F, 1.0F);
+            }
+            if (overlay) overlayDrew = true;
         }
 
         // After the boxes, with the shape back to a full cube, because a model face's cullface asks

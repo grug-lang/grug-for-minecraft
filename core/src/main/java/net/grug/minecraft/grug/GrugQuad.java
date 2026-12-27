@@ -35,6 +35,9 @@ public final class GrugQuad {
 
     private final boolean bright;
 
+    /** The red, green and blue the texture is multiplied by, as 0xRRGGBB. */
+    private final int tint;
+
     /**
      * @param texture the texture reference, namespace and all, such as {@code
      *     grug:block/redstone_engine_base}
@@ -53,6 +56,18 @@ public final class GrugQuad {
             double[] uvs,
             String key,
             boolean bright) {
+        this(texture, side, cullSide, positions, uvs, key, bright, 0xFFFFFF);
+    }
+
+    private GrugQuad(
+            String texture,
+            int side,
+            int cullSide,
+            double[] positions,
+            double[] uvs,
+            String key,
+            boolean bright,
+            int tint) {
         this.texture = texture;
         this.side = side;
         this.cullSide = cullSide;
@@ -60,6 +75,18 @@ public final class GrugQuad {
         this.uvs = uvs.clone();
         this.key = key;
         this.bright = bright;
+        this.tint = tint;
+    }
+
+    /** This face with its texture multiplied by the colour, and full bright when glowing. */
+    GrugQuad tinted(int rgb, boolean glowing) {
+        return new GrugQuad(
+                texture, side, cullSide, positions, uvs, key, bright || glowing, rgb & 0xFFFFFF);
+    }
+
+    /** The red, green and blue the texture is multiplied by, as 0xRRGGBB. */
+    public int tint() {
+        return tint;
     }
 
     /** Whether the face is drawn at full brightness, whatever the world's light. */
@@ -83,7 +110,8 @@ public final class GrugQuad {
                 positions,
                 uvs,
                 key,
-                bright || fullBright);
+                bright || fullBright,
+                tint);
     }
 
     /** The texture reference, such as {@code grug:block/redstone_engine_base}. */
@@ -175,7 +203,7 @@ public final class GrugQuad {
             turned[corner * 3 + from] = 0.5 + a * cos + b * sin;
             turned[corner * 3 + to] = 0.5 - a * sin + b * cos;
         }
-        return new GrugQuad(texture, side, cullSide, turned, uvs, key, bright);
+        return new GrugQuad(texture, side, cullSide, turned, uvs, key, bright, tint);
     }
 
     /**
@@ -190,7 +218,7 @@ public final class GrugQuad {
             moved[corner * 3 + 1] += dy;
             moved[corner * 3 + 2] += dz;
         }
-        return new GrugQuad(texture, side, cullSide, moved, uvs, key, bright);
+        return new GrugQuad(texture, side, cullSide, moved, uvs, key, bright, tint);
     }
 
     /** One counter-clockwise quarter turn about the axis, 0 for x, 1 for y and 2 for z. */
@@ -211,7 +239,8 @@ public final class GrugQuad {
                 turned,
                 uvs,
                 key,
-                bright);
+                bright,
+                tint);
     }
 
     /**

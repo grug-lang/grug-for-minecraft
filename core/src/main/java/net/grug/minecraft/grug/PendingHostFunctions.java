@@ -67,32 +67,6 @@ class PendingHostFunctions {
         return 0;
     }
 
-    public static void RenderContext_draw_block_box(
-            long a0,
-            long a1,
-            double a2,
-            double a3,
-            double a4,
-            double a5,
-            double a6,
-            double a7,
-            double a8) {
-        unsupported("RenderContext.draw_block_box");
-    }
-
-    public static void RenderContext_draw_decal(
-            long a0,
-            String a1,
-            double a2,
-            double a3,
-            double a4,
-            double a5,
-            double a6,
-            long a7,
-            boolean a8) {
-        unsupported("RenderContext.draw_decal");
-    }
-
     public static void TestTickContext_set_raining(long a0, long a1, boolean a2) {
         unsupported("TestTickContext.set_raining");
     }

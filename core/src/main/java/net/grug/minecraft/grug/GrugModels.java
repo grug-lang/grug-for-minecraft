@@ -417,6 +417,39 @@ public final class GrugModels {
         }
     }
 
+    /**
+     * The square of half side {@code half} that lies {@code inset} inside the block's {@code face},
+     * facing the middle of the block and carrying the whole texture. {@code u} and {@code v} are
+     * its middle: x and y on the north and south faces, x and z on the top and bottom, y and z on
+     * the west and east faces.
+     */
+    static GrugQuad decal(String texture, int face, double u, double v, double half, double inset) {
+        int normalAxis = face < 2 ? 1 : face < 4 ? 2 : 0;
+        int uAxis = face < 4 ? 0 : 1;
+        int vAxis = face < 2 || face >= 4 ? 2 : 1;
+        double plane = face % 2 == 0 ? inset : 1 - inset;
+        double[] from = new double[3];
+        double[] to = new double[3];
+        from[normalAxis] = plane;
+        to[normalAxis] = plane;
+        from[uAxis] = u - half;
+        to[uAxis] = u + half;
+        from[vAxis] = v - half;
+        to[vAxis] = v + half;
+        int side = face ^ 1;
+        double[] positions = new double[12];
+        double[] uvs = new double[8];
+        for (int corner = 0; corner < 4; corner++) {
+            for (int axis = 0; axis < 3; axis++) {
+                double[] bound = CORNERS[side][corner * 3 + axis] == 0 ? from : to;
+                positions[corner * 3 + axis] = bound[axis];
+            }
+            uvs[corner * 2] = corner < 2 ? 0 : 1;
+            uvs[corner * 2 + 1] = corner == 1 || corner == 2 ? 1 : 0;
+        }
+        return new GrugQuad(texture, side, -1, positions, uvs);
+    }
+
     private static GrugQuad face(
             String name,
             int side,
