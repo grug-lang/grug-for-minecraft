@@ -764,6 +764,11 @@ public abstract class ForgeAdapter extends GrugRecipeBookAdapter implements ModL
      * ModLoaderAdapter#levelDimension}.
      */
     @Override
+    public int levelBuildHeight(Object level) {
+        return ((net.minecraft.world.level.Level) level).getMaxBuildHeight();
+    }
+
+    @Override
     public String levelDimension(Object levelObj) {
         ResourceLocation id = ((Level) levelObj).dimension().location();
         return GrugLevelKey.ofKey(id.getNamespace(), id.getPath());

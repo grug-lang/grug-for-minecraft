@@ -27,6 +27,8 @@ static union grug_value Level_get_height(ARGS) {
     return num((double)column_height((long)floor(a[1]._number), (long)floor(a[2]._number)));
 }
 REGISTER("Level", "get_height", Level_get_height);
+static union grug_value Level_get_build_height(ARGS) { UNUSED; return num(256); }
+REGISTER("Level", "get_build_height", Level_get_build_height);
 // The toy world is a normal overworld.
 static union grug_value Level_get_ground_level(ARGS) { UNUSED; return num(64); }
 REGISTER("Level", "get_ground_level", Level_get_ground_level);

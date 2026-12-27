@@ -5469,6 +5469,12 @@
 						}
 					]
 				},
+				"get_build_height": {
+					"description": "One above the highest y a block can be placed at in this world: 128 on Alpha and Beta, 256 from 1.2.5 to 1.12.2 and 320 on 1.20.6. A block placed at this y or above is refused. Forge's World.getHeight, Fabric's World.getTopY.",
+					"return_type": {
+						"name": "number"
+					}
+				},
 				"get_explosion_resistance": {
 					"description": "The explosion resistance of the block at the specified coordinates, in the unit the game's getExplosionResistance reports it and BlockInitContext.set_explosion_resistance takes. Air answers 0. A block that runs its own blast, which destroys a block only when the blast's strength outlasts its resistance, reads it here.",
 					"return_type": {

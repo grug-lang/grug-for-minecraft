@@ -1036,6 +1036,11 @@ public interface ModLoaderAdapter {
         throw Grug.fatal("Level.name is not supported on this loader");
     }
 
+    /** One above the highest y a block can be placed at in the level. */
+    default int levelBuildHeight(Object level) {
+        return 256;
+    }
+
     /**
      * The dimension's key as one path segment, so a mod builds a per-world path without a character
      * its filesystem refuses: {@code overworld}, {@code the_nether}, {@code the_end}, and for any

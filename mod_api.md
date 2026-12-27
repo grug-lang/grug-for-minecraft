@@ -388,6 +388,7 @@ File.open(root: resource) File
 .get_block_hardness(x: number, y: number, z: number) number
 .get_block_light(x: number, y: number, z: number) number
 .get_block_metadata(x: number, y: number, z: number) number
+.get_build_height() number
 .get_explosion_resistance(x: number, y: number, z: number) number
 .get_ground_level() number
 .get_height(x: number, z: number) number

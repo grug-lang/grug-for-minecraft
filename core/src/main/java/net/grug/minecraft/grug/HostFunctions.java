@@ -5073,6 +5073,16 @@ public class HostFunctions extends PendingHostFunctions {
                 "");
     }
 
+    /** One above the highest y a block can be placed at in this world. */
+    public static double Level_get_build_height(long levelId) {
+        return withEntity(
+                "Level.get_build_height",
+                "level",
+                levelId,
+                level -> (double) GrugCore.getAdapter().levelBuildHeight(level),
+                0.0);
+    }
+
     public static long find_item(long resourceLocationId) {
         return withEntity(
                 "find_item",

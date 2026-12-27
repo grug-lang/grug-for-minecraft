@@ -1472,6 +1472,11 @@ public class StationApiAdapter extends GrugRecipeBookAdapter implements ModLoade
 
     /** The dimension as a path segment, from the dimension's own id (#1757). */
     @Override
+    public int levelBuildHeight(Object level) {
+        return 128;
+    }
+
+    @Override
     public String levelDimension(Object levelObj) {
         return GrugLevelKey.ofNumber(((World) levelObj).dimension.id);
     }

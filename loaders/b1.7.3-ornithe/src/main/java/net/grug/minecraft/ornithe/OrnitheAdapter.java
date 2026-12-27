@@ -1844,6 +1844,11 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
     }
 
     @Override
+    public int levelBuildHeight(Object level) {
+        return 128;
+    }
+
+    @Override
     public String levelDimension(Object levelObj) {
         return GrugLevelKey.ofNumber(((World) levelObj).dimension.id);
     }

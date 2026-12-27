@@ -869,6 +869,11 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
 
     /** The one dimension Alpha has; the key is shared with every loader (#1757). */
     @Override
+    public int levelBuildHeight(Object level) {
+        return 128;
+    }
+
+    @Override
     public String levelDimension(Object levelObj) {
         return "overworld";
     }

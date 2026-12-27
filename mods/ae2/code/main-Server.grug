@@ -2901,7 +2901,8 @@ local _crater(world: Level, x: number, y: number, z: number, size: number, lava:
             bowl: number = floor_y + ((i - x) * (i - x) + (k - z) * (k - z)) * 0.02
             top: number = Math.max(world.get_height(i, k), y)
             j: number = Math.max(y - 5, Math.floor(bowl) + 1)
-            while j < Math.min(top, 255) {
+            limit: number = Math.min(top, world.get_build_height() - 1)
+            while j < limit {
                 if lava and j < y and solid {
                     _put(world, i, j, k, "minecraft:lava")
                 } else {
@@ -2917,6 +2918,9 @@ local _crater(world: Level, x: number, y: number, z: number, size: number, lava:
 
 # MeteoriteBlockPutter: bedrock stays.
 local _put(world: Level, x: number, y: number, z: number, name: string) {
+    if y >= world.get_build_height() {
+        return
+    }
     old: string = world.get_block(x, y, z)
     if old != "minecraft:bedrock" and old != name {
         world.place_block(x, y, z, name)
