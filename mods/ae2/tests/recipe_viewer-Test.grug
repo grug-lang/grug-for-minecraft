@@ -11,7 +11,7 @@ export tick(ctx: TestTickContext) {
         grinder_expected = 10
     }
     ctx.assert(grinder_count == grinder_expected, String.concat("The grinder should list its recipes. got ", String.from_number(grinder_count)))
-    ctx.assert(recipe_count_for(grinder, ore, true) == 1, "Iron ore should be ground.")
+    ctx.assert(recipe_count_for(grinder, ore, true) == 1, String.concat("Iron ore should be ground. got ", String.from_number(recipe_count_for(grinder, ore, true))))
     ctx.assert(equals(recipe_slot_item(grinder, recipe_index_for(grinder, ore, 0, true), 1, 0), dust), "Iron ore should grind into iron dust.")
 
     inscriber: number = _named(String.translate("block.grug.me_inscriber"))

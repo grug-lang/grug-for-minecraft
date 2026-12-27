@@ -9,6 +9,9 @@ export tick(ctx: TestTickContext) {
     z: number = Math.floor(origin.z())
     player: Player = ctx.get_player()
 
+    # The fixtures reach past the default room, whose wall would refuse them.
+    ctx.set_box_radius(10)
+
     level.place_block(x, y, z, "minecraft:stone")
     level.place_block(x + 2, y + 2, z, "minecraft:stone")
     level.place_block(x + 4, y, z, "minecraft:stone")

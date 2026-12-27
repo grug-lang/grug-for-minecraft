@@ -44,11 +44,12 @@ export tick(ctx: TestTickContext) {
         ctx.not_done()
     } else if step == 1 {
         ticks = ticks + 1
-        if ticks < 3 {
+        # The detector reads the light every 31 ticks, and the sky light may still be spreading.
+        strength: number = level.get_redstone_signal(x + 4, y + 1, z)
+        if ticks < 100 and strength != 9 {
             ctx.not_done()
             return
         }
-        strength: number = level.get_redstone_signal(x + 4, y + 1, z)
         ctx.assert(strength == 9, String.concat("Open sky should give a signal of 9, got ", String.from_number(strength)))
         ctx.assert(level.has_neighbor_signal(x + 4, y + 1, z), "The signal reaches the neighbour.")
         level.place_block(x, y, z, "minecraft:air")
