@@ -32,6 +32,9 @@ export tick(ctx: TestTickContext) {
         # Unpowered: the normal bus cuts and the inverted bus joins.
         ctx.assert(_grid(store, level, x, y, z) != _grid(store, level, x + 1, y, z), "An unpowered toggle bus should cut its side.")
         ctx.assert(_grid(store, level, x, y, z + 3) == _grid(store, level, x + 1, y, z + 3), "An unpowered inverted toggle bus should join its side.")
+        # A torch needs a block under it.
+        level.place_block(x - 1, y - 1, z, "minecraft:stone")
+        level.place_block(x - 1, y - 1, z + 3, "minecraft:stone")
         level.place_block(x - 1, y, z, "minecraft:redstone_torch")
         level.place_block(x - 1, y, z + 3, "minecraft:redstone_torch")
         step = 2

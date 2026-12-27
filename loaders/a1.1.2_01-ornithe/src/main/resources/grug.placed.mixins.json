@@ -5,7 +5,9 @@
   "compatibilityLevel": "JAVA_8",
   "mixins": [
     "BlockItemPlacedMixin",
-    "PlayerHarvestMixin"
+    "PlayerHarvestMixin",
+    "ItemEntityMixin",
+    "ExplosionMixin"
   ],
   "injectors": {
     "defaultRequire": 1

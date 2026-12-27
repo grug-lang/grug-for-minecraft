@@ -1062,6 +1062,33 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
         return "vanilla:" + item.id;
     }
 
+    private java.util.Properties modNames;
+
+    /**
+     * Alpha names no item of its own, so only a mod's items have a name, from its language file.
+     */
+    @Override
+    @GrugGenerated("asks for the name of a registered item, which only a game run has")
+    public String itemDisplayName(Object itemObj) {
+        String id = itemName(itemObj);
+        if (id == null || !id.startsWith("grug:")) return null;
+        if (modNames == null) {
+            modNames = new java.util.Properties();
+            byte[] lang =
+                    net.grug.minecraft.grug.GrugResourceIndex.mergeLang(
+                            getGrugModsDirectory(), "en_us");
+            if (lang != null) {
+                for (String line :
+                        new String(lang, java.nio.charset.StandardCharsets.UTF_8).split("\n")) {
+                    int equals = line.indexOf('=');
+                    modNames.setProperty(line.substring(0, equals), line.substring(equals + 1));
+                }
+            }
+        }
+        String path = id.substring("grug:".length()) + ".name";
+        return modNames.getProperty("item.grug." + path, modNames.getProperty("tile.grug." + path));
+    }
+
     /**
      * The mod the item belongs to, which the hover tooltip's mod line names (#870): a grug item, or
      * the item of a grug block, is the grug mod's, and a vanilla item answers null so the name's

@@ -16,6 +16,7 @@ export tick(ctx: TestTickContext) {
     player: Player = ctx.get_player()
 
     if step == 0 {
+        ctx.set_box_radius(8)
         level.place_block(x, y - 1, z, "minecraft:stone")
         level.place_block(x + 2, y - 1, z, "minecraft:stone")
         level.place_block(x + 4, y, z, "minecraft:stone")

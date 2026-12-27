@@ -47,7 +47,9 @@ public abstract class OrnitheWorldAccess implements GrugWorldAccess {
 
     /** The block in the cell, or null for air. */
     public Block blockIn(World world, int x, int y, int z) {
-        return Block.BY_ID[blockId(world, x, y, z)];
+        // Alpha has a Block at id 0, so air is answered as no block.
+        int id = blockId(world, x, y, z);
+        return id == 0 ? null : Block.BY_ID[id];
     }
 
     private Block blockAt(World world, double x, double y, double z) {

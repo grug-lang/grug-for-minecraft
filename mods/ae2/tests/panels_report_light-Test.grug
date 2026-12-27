@@ -22,6 +22,7 @@ export tick(ctx: TestTickContext) {
     player: Player = ctx.get_player()
 
     if step == 0 {
+        ctx.set_box_radius(6)
         # The bus that stays powered: one controller, a Fluix cable and the three panels, with a
         # terminal on its south side so the node needs the channel the controller gives it.
         level.place_block(x, y, z + 4, "grug:me_controller")

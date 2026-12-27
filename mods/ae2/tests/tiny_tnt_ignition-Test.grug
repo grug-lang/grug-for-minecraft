@@ -15,6 +15,7 @@ export tick(ctx: TestTickContext) {
     player: Player = ctx.get_player()
 
     if step == 0 {
+        ctx.set_box_radius(8)
         level.place_block(x, y, z, "grug:me_tiny_tnt")
         ctx.clear_held_item(player)
         ctx.use_block(level, x, y, z)

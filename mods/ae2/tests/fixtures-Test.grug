@@ -47,7 +47,7 @@ export tick(ctx: TestTickContext) {
         # The detector reads the light every 31 ticks, and the light may still be spreading.
         strength: number = level.get_redstone_signal(x + 4, y + 1, z)
         # The room is sealed, so what the detector reads is its torches' light.
-        expected: number = Math.max(0, level.get_light(x + 4, y + 1, z) - 6)
+        expected: number = Math.max(0, level.get_light(x + 3, y + 1, z) - 6)
         if ticks < 100 and (strength != expected or strength == 0) {
             ctx.not_done()
             return

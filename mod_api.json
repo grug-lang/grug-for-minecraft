@@ -12604,7 +12604,7 @@
 			}
 		},
 		"item_name": {
-			"description": "The item's name as the game's own item tooltip draws its first line for the item itself, with the game's legacy formatting codes (§) where the version styles it, such as the rarity's colour. A custom name is not among it, because the call takes an Item and not a stack, and a stack's own name would be the only place it could come from. It is exactly that tooltip's first line, and the further lines are item_tooltip's answer, so a mod that draws the game's whole tooltip asks for both and draws the name first. A version that has no item name at all, such as Alpha, answers the empty string, so a mod that draws the name draws nothing there.",
+			"description": "The item's name as the game's own item tooltip draws its first line for the item itself, with the game's legacy formatting codes (§) where the version styles it, such as the rarity's colour. A custom name is not among it, because the call takes an Item and not a stack, and a stack's own name would be the only place it could come from. It is exactly that tooltip's first line, and the further lines are item_tooltip's answer, so a mod that draws the game's whole tooltip asks for both and draws the name first. A version that has no item name at all, such as Alpha, answers the empty string for the game's own items, so a mod that draws the name draws nothing there, and answers a mod's own item with the name its language file gives.",
 			"parameters": [
 				{
 					"name": "item",

@@ -738,8 +738,9 @@ public final class GrugOverlayHost {
     public static boolean wheel(Screen screen, int displayWidth, int displayHeight) {
         double delta = testScroll ? testDelta : Mouse.getEventDWheel() / WHEEL_NOTCH;
         if (delta == 0.0) return testScroll;
+        // A grug screen has no overlay geometry, and still takes the wheel itself.
         GrugScreenGeometry geometry = geometry(screen);
-        if (geometry == null) return testScroll;
+        if (geometry == null && !(screen instanceof GrugScreen)) return testScroll;
 
         int x = testScroll ? testX : Mouse.getEventX() * screen.width / displayWidth;
         int y =
@@ -747,6 +748,7 @@ public final class GrugOverlayHost {
                         ? testY
                         : screen.height - Mouse.getEventY() * screen.height / displayHeight - 1;
         for (GrugOverlayScripts.Script overlay : overlays()) {
+            if (geometry == null) break;
             boolean taken =
                     GrugOverlay.scroll(
                             overlay.entityHandle,

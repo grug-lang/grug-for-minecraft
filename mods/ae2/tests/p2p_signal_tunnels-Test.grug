@@ -17,6 +17,7 @@ export tick(ctx: TestTickContext) {
     player: Player = ctx.get_player()
 
     if step == 0 {
+        ctx.set_box_radius(4)
         level.place_block(x, y, z, "grug:me_cable_bus")
         level.place_block(x + 1, y, z, "grug:me_cable_bus")
         ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
