@@ -4,7 +4,8 @@
   "package": "net.grug.minecraft.ornithe.mixin",
   "compatibilityLevel": "JAVA_8",
   "mixins": [
-    "BlockFaceMixin"
+    "BlockFaceMixin",
+    "ArrowHitMixin"
   ],
   "client": [
     "BlockEntityRenderDispatcherMixin",
@@ -12,6 +13,7 @@
     "ItemInHandRendererMixin",
     "ItemRendererMixin",
     "PlayerRendererMixin",
+    "PrimedTntRendererMixin",
     "StaleBlockEntityMixin",
     "TesselatorMixin"
   ],

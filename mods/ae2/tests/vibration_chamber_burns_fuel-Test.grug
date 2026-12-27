@@ -90,6 +90,11 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
+        # Alpha has no crafting remainders, so a burnt lava bucket leaves nothing there.
+        if not item_container_item(item(resource_location("minecraft:lava_bucket"))).has() {
+            ctx.assert(not chamber.get_item_in_slot(0).has(), "A burnt lava bucket should be used up.")
+            return
+        }
         ctx.assert(equals(chamber.get_item_in_slot(0).unwrap(), item(resource_location("minecraft:bucket"))), "A burnt lava bucket should leave its bucket.")
     }
 }

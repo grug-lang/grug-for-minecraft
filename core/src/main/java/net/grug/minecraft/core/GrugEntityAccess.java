@@ -1,6 +1,7 @@
 package net.grug.minecraft.core;
 
 import net.grug.minecraft.grug.BlockPos;
+import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.Vec3;
 
 /**
@@ -35,6 +36,33 @@ public interface GrugEntityAccess {
 
     /** Keeps the item entity from despawning of old age. */
     void keepForever(Object itemEntity);
+
+    /** A living entity other than a player touching the box around the point, or null. */
+    default Object findMob(Object level, double x, double y, double z, double radius) {
+        unimplemented("TestTickContext.find_mob");
+        return null;
+    }
+
+    /** The player hits the entity with the stack in the hand, as a left click does. */
+    default void attack(Object player, Object entity) {
+        unimplemented("TestTickContext.attack_entity");
+    }
+
+    /** A sheep's fleece colour as a wool damage value, and -1 for anything else. */
+    default int sheepColor(Object entity) {
+        unimplemented("TestTickContext.sheep_color");
+        return -1;
+    }
+
+    /** The player breaks the block with the stack in the hand, as in survival. */
+    default void mineBlock(Object player, Object level, int x, int y, int z) {
+        unimplemented("TestTickContext.mine_block");
+    }
+
+    static void unimplemented(String method) {
+        Grug.hostFunctionErrorHappened(
+                Grug.statePtr, method + " is not implemented on this loader yet (#2439).");
+    }
 
     String playerName(Object player);
 

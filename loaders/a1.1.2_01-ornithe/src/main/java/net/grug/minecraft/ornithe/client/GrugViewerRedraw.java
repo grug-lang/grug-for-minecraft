@@ -3,6 +3,7 @@ package net.grug.minecraft.ornithe.client;
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugStacks;
 import net.grug.minecraft.grug.GrugStore;
+import net.grug.minecraft.ornithe.OrnitheAdapter;
 import net.minecraft.client.Minecraft;
 import net.minecraft.item.ItemStack;
 
@@ -36,6 +37,8 @@ public final class GrugViewerRedraw {
             return;
         }
         drawnFor = hotbar;
+        // A capture waits for the chunks these rebuild.
+        ((OrnitheAdapter) GrugCore.getAdapter()).noteRenderBusy();
         for (List<Integer> at : new ArrayList<>(ASKED)) {
             minecraft.world.notifyBlockChanged(at.get(0), at.get(1), at.get(2));
         }

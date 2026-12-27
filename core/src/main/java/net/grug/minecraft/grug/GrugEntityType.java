@@ -55,7 +55,9 @@ public enum GrugEntityType {
     ItemTooltipContext,
     ItemIconContext,
     BreakSpeedContext,
-    HarvestContext;
+    HarvestContext,
+    PrimedBlock,
+    BlockPlaceContext;
 
     private static final GrugEntityType[] values = GrugEntityType.values();
 

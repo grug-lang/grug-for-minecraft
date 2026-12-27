@@ -13,10 +13,6 @@ class PendingHostFunctions {
         unsupported("ChestLootContext.add");
     }
 
-    public static void TestTickContext_attack_entity(long a0, long a1, long a2) {
-        unsupported("TestTickContext.attack_entity");
-    }
-
     public static double TestTickContext_chest_loot_max(long a0, String a1, long a2) {
         unsupported("TestTickContext.chest_loot_max");
         return 0;
@@ -40,22 +36,6 @@ class PendingHostFunctions {
 
     public static void TestTickContext_enchant_held_item(long a0, long a1, String a2, double a3) {
         unsupported("TestTickContext.enchant_held_item");
-    }
-
-    public static long TestTickContext_find_mob(
-            long a0, long a1, double a2, double a3, double a4, double a5) {
-        unsupported("TestTickContext.find_mob");
-        return 0L;
-    }
-
-    public static void TestTickContext_mine_block(
-            long a0, long a1, double a2, double a3, double a4) {
-        unsupported("TestTickContext.mine_block");
-    }
-
-    public static double TestTickContext_sheep_color(long a0, long a1) {
-        unsupported("TestTickContext.sheep_color");
-        return 0;
     }
 
     public static long TestTickContext_villager_trade_buy(long a0, double a1, double a2) {
@@ -87,29 +67,6 @@ class PendingHostFunctions {
         return 0;
     }
 
-    public static long primed_block(
-            long a0, String a1, double a2, double a3, double a4, double a5) {
-        unsupported("primed_block");
-        return 0L;
-    }
-
-    public static void BlockPlaceContext_refuse(long a0) {
-        unsupported("BlockPlaceContext.refuse");
-    }
-
-    public static void PrimedBlock_discard(long a0) {
-        unsupported("PrimedBlock.discard");
-    }
-
-    public static long PrimedBlock_position(long a0) {
-        unsupported("PrimedBlock.position");
-        return 0L;
-    }
-
-    public static void PrimedBlock_spawn(long a0) {
-        unsupported("PrimedBlock.spawn");
-    }
-
     public static void RenderContext_draw_block_box(
             long a0,
             long a1,
@@ -136,24 +93,8 @@ class PendingHostFunctions {
         unsupported("RenderContext.draw_decal");
     }
 
-    public static void TestTickContext_dispense(
-            long a0, long a1, double a2, double a3, double a4, double a5) {
-        unsupported("TestTickContext.dispense");
-    }
-
-    public static double TestTickContext_primed_block_count(
-            long a0, long a1, String a2, double a3, double a4, double a5, double a6) {
-        unsupported("TestTickContext.primed_block_count");
-        return 0;
-    }
-
     public static void TestTickContext_set_raining(long a0, long a1, boolean a2) {
         unsupported("TestTickContext.set_raining");
-    }
-
-    public static void TestTickContext_shoot_arrow(
-            long a0, long a1, double a2, double a3, double a4, boolean a5) {
-        unsupported("TestTickContext.shoot_arrow");
     }
 
     private static void unsupported(String name) {

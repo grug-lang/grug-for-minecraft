@@ -354,8 +354,14 @@ export craft_result(ctx: CraftingContext) {
         slot = slot + 2
     }
     block: Item = covered.unwrap()
-    if not is_plain_opaque_block(block) and not equals(block, item(resource_location("minecraft:glass"))) and not equals(block, item(resource_location("minecraft:stained_glass"))) {
-        return
+    stained: Option[Item] = find_item(resource_location("minecraft:stained_glass"))
+    if not is_plain_opaque_block(block) and not equals(block, item(resource_location("minecraft:glass"))) {
+        if not stained.has() {
+            return
+        }
+        if not equals(block, stained.unwrap()) {
+            return
+        }
     }
     made: ItemStack = item_stack(item(resource_location("grug:me_cable_facade")), 0, 4)
     bag: Store = made.get_data()

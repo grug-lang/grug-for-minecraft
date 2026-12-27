@@ -31,5 +31,6 @@ local _floor(ctx: TestTickContext, level: Level, player: Player, x: number, y: n
     ctx.set_player_rotation(yaw, 0)
     ctx.set_held_item(player, item(resource_location("grug:me_fluix_stairs")))
     ctx.use_block_face(level, x, y, z, 1)
-    ctx.assert(level.get_block_metadata(x, y + 1, z) == facing, "The stair faces the way the player looks.")
+    got: number = level.get_block_metadata(x, y + 1, z)
+    ctx.assert(got == facing, String.concat("The stair faces the way the player looks, got metadata ", String.from_number(got)))
 }

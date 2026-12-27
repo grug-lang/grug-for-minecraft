@@ -4,6 +4,7 @@ import net.grug.minecraft.core.GrugStaleBlockEntity;
 import net.grug.minecraft.grug.ExportFns;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugBlockData;
+import net.grug.minecraft.grug.GrugBlockEvents;
 import net.grug.minecraft.grug.GrugBlockUse;
 import net.grug.minecraft.grug.GrugBox;
 import net.grug.minecraft.grug.GrugBreakSpeed;
@@ -426,9 +427,42 @@ public class GrugBlock extends BlockWithBlockEntity {
         return blockData().slab && metadata == GrugSlabStairs.DOUBLE_SLAB;
     }
 
+    /** The drop an explosion is about to make, held until {@link #onExploded} decides it. */
+    private int explodedMetadata = -1;
+
+    /** Runs the block's projectile_hit export for an arrow that touched the block at the cell. */
+    public static void grugShot(World world, int x, int y, int z, boolean burning) {
+        Block block = Block.BY_ID[world.getBlock(x, y, z) & 0xFF];
+        if (block instanceof GrugBlock) {
+            GrugBlockEvents.projectileHit(((GrugBlock) block).blockFileId, world, x, y, z, burning);
+        }
+    }
+
+    /**
+     * Alpha's explosion drops at a chance below one, empties the cell and then calls this, so a
+     * block that ran its exploded export drops nothing and any other drops now.
+     */
+    @Override
+    public void onExploded(World world, int x, int y, int z) {
+        super.onExploded(world, x, y, z);
+        int metadata = explodedMetadata;
+        explodedMetadata = -1;
+        if (!GrugBlockEvents.exploded(blockFileId, world, x, y, z) && metadata >= 0) {
+            grugDrop(world, x, y, z, metadata, 0.3F);
+        }
+    }
+
     /** A doubled slab drops the two it was made of. */
     @Override
     public void dropItems(World world, int x, int y, int z, int metadata, float chance) {
+        if (chance < 1.0F && GrugBlockEvents.declared("exploded")) {
+            explodedMetadata = metadata;
+            return;
+        }
+        grugDrop(world, x, y, z, metadata, chance);
+    }
+
+    private void grugDrop(World world, int x, int y, int z, int metadata, float chance) {
         super.dropItems(world, x, y, z, metadata, chance);
         grugHarvest(world, x, y, z, chance);
         if (isDoubleSlab(metadata)) {

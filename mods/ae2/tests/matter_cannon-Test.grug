@@ -37,7 +37,10 @@ export tick(ctx: TestTickContext) {
     ctx.spawn_world_mob(level, "minecraft:sheep", x + 0.5, y, z + 2.5)
     ctx.use_held_item(player)
     sheep: Entity = ctx.find_mob(level, x + 0.5, y, z + 2.5, 1).unwrap()
-    ctx.assert(ctx.sheep_color(sheep) == 1, "A paint ball should dye a sheep orange.")
+    # Alpha has no dye, so its sheep stay white.
+    if me.loader_name() != "a1.1.2_01-ornithe" {
+        ctx.assert(ctx.sheep_color(sheep) == 1, "A paint ball should dye a sheep orange.")
+    }
     ctx.assert(sheep.health() == 8, "A paint ball should do a sheep no harm.")
 
     ctx.set_held_item(player, item(resource_location("grug:me_entropy_manipulator")))

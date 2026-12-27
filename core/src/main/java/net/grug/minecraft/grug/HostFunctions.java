@@ -16,6 +16,7 @@ import net.grug.minecraft.core.GrugGiveCalls;
 import net.grug.minecraft.core.GrugItemSearch;
 import net.grug.minecraft.core.GrugItemStacks;
 import net.grug.minecraft.core.GrugOperatorCalls;
+import net.grug.minecraft.core.GrugPrimedBlocks;
 import net.grug.minecraft.core.GrugRecipeTransfer;
 import net.grug.minecraft.core.GrugRecipeTransferCalls;
 import net.grug.minecraft.core.GrugRunWindow;
@@ -6978,6 +6979,221 @@ public class HostFunctions extends PendingHostFunctions {
                     Grug.statePtr, method + " is not implemented on this loader yet (#2439).");
         }
         return access;
+    }
+
+    private static <T> T withPrimed(
+            String method,
+            String kind,
+            long id,
+            BiFunction<GrugPrimedBlocks, Object, T> use,
+            T missing) {
+        return withEntity(
+                method,
+                kind,
+                id,
+                object -> {
+                    GrugPrimedBlocks blocks = GrugCore.getAdapter().primedBlocks();
+                    if (blocks == null) {
+                        Grug.hostFunctionErrorHappened(
+                                Grug.statePtr,
+                                method + " is not implemented on this loader yet (#2439).");
+                        return missing;
+                    }
+                    return use.apply(blocks, object);
+                },
+                missing);
+    }
+
+    public static long primed_block(
+            long levelId, String blockName, double x, double y, double z, double fuse) {
+        return withPrimed(
+                "primed_block",
+                "level",
+                levelId,
+                (blocks, level) -> {
+                    Object primed = blocks.create(level, blockName, x, y, z, (int) fuse);
+                    if (primed == null) {
+                        Grug.hostFunctionErrorHappened(
+                                Grug.statePtr,
+                                "primed_block: '" + blockName + "' is not a grug block");
+                        return 0L;
+                    }
+                    return GrugEntities.addEntity(GrugEntityType.PrimedBlock, primed);
+                },
+                0L);
+    }
+
+    public static void PrimedBlock_spawn(long primedId) {
+        worldChanged();
+        withPrimed(
+                "PrimedBlock.spawn",
+                "primed block",
+                primedId,
+                (blocks, primed) -> {
+                    if (!blocks.spawn(primed)) {
+                        Grug.hostFunctionErrorHappened(
+                                Grug.statePtr,
+                                "PrimedBlock.spawn: it is already spawned or discarded");
+                    }
+                    return null;
+                },
+                null);
+    }
+
+    public static long PrimedBlock_position(long primedId) {
+        return withPrimed(
+                "PrimedBlock.position",
+                "primed block",
+                primedId,
+                (blocks, primed) ->
+                        GrugEntities.addEntity(GrugEntityType.Vec3, blocks.position(primed)),
+                0L);
+    }
+
+    public static void PrimedBlock_discard(long primedId) {
+        worldChanged();
+        withPrimed(
+                "PrimedBlock.discard",
+                "primed block",
+                primedId,
+                (blocks, primed) -> {
+                    if (!blocks.discard(primed)) {
+                        Grug.hostFunctionErrorHappened(
+                                Grug.statePtr, "PrimedBlock.discard: it is already discarded");
+                    }
+                    return null;
+                },
+                null);
+    }
+
+    public static double TestTickContext_primed_block_count(
+            long contextId,
+            long levelId,
+            String blockName,
+            double x,
+            double y,
+            double z,
+            double radius) {
+        String method = "TestTickContext.primed_block_count";
+        if (!requireTickContext(method, contextId)) return 0.0;
+        return withPrimed(
+                method,
+                "level",
+                levelId,
+                (blocks, level) -> blocks.count(level, blockName, x, y, z, radius),
+                0.0);
+    }
+
+    public static void TestTickContext_dispense(
+            long contextId, long levelId, double x, double y, double z, double face) {
+        String method = "TestTickContext.dispense";
+        if (!requireTickContext(method, contextId)) return;
+        worldChanged();
+        withPrimed(
+                method,
+                "level",
+                levelId,
+                (blocks, level) -> {
+                    blocks.dispense(level, x, y, z, (int) face);
+                    return null;
+                },
+                null);
+    }
+
+    public static void TestTickContext_shoot_arrow(
+            long contextId, long levelId, double x, double y, double z, boolean burning) {
+        String method = "TestTickContext.shoot_arrow";
+        if (!requireTickContext(method, contextId)) return;
+        worldChanged();
+        withPrimed(
+                method,
+                "level",
+                levelId,
+                (blocks, level) -> {
+                    blocks.shootArrow(level, x, y, z, burning);
+                    return null;
+                },
+                null);
+    }
+
+    public static void BlockPlaceContext_refuse(long contextId) {
+        withEntity(
+                "BlockPlaceContext.refuse",
+                "context",
+                contextId,
+                context -> ((GrugBlockEvents.PlaceContext) context).refused = true);
+    }
+
+    public static long TestTickContext_find_mob(
+            long contextId, long levelId, double x, double y, double z, double radius) {
+        String method = "TestTickContext.find_mob";
+        if (!requireTickContext(method, contextId)) return 0L;
+        return withEntity(
+                method,
+                "level",
+                levelId,
+                level -> {
+                    GrugEntityAccess access = entityAccess(method);
+                    return access == null
+                            ? 0L
+                            : entityOption(
+                                    GrugEntityType.Entity, access.findMob(level, x, y, z, radius));
+                },
+                0L);
+    }
+
+    public static void TestTickContext_attack_entity(long contextId, long playerId, long entityId) {
+        String method = "TestTickContext.attack_entity";
+        if (!requireTickContext(method, contextId)) return;
+        worldChanged();
+        withEntity(
+                method,
+                "player",
+                playerId,
+                player ->
+                        withEntity(
+                                method,
+                                "entity",
+                                entityId,
+                                entity -> {
+                                    GrugEntityAccess access = entityAccess(method);
+                                    if (access != null) access.attack(player, entity);
+                                }));
+    }
+
+    public static double TestTickContext_sheep_color(long contextId, long entityId) {
+        String method = "TestTickContext.sheep_color";
+        if (!requireTickContext(method, contextId)) return -1.0;
+        return withEntity(
+                method,
+                "entity",
+                entityId,
+                entity -> {
+                    GrugEntityAccess access = entityAccess(method);
+                    return access == null ? -1.0 : (double) access.sheepColor(entity);
+                },
+                -1.0);
+    }
+
+    public static void TestTickContext_mine_block(
+            long contextId, long levelId, double x, double y, double z) {
+        String method = "TestTickContext.mine_block";
+        if (!requireTickContext(method, contextId)) return;
+        worldChanged();
+        withEntity(
+                method,
+                "level",
+                levelId,
+                level -> {
+                    GrugEntityAccess access = entityAccess(method);
+                    if (access == null) return;
+                    access.mineBlock(
+                            GrugCore.getAdapter().testPlayer(),
+                            level,
+                            (int) Math.floor(x),
+                            (int) Math.floor(y),
+                            (int) Math.floor(z));
+                });
     }
 
     private static <T> T withWorld(

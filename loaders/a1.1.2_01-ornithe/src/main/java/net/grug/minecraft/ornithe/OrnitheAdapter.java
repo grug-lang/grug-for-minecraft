@@ -185,6 +185,11 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
     }
 
     @Override
+    public net.grug.minecraft.core.GrugPrimedBlocks primedBlocks() {
+        return new OrnithePrimedBlocks(this);
+    }
+
+    @Override
     public GrugStacks stacks() {
         return stacks;
     }
@@ -2291,6 +2296,11 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
      */
     private final GrugRenderSettle renderSettle = new GrugRenderSettle();
 
+    /** Holds captures back until a redraw this client asked for has been built. */
+    public void noteRenderBusy() {
+        renderSettle.noteBusy();
+    }
+
     /**
      * The client's copy of the blocks a test has placed, for the frame hook to sample. See #804.
      */
@@ -3032,7 +3042,7 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
         return used && GrugWorldAccess.blockId(world, blockX, blockY, blockZ) != before;
     }
 
-    private static final int[][] FACE_STEPS = {
+    static final int[][] FACE_STEPS = {
         {0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}
     };
 
