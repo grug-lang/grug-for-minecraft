@@ -5,12 +5,17 @@ import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugRunWindow;
 import net.grug.minecraft.core.GrugTestRunner;
 import net.grug.minecraft.core.ModLoaderAdapter;
+import net.grug.minecraft.forge1122.block.entity.GrugBlockEntity;
+import net.grug.minecraft.forge1122.client.GrugFrameRenderer;
+import net.grug.minecraft.forge1122.client.GrugModelTextures;
+import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugModTreeDefect;
 import net.grug.minecraft.grug.GrugModsWatcher;
 import net.grug.minecraft.grug.GrugScreenshots;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiDownloadTerrain;
 import net.minecraft.client.gui.GuiMainMenu;
+import net.minecraft.client.renderer.EntityRenderer;
 import net.minecraft.client.settings.KeyBinding;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.client.registry.ClientRegistry;
@@ -23,6 +28,8 @@ import org.lwjgl.input.Mouse;
 import org.lwjgl.opengl.Display;
 import org.lwjgl.opengl.DisplayMode;
 import org.lwjgl.opengl.GL11;
+
+import java.lang.reflect.Field;
 
 /**
  * Drives the test runner of a 1.12.2 client in CI, one client tick at a time (#3168), the way
@@ -112,6 +119,8 @@ public final class GrugClientHooks1122 {
         ClientRegistry.registerKeyBinding(RUN_TESTS_KEY);
         ClientRegistry.registerKeyBinding(FORCE_RESOLUTION_KEY);
         MinecraftForge.EVENT_BUS.register(new GrugClientHooks1122());
+        ClientRegistry.bindTileEntitySpecialRenderer(
+                GrugBlockEntity.class, new GrugFrameRenderer());
     }
 
     /**
@@ -137,10 +146,12 @@ public final class GrugClientHooks1122 {
 
     @SubscribeEvent
     public void onClientTick(TickEvent.ClientTickEvent event) {
+        Minecraft minecraft = Minecraft.getMinecraft();
         if (event.phase != TickEvent.Phase.END) {
+            Forge1122ClientAdapter.holdPlayerForTest(minecraft.player);
             return;
         }
-        Minecraft minecraft = Minecraft.getMinecraft();
+        Forge1122ClientAdapter.levelHeldPlayer(minecraft.player);
         // A headless client is never the active window, and the menu the game would open for that
         // pauses the integrated server.
         minecraft.gameSettings.pauseOnLostFocus = false;
@@ -148,6 +159,12 @@ public final class GrugClientHooks1122 {
         String[] updatedResources =
                 GrugModsWatcher.update(message -> System.out.println("[GRUG CI] " + message));
         if (updatedResources.length > 0) {
+            for (String path : updatedResources) {
+                if (path.endsWith(".png")) {
+                    GrugModelTextures.clear();
+                    break;
+                }
+            }
             GrugModsWatcher.noteLoaderReloadFinished(GrugModsWatcher.takePendingReloadPaths());
         }
         if (ciRun() && !worldRequested) {
@@ -182,6 +199,7 @@ public final class GrugClientHooks1122 {
         }
         if (runner.isFinished()) {
             runner = null;
+            restoreParticlesAfterRun(minecraft);
             window.endRun();
             if (runnerFromCi) {
                 minecraft.shutdown();
@@ -196,10 +214,66 @@ public final class GrugClientHooks1122 {
             GrugCore.getAdapter().onFrameRendered();
             return;
         }
+        // A capture must not depend on when the light was sampled or on a particle drawn at
+        // random.
+        if (runner != null) {
+            Minecraft minecraft = Minecraft.getMinecraft();
+            pinLight(minecraft);
+            minimiseParticlesForRun(minecraft);
+        }
         // An open screen highlights the slot under the mouse, which a capture must not depend on.
         if (runner != null && !Mouse.isGrabbed()) {
             window.parkCursor();
         }
+    }
+
+    /** The particle setting a run found, put back when the run ends. -1 while no run owns one. */
+    private int savedParticleSetting = -1;
+
+    /** The game's "Minimal" particle setting. */
+    private static final int MINIMAL_PARTICLES = 2;
+
+    private void minimiseParticlesForRun(Minecraft minecraft) {
+        if (savedParticleSetting >= 0 || minecraft.world == null) {
+            return;
+        }
+        savedParticleSetting = minecraft.gameSettings.particleSetting;
+        minecraft.gameSettings.particleSetting = MINIMAL_PARTICLES;
+        // The setting only stops new spawns, so drop what is alive.
+        minecraft.effectRenderer.clearEffects(minecraft.world);
+    }
+
+    private void restoreParticlesAfterRun(Minecraft minecraft) {
+        if (savedParticleSetting >= 0) {
+            minecraft.gameSettings.particleSetting = savedParticleSetting;
+            savedParticleSetting = -1;
+        }
+    }
+
+    /**
+     * Pins the lightmap's torch flicker, which the game walks at random every tick, and the
+     * vignette's strength, which it walks towards its target on every frame (#253, #308).
+     */
+    private static void pinLight(Minecraft minecraft) {
+        minecraft.ingameGUI.prevVignetteBrightness = 0.0F;
+        setFloat(minecraft.entityRenderer, "torchFlickerX", "field_78514_e");
+    }
+
+    /** Zeroes a private renderer field, under its MCP name or the launched game's SRG one. */
+    private static void setFloat(EntityRenderer renderer, String mcpName, String srgName) {
+        for (String name : new String[] {mcpName, srgName}) {
+            try {
+                Field field = EntityRenderer.class.getDeclaredField(name);
+                field.setAccessible(true);
+                field.setFloat(renderer, 0.0F);
+                return;
+            } catch (NoSuchFieldException missing) {
+                // The other name is the one this launch carries.
+            } catch (IllegalAccessException refused) {
+                throw Grug.fatal("could not write EntityRenderer." + name + ": " + refused);
+            }
+        }
+        throw Grug.fatal("EntityRenderer carries neither " + mcpName + " nor " + srgName);
     }
 
     private static boolean ciRun() {
