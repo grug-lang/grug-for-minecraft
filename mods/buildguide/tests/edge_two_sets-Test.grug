@@ -36,7 +36,7 @@ baseline: Option[Screenshot] = Option.new()
 # The band of the golden's crop that only the second set draws into, taken once the first Circle was
 # drawn and settled and before the second was appended. The wait for the second Circle compares
 # against it instead of the whole crop, which the first Circle alone already changes (#2165). Its
-# working capture is separate from _settled's pair: the band is 120 by 350 where the pair is 600 by
+# working capture is separate from _settled's pair: the band is 120 by 350 where the pair is 560 by
 # 480, and the host refuses to compare two sizes, so a band image must never reach _settled.
 second_baseline: Option[Screenshot] = Option.new()
 band: Option[Screenshot] = Option.new()
@@ -113,7 +113,7 @@ export tick(ctx: TestTickContext) {
         oz = Math.floor(feet.z())
         # The guide-off crop the capture's own rectangle is compared against: a reference run draws
         # a shape only after its own thread finished, and it sets no mark a grug test reads (#2066).
-        baseline.set(ctx.screenshot().capture(340, 120, 940, 600))
+        baseline.set(ctx.screenshot().capture(340, 120, 900, 600))
         step = 1
         ctx.not_done()
         return
@@ -318,7 +318,7 @@ export tick(ctx: TestTickContext) {
     if step == 20 {
         # The first Circle is the only set, so the guide-off baseline can only change when that one
         # Circle is drawn.
-        if not _guide_drawn(ctx, 340, 120, 940, 600) {
+        if not _guide_drawn(ctx, 340, 120, 900, 600) {
             ctx.not_done()
             return
         }
@@ -330,7 +330,7 @@ export tick(ctx: TestTickContext) {
     if step == 21 {
         # Settle the first Circle before its frame becomes the second wait's baseline: a shape still
         # gaining cells would change that baseline after it was taken.
-        if not _settled(ctx, 340, 120, 940, 600) {
+        if not _settled(ctx, 340, 120, 900, 600) {
             ctx.not_done()
             return
         }
@@ -517,15 +517,17 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 39 {
-        # W9: a 600 by 480 crop (340, 120, 940, 600) around the crosshair, wider than the default.
+        # W9: a 560 by 480 crop (340, 120, 900, 600) around the crosshair, wider than the default. It
+        # stops short of the first-person hand (x 903 on), whose lit colour 1.2.5 rounds a green unit
+        # apart from run to run and which no guide draws (#2475).
         # The capture is taken from a state that has stopped moving: forty captures of this crop have
         # to agree before the golden is compared, so a name still fading from green to white or a set
         # whose block count is not final yet cannot be pinned. See _settled.
-        if not _settled(ctx, 340, 120, 940, 600) {
+        if not _settled(ctx, 340, 120, 900, 600) {
             ctx.not_done()
             return
         }
-        ctx.screenshot().equals(r"screenshots/edge_two_sets", 340, 120, 940, 600)
+        ctx.screenshot().equals(r"screenshots/edge_two_sets", 340, 120, 900, 600)
         step = 40
         ctx.not_done()
         return
@@ -618,7 +620,7 @@ local _guide_drawn(ctx: TestTickContext, x1: number, y1: number, x2: number, y2:
 # can end this wait, which is what a crop-wide comparison against the guide-off baseline did (#2165).
 # A reference run computes each set on a thread of its own and draws nothing until one is ready, so
 # this is the signal both runs share for the set whose thread is the slower one. The capture is
-# band's own: handing a 120 by 350 band to _settled, whose pair is 600 by 480, would compare two
+# band's own: handing a 120 by 350 band to _settled, whose pair is 560 by 480, would compare two
 # sizes that the host refuses, so the band never touches that pair.
 local _second_drawn(ctx: TestTickContext, x1: number, y1: number, x2: number, y2: number) bool {
     if not band.has() {
