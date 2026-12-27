@@ -4392,14 +4392,14 @@ class GrugControlTest {
         // A read leaves the client nothing to send, so it costs no drain.
         server.screenOpen();
         server.screenRead(GrugScreenCalls.GUI_WIDTH);
-        server.scrollScreen(10, 20, 1);
         server.applyClientWork();
         assertEquals(0, loop.drained);
 
-        // Each of the four calls that can send a packet marks the work once, and one drain clears
+        // Each of the five calls that can send a packet marks the work once, and one drain clears
         // the mark for all of them.
         server.clickScreen(12, 34, 0);
         server.pressScreenKey(75, true, false, false);
+        server.scrollScreen(10, 20, 1);
         server.closeScreen();
         server.openInventory();
         assertEquals(0, loop.drained);

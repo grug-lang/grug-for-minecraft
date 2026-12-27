@@ -9,7 +9,7 @@
 // two sweeps are two flags: its clearMobs takes every spawned mob inside the box, and its clearItems
 // takes the tracked mobs, the ones spawn_mob added, out of the whole level. A mob spawn_world_mob
 // added is left to the area sweep alone, which is the distinction #2128's test needs.
-struct mob { double x, y, z; const char* category; bool spawned; bool tracked; double health, height, fire; int sheep; double vx, vy, vz; };
+struct mob { double x, y, z; const char* category; bool spawned; bool tracked; double health, height, fire; int sheep; double vx, vy, vz; long resist_until; double last_hit; };
 static struct mob* mobs;
 static size_t nmobs, capmobs;
 // The three categories Level.count_mobs and remove_entities take, in the contract's order.
@@ -783,7 +783,17 @@ static struct mob* mob_of(uint64_t h) {
 }
 static void hurt(struct mob* m, double amount) {
     if (!m->spawned || amount <= 0) return;
-    m->health -= amount;
+    // A living entity resists for ten ticks after a hit, and a second hit in that time deals only
+    // what it is stronger by (matter_cannon-Test's staff, whose fist lands first).
+    double dealt = amount;
+    if (cur_tick < m->resist_until) {
+        if (amount <= m->last_hit) return;
+        dealt = amount - m->last_hit;
+    } else {
+        m->resist_until = cur_tick + 10;
+    }
+    m->last_hit = amount;
+    m->health -= dealt;
     if (m->health <= 0) { m->health = 0; m->spawned = false; m->tracked = false; world_written(2); }
 }
 static union grug_value Entity_damage(ARGS) {
