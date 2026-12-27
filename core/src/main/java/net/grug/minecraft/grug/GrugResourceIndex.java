@@ -3,6 +3,7 @@ package net.grug.minecraft.grug;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -164,6 +165,60 @@ public final class GrugResourceIndex {
                     .forEach(p -> found.add(base.relativize(p).toString().replace('\\', '/')));
         } catch (Exception e) {
             throw Grug.fatal("Failed to walk the resource directory " + targetDir, e);
+        }
+    }
+
+    /**
+     * A blockstate file in the format the mods tree ships, which is the game's since the
+     * flattening, rewritten to the one before it: the variant with no properties is named {@code
+     * normal} rather than the empty string, and a model is named from {@code models/block/}, so the
+     * {@code block/} in front of its path goes. A file that is not JSON is reported and left as it
+     * is, for the game to refuse.
+     */
+    public static byte[] legacyBlockstate(File file) {
+        String text;
+        try {
+            text = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw Grug.fatal("Failed to read the blockstate file " + file, e);
+        }
+        try {
+            JsonElement json = JsonParser.parseString(text);
+            JsonElement variants = json.getAsJsonObject().get("variants");
+            if (variants != null && variants.getAsJsonObject().has("")) {
+                JsonObject object = variants.getAsJsonObject();
+                object.add("normal", object.remove(""));
+            }
+            legacyModelNames(json);
+            return json.toString().getBytes(StandardCharsets.UTF_8);
+        } catch (RuntimeException e) {
+            GrugModTreeDefect.report("Blockstate file '" + file + "' is not a blockstate: " + e);
+            return text.getBytes(StandardCharsets.UTF_8);
+        }
+    }
+
+    /** Takes {@code block/} off every model name in a blockstate, however deep it is. */
+    private static void legacyModelNames(JsonElement json) {
+        if (json.isJsonArray()) {
+            for (JsonElement element : json.getAsJsonArray()) {
+                legacyModelNames(element);
+            }
+            return;
+        }
+        if (!json.isJsonObject()) return;
+
+        JsonObject object = json.getAsJsonObject();
+        for (Map.Entry<String, JsonElement> entry : object.entrySet()) {
+            if (entry.getKey().equals("model") && entry.getValue().isJsonPrimitive()) {
+                String name = entry.getValue().getAsString();
+                int path = name.indexOf(':') + 1;
+                if (name.startsWith("block/", path)) {
+                    entry.setValue(
+                            new JsonPrimitive(name.substring(0, path) + name.substring(path + 6)));
+                }
+            } else {
+                legacyModelNames(entry.getValue());
+            }
         }
     }
 
