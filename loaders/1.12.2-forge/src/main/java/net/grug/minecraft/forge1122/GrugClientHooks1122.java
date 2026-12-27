@@ -6,6 +6,7 @@ import net.grug.minecraft.core.GrugRunWindow;
 import net.grug.minecraft.core.GrugTestRunner;
 import net.grug.minecraft.core.ModLoaderAdapter;
 import net.grug.minecraft.forge1122.block.entity.GrugBlockEntity;
+import net.grug.minecraft.forge1122.client.GrugClientModels1122;
 import net.grug.minecraft.forge1122.client.GrugFrameRenderer;
 import net.grug.minecraft.forge1122.client.GrugModelTextures;
 import net.grug.minecraft.grug.Grug;
@@ -119,6 +120,7 @@ public final class GrugClientHooks1122 {
         ClientRegistry.registerKeyBinding(RUN_TESTS_KEY);
         ClientRegistry.registerKeyBinding(FORCE_RESOLUTION_KEY);
         MinecraftForge.EVENT_BUS.register(new GrugClientHooks1122());
+        GrugClientModels1122.install();
         ClientRegistry.bindTileEntitySpecialRenderer(
                 GrugBlockEntity.class, new GrugFrameRenderer());
     }

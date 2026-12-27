@@ -12,6 +12,7 @@ import net.grug.minecraft.grug.GrugEntityType;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugShape;
 import net.grug.minecraft.grug.GrugShapes;
+import net.minecraft.block.Block;
 import net.minecraft.block.BlockContainer;
 import net.minecraft.block.material.Material;
 import net.minecraft.block.state.IBlockState;
@@ -19,6 +20,7 @@ import net.minecraft.entity.Entity;
 import net.minecraft.init.Items;
 import net.minecraft.item.Item;
 import net.minecraft.tileentity.TileEntity;
+import net.minecraft.util.BlockRenderLayer;
 import net.minecraft.util.EnumBlockRenderType;
 import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
@@ -34,8 +36,8 @@ import java.util.Random;
 
 /**
  * A dynamic block backed by a grug block script (#3168). Its script data lives in {@link
- * GrugDeclarations#blockDataByFileId}. Its placed, use and neighbour exports and the chunk's copy
- * of its custom geometry land with the tests that read them.
+ * GrugDeclarations#blockDataByFileId}. Its placed and use exports and the chunk's copy of its
+ * custom geometry land with the tests that read them.
  */
 public class GrugBlock extends BlockContainer {
     public final long blockFileId;
@@ -108,6 +110,27 @@ public class GrugBlock extends BlockContainer {
     @Override
     public EnumBlockRenderType getRenderType(IBlockState state) {
         return blockData().frameRender ? EnumBlockRenderType.INVISIBLE : EnumBlockRenderType.MODEL;
+    }
+
+    /** A see-through block's texture may have holes, which the solid layer would draw black. */
+    @SideOnly(Side.CLIENT)
+    @Override
+    public BlockRenderLayer getRenderLayer() {
+        return blockData().seeThrough() ? BlockRenderLayer.CUTOUT : BlockRenderLayer.SOLID;
+    }
+
+    public int getInventorySize() {
+        return blockData().inventorySize;
+    }
+
+    @Override
+    public void neighborChanged(
+            IBlockState state, World world, BlockPos pos, Block block, BlockPos fromPos) {
+        TileEntity tile = world.getTileEntity(pos);
+        if (tile instanceof GrugBlockEntity) {
+            ((GrugBlockEntity) tile).notifyNeighborChanged();
+        }
+        super.neighborChanged(state, world, pos, block, fromPos);
     }
 
     /**
