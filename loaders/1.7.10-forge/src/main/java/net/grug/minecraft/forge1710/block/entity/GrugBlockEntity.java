@@ -18,6 +18,7 @@ import net.grug.minecraft.grug.GrugSavedStrings;
 import net.minecraft.block.Block;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.inventory.IInventory;
+import net.minecraft.inventory.InventoryBasic;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.CompressedStreamTools;
 import net.minecraft.nbt.NBTSizeTracker;
@@ -93,6 +94,38 @@ public class GrugBlockEntity extends TileEntity
 
     private ItemStack[] stacks = new ItemStack[0];
     private boolean sized = false;
+
+    /** The crafting result a recipe lookup caches, apart from the block's own slots. */
+    private final InventoryBasic resultInventory = new InventoryBasic("Grug Result", false, 1);
+
+    public void setResultStack(ItemStack stack) {
+        resultInventory.setInventorySlotContents(0, stack);
+    }
+
+    /** Removes up to {@code amount} from the cached result and returns what was removed. */
+    public ItemStack takeResultStack(int amount) {
+        return resultInventory.decrStackSize(0, amount);
+    }
+
+    /** The cached result as it stands, or null when there is none. */
+    public ItemStack getResultStack() {
+        ItemStack stack = resultInventory.getStackInSlot(0);
+        return stack != null && stack.stackSize > 0 ? stack : null;
+    }
+
+    public IInventory getResultInventory() {
+        return resultInventory;
+    }
+
+    public void notifyOutputTaken(int amount) {
+        initGrug();
+        if (entityHandle != 0) {
+            long fnId = Grug.getExportFnId("BlockEntity", "output_taken");
+            if (fnId != Grug.INVALID_GRUG_EXPORT_FN_ID) {
+                ExportFns.BlockEntity_output_taken(entityHandle, amount);
+            }
+        }
+    }
 
     private void ensureSized() {
         if (sized) return;
@@ -644,6 +677,12 @@ public class GrugBlockEntity extends TileEntity
             ensureSized();
         }
 
+        resultInventory.setInventorySlotContents(
+                0,
+                nbt.hasKey("GrugResult")
+                        ? ItemStack.loadItemStackFromNBT(nbt.getCompoundTag("GrugResult"))
+                        : null);
+
         NBTTagList items = nbt.getTagList("Items", 10);
         for (int i = 0; i < items.tagCount(); i++) {
             NBTTagCompound itemNbt = items.getCompoundTagAt(i);
@@ -673,6 +712,13 @@ public class GrugBlockEntity extends TileEntity
             }
         }
         nbt.setTag("Items", items);
+
+        ItemStack result = resultInventory.getStackInSlot(0);
+        if (result != null) {
+            NBTTagCompound resultNbt = new NBTTagCompound();
+            result.writeToNBT(resultNbt);
+            nbt.setTag("GrugResult", resultNbt);
+        }
     }
 
     /**
