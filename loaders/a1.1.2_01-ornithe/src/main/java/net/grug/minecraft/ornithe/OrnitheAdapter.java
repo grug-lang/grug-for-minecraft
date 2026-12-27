@@ -1063,15 +1063,18 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
     }
 
     private java.util.Properties modNames;
+    private java.util.Properties vanillaNames;
 
     /**
-     * Alpha names no item of its own, so only a mod's items have a name, from its language file.
+     * Alpha names no item of its own, so a vanilla item's name comes from the loader's table and a
+     * mod's from its language file.
      */
     @Override
     @GrugGenerated("asks for the name of a registered item, which only a game run has")
     public String itemDisplayName(Object itemObj) {
         String id = itemName(itemObj);
-        if (id == null || !id.startsWith("grug:")) return null;
+        if (id == null) return null;
+        if (id.startsWith("vanilla:")) return vanillaName(id.substring("vanilla:".length()));
         if (modNames == null) {
             modNames = new java.util.Properties();
             byte[] lang =
@@ -1089,6 +1092,21 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
         }
         String path = id.substring("grug:".length()) + ".name";
         return modNames.getProperty("item.grug." + path, modNames.getProperty("tile.grug." + path));
+    }
+
+    @GrugGenerated("reads a resource for a registered item, which only a game run has")
+    private String vanillaName(String numericId) {
+        if (vanillaNames == null) {
+            vanillaNames = new java.util.Properties();
+            try (java.io.InputStream in =
+                    OrnitheAdapter.class.getResourceAsStream("/grug_vanilla_en_us.properties")) {
+                vanillaNames.load(
+                        new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8));
+            } catch (java.io.IOException e) {
+                throw Grug.fatal("Could not read grug_vanilla_en_us.properties: " + e);
+            }
+        }
+        return vanillaNames.getProperty(numericId);
     }
 
     /**

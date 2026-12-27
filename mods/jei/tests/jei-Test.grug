@@ -304,9 +304,8 @@ export tick(ctx: TestTickContext) {
 
     if step == 12 {
         if me.loader_name() == "a1.1.2_01-ornithe" {
-            # Alpha has no item names, so its search matches the numeric registry name only and a
-            # name like bedrock matches nothing there, which is why search-Test skips it too. The
-            # two cases below both find their item by name.
+            # The two cases below find their item by name and are not run on Alpha, whose loader
+            # named no item when they were written.
             ctx.close_screen()
             return
         }

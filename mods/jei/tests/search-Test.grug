@@ -5,7 +5,7 @@
 # typed while the field is not focused is not taken. The search syntax's punctuation is typed the
 # way a player types it, as the character the key produces, so an @, a bar, a minus and a quote
 # each have to reach the field for the result to be the one asserted (#1741). See #865.
-# Alpha has no item names, so its list has nothing to search by and the test is not run there.
+# The test is not run on Alpha, whose loader named no item when the test was written.
 
 started: bool = false
 opened: bool = false

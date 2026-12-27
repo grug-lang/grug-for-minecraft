@@ -10,8 +10,8 @@
 # round reads back only the searches this pass has just added to its end: rounds 7 and 8 add the
 # searches rounds 9 and 10 read, and rounds 11 to 13 the three round 14 reads. The last round leaves
 # the field with a search and takes the keyboard back again with Ctrl+F, the reference's focusSearch
-# bind, so the typed text proves the bind focused the field and put the caret at the end. Alpha has
-# no item names, so its list has nothing to search by and the test is not run there. See #865 and
+# bind, so the typed text proves the bind focused the field and put the caret at the end. The test is
+# not run on Alpha, whose loader named no item when the test was written. See #865 and
 # #1748.
 
 started: bool = false

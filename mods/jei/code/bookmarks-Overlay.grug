@@ -685,8 +685,8 @@ local _item_index(item: Item) number {
 # in range. The last step is what keeps a bookmark across a client language change: the host names an
 # item only in the language the game runs in, so after a change the saved name matches nothing, while
 # the position still names the same item. The reference needs no such step, because its line holds
-# the stack's NBT with the item's registry name. A version with no item names, Alpha, stores an empty
-# name and resolves by position alone.
+# the stack's NBT with the item's registry name. A line with an empty name, as Alpha's
+# bookmarks had before its loader named items, resolves by position alone.
 local _resolved_index(line: string) number {
     total: number = item_count()
     index: number = 0
