@@ -18,6 +18,16 @@ export tick(ctx: TestTickContext) {
         ctx.set_held_item(player, item(resource_location("grug:me_charged_quartz_fixture")))
         ctx.use_block_face(level, x, y, z, 1)
         ctx.assert(level.get_block_metadata(x, y + 1, z) == 1, "The fixture turns to the face it is on.")
+        step = 10
+        ctx.not_done()
+    } else if step == 10 {
+        # The game spreads a new light over the following ticks.
+        ticks = ticks + 1
+        if ticks < 40 and level.get_block_light(x, y + 2, z) != 13 {
+            ctx.not_done()
+            return
+        }
+        ticks = 0
         ctx.assert(level.get_block_light(x, y + 2, z) == 13, "The charged fixture gives light 14.")
         ctx.assert(not ctx.block_collision(level, x, y + 1, z, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0), "A fixture has no collision.")
         ctx.set_held_item(player, item(resource_location("grug:me_light_detecting_fixture")))
