@@ -24,6 +24,8 @@ import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.living.EnderTeleportEvent;
 
 import java.io.File;
+import java.util.Map;
+import java.util.TreeMap;
 
 /**
  * The 1.7.10 Forge layer (#2438). Not a {@code @Mod} itself: the universal jar's one {@code @Mod}
@@ -72,6 +74,8 @@ public class GrugModLoader {
         // so it is left exactly as it was. A run that starts the suite needs the file map: the
         // runner and every per-file lookup read it, and the compile alone does not fill it, which
         // is why every other loader hands its compiled files over here.
+        Map<String, Long> overlayFiles = new TreeMap<String, Long>();
+        Map<String, String> overlayMods = new TreeMap<String, String>();
         if (!bootOnly()) {
             for (GrugFileIndex.Entry entry : GrugFileIndex.classify(files)) {
                 FileInfo file = entry.file();
@@ -83,6 +87,9 @@ public class GrugModLoader {
                     GrugBlocks1710.blockFiles.put(entry.cleanName(), file.fileId());
                 } else if ("Item".equals(entry.entityType())) {
                     GrugItems1710.itemFiles.put(entry.cleanName(), file.fileId());
+                } else if ("Overlay".equals(entry.entityType())) {
+                    overlayFiles.put(entry.cleanName(), file.fileId());
+                    overlayMods.put(entry.cleanName(), entry.mod());
                 } else if ("BlockEntity".equals(entry.entityType())) {
                     GrugEntities.entityFileIdsByName.put(entry.cleanName(), file.fileId());
                 }
@@ -113,7 +120,7 @@ public class GrugModLoader {
         // nothing, like the server driver above: it has already reported what it exists to report
         // and may be carrying on only because the platform trapped its exit.
         if (client && !bootOnly()) {
-            GrugClientSetup.init();
+            GrugClientSetup.init(overlayFiles, overlayMods);
             GrugClientHooks1710.install();
         }
     }

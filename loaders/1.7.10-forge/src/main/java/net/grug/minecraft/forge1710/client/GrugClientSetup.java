@@ -16,6 +16,7 @@ import net.minecraftforge.client.MinecraftForgeClient;
 
 import java.lang.reflect.Field;
 import java.util.List;
+import java.util.Map;
 
 /**
  * What the 1.7.10 layer does only on a client (#3085): the render id, the renderers and the
@@ -31,7 +32,9 @@ public final class GrugClientSetup {
     @GrugGenerated("utility class: never instantiated")
     private GrugClientSetup() {}
 
-    public static void init() {
+    public static void init(Map<String, Long> overlayFiles, Map<String, String> overlayMods) {
+        GrugOverlayHost.init(overlayFiles, overlayMods);
+
         int renderId = RenderingRegistry.getNextAvailableRenderId();
         RenderingRegistry.registerBlockHandler(new GrugBoxRenderer(renderId));
         GrugBlock.setGrugRenderId(renderId);
