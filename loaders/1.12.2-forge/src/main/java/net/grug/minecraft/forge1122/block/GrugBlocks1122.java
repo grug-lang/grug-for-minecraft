@@ -28,6 +28,11 @@ public final class GrugBlocks1122 {
 
     private static final List<Block> BLOCKS = new ArrayList<Block>();
 
+    /** Every block registered so far. */
+    public static List<Block> registered() {
+        return BLOCKS;
+    }
+
     @SubscribeEvent
     public static void registerBlocks(RegistryEvent.Register<Block> event) {
         for (Map.Entry<String, Long> entry : blockFiles.entrySet()) {
@@ -42,7 +47,8 @@ public final class GrugBlocks1122 {
             GrugDeclarations.blockDataByFileId.put(blockFileId, blockData);
 
             GrugBlock block = new GrugBlock(blockFileId, material(blockData.material));
-            block.setTranslationKey("grug_" + cleanName);
+            // The language files' block.grug.name is this version's tile.grug.name.name.
+            block.setTranslationKey("grug." + cleanName);
             block.setRegistryName(new ResourceLocation("grug", cleanName));
             event.getRegistry().register(block);
             BLOCKS.add(block);

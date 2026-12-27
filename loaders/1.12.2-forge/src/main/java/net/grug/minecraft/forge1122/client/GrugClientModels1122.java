@@ -1,0 +1,68 @@
+package net.grug.minecraft.forge1122.client;
+
+import net.grug.minecraft.core.GrugCore;
+import net.grug.minecraft.forge1122.block.GrugBlocks1122;
+import net.grug.minecraft.grug.Grug;
+import net.grug.minecraft.grug.GrugGenerated;
+import net.minecraft.block.Block;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.block.model.ModelResourceLocation;
+import net.minecraft.client.resources.IResourcePack;
+import net.minecraft.item.Item;
+import net.minecraftforge.client.event.ModelRegistryEvent;
+import net.minecraftforge.client.model.ModelLoader;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
+
+import java.lang.reflect.Field;
+import java.util.List;
+
+/**
+ * Puts the mods tree among the game's resource packs and names each block item's model (#3168). It
+ * runs while FML constructs the mods, and FML refreshes the game's resources after that.
+ */
+@GrugGenerated("registration glue that only runs while a client's FML loads its mods")
+public final class GrugClientModels1122 {
+
+    private GrugClientModels1122() {}
+
+    public static void install() {
+        installResourcePack();
+        MinecraftForge.EVENT_BUS.register(GrugClientModels1122.class);
+    }
+
+    @SubscribeEvent
+    public static void registerModels(ModelRegistryEvent event) {
+        for (Block block : GrugBlocks1122.registered()) {
+            ModelLoader.setCustomModelResourceLocation(
+                    Item.getItemFromBlock(block),
+                    0,
+                    new ModelResourceLocation(block.getRegistryName(), "inventory"));
+        }
+    }
+
+    /**
+     * Adds the mods tree to the packs every resource reload starts from. The list is private, and a
+     * pack added to the resource manager alone would be dropped by the next reload.
+     */
+    @SuppressWarnings("unchecked")
+    private static void installResourcePack() {
+        // The name this class compiled against, then the one a launched game carries.
+        for (String name : new String[] {"defaultResourcePacks", "field_110449_ao"}) {
+            try {
+                Field field = Minecraft.class.getDeclaredField(name);
+                field.setAccessible(true);
+                ((List<IResourcePack>) field.get(Minecraft.getMinecraft()))
+                        .add(
+                                new GrugResourcePack1122(
+                                        GrugCore.getAdapter().getGrugModsDirectory()));
+                return;
+            } catch (NoSuchFieldException e) {
+                // The other name.
+            } catch (IllegalAccessException e) {
+                throw Grug.fatal("could not read the game's default resource packs", e);
+            }
+        }
+        throw Grug.fatal("The game has no list of default resource packs under either name.");
+    }
+}
