@@ -1,0 +1,24 @@
+# Removes the block under a joined client and leaves it removed, which is the premise of
+# forwarded_capture_rebuilt_floor, the test that runs next (#3260). It only sets up: the check is
+# that the client has drawn the removal, so the next test's client really starts without a floor.
+# The loaders named here are those whose connection writes block changes from a second, slower
+# queue and whose dedicated server snaps the player.
+
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "b1.7.3-ornithe" and me.loader_name() != "b1.7.3-stationapi" and me.loader_name() != "1.2.5-forge" {
+        return
+    }
+    origin: Vec3 = ctx.get_origin()
+    level: Level = ctx.get_client_level()
+    # The eye is the origin less the runner's 3 block lift, and the block under the feet is two
+    # below the block holding the eye.
+    level.place_block(Math.floor(origin.x()), Math.floor(origin.y() - 3.0) - 2, Math.floor(origin.z()), "minecraft:air")
+    settled: bool = ctx.world_settled()
+    asks: number = 1
+    while not settled and asks < 100 {
+        ctx.stall(100)
+        settled = ctx.world_settled()
+        asks = asks + 1
+    }
+    ctx.assert(settled, "The client should have drawn the removal of the block it stood on.")
+}

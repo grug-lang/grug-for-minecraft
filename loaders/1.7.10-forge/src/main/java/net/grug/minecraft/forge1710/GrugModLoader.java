@@ -12,6 +12,7 @@ import net.grug.minecraft.forge1710.block.GrugBlock;
 import net.grug.minecraft.forge1710.block.GrugBlocks1710;
 import net.grug.minecraft.forge1710.block.entity.GrugSavedDataServer1710;
 import net.grug.minecraft.forge1710.client.GrugClientSetup;
+import net.grug.minecraft.forge1710.item.GrugItems1710;
 import net.grug.minecraft.grug.FileInfo;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugEntities;
@@ -83,6 +84,8 @@ public class GrugModLoader {
                 // way every other loader fills them.
                 if ("Block".equals(entry.entityType())) {
                     GrugBlocks1710.blockFiles.put(entry.cleanName(), file.fileId());
+                } else if ("Item".equals(entry.entityType())) {
+                    GrugItems1710.itemFiles.put(entry.cleanName(), file.fileId());
                 } else if ("BlockEntity".equals(entry.entityType())) {
                     GrugEntities.entityFileIdsByName.put(entry.cleanName(), file.fileId());
                 }
@@ -92,6 +95,7 @@ public class GrugModLoader {
             // while the grug container is still the active one and its names get the grug prefix.
             // A boot-only run never reaches this and registers nothing.
             GrugBlocks1710.init();
+            GrugItems1710.init();
 
             GrugSavedDataSync.install(new GrugSavedDataServer1710());
         }

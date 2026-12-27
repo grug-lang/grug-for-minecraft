@@ -20,6 +20,7 @@ import net.grug.minecraft.ornithe.control.GrugControlBeta;
 import net.minecraft.entity.mob.player.PlayerEntity;
 import net.minecraft.inventory.menu.InventoryMenu;
 import net.minecraft.network.Connection;
+import net.minecraft.network.packet.BlockUpdatePacket;
 import net.minecraft.network.packet.InventoryMenuSlotContentPacket;
 import net.minecraft.network.packet.Packet;
 import net.minecraft.server.MinecraftServer;
@@ -433,6 +434,31 @@ public final class GrugServerRun {
                 SNAP.savedX(), SNAP.savedY(), SNAP.savedZ(), SNAP.savedYaw(), SNAP.savedPitch());
         SNAP.clear();
         return travelled;
+    }
+
+    /**
+     * Sends the joined client the block {@code player} stands on and then their position (#3260).
+     * The chunk maps' queued changes go out as delayed data, which the connection writes after its
+     * ordinary queue, so a teleport overtakes the floor the room just put under the player. This
+     * one block is not delayed, which keeps it ahead of the teleport that follows it.
+     */
+    public static void sendFloor(PlayerEntity player) {
+        GrugLinkArms.applyTo(player, ServerPlayerEntity.class, GrugServerRun::sendFloorTo);
+    }
+
+    private static void sendFloorTo(ServerPlayerEntity player) {
+        flushBlockChanges();
+        double feet = player.shape.minY;
+        BlockUpdatePacket floor =
+                new BlockUpdatePacket(
+                        (int) Math.floor(player.x),
+                        (int) Math.floor(feet) - 1,
+                        (int) Math.floor(player.z),
+                        player.world);
+        floor.shouldDelay = false;
+        player.networkHandler.sendPacket(floor);
+        player.networkHandler.teleport(player.x, feet, player.z, player.yaw, player.pitch);
+        player.velocityY = 0.0;
     }
 
     /**

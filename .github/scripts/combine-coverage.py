@@ -315,6 +315,9 @@ EXCLUDED_CLASSES = {
     # The 1.12.2 dedicated server's run driver (#3168): the tick subscription and the shutdown
     # around core's measured GrugServerTick and GrugServerRunArms, as GrugServerRun1710 below.
     "GrugServerRun1122",
+    # The 1.12.2 block layer's registry and NBT accessor, for the same reasons as 1.7.10's below.
+    "GrugBlocks1122",
+    "GrugBlockEntityNbtAccess1122",
     # The 1.12.2 client's half (#3168): the adapter names client classes and the hooks are the tick
     # glue FML calls, for the same reasons as the two above.
     "Forge1122ClientAdapter",
@@ -323,6 +326,10 @@ EXCLUDED_CLASSES = {
     # only inside the game's boot, which a headless CI cannot drive, and the name and material
     # tables it reads are core's.
     "GrugBlocks1710",
+    # The 1.7.10 item layer: the item class and its registration name Minecraft types and run only
+    # inside the game's boot, as GrugBlocks1710.
+    "GrugItem1710",
+    "GrugItems1710",
     # The 1.7.10 block layer's NBT accessor names Minecraft types, so FML's deobfuscation tweaker
     # rewrites it as the mod jar loads and the server records its exec data against bytes no file
     # in the tree holds, for the same reason as Forge1710Adapter and GrugServerRun1710 (#2438).

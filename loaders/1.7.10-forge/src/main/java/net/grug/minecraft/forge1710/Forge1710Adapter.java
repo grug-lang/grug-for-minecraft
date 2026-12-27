@@ -17,8 +17,10 @@ import net.grug.minecraft.grug.BlockPos;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugBlockEntityNbt;
 import net.grug.minecraft.grug.GrugGenerated;
+import net.grug.minecraft.grug.GrugInsertSlots;
 import net.grug.minecraft.grug.GrugLevelKey;
 import net.grug.minecraft.grug.GrugModsDirectory;
+import net.grug.minecraft.grug.GrugSlotAccess;
 import net.grug.minecraft.grug.GrugVanillaBlocks;
 import net.grug.minecraft.grug.Vec3;
 import net.minecraft.block.Block;
@@ -31,6 +33,7 @@ import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.tileentity.TileEntity;
+import net.minecraft.tileentity.TileEntityBrewingStand;
 import net.minecraft.tileentity.TileEntityFurnace;
 import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.ResourceLocation;
@@ -228,10 +231,20 @@ public class Forge1710Adapter implements ModLoaderAdapter {
     }
 
     @Override
-    public double countItemInInventory(Object a0, Object a1, double a2) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: countItemInInventory lands with the code that"
-                        + " needs it");
+    public double countItemInInventory(Object blockEntityObj, Object itemObj, double damage) {
+        IInventory inventory = (IInventory) blockEntityObj;
+        int total = 0;
+        for (int i = 0; i < inventory.getSizeInventory(); i++) {
+            ItemStack stack = inventory.getStackInSlot(i);
+            if (stack != null && matches(stack, itemObj, damage)) {
+                total += stack.stackSize;
+            }
+        }
+        return total;
+    }
+
+    private static boolean matches(ItemStack stack, Object itemObj, double damage) {
+        return stack.getItem() == itemObj && stack.getMetadata() == (int) damage;
     }
 
     @Override
@@ -242,10 +255,20 @@ public class Forge1710Adapter implements ModLoaderAdapter {
     }
 
     @Override
-    public double extractItemFromInventory(Object a0, Object a1, double a2, double a3) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: extractItemFromInventory lands with the code"
-                        + " that needs it");
+    public double extractItemFromInventory(
+            Object blockEntityObj, Object itemObj, double damage, double amount) {
+        IInventory inventory = (IInventory) blockEntityObj;
+        int remaining = (int) amount;
+        for (int i = 0; i < inventory.getSizeInventory() && remaining > 0; i++) {
+            if (!GrugSlotAccess.isExtractable(blockEntityObj, i)) continue;
+            ItemStack stack = inventory.getStackInSlot(i);
+            if (stack != null && matches(stack, itemObj, damage)) {
+                int taken = Math.min(stack.stackSize, remaining);
+                inventory.decrStackSize(i, taken);
+                remaining -= taken;
+            }
+        }
+        return amount - remaining;
     }
 
     @Override
@@ -271,31 +294,82 @@ public class Forge1710Adapter implements ModLoaderAdapter {
 
     @Override
     public double insertItemIntoInventory(
-            Object a0, Object a1, double a2, double a3, double a4, boolean a5) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: insertItemIntoInventory lands with the code that"
-                        + " needs it");
+            Object blockEntityObj,
+            Object itemObj,
+            double damage,
+            double amount,
+            double fromSide,
+            boolean insert) {
+        // A sign or a spawner holds a block entity without being an inventory, and takes nothing.
+        if (!(blockEntityObj instanceof IInventory)) {
+            return 0;
+        }
+        IInventory inventory = (IInventory) blockEntityObj;
+        Item item = (Item) itemObj;
+        int meta = (int) damage;
+        int maxStack = item.getItemStackLimit();
+        int remaining = (int) amount;
+
+        // The reference's mapping for the two sided vanilla tiles and its size arms for every other
+        // inventory, as on every loader. See GrugInsertSlots.
+        GrugInsertSlots offered;
+        if (blockEntityObj instanceof TileEntityFurnace) {
+            offered = GrugInsertSlots.forTile(GrugInsertSlots.VanillaTile.FURNACE, (int) fromSide);
+        } else if (blockEntityObj instanceof TileEntityBrewingStand) {
+            offered =
+                    GrugInsertSlots.forTile(
+                            GrugInsertSlots.VanillaTile.BREWING_STAND, (int) fromSide);
+        } else {
+            offered = GrugInsertSlots.forSide(inventory.getSizeInventory(), (int) fromSide);
+        }
+        int end = offered.first() + offered.count();
+
+        // Matching stacks are topped up first, then empty slots are filled. With insert false the
+        // count that would fit is answered and nothing changes.
+        for (int i = offered.first(); i < end && remaining > 0; i++) {
+            if (!GrugSlotAccess.isInsertable(blockEntityObj, i)) continue;
+            ItemStack stack = inventory.getStackInSlot(i);
+            if (stack != null && matches(stack, item, damage) && stack.stackSize < maxStack) {
+                int add = Math.min(maxStack - stack.stackSize, remaining);
+                if (insert) {
+                    stack.stackSize += add;
+                    inventory.markDirty();
+                }
+                remaining -= add;
+            }
+        }
+        for (int i = offered.first(); i < end && remaining > 0; i++) {
+            if (!GrugSlotAccess.isInsertable(blockEntityObj, i)) continue;
+            if (inventory.getStackInSlot(i) == null) {
+                int add = Math.min(maxStack, remaining);
+                if (insert) {
+                    ItemStack stack = new ItemStack(item, add);
+                    stack.setMetadata(meta);
+                    inventory.setInventorySlotContents(i, stack);
+                }
+                remaining -= add;
+            }
+        }
+        return amount - remaining;
     }
 
     @Override
-    public double getItemCountInSlot(Object a0, double a1) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: getItemCountInSlot lands with the code that"
-                        + " needs it");
+    public double getItemCountInSlot(Object blockEntityObj, double slot) {
+        ItemStack stack = ((IInventory) blockEntityObj).getStackInSlot((int) slot);
+        return stack != null ? stack.stackSize : 0;
     }
 
     @Override
-    public double getItemDamageInSlot(Object a0, double a1) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: getItemDamageInSlot lands with the code that"
-                        + " needs it");
+    public double getItemDamageInSlot(Object blockEntityObj, double slot) {
+        ItemStack stack = ((IInventory) blockEntityObj).getStackInSlot((int) slot);
+        // A stack of size 0 is an empty slot, so it has no damage either.
+        return stack != null && stack.stackSize > 0 ? stack.getMetadata() : 0;
     }
 
     @Override
-    public Object getItemInSlot(Object a0, double a1) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: getItemInSlot lands with the code that needs"
-                        + " it");
+    public Object getItemInSlot(Object blockEntityObj, double slot) {
+        ItemStack stack = ((IInventory) blockEntityObj).getStackInSlot((int) slot);
+        return stack != null && stack.stackSize > 0 ? stack.getItem() : null;
     }
 
     @Override
@@ -425,31 +499,46 @@ public class Forge1710Adapter implements ModLoaderAdapter {
     }
 
     @Override
-    public String resourceLocationName(Object a0) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: resourceLocationName lands with the code that"
-                        + " needs it");
+    public String resourceLocationName(Object resourceLocationObj) {
+        return ((ResourceLocation) resourceLocationObj).toString();
+    }
+
+    /** The registry name, which starts with the namespace of the mod that registered the item. */
+    @Override
+    public String itemName(Object itemObj) {
+        return Item.itemRegistry.getNameForObject(itemObj);
     }
 
     @Override
-    public void setItemCountInSlot(Object a0, double a1, double a2) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: setItemCountInSlot lands with the code that"
-                        + " needs it");
+    public int getItemMaxStack(Object itemObj) {
+        return ((Item) itemObj).getItemStackLimit();
     }
 
     @Override
-    public void setItemDamageInSlot(Object a0, double a1, double a2) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: setItemDamageInSlot lands with the code that"
-                        + " needs it");
+    public void setItemCountInSlot(Object blockEntityObj, double slot, double count) {
+        IInventory inventory = (IInventory) blockEntityObj;
+        ItemStack stack = inventory.getStackInSlot((int) slot);
+        if (stack != null) {
+            if (count <= 0) inventory.setInventorySlotContents((int) slot, null);
+            else stack.stackSize = (int) count;
+            inventory.markDirty();
+        }
     }
 
     @Override
-    public void setItemInSlot(Object a0, double a1, Object a2, double a3) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: setItemInSlot lands with the code that needs"
-                        + " it");
+    public void setItemDamageInSlot(Object blockEntityObj, double slot, double damage) {
+        IInventory inventory = (IInventory) blockEntityObj;
+        ItemStack stack = inventory.getStackInSlot((int) slot);
+        if (stack != null) {
+            stack.setMetadata((int) damage);
+            inventory.markDirty();
+        }
+    }
+
+    @Override
+    public void setItemInSlot(Object blockEntityObj, double slot, Object itemObj, double count) {
+        ((IInventory) blockEntityObj)
+                .setInventorySlotContents((int) slot, new ItemStack((Item) itemObj, (int) count));
     }
 
     @Override
@@ -675,10 +764,10 @@ public class Forge1710Adapter implements ModLoaderAdapter {
     }
 
     @Override
-    public double takeItemFromSlot(Object a0, double a1, double a2) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: takeItemFromSlot lands with the code that needs"
-                        + " it");
+    public double takeItemFromSlot(Object blockEntityObj, double slot, double amount) {
+        IInventory inventory = (IInventory) blockEntityObj;
+        ItemStack removed = inventory.decrStackSize((int) slot, (int) amount);
+        return removed != null ? removed.stackSize : 0;
     }
 
     @Override
