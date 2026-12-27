@@ -326,6 +326,10 @@ EXCLUDED_CLASSES = {
     # only inside the game's boot, which a headless CI cannot drive, and the name and material
     # tables it reads are core's.
     "GrugBlocks1710",
+    # The 1.7.10 item layer: the item class and its registration name Minecraft types and run only
+    # inside the game's boot, as GrugBlocks1710.
+    "GrugItem1710",
+    "GrugItems1710",
     # The 1.7.10 block layer's NBT accessor names Minecraft types, so FML's deobfuscation tweaker
     # rewrites it as the mod jar loads and the server records its exec data against bytes no file
     # in the tree holds, for the same reason as Forge1710Adapter and GrugServerRun1710 (#2438).
