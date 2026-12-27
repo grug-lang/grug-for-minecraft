@@ -39,6 +39,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import tomllib
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import parallel_test_runner  # noqa: E402
 
@@ -250,6 +252,22 @@ class SmokeLaunchTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("stopped with grug's error: grug does not run on this game", result.stdout)
         self.assertTrue((work / "title.png").exists())
+
+    def test_forge_1_16_5_starts_with_an_fml_config_it_has_nothing_to_correct_in(self):
+        # #3273: FML 36 corrects a missing or partial config/fml.toml while its own file watcher
+        # reloads it, so the file must hold exactly the keys its FMLConfig defines.
+        result, work = self.run_script(GAME_WITH_STDOUT_ERROR, recipe="forge-1.16.5")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        config = tomllib.loads((work / "game" / "config" / "fml.toml").read_text())
+        self.assertEqual(
+            config,
+            {
+                "splashscreen": True,
+                "maxThreads": -1,
+                "versionCheck": True,
+                "defaultConfigPath": "defaultconfigs",
+            },
+        )
 
     def test_error_in_the_launch_log_still_passes(self):
         result, _ = self.run_script(GAME_WITH_STDOUT_ERROR)
