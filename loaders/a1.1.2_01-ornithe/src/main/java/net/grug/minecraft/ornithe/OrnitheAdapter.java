@@ -1487,7 +1487,8 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
             double dx = item.x - x;
             double dy = item.y - y;
             double dz = item.z - z;
-            if (dx * dx + dy * dy + dz * dz <= radiusSquared) {
+            // A discarded item stays listed until the world's next entity update.
+            if (!item.removed && dx * dx + dy * dy + dz * dz <= radiusSquared) {
                 count++;
             }
         }
@@ -1518,7 +1519,8 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
             double dx = item.x - x;
             double dy = item.y - y;
             double dz = item.z - z;
-            if (item.item.getItem() == asItem(itemObj)
+            if (!item.removed
+                    && item.item.getItem() == asItem(itemObj)
                     && dx * dx + dy * dy + dz * dz <= radiusSquared) {
                 count++;
             }
@@ -3069,6 +3071,19 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
         PlayerEntity placer = new PlayerEntity(world) {};
         ItemStack held = new ItemStack(stack.id, 1, stack.metadata);
         placer.inventory.setItem(placer.inventory.selectedSlot, held);
+        // A part item goes into the cell itself and its host's use export gets the given face.
+        if (Item.BY_ID[stack.id] instanceof GrugItem
+                && GrugPartPlacement.placeInCell(
+                        ((GrugItem) Item.BY_ID[stack.id]).itemFileId,
+                        world,
+                        placer,
+                        blockX,
+                        blockY,
+                        blockZ,
+                        face)) {
+            ItemStack left = placer.inventory.getItem(placer.inventory.selectedSlot);
+            return left == null || left.size <= 0;
+        }
         int[] step = FACE_STEPS[face];
         boolean used =
                 held.useOn(

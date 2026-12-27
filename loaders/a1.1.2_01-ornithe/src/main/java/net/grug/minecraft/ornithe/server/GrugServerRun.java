@@ -343,11 +343,12 @@ public final class GrugServerRun {
     }
 
     /**
-     * Ticks the runner once per world tick, at the game's speed, while the starter is here. A server
-     * tick has run the world once already, and each extra step of a faster game is a world tick
-     * followed by a runner tick, as b1.7.3-ornithe does. Running the extra world ticks first and
-     * the runner once gave a test one look for every {@code gameSpeed} world ticks, so a timer it
-     * reads had already fired, and a tick budget scaled by the speed took that many times longer.
+     * Ticks the runner once per world tick, at the game's speed, while the starter is here. A
+     * server tick has run the world once already, and each extra step of a faster game is a world
+     * tick followed by a runner tick, as b1.7.3-ornithe does. Running the extra world ticks first
+     * and the runner once gave a test one look for every {@code gameSpeed} world ticks, so a timer
+     * it reads had already fired, and a tick budget scaled by the speed took that many times
+     * longer.
      */
     private static void runTests() {
         World tickedWorld = world;

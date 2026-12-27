@@ -2654,6 +2654,8 @@ class GrugControlTest {
         assertTrue(forwarded.miningCrack(1, 2, 3));
         client.miningCrackAnswer = false;
         assertFalse(forwarded.miningCrack(4, 5, 6));
+        // Each crack is asked after the world is sent, so a block placed this tick is there.
+        assertEquals(List.of("flush", "ask", "flush", "ask"), loop.order);
         forwarded.modFileState("coverage/assets/a.png", "swapped");
         assertEquals(5.0, forwarded.hotReloadCount("coverage/assets/a.png"));
         assertEquals(7.0, forwarded.reloadCount("coverage/assets/a.png"));

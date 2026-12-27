@@ -143,7 +143,8 @@ public abstract class OrnitheWorldAccess implements GrugWorldAccess {
             double dx = item.x - x;
             double dy = item.y - y;
             double dz = item.z - z;
-            if (dx * dx + dy * dy + dz * dz <= radius * radius && left-- == 0) {
+            // A discarded item stays listed until the world's next entity update.
+            if (!item.removed && dx * dx + dy * dy + dz * dz <= radius * radius && left-- == 0) {
                 return item;
             }
         }

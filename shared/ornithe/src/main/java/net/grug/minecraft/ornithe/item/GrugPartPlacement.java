@@ -22,12 +22,33 @@ public final class GrugPartPlacement {
 
     static boolean place(
             long itemFileId, World world, PlayerEntity player, int x, int y, int z, int face) {
+        return placeInCell(
+                itemFileId,
+                world,
+                player,
+                x + FACES[face][0],
+                y + FACES[face][1],
+                z + FACES[face][2],
+                // The face of the new cell that touches the clicked block.
+                face ^ 1);
+    }
+
+    /**
+     * Places the part item's host block in the cell unless it is there already, and asks its use
+     * export with {@code useFace}. Answers false for an item with no part host and for a cell that
+     * cannot hold one.
+     */
+    public static boolean placeInCell(
+            long itemFileId,
+            World world,
+            PlayerEntity player,
+            int cellX,
+            int cellY,
+            int cellZ,
+            int useFace) {
         GrugItemData item = GrugDeclarations.itemDataByFileId.get(itemFileId);
         if (item == null || item.partHost == null) return false;
 
-        int cellX = x + FACES[face][0];
-        int cellY = y + FACES[face][1];
-        int cellZ = z + FACES[face][2];
         ModLoaderAdapter adapter = GrugCore.getAdapter();
         OrnitheWorldAccess access = (OrnitheWorldAccess) adapter.worldAccess();
         if (!adapter.isBlock(world, cellX, cellY, cellZ, item.partHost)) {
@@ -37,8 +58,7 @@ public final class GrugPartPlacement {
         }
         Block host = access.blockIn(world, cellX, cellY, cellZ);
         if (host == null) return false;
-        // The face of the new cell that touches the clicked block.
-        GrugBlockUse.forceFace(face ^ 1);
+        GrugBlockUse.forceFace(useFace);
         try {
             host.use(world, cellX, cellY, cellZ, player);
         } finally {

@@ -11,7 +11,13 @@ export tick(ctx: TestTickContext) {
 
     if step == 0 {
         _drop(level, x, y, z, "grug:me_singularity", 2)
-        _drop(level, x + 1, y, z, "grug:me_ender_dust", 3)
+        # A dropped item is thrown a random way, and at one block out the radius 1 blast that
+        # Alpha's leftover dust is expected to die in only sometimes reaches it.
+        near: number = 1
+        if me.loader_name() == "a1.1.2_01-ornithe" {
+            near = 0.5
+        }
+        _drop(level, x + near, y, z, "grug:me_ender_dust", 3)
         step = 1
         ctx.not_done()
     } else if step == 1 {

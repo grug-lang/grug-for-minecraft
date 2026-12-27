@@ -283,7 +283,11 @@ public class GrugBlock extends BlockWithBlockEntity {
     /** Powers a side by the strength BlockEntity.set_redstone_output gave it (#2439). */
     @Override
     public boolean hasSignal(WorldView world, int x, int y, int z, int face) {
-        BlockEntity entity = world.getBlockEntity(x, y, z);
+        // Alpha's server WorldView declares no getBlockEntity, so a World is asked as a World.
+        BlockEntity entity =
+                world instanceof World
+                        ? ((World) world).getBlockEntity(x, y, z)
+                        : world.getBlockEntity(x, y, z);
         // The face runs from the asker to this block, so the side asked is the opposite one.
         return entity instanceof GrugBlockEntity
                 && ((GrugBlockEntity) entity).outputs().redstone(face ^ 1) > 0;

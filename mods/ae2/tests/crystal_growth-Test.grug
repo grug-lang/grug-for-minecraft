@@ -51,7 +51,7 @@ export tick(ctx: TestTickContext) {
         step = 3
         ctx.not_done()
     } else {
-        stack: ItemStack = level.get_item_entity(x + 0.5, y + 0.5, z + 0.5, 0.4, 0).unwrap().stack()
+        stack: ItemStack = level.get_item_entity(x + 0.5, y + 0.5, z + 0.5, 0.8, 0).unwrap().stack()
         if not equals(stack.item(), item(resource_location("grug:me_pure_certus_quartz_crystal"))) {
             ctx.not_done()
             return
@@ -60,8 +60,9 @@ export tick(ctx: TestTickContext) {
     }
 }
 
+# A dropped item is thrown sideways and rests on the floor of its cell, so the radius covers the cell.
 local _progress(level: Level, x: number, y: number, z: number) number {
-    return level.get_item_entity(x, y, z, 0.4, 0).unwrap().stack().get_data().get_number("progress")
+    return level.get_item_entity(x, y, z, 0.8, 0).unwrap().stack().get_data().get_number("progress")
 }
 
 local _drop(level: Level, x: number, y: number, z: number, name: string, count: number) {
