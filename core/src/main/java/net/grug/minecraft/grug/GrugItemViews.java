@@ -1,10 +1,11 @@
 package net.grug.minecraft.grug;
 
+import net.grug.minecraft.core.GrugCore;
+import net.grug.minecraft.core.ModLoaderAdapter;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import net.grug.minecraft.core.GrugCore;
-import net.grug.minecraft.core.ModLoaderAdapter;
 
 /**
  * Runs a stack's {@code tooltip()} and {@code item_icon()} exports and keeps what they added

@@ -187,6 +187,47 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
             int ticks) {}
 
     @Override
+    public void openItemGui(Object playerObj, Object guiBuilderObj) {
+        PlayerEntity player = (PlayerEntity) playerObj;
+        GrugGuiBuilder layout = (GrugGuiBuilder) guiBuilderObj;
+        GrugAlphaMenu old = MENUS.get(player);
+        // A redraw of the same item's screen keeps the carried stack and does not close it.
+        ItemStack redrawn = null;
+        if (old != null && old.itemScreen()) {
+            redrawn = old.cursor;
+            old.cursor = null;
+            MENUS.remove(player);
+        }
+        closeMenu(player);
+        ItemStack carried = CARRIED_ITEMS.remove(player);
+        if (redrawn != null) {
+            carried = redrawn;
+        }
+        GrugAlphaMenu menu =
+                GrugAlphaMenu.build(
+                        player.inventory,
+                        new GrugAlphaMenu.PlaceholderInventory(0),
+                        layout,
+                        net.grug.minecraft.ornithe.server.GrugServerRun.world(),
+                        0,
+                        0,
+                        0);
+        menu.windowId = nextWindowId();
+        menu.cursor = carried;
+        if (old != null) {
+            keepScroll(old.views, menu.views);
+        }
+        menu.refreshViews();
+        MENUS.put(player, menu);
+        GrugLinkArms.deliver(
+                GrugControlAlpha.connectionOfPlayer(player),
+                joined -> {
+                    joined.send(new GrugScreenOpenPacket(menu.windowId, 0, 0, 0, layout));
+                    joined.send(GrugScreenContentPacket.of(menu));
+                });
+    }
+
+    @Override
     public void openGui(Object playerObj, Object blockEntityObj, Object guiBuilderObj) {
         PlayerEntity player = (PlayerEntity) playerObj;
         Inventory inventory = (Inventory) blockEntityObj;
@@ -267,7 +308,7 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
                                                     ? menu.shiftPress(slot)
                                                     : null;
                                     if (press != null) {
-                                        GrugAlphaMenu.press(menu.blockEntity, player, press, true);
+                                        menu.press(player, press, true);
                                         return;
                                     }
                                     menu.click(player, slot, button);
@@ -289,8 +330,7 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
                                 joined -> joined.send(GrugScreenContentPacket.of(menu)));
                         return;
                     }
-                    GrugAlphaMenu.press(
-                            menu.blockEntity, player, press, shift || GrugShiftKey.heldByTest);
+                    menu.press(player, press, shift || GrugShiftKey.heldByTest);
                 });
     }
 
@@ -370,6 +410,7 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
         if (menu == null) {
             return;
         }
+        menu.closed(player);
         ItemStack cursor = menu.cursor;
         menu.cursor = null;
         if (cursor != null) {

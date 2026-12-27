@@ -76,6 +76,13 @@ public final class GrugGuiLayoutCodec {
             out.writeInt(slot.y());
         }
 
+        writeCount(out, layout.boundSlots.size(), "bound slots");
+        for (GrugGuiBuilder.BoundSlotDef slot : layout.boundSlots) {
+            out.writeByte(slot.kind);
+            out.writeInt(slot.x);
+            out.writeInt(slot.y);
+        }
+
         writeCount(out, layout.progressBars.size(), "progress bars");
         for (GrugGuiBuilder.ProgressBarDef bar : layout.progressBars) {
             writeText(out, bar.savedNumber());
@@ -389,6 +396,17 @@ public final class GrugGuiLayoutCodec {
             int y = in.readInt();
             if (keep) {
                 layout.slots.add(new GrugGuiBuilder.SlotDef(slot, x, y));
+            }
+        }
+
+        int bound = readCount(in, "bound slots");
+        for (int i = 0; i < bound; i++) {
+            int kind = in.readByte();
+            int x = in.readInt();
+            int y = in.readInt();
+            if (keep) {
+                layout.boundSlots.add(
+                        new GrugGuiBuilder.BoundSlotDef(kind, null, "", i, null, null, x, y));
             }
         }
 

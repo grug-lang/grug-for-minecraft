@@ -164,6 +164,13 @@ public interface ModLoaderAdapter {
 
     void openGui(Object playerObj, Object blockEntityObj, Object guiBuilderObj);
 
+    /** Shows the screen {@code GUI.open_item} built for the stack it names. */
+    default void openItemGui(Object playerObj, Object guiBuilderObj) {
+        net.grug.minecraft.grug.Grug.hostFunctionErrorHappened(
+                net.grug.minecraft.grug.Grug.statePtr,
+                "GUI.open_item is not implemented on this loader yet (#2439).");
+    }
+
     // --- Logging Abstraction --- TODO: Give this section a better title
 
     void logInfo(String message);

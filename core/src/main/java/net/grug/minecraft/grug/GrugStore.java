@@ -120,7 +120,7 @@ public final class GrugStore {
      * Whether two stack data ids hold the same rows. No id and no rows are the same, so a stack
      * never given data matches one whose data is empty.
      */
-    static synchronized boolean sameData(String first, String second) {
+    public static synchronized boolean sameData(String first, String second) {
         Map<String, Row> a = rowsOf(first);
         Map<String, Row> b = rowsOf(second);
         if (!a.keySet().equals(b.keySet())) return false;
@@ -276,6 +276,33 @@ public final class GrugStore {
                     "Store." + method + ": the key " + key + " holds a number, not a list");
         }
         return row.records;
+    }
+
+    /**
+     * What a slot kept in record {@code index} of the list {@code key} holds: the item, its damage
+     * and its count, or null for an empty slot.
+     */
+    public Object[] slotAt(String key, int index) {
+        Row row = rows.get(key);
+        if (row == null || row.records == null || index >= row.records.size()) return null;
+        Record record = row.records.get(index);
+        Object item = record.items.get("item");
+        double count = record.numbers.getOrDefault("count", 0.0);
+        if (item == null || count <= 0) return null;
+        return new Object[] {item, record.numbers.getOrDefault("damage", 0.0), count};
+    }
+
+    /** Writes a slot's record, with a null item and a count of 0 for an empty slot. */
+    public void setSlot(String key, int index, Object item, double damage, double count) {
+        Row row = rows.computeIfAbsent(key, name -> new Row(new ArrayList<>()));
+        if (row.records == null) {
+            throw new Problem("GUI.add_item_slot: the key " + key + " holds a number, not a list");
+        }
+        while (row.records.size() <= index) row.records.add(new Record());
+        Record record = row.records.get(index);
+        if (item != null) record.items.put("item", item);
+        record.numbers.put("damage", damage);
+        record.numbers.put("count", count);
     }
 
     private Record record(String key, double index) {

@@ -64,6 +64,9 @@ public class GrugScreen extends InventoryMenuScreen {
      */
     private final int windowId;
 
+    /** Set when a new screen replaces this one for the same item. */
+    private boolean redrawn;
+
     /** A GUI the client opens itself, in singleplayer, where it also owns the slots. */
     /** Whether the screen now showing is over this inventory, for a lid that rises for it. */
     public static boolean isOpenOver(Object inventory) {
@@ -217,13 +220,7 @@ public class GrugScreen extends InventoryMenuScreen {
         if (old instanceof GrugScreen) {
             // A redraw keeps how far each view was scrolled, and the keyboard.
             keepFocus((GrugScreen) old, layout);
-            for (GrugItemView view : layout.widgets.views) {
-                for (GrugItemView before : ((GrugScreen) old).layout.widgets.views) {
-                    if (before.list.equals(view.list)) {
-                        view.scroll = before.scroll;
-                    }
-                }
-            }
+            keepScroll((GrugScreen) old, layout);
         }
         BlockEntity blockEntity = (BlockEntity) inventory;
         // A redraw over the same block entity keeps the carried stack, which the closing screen
@@ -245,6 +242,51 @@ public class GrugScreen extends InventoryMenuScreen {
                                 blockEntity.z));
         if (carried != null) {
             player.inventory.cursorItem = carried;
+        }
+    }
+
+    /**
+     * Opens an item's own screen for a singleplayer client, which has no block entity and so no
+     * inventory of its own.
+     */
+    public static void openItem(PlayerEntity player, GrugGuiBuilder layout) {
+        if (!(player instanceof ClientPlayerEntity) || player instanceof LocalClientPlayerEntity) {
+            return;
+        }
+        fit(layout);
+        Screen old = MinecraftInstance.get().screen;
+        ItemStack carried = null;
+        if (old instanceof GrugScreen && ((GrugScreen) old).menu.itemScreen()) {
+            // A redraw keeps the scroll, the keyboard and the carried stack, and the item does not
+            // hear that its screen closed.
+            ((GrugScreen) old).redrawn = true;
+            keepFocus((GrugScreen) old, layout);
+            keepScroll((GrugScreen) old, layout);
+            carried = player.inventory.cursorItem;
+            player.inventory.cursorItem = null;
+        }
+        MinecraftInstance.get()
+                .openScreen(
+                        new GrugScreen(
+                                player.inventory,
+                                new GrugAlphaMenu.PlaceholderInventory(0),
+                                layout,
+                                MinecraftInstance.get().world,
+                                0,
+                                0,
+                                0));
+        if (carried != null) {
+            player.inventory.cursorItem = carried;
+        }
+    }
+
+    private static void keepScroll(GrugScreen old, GrugGuiBuilder layout) {
+        for (GrugItemView view : layout.widgets.views) {
+            for (GrugItemView before : old.layout.widgets.views) {
+                if (before.list.equals(view.list)) {
+                    view.scroll = before.scroll;
+                }
+            }
         }
     }
 
@@ -308,7 +350,9 @@ public class GrugScreen extends InventoryMenuScreen {
             if (shiftClicked(slotAt(mouseX, mouseY))) {
                 return;
             }
-            if (layout.widgets.restrictsSlots()) {
+            if (menu.itemScreen()
+                    || !layout.boundSlots.isEmpty()
+                    || layout.widgets.restrictsSlots()) {
                 clickOwnSlots(mouseX, mouseY, button);
                 return;
             }
@@ -358,9 +402,7 @@ public class GrugScreen extends InventoryMenuScreen {
     /** Sends one press to the block that owns the screen. */
     private void press(String press) {
         if (windowId < 0) {
-            BlockEntity entity = (BlockEntity) menu.blockEntity;
-            GrugAlphaMenu.press(
-                    entity, minecraft.player, press, shiftDown() || GrugShiftKey.heldByTest);
+            menu.press(minecraft.player, press, shiftDown() || GrugShiftKey.heldByTest);
             return;
         }
         Connection connection = GrugControlAlphaClient.clientConnectionForScreens();
@@ -796,6 +838,9 @@ public class GrugScreen extends InventoryMenuScreen {
 
     @Override
     public void removed() {
+        if (windowId < 0 && !redrawn && minecraft != null && minecraft.player != null) {
+            menu.closed(minecraft.player);
+        }
         if (windowId >= 0) {
             // The carried stack belongs to the server's menu, so this only tells the server the
             // screen is gone and lets it drop the stack as the game's own close does. Clearing the

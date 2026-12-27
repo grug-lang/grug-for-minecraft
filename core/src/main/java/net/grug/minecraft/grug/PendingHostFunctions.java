@@ -13,19 +13,6 @@ class PendingHostFunctions {
         unsupported("ChestLootContext.add");
     }
 
-    public static void GUI_add_filtered_block_slot(
-            long a0, long a1, double a2, double a3, double a4, long a5) {
-        unsupported("GUI.add_filtered_block_slot");
-    }
-
-    public static void GUI_add_item_slot(long a0, String a1, double a2, double a3, double a4) {
-        unsupported("GUI.add_item_slot");
-    }
-
-    public static void GUI_open_item(long a0, long a1, long a2) {
-        unsupported("GUI.open_item");
-    }
-
     public static void HarvestContext_drop(long a0, long a1) {
         unsupported("HarvestContext.drop");
     }
@@ -144,15 +131,6 @@ class PendingHostFunctions {
 
     public static void BreakSpeedContext_set_speed(long a0, double a1) {
         unsupported("BreakSpeedContext.set_speed");
-    }
-
-    public static void GUI_add_stack_filter(long a0, long a1) {
-        unsupported("GUI.add_stack_filter");
-    }
-
-    public static void GUI_add_stack_slot(
-            long a0, long a1, String a2, double a3, double a4, double a5) {
-        unsupported("GUI.add_stack_slot");
     }
 
     public static void PrimedBlock_discard(long a0) {

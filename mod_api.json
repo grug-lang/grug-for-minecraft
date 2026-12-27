@@ -1915,7 +1915,6 @@
 				{
 					"name": "gui_button",
 					"description": "Called on the screen an item opened with `GUI.open_item`, with the name of the button, press area, item view, shift click button or ticker, in the same form a block's `gui_button` export receives it. `stack` is the stack in the player's hand, which the screen belongs to, so an item that keeps its state in its stack reads and writes it here. The screen stays as it is unless the export opens it again, and an item view draws what its store list holds at the time.",
-					"engine_called": true,
 					"parameters": [
 						{
 							"name": "ctx",
@@ -1946,7 +1945,6 @@
 				{
 					"name": "gui_closed",
 					"description": "Called when the screen an item opened with `GUI.open_item` goes away, not when the item opens it again. `stack` is the stack in the player's hand, which the screen belongs to. Forge's Container.onContainerClosed, Fabric's ScreenHandler.onClosed.",
-					"engine_called": true,
 					"parameters": [
 						{
 							"name": "ctx",

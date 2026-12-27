@@ -28,6 +28,15 @@ public class GrugGuiBuilder {
 
     public int height = 166;
 
+    /** Slots kept somewhere else than the block entity's inventory. */
+    public final List<BoundSlotDef> boundSlots = new ArrayList<>();
+
+    /** The items the stack slots take, or none for any. */
+    public final List<Object> stackFilters = new ArrayList<>();
+
+    /** The stack {@code GUI.open_item} showed the screen for, or null for a block's screen. */
+    public Object itemStack;
+
     public int playerInvX, playerInvY, hotbarX, hotbarY;
     public boolean hasPlayerInventory = false;
 
@@ -55,6 +64,14 @@ public class GrugGuiBuilder {
             }
         }
         return OptionalInt.empty();
+    }
+
+    /** Whether a slot kept in an item's data was added, which only an item screen can show. */
+    public boolean hasItemSlots() {
+        for (BoundSlotDef slot : boundSlots) {
+            if (slot.kind == BoundSlotDef.ITEM) return true;
+        }
+        return false;
     }
 
     /**
@@ -88,6 +105,9 @@ public class GrugGuiBuilder {
                             l.scale(),
                             l.maxWidth()));
         }
+        for (BoundSlotDef slot : boundSlots) {
+            slot.y = fromBottom(slot.y);
+        }
         playerInvY = fromBottom(playerInvY);
         hotbarY = fromBottom(hotbarY);
     }
@@ -98,6 +118,52 @@ public class GrugGuiBuilder {
 
     private static boolean isOutside(int slot, int inventorySize) {
         return slot < 0 || slot >= inventorySize;
+    }
+
+    /** One slot that is not a slot of the block entity's own inventory. */
+    public static final class BoundSlotDef {
+        /** A record of the stack's own data, which {@code add_item_slot} added. */
+        public static final int ITEM = 0;
+
+        /** A record of another stack's data, which {@code add_stack_slot} added. */
+        public static final int STACK = 1;
+
+        /** A slot of another block entity, which {@code add_filtered_block_slot} added. */
+        public static final int BLOCK = 2;
+
+        public final int kind;
+
+        /** The data holding the record, or null until {@code open_item} names the stack. */
+        public Object store;
+
+        public final String key;
+        public final int index;
+        public final Object blockEntity;
+
+        /** The one item a block slot takes. */
+        public final Object accepts;
+
+        public final int x;
+        public int y;
+
+        public BoundSlotDef(
+                int kind,
+                Object store,
+                String key,
+                int index,
+                Object blockEntity,
+                Object accepts,
+                int x,
+                int y) {
+            this.kind = kind;
+            this.store = store;
+            this.key = key;
+            this.index = index;
+            this.blockEntity = blockEntity;
+            this.accepts = accepts;
+            this.x = x;
+            this.y = y;
+        }
     }
 
     @GrugGenerated(

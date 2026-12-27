@@ -3320,6 +3320,11 @@ public class HostFunctions extends PendingHostFunctions {
     }
 
     private static boolean hasSlot(String method, GrugGuiBuilder builder, double slot) {
+        for (GrugGuiBuilder.BoundSlotDef def : builder.boundSlots) {
+            if (def.kind == GrugGuiBuilder.BoundSlotDef.ITEM && def.index == (int) slot) {
+                return true;
+            }
+        }
         for (GrugGuiBuilder.SlotDef def : builder.slots) {
             if (def.slot() == (int) slot) {
                 return true;
@@ -3634,6 +3639,13 @@ public class HostFunctions extends PendingHostFunctions {
                 (gui, player) -> {
                     GrugGuiBuilder builder = (GrugGuiBuilder) gui;
                     Object be = HostFunctionHelpers.resolveBlockEntity(blockEntityId);
+                    if (builder.hasItemSlots()) {
+                        Grug.hostFunctionErrorHappened(
+                                Grug.statePtr,
+                                "GUI.open: add_item_slot keeps its slot in an item stack, so only"
+                                        + " open_item shows it.");
+                        return;
+                    }
 
                     // A script can pass any block entity, including ones without an inventory
                     int inventorySize = (int) GrugCore.getAdapter().getInventorySize(be);
@@ -11800,10 +11812,7 @@ public class HostFunctions extends PendingHostFunctions {
         String method = "TestTickContext.item_name_suffix";
         if (!requireTickContext(method, contextId)) return "";
         return withStack(
-                method,
-                stackId,
-                stack -> GrugItemViews.tooltip(stack).nameSuffix.toString(),
-                "");
+                method, stackId, stack -> GrugItemViews.tooltip(stack).nameSuffix.toString(), "");
     }
 
     public static double TestTickContext_item_bar(long contextId, long stackId) {
@@ -11816,9 +11825,178 @@ public class HostFunctions extends PendingHostFunctions {
         String method = "TestTickContext.item_icon";
         if (!requireTickContext(method, contextId)) return "";
         return withStack(
+                method, stackId, stack -> String.join("\n", GrugItemViews.icon(stack).layers), "");
+    }
+
+    private static boolean slotIndexFits(String method, double index) {
+        if (index >= 0 && index < 128 && index == Math.floor(index)) return true;
+        Grug.hostFunctionErrorHappened(
+                Grug.statePtr,
+                method
+                        + ": The slot has to be a whole number from 0 to 127, and was "
+                        + String_from_number(index)
+                        + ".");
+        return false;
+    }
+
+    private static void addBoundSlot(
+            String method, GrugGuiBuilder builder, GrugGuiBuilder.BoundSlotDef slot) {
+        if (layoutRecordFits(method, builder.boundSlots.size(), "bound slots")) {
+            builder.boundSlots.add(slot);
+        }
+    }
+
+    public static void GUI_add_item_slot(long guiId, String key, double index, double x, double y) {
+        String method = "GUI.add_item_slot";
+        withEntity(
                 method,
-                stackId,
-                stack -> String.join("\n", GrugItemViews.icon(stack).layers),
-                "");
+                "GUI",
+                guiId,
+                gui -> {
+                    GrugGuiBuilder builder = (GrugGuiBuilder) gui;
+                    if (!slotIndexFits(method, index)) return;
+                    for (GrugGuiBuilder.BoundSlotDef def : builder.boundSlots) {
+                        if (def.kind == GrugGuiBuilder.BoundSlotDef.ITEM && def.index == index) {
+                            Grug.hostFunctionErrorHappened(
+                                    Grug.statePtr,
+                                    method
+                                            + ": the screen already has an item slot "
+                                            + String_from_number(index)
+                                            + ".");
+                            return;
+                        }
+                    }
+                    addBoundSlot(
+                            method,
+                            builder,
+                            new GrugGuiBuilder.BoundSlotDef(
+                                    GrugGuiBuilder.BoundSlotDef.ITEM,
+                                    null,
+                                    key,
+                                    (int) index,
+                                    null,
+                                    null,
+                                    (int) x,
+                                    (int) y));
+                });
+    }
+
+    public static void GUI_add_stack_slot(
+            long guiId, long stackId, String key, double record, double x, double y) {
+        String method = "GUI.add_stack_slot";
+        long bag = ItemStack_get_data(stackId);
+        if (bag == 0) return;
+        withEntities(
+                method,
+                "GUI",
+                guiId,
+                "store",
+                bag,
+                (gui, store) -> {
+                    if (!slotIndexFits(method, record)) return;
+                    addBoundSlot(
+                            method,
+                            (GrugGuiBuilder) gui,
+                            new GrugGuiBuilder.BoundSlotDef(
+                                    GrugGuiBuilder.BoundSlotDef.STACK,
+                                    store,
+                                    key,
+                                    (int) record,
+                                    null,
+                                    null,
+                                    (int) x,
+                                    (int) y));
+                });
+    }
+
+    public static void GUI_add_stack_filter(long guiId, long itemId) {
+        withEntities(
+                "GUI.add_stack_filter",
+                "GUI",
+                guiId,
+                "item",
+                itemId,
+                (gui, item) -> ((GrugGuiBuilder) gui).stackFilters.add(item));
+    }
+
+    public static void GUI_add_filtered_block_slot(
+            long guiId, long blockEntityId, double slot, double x, double y, long acceptsId) {
+        String method = "GUI.add_filtered_block_slot";
+        withEntities(
+                method,
+                "GUI",
+                guiId,
+                "item",
+                acceptsId,
+                (gui, accepts) -> {
+                    Object be = HostFunctionHelpers.resolveBlockEntity(blockEntityId);
+                    int size = (int) GrugCore.getAdapter().getInventorySize(be);
+                    if (!(slot >= 0 && slot < size && slot == Math.floor(slot))) {
+                        Grug.hostFunctionErrorHappened(
+                                Grug.statePtr,
+                                method
+                                        + ": the block entity has no slot "
+                                        + String_from_number(slot)
+                                        + ".");
+                        return;
+                    }
+                    addBoundSlot(
+                            method,
+                            (GrugGuiBuilder) gui,
+                            new GrugGuiBuilder.BoundSlotDef(
+                                    GrugGuiBuilder.BoundSlotDef.BLOCK,
+                                    null,
+                                    "",
+                                    (int) slot,
+                                    be,
+                                    accepts,
+                                    (int) x,
+                                    (int) y));
+                });
+    }
+
+    public static void GUI_open_item(long guiId, long playerId, long stackId) {
+        String method = "GUI.open_item";
+        long bag = ItemStack_get_data(stackId);
+        if (bag == 0) return;
+        withEntities(
+                method,
+                "GUI",
+                guiId,
+                "player",
+                playerId,
+                (gui, player) -> {
+                    GrugGuiBuilder builder = (GrugGuiBuilder) gui;
+                    if (!builder.slots.isEmpty() || !builder.craftingGrids.isEmpty()) {
+                        Grug.hostFunctionErrorHappened(
+                                Grug.statePtr,
+                                method
+                                        + ": An item screen has no block entity, so it cannot bind"
+                                        + " machine slots or a crafting grid.");
+                        return;
+                    }
+                    if (!builder.widgets.views.isEmpty() && !builder.widgets.fit) {
+                        Grug.hostFunctionErrorHappened(
+                                Grug.statePtr,
+                                method
+                                        + ": An item view needs a GUI sized with"
+                                        + " set_terminal_size.");
+                        return;
+                    }
+                    Object store = GrugEntities.entityData.get(bag).object;
+                    for (GrugGuiBuilder.BoundSlotDef slot : builder.boundSlots) {
+                        if (slot.kind == GrugGuiBuilder.BoundSlotDef.ITEM) slot.store = store;
+                    }
+                    withStack(
+                            method,
+                            stackId,
+                            stack -> {
+                                builder.itemStack = stack;
+                                if (!builder.widgets.fit) builder.resolveBottomEdge();
+                                GrugCore.getAdapter().openItemGui(player, builder);
+                                return true;
+                            },
+                            false);
+                });
     }
 }

@@ -176,6 +176,16 @@ public final class GrugAlphaMenu {
             menu.slots.add(new Slot(blockInventory, def.slot(), def.x(), def.y(), false));
         }
 
+        for (GrugGuiBuilder.BoundSlotDef def : layout.boundSlots) {
+            // A joined client's copy of the layout names no data, so it draws what the server
+            // sends.
+            Inventory bound =
+                    def.store == null && def.blockEntity == null
+                            ? new PlaceholderInventory(1)
+                            : new GrugBoundInventory(def);
+            menu.slots.add(new Slot(bound, 0, def.x, def.y, false));
+        }
+
         if (layout.hasPlayerInventory) {
             for (int row = 0; row < 3; row++) {
                 for (int col = 0; col < 9; col++) {
@@ -214,6 +224,35 @@ public final class GrugAlphaMenu {
         return slot.inventory == playerInventory && itemOf(slot) != null
                 ? name + ":" + slot.index
                 : null;
+    }
+
+    /** Whether this is the screen {@code GUI.open_item} showed. */
+    public boolean itemScreen() {
+        return layout.itemStack != null;
+    }
+
+    /** Hands one press on this screen to the item or the block that owns it. */
+    public void press(PlayerEntity player, String press, boolean shift) {
+        if (itemScreen()) {
+            net.grug.minecraft.grug.GrugItemScreens.press(
+                    world, player, layout.itemStack, press, shift);
+            return;
+        }
+        press(blockEntity, player, press, shift);
+    }
+
+    /** Tells the item whose screen this was that it closed. */
+    public void closed(PlayerEntity player) {
+        if (itemScreen()) {
+            net.grug.minecraft.grug.GrugItemScreens.closed(world, player, layout.itemStack);
+        }
+    }
+
+    /** Whether the slot is the one holding the screen's own stack, which takes no clicks. */
+    public boolean locked(int index) {
+        if (!itemScreen() || index < 0 || index >= slots.size()) return false;
+        Slot slot = slots.get(index);
+        return slot.inventory == playerInventory && slot.index == playerInventory.selectedSlot;
     }
 
     /** Hands one screen press to the block at {@code entity}'s position. */
@@ -290,6 +329,9 @@ public final class GrugAlphaMenu {
         if (button != 0 && button != 1) {
             return;
         }
+        if (locked(index)) {
+            return;
+        }
         if (index < 0 || index >= slots.size()) {
             dropCursor(player, button);
             return;
@@ -364,13 +406,30 @@ public final class GrugAlphaMenu {
 
     /** The most {@code slot} holds: only a block inventory slot can be limited. */
     private int limitOf(Slot slot) {
+        GrugGuiBuilder.BoundSlotDef bound = boundOf(slot);
+        if (bound != null) {
+            if (bound.kind == GrugGuiBuilder.BoundSlotDef.STACK) return 1;
+            return bound.kind == GrugGuiBuilder.BoundSlotDef.ITEM
+                    ? layout.widgets.limit(bound.index, MAX_STACK_SIZE)
+                    : MAX_STACK_SIZE;
+        }
         return slot.inventory == blockInventory && !slot.result
                 ? layout.widgets.limit(slot.index, MAX_STACK_SIZE)
                 : MAX_STACK_SIZE;
     }
 
+    private static GrugGuiBuilder.BoundSlotDef boundOf(Slot slot) {
+        return slot.inventory instanceof GrugBoundInventory
+                ? ((GrugBoundInventory) slot.inventory).def
+                : null;
+    }
+
     /** Whether {@code slot}'s filters take {@code stack}; only a block inventory slot has any. */
     private boolean accepts(Slot slot, ItemStack stack) {
+        GrugGuiBuilder.BoundSlotDef bound = boundOf(slot);
+        if (bound != null) {
+            return acceptsBound(bound, stack);
+        }
         if (slot.inventory != blockInventory || slot.result || layout.widgets.filters.isEmpty()) {
             return true;
         }
@@ -385,6 +444,41 @@ public final class GrugAlphaMenu {
                     ItemStack held = blockInventory.getItem(index);
                     return held == null ? 0 : held.size;
                 });
+    }
+
+    /** A record holds no data of a stack's own, so a slot kept in one takes no stack with any. */
+    private boolean acceptsBound(GrugGuiBuilder.BoundSlotDef bound, ItemStack stack) {
+        Object item = GrugCore.getAdapter().getStackItem(stack);
+        if (bound.kind == GrugGuiBuilder.BoundSlotDef.BLOCK) {
+            return item == bound.accepts;
+        }
+        String data = GrugCore.getAdapter().stacks().dataId(stack);
+        if (!net.grug.minecraft.grug.GrugStore.sameData(data, null)) {
+            return false;
+        }
+        if (bound.kind == GrugGuiBuilder.BoundSlotDef.STACK) {
+            return layout.stackFilters.isEmpty() || layout.stackFilters.contains(item);
+        }
+        return layout.widgets.accepts(
+                bound.index,
+                item,
+                index -> {
+                    Object[] held = heldByItemSlot(index);
+                    return held == null ? null : held[0];
+                },
+                index -> {
+                    Object[] held = heldByItemSlot(index);
+                    return held == null ? 0 : (Double) held[2];
+                });
+    }
+
+    private Object[] heldByItemSlot(int index) {
+        for (GrugGuiBuilder.BoundSlotDef def : layout.boundSlots) {
+            if (def.kind == GrugGuiBuilder.BoundSlotDef.ITEM && def.index == index) {
+                return ((net.grug.minecraft.grug.GrugStore) def.store).slotAt(def.key, index);
+            }
+        }
+        return null;
     }
 
     /**
@@ -425,10 +519,10 @@ public final class GrugAlphaMenu {
      * changes them is the server's, so a placeholder changes nothing the script can observe.
      */
     @GrugGenerated("a placeholder for a block entity that has not arrived on a joined client")
-    static final class PlaceholderInventory implements Inventory {
+    public static final class PlaceholderInventory implements Inventory {
         private final ItemStack[] items;
 
-        PlaceholderInventory(int size) {
+        public PlaceholderInventory(int size) {
             items = new ItemStack[size];
         }
 

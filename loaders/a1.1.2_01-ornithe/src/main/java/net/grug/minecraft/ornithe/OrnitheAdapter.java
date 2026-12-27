@@ -271,6 +271,11 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
     }
 
     @Override
+    public void openItemGui(Object playerObj, Object guiBuilderObj) {
+        GrugScreen.openItem((PlayerEntity) playerObj, (GrugGuiBuilder) guiBuilderObj);
+    }
+
+    @Override
     public int viewerCount(Object blockEntity) {
         return getSide() == GrugSide.CLIENT && GrugScreen.isOpenOver(blockEntity) ? 1 : 0;
     }
