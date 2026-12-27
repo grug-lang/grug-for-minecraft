@@ -13,24 +13,6 @@ class PendingHostFunctions {
         unsupported("ChestLootContext.add");
     }
 
-    public static void HarvestContext_drop(long a0, long a1) {
-        unsupported("HarvestContext.drop");
-    }
-
-    public static void HarvestContext_drop_experience(long a0, double a1) {
-        unsupported("HarvestContext.drop_experience");
-    }
-
-    public static double HarvestContext_fortune(long a0) {
-        unsupported("HarvestContext.fortune");
-        return 0;
-    }
-
-    public static boolean HarvestContext_silk_touch(long a0) {
-        unsupported("HarvestContext.silk_touch");
-        return false;
-    }
-
     public static void TestTickContext_attack_entity(long a0, long a1, long a2) {
         unsupported("TestTickContext.attack_entity");
     }

@@ -145,7 +145,6 @@
 				{
 					"name": "harvest",
 					"description": "Called on the server when the block is harvested, by a player holding a tool that can harvest it or by an explosion that drops it, after the block has left the world. It is where a block says what it drops when that is not one of itself: a block with this export declares set_drops_nothing and drops through `ctx`. Forge's getDrops and getExpDrop, Fabric's loot tables.",
-					"engine_called": true,
 					"parameters": [
 						{
 							"name": "ctx",

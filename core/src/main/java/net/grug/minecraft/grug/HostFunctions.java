@@ -12062,4 +12062,37 @@ public class HostFunctions extends PendingHostFunctions {
         worldChanged();
         GrugServerRoots.generateChunk(level, (int) chunkX, (int) chunkZ);
     }
+
+    private static GrugHarvestDrops.Context harvestContext(String method, long contextId) {
+        GrugObject object = GrugEntities.entityData.get(contextId);
+        if (object == null || !(object.object instanceof GrugHarvestDrops.Context)) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr, method + ": the harvest context is no longer valid.");
+            return null;
+        }
+        return (GrugHarvestDrops.Context) object.object;
+    }
+
+    public static void HarvestContext_drop(long contextId, long stackId) {
+        String method = "HarvestContext.drop";
+        GrugHarvestDrops.Context context = harvestContext(method, contextId);
+        if (context == null) return;
+        withStack(method, stackId, stack -> context.drops.add(stack), false);
+    }
+
+    /** No loader that implements {@code harvest} has experience: Alpha has none to drop. */
+    public static void HarvestContext_drop_experience(long contextId, double amount) {
+        harvestContext("HarvestContext.drop_experience", contextId);
+    }
+
+    /** Alpha has no enchantments, so no tool has Fortune or Silk Touch. */
+    public static double HarvestContext_fortune(long contextId) {
+        harvestContext("HarvestContext.fortune", contextId);
+        return 0;
+    }
+
+    public static boolean HarvestContext_silk_touch(long contextId) {
+        harvestContext("HarvestContext.silk_touch", contextId);
+        return false;
+    }
 }

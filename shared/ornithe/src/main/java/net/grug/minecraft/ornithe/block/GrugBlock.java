@@ -12,6 +12,7 @@ import net.grug.minecraft.grug.GrugDisplayTicks;
 import net.grug.minecraft.grug.GrugEntities;
 import net.grug.minecraft.grug.GrugEntityType;
 import net.grug.minecraft.grug.GrugGenerated;
+import net.grug.minecraft.grug.GrugHarvestDrops;
 import net.grug.minecraft.grug.GrugQuad;
 import net.grug.minecraft.grug.GrugShape;
 import net.grug.minecraft.grug.GrugShapes;
@@ -23,6 +24,7 @@ import net.minecraft.block.Block;
 import net.minecraft.block.BlockWithBlockEntity;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.block.material.Material;
+import net.minecraft.entity.ItemEntity;
 import net.minecraft.entity.mob.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.math.Box;
@@ -186,6 +188,26 @@ public class GrugBlock extends BlockWithBlockEntity {
             }
         }
         return super.use(world, x, y, z, player);
+    }
+
+    /**
+     * Drops what the {@code harvest} export says, on the calls that drop this block's items: a
+     * player's harvest, and an explosion with the chance it gives each drop.
+     */
+    private void grugHarvest(World world, int x, int y, int z, float chance) {
+        if (world.isMultiplayer || !GrugHarvestDrops.declared()) return;
+        for (Object drop : GrugHarvestDrops.run(this.blockFileId, world, x, y, z)) {
+            if (world.random.nextFloat() > chance) continue;
+            ItemEntity entity =
+                    new ItemEntity(
+                            world,
+                            x + world.random.nextFloat() * 0.7 + 0.15,
+                            y + world.random.nextFloat() * 0.7 + 0.15,
+                            z + world.random.nextFloat() * 0.7 + 0.15,
+                            (ItemStack) drop);
+            entity.pickUpDelay = 10;
+            world.addEntity(entity);
+        }
     }
 
     /** Lets the {@code break_speed} export change how fast a player mines this block. */
@@ -408,6 +430,7 @@ public class GrugBlock extends BlockWithBlockEntity {
     @Override
     public void dropItems(World world, int x, int y, int z, int metadata, float chance) {
         super.dropItems(world, x, y, z, metadata, chance);
+        grugHarvest(world, x, y, z, chance);
         if (isDoubleSlab(metadata)) {
             super.dropItems(world, x, y, z, metadata, chance);
         }
