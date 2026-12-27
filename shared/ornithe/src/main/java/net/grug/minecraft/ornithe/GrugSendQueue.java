@@ -12,10 +12,22 @@ import net.minecraft.network.Connection;
  * own count is the one its overflow check compares against.
  */
 public final class GrugSendQueue {
+    /**
+     * Set once a test run drives the server, from when no packet is queued as delayed: the write
+     * thread sends a delayed packet, which every block change is, about twice a second, so the
+     * control packet of a client call overtook the change the call depends on (#2439).
+     */
+    public static volatile boolean sendNow;
+
     private GrugSendQueue() {}
 
     /** What the connection holds unwritten in bytes, which is 0 with no joined client yet. */
     public static int queued(Connection connection) {
         return connection == null ? 0 : ((ConnectionAccess) connection).grug$sendQueueSize();
+    }
+
+    /** Whether packets the connection read still wait to be handled. */
+    public static boolean unhandled(Connection connection) {
+        return !((ConnectionAccess) connection).grug$readQueue().isEmpty();
     }
 }

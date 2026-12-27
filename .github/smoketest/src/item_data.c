@@ -165,11 +165,11 @@ static union grug_value IIC_add_block_box(ARGS) {
     return none();
 }
 REGISTER("ItemIconContext", "add_block_box", IIC_add_block_box);
-// The fake client's shift key is its sneak key.
+// The fake client's shift key is the one TestTickContext.set_shift_down holds.
 static union grug_value IIC_is_shift_down(ARGS) {
     UNUSED;
     if (!get_obj(a[0]._id, K_ICON_CTX)) return fail("ItemIconContext.is_shift_down: not an ItemIconContext");  // SMOKETEST_EXCL_BRANCH@2026-12-24T00:00Z: grug type-checks the context argument, so the refusal is untaken
-    return boolean(player_sneaking);
+    return boolean(player_shift);
 }
 REGISTER("ItemIconContext", "is_shift_down", IIC_is_shift_down);
 

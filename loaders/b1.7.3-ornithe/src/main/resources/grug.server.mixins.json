@@ -5,6 +5,7 @@
   "compatibilityLevel": "JAVA_8",
   "server": [
     "ConnectionAccess",
+    "ConnectionSendMixin",
     "ServerCloseMenuMixin",
     "ServerTravelMoveMixin"
   ],

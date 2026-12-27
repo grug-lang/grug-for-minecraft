@@ -7,6 +7,7 @@ import net.grug.minecraft.core.GrugHandlerLookup;
 import net.grug.minecraft.core.GrugLinkArms;
 import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.grug.GrugGenerated;
+import net.grug.minecraft.ornithe.GrugSendQueue;
 import net.grug.minecraft.ornithe.server.GrugServerRun;
 import net.minecraft.entity.mob.player.PlayerEntity;
 import net.minecraft.network.Connection;
@@ -120,11 +121,21 @@ public final class GrugControlAlpha {
          * Reads the packets the starter's client sent and the frozen server thread has not read
          * yet, which is where a forwarded click's packet is (#1094). Alpha's connection is only
          * read from its own tick, a frozen one never reaches, so the caller runs this before the
-         * runner tick.
+         * runner tick. One tick handles at most 101 packets, and the client's movement packets pile
+         * up in front of a click's while the server is frozen, so it ticks until none is left.
          */
         @Override
         public void applyClientWork() {
-            GrugLinkArms.applyTo(server().starter(), Connection.class, Connection::tick);
+            GrugLinkArms.applyTo(
+                    server().starter(),
+                    Connection.class,
+                    connection -> {
+                        // Bounded, so a client that never stops sending cannot hold the server.
+                        int ticks = 0;
+                        do {
+                            connection.tick();
+                        } while (++ticks < 20 && GrugSendQueue.unhandled(connection));
+                    });
         }
 
         /**

@@ -11580,7 +11580,7 @@
 					]
 				},
 				"set_shift_down": {
-					"description": "Test only: holds a shift key down or lets it up, which is what `Player.is_shift_down` reports for the presses `TestTickContext.click_screen` makes. The runner lets it up when the test ends.",
+					"description": "Test only: holds a shift key down or lets it up, which is what `Player.is_shift_down` reports for the presses `TestTickContext.click_screen` makes and what `ItemIconContext.is_shift_down` reports. The runner lets it up when the test ends.",
 					"parameters": [
 						{
 							"name": "shift",

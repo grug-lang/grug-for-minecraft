@@ -352,6 +352,7 @@ public final class GrugServerRun {
      */
     private static void runTests() {
         World tickedWorld = world;
+        GrugSendQueue.sendNow = true;
         for (int step = 0; step < gameSpeed; step++) {
             if (step > 0) {
                 advance(tickedWorld, 1);

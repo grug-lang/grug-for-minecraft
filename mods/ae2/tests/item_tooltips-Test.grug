@@ -64,9 +64,9 @@ local _pattern(ctx: TestTickContext, player: Player) {
     bag.set_number("substitute", 1)
     ctx.assert(ctx.item_tooltip(stack) == "Crafts: 1 Logic Processor\nwith: 2 Silicon\nUsing Substitutions: Yes", String.concat("A crafting pattern should list its result and ingredients. got ", ctx.item_tooltip(stack)))
     ctx.assert(ctx.item_icon(stack) == "", "Without shift the pattern keeps its model.")
-    ctx.set_sneaking(player, true)
+    ctx.set_shift_down(true)
     ctx.assert(ctx.item_icon(stack) == "grug:me_logic_processor#0", "With shift the pattern shows its result.")
-    ctx.set_sneaking(player, false)
+    ctx.set_shift_down(false)
 }
 
 local _cards(ctx: TestTickContext, player: Player) {
