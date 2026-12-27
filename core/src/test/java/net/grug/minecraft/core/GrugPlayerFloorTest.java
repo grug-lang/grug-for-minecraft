@@ -616,4 +616,21 @@ class GrugPlayerFloorTest {
     void aPlayerOverTheVoidIsLeftWhereTheyAre() {
         assertEquals(66.0, GrugPlayerFloor.restingFeet(new FakeLevel(), -18.5, 66.0, -63.5));
     }
+
+    /** A player on a chunk corner overlaps one column of each of the four chunks around it. */
+    @Test
+    void aPlayerOnAnEdgeOverlapsTheColumnsOnBothSidesOfIt() {
+        List<String> columns = new ArrayList<>();
+        for (int[] column : GrugPlayerFloor.footprintColumns(0.0, -48.0)) {
+            columns.add(column[0] + "," + column[1]);
+        }
+        assertEquals(List.of("-1,-49", "-1,-48", "0,-49", "0,-48"), columns);
+        assertEquals(1, GrugPlayerFloor.footprintColumns(0.5, -5.5).size());
+        // The nether arrival of the recurrence: its box is in the chunks on both sides of x = 0.
+        List<String> arrival = new ArrayList<>();
+        for (int[] column : GrugPlayerFloor.footprintColumns(0.0, -5.5)) {
+            arrival.add(column[0] + "," + column[1]);
+        }
+        assertEquals(List.of("-1,-6", "0,-6"), arrival);
+    }
 }

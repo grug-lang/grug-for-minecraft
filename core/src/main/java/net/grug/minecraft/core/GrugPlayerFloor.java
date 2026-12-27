@@ -1,5 +1,8 @@
 package net.grug.minecraft.core;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * Where a dedicated server should hold a player whose own client says it is unsupported.
  *
@@ -124,6 +127,23 @@ public final class GrugPlayerFloor {
             }
         }
         return rest == Double.NEGATIVE_INFINITY ? feetY : rest;
+    }
+
+    /**
+     * The block columns a player at {@code x}, {@code z} overlaps, each as {@code {blockX,
+     * blockZ}}. A player on a block edge rests on either side of it, and on a chunk edge those
+     * sides are in two chunks, so a client that has to stand there needs them all (#3239).
+     */
+    public static List<int[]> footprintColumns(double x, double z) {
+        List<int[]> columns = new ArrayList<>();
+        int maxX = (int) Math.floor(x + FOOTPRINT);
+        int maxZ = (int) Math.floor(z + FOOTPRINT);
+        for (int blockX = (int) Math.floor(x - FOOTPRINT); blockX <= maxX; blockX++) {
+            for (int blockZ = (int) Math.floor(z - FOOTPRINT); blockZ <= maxZ; blockZ++) {
+                columns.add(new int[] {blockX, blockZ});
+            }
+        }
+        return columns;
     }
 
     private static double surfaceBelow(BlockSource blocks, double x, double feetY, double z) {

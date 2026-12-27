@@ -54,7 +54,9 @@ import net.ornithemc.osl.lifecycle.api.server.MinecraftServerInstance;
 
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * The adapter for a b1.7.3 dedicated server, which is the same loader as {@link OrnitheAdapter} in
@@ -1069,7 +1071,7 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
             if (player.dimension != target) {
                 return false;
             }
-            travelled = awaitClientDestinationInWait(player, target, false, caller);
+            travelled = awaitClientDestinationInWait(player, target, caller);
             // A later travel that fails must not drop an earlier one's pending restore: that
             // restore's client is still where its respawn left it, and the cleanup has to wait
             // for it (#2242).
@@ -1110,21 +1112,23 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
 
     /**
      * Waits until the joined client holds the destination's blocks at the player's feet and its
-     * player is there, sending the chunk the player stands in first because the server's own
+     * player is there, sending the chunks under the player's box first because the server's own
      * pending-chunk send runs between ticks and this wait holds the tick (#2242).
      *
-     * <p>The ask carries the three blocks of the player's column, through the same checksum a
-     * client-only settle uses ({@link GrugBlockRegion}): an unreceived chunk answers absent, so the
-     * wait ends only once the client's copy is the server's. The client's own player must also be
-     * at the server's eye and stay there across two polls, each taken after the client has drawn a
-     * new frame, so a client still moving through the destination does not end the wait early. A
-     * server with no starter has no client to wait for. One deadline bounds both waits, and the
-     * test then fails with the reason rather than skipping the arm as a host that cannot travel.
+     * <p>The ask carries three blocks of each column under the player's box, through the same
+     * checksum a client-only settle uses ({@link GrugBlockRegion}): an unreceived chunk answers
+     * absent, so the wait ends only once the client's copy is the server's. The client's own player
+     * must also be at the server's eye and stay there across two polls, each taken after the client
+     * has drawn a new frame, so a client still moving through the destination does not end the wait
+     * early. A server with no starter has no client to wait for. One deadline bounds both waits,
+     * and the test then fails with the reason rather than skipping the arm as a host that cannot
+     * travel.
      *
-     * <p>The restore after a travel uses the same wait for the position it puts the player in, with
-     * {@code resendTeleport}: the client lost its copy of that level with the respawn and can
-     * already have fallen through it by the time the chunk arrives, so the position has to be sent
-     * again after the ground is there.
+     * <p>The restore after a travel uses the same wait for the position it puts the player in. In
+     * both, the client lost its copy of that level with the respawn and can already have fallen
+     * through it by the time the chunks arrive, so the position is sent again on every poll. A
+     * player on a chunk edge needs both chunks: with one, the client can be pushed off the part it
+     * holds and fall out of the world (#3239).
      *
      * <p>The ask carries the blocks, so it tells an answer that is still draining from one whose
      * blocks differ from this server's. The second has drawn its frames, so the chunk is sent again
@@ -1136,34 +1140,39 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
      */
     @GrugGenerated(
             "the timeout arm: a healthy client holds the destination's blocks within a few frames")
-    private boolean awaitClientDestination(
-            PlayerEntity player, int target, boolean resendTeleport, String caller) {
+    private boolean awaitClientDestination(PlayerEntity player, int target, String caller) {
         if (!GrugControlBeta.server().hasStarter()) {
             return true;
         }
         ServerWorld destination = MinecraftServerInstance.get().getWorld(target);
-        int x = (int) Math.floor(player.x);
-        int z = (int) Math.floor(player.z);
         int feet = (int) Math.floor(player.shape.minY);
-        int chunkX = x >> 4;
-        int chunkZ = z >> 4;
-        // The ask carries only the player's column, in this one chunk, so one read of the server's
-        // copy covers every box the region can name. A server without the chunk cannot be what the
-        // client is waiting for, and its blocks would all read as air.
-        if (destination.getChunkAt(chunkX, chunkZ).blocks == null) {
-            reportFailure(caller + ": the destination has no blocks at the player's" + " column");
-            return false;
+        GrugBlockRegion region = new GrugBlockRegion();
+        Map<Long, int[]> chunks = new LinkedHashMap<>();
+        for (int[] column : GrugPlayerFloor.footprintColumns(player.x, player.z)) {
+            int chunkX = column[0] >> 4;
+            int chunkZ = column[1] >> 4;
+            chunks.put((long) chunkX << 32 | (chunkZ & 0xffffffffL), new int[] {chunkX, chunkZ});
+            region.note(column[0], feet - 1, column[1]);
+            region.note(column[0], feet, column[1]);
+            region.note(column[0], feet + 1, column[1]);
+        }
+        // A server without a chunk cannot be what the client is waiting for, and its blocks would
+        // all read as air.
+        for (int[] chunk : chunks.values()) {
+            if (destination.getChunkAt(chunk[0], chunk[1]).blocks == null) {
+                reportFailure(
+                        caller + ": the destination has no blocks at the player's" + " column");
+                return false;
+            }
         }
         ServerPlayerEntity joined = (ServerPlayerEntity) player;
         // The respawn replaced the client's level, and the server's own chunk loads run between
-        // ticks, which this wait holds. The load makes the chunk exist in the client's copy, and
+        // ticks, which this wait holds. The load makes each chunk exist in the client's copy, and
         // the region packet then fills it with this server's blocks.
-        joined.networkHandler.sendPacket(new LoadWorldChunkPacket(chunkX, chunkZ, true));
-        sendDestinationRegion(joined, destination, chunkX, chunkZ);
-        GrugBlockRegion region = new GrugBlockRegion();
-        region.note(x, feet - 1, z);
-        region.note(x, feet, z);
-        region.note(x, feet + 1, z);
+        for (int[] chunk : chunks.values()) {
+            joined.networkHandler.sendPacket(new LoadWorldChunkPacket(chunk[0], chunk[1], true));
+            sendDestinationRegion(joined, destination, chunk[0], chunk[1]);
+        }
         String ask = region.ask((bx, by, bz) -> destination.getBlock(bx, by, bz), (cx, cz) -> true);
         // A respawned client starts its player at the destination's spawn point and moves it to
         // the teleport target when the game applies the move, which can land a tick or two after
@@ -1203,13 +1212,10 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
             if (System.nanoTime() >= deadline) {
                 break;
             }
-            if (resendTeleport) {
-                // The restore's first teleport may have landed before the chunk did, leaving the
-                // client falling through a level it does not hold; sending the position again
-                // after the ground is there puts it back on it (#2242).
-                joined.networkHandler.teleport(
-                        player.x, player.y, player.z, player.yaw, player.pitch);
-            }
+            // The first teleport may have landed before the chunks did, leaving the client
+            // falling through a level it does not hold; sending the position again after the
+            // ground is there puts it back on it (#2242, #3239).
+            joined.networkHandler.teleport(player.x, player.y, player.z, player.yaw, player.pitch);
             if (GrugTestCamera.opensSettleGeneration(sampleOpen)) {
                 GrugWorldRevision.bump();
                 generation = GrugWorldRevision.current();
@@ -1223,12 +1229,14 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
             }
             if (state == GrugSettleState.BLOCK_MISMATCH) {
                 // The client drew this generation's frames and its copy is still not this
-                // server's, which no later ask repairs. The chunk goes out again from this
+                // server's, which no later ask repairs. The chunks go out again from this
                 // server's copy; the next poll asks at the same generation, whose frames the send
                 // makes busy again (#1664). A chunk packet leaves the client's block entities
                 // empty, so the data this wait resent before is resent after the next settled
                 // answer.
-                sendDestinationRegion(joined, destination, chunkX, chunkZ);
+                for (int[] chunk : chunks.values()) {
+                    sendDestinationRegion(joined, destination, chunk[0], chunk[1]);
+                }
                 if (savedDataSent) {
                     savedDataSent = false;
                 }
@@ -1246,7 +1254,12 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
                 // check. A resend sent with the chunk packets reaches the client before it has
                 // built the chunk, where the block reads as air, so the packet is dropped and this
                 // server's record still says the client has the data.
-                savedDataTarget = resendChunkSavedData(destination, chunkX, chunkZ);
+                for (int[] chunk : chunks.values()) {
+                    savedDataTarget =
+                            Math.max(
+                                    savedDataTarget,
+                                    resendChunkSavedData(destination, chunk[0], chunk[1]));
+                }
                 savedDataSent = true;
             }
             if (savedDataTarget > 0) {
@@ -1499,7 +1512,7 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
             double standY = Math.floor(feet + GrugPlayerFloor.TOLERANCE) - 1;
             placeBlock(player.world, player.x, standY, player.z, "minecraft:stone");
         }
-        awaitClientDestinationInWait(player, player.dimension, true, "The test runner");
+        awaitClientDestinationInWait(player, player.dimension, "The test runner");
     }
 
     /**
@@ -1512,8 +1525,7 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
      * afresh so the burst it leaves queued is what the run begins after.
      */
     @GrugGenerated("the no-handler arm: a travel has a joined client")
-    private boolean awaitClientDestinationInWait(
-            PlayerEntity player, int target, boolean resendTeleport, String caller) {
+    private boolean awaitClientDestinationInWait(PlayerEntity player, int target, String caller) {
         GrugServerTravelArmed[] handler = {null};
         GrugLinkArms.applyTo(
                 player,
@@ -1523,7 +1535,7 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
             handler[0].grug$beginDimensionTravelWait();
         }
         try {
-            return awaitClientDestination(player, target, resendTeleport, caller);
+            return awaitClientDestination(player, target, caller);
         } finally {
             if (handler[0] != null) {
                 handler[0].grug$endDimensionTravelWait();
