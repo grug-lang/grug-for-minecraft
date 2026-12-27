@@ -333,9 +333,9 @@ local _monitor_click(ctx: BlockUseContext, world: Level, x: number, y: number, z
     if wrench {
         entity.set_saved_list_number("monitor_config", index, "locked", 1 - locked)
         if locked == 0 {
-            Chat.send("Monitor is now Locked.")
+            player.send_message("Monitor is now Locked.")
         } else {
-            Chat.send("Monitor is now Unlocked.")
+            player.send_message("Monitor is now Unlocked.")
         }
     } else if locked == 0 {
         _monitor_configure(entity, side, index, player)
@@ -369,13 +369,13 @@ local _tunnel_click(ctx: BlockUseContext, world: Level, x: number, y: number, z:
         }
         bag: Store = player.get_held_stack().unwrap().get_data()
         if tunnel and ctx.is_sneaking() {
-            _save_tunnel(entity, side, type, bag)
+            _save_tunnel(player, entity, side, type, bag)
         } else if tunnel {
-            _load_tunnel(entity, side, bag)
+            _load_tunnel(player, entity, side, bag)
         } else if ctx.is_sneaking() {
-            _save_part(entity, side, type, bag)
+            _save_part(player, entity, side, type, bag)
         } else {
-            _load_part(entity, side, type, bag)
+            _load_part(player, entity, side, type, bag)
         }
         return true
     }
@@ -417,7 +417,7 @@ local _settings_name(type: number) string {
 
 # AEBasePart.downloadSettings: the config manager's settings, the priority and the config slots. The
 # level emitter's number is none of those, so it stays behind.
-local _save_part(entity: BlockEntity, side: number, type: number, bag: Store) {
+local _save_part(player: Player, entity: BlockEntity, side: number, type: number, bag: Store) {
     bag.remove("card")
     bag.remove("config")
     row: number = bag.list_append("card")
@@ -444,12 +444,12 @@ local _save_part(entity: BlockEntity, side: number, type: number, bag: Store) {
         }
         index = index + 1
     }
-    Chat.send("Successfully saved settings.")
+    player.send_message("Successfully saved settings.")
 }
 
-local _load_part(entity: BlockEntity, side: number, type: number, bag: Store) {
+local _load_part(player: Player, entity: BlockEntity, side: number, type: number, bag: Store) {
     if bag.list_size("card") == 0 or bag.get_list_text("card", 0, "name") != _settings_name(type) {
-        Chat.send("Invalid Machine.")
+        player.send_message("Invalid Machine.")
         return
     }
     at: number = 0
@@ -474,7 +474,7 @@ local _load_part(entity: BlockEntity, side: number, type: number, bag: Store) {
         _config_set(entity, list, side, bag.get_list_number("config", row, "slot"), stack, bag.get_list_number("config", row, "count"))
         row = row + 1
     }
-    Chat.send("Successfully loaded settings.")
+    player.send_message("Successfully loaded settings.")
 }
 
 local _setting_count(type: number) number {
@@ -551,7 +551,7 @@ local _setting(type: number, at: number) string {
     return "iface_priority"
 }
 
-local _save_tunnel(entity: BlockEntity, side: number, type: number, bag: Store) {
+local _save_tunnel(player: Player, entity: BlockEntity, side: number, type: number, bag: Store) {
     suffix: string = String.from_number(side)
     freq_key: string = String.concat("p2p_freq_", suffix)
     out_key: string = String.concat("p2p_out_", suffix)
@@ -568,10 +568,10 @@ local _save_tunnel(entity: BlockEntity, side: number, type: number, bag: Store) 
     row: number = bag.list_append("card")
     bag.set_list_text("card", row, "name", _tunnel_name(type))
     bag.set_number("freq", freq)
-    Chat.send("Successfully saved settings.")
+    player.send_message("Successfully saved settings.")
 }
 
-local _load_tunnel(entity: BlockEntity, side: number, bag: Store) {
+local _load_tunnel(player: Player, entity: BlockEntity, side: number, bag: Store) {
     type: number = 0
     if bag.list_size("card") > 0 {
         name: string = bag.get_list_text("card", 0, "name")
@@ -584,14 +584,14 @@ local _load_tunnel(entity: BlockEntity, side: number, bag: Store) {
         }
     }
     if type == 0 {
-        Chat.send("Invalid Machine.")
+        player.send_message("Invalid Machine.")
         return
     }
     suffix: string = String.from_number(side)
     entity.set_saved_number(String.concat("p2p_freq_", suffix), bag.get_number("freq"))
     entity.set_saved_number(String.concat("p2p_out_", suffix), 1)
     _set_part_type(entity, side, type)
-    Chat.send("Successfully loaded settings.")
+    player.send_message("Successfully loaded settings.")
 }
 
 local _tunnel_name(type: number) string {

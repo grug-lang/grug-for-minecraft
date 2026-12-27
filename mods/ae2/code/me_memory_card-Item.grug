@@ -22,7 +22,7 @@ export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
     pos_opt: Option[BlockPos] = ctx.get_block_pos()
     if not pos_opt.has() {
         if ctx.is_sneaking() {
-            _clear(bag)
+            _clear(player, bag)
         }
         return
     }
@@ -36,12 +36,12 @@ export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
     }
     if ctx.is_sneaking() {
         if not machine {
-            _clear(bag)
+            _clear(player, bag)
             return
         }
         if _has_settings(name) {
             _save(bag, name, entity_opt.unwrap())
-            Chat.send("Successfully saved settings.")
+            player.send_message("Successfully saved settings.")
         }
         return
     }
@@ -49,11 +49,11 @@ export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
         return
     }
     if _stored_name(bag) != name {
-        Chat.send("Invalid Machine.")
+        player.send_message("Invalid Machine.")
         return
     }
     _load(bag, name, entity_opt.unwrap())
-    Chat.send("Successfully loaded settings.")
+    player.send_message("Successfully loaded settings.")
 }
 
 export tooltip(ctx: ItemTooltipContext, stack: ItemStack) {
@@ -82,7 +82,7 @@ local _stored_name(bag: Store) string {
     return bag.get_list_text("card", 0, "name")
 }
 
-local _clear(bag: Store) {
+local _clear(player: Player, bag: Store) {
     bag.remove("card")
     bag.remove("config")
     bag.remove("priority")
@@ -91,7 +91,7 @@ local _clear(bag: Store) {
     bag.remove("io_fullness")
     bag.remove("io_rs_mode")
     bag.remove("cw_copy")
-    Chat.send("Setting Cleared.")
+    player.send_message("Setting Cleared.")
 }
 
 local _save(bag: Store, name: string, entity: BlockEntity) {
