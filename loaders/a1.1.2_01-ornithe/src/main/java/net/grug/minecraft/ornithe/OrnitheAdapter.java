@@ -1081,7 +1081,9 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
                 for (String line :
                         new String(lang, java.nio.charset.StandardCharsets.UTF_8).split("\n")) {
                     int equals = line.indexOf('=');
-                    modNames.setProperty(line.substring(0, equals), line.substring(equals + 1));
+                    if (equals > 0) {
+                        modNames.setProperty(line.substring(0, equals), line.substring(equals + 1));
+                    }
                 }
             }
         }
