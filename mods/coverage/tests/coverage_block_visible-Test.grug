@@ -1,6 +1,8 @@
 # An ordinary grug block, one that declares neither custom nor frame rendering, is drawn in the
 # world. The assertion is that placing it changes the frame: what it looks like is each loader's own
 # business (the 1.12.2 Forge loader draws the missing model until it serves the mods' models), so two
+# The block is coverage_block because it has a texture of its own: what a textureless one draws is
+# not asked here.
 # captures of one session are compared and this needs no golden. A loader that leaves the block's
 # geometry out of the chunk shows the wall behind it unchanged and fails.
 before: Option[Screenshot] = Option.new()
@@ -44,7 +46,7 @@ export tick(ctx: TestTickContext) {
 local _place(ctx: TestTickContext) {
     level: Level = ctx.get_client_level()
     origin: Vec3 = ctx.get_origin()
-    level.place_block(origin.x(), origin.y() - 1.88, origin.z() + 3, "grug:coverage_block_layer")
+    level.place_block(origin.x(), origin.y() - 1.88, origin.z() + 3, "grug:coverage_block")
 }
 
 local _setup(ctx: TestTickContext) {
