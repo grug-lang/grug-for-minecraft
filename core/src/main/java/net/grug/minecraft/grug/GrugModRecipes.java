@@ -42,7 +42,15 @@ final class GrugModRecipes {
             int from = uses ? 0 : slots.length - 1;
             int to = uses ? slots.length - 1 : slots.length;
             for (int i = from; i < to; i++) {
-                if (Objects.equals(slots[i].item, item)) return true;
+                // Alpha has a block and its item as two objects, and a slot holds the item while
+                // a looked up vanilla block is the block, so both are compared as the canonical
+                // one.
+                if (slots[i].item != null
+                        && Objects.equals(
+                                adapter().canonicalItem(slots[i].item),
+                                adapter().canonicalItem(item))) {
+                    return true;
+                }
             }
             return false;
         }

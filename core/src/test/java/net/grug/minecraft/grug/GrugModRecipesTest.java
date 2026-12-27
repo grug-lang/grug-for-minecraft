@@ -46,6 +46,9 @@ class GrugModRecipesTest {
                                     return 2.0;
                                 case "getStackItem":
                                     return args[0];
+                                case "canonicalItem":
+                                    // As Alpha's, where a block and its item are two objects.
+                                    return ((String) args[0]).replace("block:", "");
                                 case "getStackCount":
                                     return 5.0;
                                 default:
@@ -117,6 +120,8 @@ class GrugModRecipesTest {
         assertEquals(1.0, HostFunctions.recipe_count_for(1, in, true));
         assertEquals(0.0, HostFunctions.recipe_count_for(1, in, false));
         assertEquals(1.0, HostFunctions.recipe_index_for(1, out, 0, false));
+        long block = GrugEntities.addEntity(GrugEntityType.Item, "block:in");
+        assertEquals(1.0, HostFunctions.recipe_count_for(1, block, true));
         assertTrue(drain().isEmpty());
     }
 
