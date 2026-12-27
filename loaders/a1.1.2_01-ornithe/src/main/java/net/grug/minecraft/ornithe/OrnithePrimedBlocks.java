@@ -1,10 +1,15 @@
 package net.grug.minecraft.ornithe;
 
 import net.grug.minecraft.core.GrugPrimedBlocks;
+import net.grug.minecraft.core.GrugTestOrigin;
 import net.grug.minecraft.grug.GrugBlockEvents;
+import net.grug.minecraft.grug.GrugDeclarations;
 import net.grug.minecraft.grug.GrugGenerated;
+import net.grug.minecraft.grug.GrugItemData;
+import net.grug.minecraft.grug.GrugItemUse;
 import net.grug.minecraft.grug.Vec3;
 import net.grug.minecraft.ornithe.block.GrugBlock;
+import net.grug.minecraft.ornithe.item.GrugItem;
 import net.minecraft.block.Block;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.ItemEntity;
@@ -86,6 +91,7 @@ final class OrnithePrimedBlocks implements GrugPrimedBlocks {
         int frontX = (int) Math.floor(x) + step[0];
         int frontY = (int) Math.floor(y) + step[1];
         int frontZ = (int) Math.floor(z) + step[2];
+        if (useInFront(player, level, held, frontX, frontY, frontZ, face)) return;
         Block block = held.id < Block.BY_ID.length ? Block.BY_ID[held.id] : null;
         boolean handled =
                 block instanceof GrugBlock
@@ -100,6 +106,43 @@ final class OrnithePrimedBlocks implements GrugPrimedBlocks {
         if (--held.size <= 0) {
             player.inventory.setItem(player.inventory.selectedSlot, null);
         }
+    }
+
+    /**
+     * An item that declared set_dispenser_use is used rather than ejected: the test player stands
+     * in as the dispenser's player, with their eyes in the cell in front, looking the way it faces.
+     */
+    private boolean useInFront(
+            PlayerEntity player,
+            Object level,
+            ItemStack held,
+            int frontX,
+            int frontY,
+            int frontZ,
+            int face) {
+        if (!(held.getItem() instanceof GrugItem)) return false;
+        long fileId = ((GrugItem) held.getItem()).itemFileId;
+        GrugItemData data = GrugDeclarations.itemDataByFileId.get(fileId);
+        if (data == null || !data.dispenserUse) return false;
+
+        double oldX = player.x;
+        double oldFeet = GrugTestOrigin.feetOfEye(player.y);
+        double oldZ = player.z;
+        float oldYaw = player.yaw;
+        float oldPitch = player.pitch;
+        float yaw = face == 4 ? 90.0F : face == 2 ? 180.0F : face == 5 ? -90.0F : 0.0F;
+        float pitch = face == 0 ? 90.0F : face == 1 ? -90.0F : 0.0F;
+        player.setPositionAndAngles(
+                frontX + 0.5, GrugTestOrigin.feetOfEye(frontY + 0.5), frontZ + 0.5, yaw, pitch);
+        try {
+            GrugItemUse.useOnBlock(fileId, level, player, held, frontX, frontY, frontZ, face);
+        } finally {
+            player.setPositionAndAngles(oldX, oldFeet, oldZ, oldYaw, oldPitch);
+        }
+        if (held.size <= 0) {
+            player.inventory.setItem(player.inventory.selectedSlot, null);
+        }
+        return true;
     }
 
     @Override
