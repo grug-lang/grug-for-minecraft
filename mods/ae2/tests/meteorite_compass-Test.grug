@@ -2,6 +2,7 @@
 # stone near it has no direction, a meteorite sixty chunks east gives its angle, sky stone placed in
 # its own chunk makes the needle spin, and breaking that sky stone points it back at the meteorite.
 step: number = 0
+chunk: number = 0
 
 export init(ctx: TestInitContext) {
     ctx.set_max_ticks(2000)
@@ -16,6 +17,14 @@ export tick(ctx: TestTickContext) {
     player: Player = ctx.get_player()
 
     if step == 0 {
+        _load(level, Math.floor(x / 16) + 58, Math.floor(z / 16) - 2)
+        ctx.not_done()
+        step = 4
+        return
+    }
+    if step == 4 {
+        # The world's own generation can have started meteorites of its own, which would be nearer.
+        _forget_meteorites(ctx.get_store())
         level.place_block(x, y, z, "grug:me_meteorite_compass")
         ctx.assert(_state(level, x, y, z) == 0, "A compass with no sky stone near should have no direction.")
         _fill(level, (Math.floor(x / 16) + 60) * 16, Math.floor(z / 16) * 16)
@@ -40,6 +49,21 @@ export tick(ctx: TestTickContext) {
         return
     }
     ctx.not_done()
+}
+
+# A block read in each chunk loads it, and a loaded chunk's neighbours are what let it populate.
+local _load(level: Level, west: number, north: number) {
+    chunk = 0
+    while chunk < 25 {
+        level.get_block(west * 16 + Math.remainder(chunk, 5) * 16, 0, north * 16 + Math.floor(chunk / 5) * 16)
+        chunk = chunk + 1
+    }
+}
+
+local _forget_meteorites(store: Store) {
+    while store.list_size("meteorites") > 0 {
+        store.list_remove("meteorites", 0)
+    }
 }
 
 local _state(level: Level, x: number, y: number, z: number) number {

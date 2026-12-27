@@ -7,6 +7,7 @@ charged: number = 0
 sky_stone: number = 0
 chests: number = 0
 presses: number = 0
+chunk: number = 0
 
 export init(ctx: TestInitContext) {
     ctx.set_max_ticks(2000)
@@ -15,7 +16,28 @@ export init(ctx: TestInitContext) {
 export tick(ctx: TestTickContext) {
     level: Level = ctx.get_client_level()
     if step == 0 {
-        _fill(level, 3200)
+        _load(level)
+        step = 4
+        ctx.not_done()
+    } else if step == 4 {
+        _fill(level, 3200, 20, 74)
+        step = 5
+        ctx.not_done()
+    } else if step == 5 {
+        _fill(level, 3200, 74, 128)
+        step = 6
+        ctx.not_done()
+    } else if step == 6 {
+        _fill(level, 3248, 20, 74)
+        step = 7
+        ctx.not_done()
+    } else if step == 7 {
+        _fill(level, 3248, 74, 128)
+        step = 8
+        ctx.not_done()
+    } else if step == 8 {
+        # The world's own generation can have started a meteorite near here, which would stop this one.
+        _forget_meteorites(ctx.get_store())
         ctx.generate_chunk(200, 200)
         step = 1
         ctx.not_done()
@@ -34,7 +56,6 @@ export tick(ctx: TestTickContext) {
         ctx.assert(presses >= 1 and presses <= 3, "The chest should hold one to three presses.")
         chests = 0
         column = 0
-        _fill(level, 3248)
         ctx.generate_chunk(203, 200)
         step = 3
         ctx.not_done()
@@ -49,19 +70,29 @@ export tick(ctx: TestTickContext) {
     }
 }
 
-# Stone where the quartz veins and the meteorite can generate.
-local _fill(level: Level, west: number) {
+# Loads the chunks around both, so that the world has populated them before anything is checked.
+local _load(level: Level) {
+    chunk = 0
+    while chunk < 60 {
+        level.get_block(3168 + Math.remainder(chunk, 10) * 16, 0, 3168 + Math.floor(chunk / 10) * 16)
+        chunk = chunk + 1
+    }
+}
+
+local _forget_meteorites(store: Store) {
+    while store.list_size("meteorites") > 0 {
+        store.list_remove("meteorites", 0)
+    }
+}
+
+# Stone over the whole column, so that nothing the world generated is left to be counted.
+local _fill(level: Level, west: number, bottom: number, top: number) {
     x: number = west
     while x < west + 16 {
         z: number = 3200
         while z < 3216 {
-            y: number = 20
-            while y < 50 {
-                level.place_block(x, y, z, "minecraft:stone")
-                y = y + 1
-            }
-            y = 100
-            while y < 128 {
+            y: number = bottom
+            while y < top {
                 level.place_block(x, y, z, "minecraft:stone")
                 y = y + 1
             }
