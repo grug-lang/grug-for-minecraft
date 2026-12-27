@@ -16,6 +16,7 @@ import net.minecraft.entity.ItemEntity;
 import net.minecraft.entity.PrimedTntEntity;
 import net.minecraft.entity.mob.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
+import net.minecraft.util.math.Box;
 import net.minecraft.world.World;
 
 /** The primed blocks, dispenser and arrow of Alpha, which has no dispenser of its own (#2439). */
@@ -64,8 +65,9 @@ final class OrnithePrimedBlocks implements GrugPrimedBlocks {
             Object level, String blockName, double x, double y, double z, double radius) {
         int id = adapter.swapBlockId(blockName);
         int count = 0;
-        for (Object each : ((World) level).getEntities()) {
-            if (!(each instanceof PrimedTntEntity)) continue;
+        Box box = Box.of(x - radius, y - radius, z - radius, x + radius, y + radius, z + radius);
+        // The server has no World.getEntities(), so the primed blocks are asked for by type.
+        for (Object each : ((World) level).getEntitiesOfType(PrimedTntEntity.class, box)) {
             Entity entity = (Entity) each;
             int primed =
                     entity instanceof GrugPrimedEntity

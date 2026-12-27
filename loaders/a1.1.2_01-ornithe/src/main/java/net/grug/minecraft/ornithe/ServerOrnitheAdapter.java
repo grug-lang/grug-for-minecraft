@@ -901,7 +901,7 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
                 (PlayerEntity) testPlayer(),
                 "TestTickContext.set_carried_item: There is no player to set a cursor on.",
                 ServerOrnitheAdapter::reportFailure,
-                player -> setCursor(player, (Item) itemObj));
+                player -> setCursor(player, itemObj == null ? null : asItem(itemObj)));
     }
 
     /**

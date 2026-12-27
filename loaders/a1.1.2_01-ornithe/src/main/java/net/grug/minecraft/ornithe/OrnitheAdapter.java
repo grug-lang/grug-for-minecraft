@@ -307,7 +307,7 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
     }
 
     /** The item of {@code itemObj}, which is a block where the name resolved to one. */
-    private static Item asItem(Object itemObj) {
+    static Item asItem(Object itemObj) {
         return itemObj instanceof Block
                 ? new ItemStack((Block) itemObj, 1).getItem()
                 : (Item) itemObj;
