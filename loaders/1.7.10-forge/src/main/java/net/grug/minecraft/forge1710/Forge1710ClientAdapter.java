@@ -3,6 +3,7 @@ package net.grug.minecraft.forge1710;
 import net.grug.minecraft.core.GrugRenderSettle;
 import net.grug.minecraft.core.GrugTestCamera;
 import net.grug.minecraft.core.GrugTestOrigin;
+import net.grug.minecraft.core.GrugTestPlayerMove;
 import net.grug.minecraft.core.GrugTestPlayerPin;
 import net.grug.minecraft.core.GrugTestPlayerSnap;
 import net.grug.minecraft.core.GrugTestScreens;
@@ -41,6 +42,7 @@ import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.Timer;
 import net.minecraft.world.World;
 
+import org.lwjgl.input.Keyboard;
 import org.lwjgl.opengl.GL11;
 
 import java.awt.image.BufferedImage;
@@ -859,6 +861,39 @@ public class Forge1710ClientAdapter extends Forge1710Adapter {
         GuiScreen screen = minecraft().currentScreen;
         if (screen instanceof GrugOwnedScreenHost) return screen.height;
         return screen instanceof GuiContainer ? GrugGuiAccess.ySize((GuiContainer) screen) : 0.0;
+    }
+
+    @Override
+    public boolean repeatEventsEnabled() {
+        return Keyboard.areRepeatEventsEnabled();
+    }
+
+    @Override
+    @GrugGenerated("the no-player arm: a run that moves a player has one and a world to move it in")
+    public boolean setPlayerPositionForTest(double x, double y, double z) {
+        Minecraft mc = minecraft();
+        EntityPlayer player = mc.thePlayer;
+        boolean hasWorld = mc.theWorld != null;
+        boolean chunkLoaded =
+                hasWorld
+                        && mc.theWorld.getChunkFromChunkCoords(floor(x) >> 4, floor(z) >> 4)
+                                .isChunkLoaded;
+        if (!GrugTestPlayerMove.canMove(player != null, hasWorld, chunkLoaded)) {
+            return false;
+        }
+        player.setPositionAndRotation(
+                x, y + GrugTestOrigin.EYE_HEIGHT, z, player.rotationYaw, player.rotationPitch);
+        GrugTestPlayerPin.retarget(x, y, z);
+        return true;
+    }
+
+    /**
+     * The runner drives the client's copy of the world here, and only the integrated server can
+     * move the player to another dimension, so this loader answers that it did not.
+     */
+    @Override
+    public boolean setDimensionForTest(String dimension) {
+        return false;
     }
 
     private static Minecraft minecraft() {
