@@ -27,7 +27,7 @@ export tick(ctx: TestTickContext) {
         _data(ctx, player).set_number("internalCurrentPower", 1000)
         _slot(ctx, 1)
         _view(ctx, 0, 1)
-        ctx.assert(ctx.gui_item_view_count(0, 0) == 1, "A right press should put one in.")
+        ctx.assert(ctx.gui_item_view_count(0, 0) == 1, String.concat("A right press should put one in. got ", String.from_number(ctx.gui_item_view_count(0, 0))))
         _view(ctx, 0, 0)
         ctx.assert(not ctx.get_carried_item().has(), "A left press should put the rest in.")
         ctx.assert(ctx.gui_item_view_count(0, 0) == 64, "The cell should hold all 64.")

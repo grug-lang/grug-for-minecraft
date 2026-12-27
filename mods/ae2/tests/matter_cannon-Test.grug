@@ -35,13 +35,15 @@ export tick(ctx: TestTickContext) {
     ctx.assert(level.get_block_metadata(x, y, z + 6) == 1, "The paint should be orange.")
 
     ctx.spawn_world_mob(level, "minecraft:sheep", x + 0.5, y, z + 2.5)
-    ctx.use_held_item(player)
     sheep: Entity = ctx.find_mob(level, x + 0.5, y, z + 2.5, 1).unwrap()
+    # A sheep's full health is not the same in every version.
+    full: number = sheep.health()
+    ctx.use_held_item(player)
     # Alpha has no dye, so its sheep stay white.
     if me.loader_name() != "a1.1.2_01-ornithe" {
         ctx.assert(ctx.sheep_color(sheep) == 1, "A paint ball should dye a sheep orange.")
     }
-    ctx.assert(sheep.health() == 8, "A paint ball should do a sheep no harm.")
+    ctx.assert(sheep.health() == full, "A paint ball should do a sheep no harm.")
 
     ctx.set_held_item(player, item(resource_location("grug:me_entropy_manipulator")))
     _charge(ctx, player, 2000.0)
@@ -54,10 +56,10 @@ export tick(ctx: TestTickContext) {
     ctx.set_held_item(player, item(resource_location("grug:me_charged_staff")))
     _charge(ctx, player, 300.0)
     ctx.attack_entity(player, sheep)
-    ctx.assert(sheep.health() == 7, "A staff without more than 300 AE hits like a fist.")
+    ctx.assert(sheep.health() == full - 1, "A staff without more than 300 AE hits like a fist.")
     _charge(ctx, player, 500.0)
     ctx.attack_entity(player, sheep)
-    ctx.assert(sheep.health() == 0, "A charged staff should add six damage to the hit.")
+    ctx.assert(sheep.health() == Math.max(0, full - 8), "A charged staff should add six damage to the hit.")
     ctx.assert(_power(ctx, player) == 200.0, "The staff's hit costs 300 AE.")
 
     ctx.set_held_item(player, item(resource_location("grug:me_matter_cannon")))

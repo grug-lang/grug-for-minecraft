@@ -269,6 +269,8 @@ export tick(ctx: TestTickContext) {
     if step == 21 {
         _charge(ctx, player, 200000.0)
         level.place_block(x, y, z + 2, "minecraft:glass")
+        # Fire needs something under it: Alpha drops it at once otherwise.
+        level.place_block(x + 1, y - 1, z + 2, "minecraft:stone")
         ctx.use_block_face(level, x, y, z + 2, 5)
         step = 22
         ctx.not_done()

@@ -33,7 +33,7 @@ export tick(ctx: TestTickContext) {
     if charged {
         ctx.assert(equals(empty.get_item_in_slot(0).unwrap(), item(resource_location("grug:me_certus_quartz_crystal"))), "A charger with an empty buffer should leave the crystal alone.")
         ctx.assert(full.get_energy_stored() < 1500.0, "Charging should spend the charger's whole buffer.")
-        ctx.assert(ticks > 20, "The charger should not charge before its 20-tick timer.")
+        ctx.assert(ticks > 20, String.concat("The charger should not charge before its 20-tick timer. got ", String.from_number(ticks)))
         return
     }
     # The grid is absent here, so the test is the charger's power supply and refills it every frame.

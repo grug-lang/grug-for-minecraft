@@ -15,7 +15,7 @@ export tick(ctx: TestTickContext) {
     row: number = bag.list_append("facade")
     bag.set_list_item("facade", row, "item", item(resource_location("minecraft:stone")))
     bag.set_list_number("facade", row, "meta", 0)
-    ctx.assert(ctx.item_icon(stack) == "minecraft:stone#0 box 0 0 0.875 1 1 1", "A facade's icon is a slab of its block.")
+    ctx.assert(ctx.item_icon(stack) == "minecraft:stone#0 box 0 0 0.875 1 1 1", String.concat("A facade's icon is a slab of its block. got ", ctx.item_icon(stack)))
 
     level.place_block(x, y, z, "grug:me_cable_bus")
     bus: BlockEntity = level.get_block_entity(x, y, z).unwrap()

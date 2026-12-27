@@ -72,7 +72,7 @@ export tick(ctx: TestTickContext) {
         mx: number = ctx.gui_left() + 13
         my: number = ctx.gui_top() + 22
         ctx.scroll_screen(mx, my, -1)
-        ctx.assert(ctx.gui_item_view_count(0, 0) == 10, "One wheel notch down should page one row.")
+        ctx.assert(ctx.gui_item_view_count(0, 0) == 10, String.concat("One wheel notch down should page one row. got ", String.from_number(ctx.gui_item_view_count(0, 0))))
         ctx.assert(ctx.gui_item_view_count(0, 1) == 11, "The page should move the whole grid's rows.")
         ctx.scroll_screen(mx, my, -1)
         ctx.assert(ctx.gui_item_view_count(0, 0) == 10, "The view should clamp at its last page.")

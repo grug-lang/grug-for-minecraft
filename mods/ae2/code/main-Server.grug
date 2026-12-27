@@ -3025,8 +3025,10 @@ local _press(bit: number) Item {
 }
 
 local _nugget(kind: number) Item {
-    if kind == 0 {
-        return item(resource_location("minecraft:gold_nugget"))
+    # Alpha has no gold nugget, so its meteorite chests hold iron ones only.
+    gold: Option[Item] = find_item(resource_location("minecraft:gold_nugget"))
+    if kind == 0 and gold.has() {
+        return gold.unwrap()
     }
     return item(resource_location("grug:me_iron_nugget"))
 }
