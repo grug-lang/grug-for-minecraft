@@ -1071,7 +1071,7 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
             if (player.dimension != target) {
                 return false;
             }
-            travelled = awaitClientDestinationInWait(player, target, caller);
+            travelled = awaitClientDestinationInWait(player, target, false, caller);
             // A later travel that fails must not drop an earlier one's pending restore: that
             // restore's client is still where its respawn left it, and the cleanup has to wait
             // for it (#2242).
@@ -1124,9 +1124,12 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
      * and the test then fails with the reason rather than skipping the arm as a host that cannot
      * travel.
      *
-     * <p>The restore after a travel uses the same wait for the position it puts the player in. In
-     * both, the client lost its copy of that level with the respawn and can already have fallen
-     * through it by the time the chunks arrive, so the position is sent again on every poll. A
+     * <p>The restore after a travel uses the same wait for the position it puts the player in, with
+     * {@code resendTeleport}: the client lost its copy of that level with the respawn and can
+     * already have fallen through it by the time the chunk arrives, so the position has to be sent
+     * again after the ground is there. A travel's client can have fallen too, so there the position
+     * is sent again once its camera is read below the server's eye. Not on every poll: each one
+     * queues a move from the client, and a test that travels several times was kicked for them. A
      * player on a chunk edge needs both chunks: with one, the client can be pushed off the part it
      * holds and fall out of the world (#3239).
      *
@@ -1140,7 +1143,8 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
      */
     @GrugGenerated(
             "the timeout arm: a healthy client holds the destination's blocks within a few frames")
-    private boolean awaitClientDestination(PlayerEntity player, int target, String caller) {
+    private boolean awaitClientDestination(
+            PlayerEntity player, int target, boolean resendTeleport, String caller) {
         if (!GrugControlBeta.server().hasStarter()) {
             return true;
         }
@@ -1212,10 +1216,13 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
             if (System.nanoTime() >= deadline) {
                 break;
             }
-            // The first teleport may have landed before the chunks did, leaving the client
-            // falling through a level it does not hold; sending the position again after the
-            // ground is there puts it back on it (#2242, #3239).
-            joined.networkHandler.teleport(player.x, player.y, player.z, player.yaw, player.pitch);
+            if (resendTeleport) {
+                // The restore's first teleport may have landed before the chunk did, leaving the
+                // client falling through a level it does not hold; sending the position again
+                // after the ground is there puts it back on it (#2242).
+                joined.networkHandler.teleport(
+                        player.x, player.y, player.z, player.yaw, player.pitch);
+            }
             if (GrugTestCamera.opensSettleGeneration(sampleOpen)) {
                 GrugWorldRevision.bump();
                 generation = GrugWorldRevision.current();
@@ -1287,6 +1294,13 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
             boolean laterUpdate = GrugTestCamera.laterUpdate(generation, previousGeneration);
             if (arrived(clientCamera, eye, previous, laterUpdate)) {
                 return true;
+            }
+            if (!resendTeleport
+                    && clientCamera != null
+                    && eye.y() - clientCamera.y() > DESTINATION_EYE_TOLERANCE) {
+                // The client fell before the ground arrived, and nothing else puts it back.
+                joined.networkHandler.teleport(
+                        player.x, player.y, player.z, player.yaw, player.pitch);
             }
             previous = clientCamera;
             previousGeneration = generation;
@@ -1512,7 +1526,7 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
             double standY = Math.floor(feet + GrugPlayerFloor.TOLERANCE) - 1;
             placeBlock(player.world, player.x, standY, player.z, "minecraft:stone");
         }
-        awaitClientDestinationInWait(player, player.dimension, "The test runner");
+        awaitClientDestinationInWait(player, player.dimension, true, "The test runner");
     }
 
     /**
@@ -1525,7 +1539,8 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
      * afresh so the burst it leaves queued is what the run begins after.
      */
     @GrugGenerated("the no-handler arm: a travel has a joined client")
-    private boolean awaitClientDestinationInWait(PlayerEntity player, int target, String caller) {
+    private boolean awaitClientDestinationInWait(
+            PlayerEntity player, int target, boolean resendTeleport, String caller) {
         GrugServerTravelArmed[] handler = {null};
         GrugLinkArms.applyTo(
                 player,
@@ -1535,7 +1550,7 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
             handler[0].grug$beginDimensionTravelWait();
         }
         try {
-            return awaitClientDestination(player, target, caller);
+            return awaitClientDestination(player, target, resendTeleport, caller);
         } finally {
             if (handler[0] != null) {
                 handler[0].grug$endDimensionTravelWait();
