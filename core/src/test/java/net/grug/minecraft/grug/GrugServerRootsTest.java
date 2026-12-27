@@ -1,6 +1,7 @@
 package net.grug.minecraft.grug;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.ModLoaderAdapter;
@@ -17,6 +18,9 @@ import java.util.List;
 class GrugServerRootsTest {
 
     private final List<String> calls = new ArrayList<>();
+
+    /** What the instance with handle 20 answers {@code craft_result} with. */
+    private Object answer = null;
 
     private ModLoaderAdapter previous;
 
@@ -57,6 +61,16 @@ class GrugServerRootsTest {
                     @Override
                     public void call(long handle, String function, long first, long second) {
                         calls.add(function + " " + handle + " " + first + " " + second);
+                    }
+
+                    @Override
+                    public void call(long handle, String function, long argument) {
+                        calls.add(function + " " + handle);
+                        if (answer != null && handle == 20) {
+                            ((GrugCraftingContext) GrugEntities.entityData.get(argument).object)
+                                            .result =
+                                    answer;
+                        }
                     }
 
                     @Override
@@ -144,6 +158,22 @@ class GrugServerRootsTest {
         GrugServerRoots.tell("a", "item_crafted", 5, 6);
         GrugServerRoots.tell("b", "item_crafted", 5, 6);
         assertEquals(List.of("item_crafted 10 5 6"), calls);
+    }
+
+    @Test
+    void theFirstModThatSetsAResultAnswersTheGrid() {
+        GrugServerRoots.register(
+                file("a/code/main-Server.grug", 1),
+                file("b/code/main-Server.grug", 2),
+                file("c/code/main-Server.grug", 3));
+        GrugServerRoots.tick("world");
+        calls.clear();
+        assertNull(GrugServerRoots.craftResult(new Object[9]));
+        assertEquals(List.of("craft_result 10", "craft_result 20", "craft_result 30"), calls);
+        calls.clear();
+        answer = "stack";
+        assertEquals("stack", GrugServerRoots.craftResult(new Object[9]));
+        assertEquals(List.of("craft_result 10", "craft_result 20"), calls);
     }
 
     @Test

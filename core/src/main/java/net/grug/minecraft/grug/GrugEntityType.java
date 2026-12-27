@@ -10,6 +10,7 @@ public enum GrugEntityType {
     BlockUseContext,
     Color,
     Config,
+    CraftingContext,
     DisplayTickContext,
     Entity,
     ExtractResponse,

@@ -40,6 +40,7 @@ import net.grug.minecraft.grug.GrugItemView;
 import net.grug.minecraft.grug.GrugLevelKey;
 import net.grug.minecraft.grug.GrugMobCap;
 import net.grug.minecraft.grug.GrugScreenshots;
+import net.grug.minecraft.grug.GrugServerRoots;
 import net.grug.minecraft.grug.GrugSlotAccess;
 import net.grug.minecraft.grug.GrugVanillaBlocks;
 import net.grug.minecraft.grug.GrugVanillaIds;
@@ -587,6 +588,15 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
             ids[i] = stack != null ? stack.id : -1;
         }
         ItemStack result = CraftingManager.getInstance().getResult(ids);
+        if (result == null) {
+            // A recipe the mod computes, such as a facade or a dyed cable.
+            Object[] cells = new Object[9];
+            for (int i = 0; i < 9; i++) {
+                ItemStack stack = inv.getItem((int) startSlot + i);
+                cells[i] = stack != null && stack.size > 0 ? stack : null;
+            }
+            result = (ItemStack) GrugServerRoots.craftResult(cells);
+        }
         gbe.setResultStack(result != null ? result.copy() : null);
     }
 

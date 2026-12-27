@@ -6122,6 +6122,65 @@ public class HostFunctions extends PendingHostFunctions {
         return withEntity(method, "item stack", stackId, use, missing);
     }
 
+    /** The cell of a whole slot from 0 to 8, or null for an empty one and for a bad slot. */
+    private static <T> T withCell(
+            String method, long contextId, double slot, Function<Object, T> use, T empty) {
+        return withEntity(
+                method,
+                "crafting context",
+                contextId,
+                context -> {
+                    if (!wholeInRange(method, "slot", slot, 0, 8)) {
+                        return empty;
+                    }
+                    Object stack = ((GrugCraftingContext) context).cells[(int) slot];
+                    return stack == null ? empty : use.apply(stack);
+                },
+                empty);
+    }
+
+    public static long CraftingContext_get_item(long contextId, double slot) {
+        long item =
+                withCell(
+                        "CraftingContext.get_item",
+                        contextId,
+                        slot,
+                        stack ->
+                                GrugEntities.addEntity(
+                                        GrugEntityType.Item,
+                                        GrugCore.getAdapter().getStackItem(stack)),
+                        0L);
+        return GrugEntities.addEntity(
+                GrugEntityType.Option, new GrugOption(item == 0L ? null : item));
+    }
+
+    public static double CraftingContext_get_damage(long contextId, double slot) {
+        return withCell(
+                "CraftingContext.get_damage",
+                contextId,
+                slot,
+                GrugCore.getAdapter()::getStackDamage,
+                0.0);
+    }
+
+    public static void CraftingContext_set_result(long contextId, long stackId) {
+        String method = "CraftingContext.set_result";
+        withEntity(
+                method,
+                "crafting context",
+                contextId,
+                context ->
+                        withStack(
+                                method,
+                                stackId,
+                                stack -> {
+                                    ((GrugCraftingContext) context).result = stack;
+                                    return true;
+                                },
+                                false),
+                false);
+    }
+
     public static boolean Level_place_item(
             long levelId, double x, double y, double z, double face, long stackId) {
         String method = "Level.place_item";

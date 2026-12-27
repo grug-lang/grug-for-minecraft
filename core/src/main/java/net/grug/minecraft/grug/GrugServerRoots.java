@@ -23,6 +23,9 @@ public final class GrugServerRoots {
         /** Calls an export that takes two entities, such as {@code item_crafted}. */
         void call(long entityHandle, String function, long first, long second);
 
+        /** Calls an export that takes one entity, such as {@code craft_result}. */
+        void call(long entityHandle, String function, long argument);
+
         void destroy(long entityHandle);
     }
 
@@ -46,6 +49,13 @@ public final class GrugServerRoots {
                 public void call(long entityHandle, String function, long first, long second) {
                     Grug.callExportFn(
                             entityHandle, Grug.getExportFnId("Server", function), first, second);
+                }
+
+                @Override
+                @GrugGenerated("the call into the VM: a unit test cannot make a grug entity")
+                public void call(long entityHandle, String function, long argument) {
+                    Grug.callExportFn(
+                            entityHandle, Grug.getExportFnId("Server", function), argument);
                 }
 
                 @Override
@@ -157,6 +167,27 @@ public final class GrugServerRoots {
         try {
             Root root = roots.get(mod);
             if (root != null) entities.call(root.handle, function, playerId, stackId);
+        } finally {
+            GrugStateLock.unlock();
+        }
+    }
+
+    /**
+     * The stack the first mod's {@code craft_result} sets for a grid of nine stacks that no recipe
+     * matches, row by row with null for an empty cell, or null when none does.
+     */
+    public static Object craftResult(Object[] cells) {
+        GrugStateLock.lock();
+        try {
+            for (Root root : roots.values()) {
+                GrugCraftingContext context = new GrugCraftingContext(cells);
+                entities.call(
+                        root.handle,
+                        "craft_result",
+                        GrugEntities.addEntity(GrugEntityType.CraftingContext, context));
+                if (context.result != null) return context.result;
+            }
+            return null;
         } finally {
             GrugStateLock.unlock();
         }

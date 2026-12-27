@@ -13,20 +13,6 @@ class PendingHostFunctions {
         unsupported("ChestLootContext.add");
     }
 
-    public static double CraftingContext_get_damage(long a0, double a1) {
-        unsupported("CraftingContext.get_damage");
-        return 0;
-    }
-
-    public static long CraftingContext_get_item(long a0, double a1) {
-        unsupported("CraftingContext.get_item");
-        return 0L;
-    }
-
-    public static void CraftingContext_set_result(long a0, long a1) {
-        unsupported("CraftingContext.set_result");
-    }
-
     public static void GUI_add_filtered_block_slot(
             long a0, long a1, double a2, double a3, double a4, long a5) {
         unsupported("GUI.add_filtered_block_slot");
