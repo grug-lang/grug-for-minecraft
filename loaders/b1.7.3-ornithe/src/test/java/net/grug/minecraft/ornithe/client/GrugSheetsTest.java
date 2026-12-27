@@ -71,6 +71,22 @@ class GrugSheetsTest {
     }
 
     @Test
+    void theMiningOverlayAndTheLightingRecorderKeepTheGamesAtlas() {
+        // The overlay draws only while a player mines and the recorder only while a model is lit,
+        // so
+        // a game run reaches these returns by timing (#3268). No block is needed: each call returns
+        // before anything is bound.
+        GrugSheets.bindBlockFace(240, null, 0);
+        GrugSheets.bindBlockFace(-1, null, 0);
+        GrugModelRenderer.recordingFaces = true;
+        try {
+            GrugSheets.bindBlockFace(-1, null, 0);
+        } finally {
+            GrugModelRenderer.recordingFaces = false;
+        }
+    }
+
+    @Test
     void aSheetPastTheCapIsFatal() {
         IllegalStateException below =
                 assertThrows(IllegalStateException.class, () -> GrugSheets.blocks().reserve(-1));
