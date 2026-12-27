@@ -3,6 +3,7 @@ package net.grug.minecraft.forge1122;
 import net.grug.minecraft.core.GrugRenderSettle;
 import net.grug.minecraft.core.GrugTestBox;
 import net.grug.minecraft.core.GrugTestOrigin;
+import net.grug.minecraft.core.GrugTestPlayerPin;
 import net.grug.minecraft.core.GrugTestPlayerSnap;
 import net.grug.minecraft.core.GrugTestScreens;
 import net.grug.minecraft.core.GrugWorldReady;
@@ -10,6 +11,7 @@ import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugLevelKey;
 import net.grug.minecraft.grug.GrugScreenshots;
 import net.grug.minecraft.grug.Vec3;
+import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.ScaledResolution;
@@ -19,6 +21,7 @@ import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.InventoryPlayer;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
 
 import org.lwjgl.opengl.GL11;
@@ -26,13 +29,14 @@ import org.lwjgl.opengl.GL11;
 import java.awt.image.BufferedImage;
 import java.lang.reflect.Field;
 import java.nio.ByteBuffer;
+import java.util.Random;
 
 /**
  * The 1.12.2 Forge adapter of a running client (#3168): everything that names a client-only class,
  * so the dedicated server never loads it. It answers what a run of a test that only reads the world
  * needs and of {@code inventory_reset}, against the client's own world, as 1.7.10's client does:
- * the hand, the inventory screen, the settle wait and the captures. The block rendering lands with
- * the test that needs it.
+ * the hand, the inventory screen, the settle wait, the captures and the block tests that read the
+ * client's world. A block's frame rendering is {@code GrugFrameRenderer}'s.
  */
 public class Forge1122ClientAdapter extends Forge1122Adapter {
     private final GrugRenderSettle renderSettle = new GrugRenderSettle();
@@ -85,7 +89,7 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
         if (minecraft.world == null) {
             return false;
         }
-        // No test on this loader places a block and captures it yet, so no edit is owed.
+        // A test places its blocks in this client's own world, so no edit is owed to it.
         return renderSettle.settledNow(handMoved(minecraft), true, screenIdentityForTest());
     }
 
@@ -220,6 +224,34 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
     }
 
     @Override
+    public boolean blockSelectionContains(
+            Object levelObj,
+            double x,
+            double y,
+            double z,
+            double pointX,
+            double pointY,
+            double pointZ) {
+        World world = (World) levelObj;
+        net.minecraft.util.math.BlockPos pos =
+                new net.minecraft.util.math.BlockPos(
+                        (int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z));
+        return world.getBlockState(pos)
+                .getSelectedBoundingBox(world, pos)
+                .contains(new Vec3d(pos).add(pointX, pointY, pointZ));
+    }
+
+    @Override
+    public void displayTickForTest(Object levelObj, double x, double y, double z, long seed) {
+        World world = (World) levelObj;
+        net.minecraft.util.math.BlockPos pos =
+                new net.minecraft.util.math.BlockPos(
+                        (int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z));
+        IBlockState state = world.getBlockState(pos);
+        state.getBlock().randomDisplayTick(state, world, pos, new Random(seed));
+    }
+
+    @Override
     public BufferedImage captureScreenshot(double x1, double y1, double x2, double y2) {
         Minecraft minecraft = minecraft();
         int left = (int) x1;
@@ -316,10 +348,7 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
         minecraft().displayGuiScreen(null);
     }
 
-    /**
-     * Moves the player to the centre of their block with a level view. Nothing holds them there
-     * yet, which the first capture test will need.
-     */
+    /** Moves the player to the centre of their block with a level view, and holds them there. */
     @Override
     public void snapPlayerForTestOnClient() {
         EntityPlayer player = minecraft().player;
@@ -339,6 +368,10 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
                 GrugTestPlayerSnap.blockCentre(savedZ),
                 0.0F,
                 0.0F);
+        GrugTestPlayerPin.hold(
+                GrugTestPlayerSnap.blockCentre(savedX),
+                savedY,
+                GrugTestPlayerSnap.blockCentre(savedZ));
     }
 
     @Override
@@ -347,10 +380,45 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
             return;
         }
         snapped = false;
+        GrugTestPlayerPin.release();
         EntityPlayer player = minecraft().player;
         if (player != null) {
             player.setPositionAndRotation(savedX, savedY, savedZ, savedYaw, savedPitch);
         }
+    }
+
+    /** Holds the player at the pose the snap wrote, once per client tick at its head. */
+    static void holdPlayerForTest(EntityPlayer player) {
+        GrugTestPlayerPin.Pose pose = GrugTestPlayerPin.poseFor(player != null);
+        if (pose == null) {
+            return;
+        }
+        player.setPosition(pose.x, pose.y, pose.z);
+        player.prevPosX = pose.x;
+        player.prevPosY = pose.y;
+        player.prevPosZ = pose.z;
+        player.lastTickPosX = pose.x;
+        player.lastTickPosY = pose.y;
+        player.lastTickPosZ = pose.z;
+        player.motionX = 0.0;
+        player.motionY = 0.0;
+        player.motionZ = 0.0;
+    }
+
+    /**
+     * Levels the held player's view at the tail of the client tick: the physics applies gravity
+     * after the hold zeroed the velocity, and the game tilts the camera with it (#2415).
+     */
+    static void levelHeldPlayer(EntityPlayer player) {
+        if (!GrugTestPlayerPin.levelsTilt(false, player != null)) {
+            return;
+        }
+        player.cameraPitch = 0.0F;
+        player.prevCameraPitch = 0.0F;
+        player.cameraYaw = 0.0F;
+        player.prevCameraYaw = 0.0F;
+        player.distanceWalkedModified = 0.0F;
+        player.prevDistanceWalkedModified = 0.0F;
     }
 
     private static Minecraft minecraft() {

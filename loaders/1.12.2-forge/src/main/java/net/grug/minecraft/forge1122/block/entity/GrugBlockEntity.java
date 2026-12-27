@@ -85,7 +85,10 @@ public class GrugBlockEntity extends TileEntity
 
     @Override
     public void update() {
-        // A client's copy does not run the script: the server's copy does (#1213).
+        // A client's copy gets its grug entity too, so that init runs for a placed or chunk-loaded
+        // block before anything asks for its handle, as 1.7.10's does.
+        initGrug();
+        // A client's copy does not tick the script: the server's copy does (#1213).
         // TestTickContext.tick_block_entity asks {@link #tick()} directly.
         if (world != null && world.isRemote) {
             return;

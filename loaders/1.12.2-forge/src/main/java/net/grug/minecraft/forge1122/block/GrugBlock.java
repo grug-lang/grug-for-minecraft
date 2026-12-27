@@ -1,27 +1,41 @@
 package net.grug.minecraft.forge1122.block;
 
 import net.grug.minecraft.forge1122.block.entity.GrugBlockEntity;
+import net.grug.minecraft.grug.ExportFns;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugBlockData;
+import net.grug.minecraft.grug.GrugBox;
 import net.grug.minecraft.grug.GrugDeclarations;
+import net.grug.minecraft.grug.GrugDisplayTicks;
 import net.grug.minecraft.grug.GrugEntities;
+import net.grug.minecraft.grug.GrugEntityType;
 import net.grug.minecraft.grug.GrugGenerated;
+import net.grug.minecraft.grug.GrugShape;
+import net.grug.minecraft.grug.GrugShapes;
 import net.minecraft.block.BlockContainer;
 import net.minecraft.block.material.Material;
 import net.minecraft.block.state.IBlockState;
+import net.minecraft.entity.Entity;
 import net.minecraft.init.Items;
 import net.minecraft.item.Item;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.EnumBlockRenderType;
+import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.RayTraceResult;
+import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.IBlockAccess;
 import net.minecraft.world.World;
+import net.minecraftforge.fml.relauncher.Side;
+import net.minecraftforge.fml.relauncher.SideOnly;
 
+import java.util.List;
 import java.util.Random;
 
 /**
  * A dynamic block backed by a grug block script (#3168). Its script data lives in {@link
- * GrugDeclarations#blockDataByFileId}. The block's other exports, its shape and its rendering land
- * with the tests that read them.
+ * GrugDeclarations#blockDataByFileId}. Its placed, use and neighbour exports and the chunk's copy
+ * of its custom geometry land with the tests that read them.
  */
 public class GrugBlock extends BlockContainer {
     public final long blockFileId;
@@ -65,12 +79,6 @@ public class GrugBlock extends BlockContainer {
         return !constructed || !blockData().seeThrough();
     }
 
-    /** A {@code BlockContainer} is invisible unless it says otherwise. */
-    @Override
-    public EnumBlockRenderType getRenderType(IBlockState state) {
-        return EnumBlockRenderType.MODEL;
-    }
-
     public long getEntityFileId() {
         GrugBlockData data = blockData();
         if (data.blockEntityString == null) return Grug.INVALID_GRUG_FILE_ID;
@@ -94,6 +102,127 @@ public class GrugBlock extends BlockContainer {
         if (tile instanceof GrugBlockEntity) {
             ((GrugBlockEntity) tile).onRegistered();
         }
+    }
+
+    /** A block that declared set_frame_render leaves all of its geometry out of the chunk. */
+    @Override
+    public EnumBlockRenderType getRenderType(IBlockState state) {
+        return blockData().drawsChunkGeometry()
+                ? EnumBlockRenderType.MODEL
+                : EnumBlockRenderType.INVISIBLE;
+    }
+
+    /**
+     * Whether the block draws its own geometry, declared by set_custom_render or its frame twin.
+     */
+    public boolean drawsCustomGeometry() {
+        return blockData().customRender;
+    }
+
+    /**
+     * Runs on_break while the block entity is still there: the chunk calls this after the state has
+     * changed and before the tile is removed. Only a server's world calls it.
+     */
+    @Override
+    public void breakBlock(World world, BlockPos pos, IBlockState state) {
+        long blockHandle = Grug.createEntity(this.blockFileId);
+        if (blockHandle != 0) {
+            long worldId = GrugEntities.addEntity(GrugEntityType.Level, world);
+            ExportFns.Block_on_break(blockHandle, worldId, pos.getX(), pos.getY(), pos.getZ());
+            Grug.destroyEntity(blockHandle);
+        }
+        super.breakBlock(world, pos, state);
+    }
+
+    /**
+     * The boxes the script declared, or null when the block never declared a shape. The script
+     * reads the world, so a caller that only has a render thread's copy of it gets null.
+     */
+    private GrugShape shapeAt(IBlockAccess world, BlockPos pos) {
+        if (!(world instanceof World)) return null;
+        return GrugShapes.shape(this.blockFileId, world, pos.getX(), pos.getY(), pos.getZ());
+    }
+
+    /**
+     * Collides with the boxes the shape declared rather than with the full cube. The game asks this
+     * for entity movement.
+     */
+    @Override
+    public void addCollisionBoxToList(
+            IBlockState state,
+            World world,
+            BlockPos pos,
+            AxisAlignedBB mask,
+            List<AxisAlignedBB> boxes,
+            Entity entity,
+            boolean isActualState) {
+        GrugShape shape = shapeAt(world, pos);
+        if (shape == null) {
+            super.addCollisionBoxToList(state, world, pos, mask, boxes, entity, isActualState);
+            return;
+        }
+        for (GrugBox box : shape.collision()) {
+            addCollisionBoxToList(pos, mask, boxes, relative(box));
+        }
+    }
+
+    /** The one box around the collision boxes, for the callers that ask for a single one. */
+    @Override
+    public AxisAlignedBB getCollisionBoundingBox(
+            IBlockState state, IBlockAccess world, BlockPos pos) {
+        GrugShape shape = shapeAt(world, pos);
+        if (shape == null) {
+            return super.getCollisionBoundingBox(state, world, pos);
+        }
+        AxisAlignedBB union = union(shape.collision());
+        return union == null ? NULL_AABB : union;
+    }
+
+    /** The outlined box, one around every selection box, in world coordinates. */
+    @SideOnly(Side.CLIENT)
+    @Override
+    public AxisAlignedBB getSelectedBoundingBox(IBlockState state, World world, BlockPos pos) {
+        GrugShape shape = shapeAt(world, pos);
+        if (shape == null) {
+            return super.getSelectedBoundingBox(state, world, pos);
+        }
+        AxisAlignedBB union = union(shape.selection());
+        // A shape with no selection box, such as a liquid's, is outlined by nothing.
+        return union == null ? new AxisAlignedBB(pos, pos) : union.offset(pos);
+    }
+
+    /** A click's ray meets the same single box the game outlines. */
+    @Override
+    public RayTraceResult collisionRayTrace(
+            IBlockState state, World world, BlockPos pos, Vec3d start, Vec3d end) {
+        GrugShape shape = shapeAt(world, pos);
+        if (shape == null) {
+            return super.collisionRayTrace(state, world, pos, start, end);
+        }
+        AxisAlignedBB union = union(shape.selection());
+        return union == null ? null : rayTrace(pos, start, end, union);
+    }
+
+    private static AxisAlignedBB relative(GrugBox box) {
+        return new AxisAlignedBB(box.x1(), box.y1(), box.z1(), box.x2(), box.y2(), box.z2());
+    }
+
+    /** The one block-local box around every box, or null when there are none. */
+    private static AxisAlignedBB union(List<GrugBox> boxes) {
+        AxisAlignedBB union = null;
+        for (GrugBox box : boxes) {
+            union = union == null ? relative(box) : union.union(relative(box));
+        }
+        return union;
+    }
+
+    /** The game's display tick, which the client calls for blocks it samples around the player. */
+    @SideOnly(Side.CLIENT)
+    @Override
+    public void randomDisplayTick(IBlockState state, World world, BlockPos pos, Random random) {
+        GrugDisplayTicks.run(
+                this.blockFileId, world, pos.getX(), pos.getY(), pos.getZ(), random::nextFloat);
+        super.randomDisplayTick(state, world, pos, random);
     }
 
     /** Its own item, unless set_drops_nothing declared that it leaves none. */

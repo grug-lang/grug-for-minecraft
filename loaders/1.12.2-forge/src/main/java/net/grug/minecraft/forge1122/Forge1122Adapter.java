@@ -22,14 +22,19 @@ import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.tileentity.TileEntity;
+import net.minecraft.util.EnumParticleTypes;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.AxisAlignedBB;
+import net.minecraft.util.math.RayTraceResult;
+import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
 import net.minecraftforge.fml.common.FMLCommonHandler;
 import net.minecraftforge.fml.relauncher.Side;
 
 import java.awt.image.BufferedImage;
 import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * The 1.12.2 Forge adapter (#3168), and the base of {@link Forge1122ClientAdapter}. What a boot and
@@ -228,7 +233,10 @@ public class Forge1122Adapter implements ModLoaderAdapter {
 
     @Override
     public Object getItemFromRegistry(Object resourceLocationObj) {
-        return Item.REGISTRY.getObject((ResourceLocation) resourceLocationObj);
+        // Some items are spelled differently here than a mod writes them, as their blocks are.
+        String local = BLOCKS.localName(resourceLocationObj.toString());
+        return Item.REGISTRY.getObject(
+                new ResourceLocation(local.contains(":") ? local : "minecraft:" + local));
     }
 
     @Override
@@ -654,7 +662,7 @@ public class Forge1122Adapter implements ModLoaderAdapter {
 
     @Override
     public void breakBlockForTest(Object levelObj, double x, double y, double z) {
-        throw unimplemented("breakBlockForTest");
+        ((World) levelObj).destroyBlock(at(x, y, z), true);
     }
 
     @Override
@@ -674,7 +682,12 @@ public class Forge1122Adapter implements ModLoaderAdapter {
             double maxX,
             double maxY,
             double maxZ) {
-        throw unimplemented("blockCollisionIntersects");
+        World world = (World) levelObj;
+        net.minecraft.util.math.BlockPos pos = at(x, y, z);
+        AxisAlignedBB area = new AxisAlignedBB(minX, minY, minZ, maxX, maxY, maxZ).offset(pos);
+        List<AxisAlignedBB> boxes = new ArrayList<AxisAlignedBB>();
+        world.getBlockState(pos).addCollisionBoxToList(world, pos, area, boxes, null, false);
+        return !boxes.isEmpty();
     }
 
     @Override
@@ -701,12 +714,21 @@ public class Forge1122Adapter implements ModLoaderAdapter {
             double endX,
             double endY,
             double endZ) {
-        throw unimplemented("blockRayTraceHits");
+        net.minecraft.util.math.BlockPos pos = at(x, y, z);
+        RayTraceResult hit =
+                ((World) levelObj)
+                        .rayTraceBlocks(
+                                new Vec3d(pos).add(startX, startY, startZ),
+                                new Vec3d(pos).add(endX, endY, endZ),
+                                false,
+                                false,
+                                false);
+        return hit != null && pos.equals(hit.getBlockPos());
     }
 
     @Override
     public void addRedstoneDust(Object levelObj, double x, double y, double z) {
-        throw unimplemented("addRedstoneDust");
+        ((World) levelObj).spawnParticle(EnumParticleTypes.REDSTONE, x, y, z, 0.0, 0.0, 0.0);
     }
 
     @Override
