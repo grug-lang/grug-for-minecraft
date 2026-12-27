@@ -1,51 +1,52 @@
 # World generation (#2548, #2563): a chunk of stone far from the test area gets certus quartz veins
 # and a meteorite with a press in its chest, and a chunk three along, well within 707 blocks of it, starts none of its own.
+step: number = 0
+column: number = 0
+ores: number = 0
+charged: number = 0
+sky_stone: number = 0
+chests: number = 0
+presses: number = 0
+
 export init(ctx: TestInitContext) {
     ctx.set_max_ticks(2000)
 }
 
 export tick(ctx: TestTickContext) {
     level: Level = ctx.get_client_level()
-    _fill(level, 3200)
-    ctx.generate_chunk(200, 200)
-
-    ores: number = 0
-    charged: number = 0
-    sky_stone: number = 0
-    chests: number = 0
-    presses: number = 0
-    x: number = 3200
-    while x < 3216 {
-        z: number = 3200
-        while z < 3216 {
-            y: number = 10
-            while y < 140 {
-                block: string = level.get_block(x, y, z)
-                if block == "grug:me_certus_quartz_ore" {
-                    ores = ores + 1
-                } else if block == "grug:me_charged_certus_quartz_ore" {
-                    charged = charged + 1
-                } else if block == "grug:me_sky_stone" {
-                    sky_stone = sky_stone + 1
-                } else if block == "grug:me_sky_stone_chest" {
-                    chests = chests + 1
-                    presses = _presses(level.get_block_entity(x, y, z).unwrap())
-                }
-                y = y + 1
-            }
-            z = z + 1
+    if step == 0 {
+        _fill(level, 3200)
+        ctx.generate_chunk(200, 200)
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        _scan_slice(level, 3200 + column)
+        column = column + 1
+        if column == 16 {
+            step = 2
         }
-        x = x + 1
+        ctx.not_done()
+    } else if step == 2 {
+        ctx.assert(ores > 0, "The chunk should hold certus quartz ore.")
+        ctx.assert(charged < ores, "Few veins are charged.")
+        ctx.assert(chests == 1, "The meteorite should have one chest.")
+        ctx.assert(sky_stone > 8, "The meteorite should be sky stone.")
+        ctx.assert(presses >= 1 and presses <= 3, "The chest should hold one to three presses.")
+        chests = 0
+        column = 0
+        _fill(level, 3248)
+        ctx.generate_chunk(203, 200)
+        step = 3
+        ctx.not_done()
+    } else {
+        _scan_slice(level, 3248 + column)
+        column = column + 1
+        if column < 16 {
+            ctx.not_done()
+        } else {
+            ctx.assert(chests == 0, "No second meteorite should start so near.")
+        }
     }
-    ctx.assert(ores > 0, "The chunk should hold certus quartz ore.")
-    ctx.assert(charged < ores, "Few veins are charged.")
-    ctx.assert(chests == 1, "The meteorite should have one chest.")
-    ctx.assert(sky_stone > 8, "The meteorite should be sky stone.")
-    ctx.assert(presses >= 1 and presses <= 3, "The chest should hold one to three presses.")
-
-    _fill(level, 3248)
-    ctx.generate_chunk(203, 200)
-    ctx.assert(_count(level, 3248, "grug:me_sky_stone_chest") == 0, "No second meteorite should start so near.")
 }
 
 # Stone where the quartz veins and the meteorite can generate.
@@ -70,24 +71,27 @@ local _fill(level: Level, west: number) {
     }
 }
 
-local _count(level: Level, west: number, name: string) number {
-    found: number = 0
-    x: number = west
-    while x < west + 16 {
-        z: number = 3200
-        while z < 3216 {
-            y: number = 20
-            while y < 128 {
-                if level.get_block(x, y, z) == name {
-                    found = found + 1
-                }
-                y = y + 1
+# One slice of 16 by 108 blocks per tick, so that no call runs past the time limit.
+local _scan_slice(level: Level, x: number) {
+    z: number = 3200
+    while z < 3216 {
+        y: number = 20
+        while y < 128 {
+            block: string = level.get_block(x, y, z)
+            if block == "grug:me_certus_quartz_ore" {
+                ores = ores + 1
+            } else if block == "grug:me_charged_certus_quartz_ore" {
+                charged = charged + 1
+            } else if block == "grug:me_sky_stone" {
+                sky_stone = sky_stone + 1
+            } else if block == "grug:me_sky_stone_chest" {
+                chests = chests + 1
+                presses = _presses(level.get_block_entity(x, y, z).unwrap())
             }
-            z = z + 1
+            y = y + 1
         }
-        x = x + 1
+        z = z + 1
     }
-    return found
 }
 
 local _presses(chest: BlockEntity) number {
