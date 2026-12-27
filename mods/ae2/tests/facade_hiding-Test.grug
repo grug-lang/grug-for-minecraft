@@ -1,5 +1,6 @@
 # ServerHelper.getRenderMode: while the viewer's hotbar holds a network tool set to hide facades,
-# the cable bus draws none. The captures differ only by the facades.
+# the cable bus draws none. The captures differ only by the facades. The bus stands ahead of the
+# player, its facade facing back, because a face around the camera is not drawn.
 step: number = 0
 shown: Option[Screenshot] = Option.new()
 hidden: Option[Screenshot] = Option.new()
@@ -8,10 +9,14 @@ export tick(ctx: TestTickContext) {
     level: Level = ctx.get_client_level()
     origin: Vec3 = ctx.get_origin()
     x: number = Math.floor(origin.x())
-    y: number = Math.floor(origin.y())
-    z: number = Math.floor(origin.z())
+    y: number = Math.floor(origin.y()) - 1
+    z: number = Math.floor(origin.z()) + 3
     player: Player = ctx.get_player()
 
+    if step != 0 and not ctx.world_settled() {
+        ctx.not_done()
+        return
+    }
     if step == 0 {
         level.place_block(x, y, z, "grug:me_cable_bus")
         bus: BlockEntity = level.get_block_entity(x, y, z).unwrap()

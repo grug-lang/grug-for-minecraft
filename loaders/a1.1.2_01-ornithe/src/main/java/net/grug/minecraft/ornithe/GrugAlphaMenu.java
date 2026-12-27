@@ -523,7 +523,8 @@ public final class GrugAlphaMenu {
      */
     @GrugGenerated("the click algorithm's stack math: no singleplayer run reaches it")
     private static ItemStack split(ItemStack stack, int amount) {
-        ItemStack removed = new ItemStack(stack.id, amount, stack.metadata);
+        ItemStack removed =
+                GrugStackData.copy(stack, new ItemStack(stack.id, amount, stack.metadata));
         stack.size -= amount;
         return GrugStackData.copy(stack, removed);
     }
@@ -559,7 +560,8 @@ public final class GrugAlphaMenu {
                 items[slot] = null;
                 return stack;
             }
-            ItemStack removed = new ItemStack(stack.id, amount, stack.metadata);
+            ItemStack removed =
+                    GrugStackData.copy(stack, new ItemStack(stack.id, amount, stack.metadata));
             stack.size -= amount;
             return removed;
         }

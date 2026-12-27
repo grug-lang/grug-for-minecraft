@@ -3091,7 +3091,7 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
         // Alpha places through a player, so a throwaway one holds a copy of one of the stack and
         // clicks the neighbour that the face of the cell touches.
         PlayerEntity placer = new PlayerEntity(world) {};
-        ItemStack held = new ItemStack(stack.id, 1, stack.metadata);
+        ItemStack held = GrugStackData.copy(stack, new ItemStack(stack.id, 1, stack.metadata));
         placer.inventory.setItem(placer.inventory.selectedSlot, held);
         // A part item goes into the cell itself and its host's use export gets the given face.
         if (Item.BY_ID[stack.id] instanceof GrugItem

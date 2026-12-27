@@ -55,7 +55,7 @@ public final class GrugBoundInventory implements Inventory {
         ItemStack held = getItem(0);
         if (held == null) return null;
         int taken = Math.min(amount, held.size);
-        ItemStack removed = new ItemStack(held.id, taken, held.metadata);
+        ItemStack removed = GrugStackData.copy(held, new ItemStack(held.id, taken, held.metadata));
         GrugStackData.copy(held, removed);
         held.size -= taken;
         setItem(0, held.size == 0 ? null : held);

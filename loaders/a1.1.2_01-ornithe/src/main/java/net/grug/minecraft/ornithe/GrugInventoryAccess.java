@@ -134,7 +134,8 @@ final class GrugInventoryAccess {
             setItem(inventory, slot, null);
             return stack;
         }
-        ItemStack removed = new ItemStack(stack.id, count, stack.metadata);
+        ItemStack removed =
+                GrugStackData.copy(stack, new ItemStack(stack.id, count, stack.metadata));
         stack.size -= count;
         return removed;
     }

@@ -83,7 +83,8 @@ public class GrugBlockEntity extends BlockEntity
      * NoSuchMethodError} there; the fields exist on both sides.
      */
     private static ItemStack splitStack(ItemStack stack, int amount) {
-        ItemStack removed = new ItemStack(stack.id, amount, stack.metadata);
+        ItemStack removed =
+                GrugStackData.copy(stack, new ItemStack(stack.id, amount, stack.metadata));
         stack.size -= amount;
         return GrugStackData.copy(stack, removed);
     }
