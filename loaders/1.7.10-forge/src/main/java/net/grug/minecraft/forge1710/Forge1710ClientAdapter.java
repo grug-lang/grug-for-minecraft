@@ -3,32 +3,52 @@ package net.grug.minecraft.forge1710;
 import net.grug.minecraft.core.GrugRenderSettle;
 import net.grug.minecraft.core.GrugTestCamera;
 import net.grug.minecraft.core.GrugTestOrigin;
+import net.grug.minecraft.core.GrugTestPlayerMove;
 import net.grug.minecraft.core.GrugTestPlayerPin;
 import net.grug.minecraft.core.GrugTestPlayerSnap;
 import net.grug.minecraft.core.GrugTestScreens;
+import net.grug.minecraft.core.GrugUseBlockFace;
 import net.grug.minecraft.core.GrugWorldReady;
+import net.grug.minecraft.forge1710.client.GrugOverlayHost;
+import net.grug.minecraft.forge1710.client.GrugOwnedScreenHost;
+import net.grug.minecraft.forge1710.client.GrugScreen1710;
 import net.grug.minecraft.grug.Grug;
+import net.grug.minecraft.grug.GrugBlockUse;
 import net.grug.minecraft.grug.GrugGenerated;
+import net.grug.minecraft.grug.GrugOwnedScreen;
+import net.grug.minecraft.grug.GrugReference;
 import net.grug.minecraft.grug.GrugScreenshots;
 import net.grug.minecraft.grug.Vec3;
+import net.grug.minecraft.gui.GrugGuiBuilder;
+import net.minecraft.block.Block;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.audio.PositionedSoundRecord;
 import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.ScaledResolution;
+import net.minecraft.client.gui.inventory.GuiContainer;
 import net.minecraft.client.gui.inventory.GuiInventory;
 import net.minecraft.client.renderer.RenderGlobal;
 import net.minecraft.client.renderer.WorldRenderer;
+import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.init.Blocks;
+import net.minecraft.inventory.IInventory;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.tileentity.TileEntity;
+import net.minecraft.util.ChatComponentText;
+import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.Timer;
 import net.minecraft.world.World;
 
+import org.lwjgl.input.Keyboard;
 import org.lwjgl.opengl.GL11;
 
 import java.awt.image.BufferedImage;
 import java.lang.reflect.Field;
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -605,6 +625,274 @@ public class Forge1710ClientAdapter extends Forge1710Adapter {
     @Override
     public boolean placedSupportedForTest() {
         // The placement hook lands with the first port whose test reads a block's placed export.
+        return false;
+    }
+
+    @Override
+    public void openGui(Object playerObj, Object blockEntityObj, Object guiBuilderObj) {
+        TileEntity blockEntity = (TileEntity) blockEntityObj;
+        GrugScreen1710.open(
+                (EntityPlayer) playerObj,
+                (IInventory) blockEntityObj,
+                (GrugGuiBuilder) guiBuilderObj,
+                blockEntity.xCoord,
+                blockEntity.yCoord,
+                blockEntity.zCoord);
+    }
+
+    @Override
+    @GrugGenerated("screenshot/GL integration: failure paths a healthy run cannot enter")
+    public void useBlockForTest(Object levelObj, double x, double y, double z) {
+        if (refuseWithoutAClient("TestTickContext.use_block")) return;
+        World world = (World) levelObj;
+        EntityPlayer player = minecraft().thePlayer;
+        int blockX = floor(x);
+        int blockY = floor(y);
+        int blockZ = floor(z);
+        Block block = world.getBlock(blockX, blockY, blockZ);
+        if (player == null || block == Blocks.air) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "TestTickContext.use_block: There is no block or no player to right-click "
+                            + blockX
+                            + ", "
+                            + blockY
+                            + ", "
+                            + blockZ
+                            + " with.");
+            return;
+        }
+        renderSettle.noteBusy();
+        // Called on the block itself: the player controller would tell the integrated server,
+        // whose world never saw the test room and would send its own blocks back.
+        int side = GrugUseBlockFace.face(testPlayerEye(player), blockX, blockY, blockZ);
+        boolean handled =
+                block.onBlockActivated(
+                        world, blockX, blockY, blockZ, player, side, 0.5F, 0.5F, 0.5F);
+        ItemStack stack = player.inventory.getCurrentItem();
+        if (GrugBlockUse.heldItemUseFollows(handled, stack != null)) {
+            stack.tryPlaceItemIntoWorld(
+                    player, world, blockX, blockY, blockZ, side, 0.5F, 0.5F, 0.5F);
+        }
+    }
+
+    @Override
+    public double textWidth(String text) {
+        return minecraft().fontRendererObj.getStringWidth(text);
+    }
+
+    @Override
+    public String languageCode() {
+        return minecraft().gameSettings.language.toLowerCase(java.util.Locale.ROOT);
+    }
+
+    @Override
+    @GrugGenerated("reads the client's own tooltip: a unit test has no game")
+    @SuppressWarnings("unchecked")
+    public List<String> itemTooltipLines(Object itemObj) {
+        ItemStack stack = new ItemStack((Item) itemObj);
+        List<Object> raw = stack.getTooltip(minecraft().thePlayer, false);
+        List<String> lines = new ArrayList<String>(raw.size());
+        for (int index = 0; index < raw.size(); index++) {
+            Object line = raw.get(index);
+            String colour = index == 0 ? stack.getRarity().rarityColor.toString() : "\u00a77";
+            lines.add(colour + (line == null ? "" : line.toString()));
+        }
+        return lines;
+    }
+
+    @Override
+    public Object carriedItem() {
+        ItemStack stack = minecraft().thePlayer.inventory.getItemStack();
+        return stack == null ? null : stack.getItem();
+    }
+
+    @Override
+    public void setCarriedItem(Object itemObj) {
+        minecraft()
+                .thePlayer
+                .inventory
+                .setItemStack(itemObj == null ? null : new ItemStack((Item) itemObj));
+    }
+
+    @Override
+    public void deleteCarriedItem() {
+        minecraft().thePlayer.inventory.setItemStack(null);
+    }
+
+    @Override
+    public void chatSend(String text) {
+        if (GrugReference.isCiChatSilenced()) {
+            logInfo(text);
+            return;
+        }
+        minecraft().ingameGUI.getChatGUI().printChatMessage(new ChatComponentText(text));
+    }
+
+    @Override
+    public boolean hasSound(String path) {
+        return minecraft().getSoundHandler().getSound(new ResourceLocation(path)) != null;
+    }
+
+    @Override
+    public void playUiSound(String path, double volume, double pitch) {
+        minecraft()
+                .getSoundHandler()
+                .playSound(
+                        new PositionedSoundRecord(
+                                new ResourceLocation(path),
+                                (float) volume,
+                                (float) pitch,
+                                0.0F,
+                                0.0F,
+                                0.0F));
+    }
+
+    @Override
+    public boolean ownedScreensSupported() {
+        return true;
+    }
+
+    @Override
+    public void showOwnedScreen(GrugOwnedScreen screen) {
+        minecraft().displayGuiScreen(new GrugOwnedScreenHost(screen));
+    }
+
+    @Override
+    public void hideOwnedScreen(GrugOwnedScreen screen) {
+        GrugOwnedScreenHost.hideIfShowing(screen);
+    }
+
+    @Override
+    public void pressWorldKey(int key, boolean ctrl) {
+        GrugOverlayHost.pressWorldKey(key, ctrl);
+    }
+
+    @Override
+    public void pressGameKey(int key) {
+        int code = GrugOverlayHost.keyIndex(key);
+        KeyBinding.setKeyBindState(code, true);
+        KeyBinding.onTick(code);
+        KeyBinding.setKeyBindState(code, false);
+    }
+
+    @Override
+    public boolean pressScreenKey(int key, boolean ctrl, boolean shift, boolean release) {
+        GuiScreen screen = openScreenFor("press_screen_key");
+        return screen != null && GrugOverlayHost.pressKey(screen, key, ctrl, shift, false, release);
+    }
+
+    @Override
+    public boolean pressScreenKeyAltgr(int key) {
+        GuiScreen screen = openScreenFor("press_screen_key_altgr");
+        return screen != null && GrugOverlayHost.pressKeyAltgr(screen, key);
+    }
+
+    @Override
+    public boolean scrollScreen(double x, double y, double delta) {
+        GuiScreen screen = openScreenFor("scroll_screen");
+        return screen != null
+                && GrugOverlayHost.scrollThroughScreen(screen, (int) x, (int) y, delta);
+    }
+
+    @Override
+    public boolean clickScreen(double x, double y, double button) {
+        GuiScreen screen = openScreenFor("click_screen");
+        return screen != null
+                && GrugOverlayHost.clickThroughScreen(screen, (int) x, (int) y, (int) button);
+    }
+
+    @Override
+    public void releaseScreen(double x, double y, double button) {
+        GuiScreen screen = openScreenFor("release_screen");
+        if (screen != null) {
+            GrugOverlayHost.releaseThroughScreen(screen, (int) x, (int) y, (int) button);
+        }
+    }
+
+    private static GuiScreen openScreenFor(String call) {
+        GuiScreen screen = minecraft().currentScreen;
+        if (screen == null) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr, "TestTickContext." + call + ": There is no screen open.");
+        }
+        return screen;
+    }
+
+    @Override
+    public void rebuildScreen() {
+        GuiScreen screen = minecraft().currentScreen;
+        if (!(screen instanceof GrugOwnedScreenHost)) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "TestTickContext.rebuild_screen: There is no mod screen open to rebuild.");
+            return;
+        }
+        ((GrugOwnedScreenHost) screen).rebuild();
+    }
+
+    @Override
+    public double screenWidthForTest() {
+        GuiScreen screen = minecraft().currentScreen;
+        return screen == null ? 0.0 : screen.width;
+    }
+
+    @Override
+    public double guiLeftForTest() {
+        GuiScreen screen = minecraft().currentScreen;
+        return screen instanceof GuiContainer ? GrugGuiAccess.guiLeft((GuiContainer) screen) : 0.0;
+    }
+
+    @Override
+    public double guiTopForTest() {
+        GuiScreen screen = minecraft().currentScreen;
+        return screen instanceof GuiContainer ? GrugGuiAccess.guiTop((GuiContainer) screen) : 0.0;
+    }
+
+    @Override
+    public double guiWidthForTest() {
+        GuiScreen screen = minecraft().currentScreen;
+        if (screen instanceof GrugOwnedScreenHost) return screen.width;
+        return screen instanceof GuiContainer ? GrugGuiAccess.xSize((GuiContainer) screen) : 0.0;
+    }
+
+    @Override
+    public double guiHeightForTest() {
+        GuiScreen screen = minecraft().currentScreen;
+        if (screen instanceof GrugOwnedScreenHost) return screen.height;
+        return screen instanceof GuiContainer ? GrugGuiAccess.ySize((GuiContainer) screen) : 0.0;
+    }
+
+    @Override
+    public boolean repeatEventsEnabled() {
+        return Keyboard.areRepeatEventsEnabled();
+    }
+
+    @Override
+    @GrugGenerated("the no-player arm: a run that moves a player has one and a world to move it in")
+    public boolean setPlayerPositionForTest(double x, double y, double z) {
+        Minecraft mc = minecraft();
+        EntityPlayer player = mc.thePlayer;
+        boolean hasWorld = mc.theWorld != null;
+        boolean chunkLoaded =
+                hasWorld
+                        && mc.theWorld.getChunkFromChunkCoords(floor(x) >> 4, floor(z) >> 4)
+                                .isChunkLoaded;
+        if (!GrugTestPlayerMove.canMove(player != null, hasWorld, chunkLoaded)) {
+            return false;
+        }
+        player.setPositionAndRotation(
+                x, y + GrugTestOrigin.EYE_HEIGHT, z, player.rotationYaw, player.rotationPitch);
+        GrugTestPlayerPin.retarget(x, y, z);
+        return true;
+    }
+
+    /**
+     * The runner drives the client's copy of the world here, and only the integrated server can
+     * move the player to another dimension, so this loader answers that it did not.
+     */
+    @Override
+    public boolean setDimensionForTest(String dimension) {
         return false;
     }
 

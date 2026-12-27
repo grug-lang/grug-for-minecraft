@@ -11,9 +11,11 @@ import net.grug.minecraft.core.GrugRunWindow;
 import net.grug.minecraft.core.GrugTestRunner;
 import net.grug.minecraft.core.ModLoaderAdapter;
 import net.grug.minecraft.forge1710.client.GrugModelRenderer;
+import net.grug.minecraft.forge1710.client.GrugOverlayHost;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugModTreeDefect;
 import net.grug.minecraft.grug.GrugModsWatcher;
+import net.grug.minecraft.grug.GrugOwnedScreens;
 import net.grug.minecraft.grug.GrugReference;
 import net.grug.minecraft.grug.GrugScreenshots;
 import net.minecraft.client.Minecraft;
@@ -203,6 +205,8 @@ public final class GrugClientHooks1710 {
             return;
         }
         Forge1710ClientAdapter.levelHeldPlayer(minecraft.thePlayer);
+        GrugOwnedScreens.runGameRemovals();
+        GrugOverlayHost.pollWorldKeys(minecraft);
         gameTick(minecraft);
     }
 
@@ -224,6 +228,7 @@ public final class GrugClientHooks1710 {
             renderTick(Minecraft.getMinecraft());
             return;
         }
+        GrugOverlayHost.renderCurrent(Minecraft.getMinecraft());
         GrugCore.getAdapter().onFrameRendered();
     }
 

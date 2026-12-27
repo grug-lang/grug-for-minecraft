@@ -57,7 +57,9 @@ public class ClientInitListener {
                             // A binding with no default_key is registered with the version's
                             // unbound key, which the Controls screen lists so the player can bind
                             // it.
-                            declared.key().code() < 0 ? Keyboard.KEY_NONE : declared.key().code());
+                            declared.key().code() < 0
+                                    ? Keyboard.KEY_NONE
+                                    : GrugOverlayHost.keyIndex(declared.key().code()));
             event.keyBindings.add(binding);
             GrugClientHooks.declaredBindings()
                     .add(

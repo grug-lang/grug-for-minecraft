@@ -402,4 +402,41 @@ class GrugResourceIndexTest {
                         StandardCharsets.UTF_8);
         assertTrue(merged.contains("key=Value"), merged);
     }
+
+    private String legacy(String json) throws IOException {
+        File file = mods.resolve("blockstate.json").toFile();
+        Files.write(file.toPath(), json.getBytes(StandardCharsets.UTF_8));
+        return new String(GrugResourceIndex.legacyBlockstate(file), StandardCharsets.UTF_8);
+    }
+
+    @Test
+    void legacyBlockstateRenamesTheEmptyVariantAndItsModel() throws IOException {
+        assertEquals(
+                "{\"variants\":{\"normal\":{\"model\":\"grug:pipe\"}}}",
+                legacy("{\"variants\":{\"\":{\"model\":\"grug:block/pipe\"}}}"));
+    }
+
+    @Test
+    void legacyBlockstateReachesEveryModelAndLeavesOtherNames() throws IOException {
+        assertEquals(
+                "{\"variants\":{\"a=1\":[{\"model\":\"pipe\"},{\"model\":\"grug:custom/pipe\"}]},"
+                        + "\"multipart\":[{\"apply\":{\"model\":{}}},1]}",
+                legacy(
+                        "{\"variants\":{\"a=1\":[{\"model\":\"block/pipe\"},"
+                                + "{\"model\":\"grug:custom/pipe\"}]},"
+                                + "\"multipart\":[{\"apply\":{\"model\":{}}},1]}"));
+        assertEquals("{}", legacy("{}"));
+    }
+
+    @Test
+    void legacyBlockstateReportsAFileThatIsNotOneAndKeepsIt() throws IOException {
+        assertEquals("[1]", legacy("[1]"));
+    }
+
+    @Test
+    void legacyBlockstateOfAMissingFileIsFatal() {
+        assertThrows(
+                RuntimeException.class,
+                () -> GrugResourceIndex.legacyBlockstate(mods.resolve("absent").toFile()));
+    }
 }

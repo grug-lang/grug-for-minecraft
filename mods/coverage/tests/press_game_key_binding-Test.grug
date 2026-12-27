@@ -1,0 +1,70 @@
+# A declared binding is registered with the game under its default key's own key code, so a press
+# through the game's key handling reaches it (#2438). The coverage mod declares coverage_toggle with
+# the default B, whose press flips the mark render_world draws. On an LWJGL 2 loader the character
+# code of B is the key code of a function key, so a binding registered with it never hears B. See
+# overlay_binding-Test.grug for the binding itself.
+started: bool = false
+skipped: bool = false
+pressed: bool = false
+turned_off: bool = false
+waited: number = 0
+cleared_at: number = 0
+
+export tick(ctx: TestTickContext) {
+    if skipped {
+        return
+    }
+    if not started {
+        # Only these loaders press a declared binding's registered key with a game press:
+        # StationAPI reads the physical keyboard for it, which no test can press, and a dedicated
+        # server has no client.
+        lwjgl2: bool = me.loader_name() == "1.2.5-forge" or me.loader_name() == "1.7.10-forge"
+        if not lwjgl2 or me.on_dedicated_server() {
+            skipped = true
+            started = true
+            return
+        }
+        ctx.close_screen()
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        started = true
+        ctx.not_done()
+        return
+    }
+
+    if not pressed {
+        pressed = true
+        # press_game_key leaves what world_overlay_drawn answers as it is, so a mark an earlier test
+        # drew is cleared first by a press of a key that is not the binding's.
+        ctx.press_world_key(65, false)
+        ctx.press_game_key(66)
+        ctx.not_done()
+        return
+    }
+
+    if not turned_off {
+        if not ctx.world_overlay_drawn() {
+            waited = waited + 1
+            ctx.assert(waited < 200, "A game press of B should reach the binding and draw the mark.")
+            ctx.not_done()
+            return
+        }
+        turned_off = true
+        # The mark goes off again through press_world_key, which also clears what
+        # world_overlay_drawn answers, so the test leaves the overlay as it found it.
+        ctx.press_world_key(66, false)
+        cleared_at = ctx.current_tick()
+        ctx.not_done()
+        return
+    }
+
+    if ctx.current_tick() - cleared_at < 12 {
+        ctx.world_overlay_drawn()
+        ctx.not_done()
+        return
+    }
+
+    ctx.assert(not ctx.world_overlay_drawn(), "The second binding press turns the mark off.")
+}

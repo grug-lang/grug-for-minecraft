@@ -2,6 +2,8 @@ package net.grug.minecraft.forge1710;
 
 import net.grug.minecraft.core.GrugBlockSync;
 import net.grug.minecraft.core.GrugEntityAccess;
+import net.grug.minecraft.core.GrugItemStacks;
+import net.grug.minecraft.core.GrugOperatorStatus;
 import net.grug.minecraft.core.GrugRenderSettle;
 import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.core.GrugSide;
@@ -11,38 +13,55 @@ import net.grug.minecraft.core.GrugTestOrigin;
 import net.grug.minecraft.core.GrugWorldAccess;
 import net.grug.minecraft.core.GrugWorldReady;
 import net.grug.minecraft.core.ModLoaderAdapter;
+import net.grug.minecraft.forge1710.block.GrugBlock;
 import net.grug.minecraft.forge1710.block.GrugBlocks1710;
 import net.grug.minecraft.forge1710.block.entity.GrugBlockEntity;
 import net.grug.minecraft.grug.BlockPos;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugBlockEntityNbt;
+import net.grug.minecraft.grug.GrugDeclarations;
+import net.grug.minecraft.grug.GrugDisplayTicks;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugInsertSlots;
 import net.grug.minecraft.grug.GrugLevelKey;
+import net.grug.minecraft.grug.GrugMobCap;
 import net.grug.minecraft.grug.GrugModsDirectory;
 import net.grug.minecraft.grug.GrugSlotAccess;
 import net.grug.minecraft.grug.GrugVanillaBlocks;
 import net.grug.minecraft.grug.Vec3;
 import net.minecraft.block.Block;
+import net.minecraft.block.material.Material;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityList;
 import net.minecraft.entity.EntityLiving;
+import net.minecraft.entity.EnumCreatureType;
 import net.minecraft.entity.item.EntityItem;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.init.Blocks;
 import net.minecraft.inventory.IInventory;
+import net.minecraft.inventory.InventoryCrafting;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.crafting.CraftingManager;
+import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.tileentity.TileEntityBrewingStand;
 import net.minecraft.tileentity.TileEntityFurnace;
 import net.minecraft.util.AxisAlignedBB;
+import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.world.ChunkPosition;
+import net.minecraft.world.EnumSkyBlock;
+import net.minecraft.world.SpawnerAnimals;
 import net.minecraft.world.World;
 import net.minecraft.world.chunk.Chunk;
+import net.minecraft.world.chunk.IChunkProvider;
 
 import java.awt.image.BufferedImage;
 import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * The 1.7.10 Forge adapter, a skeleton that compiles against the MCP names of 1.7.10 and Forge
@@ -198,17 +217,17 @@ public class Forge1710Adapter implements ModLoaderAdapter {
     }
 
     @Override
-    public void setEntityDeltaMovement(Object a0, double a1, double a2, double a3) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: setEntityDeltaMovement lands with the code that"
-                        + " needs it");
+    public void setEntityDeltaMovement(Object entityObj, double dx, double dy, double dz) {
+        Entity entity = (Entity) entityObj;
+        entity.motionX = dx;
+        entity.motionY = dy;
+        entity.motionZ = dz;
     }
 
     @Override
-    public Vec3 getEntityDeltaMovement(Object a0) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: getEntityDeltaMovement lands with the code that"
-                        + " needs it");
+    public Vec3 getEntityDeltaMovement(Object entityObj) {
+        Entity entity = (Entity) entityObj;
+        return new Vec3(entity.motionX, entity.motionY, entity.motionZ);
     }
 
     @Override
@@ -218,16 +237,23 @@ public class Forge1710Adapter implements ModLoaderAdapter {
     }
 
     @Override
-    public void spawnEntity(Object a0, Object a1) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: spawnEntity lands with the code that needs it");
+    public void spawnEntity(Object levelObj, Object entityObj) {
+        ((World) levelObj).spawnEntityInWorld((Entity) entityObj);
     }
 
     @Override
-    public void consumeCraftingIngredients(Object a0, double a1) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: consumeCraftingIngredients lands with the code"
-                        + " that needs it");
+    public void consumeCraftingIngredients(Object blockEntityObj, double startSlot) {
+        CraftingGrid matrix = new CraftingGrid((IInventory) blockEntityObj, (int) startSlot);
+        for (int i = 0; i < matrix.getSizeInventory(); i++) {
+            ItemStack stack = matrix.getStackInSlot(i);
+            if (stack != null) {
+                matrix.decrStackSize(i, 1);
+                if (stack.getItem().hasContainerItem()) {
+                    matrix.setInventorySlotContents(
+                            i, new ItemStack(stack.getItem().getContainerItem()));
+                }
+            }
+        }
     }
 
     @Override
@@ -248,10 +274,16 @@ public class Forge1710Adapter implements ModLoaderAdapter {
     }
 
     @Override
-    public void dropInventory(Object a0, double a1, double a2, double a3) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: dropInventory lands with the code that needs"
-                        + " it");
+    public void dropInventory(Object levelObj, double x, double y, double z) {
+        World world = (World) levelObj;
+        IInventory inventory = (IInventory) world.getTileEntity(floor(x), floor(y), floor(z));
+        for (int i = 0; i < inventory.getSizeInventory(); i++) {
+            ItemStack stack = inventory.getStackInSlot(i);
+            if (stack != null) {
+                world.spawnEntityInWorld(new EntityItem(world, x, y, z, stack));
+                inventory.setInventorySlotContents(i, null);
+            }
+        }
     }
 
     @Override
@@ -392,36 +424,34 @@ public class Forge1710Adapter implements ModLoaderAdapter {
     }
 
     @Override
-    public void giveItemCountToPlayer(Object a0, Object a1, int a2) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: giveItemCountToPlayer lands with the code that"
-                        + " needs it");
+    public void giveItemCountToPlayer(Object playerObj, Object itemObj, int count) {
+        EntityPlayer player = (EntityPlayer) playerObj;
+        ItemStack stack = new ItemStack((Item) itemObj, count);
+        player.inventory.addItemStackToInventory(stack);
+        if (stack.stackSize > 0) {
+            player.dropPlayerItemWithRandomChoice(stack, false);
+        }
     }
 
     @Override
-    public boolean isOperator(Object a0) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: isOperator lands with the code that needs it");
+    public boolean isOperator(Object playerObj) {
+        return operatorStatus.isOperator(true, false);
     }
 
     @Override
-    public void makeOperator(Object a0) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: makeOperator lands with the code that needs it");
+    public void makeOperator(Object playerObj) {
+        operatorStatus.granted();
     }
 
     @Override
-    public void removeOperator(Object a0) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: removeOperator lands with the code that needs"
-                        + " it");
+    public void removeOperator(Object playerObj) {
+        operatorStatus.revoked();
     }
 
     @Override
-    public Object createItemEntity(Object a0, double a1, double a2, double a3, Object a4) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: createItemEntity lands with the code that needs"
-                        + " it");
+    public Object createItemEntity(
+            Object levelObj, double x, double y, double z, Object itemStackObj) {
+        return new EntityItem((World) levelObj, x, y, z, (ItemStack) itemStackObj);
     }
 
     @Override
@@ -459,38 +489,33 @@ public class Forge1710Adapter implements ModLoaderAdapter {
     }
 
     @Override
-    public double getItemEntityDamage(Object a0) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: getItemEntityDamage lands with the code that"
-                        + " needs it");
+    public double getItemEntityDamage(Object itemEntityObj) {
+        return GrugItemStacks.numberOrZero(
+                ((EntityItem) itemEntityObj).getEntityItem(),
+                stack -> ((ItemStack) stack).getMetadata());
     }
 
     @Override
-    public double getItemEntityCount(Object a0) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: getItemEntityCount lands with the code that"
-                        + " needs it");
+    public double getItemEntityCount(Object itemEntityObj) {
+        return GrugItemStacks.numberOrZero(
+                ((EntityItem) itemEntityObj).getEntityItem(),
+                stack -> ((ItemStack) stack).stackSize);
     }
 
     @Override
-    public double getItemEntityPickupDelay(Object a0) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: getItemEntityPickupDelay lands with the code"
-                        + " that needs it");
+    public double getItemEntityPickupDelay(Object itemEntityObj) {
+        return ((EntityItem) itemEntityObj).delayBeforeCanPickup;
     }
 
     @Override
-    public void setItemEntityPickupDelay(Object a0, int a1) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: setItemEntityPickupDelay lands with the code"
-                        + " that needs it");
+    public void setItemEntityPickupDelay(Object itemEntityObj, int ticks) {
+        ((EntityItem) itemEntityObj).delayBeforeCanPickup = ticks;
     }
 
     @Override
-    public Object findItemEntity(Object a0, double a1, double a2, double a3, double a4) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: findItemEntity lands with the code that needs"
-                        + " it");
+    public Object findItemEntity(Object levelObj, double x, double y, double z, double radius) {
+        List<EntityItem> found = itemEntitiesNear((World) levelObj, x, y, z, radius);
+        return found.isEmpty() ? null : found.get(0);
     }
 
     @Override
@@ -542,10 +567,21 @@ public class Forge1710Adapter implements ModLoaderAdapter {
     }
 
     @Override
-    public void updateRecipeOutput(Object a0, double a1) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: updateRecipeOutput lands with the code that"
-                        + " needs it");
+    public void updateRecipeOutput(Object blockEntityObj, double startSlot) {
+        if (!(blockEntityObj instanceof GrugBlockEntity)) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "update_recipe_output: "
+                            + blockEntityObj.getClass().getName()
+                            + " has no crafting result container.");
+            return;
+        }
+        GrugBlockEntity entity = (GrugBlockEntity) blockEntityObj;
+        ItemStack result =
+                CraftingManager.getInstance()
+                        .findMatchingRecipe(
+                                new CraftingGrid(entity, (int) startSlot), entity.getWorld());
+        entity.setResultStack(result != null ? result.copy() : null);
     }
 
     @Override
@@ -579,30 +615,29 @@ public class Forge1710Adapter implements ModLoaderAdapter {
     }
 
     @Override
-    public void explode(Object a0, double a1, double a2, double a3, double a4) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: explode lands with the code that needs it");
+    public void explode(Object levelObj, double x, double y, double z, double power) {
+        ((World) levelObj).createExplosion(null, x, y, z, (float) power, true);
     }
 
     @Override
     public Object getHeldItem(Object playerObj) {
-        ItemStack held = ((EntityPlayer) playerObj).inventory.getCurrentItem();
-        return held == null ? null : held.getItem();
+        ItemStack stack = ((EntityPlayer) playerObj).inventory.getCurrentItem();
+        return stack != null ? stack.getItem() : null;
     }
 
     @Override
     public void setHeldItem(Object playerObj, Object itemObj) {
-        EntityPlayer player = (EntityPlayer) playerObj;
-        player.inventory.setInventorySlotContents(
-                player.inventory.currentItem,
-                itemObj == null ? null : new ItemStack((Item) itemObj));
+        net.minecraft.entity.player.InventoryPlayer inventory =
+                ((EntityPlayer) playerObj).inventory;
+        inventory.setInventorySlotContents(
+                inventory.currentItem, itemObj == null ? null : new ItemStack((Item) itemObj));
     }
 
     @Override
     public void setHeldItemCount(Object playerObj, int count) {
-        ItemStack held = ((EntityPlayer) playerObj).inventory.getCurrentItem();
-        if (held != null) {
-            held.stackSize = count;
+        ItemStack stack = ((EntityPlayer) playerObj).inventory.getCurrentItem();
+        if (stack != null) {
+            stack.stackSize = count;
         }
     }
 
@@ -677,15 +712,54 @@ public class Forge1710Adapter implements ModLoaderAdapter {
 
     @Override
     public net.grug.minecraft.grug.BlockDrop getBlockDrop(
-            Object a0, double a1, double a2, double a3) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: getBlockDrop lands with the code that needs it");
+            Object levelObj, double x, double y, double z) {
+        World world = (World) levelObj;
+        int posX = floor(x);
+        int posY = floor(y);
+        int posZ = floor(z);
+        // A block read loads the chunk it names, and this call must not change the world to answer.
+        // A position outside the world's height names no block in any chunk, so it keeps the empty
+        // answer.
+        if (!isOutOfHeightLimit(world, posY) && !chunkReceived(world, posX >> 4, posZ >> 4)) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    net.grug.minecraft.grug.BlockDrop.notLoadedMessage(posX >> 4, posZ >> 4));
+            return null;
+        }
+        Block block = world.getBlock(posX, posY, posZ);
+        int metadata = world.getBlockMetadata(posX, posY, posZ);
+        Item item = block.getItemDropped(metadata, world.rand, 0);
+        int count = block.quantityDroppedWithBonus(0, world.rand);
+        if (item == null || count <= 0) {
+            return null;
+        }
+        return new net.grug.minecraft.grug.BlockDrop(item, count, block.damageDropped(metadata));
+    }
+
+    /**
+     * Whether this world holds the chunk. A client's provider answers that every chunk exists and
+     * hands out its empty one for a chunk the server never sent.
+     */
+    private static boolean chunkReceived(World world, int chunkX, int chunkZ) {
+        IChunkProvider provider = world.getChunkProvider();
+        return provider.chunkExists(chunkX, chunkZ)
+                && !(world.isRemote && provider.provideChunk(chunkX, chunkZ).isEmpty());
     }
 
     @Override
-    public String getLiquid(Object a0, double a1, double a2, double a3) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: getLiquid lands with the code that needs it");
+    public String getLiquid(Object levelObj, double x, double y, double z) {
+        Block block = ((World) levelObj).getBlock(floor(x), floor(y), floor(z));
+        if (block instanceof GrugBlock) {
+            return GrugDeclarations.liquidOf(((GrugBlock) block).blockFileId);
+        }
+        Material material = block.getMaterial();
+        if (material == Material.water) {
+            return "minecraft:water";
+        }
+        if (material == Material.lava) {
+            return "minecraft:lava";
+        }
+        return null;
     }
 
     @Override
@@ -699,29 +773,31 @@ public class Forge1710Adapter implements ModLoaderAdapter {
     }
 
     @Override
-    public int getSkyLight(Object a0, double a1, double a2, double a3) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: getSkyLight lands with the code that needs it");
+    public int getSkyLight(Object levelObj, double x, double y, double z) {
+        return ((World) levelObj)
+                .getSavedLightValue(EnumSkyBlock.Sky, floor(x), floor(y), floor(z));
     }
 
     @Override
-    public boolean isHostileSpawnSpace(Object a0, double a1, double a2, double a3) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: isHostileSpawnSpace lands with the code that"
-                        + " needs it");
+    public boolean isHostileSpawnSpace(Object levelObj, double x, double y, double z) {
+        return SpawnerAnimals.canCreatureTypeSpawnAtLocation(
+                EnumCreatureType.monster, (World) levelObj, floor(x), floor(y), floor(z));
     }
 
     @Override
-    public boolean isOutOfHeightLimit(Object a0, int a1) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: isOutOfHeightLimit lands with the code that"
-                        + " needs it");
+    public boolean isOutOfHeightLimit(Object levelObj, int y) {
+        return y < 0 || y >= ((World) levelObj).getHeight();
     }
 
     @Override
     public void clearItemEntities(
             Object levelObj, double x1, double y1, double z1, double x2, double y2, double z2) {
         World world = (World) levelObj;
+        for (Entity mob : spawnedMobs) {
+            // What the mob sweep left stands outside the box, and goes wherever it is (#2066).
+            removeEntity(world, mob);
+        }
+        spawnedMobs.clear();
         // The game's own box query, so the filtering is its comparisons rather than ours.
         for (Object entity :
                 world.getEntitiesWithinAABB(
@@ -745,22 +821,28 @@ public class Forge1710Adapter implements ModLoaderAdapter {
 
     @Override
     public double countItemEntities(Object levelObj, double x, double y, double z, double radius) {
-        return GrugWorldAccess1710.itemEntities((World) levelObj, x, y, z, radius).size();
+        return itemEntitiesNear((World) levelObj, x, y, z, radius).size();
     }
 
     @Override
     public double countItemEntitiesOf(
-            Object a0, double a1, double a2, double a3, double a4, Object a5) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: countItemEntitiesOf lands with the code that"
-                        + " needs it");
+            Object levelObj, double x, double y, double z, double radius, Object itemObj) {
+        int count = 0;
+        for (EntityItem entity : itemEntitiesNear((World) levelObj, x, y, z, radius)) {
+            if (entity.getEntityItem().getItem() == itemObj) {
+                count++;
+            }
+        }
+        return count;
     }
 
     @Override
-    public void notifyNeighbors(Object a0, double a1, double a2, double a3) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: notifyNeighbors lands with the code that needs"
-                        + " it");
+    public void notifyNeighbors(Object levelObj, double x, double y, double z) {
+        World world = (World) levelObj;
+        int bx = floor(x);
+        int by = floor(y);
+        int bz = floor(z);
+        world.notifyBlocksOfNeighborChange(bx, by, bz, world.getBlock(bx, by, bz));
     }
 
     @Override
@@ -771,17 +853,28 @@ public class Forge1710Adapter implements ModLoaderAdapter {
     }
 
     @Override
-    public double takeCraftingResult(Object a0, double a1) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: takeCraftingResult lands with the code that"
-                        + " needs it");
+    public double takeCraftingResult(Object blockEntityObj, double amount) {
+        if (!(blockEntityObj instanceof GrugBlockEntity)) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "take_crafting_result: "
+                            + blockEntityObj.getClass().getName()
+                            + " has no crafting result container.");
+            return 0;
+        }
+        GrugBlockEntity entity = (GrugBlockEntity) blockEntityObj;
+        ItemStack removed = entity.takeResultStack((int) amount);
+        if (removed == null) {
+            return 0;
+        }
+        entity.notifyOutputTaken(removed.stackSize);
+        return removed.stackSize;
     }
 
     @Override
-    public Object getResultStack(Object a0) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: getResultStack lands with the code that needs"
-                        + " it");
+    public Object getResultStack(Object blockEntityObj) {
+        if (!(blockEntityObj instanceof GrugBlockEntity)) return null;
+        return ((GrugBlockEntity) blockEntityObj).getResultStack();
     }
 
     @Override
@@ -799,10 +892,35 @@ public class Forge1710Adapter implements ModLoaderAdapter {
 
     @Override
     public double insertItemIntoSlot(
-            Object a0, double a1, Object a2, double a3, double a4, boolean a5) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: insertItemIntoSlot lands with the code that"
-                        + " needs it");
+            Object blockEntityObj,
+            double slot,
+            Object itemObj,
+            double damage,
+            double amount,
+            boolean commit) {
+        IInventory inventory = (IInventory) blockEntityObj;
+        Item item = (Item) itemObj;
+        ItemStack stack = inventory.getStackInSlot((int) slot);
+        int room;
+        if (stack == null) {
+            room = item.getItemStackLimit();
+        } else if (matches(stack, item, damage)) {
+            room = item.getItemStackLimit() - stack.stackSize;
+        } else {
+            room = 0;
+        }
+        int add = Math.min(Math.max(room, 0), (int) amount);
+        if (commit && add > 0) {
+            if (stack == null) {
+                ItemStack created = new ItemStack(item, add);
+                created.setMetadata((int) damage);
+                inventory.setInventorySlotContents((int) slot, created);
+            } else {
+                stack.stackSize += add;
+                inventory.markDirty();
+            }
+        }
+        return add;
     }
 
     @Override
@@ -875,15 +993,15 @@ public class Forge1710Adapter implements ModLoaderAdapter {
 
     @Override
     public boolean registersModRecipes() {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: registersModRecipes lands with the code that"
-                        + " needs it");
+        return false;
     }
 
     @Override
-    public void roundTripNbt(Object a0) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: roundTripNbt lands with the code that needs it");
+    public void roundTripNbt(Object blockEntityObj) {
+        TileEntity entity = (TileEntity) blockEntityObj;
+        NBTTagCompound nbt = new NBTTagCompound();
+        entity.writeToNBT(nbt);
+        entity.readFromNBT(nbt);
     }
 
     @Override
@@ -946,16 +1064,19 @@ public class Forge1710Adapter implements ModLoaderAdapter {
     }
 
     @Override
-    public void healOf(Object a0) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: healOf lands with the code that needs it");
+    public void healOf(Object playerObj) {
+        EntityPlayer player = (EntityPlayer) playerObj;
+        player.heal(player.getMaxHealth());
     }
 
     @Override
-    public void clearInventoryOf(Object a0) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: clearInventoryOf lands with the code that needs"
-                        + " it");
+    public void clearInventoryOf(Object playerObj) {
+        net.minecraft.entity.player.InventoryPlayer inventory =
+                ((EntityPlayer) playerObj).inventory;
+        for (int slot = 0; slot < inventory.getSizeInventory(); slot++) {
+            inventory.setInventorySlotContents(slot, null);
+        }
+        inventory.currentItem = 0;
     }
 
     /** No player has moved, so there is nothing to put back. */
@@ -1030,10 +1151,17 @@ public class Forge1710Adapter implements ModLoaderAdapter {
     }
 
     @Override
-    public void breakBlockForTest(Object a0, double a1, double a2, double a3) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: breakBlockForTest lands with the code that needs"
-                        + " it");
+    public void breakBlockForTest(Object levelObj, double x, double y, double z) {
+        World world = (World) levelObj;
+        int posX = floor(x);
+        int posY = floor(y);
+        int posZ = floor(z);
+        Block block = world.getBlock(posX, posY, posZ);
+        if (block == Blocks.air) return;
+        int metadata = world.getBlockMetadata(posX, posY, posZ);
+        world.setBlockToAir(posX, posY, posZ);
+        block.dropBlockAsItem(world, posX, posY, posZ, metadata, 0);
+        blockSync.owe(posX, posY, posZ, blockNameAt(world, posX, posY, posZ));
     }
 
     @Override
@@ -1044,59 +1172,119 @@ public class Forge1710Adapter implements ModLoaderAdapter {
     }
 
     @Override
+    @SuppressWarnings("rawtypes")
     public boolean blockCollisionIntersects(
-            Object a0,
-            double a1,
-            double a2,
-            double a3,
-            double a4,
-            double a5,
-            double a6,
-            double a7,
-            double a8,
-            double a9) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: blockCollisionIntersects lands with the code"
-                        + " that needs it");
+            Object levelObj,
+            double x,
+            double y,
+            double z,
+            double minX,
+            double minY,
+            double minZ,
+            double maxX,
+            double maxY,
+            double maxZ) {
+        World world = (World) levelObj;
+        int blockX = floor(x);
+        int blockY = floor(y);
+        int blockZ = floor(z);
+        AxisAlignedBB area =
+                AxisAlignedBB.getBoundingBox(
+                        blockX + minX,
+                        blockY + minY,
+                        blockZ + minZ,
+                        blockX + maxX,
+                        blockY + maxY,
+                        blockZ + maxZ);
+        ArrayList boxes = new ArrayList();
+        world.getBlock(blockX, blockY, blockZ)
+                .addCollisionBoxesToList(world, blockX, blockY, blockZ, area, boxes, null);
+        return !boxes.isEmpty();
     }
 
     @Override
     public boolean blockSelectionContains(
-            Object a0, double a1, double a2, double a3, double a4, double a5, double a6) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: blockSelectionContains lands with the code that"
-                        + " needs it");
+            Object levelObj,
+            double x,
+            double y,
+            double z,
+            double pointX,
+            double pointY,
+            double pointZ) {
+        if (refuseWithoutAClient("TestTickContext.block_selection")) return false;
+        World world = (World) levelObj;
+        int blockX = floor(x);
+        int blockY = floor(y);
+        int blockZ = floor(z);
+        Block block = world.getBlock(blockX, blockY, blockZ);
+        if (block == Blocks.air) return false;
+        block.setBlockBoundsBasedOnState(world, blockX, blockY, blockZ);
+        AxisAlignedBB box = block.getSelectedBoundingBoxFromPool(world, blockX, blockY, blockZ);
+        if (box == null) return false;
+        double px = blockX + pointX;
+        double py = blockY + pointY;
+        double pz = blockZ + pointZ;
+        return px >= box.minX
+                && px <= box.maxX
+                && py >= box.minY
+                && py <= box.maxY
+                && pz >= box.minZ
+                && pz <= box.maxZ;
     }
 
     @Override
     public boolean blockRayTraceHits(
-            Object a0,
-            double a1,
-            double a2,
-            double a3,
-            double a4,
-            double a5,
-            double a6,
-            double a7,
-            double a8,
-            double a9) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: blockRayTraceHits lands with the code that needs"
-                        + " it");
+            Object levelObj,
+            double x,
+            double y,
+            double z,
+            double startX,
+            double startY,
+            double startZ,
+            double endX,
+            double endY,
+            double endZ) {
+        World world = (World) levelObj;
+        int blockX = floor(x);
+        int blockY = floor(y);
+        int blockZ = floor(z);
+        MovingObjectPosition hit =
+                world.getBlock(blockX, blockY, blockZ)
+                        .collisionRayTrace(
+                                world,
+                                blockX,
+                                blockY,
+                                blockZ,
+                                net.minecraft.util.Vec3.createVectorHelper(
+                                        blockX + startX, blockY + startY, blockZ + startZ),
+                                net.minecraft.util.Vec3.createVectorHelper(
+                                        blockX + endX, blockY + endY, blockZ + endZ));
+        return hit != null && hit.blockX == blockX && hit.blockY == blockY && hit.blockZ == blockZ;
     }
 
     @Override
-    public void addRedstoneDust(Object a0, double a1, double a2, double a3) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: addRedstoneDust lands with the code that needs"
-                        + " it");
+    public void addRedstoneDust(Object levelObj, double x, double y, double z) {
+        ((World) levelObj).spawnParticle("reddust", x, y, z, 0, 0, 0);
     }
 
     @Override
-    public void displayTickForTest(Object a0, double a1, double a2, double a3, long a4) {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: displayTickForTest lands with the code that"
-                        + " needs it");
+    public void displayTickForTest(Object levelObj, double x, double y, double z, long seed) {
+        World world = (World) levelObj;
+        int blockX = floor(x);
+        int blockY = floor(y);
+        int blockZ = floor(z);
+        Block block = world.getBlock(blockX, blockY, blockZ);
+        if (getSide() != GrugSide.CLIENT && block instanceof GrugBlock) {
+            GrugDisplayTicks.run(
+                    ((GrugBlock) block).blockFileId,
+                    world,
+                    blockX,
+                    blockY,
+                    blockZ,
+                    new java.util.Random(seed)::nextFloat);
+        } else {
+            block.randomDisplayTick(world, blockX, blockY, blockZ, new java.util.Random(seed));
+        }
     }
 
     @Override
@@ -1104,5 +1292,183 @@ public class Forge1710Adapter implements ModLoaderAdapter {
         throw new UnsupportedOperationException(
                 "the 1.7.10 adapter is a skeleton: captureScreenshot lands with the code that needs"
                         + " it");
+    }
+
+    /** The operator status a client run answers with: the local player runs its own world. */
+    protected final GrugOperatorStatus operatorStatus = new GrugOperatorStatus();
+
+    private static List<EntityItem> itemEntitiesNear(
+            World world, double x, double y, double z, double radius) {
+        List<EntityItem> found = new ArrayList<EntityItem>();
+        for (Object entity : world.loadedEntityList) {
+            if (entity instanceof EntityItem) {
+                EntityItem item = (EntityItem) entity;
+                double dx = item.posX - x;
+                double dy = item.posY - y;
+                double dz = item.posZ - z;
+                if (dx * dx + dy * dy + dz * dz <= radius * radius) {
+                    found.add(item);
+                }
+            }
+        }
+        return found;
+    }
+
+    @Override
+    public int itemCount() {
+        return itemsByName().size();
+    }
+
+    @Override
+    public Object itemByIndex(int index) {
+        List<Item> items = itemsByName();
+        return index >= 0 && index < items.size() ? items.get(index) : null;
+    }
+
+    private static List<Item> itemsByName() {
+        List<Item> items = new ArrayList<Item>();
+        for (Object item : Item.itemRegistry) {
+            items.add((Item) item);
+        }
+        return items;
+    }
+
+    @Override
+    public String itemModId(Object itemObj) {
+        String name = Item.itemRegistry.getNameForObject(itemObj);
+        return name != null && name.startsWith("grug:") ? "grug" : null;
+    }
+
+    @Override
+    public String itemDisplayName(Object itemObj) {
+        Item item = (Item) itemObj;
+        return item.getItemStackDisplayName(new ItemStack(item));
+    }
+
+    @Override
+    public Object getItemContainerItem(Object itemObj) {
+        return ((Item) itemObj).getContainerItem();
+    }
+
+    @Override
+    public double countInventoryItem(Object playerObj, Object itemObj) {
+        IInventory inventory = ((EntityPlayer) playerObj).inventory;
+        int count = 0;
+        for (int slot = 0; slot < inventory.getSizeInventory(); slot++) {
+            ItemStack stack = inventory.getStackInSlot(slot);
+            if (stack != null && stack.getItem() == itemObj) count += stack.stackSize;
+        }
+        return count;
+    }
+
+    @Override
+    public boolean isLiquidSource(Object levelObj, double x, double y, double z) {
+        return getLiquid(levelObj, x, y, z) != null
+                && (((World) levelObj).getBlock(floor(x), floor(y), floor(z)) instanceof GrugBlock
+                        || ((World) levelObj).getBlockMetadata(floor(x), floor(y), floor(z)) == 0);
+    }
+
+    @Override
+    public String levelName(Object levelObj) {
+        return GrugLevelKey.name("", ((World) levelObj).getWorldInfo().getWorldName());
+    }
+
+    private static EnumCreatureType creatureType(String category) {
+        return EnumCreatureType.values()[GrugMobCap.indexOf(category)];
+    }
+
+    @Override
+    public int countMobs(Object levelObj, String category) {
+        return ((World) levelObj).countEntities(creatureType(category).getCreatureClass());
+    }
+
+    @Override
+    public int getMobCap(Object levelObj, String category) {
+        World world = (World) levelObj;
+        int n = world.playerEntities.size();
+        int[] xs = new int[n];
+        int[] zs = new int[n];
+        boolean[] dead = new boolean[n];
+        for (int i = 0; i < n; i++) {
+            EntityPlayer player = (EntityPlayer) world.playerEntities.get(i);
+            xs[i] = floor(player.posX / 16.0D);
+            zs[i] = floor(player.posZ / 16.0D);
+            dead[i] = player.isDead;
+        }
+        int chunks = GrugMobCap.eligibleChunks(xs, zs, dead);
+        return GrugMobCap.cap(GrugMobCap.indexOf(category), chunks);
+    }
+
+    /** The mobs {@link #spawnMob} added, which the next room build removes. */
+    private final List<Entity> spawnedMobs = new ArrayList<Entity>();
+
+    @Override
+    public boolean spawnMob(Object levelObj, String id, double x, double y, double z) {
+        return spawnMob(levelObj, id, x, y, z, true);
+    }
+
+    @Override
+    public boolean spawnWorldMob(Object levelObj, String id, double x, double y, double z) {
+        return spawnMob(levelObj, id, x, y, z, false);
+    }
+
+    private boolean spawnMob(
+            Object levelObj, String id, double x, double y, double z, boolean track) {
+        World world = (World) levelObj;
+        Entity entity = EntityList.createEntityByName(id, world);
+        if (!(entity instanceof EntityLiving)) {
+            return false;
+        }
+        entity.setLocationAndAngles(x, y, z, 0.0F, 0.0F);
+        world.spawnEntityInWorld(entity);
+        if (track) {
+            spawnedMobs.add(entity);
+        }
+        return true;
+    }
+
+    @Override
+    public void removeEntities(Object levelObj, String kind) {
+        World world = (World) levelObj;
+        Class<?> type =
+                "item".equals(kind) ? EntityItem.class : creatureType(kind).getCreatureClass();
+        for (Object entity : new ArrayList<Object>(world.loadedEntityList)) {
+            if (type.isInstance(entity)) {
+                removeEntity(world, (Entity) entity);
+                spawnedMobs.remove(entity);
+            }
+        }
+    }
+
+    /** A 3x3 view of nine slots of a block entity's inventory, for the game's recipe matcher. */
+    private static final class CraftingGrid extends InventoryCrafting {
+        private final IInventory parent;
+        private final int startSlot;
+
+        CraftingGrid(IInventory parent, int startSlot) {
+            super(null, 3, 3);
+            this.parent = parent;
+            this.startSlot = startSlot;
+        }
+
+        @Override
+        public ItemStack getStackInSlot(int slot) {
+            return slot < 9 ? parent.getStackInSlot(startSlot + slot) : null;
+        }
+
+        @Override
+        public ItemStack getStackInRowAndColumn(int x, int y) {
+            return x >= 0 && x < 3 && y >= 0 && y < 3 ? getStackInSlot(x + y * 3) : null;
+        }
+
+        @Override
+        public ItemStack decrStackSize(int slot, int amount) {
+            return parent.decrStackSize(startSlot + slot, amount);
+        }
+
+        @Override
+        public void setInventorySlotContents(int slot, ItemStack stack) {
+            parent.setInventorySlotContents(startSlot + slot, stack);
+        }
     }
 }
