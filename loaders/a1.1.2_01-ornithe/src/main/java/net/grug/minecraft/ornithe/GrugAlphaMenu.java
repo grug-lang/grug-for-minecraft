@@ -95,6 +95,21 @@ public final class GrugAlphaMenu {
     /** The window id the server installed this menu under, and -1 on a singleplayer client. */
     public int windowId = -1;
 
+    /** The first window id of the screen this menu redraws; a server's clicks and presses. */
+    public int firstWindowId = -1;
+
+    /** Whether this menu is {@code old}'s screen drawn again: the same slots, size and ticker. */
+    public boolean redraws(GrugAlphaMenu old) {
+        return slots.size() == old.slots.size()
+                && layout.width == old.layout.width
+                && layout.height == old.layout.height
+                && tickerVerb().equals(old.tickerVerb());
+    }
+
+    private String tickerVerb() {
+        return layout.widgets.tickerName;
+    }
+
     /** The layout's item views, whose rows the side that owns their data reads. */
     public List<GrugItemView> views = Collections.emptyList();
 

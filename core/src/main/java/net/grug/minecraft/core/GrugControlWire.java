@@ -640,9 +640,10 @@ public final class GrugControlWire {
      * has to drain its connection to apply (#1094).
      *
      * <p>A click sends the game's own click packet, a key press can close the screen it is pressed
-     * on, a wheel turn over a server-held view sends the press that scrolls it, and closing or opening a screen sends the window packets the game sends for them. A read
-     * sends nothing, so a tick that only measures a screen does not drain: the drain is the cost of
-     * a call, paid only by the calls that can leave the server work to do.
+     * on, a wheel turn over a server-held view sends the press that scrolls it, and closing or
+     * opening a screen sends the window packets the game sends for them. A read sends nothing, so a
+     * tick that only measures a screen does not drain: the drain is the cost of a call, paid only
+     * by the calls that can leave the server work to do.
      */
     public static boolean sendsPacket(byte call) {
         return call == CALL_CLICK_SCREEN

@@ -158,6 +158,19 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
     }
 
     /**
+     * Gives {@code menu} the next window id. A redraw of {@code same}, the menu it replaces, also
+     * answers to that screen's earlier ids: a ticker redraws every tick, so the client's clicks and
+     * presses are one id behind.
+     */
+    private static void number(GrugAlphaMenu menu, GrugAlphaMenu same) {
+        menu.windowId = nextWindowId();
+        menu.firstWindowId =
+                same != null && menu.redraws(same)
+                        ? GrugLinkArms.firstWindowId(same.firstWindowId, menu.windowId)
+                        : menu.windowId;
+    }
+
+    /**
      * Opens the block entity's GUI as this server's own menu and has the joined client show it
      * (#1098). Alpha's {@code GUI.open} used to build the screen on the client alone, so a click
      * from it applied to the client's copy of the block entity and this server never saw it; now
@@ -193,7 +206,9 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
         GrugAlphaMenu old = MENUS.get(player);
         // A redraw of the same item's screen keeps the carried stack and does not close it.
         ItemStack redrawn = null;
+        GrugAlphaMenu same = null;
         if (old != null && old.itemScreen()) {
+            same = old;
             redrawn = old.cursor;
             old.cursor = null;
             MENUS.remove(player);
@@ -212,7 +227,7 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
                         0,
                         0,
                         0);
-        menu.windowId = nextWindowId();
+        number(menu, same);
         menu.cursor = carried;
         if (old != null) {
             keepScroll(old.views, menu.views);
@@ -236,8 +251,10 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
 
         // A redraw over the same block entity keeps the carried stack.
         ItemStack redrawn = null;
+        GrugAlphaMenu same = null;
         GrugAlphaMenu old = MENUS.get(player);
         if (old != null && old.blockInventory == inventory) {
+            same = old;
             redrawn = old.cursor;
             old.cursor = null;
         }
@@ -256,7 +273,7 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
                         blockEntity.x,
                         blockEntity.y,
                         blockEntity.z);
-        menu.windowId = nextWindowId();
+        number(menu, same);
         menu.cursor = carried;
         if (old != null) {
             keepScroll(old.views, menu.views);
@@ -301,7 +318,7 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
         PlayerEntity player = GrugControlAlpha.playerOf(handler);
         Connection connection = GrugControlAlpha.connectionOf(handler);
         GrugLinkArms.deliver(
-                liveMenu(player, windowId),
+                clickedMenu(player, windowId),
                 menu ->
                         GrugLinkArms.deliver(
                                 connection,
@@ -324,7 +341,7 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
             PacketHandler handler, int windowId, String press, boolean shift) {
         PlayerEntity player = GrugControlAlpha.playerOf(handler);
         GrugLinkArms.deliver(
-                liveMenu(player, windowId),
+                clickedMenu(player, windowId),
                 menu -> {
                     if (GrugItemView.applyWheel(menu.views, press)) {
                         Connection connection = GrugControlAlpha.connectionOf(handler);
@@ -379,6 +396,12 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
         syncViews();
         GrugAlphaMenu menu = MENUS.get(testPlayer());
         return menu == null ? Collections.<GrugItemView>emptyList() : menu.views;
+    }
+
+    /** The menu this server holds for {@code player} that {@code windowId} is for, or null. */
+    private static GrugAlphaMenu clickedMenu(PlayerEntity player, int windowId) {
+        return GrugLinkArms.matchingSince(
+                MENUS.get(player), windowId, menu -> menu.firstWindowId, menu -> menu.windowId);
     }
 
     /** The menu this server holds for {@code player} under {@code windowId}, or null when stale. */
