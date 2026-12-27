@@ -19,7 +19,6 @@ export tick(ctx: TestTickContext) {
         level.place_block(x, y, z - 1, "grug:me_cable_bus")
         ctx.set_held_item(ctx.get_player(), item(resource_location("grug:me_cable_glass_white")))
         ctx.use_block(level, x, y, z - 1)
-        ctx.assert(ctx.mining_crack(level, x, y, z), "The assembler should draw its frame and the cable's tubes.")
         level.place_block(x + 3, y, z, "grug:me_molecular_assembler")
         level.place_block(x + 6, y, z, "grug:me_molecular_assembler")
         normal: BlockEntity = level.get_block_entity(x, y, z).unwrap()
@@ -97,6 +96,9 @@ export tick(ctx: TestTickContext) {
     wrong: BlockEntity = level.get_block_entity(x + 15, y, z).unwrap()
     ctx.assert(wrong.get_item_count_in_slot(9) == 0, "A grid that does not match the pattern should not be crafted.")
     ctx.assert(wrong.get_energy_stored() == 1500.0, "A grid that does not match the pattern should cost no work.")
+    # A joined client draws a block entity's geometry only once its saved data has reached it, which
+    # the craft above has made sure of.
+    ctx.assert(ctx.mining_crack(level, x, y, z), "The assembler should draw its frame and the cable's tubes.")
     _grid(normal)
     step = 2
     ctx.not_done()
