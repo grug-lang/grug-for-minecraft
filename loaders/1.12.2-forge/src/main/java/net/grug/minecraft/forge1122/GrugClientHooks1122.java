@@ -200,6 +200,7 @@ public final class GrugClientHooks1122 {
         if (runner.isFinished()) {
             runner = null;
             restoreParticlesAfterRun(minecraft);
+            restoreViewAfterRun(minecraft);
             window.endRun();
             if (runnerFromCi) {
                 minecraft.shutdown();
@@ -220,11 +221,56 @@ public final class GrugClientHooks1122 {
             Minecraft minecraft = Minecraft.getMinecraft();
             pinLight(minecraft);
             minimiseParticlesForRun(minecraft);
+            shortenViewForRun(minecraft);
+            forceChunkCompiles(minecraft);
         }
         // An open screen highlights the slot under the mouse, which a capture must not depend on.
         if (runner != null && !Mouse.isGrabbed()) {
             window.parkCursor();
         }
+    }
+
+    /** The render distance a run found, put back when the run ends. 0 while no run owns one. */
+    private int savedRenderDistance = 0;
+
+    /**
+     * The chunks a run draws in each direction. A software renderer takes seconds to mesh the
+     * game's default view, and far chunks keep owing rebuilds, so a settle wait would outlast its
+     * test. A test's fixture is well inside this.
+     */
+    private static final int RUN_RENDER_DISTANCE = 4;
+
+    private void shortenViewForRun(Minecraft minecraft) {
+        if (savedRenderDistance > 0 || minecraft.world == null) {
+            return;
+        }
+        savedRenderDistance = minecraft.gameSettings.renderDistanceChunks;
+        minecraft.gameSettings.renderDistanceChunks = RUN_RENDER_DISTANCE;
+    }
+
+    private void restoreViewAfterRun(Minecraft minecraft) {
+        if (savedRenderDistance > 0) {
+            minecraft.gameSettings.renderDistanceChunks = savedRenderDistance;
+            savedRenderDistance = 0;
+        }
+    }
+
+    /** The longest a run's frame spends compiling chunks before it draws. */
+    private static final long CHUNK_COMPILE_NANOS = 100_000_000L;
+
+    /**
+     * Compiles the chunks the renderer owes before a run's frame is drawn (#2079). The game's own
+     * pass stops after one chunk once a frame is over its time budget, which on a software renderer
+     * is every frame, so a settle wait would outlast its test.
+     */
+    private static void forceChunkCompiles(Minecraft minecraft) {
+        if (minecraft.world == null) {
+            return;
+        }
+        long end = System.nanoTime() + CHUNK_COMPILE_NANOS;
+        do {
+            minecraft.renderGlobal.updateChunks(end);
+        } while (!minecraft.renderGlobal.hasNoChunkUpdates() && System.nanoTime() < end);
     }
 
     /** The particle setting a run found, put back when the run ends. -1 while no run owns one. */
