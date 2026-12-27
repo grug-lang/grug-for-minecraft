@@ -278,6 +278,17 @@ PYTHON=python3
 # no test because the selection does not name its mod. That is a boot-only run, so the loader still boots and records the boot segment the coverage gate counts,
 # and the job's coverage upload still has its exec.
 GRUG_CI_TESTS="${GRUG_CI_TESTS:-}"
+# A loader whose adapter cannot pass every coverage test yet lists the ones it fails in its own
+# ci-skip-tests.txt, and runs every other one, so the list shrinks as the adapter grows and a new
+# test runs there from the day it is added.
+skip_file="${REPO_ROOT}/loaders/${LOADER}/ci-skip-tests.txt"
+if [ -z "${GRUG_CI_TESTS//[[:space:]]/}${GRUG_CI_BOOT_ONLY:-}" ] && [ -f "$skip_file" ]; then
+  GRUG_CI_TESTS=$(cd "${REPO_ROOT}/mods" && printf '%s\n' coverage/tests/*-Test.grug |
+    grep -v '/forwarded_' |
+    awk -F/ 'NR == FNR { if ($0 !~ /^(#|$)/) skip[$0] = 1; next } !($NF in skip)' "$skip_file" - |
+    paste -sd, -)
+  export GRUG_CI_TESTS
+fi
 if [ -n "${GRUG_CI_TESTS//[[:space:]]/}" ]; then
   leg_outcome=$("$PYTHON" "${REPO_ROOT}/.github/scripts/leg-selection.py" "$LOADER" \
     --mods "${GRUG_CI_MODS:-}" --tests "$GRUG_CI_TESTS" --mods-dir "$MODS_DIR")
