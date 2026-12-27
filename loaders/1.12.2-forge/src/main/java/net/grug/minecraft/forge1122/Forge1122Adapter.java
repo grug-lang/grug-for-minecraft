@@ -487,7 +487,13 @@ public class Forge1122Adapter implements ModLoaderAdapter {
     public void notifyNeighbors(Object levelObj, double x, double y, double z) {
         World world = (World) levelObj;
         net.minecraft.util.math.BlockPos pos = at(x, y, z);
-        world.notifyNeighborsOfStateChange(pos, world.getBlockState(pos).getBlock(), false);
+        net.minecraft.block.Block block = world.getBlockState(pos).getBlock();
+        // World.neighborChanged does nothing in a client world, which is where a test's blocks
+        // are, so each neighbour is told directly.
+        for (net.minecraft.util.EnumFacing side : net.minecraft.util.EnumFacing.values()) {
+            net.minecraft.util.math.BlockPos neighbor = pos.offset(side);
+            world.getBlockState(neighbor).neighborChanged(world, neighbor, block, pos);
+        }
     }
 
     @Override
