@@ -20,6 +20,11 @@ public final class GrugPrimedEntity extends PrimedTntEntity {
         super(world, (float) x, (float) y, (float) z);
         this.block = block;
         this.fuseTimer = fuse;
+        // PrimedBlock's box is 0.55 on every side, not the 0.98 of the game's primed TNT, and the
+        // position stays its middle.
+        setSize(0.55F, 0.55F);
+        eyeHeight = height / 2.0F;
+        setPosition(x, y, z);
     }
 
     World level() {
