@@ -23,7 +23,7 @@ export tick(ctx: TestTickContext) {
         return
     }
     if step == 4 {
-        # The world's own generation can have started meteorites of its own, which would be nearer.
+        # The world's own generation, and sky stone earlier tests placed, would be nearer.
         _forget_meteorites(ctx.get_store())
         level.place_block(x, y, z, "grug:me_meteorite_compass")
         ctx.assert(_state(level, x, y, z) == 0, "A compass with no sky stone near should have no direction.")
@@ -63,6 +63,9 @@ local _load(level: Level, west: number, north: number) {
 local _forget_meteorites(store: Store) {
     while store.list_size("meteorites") > 0 {
         store.list_remove("meteorites", 0)
+    }
+    while store.list_size("beacons") > 0 {
+        store.list_remove("beacons", 0)
     }
 }
 
