@@ -280,10 +280,12 @@ PYTHON=python3
 GRUG_CI_TESTS="${GRUG_CI_TESTS:-}"
 # A loader whose adapter cannot pass every coverage test yet lists the ones it fails in its own
 # ci-skip-tests.txt, and runs every other one, so the list shrinks as the adapter grows and a new
-# test runs there from the day it is added.
+# test runs there from the day it is added. A mods directory with no coverage tests, such as a
+# reference run's harness, has nothing to select from and runs as it is.
 skip_file="${REPO_ROOT}/loaders/${LOADER}/ci-skip-tests.txt"
-if [ -z "${GRUG_CI_TESTS//[[:space:]]/}${GRUG_CI_BOOT_ONLY:-}" ] && [ -f "$skip_file" ]; then
-  GRUG_CI_TESTS=$(cd "${REPO_ROOT}/mods" && printf '%s\n' coverage/tests/*-Test.grug |
+if [ -z "${GRUG_CI_TESTS//[[:space:]]/}${GRUG_CI_BOOT_ONLY:-}" ] && [ -f "$skip_file" ] &&
+  [ -d "${MODS_DIR}/coverage/tests" ]; then
+  GRUG_CI_TESTS=$(cd "$MODS_DIR" && printf '%s\n' coverage/tests/*-Test.grug |
     grep -v '/forwarded_' |
     awk -F/ 'NR == FNR { if ($0 !~ /^(#|$)/) skip[$0] = 1; next } !($NF in skip)' "$skip_file" - |
     paste -sd, -)

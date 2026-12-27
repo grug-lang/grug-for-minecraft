@@ -3,7 +3,7 @@ package net.grug.minecraft.forge1710.client;
 import net.grug.minecraft.core.GrugClipboardEdit;
 import net.grug.minecraft.core.GrugRunWindow;
 import net.grug.minecraft.forge1710.GrugEmptyScreen1710;
-import net.grug.minecraft.forge1710.GrugTextFieldAccess;
+import net.grug.minecraft.forge1710.GrugTextFieldAccess1710;
 import net.grug.minecraft.grug.GrugListMath;
 import net.grug.minecraft.grug.GrugOverlay;
 import net.grug.minecraft.grug.GrugOverlayGeometry;
@@ -270,8 +270,8 @@ public final class GrugOwnedScreenHost extends GuiScreen {
         field.setMaxStringLength(TEXT_FIELD_MAX_LENGTH);
         field.setText(widget.text());
         field.setFocused(false);
-        GrugTextFieldAccess.setEnabled(field, widget.active());
-        GrugTextFieldAccess.setTextColour(field, widget.textColour());
+        GrugTextFieldAccess1710.setEnabled(field, widget.active());
+        GrugTextFieldAccess1710.setTextColour(field, widget.textColour());
         return field;
     }
 
@@ -323,12 +323,12 @@ public final class GrugOwnedScreenHost extends GuiScreen {
         if (!field.getText().equals(widget.text())) {
             field.setText(widget.text());
         }
-        GrugTextFieldAccess.setEnabled(field, widget.active());
+        GrugTextFieldAccess1710.setEnabled(field, widget.active());
         if (!widget.active()) {
             // A field the mod made inactive gives the keyboard up, as it cannot take a character.
             field.setFocused(false);
         }
-        GrugTextFieldAccess.setTextColour(field, widget.textColour());
+        GrugTextFieldAccess1710.setTextColour(field, widget.textColour());
     }
 
     @Override
@@ -556,7 +556,7 @@ public final class GrugOwnedScreenHost extends GuiScreen {
      */
     private boolean editField(
             GuiTextField field, char character, int key, boolean ctrl, boolean shift) {
-        if (!field.isFocused() || !GrugTextFieldAccess.isEnabled(field)) return false;
+        if (!field.isFocused() || !GrugTextFieldAccess1710.isEnabled(field)) return false;
         String before = field.getText();
         // The field's own handler switches the four clipboard chords on the character the press
         // carries: a real control press arrives with 1, 3, 22 or 24 whatever the layout's letter

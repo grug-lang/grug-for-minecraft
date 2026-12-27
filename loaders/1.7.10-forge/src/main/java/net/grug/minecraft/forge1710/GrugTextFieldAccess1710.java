@@ -16,10 +16,10 @@ import java.util.Optional;
  * is a loader class and stays in the loader's own package, because a class in the game's package
  * would be reobfuscated to the jar root.
  */
-public final class GrugTextFieldAccess {
+public final class GrugTextFieldAccess1710 {
 
     @GrugGenerated("utility class: never instantiated")
-    private GrugTextFieldAccess() {}
+    private GrugTextFieldAccess1710() {}
 
     /**
      * Sets the colour the field draws its text in, whose alpha the API ignores. Both colours are

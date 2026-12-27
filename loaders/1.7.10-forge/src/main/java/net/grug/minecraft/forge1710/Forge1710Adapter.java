@@ -53,6 +53,7 @@ import net.minecraft.world.EnumSkyBlock;
 import net.minecraft.world.SpawnerAnimals;
 import net.minecraft.world.World;
 import net.minecraft.world.chunk.Chunk;
+import net.minecraft.world.chunk.IChunkProvider;
 
 import java.awt.image.BufferedImage;
 import java.io.File;
@@ -672,6 +673,15 @@ public class Forge1710Adapter implements ModLoaderAdapter {
         int posX = floor(x);
         int posY = floor(y);
         int posZ = floor(z);
+        // A block read loads the chunk it names, and this call must not change the world to answer.
+        // A position outside the world's height names no block in any chunk, so it keeps the empty
+        // answer.
+        if (!isOutOfHeightLimit(world, posY) && !chunkReceived(world, posX >> 4, posZ >> 4)) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    net.grug.minecraft.grug.BlockDrop.notLoadedMessage(posX >> 4, posZ >> 4));
+            return null;
+        }
         Block block = world.getBlock(posX, posY, posZ);
         int metadata = world.getBlockMetadata(posX, posY, posZ);
         Item item = block.getItemDropped(metadata, world.rand, 0);
@@ -680,6 +690,16 @@ public class Forge1710Adapter implements ModLoaderAdapter {
             return null;
         }
         return new net.grug.minecraft.grug.BlockDrop(item, count, block.damageDropped(metadata));
+    }
+
+    /**
+     * Whether this world holds the chunk. A client's provider answers that every chunk exists and
+     * hands out its empty one for a chunk the server never sent.
+     */
+    private static boolean chunkReceived(World world, int chunkX, int chunkZ) {
+        IChunkProvider provider = world.getChunkProvider();
+        return provider.chunkExists(chunkX, chunkZ)
+                && !(world.isRemote && provider.provideChunk(chunkX, chunkZ).isEmpty());
     }
 
     @Override

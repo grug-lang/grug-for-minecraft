@@ -335,8 +335,7 @@ EXCLUDED_CLASSES = {
     # game screen open.
     "GrugScreen1710",
     "GrugContainer1710",
-    "GrugGuiAccess",
-    "GrugTextFieldAccess",
+    "GrugTextFieldAccess1710",
     # The 1.7.10 block layer's NBT accessor names Minecraft types, so FML's deobfuscation tweaker
     # rewrites it as the mod jar loads and the server records its exec data against bytes no file
     # in the tree holds, for the same reason as Forge1710Adapter and GrugServerRun1710 (#2438).
