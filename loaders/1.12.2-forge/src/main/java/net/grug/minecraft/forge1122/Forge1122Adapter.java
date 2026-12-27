@@ -162,6 +162,13 @@ public class Forge1122Adapter implements ModLoaderAdapter {
         return GrugLevelKey.ofNumber(((World) levelObj).provider.getDimension());
     }
 
+    /** This version keeps a player's position at the feet. */
+    @Override
+    public Vec3 playerPosition(Object playerObj) {
+        EntityPlayer player = (EntityPlayer) playerObj;
+        return new Vec3(player.posX, player.posY, player.posZ);
+    }
+
     private static UnsupportedOperationException unimplemented(String call) {
         return new UnsupportedOperationException(
                 "the 1.12.2 adapter is a skeleton: " + call + " lands with the code that needs it");
