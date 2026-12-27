@@ -37,6 +37,7 @@ import net.minecraft.inventory.InventoryCrafting;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.crafting.CraftingManager;
+import net.minecraft.item.crafting.IRecipe;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.tileentity.TileEntity;
@@ -51,6 +52,7 @@ import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.EnumSkyBlock;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldEntitySpawner;
+import net.minecraftforge.common.ForgeHooks;
 import net.minecraftforge.fml.common.FMLCommonHandler;
 import net.minecraftforge.fml.common.ObfuscationReflectionHelper;
 import net.minecraftforge.fml.relauncher.Side;
@@ -256,8 +258,15 @@ public class Forge1122Adapter implements ModLoaderAdapter {
     public void consumeCraftingIngredients(Object blockEntityObj, double startSlot) {
         IInventory inventory = (IInventory) blockEntityObj;
         InventoryCrafting matrix = craftingMatrix(inventory, (int) startSlot);
+        // With no matching recipe, CraftingManager.getRemainingItems hands back the grid's own
+        // stacks, which would refill a slot that held one item, so ask for the container items.
+        IRecipe recipe =
+                CraftingManager.findMatchingRecipe(
+                        matrix, ((TileEntity) blockEntityObj).getWorld());
         NonNullList<ItemStack> returned =
-                CraftingManager.getRemainingItems(matrix, ((TileEntity) blockEntityObj).getWorld());
+                recipe != null
+                        ? recipe.getRemainingItems(matrix)
+                        : ForgeHooks.defaultRecipeGetRemainingItems(matrix);
         for (int i = 0; i < matrix.getSizeInventory(); i++) {
             int slot = (int) startSlot + i;
             if (!inventory.getStackInSlot(slot).isEmpty()) inventory.decrStackSize(slot, 1);
