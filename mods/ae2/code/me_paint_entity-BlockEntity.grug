@@ -38,7 +38,10 @@ export tick() {
     clean: number = me.get_saved_number("clean")
     if clean > 0 {
         me.set_saved_number("clean", 0)
-        _keep(clean - 1)
+        # The cleaned block may be removed, and with it this block entity.
+        if not _keep(clean - 1) {
+            return
+        }
     }
     _rain()
     _light()
@@ -155,7 +158,7 @@ local _tint(colour: number, lumen: bool) Color {
 }
 
 # Drops the splotches on `cleaned` and on sides with nothing solid to lie on.
-local _keep(cleaned: number) {
+local _keep(cleaned: number) bool {
     pos: BlockPos = me.block_pos()
     x: number = pos.x()
     y: number = pos.y()
@@ -173,7 +176,9 @@ local _keep(cleaned: number) {
     }
     if me.get_saved_list_size("dots") == 0 {
         level.place_block(x, y, z, "minecraft:air")
+        return false
     }
+    return true
 }
 
 local _solid_behind(level: Level, x: number, y: number, z: number, side: number) bool {

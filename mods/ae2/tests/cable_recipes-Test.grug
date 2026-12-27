@@ -36,11 +36,14 @@ export tick(ctx: TestTickContext) {
     _pair(ctx, grid, "grug:me_cable_dense_lime", "minecraft:water_bucket", "grug:me_cable_dense_fluix", "Water should wash a cable.")
     _pair(ctx, grid, "grug:me_cable_glass_pink", "minecraft:wool", "grug:me_cable_covered_fluix", "Wool should cover a glass cable.")
 
-    grid.set_item_in_slot(6, item(resource_location("grug:me_cable_covered_cyan")), 1)
-    grid.set_item_in_slot(7, item(resource_location("minecraft:redstone")), 1)
-    grid.set_item_in_slot(8, item(resource_location("minecraft:glowstone_dust")), 1)
-    grid.update_recipe_output(5)
-    ctx.assert(equals(grid.get_crafting_result_stack().unwrap().item(), item(resource_location("grug:me_cable_smart_fluix"))), "Dusts should make a covered cable smart.")
+    # Alpha 1.1.2 has no glowstone, so it has no smart cable recipe either.
+    if find_item(resource_location("minecraft:glowstone_dust")).has() {
+        grid.set_item_in_slot(6, item(resource_location("grug:me_cable_covered_cyan")), 1)
+        grid.set_item_in_slot(7, item(resource_location("minecraft:redstone")), 1)
+        grid.set_item_in_slot(8, item(resource_location("minecraft:glowstone_dust")), 1)
+        grid.update_recipe_output(5)
+        ctx.assert(equals(grid.get_crafting_result_stack().unwrap().item(), item(resource_location("grug:me_cable_smart_fluix"))), "Dusts should make a covered cable smart.")
+    }
 
     level.place_block(x + 2, y, z, "grug:me_cable_bus")
     player: Player = ctx.get_player()

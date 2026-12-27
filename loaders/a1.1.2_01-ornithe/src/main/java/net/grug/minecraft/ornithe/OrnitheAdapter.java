@@ -2023,6 +2023,15 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
         return spawnMob(levelObj, id, x, y, z, false);
     }
 
+    /** Alpha saves {@code Sheep} where a later version's registry says {@code minecraft:sheep}. */
+    private static String savedEntityName(String id) {
+        if (!id.startsWith("minecraft:") || id.length() == "minecraft:".length()) {
+            return id;
+        }
+        int start = "minecraft:".length();
+        return Character.toUpperCase(id.charAt(start)) + id.substring(start + 1);
+    }
+
     /**
      * Creates the mob and adds it to the level, recording it for the room build's item sweep only
      * when {@code track} is set, which is what {@link #spawnWorldMob} leaves off (#2128).
@@ -2030,7 +2039,7 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
     private boolean spawnMob(
             Object levelObj, String id, double x, double y, double z, boolean track) {
         World world = (World) levelObj;
-        Entity entity = Entities.createSilently(id, world);
+        Entity entity = Entities.createSilently(savedEntityName(id), world);
         if (!(entity instanceof MobEntity)) {
             return false;
         }

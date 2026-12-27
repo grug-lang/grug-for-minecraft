@@ -51,7 +51,7 @@ export on_break(world: Level, x: number, y: number, z: number) {
     }
     entity: BlockEntity = entity_opt.unwrap()
     slot_plus_one: number = entity.get_saved_number("node_slot")
-    if slot_plus_one == 0 {
+    if slot_plus_one == 0 or slot_plus_one > entity.get_store().list_size("nodes") {
         return
     }
     store: Store = entity.get_store()

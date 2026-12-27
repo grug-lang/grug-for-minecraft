@@ -3108,17 +3108,19 @@ local _batch_17(ctx: TestTickContext, level: Level, x: number, y: number, z: num
 
 local _batch_18(ctx: TestTickContext, level: Level, x: number, y: number, z: number) {
     # 288: tools_paintballs_186.json
-    grid288: BlockEntity = _grid(ctx, level, x - 6 + 8, y + 1, z - 6 + 6)
-    grid288.set_item_in_slot(0, item(resource_location("grug:me_paint_ball_purple")), 1)
-    grid288.set_item_in_slot(1, item(resource_location("grug:me_paint_ball_purple")), 1)
-    grid288.set_item_in_slot(2, item(resource_location("grug:me_paint_ball_purple")), 1)
-    grid288.set_item_in_slot(3, item(resource_location("grug:me_paint_ball_purple")), 1)
-    grid288.set_item_in_slot(4, item(resource_location("minecraft:glowstone_dust")), 1)
-    grid288.set_item_in_slot(5, item(resource_location("grug:me_paint_ball_purple")), 1)
-    grid288.set_item_in_slot(6, item(resource_location("grug:me_paint_ball_purple")), 1)
-    grid288.set_item_in_slot(7, item(resource_location("grug:me_paint_ball_purple")), 1)
-    grid288.set_item_in_slot(8, item(resource_location("grug:me_paint_ball_purple")), 1)
-    _check(ctx, grid288, 288, item(resource_location("grug:me_lumen_paint_ball_purple")), 8)
+    if find_item(resource_location("minecraft:glowstone_dust")).has() {
+        grid288: BlockEntity = _grid(ctx, level, x - 6 + 8, y + 1, z - 6 + 6)
+        grid288.set_item_in_slot(0, item(resource_location("grug:me_paint_ball_purple")), 1)
+        grid288.set_item_in_slot(1, item(resource_location("grug:me_paint_ball_purple")), 1)
+        grid288.set_item_in_slot(2, item(resource_location("grug:me_paint_ball_purple")), 1)
+        grid288.set_item_in_slot(3, item(resource_location("grug:me_paint_ball_purple")), 1)
+        grid288.set_item_in_slot(4, item(resource_location("minecraft:glowstone_dust")), 1)
+        grid288.set_item_in_slot(5, item(resource_location("grug:me_paint_ball_purple")), 1)
+        grid288.set_item_in_slot(6, item(resource_location("grug:me_paint_ball_purple")), 1)
+        grid288.set_item_in_slot(7, item(resource_location("grug:me_paint_ball_purple")), 1)
+        grid288.set_item_in_slot(8, item(resource_location("grug:me_paint_ball_purple")), 1)
+        _check(ctx, grid288, 288, item(resource_location("grug:me_lumen_paint_ball_purple")), 8)
+    }
 
     # 289: tools_paintballs_187.json
     if find_item(resource_location("minecraft:glowstone_dust")).has() {
