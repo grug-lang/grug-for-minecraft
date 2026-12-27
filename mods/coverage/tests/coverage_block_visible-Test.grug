@@ -1,10 +1,9 @@
 # An ordinary grug block, one that declares neither custom nor frame rendering, is drawn in the
-# world. The assertion is that placing it changes the frame: what it looks like is each loader's own
-# business and block_sheet_beside_vanilla pins that, so two
-# The block is coverage_block because it has a texture of its own: what a textureless one draws is
-# not asked here.
-# captures of one session are compared and this needs no golden. A loader that leaves the block's
-# geometry out of the chunk shows the wall behind it unchanged and fails.
+# world. The assertion is that placing it changes the frame: two captures of one session are
+# compared, so this needs no golden, and block_sheet_beside_vanilla pins what the block looks like.
+# A loader that leaves the block's geometry out of the chunk shows the wall behind it unchanged and
+# fails. The block is coverage_block because it has a texture of its own: what a textureless one
+# draws is not asked here.
 before: Option[Screenshot] = Option.new()
 
 # The runner tick the block was placed on, and 0 while it is not placed yet.

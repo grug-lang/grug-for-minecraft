@@ -4,6 +4,7 @@ import net.grug.minecraft.forge1122.block.entity.GrugBlockEntity;
 import net.grug.minecraft.grug.ExportFns;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugBlockData;
+import net.grug.minecraft.grug.GrugBlockUse;
 import net.grug.minecraft.grug.GrugBox;
 import net.grug.minecraft.grug.GrugDeclarations;
 import net.grug.minecraft.grug.GrugDisplayTicks;
@@ -17,11 +18,16 @@ import net.minecraft.block.BlockContainer;
 import net.minecraft.block.material.Material;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Items;
 import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.BlockRenderLayer;
 import net.minecraft.util.EnumBlockRenderType;
+import net.minecraft.util.EnumFacing;
+import net.minecraft.util.EnumHand;
 import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.RayTraceResult;
@@ -117,6 +123,67 @@ public class GrugBlock extends BlockContainer {
     @Override
     public BlockRenderLayer getRenderLayer() {
         return blockData().seeThrough() ? BlockRenderLayer.CUTOUT : BlockRenderLayer.SOLID;
+    }
+
+    /** A block's {@code placed} is server logic, run once the block and its tile are there. */
+    @Override
+    public void onBlockPlacedBy(
+            World world,
+            BlockPos pos,
+            IBlockState state,
+            EntityLivingBase placer,
+            ItemStack stack) {
+        super.onBlockPlacedBy(world, pos, state, placer, stack);
+        if (world.isRemote || !(placer instanceof EntityPlayer)) return;
+        placed(world, pos, (EntityPlayer) placer);
+    }
+
+    /** Runs the script's {@code placed} for a player's placement in the world that owns it. */
+    public void placed(World world, BlockPos pos, EntityPlayer placer) {
+        long blockHandle = Grug.createEntity(blockFileId);
+        if (blockHandle != 0) {
+            long worldId = GrugEntities.addEntity(GrugEntityType.Level, world);
+            long playerId = GrugEntities.addEntity(GrugEntityType.Player, placer);
+            ExportFns.Block_placed(
+                    blockHandle, worldId, pos.getX(), pos.getY(), pos.getZ(), playerId);
+            Grug.destroyEntity(blockHandle);
+        }
+    }
+
+    @Override
+    public boolean onBlockActivated(
+            World world,
+            BlockPos pos,
+            IBlockState state,
+            EntityPlayer player,
+            EnumHand hand,
+            EnumFacing side,
+            float hitX,
+            float hitY,
+            float hitZ) {
+        // The game asks once per hand, and the script answers a click once.
+        if (hand != EnumHand.MAIN_HAND) return false;
+        // A client only predicts: the server's copy runs the script.
+        return use(world, pos, player, world.isRemote);
+    }
+
+    /** Runs the script's {@code use}, or with {@code prediction} only asks what it would answer. */
+    public boolean use(World world, BlockPos pos, EntityPlayer player, boolean prediction) {
+        long blockHandle = Grug.createEntity(blockFileId);
+        if (blockHandle == 0) return false;
+
+        long worldId = GrugEntities.addEntity(GrugEntityType.Level, world);
+        long playerId = GrugEntities.addEntity(GrugEntityType.Player, player);
+        int x = pos.getX();
+        int y = pos.getY();
+        int z = pos.getZ();
+        boolean handled =
+                prediction
+                        ? GrugBlockUse.useAsClientPrediction(
+                                blockHandle, worldId, x, y, z, playerId)
+                        : GrugBlockUse.use(blockHandle, worldId, x, y, z, playerId);
+        Grug.destroyEntity(blockHandle);
+        return handled;
     }
 
     public int getInventorySize() {
