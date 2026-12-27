@@ -116,6 +116,12 @@ public class OrnitheEntityAccessImpl extends OrnitheEntityAccess {
             held.mineBlock(id, x, y, z);
             if (held.size <= 0) player.inventory.setItem(player.inventory.selectedSlot, null);
         }
-        if (harvests) block.afterMinedByPlayer(world, x, y, z, metadata);
+        if (!harvests) return;
+        // The a0.2.1 server has no afterMinedByPlayer, only the drop it makes.
+        if (FabricLoader.getInstance().getEnvironmentType() == EnvType.SERVER) {
+            block.dropItems(world, x, y, z, metadata);
+        } else {
+            block.afterMinedByPlayer(world, x, y, z, metadata);
+        }
     }
 }
