@@ -121,6 +121,12 @@ public class GrugBlock extends BlockWithBlockEntity {
         return data != null && (data.seeThrough() || data.slab || data.stairs);
     }
 
+    /** Whether the block declared set_shape, which makes it something other than a full cube. */
+    public boolean declaredShape() {
+        GrugBlockData data = GrugDeclarations.blockDataByFileId.get(this.blockFileId);
+        return data != null && data.hasShape;
+    }
+
     /** Whether the block declared set_liquid, which the mixins answer as not solid. */
     public boolean declaredLiquid() {
         GrugBlockData data = GrugDeclarations.blockDataByFileId.get(this.blockFileId);

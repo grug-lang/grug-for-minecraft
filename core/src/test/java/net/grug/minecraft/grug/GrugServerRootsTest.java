@@ -2,8 +2,10 @@ package net.grug.minecraft.grug;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import net.grug.minecraft.core.GrugCore;
+import net.grug.minecraft.core.GrugLightBatch;
 import net.grug.minecraft.core.ModLoaderAdapter;
 
 import org.junit.jupiter.api.AfterEach;
@@ -124,6 +126,19 @@ class GrugServerRootsTest {
                         "tick 10",
                         "tick 20"),
                 calls);
+    }
+
+    @Test
+    void leavesAnOpenLightBatchToItsOwner() {
+        GrugServerRoots.register(file("a/code/main-Server.grug", 1));
+        GrugLightBatch.begin();
+        try {
+            GrugServerRoots.generateChunk("level", 3, 5);
+
+            assertTrue(GrugLightBatch.isOpen());
+        } finally {
+            GrugLightBatch.end();
+        }
     }
 
     @Test

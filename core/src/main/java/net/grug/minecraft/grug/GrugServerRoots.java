@@ -1,5 +1,9 @@
 package net.grug.minecraft.grug;
 
+import net.grug.minecraft.core.GrugCore;
+import net.grug.minecraft.core.GrugLightBatch;
+import net.grug.minecraft.core.ModLoaderAdapter;
+
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -260,9 +264,7 @@ public final class GrugServerRoots {
                 }
                 while (!pending.isEmpty()) {
                     Chunk chunk = pending.remove();
-                    for (Root root : make()) {
-                        entities.generateChunk(root.handle, chunk.level, chunk.x, chunk.z);
-                    }
+                    generate(chunk);
                 }
             } finally {
                 pending.clear();
@@ -270,6 +272,24 @@ public final class GrugServerRoots {
             }
         } finally {
             GrugStateLock.unlock();
+        }
+    }
+
+    /**
+     * Runs one chunk's exports with the light of their writes settled once at the end, because a
+     * mod that builds a structure spends more than a script's time limit on a light update per
+     * block. An open batch belongs to whoever opened it, who settles these writes too.
+     */
+    private static void generate(Chunk chunk) {
+        ModLoaderAdapter adapter = GrugCore.getAdapter();
+        boolean batch = !GrugLightBatch.isOpen();
+        if (batch) adapter.beginBatch(chunk.level);
+        try {
+            for (Root root : make()) {
+                entities.generateChunk(root.handle, chunk.level, chunk.x, chunk.z);
+            }
+        } finally {
+            if (batch) adapter.endBatch(chunk.level);
         }
     }
 
