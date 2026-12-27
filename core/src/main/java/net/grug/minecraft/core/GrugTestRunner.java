@@ -59,6 +59,12 @@ public class GrugTestRunner {
     public static final int DEFAULT_MAX_TEST_TICKS = 200; // 10 seconds at 20 ticks/sec
 
     /**
+     * The least real time a test gets before {@link #wallLimitNanos} can end it, so a slow runner
+     * or a level reload never fails a short test.
+     */
+    static final long MIN_WALL_LIMIT_NANOS = 120_000_000_000L;
+
+    /**
      * The upper bound {@code GRUG_CI_MAX_GAME_SPEED} accepts. Every loader runs at most 10 ticks
      * for one rendered frame, so a speed beyond about 10 times the frame rate gains nothing; what a
      * loader runs at is {@link ModLoaderAdapter#maxGameSpeed()}, and this only bounds the cap.
@@ -1611,6 +1617,20 @@ public class GrugTestRunner {
                                 + " ctx.not_done()?)");
                 return;
             }
+            long elapsed = clock.getAsLong() - GrugTestState.testStartNanos;
+            if (elapsed > wallLimitNanos()) {
+                // A tick that freezes the world for a client's answer costs far more than a
+                // twentieth of a second, so the tick budget alone let one hung test on a
+                // dedicated server run for an hour (#2439).
+                fail(
+                        path,
+                        "Test exceeded "
+                                + wallLimitNanos() / 1_000_000_000L
+                                + " seconds of real time after "
+                                + (currentTick + 1)
+                                + " ticks, without finishing");
+                return;
+            }
             currentTick++;
             return;
         }
@@ -1651,6 +1671,14 @@ public class GrugTestRunner {
      */
     private long tickBudget() {
         return Math.round(GrugTestState.maxTestTicks * appliedGameSpeed);
+    }
+
+    /**
+     * The real time a test may take: twice what its tick budget takes on a clock running at normal
+     * speed, and never less than {@link #MIN_WALL_LIMIT_NANOS}.
+     */
+    private long wallLimitNanos() {
+        return Math.max(MIN_WALL_LIMIT_NANOS, GrugTestState.maxTestTicks * 100_000_000L);
     }
 
     /** Says how the budget came about when the clock was sped up, and nothing otherwise. */

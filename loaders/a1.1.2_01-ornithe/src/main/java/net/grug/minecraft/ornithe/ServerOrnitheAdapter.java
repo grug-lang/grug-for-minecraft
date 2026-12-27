@@ -264,6 +264,9 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
         menu.refreshViews();
         MENUS.put(player, menu);
 
+        // The client writes the contents into its own copy of the block entity, so the block has
+        // to reach it first: a test may have placed it in this same tick.
+        GrugServerRun.flushBlockChanges();
         Connection connection = GrugControlAlpha.connectionOfPlayer(player);
         // No joined client to show it on means a test that waits for the screen times out. There
         // is nothing else to do: only a client can draw a screen.
@@ -332,6 +335,16 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
                     }
                     menu.press(player, press, shift || GrugShiftKey.heldByTest);
                 });
+    }
+
+    /**
+     * Applies the packets the client wrote while it answered a screen input, so the menu holds the
+     * result when the host call returns. Left to the next tick, a test that asserts after a press
+     * fails here and passes in singleplayer.
+     */
+    private static boolean applied(boolean answer) {
+        GrugControlAlpha.server().applyClientWork();
+        return answer;
     }
 
     /** A redraw of a screen keeps how far each of its views was scrolled. */
@@ -831,12 +844,13 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
 
     /**
      * Clicked on the client's screen, by the client of the player who started the run (#1094). The
-     * press happens on the client and a block entity's menu click it sends is applied here by
-     * {@link #clickFromClient} on a later tick, never inside this call.
+     * press happens on the client and the menu click or press it sends is applied here by {@link
+     * #clickFromClient} before this call returns, so a test reads the result on the same tick, as
+     * it does in singleplayer.
      */
     @Override
     public boolean clickScreen(double x, double y, double button) {
-        return screens.clickScreen(x, y, (int) button);
+        return applied(screens.clickScreen(x, y, (int) button));
     }
 
     /**
@@ -1028,7 +1042,7 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
     /** Pressed on the client's screen, by the client of the player who started the run (#1094). */
     @Override
     public boolean pressScreenKey(int key, boolean ctrl, boolean shift, boolean release) {
-        return screens.pressScreenKey(key, ctrl, shift, release);
+        return applied(screens.pressScreenKey(key, ctrl, shift, release));
     }
 
     /**
@@ -1037,13 +1051,13 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
      */
     @Override
     public boolean pressScreenKeyAltgr(int key) {
-        return screens.pressScreenKeyAltgr(key);
+        return applied(screens.pressScreenKeyAltgr(key));
     }
 
     /** Turned on the client's screen, by the client of the player who started the run (#1094). */
     @Override
     public boolean scrollScreen(double x, double y, double delta) {
-        return screens.scrollScreen(x, y, delta);
+        return applied(screens.scrollScreen(x, y, delta));
     }
 
     /**
