@@ -107,9 +107,7 @@ public class GrugBlock extends BlockContainer {
     /** A block that declared set_frame_render leaves all of its geometry out of the chunk. */
     @Override
     public EnumBlockRenderType getRenderType(IBlockState state) {
-        return blockData().drawsChunkGeometry()
-                ? EnumBlockRenderType.MODEL
-                : EnumBlockRenderType.INVISIBLE;
+        return blockData().frameRender ? EnumBlockRenderType.INVISIBLE : EnumBlockRenderType.MODEL;
     }
 
     /**
