@@ -11666,4 +11666,159 @@ public class HostFunctions extends PendingHostFunctions {
         }
         return true;
     }
+
+    private static <T> T itemView(String method, long contextId, Class<T> kind) {
+        if (!requireContext(method, "item view", contextId, GrugItemViews.context())) return null;
+        Object view = GrugItemViews.context();
+        return kind.isInstance(view) ? kind.cast(view) : null;
+    }
+
+    public static void ItemTooltipContext_add_line(long contextId, String line) {
+        GrugItemViews.Tooltip tooltip =
+                itemView("ItemTooltipContext.add_line", contextId, GrugItemViews.Tooltip.class);
+        if (tooltip != null) tooltip.lines.add(line);
+    }
+
+    public static void ItemTooltipContext_append_name(long contextId, String text) {
+        GrugItemViews.Tooltip tooltip =
+                itemView("ItemTooltipContext.append_name", contextId, GrugItemViews.Tooltip.class);
+        if (tooltip != null) tooltip.nameSuffix.append(text);
+    }
+
+    public static void ItemTooltipContext_set_bar(long contextId, double fraction) {
+        String method = "ItemTooltipContext.set_bar";
+        GrugItemViews.Tooltip tooltip = itemView(method, contextId, GrugItemViews.Tooltip.class);
+        if (tooltip == null) return;
+        if (!(fraction >= 0 && fraction <= 1)) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    method + ": The fraction has to be from 0 to 1, and " + fraction + " is not.");
+            return;
+        }
+        tooltip.bar = fraction;
+    }
+
+    public static String ItemTooltipContext_get_item_name(
+            long contextId, long itemId, double damage) {
+        String method = "ItemTooltipContext.get_item_name";
+        if (itemView(method, contextId, GrugItemViews.Tooltip.class) == null) return "";
+        return withEntity(
+                method,
+                "item",
+                itemId,
+                item -> {
+                    String name = GrugCore.getAdapter().itemDisplayName(item);
+                    return name == null ? "" : name;
+                },
+                "");
+    }
+
+    public static void ItemIconContext_add_layer(long contextId, String texture, long colorId) {
+        String method = "ItemIconContext.add_layer";
+        GrugItemViews.Icon icon = itemView(method, contextId, GrugItemViews.Icon.class);
+        if (icon == null) return;
+        File file =
+                GrugResourceIndex.assetsPath(GrugCore.getAdapter().getGrugModsDirectory(), texture);
+        if (file == null || !file.isFile() || !texture.endsWith(".png")) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr, method + ": There is no texture at " + texture + ".");
+            return;
+        }
+        withEntity(
+                method,
+                "color",
+                colorId,
+                color ->
+                        icon.layers.add(
+                                String.format(
+                                        "%s#%06x", texture, ((Color) color).getRGB() & 0xFFFFFF)),
+                false);
+    }
+
+    public static void ItemIconContext_add_item_layer(long contextId, long itemId, double damage) {
+        String method = "ItemIconContext.add_item_layer";
+        GrugItemViews.Icon icon = itemView(method, contextId, GrugItemViews.Icon.class);
+        if (icon == null) return;
+        withEntity(
+                method,
+                "item",
+                itemId,
+                item -> icon.layers.add(GrugCore.getAdapter().itemName(item) + "#" + (long) damage),
+                false);
+    }
+
+    public static void ItemIconContext_add_block_box(
+            long contextId,
+            long itemId,
+            double damage,
+            double minX,
+            double minY,
+            double minZ,
+            double maxX,
+            double maxY,
+            double maxZ) {
+        String method = "ItemIconContext.add_block_box";
+        GrugItemViews.Icon icon = itemView(method, contextId, GrugItemViews.Icon.class);
+        if (icon == null) return;
+        if (!(minX <= maxX && minY <= maxY && minZ <= maxZ)) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr, method + ": the box's corners are the wrong way round.");
+            return;
+        }
+        withEntity(
+                method,
+                "item",
+                itemId,
+                item -> {
+                    StringBuilder line = new StringBuilder(GrugCore.getAdapter().itemName(item));
+                    line.append('#').append((long) damage).append(" box");
+                    for (double side : new double[] {minX, minY, minZ, maxX, maxY, maxZ}) {
+                        line.append(' ').append(GrugItemViews.number(side));
+                    }
+                    return icon.layers.add(line.toString());
+                },
+                false);
+    }
+
+    public static boolean ItemIconContext_is_shift_down(long contextId) {
+        String method = "ItemIconContext.is_shift_down";
+        if (itemView(method, contextId, GrugItemViews.Icon.class) == null) return false;
+        return GrugShiftKey.down();
+    }
+
+    public static String TestTickContext_item_tooltip(long contextId, long stackId) {
+        String method = "TestTickContext.item_tooltip";
+        if (!requireTickContext(method, contextId)) return "";
+        return withStack(
+                method,
+                stackId,
+                stack -> String.join("\n", GrugItemViews.tooltip(stack).lines),
+                "");
+    }
+
+    public static String TestTickContext_item_name_suffix(long contextId, long stackId) {
+        String method = "TestTickContext.item_name_suffix";
+        if (!requireTickContext(method, contextId)) return "";
+        return withStack(
+                method,
+                stackId,
+                stack -> GrugItemViews.tooltip(stack).nameSuffix.toString(),
+                "");
+    }
+
+    public static double TestTickContext_item_bar(long contextId, long stackId) {
+        String method = "TestTickContext.item_bar";
+        if (!requireTickContext(method, contextId)) return -1;
+        return withStack(method, stackId, stack -> GrugItemViews.tooltip(stack).bar, -1.0);
+    }
+
+    public static String TestTickContext_item_icon(long contextId, long stackId) {
+        String method = "TestTickContext.item_icon";
+        if (!requireTickContext(method, contextId)) return "";
+        return withStack(
+                method,
+                stackId,
+                stack -> String.join("\n", GrugItemViews.icon(stack).layers),
+                "");
+    }
 }

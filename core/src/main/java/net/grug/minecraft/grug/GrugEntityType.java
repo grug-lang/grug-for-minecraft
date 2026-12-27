@@ -51,7 +51,9 @@ public enum GrugEntityType {
     RenderBoundsContext,
     Store,
     ItemUseContext,
-    RayHit;
+    RayHit,
+    ItemTooltipContext,
+    ItemIconContext;
 
     private static final GrugEntityType[] values = GrugEntityType.values();
 

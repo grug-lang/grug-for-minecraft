@@ -155,49 +155,6 @@ class PendingHostFunctions {
         unsupported("GUI.add_stack_slot");
     }
 
-    public static void ItemIconContext_add_block_box(
-            long a0,
-            long a1,
-            double a2,
-            double a3,
-            double a4,
-            double a5,
-            double a6,
-            double a7,
-            double a8) {
-        unsupported("ItemIconContext.add_block_box");
-    }
-
-    public static void ItemIconContext_add_item_layer(long a0, long a1, double a2) {
-        unsupported("ItemIconContext.add_item_layer");
-    }
-
-    public static void ItemIconContext_add_layer(long a0, String a1, long a2) {
-        unsupported("ItemIconContext.add_layer");
-    }
-
-    public static boolean ItemIconContext_is_shift_down(long a0) {
-        unsupported("ItemIconContext.is_shift_down");
-        return false;
-    }
-
-    public static void ItemTooltipContext_add_line(long a0, String a1) {
-        unsupported("ItemTooltipContext.add_line");
-    }
-
-    public static void ItemTooltipContext_append_name(long a0, String a1) {
-        unsupported("ItemTooltipContext.append_name");
-    }
-
-    public static String ItemTooltipContext_get_item_name(long a0, long a1, double a2) {
-        unsupported("ItemTooltipContext.get_item_name");
-        return "";
-    }
-
-    public static void ItemTooltipContext_set_bar(long a0, double a1) {
-        unsupported("ItemTooltipContext.set_bar");
-    }
-
     public static void PrimedBlock_discard(long a0) {
         unsupported("PrimedBlock.discard");
     }
@@ -246,26 +203,6 @@ class PendingHostFunctions {
     public static void TestTickContext_dispense(
             long a0, long a1, double a2, double a3, double a4, double a5) {
         unsupported("TestTickContext.dispense");
-    }
-
-    public static double TestTickContext_item_bar(long a0, long a1) {
-        unsupported("TestTickContext.item_bar");
-        return 0;
-    }
-
-    public static String TestTickContext_item_icon(long a0, long a1) {
-        unsupported("TestTickContext.item_icon");
-        return "";
-    }
-
-    public static String TestTickContext_item_name_suffix(long a0, long a1) {
-        unsupported("TestTickContext.item_name_suffix");
-        return "";
-    }
-
-    public static String TestTickContext_item_tooltip(long a0, long a1) {
-        unsupported("TestTickContext.item_tooltip");
-        return "";
     }
 
     public static double TestTickContext_primed_block_count(
