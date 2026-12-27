@@ -54,6 +54,7 @@ notify_liquid-Test.grug
 on_break-Test.grug
 redstone_signal-Test.grug
 restore_dimension_a_leaves_nether-Test.grug
+restore_dimension_b_returns-Test.grug
 set_dimension-Test.grug
 set_light-Test.grug
 set_time-Test.grug
