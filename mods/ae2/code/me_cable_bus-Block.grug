@@ -3066,9 +3066,10 @@ local _craft_button(entity: BlockEntity, side: number, player: Player, verb: str
     } else if verb == "terminal" {
         _part_screen(entity, side, player)
     } else if verb == "amount" {
-        if not _type_amount(entity, side, argument) {
-            _amount_screen(entity, side, player)
-        }
+        # Drawn again even when the text was kept, so that this draw follows any the live ticker
+        # made of the older amount and the client's field ends on what was typed.
+        _type_amount(entity, side, argument)
+        _amount_screen(entity, side, player)
     } else if _amount_step(verb) != 0 {
         key: string = _side_number("craft_amount_", side)
         entity.set_saved_number(key, _add_quantity(entity.get_saved_number(key), _amount_step(verb)))
@@ -3212,24 +3213,22 @@ local _add_quantity(value: number, step: number) number {
 }
 
 # What GuiCraftAmount.keyTyped keeps: whole numbers of at most 16 characters inside the int range,
-# with an empty field and a negative number read as nothing to craft and 1. Answers false when the
-# field has to be drawn again because the text was not kept as typed.
-local _type_amount(entity: BlockEntity, side: number, text: string) bool {
+# with an empty field and a negative number read as nothing to craft and 1.
+local _type_amount(entity: BlockEntity, side: number, text: string) {
     key: string = _side_number("craft_amount_", side)
     if text == "" {
         entity.set_saved_number(key, 0)
-        return true
+        return
     }
     value: Option[number] = String.to_integer(text)
     if not value.has() or String.length(text) > 16 or value.unwrap() > 2147483647 {
-        return false
+        return
     }
     if value.unwrap() < 0 {
         entity.set_saved_number(key, 1)
-        return false
+        return
     }
     entity.set_saved_number(key, value.unwrap())
-    return String.from_number(value.unwrap()) == text
 }
 
 local _amount_screen(entity: BlockEntity, side: number, player: Player) {

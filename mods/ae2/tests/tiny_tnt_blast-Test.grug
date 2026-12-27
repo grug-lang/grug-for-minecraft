@@ -17,6 +17,9 @@ export tick(ctx: TestTickContext) {
     player: Player = ctx.get_player()
 
     if step == 0 {
+        # These blocks are at the height of the usual room's ceiling, whose stone the blast would
+        # break and drop as well.
+        ctx.set_box_radius(5)
         level.place_block(x, y - 1, z, "minecraft:stone")
         level.place_block(x + 1, y, z, "minecraft:stone")
         level.place_block(x, y + 1, z, "minecraft:stone")
