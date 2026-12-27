@@ -137,6 +137,7 @@ public abstract class MinecraftMixin implements GrugClientAccess {
         // A GUI packet a server sent arrives on the network side too, so the screen it opens is
         // installed here, on the thread that draws (#1098).
         ClientGrugScreens.applyPending((Minecraft) (Object) this);
+        net.grug.minecraft.ornithe.client.ClientHotbarData.apply((Minecraft) (Object) this);
         GrugControlAlphaClient.onClientTick((Minecraft) (Object) this, grug$hooks);
         GrugOverlayHost.pollWorldKeys((Minecraft) (Object) this);
     }

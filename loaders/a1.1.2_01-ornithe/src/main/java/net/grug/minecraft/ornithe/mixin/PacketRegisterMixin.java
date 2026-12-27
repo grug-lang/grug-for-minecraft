@@ -3,6 +3,7 @@ package net.grug.minecraft.ornithe.mixin;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.ornithe.block.entity.GrugSavedDataPacket;
 import net.grug.minecraft.ornithe.control.GrugControlPacket;
+import net.grug.minecraft.ornithe.gui.GrugHotbarDataPacket;
 import net.grug.minecraft.ornithe.gui.GrugScreenClickPacket;
 import net.grug.minecraft.ornithe.gui.GrugScreenClosePacket;
 import net.grug.minecraft.ornithe.gui.GrugScreenContentPacket;
@@ -45,5 +46,7 @@ public abstract class PacketRegisterMixin {
         // The click whose screen is the client's own in this generation (#1494): the server makes
         // the click in its world and sends this, which the client runs on its own copy.
         register(GrugUseBlockPacket.ID, GrugUseBlockPacket.class);
+        // The data of the hotbar's stacks, which the inventory packets leave out (#2439).
+        register(GrugHotbarDataPacket.ID, GrugHotbarDataPacket.class);
     }
 }

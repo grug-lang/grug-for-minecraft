@@ -21,6 +21,8 @@ import net.grug.minecraft.core.GrugTestPlayerMove;
 import net.grug.minecraft.core.GrugUseBlockFace;
 import net.grug.minecraft.core.GrugWorldRevision;
 import net.grug.minecraft.grug.Grug;
+import net.grug.minecraft.core.GrugCore;
+import net.grug.minecraft.grug.GrugStore;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugItemView;
 import net.grug.minecraft.grug.GrugScreenshots;
@@ -31,6 +33,7 @@ import net.grug.minecraft.gui.GrugShiftKey;
 import net.grug.minecraft.ornithe.block.GrugBlock;
 import net.grug.minecraft.ornithe.block.entity.GrugBlockEntity;
 import net.grug.minecraft.ornithe.control.GrugControlAlpha;
+import net.grug.minecraft.ornithe.gui.GrugHotbarDataPacket;
 import net.grug.minecraft.ornithe.gui.GrugScreenContentPacket;
 import net.grug.minecraft.ornithe.gui.GrugScreenOpenPacket;
 import net.grug.minecraft.ornithe.gui.GrugUseBlockPacket;
@@ -375,6 +378,33 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
                     view.visibleRows = before.visibleRows;
                 }
             }
+        }
+    }
+
+    /** What each joined player's client was last told about its hotbar's stack data. */
+    private static final Map<PlayerEntity, String> HOTBAR_DATA = new WeakHashMap<>();
+
+    /** Sends a joined client the data of its hotbar stacks when any of it changed (#2439). */
+    public static void syncHotbarData(Object playerObj) {
+        if (!(playerObj instanceof PlayerEntity)) {
+            return;
+        }
+        PlayerEntity player = (PlayerEntity) playerObj;
+        GrugHotbarDataPacket packet = new GrugHotbarDataPacket();
+        StringBuilder text = new StringBuilder();
+        for (int slot = 0; slot < GrugHotbarDataPacket.SLOTS; slot++) {
+            ItemStack stack = player.inventory.items[slot];
+            String id = stack == null ? null : GrugCore.getAdapter().stacks().dataId(stack);
+            if (id != null) {
+                packet.put(slot, stack.id, id);
+                text.append(slot).append(':').append(stack.id).append(':').append(id);
+                text.append(GrugStore.signature(id)).append('|');
+            }
+        }
+        String now = text.toString();
+        if (!now.equals(HOTBAR_DATA.getOrDefault(player, ""))) {
+            HOTBAR_DATA.put(player, now);
+            sendToPlayer(player, packet);
         }
     }
 

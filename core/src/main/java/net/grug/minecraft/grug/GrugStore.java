@@ -1,5 +1,8 @@
 package net.grug.minecraft.grug;
 
+import java.io.DataInput;
+import java.io.DataOutput;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -150,6 +153,60 @@ public final class GrugStore {
             text.append(';');
         }
         return text.toString();
+    }
+
+    /**
+     * Writes the numbers and texts of a stack data id's rows, for a client that draws from its own
+     * copy of a server's stack. Items and stacks are handles of one game process, so they stay.
+     */
+    public static synchronized void writeBag(String id, DataOutput out) throws IOException {
+        Map<String, Row> bag = rowsOf(id);
+        out.writeInt(bag.size());
+        for (Map.Entry<String, Row> entry : new TreeMap<>(bag).entrySet()) {
+            Row row = entry.getValue();
+            out.writeUTF(entry.getKey());
+            out.writeDouble(row.number);
+            out.writeInt(row.records == null ? -1 : row.records.size());
+            if (row.records == null) continue;
+            for (Record record : row.records) {
+                out.writeInt(record.numbers.size());
+                for (Map.Entry<String, Double> number : record.numbers.entrySet()) {
+                    out.writeUTF(number.getKey());
+                    out.writeDouble(number.getValue());
+                }
+                out.writeInt(record.texts.size());
+                for (Map.Entry<String, String> text : record.texts.entrySet()) {
+                    out.writeUTF(text.getKey());
+                    out.writeUTF(text.getValue());
+                }
+            }
+        }
+    }
+
+    /** Replaces a stack data id's rows with what {@link #writeBag} wrote. */
+    public static synchronized void readBag(String id, DataInput in) throws IOException {
+        GrugStore bag = forBag(id);
+        bag.rows.clear();
+        for (int rowsLeft = in.readInt(); rowsLeft > 0; rowsLeft--) {
+            String key = in.readUTF();
+            double value = in.readDouble();
+            int size = in.readInt();
+            Row row = new Row(size < 0 ? null : new ArrayList<>());
+            row.number = value;
+            for (int i = 0; i < size; i++) {
+                Record record = new Record();
+                for (int left = in.readInt(); left > 0; left--) {
+                    String name = in.readUTF();
+                    record.numbers.put(name, in.readDouble());
+                }
+                for (int left = in.readInt(); left > 0; left--) {
+                    String name = in.readUTF();
+                    record.texts.put(name, in.readUTF());
+                }
+                row.records.add(record);
+            }
+            bag.rows.put(key, row);
+        }
     }
 
     /** Drops every mod's rows, so a test starts from none, as a fresh save does. */

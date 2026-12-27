@@ -40,6 +40,7 @@ public final class ClientGrugScreens implements ClientModInitializer {
         GrugScreenOpenPacket.clientHandler = ClientGrugScreens::queueOpen;
         GrugScreenContentPacket.clientHandler = ClientGrugScreens::queueContents;
         GrugUseBlockPacket.clientHandler = ClientGrugScreens::queueUseBlock;
+        ClientHotbarData.install();
     }
 
     /**

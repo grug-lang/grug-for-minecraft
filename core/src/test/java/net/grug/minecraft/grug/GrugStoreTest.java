@@ -11,6 +11,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+
 /** The rows behind the grug {@code Store} class (#1836, #2439). */
 class GrugStoreTest {
     @AfterEach
@@ -30,6 +36,28 @@ class GrugStoreTest {
         store.setNumber("n", 1);
         GrugStore.clearAll();
         assertFalse(GrugStore.forMod("a").has("n"));
+    }
+
+    @Test
+    void aBagCrossesAStreamWithItsNumbersAndTexts() throws IOException {
+        GrugStore bag = GrugStore.forBag("from");
+        bag.setNumber("n", 2);
+        bag.listAppend("l");
+        bag.setListNumber("l", 0, "x", 5);
+        bag.setListText("l", 0, "y", "text");
+        bag.setListItem("l", 0, "i", new Object());
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        GrugStore.writeBag("from", new DataOutputStream(bytes));
+        GrugStore.forBag("to").setNumber("stale", 1);
+        GrugStore.readBag(
+                "to", new DataInputStream(new ByteArrayInputStream(bytes.toByteArray())));
+        GrugStore copy = GrugStore.forBag("to");
+        assertFalse(copy.has("stale"));
+        assertEquals(2, copy.getNumber("n"));
+        assertEquals(1, copy.listSize("l"));
+        assertEquals(5, copy.getListNumber("l", 0, "x"));
+        assertEquals("text", copy.getListText("l", 0, "y"));
+        assertNull(copy.getListItem("l", 0, "i"));
     }
 
     @Test
