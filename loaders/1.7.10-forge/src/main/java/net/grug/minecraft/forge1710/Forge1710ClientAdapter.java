@@ -1,6 +1,7 @@
 package net.grug.minecraft.forge1710;
 
 import net.grug.minecraft.core.GrugRenderSettle;
+import net.grug.minecraft.core.GrugServerPark;
 import net.grug.minecraft.core.GrugTestCamera;
 import net.grug.minecraft.core.GrugTestOrigin;
 import net.grug.minecraft.core.GrugTestPlayerMove;
@@ -9,12 +10,14 @@ import net.grug.minecraft.core.GrugTestPlayerSnap;
 import net.grug.minecraft.core.GrugTestScreens;
 import net.grug.minecraft.core.GrugUseBlockFace;
 import net.grug.minecraft.core.GrugWorldReady;
+import net.grug.minecraft.forge1710.client.GrugContainer1710;
 import net.grug.minecraft.forge1710.client.GrugOverlayHost;
 import net.grug.minecraft.forge1710.client.GrugOwnedScreenHost;
 import net.grug.minecraft.forge1710.client.GrugScreen1710;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugBlockUse;
 import net.grug.minecraft.grug.GrugGenerated;
+import net.grug.minecraft.grug.GrugLevelKey;
 import net.grug.minecraft.grug.GrugOwnedScreen;
 import net.grug.minecraft.grug.GrugReference;
 import net.grug.minecraft.grug.GrugScreenshots;
@@ -24,6 +27,7 @@ import net.minecraft.block.Block;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.audio.PositionedSoundRecord;
 import net.minecraft.client.entity.EntityPlayerSP;
+import net.minecraft.client.gui.GuiDownloadTerrain;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.client.gui.inventory.GuiContainer;
@@ -32,10 +36,12 @@ import net.minecraft.client.renderer.RenderGlobal;
 import net.minecraft.client.renderer.WorldRenderer;
 import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.Blocks;
 import net.minecraft.inventory.IInventory;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.ChatComponentText;
 import net.minecraft.util.ResourceLocation;
@@ -50,6 +56,7 @@ import java.lang.reflect.Field;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
 /**
  * The 1.7.10 Forge adapter of a running client: everything that names a client-only class.
@@ -59,17 +66,70 @@ import java.util.List;
  * name one. The split is the shape 1.2.5 already uses, and it is what lets the client leg run the
  * suite while the dedicated leg keeps starting the server (#2438, #3039).
  *
- * <p>This loader's client drives the runner against its own world on the client thread, as 1.2.5's
- * does. 1.7.10's integrated server does not receive the room a test builds, so nothing here waits
- * on a server-side copy of an edit.
+ * <p>The runner ticks on the client thread while the integrated server is parked between two of its
+ * ticks ({@link #SERVER_PARK}), so one call can act on both sides: the test's level, blocks and
+ * inventories are the server's, and screens, frames and the test player's pose are the client's. A
+ * client joined to a remote server has only its own.
  */
 public class Forge1710ClientAdapter extends Forge1710Adapter {
 
+    /** Parks the integrated server while the runner's tick runs on the client thread. */
+    static final GrugServerPark SERVER_PARK = new GrugServerPark();
+
     // --- Level and player ---
 
+    /** The server's world of the player's dimension, or the client's own on a remote server. */
     @Override
     public Object getLevel() {
+        Minecraft mc = minecraft();
+        MinecraftServer server = integratedServer();
+        if (server == null || mc.theWorld == null) {
+            return mc.theWorld;
+        }
+        return server.worldServerForDimension(mc.theWorld.provider.dimensionId);
+    }
+
+    @Override
+    public Object clientLevel() {
         return minecraft().theWorld;
+    }
+
+    @GrugGenerated("a client with no integrated server joined a remote one: no 1.7.10 leg does")
+    private static MinecraftServer integratedServer() {
+        return minecraft().isIntegratedServerRunning() ? MinecraftServer.getServer() : null;
+    }
+
+    /**
+     * The server's copy of a player: the one whose inventory the game's rules read and write. A
+     * client with no server of its own has only the player it was handed.
+     */
+    @GrugGenerated("the no-server and no-such-player arms: a test's player is on its server")
+    private static EntityPlayer serverSide(Object playerObj) {
+        EntityPlayer player = (EntityPlayer) playerObj;
+        MinecraftServer server = integratedServer();
+        if (player instanceof EntityPlayerMP || server == null) {
+            return player;
+        }
+        EntityPlayerMP found =
+                server.getConfigurationManager().getPlayerByUsername(player.getCommandSenderName());
+        return found == null ? player : found;
+    }
+
+    /**
+     * Writes both copies of a player's inventory, so a read in the same tick sees the write on
+     * either side and the next sync has nothing to undo.
+     */
+    @GrugGenerated("the no-client-player arm: a test's player is in its world")
+    private static void onBothSides(Object playerObj, Consumer<EntityPlayer> write) {
+        EntityPlayer server = serverSide(playerObj);
+        write.accept(server);
+        EntityPlayer client =
+                playerObj instanceof EntityPlayerMP
+                        ? minecraft().thePlayer
+                        : (EntityPlayer) playerObj;
+        if (client != null && client != server) {
+            write.accept(client);
+        }
     }
 
     @GrugGenerated("asked only for a remote world's block entity: no 1.7.10 leg joins a server")
@@ -124,47 +184,56 @@ public class Forge1710ClientAdapter extends Forge1710Adapter {
 
     @Override
     public Object getHeldItem(Object playerObj) {
-        ItemStack stack = ((EntityPlayer) playerObj).inventory.getCurrentItem();
+        ItemStack stack = serverSide(playerObj).inventory.getCurrentItem();
         return stack != null ? stack.getItem() : null;
     }
 
     @Override
     public void setHeldItem(Object playerObj, Object itemObj) {
-        net.minecraft.entity.player.InventoryPlayer inventory =
-                ((EntityPlayer) playerObj).inventory;
-        inventory.setInventorySlotContents(
-                inventory.currentItem, itemObj == null ? null : new ItemStack((Item) itemObj));
+        onBothSides(
+                playerObj,
+                player ->
+                        player.inventory.setInventorySlotContents(
+                                player.inventory.currentItem,
+                                itemObj == null ? null : new ItemStack((Item) itemObj)));
     }
 
     @Override
     public void setHeldItemCount(Object playerObj, int count) {
-        ItemStack stack = ((EntityPlayer) playerObj).inventory.getCurrentItem();
-        if (stack != null) {
-            stack.stackSize = count;
-        }
+        onBothSides(
+                playerObj,
+                player -> {
+                    ItemStack stack = player.inventory.getCurrentItem();
+                    if (stack != null) {
+                        stack.stackSize = count;
+                    }
+                });
     }
 
     @Override
     public double getHeldCount(Object playerObj) {
-        ItemStack stack = ((EntityPlayer) playerObj).inventory.getCurrentItem();
+        ItemStack stack = serverSide(playerObj).inventory.getCurrentItem();
         return stack == null ? 0.0 : stack.stackSize;
     }
 
     @Override
+    public void giveItemCountToPlayer(Object playerObj, Object itemObj, int count) {
+        onBothSides(playerObj, player -> super.giveItemCountToPlayer(player, itemObj, count));
+    }
+
+    @Override
+    public double countInventoryItem(Object playerObj, Object itemObj) {
+        return super.countInventoryItem(serverSide(playerObj), itemObj);
+    }
+
+    @Override
     public void clearInventoryOf(Object playerObj) {
-        net.minecraft.entity.player.InventoryPlayer inventory =
-                ((EntityPlayer) playerObj).inventory;
-        for (int slot = 0; slot < inventory.getSizeInventory(); slot++) {
-            inventory.setInventorySlotContents(slot, null);
-        }
-        inventory.currentItem = 0;
+        onBothSides(playerObj, player -> super.clearInventoryOf(player));
     }
 
     @Override
     public void healOf(Object playerObj) {
-        EntityPlayer player = (EntityPlayer) playerObj;
-        // heal adds and clamps at the maximum, so asking for the maximum fills it.
-        player.heal(player.getMaxHealth());
+        onBothSides(playerObj, player -> super.healOf(player));
     }
 
     // --- Screens ---
@@ -177,20 +246,31 @@ public class Forge1710ClientAdapter extends Forge1710Adapter {
         }
         // The player's own inventory is window 0, so the container a click belongs to is the
         // player's own rather than whatever this client had open before (#1094).
-        player.openContainer = player.inventoryContainer;
-        minecraft().displayGuiScreen(new GuiInventory(player));
+        onBothSides(player, Forge1710ClientAdapter::dropContainer);
+        minecraft().displayGuiScreen(new GuiInventory(minecraft().thePlayer));
     }
 
     @Override
     public void closeOpenScreenForTest() {
         EntityPlayer player = minecraft().thePlayer;
         if (player != null) {
-            player.openContainer = player.inventoryContainer;
+            onBothSides(player, Forge1710ClientAdapter::dropContainer);
         }
         // Not null: a headless client is never the active window, so 1.7.10's focus check would put
         // its in-game menu up over the next frame and pause the world behind it. See
         // GrugEmptyScreen1710.
         minecraft().displayGuiScreen(new GrugEmptyScreen1710());
+    }
+
+    /**
+     * Leaves a player with no open block screen. No packet is sent: one would reach the client
+     * after the screen that replaces this one and close that.
+     */
+    private static void dropContainer(EntityPlayer player) {
+        if (player.openContainer != player.inventoryContainer) {
+            player.openContainer.onContainerClosed(player);
+            player.openContainer = player.inventoryContainer;
+        }
     }
 
     @Override
@@ -224,7 +304,8 @@ public class Forge1710ClientAdapter extends Forge1710Adapter {
 
     @Override
     public double maxGameSpeed() {
-        return CLIENT_TICKS_PER_FRAME;
+        // The integrated server's clock cannot be raised here, and the runner ticks with it.
+        return integratedServer() != null ? 1 : CLIENT_TICKS_PER_FRAME;
     }
 
     @Override
@@ -628,16 +709,45 @@ public class Forge1710ClientAdapter extends Forge1710Adapter {
         return false;
     }
 
+    /** The id of the last container opened, which the server and its client name a window by. */
+    private int windowId = 0;
+
+    /**
+     * Opens a mod's screen on the client over a container the server holds, so a click moves the
+     * server's items and takes its crafted output.
+     */
     @Override
     public void openGui(Object playerObj, Object blockEntityObj, Object guiBuilderObj) {
-        TileEntity blockEntity = (TileEntity) blockEntityObj;
+        TileEntity tile = (TileEntity) blockEntityObj;
+        GrugGuiBuilder layout = (GrugGuiBuilder) guiBuilderObj;
+        Minecraft mc = minecraft();
+        int x = tile.xCoord;
+        int y = tile.yCoord;
+        int z = tile.zCoord;
+        EntityPlayer player = serverSide(playerObj);
+        if (!(player instanceof EntityPlayerMP)) {
+            GrugScreen1710.open(player, (IInventory) tile, layout, x, y, z, 0);
+            return;
+        }
+        EntityPlayerMP server = (EntityPlayerMP) player;
+        IInventory serverInventory = (IInventory) server.worldObj.getTileEntity(x, y, z);
+        TileEntity clientTile = mc.theWorld.getTileEntity(x, y, z);
+        dropContainer(server);
+        GrugContainer1710 container =
+                new GrugContainer1710(server, serverInventory, layout, server.worldObj, x, y, z);
+        windowId = windowId % 100 + 1;
+        container.windowId = windowId;
+        server.openContainer = container;
         GrugScreen1710.open(
-                (EntityPlayer) playerObj,
-                (IInventory) blockEntityObj,
-                (GrugGuiBuilder) guiBuilderObj,
-                blockEntity.xCoord,
-                blockEntity.yCoord,
-                blockEntity.zCoord);
+                mc.thePlayer,
+                clientTile instanceof IInventory ? (IInventory) clientTile : serverInventory,
+                layout,
+                x,
+                y,
+                z,
+                windowId);
+        // Sends the container's contents, which the client reads after the screen above is open.
+        container.onCraftGuiOpened(server);
     }
 
     @Override
@@ -645,7 +755,8 @@ public class Forge1710ClientAdapter extends Forge1710Adapter {
     public void useBlockForTest(Object levelObj, double x, double y, double z) {
         if (refuseWithoutAClient("TestTickContext.use_block")) return;
         World world = (World) levelObj;
-        EntityPlayer player = minecraft().thePlayer;
+        EntityPlayer viewer = minecraft().thePlayer;
+        EntityPlayer player = viewer == null || world.isRemote ? viewer : serverSide(viewer);
         int blockX = floor(x);
         int blockY = floor(y);
         int blockZ = floor(z);
@@ -663,9 +774,8 @@ public class Forge1710ClientAdapter extends Forge1710Adapter {
             return;
         }
         renderSettle.noteBusy();
-        // Called on the block itself: the player controller would tell the integrated server,
-        // whose world never saw the test room and would send its own blocks back.
-        int side = GrugUseBlockFace.face(testPlayerEye(player), blockX, blockY, blockZ);
+        // Called on the block itself, on the world the caller named.
+        int side = GrugUseBlockFace.face(testPlayerEye(viewer), blockX, blockY, blockZ);
         boolean handled =
                 block.onBlockActivated(
                         world, blockX, blockY, blockZ, player, side, 0.5F, 0.5F, 0.5F);
@@ -703,21 +813,22 @@ public class Forge1710ClientAdapter extends Forge1710Adapter {
 
     @Override
     public Object carriedItem() {
-        ItemStack stack = minecraft().thePlayer.inventory.getItemStack();
+        ItemStack stack = serverSide(minecraft().thePlayer).inventory.getItemStack();
         return stack == null ? null : stack.getItem();
     }
 
     @Override
     public void setCarriedItem(Object itemObj) {
-        minecraft()
-                .thePlayer
-                .inventory
-                .setItemStack(itemObj == null ? null : new ItemStack((Item) itemObj));
+        onBothSides(
+                minecraft().thePlayer,
+                player ->
+                        player.inventory.setItemStack(
+                                itemObj == null ? null : new ItemStack((Item) itemObj)));
     }
 
     @Override
     public void deleteCarriedItem() {
-        minecraft().thePlayer.inventory.setItemStack(null);
+        setCarriedItem(null);
     }
 
     @Override
@@ -884,15 +995,77 @@ public class Forge1710ClientAdapter extends Forge1710Adapter {
         player.setPositionAndRotation(
                 x, y + GrugTestOrigin.EYE_HEIGHT, z, player.rotationYaw, player.rotationPitch);
         GrugTestPlayerPin.retarget(x, y, z);
+        EntityPlayer server = serverSide(player);
+        if (server instanceof EntityPlayerMP) {
+            // Told to the server too, so it does not judge the move as too fast and pull it back.
+            ((EntityPlayerMP) server)
+                    .playerNetServerHandler.setPlayerLocation(
+                            x, y, z, player.rotationYaw, player.rotationPitch);
+        }
         return true;
     }
 
-    /**
-     * The runner drives the client's copy of the world here, and only the integrated server can
-     * move the player to another dimension, so this loader answers that it did not.
-     */
     @Override
     public boolean setDimensionForTest(String dimension) {
+        return setDimensionForTest(dimension, "TestTickContext.set_dimension");
+    }
+
+    /**
+     * Moves the server's player to the same position in another of the game's dimensions, without
+     * building a portal there, and waits for the client to arrive.
+     */
+    @Override
+    @GrugGenerated(
+            "the arms of a travel that cannot happen: no player, no server, a client that never"
+                    + " arrives")
+    public boolean setDimensionForTest(String dimension, String caller) {
+        GrugLevelKey.Parsed parsed = GrugLevelKey.parse(dimension);
+        MinecraftServer server = integratedServer();
+        if (parsed == null
+                || !parsed.numbered()
+                || parsed.number() < -1
+                || parsed.number() > 1
+                || server == null
+                || minecraft().thePlayer == null) {
+            return false;
+        }
+        int target = parsed.number();
+        EntityPlayer player = serverSide(minecraft().thePlayer);
+        if (!(player instanceof EntityPlayerMP)) {
+            return false;
+        }
+        if (player.dimension != target) {
+            GrugDimensionTravel1710.move(server, (EntityPlayerMP) player, target);
+        }
+        blockSync.forgetAll();
+        renderSettle.noteBusy();
+        return awaitDimension(target, caller);
+    }
+
+    private static final long DESTINATION_TIMEOUT_NANOS = 20_000_000_000L;
+
+    /**
+     * Ticks the server and reads its packets until the client is in the dimension with the ground
+     * around its player loaded. The runner's tick is what holds the server parked, so it is let go
+     * here and taken again for each of the server's ticks.
+     */
+    @GrugGenerated("the timeout and the not-parked arms: a healthy travel takes neither")
+    private boolean awaitDimension(int target, String caller) {
+        Minecraft mc = minecraft();
+        long deadline = System.nanoTime() + DESTINATION_TIMEOUT_NANOS;
+        while (System.nanoTime() < deadline) {
+            SERVER_PARK.release();
+            while (!SERVER_PARK.take() && System.nanoTime() < deadline) {}
+            mc.playerController.updateController();
+            if (mc.theWorld != null
+                    && mc.theWorld.provider.dimensionId == target
+                    && !(mc.currentScreen instanceof GuiDownloadTerrain)
+                    && isWorldReady(mc.thePlayer)) {
+                return true;
+            }
+        }
+        Grug.hostFunctionErrorHappened(
+                Grug.statePtr, caller + ": the client did not arrive in the destination.");
         return false;
     }
 

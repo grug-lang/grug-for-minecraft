@@ -44,7 +44,13 @@ public class GrugScreen1710 extends GuiContainer {
 
     /** Opens the screen for the local singleplayer client. */
     public static void open(
-            EntityPlayer player, IInventory inventory, GrugGuiBuilder layout, int x, int y, int z) {
+            EntityPlayer player,
+            IInventory inventory,
+            GrugGuiBuilder layout,
+            int x,
+            int y,
+            int z,
+            int windowId) {
         if (!(player instanceof EntityPlayerSP)) {
             Grug.hostFunctionErrorHappened(
                     Grug.statePtr,
@@ -55,6 +61,7 @@ public class GrugScreen1710 extends GuiContainer {
 
         GrugContainer1710 container =
                 new GrugContainer1710(player, inventory, layout, player.worldObj, x, y, z);
+        container.windowId = windowId;
         player.openContainer = container;
         Minecraft.getMinecraft().displayGuiScreen(new GrugScreen1710(container, layout));
     }
