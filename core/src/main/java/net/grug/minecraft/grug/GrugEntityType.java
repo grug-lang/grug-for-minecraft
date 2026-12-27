@@ -53,7 +53,8 @@ public enum GrugEntityType {
     ItemUseContext,
     RayHit,
     ItemTooltipContext,
-    ItemIconContext;
+    ItemIconContext,
+    BreakSpeedContext;
 
     private static final GrugEntityType[] values = GrugEntityType.values();
 

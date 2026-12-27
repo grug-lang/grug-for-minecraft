@@ -317,6 +317,13 @@ public final class GrugEntities {
             long exportFnId,
             List<GrugObject> owner,
             Object initializingBlockEntity) {
+        runWithOwner(
+                owner, initializingBlockEntity, () -> Grug.callExportFn(entityHandle, exportFnId));
+    }
+
+    /** Runs a call into the VM whose new entities go to {@code owner}. */
+    static void runWithOwner(
+            List<GrugObject> owner, Object initializingBlockEntity, Runnable call) {
         GrugStateLock.lock();
         try {
             List<GrugObject> oldFnEntities = fnEntities;
@@ -324,7 +331,7 @@ public final class GrugEntities {
             fnEntities = owner;
             currentlyInitializingBlockEntity = initializingBlockEntity;
             try {
-                Grug.callExportFn(entityHandle, exportFnId);
+                call.run();
             } finally {
                 currentlyInitializingBlockEntity = oldInitializingBlockEntity;
                 fnEntities = oldFnEntities;

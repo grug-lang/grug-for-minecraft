@@ -11999,4 +11999,67 @@ public class HostFunctions extends PendingHostFunctions {
                             false);
                 });
     }
+
+    private static GrugBreakSpeed.Context breakSpeedContext(String method, long contextId) {
+        GrugObject object = GrugEntities.entityData.get(contextId);
+        if (object == null || !(object.object instanceof GrugBreakSpeed.Context)) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr, method + ": the break speed context is no longer valid.");
+            return null;
+        }
+        return (GrugBreakSpeed.Context) object.object;
+    }
+
+    public static double BreakSpeedContext_get_harvest_level(long contextId) {
+        GrugBreakSpeed.Context context =
+                breakSpeedContext("BreakSpeedContext.get_harvest_level", contextId);
+        return context == null ? -1 : context.harvestLevel;
+    }
+
+    public static double BreakSpeedContext_get_speed(long contextId) {
+        GrugBreakSpeed.Context context =
+                breakSpeedContext("BreakSpeedContext.get_speed", contextId);
+        return context == null ? 0 : context.speed;
+    }
+
+    public static void BreakSpeedContext_set_speed(long contextId, double speed) {
+        GrugBreakSpeed.Context context =
+                breakSpeedContext("BreakSpeedContext.set_speed", contextId);
+        if (context == null) return;
+        if (!(speed >= 0)) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "BreakSpeedContext.set_speed: the speed has to be at least 0, and was "
+                            + String_from_number(speed)
+                            + ".");
+            return;
+        }
+        context.speed = speed;
+    }
+
+    public static double TestTickContext_break_speed(
+            long contextId, long levelId, double x, double y, double z, double speed) {
+        String method = "TestTickContext.break_speed";
+        if (!requireTickContext(method, contextId)) return 0;
+        double[] result = {speed};
+        withEntity(
+                method,
+                "level",
+                levelId,
+                level ->
+                        result[0] =
+                                GrugCore.getAdapter()
+                                        .breakSpeed(level, (int) x, (int) y, (int) z, speed));
+        return result[0];
+    }
+
+    public static void TestTickContext_generate_chunk(
+            long contextId, double chunkX, double chunkZ) {
+        String method = "TestTickContext.generate_chunk";
+        if (!requireTickContext(method, contextId)) return;
+        Object level = GrugCore.getAdapter().getLevel();
+        if (addLevel(method, level) == 0) return;
+        worldChanged();
+        GrugServerRoots.generateChunk(level, (int) chunkX, (int) chunkZ);
+    }
 }

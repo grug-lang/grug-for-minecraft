@@ -74,6 +74,14 @@ class GrugServerRootsTest {
                     }
 
                     @Override
+                    public void generateChunk(long handle, Object level, int x, int z) {
+                        calls.add("generate_chunk " + handle + " " + x + " " + z);
+                        if (x == 1 && handle == 10) {
+                            GrugServerRoots.generateChunk(level, 2, z);
+                        }
+                    }
+
+                    @Override
                     public void destroy(long handle) {
                         calls.add("destroy " + handle);
                     }
@@ -93,6 +101,29 @@ class GrugServerRootsTest {
         String[] parts = path.split("/");
         String[] name = parts[2].replace(".grug", "").split("-");
         return new FileInfo(path, parts[2], parts[0], name[1], name[0], fileId, "");
+    }
+
+    @Test
+    void generatesChunksInOrderAndBeforeTheFirstTick() {
+        GrugServerRoots.register(
+                file("a/code/main-Server.grug", 1), file("b/code/main-Server.grug", 2));
+
+        GrugServerRoots.generateChunk("level", 1, 5);
+        GrugServerRoots.tick("world");
+
+        assertEquals(
+                List.of(
+                        "create 1",
+                        "init 10",
+                        "create 2",
+                        "init 20",
+                        "generate_chunk 10 1 5",
+                        "generate_chunk 20 1 5",
+                        "generate_chunk 10 2 5",
+                        "generate_chunk 20 2 5",
+                        "tick 10",
+                        "tick 20"),
+                calls);
     }
 
     @Test

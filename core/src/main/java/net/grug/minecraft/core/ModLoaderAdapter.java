@@ -164,6 +164,14 @@ public interface ModLoaderAdapter {
 
     void openGui(Object playerObj, Object blockEntityObj, Object guiBuilderObj);
 
+    /** The speed the block there leaves the test's player mining at, from {@code speed}. */
+    default double breakSpeed(Object level, int x, int y, int z, double speed) {
+        net.grug.minecraft.grug.Grug.hostFunctionErrorHappened(
+                net.grug.minecraft.grug.Grug.statePtr,
+                "TestTickContext.break_speed is not implemented on this loader yet (#2439).");
+        return speed;
+    }
+
     /** Shows the screen {@code GUI.open_item} built for the stack it names. */
     default void openItemGui(Object playerObj, Object guiBuilderObj) {
         net.grug.minecraft.grug.Grug.hostFunctionErrorHappened(

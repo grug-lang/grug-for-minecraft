@@ -2267,7 +2267,6 @@
 				{
 					"name": "generate_chunk",
 					"description": "Called after the game has generated the terrain of a chunk, once per chunk, so the mod can add its ores and structures to it. Chunk coordinates are block coordinates divided by 16. Forge's IWorldGenerator, Fabric's biome modification features.",
-					"engine_called": true,
 					"parameters": [
 						{
 							"name": "world",

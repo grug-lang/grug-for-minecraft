@@ -66,10 +66,6 @@ class PendingHostFunctions {
         return 0L;
     }
 
-    public static void TestTickContext_generate_chunk(long a0, double a1, double a2) {
-        unsupported("TestTickContext.generate_chunk");
-    }
-
     public static void TestTickContext_mine_block(
             long a0, long a1, double a2, double a3, double a4) {
         unsupported("TestTickContext.mine_block");
@@ -119,20 +115,6 @@ class PendingHostFunctions {
         unsupported("BlockPlaceContext.refuse");
     }
 
-    public static double BreakSpeedContext_get_harvest_level(long a0) {
-        unsupported("BreakSpeedContext.get_harvest_level");
-        return 0;
-    }
-
-    public static double BreakSpeedContext_get_speed(long a0) {
-        unsupported("BreakSpeedContext.get_speed");
-        return 0;
-    }
-
-    public static void BreakSpeedContext_set_speed(long a0, double a1) {
-        unsupported("BreakSpeedContext.set_speed");
-    }
-
     public static void PrimedBlock_discard(long a0) {
         unsupported("PrimedBlock.discard");
     }
@@ -170,12 +152,6 @@ class PendingHostFunctions {
             long a7,
             boolean a8) {
         unsupported("RenderContext.draw_decal");
-    }
-
-    public static double TestTickContext_break_speed(
-            long a0, long a1, double a2, double a3, double a4, double a5) {
-        unsupported("TestTickContext.break_speed");
-        return 0;
     }
 
     public static void TestTickContext_dispense(

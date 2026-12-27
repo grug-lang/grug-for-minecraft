@@ -271,6 +271,15 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
     }
 
     @Override
+    public double breakSpeed(Object level, int x, int y, int z, double speed) {
+        Block block = Block.BY_ID[((World) level).getBlock(x, y, z)];
+        PlayerEntity player = (PlayerEntity) testPlayer();
+        return block instanceof GrugBlock
+                ? ((GrugBlock) block).grugBreakSpeed(player, speed)
+                : speed;
+    }
+
+    @Override
     public void openItemGui(Object playerObj, Object guiBuilderObj) {
         GrugScreen.openItem((PlayerEntity) playerObj, (GrugGuiBuilder) guiBuilderObj);
     }

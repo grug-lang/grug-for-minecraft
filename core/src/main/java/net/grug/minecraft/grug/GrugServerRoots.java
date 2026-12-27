@@ -1,6 +1,8 @@
 package net.grug.minecraft.grug;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -25,6 +27,9 @@ public final class GrugServerRoots {
 
         /** Calls an export that takes one entity, such as {@code craft_result}. */
         void call(long entityHandle, String function, long argument);
+
+        /** Calls the {@code generate_chunk} export. */
+        void generateChunk(long entityHandle, Object level, int chunkX, int chunkZ);
 
         void destroy(long entityHandle);
     }
@@ -56,6 +61,20 @@ public final class GrugServerRoots {
                 public void call(long entityHandle, String function, long argument) {
                     Grug.callExportFn(
                             entityHandle, Grug.getExportFnId("Server", function), argument);
+                }
+
+                @Override
+                @GrugGenerated("the call into the VM: a unit test cannot make a grug entity")
+                public void generateChunk(long entityHandle, Object level, int x, int z) {
+                    GrugEntities.runWithOwner(
+                            new ArrayList<GrugObject>(),
+                            null,
+                            () ->
+                                    ExportFns.Server_generate_chunk(
+                                            entityHandle,
+                                            GrugEntities.addEntity(GrugEntityType.Level, level),
+                                            x,
+                                            z));
                 }
 
                 @Override
@@ -202,6 +221,55 @@ public final class GrugServerRoots {
             stop();
         } else if (!joined && !paused) {
             tick(Boolean.TRUE);
+        }
+    }
+
+    /** Chunks generated while {@code generate_chunk} itself ran, which run after it. */
+    private static final Deque<Chunk> pending = new ArrayDeque<>();
+
+    private static boolean generating;
+
+    private static final class Chunk {
+        final Object level;
+        final int x;
+        final int z;
+
+        Chunk(Object level, int x, int z) {
+            this.level = level;
+            this.x = x;
+            this.z = z;
+        }
+    }
+
+    /**
+     * Runs every mod's {@code generate_chunk} on a chunk the game just generated. The terrain
+     * around a new world's spawn is generated before the server's first tick, so this makes the
+     * instances when there are none. A block the export places can generate a neighbouring chunk,
+     * which waits its turn rather than entering the instance again.
+     */
+    public static void generateChunk(Object level, int chunkX, int chunkZ) {
+        GrugStateLock.lock();
+        try {
+            pending.add(new Chunk(level, chunkX, chunkZ));
+            if (generating) return;
+            generating = true;
+            try {
+                if (owner == null) {
+                    owner = FIRST_SERVER;
+                    recipesBefore = GrugModRecipes.sizes();
+                }
+                while (!pending.isEmpty()) {
+                    Chunk chunk = pending.remove();
+                    for (Root root : make()) {
+                        entities.generateChunk(root.handle, chunk.level, chunk.x, chunk.z);
+                    }
+                }
+            } finally {
+                pending.clear();
+                generating = false;
+            }
+        } finally {
+            GrugStateLock.unlock();
         }
     }
 

@@ -6,6 +6,7 @@ import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugBlockData;
 import net.grug.minecraft.grug.GrugBlockUse;
 import net.grug.minecraft.grug.GrugBox;
+import net.grug.minecraft.grug.GrugBreakSpeed;
 import net.grug.minecraft.grug.GrugDeclarations;
 import net.grug.minecraft.grug.GrugDisplayTicks;
 import net.grug.minecraft.grug.GrugEntities;
@@ -185,6 +186,31 @@ public class GrugBlock extends BlockWithBlockEntity {
             }
         }
         return super.use(world, x, y, z, player);
+    }
+
+    /** Lets the {@code break_speed} export change how fast a player mines this block. */
+    @Override
+    public float getMiningSpeed(PlayerEntity player) {
+        float progress = super.getMiningSpeed(player);
+        float speed = player.getMiningSpeed(this);
+        if (progress <= 0 || speed <= 0) {
+            return progress;
+        }
+        return (float) (progress * grugBreakSpeed(player, speed) / speed);
+    }
+
+    /** The speed the export leaves a player mining at, from the speed the game worked out. */
+    public double grugBreakSpeed(PlayerEntity player, double speed) {
+        return GrugBreakSpeed.run(this.blockFileId, player, speed, grugHarvestLevel(player));
+    }
+
+    /** The held pickaxe's harvest level, or -1, read off what the game lets it mine. */
+    private static int grugHarvestLevel(PlayerEntity player) {
+        if (player.canMineBlock(Block.OBSIDIAN)) return 3;
+        if (player.canMineBlock(Block.DIAMOND_ORE)) return 2;
+        if (player.canMineBlock(Block.IRON_ORE)) return 1;
+        if (player.canMineBlock(Block.STONE)) return 0;
+        return -1;
     }
 
     /** Hands one screen press to the block's {@code gui_button} export. */
