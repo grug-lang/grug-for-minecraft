@@ -342,21 +342,30 @@ public final class GrugServerRun {
         System.out.println(GrugServerJoin.waitMessage(player.x, player.y, player.z));
     }
 
-    /** The runner's tick, once the world is ready and the starter is still here. */
+    /**
+     * Ticks the runner once per world tick, at the game's speed, while the starter is here. A server
+     * tick has run the world once already, and each extra step of a faster game is a world tick
+     * followed by a runner tick, as b1.7.3-ornithe does. Running the extra world ticks first and
+     * the runner once gave a test one look for every {@code gameSpeed} world ticks, so a timer it
+     * reads had already fired, and a tick budget scaled by the speed took that many times longer.
+     */
     private static void runTests() {
         World tickedWorld = world;
-        if (gameSpeed > 1) {
-            advance(tickedWorld, gameSpeed - 1);
+        for (int step = 0; step < gameSpeed; step++) {
+            if (step > 0) {
+                advance(tickedWorld, 1);
+            }
+            Object testPlayer = GrugCore.getAdapter().testPlayer();
+            GrugLinkArms.applyTo(testPlayer, PlayerEntity.class, GrugServerRun::holdPlayer);
+            // Applies what the joined client sent during the previous tick's calls, which here is a
+            // forwarded click's packet (#1094). The game's own tick reads the connection too, but
+            // only after this whole loop, and a test asserts on the tick after its click.
+            GrugControlAlpha.server().applyClientWork();
+            runner.tick(testPlayer);
+            GrugRunOrigin.reportOnce(GrugCore.getAdapter().getTestOrigin());
+            if (runner.roomBuiltThisTick()) return;
+            finishIfDone();
         }
-        Object testPlayer = GrugCore.getAdapter().testPlayer();
-        GrugLinkArms.applyTo(testPlayer, PlayerEntity.class, GrugServerRun::holdPlayer);
-        // Applies what the joined client sent during the previous tick's calls, which here is a
-        // forwarded click's packet (#1094). The game's own tick reads the connection too, but only
-        // after this runner tick, and a test asserts on the tick after its click.
-        GrugControlAlpha.server().applyClientWork();
-        runner.tick(testPlayer);
-        GrugRunOrigin.reportOnce(GrugCore.getAdapter().getTestOrigin());
-        finishIfDone();
     }
 
     /** Ends the process once the runner has finished, with a status that says whether it passed. */
