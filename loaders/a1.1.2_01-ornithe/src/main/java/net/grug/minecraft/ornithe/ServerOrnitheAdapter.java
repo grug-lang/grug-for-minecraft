@@ -344,6 +344,8 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
      */
     private static boolean applied(boolean answer) {
         GrugControlAlpha.server().applyClientWork();
+        // A press that sorts or filters a view changes its list, which is read again only per tick.
+        syncViews();
         return answer;
     }
 
@@ -373,6 +375,8 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
 
     @Override
     public List<GrugItemView> openItemViews() {
+        // A test reads right after a press, before the tick that would read the lists again.
+        syncViews();
         GrugAlphaMenu menu = MENUS.get(testPlayer());
         return menu == null ? Collections.<GrugItemView>emptyList() : menu.views;
     }
@@ -1491,6 +1495,9 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
         ItemStack result =
                 GrugServerRecipes.result(
                         GrugServerRecipes.gridOf((Inventory) blockEntityObj, (int) startSlot));
+        if (result == null) {
+            result = computedRecipeResult((Inventory) blockEntityObj, (int) startSlot);
+        }
         gbe.setResultStack(result != null ? result.copy() : null);
     }
 

@@ -689,6 +689,10 @@ public class GrugScreen extends InventoryMenuScreen {
     }
 
     public List<GrugItemView> itemViews() {
+        // A test reads right after a press, before the tick that would read the lists again.
+        if (windowId < 0) {
+            menu.refreshViews();
+        }
         return layout.widgets.views;
     }
 

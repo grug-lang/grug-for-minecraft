@@ -608,15 +608,19 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
         }
         ItemStack result = CraftingManager.getInstance().getResult(ids);
         if (result == null) {
-            // A recipe the mod computes, such as a facade or a dyed cable.
-            Object[] cells = new Object[9];
-            for (int i = 0; i < 9; i++) {
-                ItemStack stack = inv.getItem((int) startSlot + i);
-                cells[i] = stack != null && stack.size > 0 ? stack : null;
-            }
-            result = (ItemStack) GrugServerRoots.craftResult(cells);
+            result = computedRecipeResult(inv, (int) startSlot);
         }
         gbe.setResultStack(result != null ? result.copy() : null);
+    }
+
+    /** A recipe a mod computes, such as a facade or a dyed cable, or null when none matches. */
+    static ItemStack computedRecipeResult(Inventory inv, int startSlot) {
+        Object[] cells = new Object[9];
+        for (int i = 0; i < 9; i++) {
+            ItemStack stack = inv.getItem(startSlot + i);
+            cells[i] = stack != null && stack.size > 0 ? stack : null;
+        }
+        return (ItemStack) GrugServerRoots.craftResult(cells);
     }
 
     // --- World & Entity Methods ---
