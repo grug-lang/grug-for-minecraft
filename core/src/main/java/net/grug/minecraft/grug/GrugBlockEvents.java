@@ -22,13 +22,11 @@ public final class GrugBlockEvents {
     @GrugGenerated("needs a grug block script, which only a game run has")
     private static boolean call(long blockFileId, String export, Object level, Call call) {
         if (!declared(export)) return false;
-        long blockHandle = Grug.createEntity(blockFileId);
-        if (blockHandle == 0) return false;
-        try {
-            return call.run(blockHandle, GrugEntities.addEntity(GrugEntityType.Level, level));
-        } finally {
-            Grug.destroyEntity(blockHandle);
-        }
+        return GrugEntities.callBlockExport(
+                blockFileId,
+                false,
+                blockHandle ->
+                        call.run(blockHandle, GrugEntities.addEntity(GrugEntityType.Level, level)));
     }
 
     /** Whether the block ran its {@code exploded} export, and so drops nothing of its own. */

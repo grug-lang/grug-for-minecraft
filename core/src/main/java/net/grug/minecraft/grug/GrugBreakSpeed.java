@@ -20,20 +20,22 @@ public final class GrugBreakSpeed {
     public static double run(long blockFileId, Object player, double speed, int harvestLevel) {
         long exportFnId = Grug.getExportFnId("Block", "break_speed");
         if (exportFnId == Grug.INVALID_GRUG_EXPORT_FN_ID) return speed;
-        long blockHandle = Grug.createEntity(blockFileId);
-        if (blockHandle == 0) return speed;
         Context context = new Context(speed, harvestLevel);
-        long contextId = GrugEntities.addEntity(GrugEntityType.BreakSpeedContext, context);
-        try {
-            Grug.callExportFn(
-                    blockHandle,
-                    exportFnId,
-                    contextId,
-                    GrugEntities.addEntity(GrugEntityType.Player, player));
-        } finally {
-            GrugEntities.removeEntity(contextId);
-            Grug.destroyEntity(blockHandle);
-        }
+        GrugEntities.runBlockExport(
+                blockFileId,
+                blockHandle -> {
+                    long contextId =
+                            GrugEntities.addEntity(GrugEntityType.BreakSpeedContext, context);
+                    try {
+                        Grug.callExportFn(
+                                blockHandle,
+                                exportFnId,
+                                contextId,
+                                GrugEntities.addEntity(GrugEntityType.Player, player));
+                    } finally {
+                        GrugEntities.removeEntity(contextId);
+                    }
+                });
         return context.speed;
     }
 }

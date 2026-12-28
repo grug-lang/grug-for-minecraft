@@ -22,21 +22,22 @@ public final class GrugHarvestDrops {
     @GrugGenerated("needs a grug block script, which only a game run has")
     public static List<Object> run(long blockFileId, Object level, int x, int y, int z) {
         Context context = new Context();
-        long blockHandle = Grug.createEntity(blockFileId);
-        if (blockHandle == 0) return context.drops;
-        long contextId = GrugEntities.addEntity(GrugEntityType.HarvestContext, context);
-        try {
-            ExportFns.Block_harvest(
-                    blockHandle,
-                    contextId,
-                    GrugEntities.addEntity(GrugEntityType.Level, level),
-                    x,
-                    y,
-                    z);
-        } finally {
-            GrugEntities.removeEntity(contextId);
-            Grug.destroyEntity(blockHandle);
-        }
+        GrugEntities.runBlockExport(
+                blockFileId,
+                blockHandle -> {
+                    long contextId = GrugEntities.addEntity(GrugEntityType.HarvestContext, context);
+                    try {
+                        ExportFns.Block_harvest(
+                                blockHandle,
+                                contextId,
+                                GrugEntities.addEntity(GrugEntityType.Level, level),
+                                x,
+                                y,
+                                z);
+                    } finally {
+                        GrugEntities.removeEntity(contextId);
+                    }
+                });
         return context.drops;
     }
 }
