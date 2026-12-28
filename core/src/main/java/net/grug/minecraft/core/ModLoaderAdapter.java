@@ -1186,10 +1186,10 @@ public interface ModLoaderAdapter {
      * advance its level, and 0 where it keeps this default, which does nothing. 0 is a documented
      * no-op and not an err, like the -1 {@link #highBlockRoundTrip} answers on a loader without an
      * id above 255: a test that reads 0 knows the advance is not there and falls back to waiting
-     * for the game's own ticks, which is what it did before the advance existed. 1.20.6 and 1.2.5
-     * implement it; the three older loaders still need their own order, since two of them split one
-     * tick into two calls and each version's tick runs a different set of systems. See #753 and
-     * #780.
+     * for the game's own ticks, which is what it did before the advance existed. 1.2.5, 1.7.10,
+     * 1.12.2 and 1.20.6 implement it; the Alpha and Beta loaders still need their own order, since
+     * their versions split one tick into calls of their own and each runs a different set of
+     * systems. See #753 and #780.
      */
     default int tickLevel(Object levelObj, int ticks) {
         return 0;
