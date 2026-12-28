@@ -12,6 +12,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -421,5 +422,17 @@ class GrugSpriteSharingTest {
             assertTrue(key.indexOf(':') > 0, key);
             assertTrue(key.contains(" "), key);
         }
+    }
+
+    @Test
+    void onlyABlockWithNoModelAndNoOwnTextureIsTextureless() throws java.io.IOException {
+        File dir = mods.toFile();
+        assertTrue(GrugSpriteSharing.isTextureless(dir, "plain", null));
+        assertFalse(GrugSpriteSharing.isTextureless(dir, "plain", new String[6]));
+
+        Path texture = mods.resolve("m/assets/grug/textures/block/painted.png");
+        Files.createDirectories(texture.getParent());
+        Files.write(texture, new byte[0]);
+        assertFalse(GrugSpriteSharing.isTextureless(dir, "painted", null));
     }
 }

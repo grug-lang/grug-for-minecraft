@@ -2,6 +2,7 @@ package net.grug.minecraft.stationapi.events.init;
 
 import net.fabricmc.loader.api.FabricLoader;
 import net.grug.minecraft.grug.GrugMetadata;
+import net.grug.minecraft.grug.GrugSpriteSharing;
 import net.grug.minecraft.gui.GrugGuiBuilder;
 import net.grug.minecraft.stationapi.GrugClientHooks;
 import net.grug.minecraft.stationapi.block.GrugBlock;
@@ -12,6 +13,7 @@ import net.grug.minecraft.stationapi.client.GrugOverlayHost;
 import net.grug.minecraft.stationapi.gui.GrugScreen;
 import net.grug.minecraft.stationapi.gui.GrugScreenHandler;
 import net.grug.minecraft.stationapi.gui.StationGuiHelper;
+import net.grug.minecraft.stationapi.resource.GrugResourcePack;
 import net.mine_diver.unsafeevents.listener.EventListener;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.client.option.KeyBinding;
@@ -85,8 +87,8 @@ public class ClientInitListener {
     }
 
     /**
-     * Points every custom-rendered block at the sprite of the texture its model asks for, in the
-     * terrain atlas this reload just stitched.
+     * Points every custom-rendered block at the sprite of the texture its model asks for, and every
+     * textureless block at the missing texture, in the terrain atlas this reload just stitched.
      *
      * <p>A custom-rendered shape is drawn through the block's own sprite, and StationAPI's model
      * bake does not reach it, so the sprite index has to come from the model file. The atlas is
@@ -96,10 +98,16 @@ public class ClientInitListener {
     @EventListener
     public void registerBlockTextures(TextureRegisterEvent event) {
         for (GrugBlock block : InitListener.getGrugBlocks()) {
-            if (!block.drawsCustomGeometry()) continue;
-
-            String[] faces = GrugBlockModels.resolveFaceTextures(block.identifier.getPath());
-            if (faces == null) continue;
+            String name = block.identifier.getPath();
+            String[] faces = GrugBlockModels.resolveFaceTextures(name);
+            // Left alone it would draw terrain tile 0, the grass top (#3270).
+            if (GrugSpriteSharing.isTextureless(InitListener.getActiveGrugModsDir(), name, faces)) {
+                block.textureId =
+                        Atlases.getTerrain()
+                                .addTexture(Identifier.of(GrugResourcePack.MISSING_TEXTURE_ID))
+                                .index;
+            }
+            if (!block.drawsCustomGeometry() || faces == null) continue;
 
             int[] sprites = new int[faces.length];
             for (int face = 0; face < faces.length; face++) {
