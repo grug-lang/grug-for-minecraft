@@ -1,8 +1,11 @@
 # Covers Level.get_time(), the world clock a machine reads to pace itself. It is a whole number of ticks that
-# is never negative and keeps counting up while the game runs, so the test reads it once and waits for a later
-# read to be larger, which is a condition rather than a fixed number of ticks.
-# The first reading, or -1 before it has been taken.
-first: number = -1
+# is never negative and keeps counting up while the game runs, also after Level.set_time moved it. A client's
+# copy of a world has a clock of its own that the server's time packet overwrites every 20 of its ticks, so a
+# get_time that read the copy would step back, and a set_time that reached only the copy would be undone
+# (#3283). The test sets the clock 1000 ticks ahead and reads it for two packet periods.
+# The last reading, or -1 before it has been taken.
+last: number = -1
+reads: number = 0
 
 export tick(ctx: TestTickContext) {
     level: Level = ctx.get_client_level()
@@ -11,12 +14,20 @@ export tick(ctx: TestTickContext) {
     ctx.assert(now >= 0, "The world time should never be negative.")
     ctx.assert(Math.floor(now) == now, "The world time should be a whole number of ticks.")
 
-    if first < 0 {
-        first = now
+    if last < 0 {
+        level.set_time(now + 1000)
+        last = now + 1000
         ctx.not_done()
-    } else if now < first {
-        ctx.assert(false, "The world time should never go backwards.")
-    } else if now == first {
-        ctx.not_done()
+        return
     }
+
+    ctx.assert(now >= last, "The world time should never go backwards.")
+    last = now
+    reads = reads + 1
+    if reads < 40 {
+        ctx.not_done()
+        return
+    }
+    # The clock goes back where it was, so a later test's sky is not this test's.
+    level.set_time(now - 1000)
 }

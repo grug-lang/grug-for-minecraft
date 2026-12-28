@@ -10,6 +10,7 @@ import net.grug.minecraft.core.GrugUseBlockFace;
 import net.grug.minecraft.core.GrugWorldReady;
 import net.grug.minecraft.forge1122.block.GrugBlock;
 import net.grug.minecraft.grug.Grug;
+import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugLevelKey;
 import net.grug.minecraft.grug.GrugScreenshots;
 import net.grug.minecraft.grug.Vec3;
@@ -25,6 +26,7 @@ import net.minecraft.entity.player.InventoryPlayer;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemStack;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
@@ -53,6 +55,33 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
     @Override
     public Object getLevel() {
         return minecraft().world;
+    }
+
+    /**
+     * The clock of the world the game simulates. This client's copy advances its own clock and the
+     * server's time packet overwrites it every 20 ticks, so it steps back when it ran ahead
+     * (#3283).
+     */
+    @Override
+    public long getWorldTime(Object levelObj) {
+        return super.getWorldTime(simulated(levelObj));
+    }
+
+    /** Both copies, or the server's next time packet takes the set time back. */
+    @Override
+    public void setWorldTime(Object levelObj, long time) {
+        super.setWorldTime(levelObj, time);
+        super.setWorldTime(simulated(levelObj), time);
+    }
+
+    @GrugGenerated("no 1.12.2 leg joins a server, so there is always an integrated one")
+    private static Object simulated(Object levelObj) {
+        MinecraftServer server = minecraft().getIntegratedServer();
+        World world = (World) levelObj;
+        if (server == null || !world.isRemote) {
+            return world;
+        }
+        return server.getWorld(world.provider.getDimension());
     }
 
     /** The runner records it before each test, so the restore can travel the player back. */
