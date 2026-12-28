@@ -926,12 +926,6 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
         return false;
     }
 
-    /** Read on the client's thread, which owns the client's copy of the world. */
-    @Override
-    public double savedNumberOnClient(double x, double y, double z, String name) {
-        return askClientThread(() -> super.savedNumberOnClient(x, y, z, name));
-    }
-
     @Override
     public boolean clientBlockEntityPresent(double x, double y, double z) {
         BlockPos pos = new BlockPos(floor(x), floor(y), floor(z));
