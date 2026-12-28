@@ -1,6 +1,12 @@
 package net.grug.minecraft.grug;
 
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+
+import javax.imageio.ImageIO;
 
 /**
  * What a block with no texture draws on the loaders whose game has no missing texture of its own
@@ -30,5 +36,21 @@ public final class GrugMissingTexture {
             }
         }
         return image;
+    }
+
+    /** The image as a PNG file, for a loader whose atlas reads its textures from a resource. */
+    public static InputStream png() {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try {
+            ImageIO.write(image(), "png", out);
+        } catch (IOException e) {
+            throw wontHappen(e);
+        }
+        return new ByteArrayInputStream(out.toByteArray());
+    }
+
+    @GrugGenerated("writing to a byte array cannot fail")
+    private static RuntimeException wontHappen(IOException e) {
+        return Grug.fatal("Failed to encode the missing texture.", e);
     }
 }

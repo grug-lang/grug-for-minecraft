@@ -54,6 +54,16 @@ public final class GrugSpriteSharing {
     }
 
     /**
+     * Whether a block has nothing to draw with: no model that resolves to face textures, and no
+     * texture a mod ships under its name. It draws the missing texture (#3270).
+     *
+     * @param faces the six face texture references, or null when the model did not resolve
+     */
+    public static boolean isTextureless(File modsDir, String blockName, String[] faces) {
+        return faces == null && ownTexturePath(modsDir, "block", blockName) == null;
+    }
+
+    /**
      * The keys a block's sprites take: one per face texture when its model resolves, and otherwise
      * one key for the single sprite the block draws with.
      *
