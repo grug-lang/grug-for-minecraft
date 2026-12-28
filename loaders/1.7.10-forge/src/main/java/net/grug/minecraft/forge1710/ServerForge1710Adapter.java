@@ -9,6 +9,7 @@ import net.grug.minecraft.core.GrugOverlayCalls;
 import net.grug.minecraft.core.GrugPlayerFloor;
 import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.core.GrugScreenCalls;
+import net.grug.minecraft.core.GrugTeleportTag;
 import net.grug.minecraft.core.GrugTestCamera;
 import net.grug.minecraft.core.GrugTestOrigin;
 import net.grug.minecraft.core.GrugTestPlayerDimension;
@@ -205,7 +206,7 @@ public class ServerForge1710Adapter extends Forge1710Adapter {
     /** Moves the server's copy of a player, which the joined client follows. */
     static void teleport(
             EntityPlayerMP player, double x, double feetY, double z, float yaw, float pitch) {
-        player.playerNetServerHandler.setPlayerLocation(x, feetY, z, yaw, pitch);
+        player.playerNetServerHandler.setPlayerLocation(GrugTeleportTag.x(x), feetY, z, yaw, pitch);
         player.motionY = 0.0;
         player.fallDistance = 0.0F;
     }

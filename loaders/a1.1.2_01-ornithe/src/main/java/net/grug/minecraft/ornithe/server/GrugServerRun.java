@@ -1,6 +1,7 @@
 package net.grug.minecraft.ornithe.server;
 
 import net.grug.minecraft.core.GrugCore;
+import net.grug.minecraft.core.GrugHandlerLookup;
 import net.grug.minecraft.core.GrugHeldFeet;
 import net.grug.minecraft.core.GrugLinkArms;
 import net.grug.minecraft.core.GrugPlayerFloor;
@@ -9,6 +10,7 @@ import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.core.GrugSendBuffer;
 import net.grug.minecraft.core.GrugServerJoin;
 import net.grug.minecraft.core.GrugStarterPlacement;
+import net.grug.minecraft.core.GrugTeleportTag;
 import net.grug.minecraft.core.GrugTestOrigin;
 import net.grug.minecraft.core.GrugTestPlayerSnap;
 import net.grug.minecraft.core.GrugTestRunner;
@@ -20,6 +22,7 @@ import net.grug.minecraft.ornithe.ServerOrnitheAdapter;
 import net.grug.minecraft.ornithe.control.GrugControlAlpha;
 import net.minecraft.entity.mob.player.PlayerEntity;
 import net.minecraft.network.Connection;
+import net.minecraft.network.PacketHandler;
 import net.minecraft.network.packet.PlayerMovePacket;
 import net.minecraft.world.World;
 
@@ -506,7 +509,12 @@ public final class GrugServerRun {
     }
 
     private static void moveTo(
-            PlayerEntity player, double feetY, double x, double z, float yaw, float pitch) {
+            PlayerEntity player, double feetY, double at, double z, float yaw, float pitch) {
+        double x = GrugTeleportTag.x(at);
+        // The server's own teleport first, which makes its handler ignore the client's moves until
+        // one names this position; this server otherwise takes every late echo as movement
+        // (#3304). The packet below follows it, so the client ends on the eye it names.
+        GrugHandlerLookup.teleport(player, PacketHandler.class, x, feetY, z, yaw, pitch);
         player.updatePositionAndAngles(x, feetY, z, yaw, pitch);
         player.velocityY = 0.0;
         GrugLinkArms.deliver(

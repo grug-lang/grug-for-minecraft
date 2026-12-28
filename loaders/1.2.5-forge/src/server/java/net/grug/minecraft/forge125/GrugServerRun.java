@@ -14,6 +14,7 @@ import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.core.GrugSendBuffer;
 import net.grug.minecraft.core.GrugServerJoin;
 import net.grug.minecraft.core.GrugStarterPlacement;
+import net.grug.minecraft.core.GrugTeleportTag;
 import net.grug.minecraft.core.GrugTestPlayerDimension;
 import net.grug.minecraft.core.GrugTestPlayerSnap;
 import net.grug.minecraft.core.GrugTestRunner;
@@ -404,7 +405,11 @@ public final class GrugServerRun implements ITickHandler {
                 player,
                 found ->
                         found.playerNetServerHandler.teleportTo(
-                                x, feetY, z, found.rotationYaw, found.rotationPitch));
+                                GrugTeleportTag.x(x),
+                                feetY,
+                                z,
+                                found.rotationYaw,
+                                found.rotationPitch));
     }
 
     /**
@@ -491,7 +496,7 @@ public final class GrugServerRun implements ITickHandler {
                             found.rotationPitch,
                             GrugLevelKey.ofNumber(found.dimension));
                     found.playerNetServerHandler.teleportTo(
-                            SNAP.snappedX(),
+                            GrugTeleportTag.x(SNAP.snappedX()),
                             SNAP.snappedY(),
                             SNAP.snappedZ(),
                             SNAP.snappedYaw(),
@@ -519,7 +524,7 @@ public final class GrugServerRun implements ITickHandler {
                     GrugTestPlayerDimension.travelBack(
                             GrugCore.getAdapter(), SNAP.savedDimension());
                     found.playerNetServerHandler.teleportTo(
-                            SNAP.savedX(),
+                            GrugTeleportTag.x(SNAP.savedX()),
                             SNAP.savedY(),
                             SNAP.savedZ(),
                             SNAP.savedYaw(),
