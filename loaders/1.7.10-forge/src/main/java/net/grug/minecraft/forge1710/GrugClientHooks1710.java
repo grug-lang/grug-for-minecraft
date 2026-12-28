@@ -1,5 +1,6 @@
 package net.grug.minecraft.forge1710;
 
+import cpw.mods.fml.client.FMLClientHandler;
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
@@ -30,7 +31,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiDownloadTerrain;
 import net.minecraft.client.gui.GuiIngameMenu;
 import net.minecraft.client.gui.GuiMainMenu;
-import net.minecraft.client.multiplayer.GuiConnecting;
 import net.minecraft.client.renderer.EntityRenderer;
 import net.minecraft.client.renderer.RenderGlobal;
 import net.minecraft.client.renderer.tileentity.TileEntityChestRenderer;
@@ -346,9 +346,9 @@ public final class GrugClientHooks1710 {
         }
         connectRequested = true;
         GrugConnectAddress server = GrugConnectAddress.parse(address);
-        minecraft.displayGuiScreen(
-                new GuiConnecting(
-                        minecraft.currentScreen, minecraft, server.host(), server.port()));
+        // FML's own connect, which sets up what its handshake waits on; a bare GuiConnecting
+        // throws inside the handshake.
+        FMLClientHandler.instance().connectToServerAtStartup(server.host(), server.port());
     }
 
     /** Hands a connection to a server the two control channels, on the reader thread. */
