@@ -1,4 +1,8 @@
 export tick(ctx: TestTickContext) {
+    # Alpha's dedicated server has no crafting manager, so it has no category of the game's own.
+    if me.on_dedicated_server() and me.loader_name() == "a1.1.2_01-ornithe" {
+        return
+    }
     ctx.expect_error("add_category_recipe: Category 0 is the game's own, which a mod does not write to.")
     add_category_recipe(0)
 }

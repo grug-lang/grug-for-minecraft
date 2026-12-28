@@ -24,7 +24,9 @@ public final class GrugSavedDataServer125 implements GrugSavedDataSync.Transport
 
     @Override
     public boolean onServer(Object blockEntity) {
-        return GrugCore.getAdapter().getSide() == GrugSide.DEDICATED_SERVER;
+        // A GUI can open on a game's own block entity, a chest say, which holds no saved data.
+        return blockEntity instanceof GrugBlockEntity
+                && GrugCore.getAdapter().getSide() == GrugSide.DEDICATED_SERVER;
     }
 
     @Override
