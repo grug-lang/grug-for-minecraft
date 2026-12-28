@@ -2,7 +2,7 @@
 # add_stack_slot's one item of what add_stack_filter names (#2439).
 export tick(ctx: TestTickContext) {
     # Only the a1 loader runs AE2's host functions so far.
-    if me.loader_name() == "a1.1.2_01-ornithe" {
+    if me.loader_name() == "a1.1.2_01-ornithe" or me.loader_name() == "smoketest" {
         _slots(ctx)
     }
 }

@@ -2,7 +2,7 @@
 # player who places it (#2439).
 export tick(ctx: TestTickContext) {
     # Only the a1 loader is verified so far.
-    if me.loader_name() != "a1.1.2_01-ornithe" {
+    if me.loader_name() != "a1.1.2_01-ornithe" and me.loader_name() != "smoketest" {
         return
     }
 
@@ -20,6 +20,7 @@ export tick(ctx: TestTickContext) {
     ctx.set_held_item(player, item(resource_location("grug:coverage_slab")))
     ctx.use_block_face(level, x, y, z, 1)
     ctx.assert(level.get_block_metadata(x, y + 1, z) == 0, "A slab on a floor is the lower half.")
+    ctx.set_held_item(player, item(resource_location("grug:coverage_slab")))
     ctx.use_block_face(level, x, y + 1, z, 1)
     ctx.assert(level.get_block_metadata(x, y + 1, z) == 2, "A second slab on the lower half doubles it.")
     ctx.assert(level.get_block_drop(x, y + 1, z).unwrap().count() == 2, "A doubled slab drops two.")
