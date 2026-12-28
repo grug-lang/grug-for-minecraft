@@ -96,6 +96,7 @@ public class ClientGrugModLoader implements ClientModInitializer {
                         // texture of its own (#3035). The fallback draws the missing texture
                         // (#3270).
                         GrugSpriteSlots.Slot blockFallback = GrugBlocks.blockFallback();
+                        GrugSpriteSlots.Slot blockBlank = GrugBlocks.blockBlank();
                         for (Map.Entry<String, GrugSpriteSlots.Slot> entry :
                                 GrugBlocks.BLOCK_SPRITES.entrySet()) {
                             String name = entry.getKey();
@@ -104,6 +105,8 @@ public class ClientGrugModLoader implements ClientModInitializer {
                                 GrugSheets.blocks().put(slot, GrugMissingTexture.image(), null);
                                 continue;
                             }
+                            // Reserved above, and left empty.
+                            if (GrugSpriteSharing.isSharedFallback(slot, blockBlank)) continue;
                             String path = findTexture(manager, "block", name);
                             if (path == null) continue;
                             try (InputStream is = manager.getResource(path);
