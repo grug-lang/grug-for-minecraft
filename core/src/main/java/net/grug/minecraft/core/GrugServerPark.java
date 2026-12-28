@@ -68,8 +68,11 @@ public final class GrugServerPark {
             lock.notifyAll();
             long deadline = clock.getAsLong() + PARK_TIMEOUT_NANOS;
             // A taken server waits for its release however long the client's tick takes.
-            while (active && parked && (taken || deadline - clock.getAsLong() > 0)) {
-                if (!await(taken ? PARK_TIMEOUT_NANOS : deadline - clock.getAsLong())) break;
+            while (active && parked) {
+                // One reading for both the check and the wait: a second one could be past the
+                // deadline, and a wait of zero milliseconds never ends.
+                long left = taken ? PARK_TIMEOUT_NANOS : deadline - clock.getAsLong();
+                if (left <= 0 || !await(left)) break;
             }
             parked = false;
         }

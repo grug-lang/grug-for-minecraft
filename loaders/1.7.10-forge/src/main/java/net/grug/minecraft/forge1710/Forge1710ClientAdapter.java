@@ -1,8 +1,12 @@
 package net.grug.minecraft.forge1710;
 
+import cpw.mods.fml.common.FMLCommonHandler;
+import cpw.mods.fml.relauncher.Side;
+
 import net.grug.minecraft.core.GrugForcedNormalization;
 import net.grug.minecraft.core.GrugRenderSettle;
 import net.grug.minecraft.core.GrugSavedDataSync;
+import net.grug.minecraft.core.GrugScreenHandoff;
 import net.grug.minecraft.core.GrugServerPark;
 import net.grug.minecraft.core.GrugTestCamera;
 import net.grug.minecraft.core.GrugTestOrigin;
@@ -12,6 +16,7 @@ import net.grug.minecraft.core.GrugTestPlayerSnap;
 import net.grug.minecraft.core.GrugTestScreens;
 import net.grug.minecraft.core.GrugUseBlockFace;
 import net.grug.minecraft.core.GrugWorldReady;
+import net.grug.minecraft.forge1710.block.GrugBlock;
 import net.grug.minecraft.forge1710.client.GrugBoxRenderer;
 import net.grug.minecraft.forge1710.client.GrugContainer1710;
 import net.grug.minecraft.forge1710.client.GrugOverlayHost;
@@ -119,13 +124,16 @@ public class Forge1710ClientAdapter extends Forge1710Adapter {
 
     /**
      * The server's copy of a player: the one whose inventory the game's rules read and write. A
-     * client with no server of its own has only the player it was handed.
+     * client with no server of its own has only the player it was handed, and so does a click's
+     * client prediction, which must leave the server's copy to the server's own run of the click.
      */
     @GrugGenerated("the no-server and no-such-player arms: a test's player is on its server")
     private static EntityPlayer serverSide(Object playerObj) {
         EntityPlayer player = (EntityPlayer) playerObj;
         MinecraftServer server = integratedServer();
-        if (player instanceof EntityPlayerMP || server == null) {
+        if (player instanceof EntityPlayerMP
+                || server == null
+                || GrugBlockUse.inClientPrediction()) {
             return player;
         }
         EntityPlayerMP found =
@@ -134,18 +142,39 @@ public class Forge1710ClientAdapter extends Forge1710Adapter {
     }
 
     /**
+     * The client's copy of a player that a write to {@code server} has to be mirrored to, or null.
+     * Only the client thread mirrors: a write made on the server's thread reaches the client by the
+     * game's own inventory sync. Another player on a LAN world has no copy here.
+     */
+    @GrugGenerated(
+            "the other-player and no-client-player arms: a test's player is the client's own")
+    private static EntityPlayer clientCopy(Object playerObj, EntityPlayer server) {
+        Minecraft mc = minecraft();
+        if (!onClientThread()) {
+            return null;
+        }
+        EntityPlayer client = (EntityPlayer) playerObj;
+        if (client instanceof EntityPlayerMP) {
+            client =
+                    mc.thePlayer != null
+                                    && mc.thePlayer
+                                            .getCommandSenderName()
+                                            .equals(client.getCommandSenderName())
+                            ? mc.thePlayer
+                            : null;
+        }
+        return client == server ? null : client;
+    }
+
+    /**
      * Writes both copies of a player's inventory, so a read in the same tick sees the write on
      * either side and the next sync has nothing to undo.
      */
-    @GrugGenerated("the no-client-player arm: a test's player is in its world")
     private static void onBothSides(Object playerObj, Consumer<EntityPlayer> write) {
         EntityPlayer server = serverSide(playerObj);
         write.accept(server);
-        EntityPlayer client =
-                playerObj instanceof EntityPlayerMP
-                        ? minecraft().thePlayer
-                        : (EntityPlayer) playerObj;
-        if (client != null && client != server) {
+        EntityPlayer client = clientCopy(playerObj, server);
+        if (client != null) {
             write.accept(client);
         }
     }
@@ -236,7 +265,18 @@ public class Forge1710ClientAdapter extends Forge1710Adapter {
 
     @Override
     public void giveItemCountToPlayer(Object playerObj, Object itemObj, int count) {
-        onBothSides(playerObj, player -> super.giveItemCountToPlayer(player, itemObj, count));
+        EntityPlayer server = serverSide(playerObj);
+        // What does not fit is dropped once, in the simulated world. A client's copy only takes
+        // what fits, or it would hold an item entity the server does not have.
+        if (server instanceof EntityPlayerMP || integratedServer() == null) {
+            super.giveItemCountToPlayer(server, itemObj, count);
+        } else {
+            server.inventory.addItemStackToInventory(new ItemStack((Item) itemObj, count));
+        }
+        EntityPlayer client = clientCopy(playerObj, server);
+        if (client != null) {
+            client.inventory.addItemStackToInventory(new ItemStack((Item) itemObj, count));
+        }
     }
 
     @Override
@@ -462,9 +502,11 @@ public class Forge1710ClientAdapter extends Forge1710Adapter {
             pendingClientRelight = null;
             renderSettle.noteBusy();
         }
+        // What the client is owed is what the simulated world holds now, not the client's copy.
+        World simulated = (World) getLevel();
         return renderSettle.settledNow(
                 handMovedNow(mc),
-                blockSync.settled((x, y, z) -> getBlock(world, x, y, z)),
+                blockSync.settled((x, y, z) -> getBlock(simulated, x, y, z)),
                 screenIdentityForTest());
     }
 
@@ -853,32 +895,107 @@ public class Forge1710ClientAdapter extends Forge1710Adapter {
         int x = tile.xCoord;
         int y = tile.yCoord;
         int z = tile.zCoord;
+        // A click's prediction leaves the screen to the server's run of the same click.
+        if (GrugBlockUse.inClientPrediction()) {
+            return;
+        }
         EntityPlayer player = serverSide(playerObj);
         if (!(player instanceof EntityPlayerMP)) {
             GrugScreen1710.open(player, (IInventory) tile, layout, x, y, z, 0);
             return;
         }
         EntityPlayerMP server = (EntityPlayerMP) player;
+        if (mc.thePlayer == null
+                || !mc.thePlayer.getCommandSenderName().equals(server.getCommandSenderName())) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "GUI.open: Opening a GUI for a player other than the local one is not"
+                            + " supported yet.");
+            return;
+        }
         IInventory serverInventory = (IInventory) server.worldObj.getTileEntity(x, y, z);
-        TileEntity clientTile = mc.theWorld.getTileEntity(x, y, z);
         dropContainer(server);
         GrugContainer1710 container =
                 new GrugContainer1710(server, serverInventory, layout, server.worldObj, x, y, z);
         windowId = windowId % 100 + 1;
         container.windowId = windowId;
         server.openContainer = container;
+        SCREENS.request(
+                new PendingScreen(server, container, serverInventory, layout, tile, windowId));
+        // A test's call is on the client thread with the server parked, so it does both halves now.
+        // A real click is on the server's thread, which must not touch the client's screen.
+        if (onClientThread()) {
+            openPendingScreen();
+            sendPendingScreen();
+        }
+    }
+
+    /** A container the server has opened, on its way to the client's screen. */
+    private static final class PendingScreen {
+        final EntityPlayerMP player;
+        final GrugContainer1710 container;
+        final IInventory serverInventory;
+        final GrugGuiBuilder layout;
+        final TileEntity tile;
+        final int windowId;
+
+        PendingScreen(
+                EntityPlayerMP player,
+                GrugContainer1710 container,
+                IInventory serverInventory,
+                GrugGuiBuilder layout,
+                TileEntity tile,
+                int windowId) {
+            this.player = player;
+            this.container = container;
+            this.serverInventory = serverInventory;
+            this.layout = layout;
+            this.tile = tile;
+            this.windowId = windowId;
+        }
+    }
+
+    private static final GrugScreenHandoff<PendingScreen> SCREENS =
+            new GrugScreenHandoff<PendingScreen>();
+
+    /** Opens the screen of a container the server opened. Called on the client thread. */
+    static void openPendingScreen() {
+        // A click made as the world was left has no screen to open.
+        if (minecraft().theWorld != null) {
+            SCREENS.openOnClient(Forge1710ClientAdapter::showScreen);
+        }
+    }
+
+    private static void showScreen(PendingScreen screen) {
+        Minecraft mc = minecraft();
+        int x = screen.tile.xCoord;
+        int y = screen.tile.yCoord;
+        int z = screen.tile.zCoord;
+        TileEntity clientTile = mc.theWorld.getTileEntity(x, y, z);
         GrugScreen1710.open(
                 mc.thePlayer,
-                clientTile instanceof IInventory ? (IInventory) clientTile : serverInventory,
-                layout,
+                clientTile instanceof IInventory ? (IInventory) clientTile : screen.serverInventory,
+                screen.layout,
                 x,
                 y,
                 z,
-                windowId);
-        // Sends the container's contents, which the client reads after the screen above is open.
-        container.onCraftGuiOpened(server);
-        // A number saved while nothing drew and no screen was open was never sent (#3133).
-        GrugSavedDataSync.opened(tile);
+                screen.windowId);
+    }
+
+    /**
+     * Sends a container's contents once the client has its screen, which drops contents that come
+     * before it. Called on the thread that owns the server.
+     */
+    static void sendPendingScreen() {
+        SCREENS.sendOnServer(
+                screen -> {
+                    if (screen.player.openContainer == screen.container) {
+                        screen.container.onCraftGuiOpened(screen.player);
+                        // A number saved while nothing drew and no screen was open was never sent
+                        // (#3133).
+                        GrugSavedDataSync.opened(screen.tile);
+                    }
+                });
     }
 
     @Override
@@ -887,6 +1004,11 @@ public class Forge1710ClientAdapter extends Forge1710Adapter {
         if (refuseWithoutAClient("TestTickContext.use_block")) return;
         World world = (World) levelObj;
         EntityPlayer viewer = minecraft().thePlayer;
+        MinecraftServer server = integratedServer();
+        // A right-click is the player's whichever copy of the level the test named.
+        if (server != null && world.isRemote) {
+            world = server.worldServerForDimension(world.provider.dimensionId);
+        }
         EntityPlayer player = viewer == null || world.isRemote ? viewer : serverSide(viewer);
         int blockX = floor(x);
         int blockY = floor(y);
@@ -907,6 +1029,15 @@ public class Forge1710ClientAdapter extends Forge1710Adapter {
         renderSettle.noteBusy();
         // Called on the block itself, on the world the caller named.
         int side = GrugUseBlockFace.face(testPlayerEye(viewer), blockX, blockY, blockZ);
+        // The two runs of a real click, in its order: the client's prediction on its own copy,
+        // then the server's.
+        World client = minecraft().theWorld;
+        if (block instanceof GrugBlock
+                && client != world
+                && client.provider.dimensionId == world.provider.dimensionId
+                && client.getBlock(blockX, blockY, blockZ) == block) {
+            block.onBlockActivated(client, blockX, blockY, blockZ, viewer, side, 0.5F, 0.5F, 0.5F);
+        }
         boolean handled =
                 block.onBlockActivated(
                         world, blockX, blockY, blockZ, player, side, 0.5F, 0.5F, 0.5F);
@@ -1281,8 +1412,18 @@ public class Forge1710ClientAdapter extends Forge1710Adapter {
         Minecraft mc = minecraft();
         long deadline = System.nanoTime() + DESTINATION_TIMEOUT_NANOS;
         while (System.nanoTime() < deadline) {
-            SERVER_PARK.release();
-            while (!SERVER_PARK.take() && System.nanoTime() < deadline) {}
+            // The server cannot finish its tick while this thread holds grug's state lock: a
+            // ticking grug block entity would wait for it.
+            boolean[] taken = {false};
+            Grug.runWithStateLockReleased(
+                    () -> {
+                        SERVER_PARK.release();
+                        while (!(taken[0] = SERVER_PARK.take()) && System.nanoTime() < deadline) {}
+                    });
+            if (!taken[0]) {
+                // The rest of this tick would run beside a moving server.
+                throw Grug.fatal(caller + ": the integrated server did not finish a tick.");
+            }
             mc.playerController.updateController();
             if (mc.theWorld != null
                     && mc.theWorld.provider.dimensionId == target
@@ -1294,6 +1435,11 @@ public class Forge1710ClientAdapter extends Forge1710Adapter {
         Grug.hostFunctionErrorHappened(
                 Grug.statePtr, caller + ": the client did not arrive in the destination.");
         return false;
+    }
+
+    /** Whether the calling thread is the client's: FML tells the server's apart by its group. */
+    private static boolean onClientThread() {
+        return FMLCommonHandler.instance().getEffectiveSide() == Side.CLIENT;
     }
 
     private static Minecraft minecraft() {

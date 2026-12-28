@@ -1,0 +1,45 @@
+# A travel while a grug block entity ticks. 1.7.10's travel waits for the server's ticks from inside
+# the test's own call, and a server that reaches a grug block entity needs grug's state lock, which
+# that call holds unless it lets it go. Only 1.7.10's client travels this way, so only it is run.
+step: number = 0
+
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "1.7.10-forge" or me.on_dedicated_server() {
+        return
+    }
+
+    origin: Vec3 = ctx.get_origin()
+
+    if step == 0 {
+        ctx.get_client_level().place_block(origin.x(), origin.y(), origin.z(), "grug:coverage_fixture")
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(ctx.set_dimension("the_nether"), "A travel beside a ticking block entity arrives.")
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(ctx.set_dimension("overworld"), "The return arrives too.")
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    if not ctx.world_settled() {
+        ctx.not_done()
+    }
+}

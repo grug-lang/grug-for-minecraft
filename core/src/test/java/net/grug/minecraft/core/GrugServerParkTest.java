@@ -1,10 +1,14 @@
 package net.grug.minecraft.core;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 
 class GrugServerParkTest {
@@ -59,6 +63,24 @@ class GrugServerParkTest {
         park[0].start();
         park[0].park();
         assertTrue(took[0]);
+    }
+
+    @Test
+    void aParkWhoseDeadlinePassesBetweenReadingsNeverWaitsForLessThanANanosecond() {
+        // The deadline is taken at 0, the first check is one nanosecond short of it, and every
+        // later reading is half a millisecond past it: a second reading would ask for a negative
+        // wait, which the monitor turns into one that never ends.
+        long timeout = GrugServerPark.PARK_TIMEOUT_NANOS;
+        long[] readings = {0, timeout - 1, timeout + 500_000};
+        int[] read = {0};
+        List<Long> waits = new ArrayList<Long>();
+        GrugServerPark park =
+                new GrugServerPark(
+                        () -> readings[Math.min(read[0]++, readings.length - 1)],
+                        (monitor, nanos) -> waits.add(nanos));
+        park.start();
+        park.park();
+        assertEquals(Arrays.asList(1L), waits);
     }
 
     @Test
