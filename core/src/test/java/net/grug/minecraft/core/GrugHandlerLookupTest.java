@@ -1,8 +1,10 @@
 package net.grug.minecraft.core;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import org.junit.jupiter.api.Test;
 
@@ -221,5 +223,38 @@ class GrugHandlerLookupTest {
         assertNull(
                 GrugHandlerLookup.connectionOfPlayer(
                         new Player2(new Link(null)), null, Net.class, Link.class));
+    }
+
+    /** A network handler with one method that takes a position and a look. */
+    public static class Teleporter extends Link {
+        double[] at;
+
+        Teleporter() {
+            super(null);
+        }
+
+        public void say(String line) {}
+
+        public void move(double x, double y, double z, float yaw, float pitch) {
+            at = new double[] {x, y, z, yaw, pitch};
+        }
+    }
+
+    @Test
+    void aPlayersHandlerTeleportsByItsParameters() {
+        Teleporter handler = new Teleporter();
+        GrugHandlerLookup.teleport(new Player2(handler), Link.class, 1, 2, 3, 4, 5);
+        assertArrayEquals(new double[] {1, 2, 3, 4, 5}, handler.at);
+    }
+
+    @Test
+    void aPlayerWithNoHandlerThatTeleportsIsFatal() {
+        Player2 without = new Player2(new Link(null));
+        assertThrows(
+                Throwable.class,
+                () -> GrugHandlerLookup.teleport(without, Link.class, 1, 2, 3, 4, 5));
+        assertThrows(
+                Throwable.class,
+                () -> GrugHandlerLookup.teleport(new Unrelated(), Link.class, 1, 2, 3, 4, 5));
     }
 }

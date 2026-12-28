@@ -1,8 +1,11 @@
 package net.grug.minecraft.core;
 
+import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugGenerated;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.util.Arrays;
 import java.util.function.Function;
 
 /**
@@ -89,6 +92,45 @@ public final class GrugHandlerLookup {
             return own;
         }
         return nestedConnectionOf(player, handlerType, holder -> connectionOf(holder, type, "", 0));
+    }
+
+    /**
+     * Calls the teleport of the network handler {@code player} holds: its one public method taking
+     * a position and a look, found by its parameters because its name differs between the jars. A
+     * player with no such handler breaks the caller's assumption about the game, so it is fatal.
+     */
+    public static void teleport(
+            Object player,
+            Class<?> handlerType,
+            double x,
+            double y,
+            double z,
+            float yaw,
+            float pitch) {
+        Object handler = nestedConnectionOf(player, handlerType, found -> found);
+        if (handler != null) {
+            for (Method method : handler.getClass().getMethods()) {
+                if (Arrays.equals(method.getParameterTypes(), TELEPORT_PARAMETERS)) {
+                    invoke(method, handler, x, y, z, yaw, pitch);
+                    return;
+                }
+            }
+        }
+        throw Grug.fatal("The test player has no network handler that can teleport it.");
+    }
+
+    private static final Class<?>[] TELEPORT_PARAMETERS = {
+        double.class, double.class, double.class, float.class, float.class
+    };
+
+    @GrugGenerated("the reflection failures of a public method of a public game class")
+    private static void invoke(Method method, Object handler, Object... arguments) {
+        try {
+            method.setAccessible(true);
+            method.invoke(handler, arguments);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("cannot call " + method, e);
+        }
     }
 
     private static boolean isJdk(Class<?> type) {

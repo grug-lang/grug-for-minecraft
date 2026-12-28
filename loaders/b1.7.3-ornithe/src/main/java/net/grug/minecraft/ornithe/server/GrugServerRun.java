@@ -8,6 +8,7 @@ import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.core.GrugSendBuffer;
 import net.grug.minecraft.core.GrugServerJoin;
 import net.grug.minecraft.core.GrugStarterPlacement;
+import net.grug.minecraft.core.GrugTeleportTag;
 import net.grug.minecraft.core.GrugTestPlayerDimension;
 import net.grug.minecraft.core.GrugTestPlayerSnap;
 import net.grug.minecraft.core.GrugTestRunner;
@@ -391,7 +392,7 @@ public final class GrugServerRun {
                 serverPlayer.pitch,
                 GrugLevelKey.ofNumber(serverPlayer.dimension));
         serverPlayer.networkHandler.teleport(
-                SNAP.snappedX(),
+                GrugTeleportTag.x(SNAP.snappedX()),
                 SNAP.snappedY(),
                 SNAP.snappedZ(),
                 SNAP.snappedYaw(),
@@ -431,7 +432,11 @@ public final class GrugServerRun {
         boolean travelled =
                 GrugTestPlayerDimension.travelBack(GrugCore.getAdapter(), SNAP.savedDimension());
         serverPlayer.networkHandler.teleport(
-                SNAP.savedX(), SNAP.savedY(), SNAP.savedZ(), SNAP.savedYaw(), SNAP.savedPitch());
+                GrugTeleportTag.x(SNAP.savedX()),
+                SNAP.savedY(),
+                SNAP.savedZ(),
+                SNAP.savedYaw(),
+                SNAP.savedPitch());
         SNAP.clear();
         return travelled;
     }
@@ -471,7 +476,7 @@ public final class GrugServerRun {
                 ServerPlayerEntity.class,
                 serverPlayer -> {
                     serverPlayer.networkHandler.teleport(
-                            x, feetY, z, serverPlayer.yaw, serverPlayer.pitch);
+                            GrugTeleportTag.x(x), feetY, z, serverPlayer.yaw, serverPlayer.pitch);
                     serverPlayer.velocityY = 0.0;
                 });
     }
