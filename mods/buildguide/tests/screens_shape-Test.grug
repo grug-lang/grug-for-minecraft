@@ -2392,16 +2392,16 @@ local _saved_state(ctx: TestTickContext) string {
 }
 
 # The state text the mod saved for this world. The mod names the file from the world and its
-# dimension, so the name here is the literal one the reference's AbstractStateManager builds for this
-# test save, not the same derivation the port runs: a port that renames the file, or keys it on a
-# different world name, fails to read it. The test save is named World1 on a1.1.2_01 and 1.2.5 and
-# New World on both b1.7.3 loaders and 1.20.6, and every loader answers the overworld's dimension key
-# as overworld, whose ":" the mod's sanitiser turns into a dot. A test that runs before the first save
-# has no such file and fails the assertion.
+# dimension, so the name here is the literal one the reference's AbstractStateManager builds for
+# this test save, not the same derivation the port runs: a port that renames the file, or keys it
+# on a different world name, fails to read it. The test save is named World1 on a1.1.2_01, 1.2.5
+# and 1.7.10 and New World on both b1.7.3 loaders and 1.20.6, and every loader answers the
+# overworld's dimension key as overworld, whose ":" the mod's sanitiser turns into a dot. A test
+# that runs before the first save has no such file and fails the assertion.
 
 local _state_file() string {
     world: string = "New World"
-    if me.loader_name() == "a1.1.2_01-ornithe" or me.loader_name() == "1.2.5-forge" {
+    if me.loader_name() == "a1.1.2_01-ornithe" or me.loader_name() == "1.2.5-forge" or me.loader_name() == "1.7.10-forge" {
         world = "World1"
     }
     return String.concat("buildguide/", String.concat(world, "@minecraft.overworld.dat"))
