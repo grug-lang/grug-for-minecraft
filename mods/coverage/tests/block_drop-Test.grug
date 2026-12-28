@@ -95,12 +95,12 @@ export tick(ctx: TestTickContext) {
     ctx.assert(redstone.count() == 4 or redstone.count() == 5, "Redstone ore should drop four or five redstone.")
     ctx.assert(redstone.damage() == 0, "Redstone ore's drop should carry no damage.")
 
-    # A bookshelf differs by version: 1.2.5, 1.7.10 and 1.20.6 answer three books, while Alpha and Beta
+    # A bookshelf differs by version: 1.2.5, 1.7.10, 1.12.2 and 1.20.6 answer three books, while Alpha and Beta
     # answer a count of 0, which the reference's own guard turns into nothing. Both arms are the
     # version's own drop path, which is what the port reproduces.
     level.place_block(x + 12, y, z, "minecraft:bookshelf")
     shelf: Option[BlockDrop] = level.get_block_drop(x + 12, y, z)
-    if me.loader_name() == "1.2.5-forge" or me.loader_name() == "1.7.10-forge" or me.loader_name() == "1.20.6-forge" {
+    if me.loader_name() == "1.2.5-forge" or me.loader_name() == "1.7.10-forge" or me.loader_name() == "1.12.2-forge" or me.loader_name() == "1.20.6-forge" {
         ctx.assert(equals(shelf.unwrap().item(), item(resource_location("minecraft:book"))), "A bookshelf should drop books.")
         ctx.assert(shelf.unwrap().count() == 3, "A bookshelf should drop three books.")
     } else {
