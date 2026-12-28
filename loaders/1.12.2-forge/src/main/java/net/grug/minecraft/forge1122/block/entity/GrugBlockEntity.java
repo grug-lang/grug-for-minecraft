@@ -619,10 +619,17 @@ public class GrugBlockEntity extends TileEntity
         return declaresRenderBounds() ? Double.MAX_VALUE : super.getMaxRenderDistanceSquared();
     }
 
+    /**
+     * A box no frustum culls. {@code INFINITE_EXTENT_AABB} does not do that: a plane with a zero
+     * coefficient, as a level camera has, multiplies it by infinity and culls the block entity.
+     */
+    private static final AxisAlignedBB EVERYWHERE =
+            new AxisAlignedBB(-3.0e7, -3.0e7, -3.0e7, 3.0e7, 3.0e7, 3.0e7);
+
     /** Every other block gets one block of margin, so a frame just past its block is not culled. */
     @Override
     public AxisAlignedBB getRenderBoundingBox() {
-        if (declaresRenderBounds()) return INFINITE_EXTENT_AABB;
+        if (declaresRenderBounds()) return EVERYWHERE;
         return new AxisAlignedBB(getPos().add(-1, -1, -1), getPos().add(2, 2, 2));
     }
 
