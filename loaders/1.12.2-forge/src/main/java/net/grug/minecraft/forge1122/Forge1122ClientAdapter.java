@@ -368,18 +368,6 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
     }
 
     @Override
-    public void displayTickForTest(Object levelObj, double x, double y, double z, long seed) {
-        BlockPos pos = new BlockPos((int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z));
-        // Only the client's world draws the particles a display tick spawns.
-        onClientThread(
-                () -> {
-                    World world = minecraft().world;
-                    IBlockState state = world.getBlockState(pos);
-                    state.getBlock().randomDisplayTick(state, world, pos, new Random(seed));
-                });
-    }
-
-    @Override
     public BufferedImage captureScreenshot(double x1, double y1, double x2, double y2) {
         AtomicReference<BufferedImage> image = new AtomicReference<BufferedImage>();
         onClientThread(() -> image.set(readFrame(x1, y1, x2, y2)));
@@ -593,10 +581,11 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
         }
         CountDownLatch latch = new CountDownLatch(1);
         AtomicReference<Throwable> thrown = new AtomicReference<Throwable>();
+        AtomicReference<String> raised = new AtomicReference<String>();
         Runnable scheduled =
                 () -> {
                     try {
-                        task.run();
+                        raised.set(Grug.errorRaisedBy(task));
                     } catch (Throwable failure) {
                         // The game's task queue would log this and carry on.
                         thrown.set(failure);
@@ -615,6 +604,10 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
                 clientThread);
         if (thrown.get() != null) {
             throw new RuntimeException("A task on the client thread failed", thrown.get());
+        }
+        // The client has no grug call to fail, so an error there is raised again on this one.
+        if (raised.get() != null) {
+            Grug.hostFunctionErrorHappened(Grug.statePtr, raised.get());
         }
     }
 
