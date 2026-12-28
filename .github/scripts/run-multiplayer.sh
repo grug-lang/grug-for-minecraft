@@ -200,8 +200,13 @@ if [ "$LOADER" = "a1.1.2_01-ornithe" ]; then
 fi
 # The Beta and 1.2.5 clients read their socket with a 30 s timeout, and a frozen server sends nothing, so
 # their wait stays under it.
-if [ "$LOADER" = "1.2.5-forge" ] || [ "$LOADER" = "1.7.10-forge" ] || [ "$LOADER" = "b1.7.3-ornithe" ] || [ "$LOADER" = "b1.7.3-stationapi" ]; then
+if [ "$LOADER" = "1.2.5-forge" ] || [ "$LOADER" = "b1.7.3-ornithe" ] || [ "$LOADER" = "b1.7.3-stationapi" ]; then
   CONTROL_TIMEOUT_MILLIS=20000
+fi
+# 1.7.10's client reads its socket with a 20 s timeout (NetworkManager's ReadTimeoutHandler), so a
+# 20 s wait races it and the client leaves before the server gives up.
+if [ "$LOADER" = "1.7.10-forge" ]; then
+  CONTROL_TIMEOUT_MILLIS=15000
 fi
 export GRUG_CI_CONTROL_TIMEOUT_MILLIS=$CONTROL_TIMEOUT_MILLIS
 
