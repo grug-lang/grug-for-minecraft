@@ -41,6 +41,7 @@ import net.minecraft.client.util.ITooltipFlag;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.entity.player.InventoryPlayer;
+import net.minecraft.inventory.Container;
 import net.minecraft.inventory.IInventory;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemBlock;
@@ -618,6 +619,14 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
         }
         snapped = false;
         GrugTestPlayerPin.release();
+        // Only a test that moved the player leaves the server's copy far off, which the client's
+        // own movement cannot bring back. A teleport nobody needs would reach the client after the
+        // next test's snap and turn its view.
+        Object server = testPlayer();
+        if (server instanceof EntityPlayerMP
+                && ((EntityPlayerMP) server).getDistanceSq(savedX, savedY, savedZ) > 4.0) {
+            moveServerPlayer(savedX, savedY, savedZ, savedYaw, savedPitch);
+        }
         onClientThread(
                 () -> {
                     EntityPlayer player = minecraft().player;
@@ -625,7 +634,6 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
                         player.setPositionAndRotation(savedX, savedY, savedZ, savedYaw, savedPitch);
                     }
                 });
-        moveServerPlayer(savedX, savedY, savedZ, savedYaw, savedPitch);
     }
 
     /**
@@ -953,8 +961,24 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
 
     @Override
     public boolean clickScreen(double x, double y, double button) {
+        // A slot the test changed reaches the client with the next tick's sync. A press predicted
+        // on the old stacks is applied but refused afterwards, and the server then ignores the
+        // clicks that follow until the client confirms, so the client's menu is brought up to date.
+        Object server = testPlayer();
+        Container menu = server == null ? null : ((EntityPlayer) server).openContainer;
+        int windowId = menu == null ? 0 : menu.windowId;
+        List<ItemStack> stacks = new ArrayList<ItemStack>();
+        if (menu != null) {
+            for (ItemStack stack : menu.getInventory()) stacks.add(stack.copy());
+        }
         return askClientThread(
                 () -> {
+                    Container shown = minecraft().player.openContainer;
+                    if (windowId != 0 && shown.windowId == windowId) {
+                        for (int slot = 0; slot < stacks.size(); slot++) {
+                            shown.putStackInSlot(slot, stacks.get(slot));
+                        }
+                    }
                     GuiScreen screen = openScreenFor("click_screen");
                     return screen != null
                             && GrugOverlayHost.clickThroughScreen(
@@ -966,7 +990,7 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
     public void releaseScreen(double x, double y, double button) {
         onClientThread(
                 () -> {
-                    GuiScreen screen = openScreenFor("release_screen");
+                    GuiScreen screen = openScreenFor("release_screen", " to release on");
                     if (screen != null) {
                         GrugOverlayHost.releaseThroughScreen(
                                 screen, (int) x, (int) y, (int) button);
@@ -975,11 +999,17 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
     }
 
     private static GuiScreen openScreenFor(String call) {
+        return openScreenFor(call, "");
+    }
+
+    /** As above, with what the refusal says the screen was needed for. */
+    private static GuiScreen openScreenFor(String call, String purpose) {
         GuiScreen screen = minecraft().currentScreen;
         // The empty screen stands for no screen, see GrugEmptyScreen1122.
         if (screen == null || screen instanceof GrugEmptyScreen1122) {
             Grug.hostFunctionErrorHappened(
-                    Grug.statePtr, "TestTickContext." + call + ": There is no screen open.");
+                    Grug.statePtr,
+                    "TestTickContext." + call + ": There is no screen open" + purpose + ".");
             return null;
         }
         return screen;
