@@ -64,4 +64,27 @@ public final class GrugModelTextures {
         TEXTURES.put(path, id);
         return id;
     }
+
+    /** A frame's {@code draw_box} texture names its mod first, unlike a model's. */
+    static int frameTexture(String path) {
+        Integer cached = TEXTURES.get(path);
+        if (cached != null) return cached;
+
+        File file =
+                GrugResourceIndex.assetsPath(GrugCore.getAdapter().getGrugModsDirectory(), path);
+        BufferedImage image = file == null || !file.isFile() ? null : GrugPngImage.decode(file);
+        if (image == null) {
+            if (REPORTED.add(path)) {
+                GrugModTreeDefect.report(
+                        "The texture "
+                                + path
+                                + ", which no mod ships or the game cannot decode, was not drawn.");
+            }
+            return -1;
+        }
+        int id = GlStateManager.generateTexture();
+        TextureUtil.uploadTextureImageAllocate(id, image, false, false);
+        TEXTURES.put(path, id);
+        return id;
+    }
 }
