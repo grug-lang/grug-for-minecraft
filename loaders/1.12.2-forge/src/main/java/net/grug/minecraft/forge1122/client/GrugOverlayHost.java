@@ -28,6 +28,7 @@ import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.client.gui.inventory.GuiContainer;
+import net.minecraft.client.network.NetHandlerPlayClient;
 import net.minecraft.client.renderer.BufferBuilder;
 import net.minecraft.client.renderer.RenderHelper;
 import net.minecraft.client.renderer.RenderItem;
@@ -154,8 +155,14 @@ public final class GrugOverlayHost {
         }
 
         @SubscribeEvent
-        public void onWorldLoad(WorldEvent.Load event) {
-            worldChanging(event.getWorld());
+        public void onWorldUnload(WorldEvent.Unload event) {
+            if (!event.getWorld().isRemote) return;
+            // Leaving closes the connection before the world unloads; a dimension change, which
+            // keeps the screen, does not.
+            NetHandlerPlayClient connection = Minecraft.getMinecraft().getConnection();
+            if (connection == null || !connection.getNetworkManager().isChannelOpen()) {
+                GrugOwnedScreens.worldUnloaded();
+            }
         }
     }
 
@@ -544,19 +551,6 @@ public final class GrugOverlayHost {
      */
     public static void screenOpened(Object screen) {
         GrugOverlay.screenOpened();
-    }
-
-    /**
-     * Ends a mod screen's open time before the world it draws over goes away, so its {@code
-     * screen_closed} runs while the world still exists. The patched {@code Minecraft.changeWorld}
-     * calls this with the world the client is moving to, and the patched {@code exitToMainMenu}
-     * with null before it drops the world. Only leaving the world for good ends the screen: a
-     * dimension change hands the client another world and keeps the screen open, as the reference
-     * does, because the player is still in a world to build in.
-     */
-    public static void worldChanging(Object world) {
-        if (world != null) return;
-        GrugOwnedScreens.worldUnloaded();
     }
 
     /**

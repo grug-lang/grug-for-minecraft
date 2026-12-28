@@ -327,8 +327,9 @@ public final class GrugOwnedScreenHost extends GuiScreen {
             field.setText(widget.text());
         }
         GrugTextFieldAccess1122.setEnabled(field, widget.active());
-        if (!widget.active()) {
-            // A field the mod made inactive gives the keyboard up, as it cannot take a character.
+        if (!widget.active() || !widget.visible()) {
+            // A field the mod made inactive or hid gives the keyboard up, as it cannot take a
+            // character.
             field.setFocused(false);
         }
         GrugTextFieldAccess1122.setTextColour(field, widget.textColour());

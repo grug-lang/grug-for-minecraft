@@ -448,7 +448,7 @@ public class GrugBlockEntity extends TileEntity
         for (int slot = 0; slot < saved.size(); slot++) {
             if (saved.get(slot).isEmpty()) continue;
             NBTTagCompound item = saved.get(slot).writeToNBT(new NBTTagCompound());
-            item.setByte("Slot", (byte) slot);
+            item.setInteger("Slot", slot);
             list.appendTag(item);
         }
         // A tile with no world to size itself from leaves the size out, so a load sizes it later.
@@ -470,8 +470,8 @@ public class GrugBlockEntity extends TileEntity
         NBTTagList list = nbt.getTagList("Items", 10);
         for (int i = 0; i < list.tagCount(); i++) {
             NBTTagCompound item = list.getCompoundTagAt(i);
-            int slot = item.getByte("Slot") & 255;
-            if (slot < slots.size()) slots.set(slot, new ItemStack(item));
+            int slot = item.getInteger("Slot");
+            if (slot >= 0 && slot < slots.size()) slots.set(slot, new ItemStack(item));
         }
     }
 

@@ -1,5 +1,7 @@
 package net.grug.minecraft.forge1122.block;
 
+import net.grug.minecraft.core.GrugCore;
+import net.grug.minecraft.forge1122.Forge1122Adapter;
 import net.grug.minecraft.forge1122.GrugRecipes1122;
 import net.grug.minecraft.forge1122.block.entity.GrugBlockEntity;
 import net.grug.minecraft.forge1122.item.GrugItem1122;
@@ -52,6 +54,7 @@ public final class GrugBlocks1122 {
     @SubscribeEvent
     public static void registerRecipes(RegistryEvent.Register<IRecipe> event) {
         GrugRecipes1122.registerAll(modsDirectory);
+        ((Forge1122Adapter) GrugCore.getAdapter()).recipesRegistered();
     }
 
     @SubscribeEvent

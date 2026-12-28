@@ -37,6 +37,7 @@ public final class GrugClickBarrier1122 {
     private static FMLEventChannel channel;
     private static int sent;
     private static int arrived;
+    private static int applied;
 
     private GrugClickBarrier1122() {}
 
@@ -55,6 +56,13 @@ public final class GrugClickBarrier1122 {
                 new FMLProxyPacket(new PacketBuffer(Unpooled.buffer(1).writeByte(0)), CHANNEL));
     }
 
+    /** Whether a click was sent that the server has not been made to apply yet. */
+    static boolean pending() {
+        synchronized (LOCK) {
+            return sent > applied;
+        }
+    }
+
     /** Runs on the network thread, after the game has queued the click that came before. */
     @SubscribeEvent
     public void onServerPacket(FMLNetworkEvent.ServerCustomPacketEvent event) {
@@ -67,7 +75,8 @@ public final class GrugClickBarrier1122 {
     /** From the server thread: waits for every marker sent, then runs what was queued. */
     static void apply() {
         synchronized (LOCK) {
-            if (arrived >= sent) return;
+            // A marker that has arrived may still have its click queued, so that is drained too.
+            if (applied >= sent) return;
             long deadline = System.currentTimeMillis() + 5000L;
             while (arrived < sent) {
                 long left = deadline - System.currentTimeMillis();
@@ -75,6 +84,7 @@ public final class GrugClickBarrier1122 {
                     GrugCore.getAdapter()
                             .logInfo("A test's click did not reach the server in 5 seconds.");
                     arrived = sent;
+                    applied = sent;
                     return;
                 }
                 try {
@@ -84,6 +94,7 @@ public final class GrugClickBarrier1122 {
                     return;
                 }
             }
+            applied = sent;
         }
         MinecraftServer server = FMLCommonHandler.instance().getMinecraftServerInstance();
         synchronized (server.futureTaskQueue) {

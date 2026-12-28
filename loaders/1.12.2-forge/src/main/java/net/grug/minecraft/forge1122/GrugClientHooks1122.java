@@ -232,6 +232,10 @@ public final class GrugClientHooks1122 {
     private void tickRunner(Minecraft minecraft) {
         // Quitting to the title screen ends the run, which the end below then cleans up.
         runner.abandonOnLostWorld(minecraft.world != null);
+        // With no integrated server there is no server tick to advance the run.
+        if (minecraft.getIntegratedServer() == null && minecraft.player != null) {
+            runner.tick(minecraft.player);
+        }
         if (minecraft.player == null) {
             runner.checkLevelReloadDeadline();
         }

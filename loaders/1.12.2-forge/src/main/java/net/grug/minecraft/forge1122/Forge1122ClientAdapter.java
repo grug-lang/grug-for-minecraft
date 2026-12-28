@@ -43,6 +43,7 @@ import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.entity.player.InventoryPlayer;
 import net.minecraft.inventory.Container;
 import net.minecraft.inventory.IInventory;
+import net.minecraft.inventory.InventoryBasic;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemStack;
@@ -872,6 +873,15 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
         }
 
         EntityPlayerMP player = (EntityPlayerMP) playerObj;
+        EntityPlayer local = minecraft().player;
+        if (local == null || !local.getUniqueID().equals(player.getUniqueID())) {
+            // A LAN guest's screen would otherwise open on the host.
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "GUI.open: Opening a GUI for a player other than the local one is not"
+                            + " supported yet.");
+            return;
+        }
         GrugContainer1122 simulated =
                 new GrugContainer1122(
                         player,
@@ -886,10 +896,15 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
         onClientThread(
                 () -> {
                     TileEntity shown = minecraft().world.getTileEntity(pos);
+                    // Until the client has its block entity the screen shows a stand-in: a click
+                    // predicted on the server's own inventory would change the server's world.
                     IInventory inventory =
                             shown instanceof IInventory
                                     ? (IInventory) shown
-                                    : (IInventory) blockEntity;
+                                    : new InventoryBasic(
+                                            "grug",
+                                            false,
+                                            ((IInventory) blockEntity).getSizeInventory());
                     GrugScreen1122.open(
                             minecraft().player,
                             inventory,
@@ -973,7 +988,9 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
         // clicks that follow until the client confirms, so the client's menu is brought up to date.
         Object server = testPlayer();
         Container menu = server == null ? null : ((EntityPlayer) server).openContainer;
-        int windowId = menu == null ? 0 : menu.windowId;
+        // While an earlier click of this tick is unapplied the server's menu is older than the
+        // client's prediction of it, which the copy would undo.
+        int windowId = menu == null || GrugClickBarrier1122.pending() ? 0 : menu.windowId;
         List<ItemStack> stacks = new ArrayList<ItemStack>();
         if (menu != null) {
             for (ItemStack stack : menu.getInventory()) stacks.add(stack.copy());
@@ -1187,11 +1204,25 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
     @Override
     public void useBlockForTest(Object levelObj, double x, double y, double z) {
         if (refuseWithoutAClient("TestTickContext.use_block")) return;
-        World world = (World) levelObj;
+        // A right-click is the player's whichever copy of the level the test named.
+        World world = (World) simulated(levelObj);
         EntityPlayer player = (EntityPlayer) testPlayer();
         BlockPos pos = new BlockPos((int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z));
         Block block = world.getBlockState(pos).getBlock();
         IBlockState state = world.getBlockState(pos);
+        // The two runs of a real click, in its order: the client's prediction on its own copy,
+        // then the server's.
+        if (block instanceof GrugBlock) {
+            onClientThread(
+                    () -> {
+                        World client = minecraft().world;
+                        if (client != world
+                                && client.provider.getDimension() == world.provider.getDimension()
+                                && client.getBlockState(pos).getBlock() == block) {
+                            ((GrugBlock) block).use(client, pos, minecraft().player, true);
+                        }
+                    });
+        }
         if (block instanceof GrugBlock
                 ? ((GrugBlock) block).use(world, pos, player, false)
                 : block.onBlockActivated(
