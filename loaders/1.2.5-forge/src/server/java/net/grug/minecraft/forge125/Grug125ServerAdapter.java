@@ -352,10 +352,12 @@ public class Grug125ServerAdapter extends Grug125Adapter {
                         + " on.");
     }
 
-    /** The player who started the run, or the first joined one, whose container a click uses. */
+    /** The player who started the run, or before any start the first joined one. */
     private static EntityPlayerMP serverPlayer() {
-        return GrugForge125Arms.orElseGet(
-                GrugControlServer125.starterPlayer(), GrugServerRun::firstPlayer);
+        return GrugControlServer125.server()
+                .runPlayer(
+                        starter -> GrugControlServer125.starterPlayer(),
+                        GrugServerRun::firstPlayer);
     }
 
     /**

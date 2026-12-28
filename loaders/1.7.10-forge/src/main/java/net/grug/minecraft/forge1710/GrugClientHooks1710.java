@@ -1,11 +1,14 @@
 package net.grug.minecraft.forge1710;
 
+import cpw.mods.fml.client.FMLClientHandler;
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
+import cpw.mods.fml.common.network.FMLNetworkEvent;
 
 import net.grug.minecraft.core.GrugChestSkin;
 import net.grug.minecraft.core.GrugCiWorldWait;
+import net.grug.minecraft.core.GrugConnectAddress;
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugRunWindow;
 import net.grug.minecraft.core.GrugTestRunner;
@@ -13,6 +16,8 @@ import net.grug.minecraft.core.GrugTestScreens;
 import net.grug.minecraft.core.ModLoaderAdapter;
 import net.grug.minecraft.forge1710.client.GrugModelRenderer;
 import net.grug.minecraft.forge1710.client.GrugOverlayHost;
+import net.grug.minecraft.forge1710.client.GrugScreen1710;
+import net.grug.minecraft.forge1710.control.GrugChannel1710;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugModTreeDefect;
@@ -20,6 +25,8 @@ import net.grug.minecraft.grug.GrugModsWatcher;
 import net.grug.minecraft.grug.GrugOwnedScreens;
 import net.grug.minecraft.grug.GrugReference;
 import net.grug.minecraft.grug.GrugScreenshots;
+import net.grug.minecraft.gui.GrugGuiBuilder;
+import net.grug.minecraft.gui.GrugGuiLayoutCodec;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiDownloadTerrain;
 import net.minecraft.client.gui.GuiIngameMenu;
@@ -30,6 +37,8 @@ import net.minecraft.client.renderer.tileentity.TileEntityChestRenderer;
 import net.minecraft.client.renderer.tileentity.TileEntityRendererDispatcher;
 import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.inventory.IInventory;
+import net.minecraft.tileentity.TileEntity;
 import net.minecraft.tileentity.TileEntityChest;
 import net.minecraft.util.ChatComponentText;
 import net.minecraftforge.client.event.RenderHandEvent;
@@ -41,6 +50,9 @@ import org.lwjgl.opengl.Display;
 import org.lwjgl.opengl.DisplayMode;
 import org.lwjgl.opengl.GL11;
 
+import java.io.ByteArrayInputStream;
+import java.io.DataInputStream;
+import java.io.IOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -168,6 +180,13 @@ public final class GrugClientHooks1710 {
     private GrugTestRunner testRunner = null;
     private boolean testRunnerFromCI = false;
 
+    /** The client half of a run on a server this client joined, which the server drives. */
+    private final GrugJoinedClient1710 joinedClient = new GrugJoinedClient1710();
+
+    private boolean joinedRunActive = false;
+
+    private boolean connectRequested = false;
+
     /** The particle setting a run found, put back when the run ends. -1 while no run owns one. */
     private int savedParticleSetting = -1;
 
@@ -214,7 +233,7 @@ public final class GrugClientHooks1710 {
             }
             return;
         }
-        Forge1710ClientAdapter.levelHeldPlayer(minecraft.thePlayer);
+        Forge1710ClientAdapter.levelHeldPlayer(minecraft.thePlayer, joinedClient.capturePending());
         GrugOwnedScreens.runGameRemovals();
         GrugOverlayHost.pollWorldKeys(minecraft);
         Forge1710ClientAdapter.openPendingScreen();
@@ -247,7 +266,8 @@ public final class GrugClientHooks1710 {
     @SubscribeEvent
     public void onRenderHand(RenderHandEvent event) {
         if (GrugTestScreens.hidesHand(
-                testRunner != null, GrugCore.getAdapter().screenIdentityForTest())) {
+                testRunner != null || joinedRunActive,
+                GrugCore.getAdapter().screenIdentityForTest())) {
             event.setCanceled(true);
         }
     }
@@ -316,8 +336,100 @@ public final class GrugClientHooks1710 {
         }
     }
 
+    /** A client the multiplayer leg started joins the server it names as soon as it can. */
+    @GrugGenerated("only the multiplayer job sets GRUG_CI_CONNECT, and the gate does not count it")
+    private void connectOnTitleScreen(Minecraft minecraft) {
+        String address = System.getenv("GRUG_CI_CONNECT");
+        if (address == null
+                || connectRequested
+                || !(minecraft.currentScreen instanceof GuiMainMenu)) {
+            return;
+        }
+        connectRequested = true;
+        GrugConnectAddress server = GrugConnectAddress.parse(address);
+        // FML's own connect, which sets up what its handshake waits on; a bare GuiConnecting
+        // throws inside the handshake.
+        FMLClientHandler.instance().connectToServerAtStartup(server.host(), server.port());
+    }
+
+    /** Hands a connection to a server the two control channels, on the reader thread. */
+    @SubscribeEvent
+    @GrugGenerated("only the multiplayer job joins a server, and the gate does not count it")
+    public void onConnected(FMLNetworkEvent.ClientConnectedToServerEvent event) {
+        if (event.isLocal) {
+            return;
+        }
+        GrugChannel1710.install(
+                event.manager,
+                new GrugChannel1710.Inbound() {
+                    @Override
+                    public boolean onRead(String channel, byte[] data) {
+                        return false;
+                    }
+
+                    @Override
+                    public void onGameThread(String channel, byte[] data) {
+                        if (GrugChannel1710.CONTROL.equals(channel)) {
+                            joinedClient.onMessage(data);
+                        } else {
+                            openServerScreen(data);
+                        }
+                    }
+                });
+    }
+
+    @GrugGenerated("only the multiplayer job joins a server, and the gate does not count it")
+    private static void openServerScreen(byte[] data) {
+        Minecraft mc = Minecraft.getMinecraft();
+        try {
+            DataInputStream in = new DataInputStream(new ByteArrayInputStream(data));
+            int x = in.readInt();
+            int y = in.readInt();
+            int z = in.readInt();
+            int windowId = in.readInt();
+            GrugGuiBuilder layout = GrugGuiLayoutCodec.read(in);
+            TileEntity tile = mc.theWorld.getTileEntity(x, y, z);
+            if (!(tile instanceof IInventory)) {
+                throw Grug.fatal(
+                        "The server opened a screen at "
+                                + x
+                                + ", "
+                                + y
+                                + ", "
+                                + z
+                                + ", where this client holds no inventory.");
+            }
+            GrugScreen1710.open(mc.thePlayer, (IInventory) tile, layout, x, y, z, windowId);
+        } catch (IOException e) {
+            throw Grug.fatal("The server's screen message could not be read: " + e);
+        }
+    }
+
+    /** Takes over the window for a run a server drives; false while another run owns it. */
+    boolean beginControlRun() {
+        if (testRunner != null || !window.beginRun()) {
+            return false;
+        }
+        minimiseParticlesForRun(Minecraft.getMinecraft());
+        joinedRunActive = true;
+        return true;
+    }
+
+    /** Gives the window back after a run a server drove. */
+    void endControlRun() {
+        if (!joinedRunActive) {
+            return;
+        }
+        joinedRunActive = false;
+        window.endRun();
+        restoreParticlesAfterRun(Minecraft.getMinecraft());
+    }
+
     /** The client tick, which is where the test runner is driven. */
     private void gameTick(Minecraft minecraft) {
+        connectOnTitleScreen(minecraft);
+        joinedClient.onClientTick(minecraft, this);
+
         // The title screen is a GUI and has no world yet, so the game tick does nothing there; this
         // is what notices the title screen and kicks off the CI world load.
         if (ciRun() && !worldRequested && minecraft.currentScreen instanceof GuiMainMenu) {
@@ -450,12 +562,13 @@ public final class GrugClientHooks1710 {
         // A frame a capture reads has to hold the room a test built, so every chunk in view is
         // compiled before the frame draws rather than when the camera comes within the game's own
         // radius.
-        if (testRunner != null) {
+        boolean inRun = testRunner != null || joinedRunActive;
+        if (inRun) {
             forceChunkCompiles(minecraft);
             pinLight(minecraft);
         }
 
-        ordinaryChestsInARun(testRunner != null);
+        ordinaryChestsInARun(inRun);
 
         // A headless client is never the active window, so 1.7.10 opens its in-game menu half a
         // second after the window goes inactive, and that menu pauses the world behind it. A run
@@ -463,7 +576,7 @@ public final class GrugClientHooks1710 {
         // close to. A CI run does the same for the moment the game has no screen at all, which is
         // where the menu would otherwise appear, including the wait for the world to arrive: with
         // the integrated server paused there, the chunks a test needs would never come.
-        if (testRunner != null || ciRun()) {
+        if (inRun || ciRun()) {
             if (minecraft.theWorld != null
                     && (minecraft.currentScreen == null
                             || minecraft.currentScreen instanceof GuiIngameMenu)) {
@@ -477,7 +590,7 @@ public final class GrugClientHooks1710 {
         // not drawn into the framebuffer, so parking it in a corner only removes that incidental
         // state. The game re-reads the pointer every frame, so the shared class has to be called
         // every frame, not once when the run starts.
-        if (testRunner != null && !Mouse.isGrabbed()) {
+        if (inRun && !Mouse.isGrabbed()) {
             window.parkCursor();
         }
     }
@@ -611,7 +724,7 @@ public final class GrugClientHooks1710 {
      * cursorPos() name the same row even if the framebuffer height differs.
      */
     private void updateCursorReadout(Minecraft minecraft) {
-        if (!window.resolutionForced() || testRunner != null) {
+        if (!window.resolutionForced() || testRunner != null || joinedRunActive) {
             // Forget the last position while inactive, so the readout reappears the moment M is
             // switched back on even if the cursor hasn't moved since it was last on.
             lastCursorX = Integer.MIN_VALUE;

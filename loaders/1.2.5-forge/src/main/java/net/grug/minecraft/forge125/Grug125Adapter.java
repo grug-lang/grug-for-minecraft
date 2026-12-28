@@ -2945,7 +2945,7 @@ public abstract class Grug125Adapter extends GrugRecipeBookAdapter implements Mo
                         blockY,
                         blockZ,
                         new java.util.Random(seed)::nextFloat);
-            } else {
+            } else if (getSide() == GrugSide.CLIENT) {
                 block.randomDisplayTick(world, blockX, blockY, blockZ, new java.util.Random(seed));
             }
         }

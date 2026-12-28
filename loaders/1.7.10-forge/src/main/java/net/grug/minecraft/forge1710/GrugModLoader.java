@@ -66,7 +66,7 @@ public class GrugModLoader {
         // method whose signature is the shared interface: the game's dedicated server has none of
         // those classes, and only the client branch ever runs this call.
         GrugCore.initialize(
-                client ? GrugClientHooks1710.adapter() : new Forge1710Adapter(),
+                client ? GrugClientHooks1710.adapter() : new ServerForge1710Adapter(),
                 modApiJson,
                 activeGrugDir);
 

@@ -20,6 +20,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
@@ -248,6 +250,9 @@ public final class GrugControlServer {
     private final Map<Long, Pending> pending = new ConcurrentHashMap<>();
     private final AtomicReference<Object> starter = new AtomicReference<>();
     private final GrugSettledRevision settled = new GrugSettledRevision();
+
+    /** Set from an accepted start until the run ends, also while its starter is gone. */
+    private volatile boolean runStarted;
 
     /**
      * Whether the server thread owes itself a drain: a forwarded call can have left the server a
@@ -621,6 +626,7 @@ public final class GrugControlServer {
                 continue;
             }
             starter.set(candidate);
+            runStarted = true;
             System.out.println("[GRUG CONTROL] " + candidate + " started the run");
         }
     }
@@ -635,6 +641,22 @@ public final class GrugControlServer {
      */
     public void forgetQueuedGives() {
         gives.clear();
+    }
+
+    /**
+     * The player a dedicated server's run belongs to: the one who started it, and before any start
+     * the first joined one. Once a run started there is no other answer until it ends, so a run
+     * whose starter left has no player rather than one who never started it (#1027).
+     *
+     * @param playerOf the loader's player for the starter, or null when it has none
+     * @param first the first joined player, or null when nobody has joined
+     */
+    public <T> T runPlayer(Function<Object, T> playerOf, Supplier<T> first) {
+        Object owner = starter.get();
+        if (owner != null) {
+            return playerOf.apply(owner);
+        }
+        return runStarted ? null : first.get();
     }
 
     /** The player who started the run, or null when none has. */
@@ -744,6 +766,7 @@ public final class GrugControlServer {
                 clientWorkPending = true;
                 link.runOnServerThread(this::drainGives);
             } else if (may && starter.compareAndSet(null, sender)) {
+                runStarted = true;
                 System.out.println("[GRUG CONTROL] " + sender + " started the run");
             } else {
                 ignoreStart(sender);
@@ -884,6 +907,7 @@ public final class GrugControlServer {
 
     /** The run is over: tells the starter's client, forgets it, and fails what still waits. */
     public void endRun() {
+        runStarted = false;
         Object to = starter.getAndSet(null);
         if (to != null) {
             link.sendToStarter(to, GrugControlWire.runEnd());

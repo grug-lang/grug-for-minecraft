@@ -1311,6 +1311,23 @@ class ServerUnlistedTest(unittest.TestCase):
         for mod in ("buildcraft", "buildguide", "jei", "safesquares", "mobcap"):
             self.assertNotIn(f"PASS {mod}/", log)
 
+    def test_a_loader_with_a_skip_list_is_asked_for_no_other_mods_test(self):
+        # #2438: a loader still being ported runs mods/coverage alone, on a full run too, so no
+        # other mod's test is required of its leg.
+        (self.loader / "ci-skip-tests.txt").write_text("# nothing skipped\n")
+        tests = self.tmp / "mods" / "coverage" / "tests"
+        tests.mkdir(parents=True, exist_ok=True)
+        (tests / "sound-Test.grug").write_text("")
+        omitted = {
+            path
+            for path in (*self.REQUIRED_PASSES, *OVERLAY_DRAWN_TESTS)
+            if path.split("/")[0] != "coverage"
+        }
+        self.lines_file.write_text(self.server_lines(omit=omitted))
+        result = self.run_script({})
+
+        self.assertEqual(0, result.returncode, result.stderr)
+
     def test_a_full_run_still_requires_a_test_of_any_mod(self):
         # #2414: an unset, empty or blank selection is a full run, and it keeps every check. The
         # proof dispatch that exposed the guard ran coverage alone and was rejected for the absent
@@ -1397,6 +1414,18 @@ class ServerUnlistedTest(unittest.TestCase):
 
                 self.assertEqual(1, result.returncode, result.stdout)
                 self.assertIn("its server printed no test origin line", result.stderr)
+
+    def test_an_origin_line_behind_a_log_prefix_counts(self):
+        # 1.7.10's server logs System.out through log4j, which prefixes every line.
+        self.lines_file.write_text(
+            self.server_lines().replace(
+                SERVER_ORIGIN_LINE,
+                "[09:05:38] [Server thread/INFO]: [a.B:c:1]: " + SERVER_ORIGIN_LINE,
+            )
+        )
+        result = self.run_script()
+
+        self.assertEqual(0, result.returncode, result.stderr)
 
     def test_a_joined_client_that_names_the_shared_world_copy_fails_the_run(self):
         # A wiring that reads the server's copy of the world still prints a name, so the leg has to

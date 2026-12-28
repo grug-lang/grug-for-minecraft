@@ -1146,9 +1146,8 @@ public class Forge1710Adapter extends GrugRecipeBookAdapter implements ModLoader
 
     @Override
     public boolean placedSupportedForTest() {
-        throw new UnsupportedOperationException(
-                "the 1.7.10 adapter is a skeleton: placedSupportedForTest lands with the code that"
-                        + " needs it");
+        // The placement hook lands with the first port whose test reads a block's placed export.
+        return false;
     }
 
     @Override
@@ -1333,7 +1332,7 @@ public class Forge1710Adapter extends GrugRecipeBookAdapter implements ModLoader
                     blockY,
                     blockZ,
                     new java.util.Random(seed)::nextFloat);
-        } else {
+        } else if (getSide() == GrugSide.CLIENT) {
             block.randomDisplayTick(world, blockX, blockY, blockZ, new java.util.Random(seed));
         }
     }
