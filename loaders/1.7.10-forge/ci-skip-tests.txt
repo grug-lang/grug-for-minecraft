@@ -1,3 +1,0 @@
-# The coverage tests the 1.7.10 Forge leg does not run yet, one file name a line (#2438). Every
-# other test under mods/coverage/tests runs there, so a new test runs by default. Remove a line
-# when the test passes.
