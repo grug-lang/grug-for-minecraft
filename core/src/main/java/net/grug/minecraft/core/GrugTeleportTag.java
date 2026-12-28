@@ -1,8 +1,9 @@
 package net.grug.minecraft.core;
 
 /**
- * Makes each test teleport of a dedicated server's joined player name a position no other one did
- * (#3304).
+ * Makes each {@code set_player_position} and restore teleport of a dedicated server's joined player
+ * name a position no other one did (#3304). The snap before a test is left exact, because tests
+ * stand the player on exact cuts such as a placed block's 45 degree facing boundary.
  *
  * <p>Alpha, Beta, 1.2.5 and 1.7.10 confirm a teleport with no id: the server ignores the client's
  * moves until one names exactly the teleport's target, and takes every later one as the player's

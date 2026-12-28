@@ -496,7 +496,7 @@ public final class GrugServerRun implements ITickHandler {
                             found.rotationPitch,
                             GrugLevelKey.ofNumber(found.dimension));
                     found.playerNetServerHandler.teleportTo(
-                            GrugTeleportTag.x(SNAP.snappedX()),
+                            SNAP.snappedX(),
                             SNAP.snappedY(),
                             SNAP.snappedZ(),
                             SNAP.snappedYaw(),
