@@ -1,7 +1,7 @@
 # Covers the ChestLootContext and VillagerTradeContext calls through the test calls that read them.
 export tick(ctx: TestTickContext) {
     # Alpha has no villagers, chest loot tables or emeralds.
-    if me.loader_name() == "a1.1.2_01-ornithe" or me.loader_name() == "smoketest" {
+    if me.loader_name() == "a1.1.2_01-ornithe" {
         return
     }
 

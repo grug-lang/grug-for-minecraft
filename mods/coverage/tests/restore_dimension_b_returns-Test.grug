@@ -30,7 +30,7 @@ export init(ctx: TestInitContext) {
 }
 
 export tick(ctx: TestTickContext) {
-    if me.loader_name() == "a1.1.2_01-ornithe" or me.loader_name() == "smoketest" {
+    if me.loader_name() == "a1.1.2_01-ornithe" {
         return
     }
     if step == 0 {
