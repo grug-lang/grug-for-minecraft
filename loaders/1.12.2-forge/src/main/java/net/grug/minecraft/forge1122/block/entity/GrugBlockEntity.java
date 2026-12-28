@@ -415,6 +415,16 @@ public class GrugBlockEntity extends TileEntity
     public void validate() {
         super.validate();
         GrugSavedDataSync.clientCopyCreated(this, onRemoteServer());
+        // The game compiles only the chunks it can see, so the next frame runs the render() of a
+        // copy placed out of view. A copy that waits for its data is drawn when that arrives.
+        if (onClientWorld()) {
+            GrugChunkGeometry.RECEIVED.add(pos);
+        }
+    }
+
+    @GrugGenerated("the game sets the world before it adds a block entity to it")
+    private boolean onClientWorld() {
+        return world != null && world.isRemote;
     }
 
     @GrugGenerated("a client joined to another process's server, which only the dedicated leg has")

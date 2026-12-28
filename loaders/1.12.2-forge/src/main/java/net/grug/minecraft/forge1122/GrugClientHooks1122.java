@@ -244,10 +244,20 @@ public final class GrugClientHooks1122 {
     @SubscribeEvent
     public void onServerTick(TickEvent.ServerTickEvent event) {
         GrugTestRunner current = runner;
-        if (current != null) GrugTickBacklog1122.onServerTick(event);
-        if (event.phase != TickEvent.Phase.END || current == null || current.isFinished()) {
+        if (current == null) return;
+        if (event.phase != TickEvent.Phase.END) {
+            GrugTickBacklog1122.tickStarted();
             return;
         }
+        try {
+            tickServerRunner(current);
+        } finally {
+            GrugTickBacklog1122.tickEnded();
+        }
+    }
+
+    private void tickServerRunner(GrugTestRunner current) {
+        if (current.isFinished()) return;
         if (!GrugClickBarrier1122.apply()) return;
         Object player = GrugCore.getAdapter().testPlayer();
         if (player instanceof EntityPlayerMP) {

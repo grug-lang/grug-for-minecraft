@@ -4,7 +4,6 @@ import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.minecraft.server.MinecraftServer;
 import net.minecraftforge.fml.common.FMLCommonHandler;
-import net.minecraftforge.fml.common.gameevent.TickEvent;
 
 import java.lang.reflect.Field;
 
@@ -23,11 +22,12 @@ final class GrugTickBacklog1122 {
 
     private GrugTickBacklog1122() {}
 
-    static void onServerTick(TickEvent.ServerTickEvent event) {
-        if (event.phase == TickEvent.Phase.START) {
-            tickStarted = MinecraftServer.getCurrentTimeMillis();
-            return;
-        }
+    static void tickStarted() {
+        tickStarted = MinecraftServer.getCurrentTimeMillis();
+    }
+
+    /** Called after the run's own work, where a test's setup and teardown stall the server. */
+    static void tickEnded() {
         long now = MinecraftServer.getCurrentTimeMillis();
         if (now - tickStarted < SLOW_TICK_MILLIS) return;
         // The name this class compiled against, then the one a launched game carries.
