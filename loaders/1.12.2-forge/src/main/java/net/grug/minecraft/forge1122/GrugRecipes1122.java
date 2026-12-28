@@ -1,8 +1,8 @@
 package net.grug.minecraft.forge1122;
 
 import net.grug.minecraft.core.GrugCore;
-import net.grug.minecraft.core.GrugModTreeDefect;
 import net.grug.minecraft.core.ModLoaderAdapter;
+import net.grug.minecraft.grug.GrugModTreeDefect;
 import net.grug.minecraft.grug.GrugRecipeResolution;
 import net.grug.minecraft.grug.GrugRecipeTree;
 import net.minecraft.item.Item;
