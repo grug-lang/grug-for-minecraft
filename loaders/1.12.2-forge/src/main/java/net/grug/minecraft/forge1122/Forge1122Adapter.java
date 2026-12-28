@@ -583,7 +583,8 @@ public class Forge1122Adapter implements ModLoaderAdapter {
     @Override
     public void setWorldTime(Object levelObj, long time) {
         World world = (World) levelObj;
-        world.setTotalWorldTime(time);
+        // World.setTotalWorldTime is client-only, so a dedicated server sets it on the world info
+        world.getWorldInfo().setWorldTotalTime(time);
         world.setWorldTime(time);
     }
 
