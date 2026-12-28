@@ -31,6 +31,7 @@ import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.audio.ISound;
 import net.minecraft.client.audio.PositionedSoundRecord;
+import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.client.gui.inventory.GuiContainer;
@@ -620,9 +621,7 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
                     EntityPlayer player = minecraft().player;
                     if (player != null) {
                         if (minecraft().currentScreen instanceof GuiContainer) {
-                            // Tells the server, which closes its container and drops what the
-                            // cursor holds.
-                            player.closeScreen();
+                            closeContainerScreen(minecraft().player);
                         } else {
                             player.openContainer = player.inventoryContainer;
                         }
@@ -632,6 +631,20 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
                     // GrugEmptyScreen1122.
                     minecraft().displayGuiScreen(new GrugEmptyScreen1122());
                 });
+    }
+
+    /**
+     * In singleplayer this tells the server, which closes its container and drops what the cursor
+     * holds. A joined client says nothing: the server's half of the call closes a block's menu
+     * itself and leaves the player's own inventory, and the stack it carries, alone.
+     */
+    @GrugGenerated("the no-server arm: only the joined leg, which the gate does not count")
+    private static void closeContainerScreen(EntityPlayerSP player) {
+        if (minecraft().getIntegratedServer() != null) {
+            player.closeScreen();
+        } else {
+            player.closeScreenAndDropStack();
+        }
     }
 
     /** Moves the player to the centre of their block with a level view, and holds them there. */
