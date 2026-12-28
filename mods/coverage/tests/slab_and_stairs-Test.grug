@@ -31,4 +31,64 @@ export tick(ctx: TestTickContext) {
     ctx.use_block_face(level, x - 2, y, z, 1)
     ctx.assert(level.get_block(x - 2, y + 1, z) == "grug:coverage_stairs", "The stairs are placed on the floor.")
     ctx.assert(level.get_block_metadata(x - 2, y + 1, z) < 4, "Stairs on a floor are not upside down.")
+
+    # A slab clicked onto the side of a block beside a half fills that half's cell.
+    level.place_block(x + 6, y, z, "grug:coverage_slab")
+    level.place_block(x + 7, y, z, "minecraft:stone")
+    ctx.set_held_item(player, item(resource_location("grug:coverage_slab")))
+    ctx.use_block_face(level, x + 7, y, z, 4)
+    ctx.assert(level.get_block_metadata(x + 6, y, z) == 2, "A slab placed into a half's cell doubles it.")
+
+    _shapes(ctx, level, x + 10, y + 3, z)
+}
+
+# Each metadata of a slab and a stair has its own boxes and its own solid face.
+local _shapes(ctx: TestTickContext, level: Level, x: number, y: number, z: number) {
+    level.place_block(x, y, z, "grug:coverage_slab")
+    ctx.assert(ctx.block_collision(level, x, y, z, 0.4, 0.1, 0.4, 0.6, 0.3, 0.6), "A lower half fills the bottom.")
+    ctx.assert(not ctx.block_collision(level, x, y, z, 0.4, 0.7, 0.4, 0.6, 0.9, 0.6), "A lower half leaves the top open.")
+    ctx.assert(level.is_side_solid(x, y, z, 0) and not level.is_side_solid(x, y, z, 1), "A lower half is solid below.")
+    level.set_block_metadata(x, y, z, 1)
+    ctx.assert(ctx.block_collision(level, x, y, z, 0.4, 0.7, 0.4, 0.6, 0.9, 0.6), "An upper half fills the top.")
+    ctx.assert(not ctx.block_collision(level, x, y, z, 0.4, 0.1, 0.4, 0.6, 0.3, 0.6), "An upper half leaves the bottom open.")
+    ctx.assert(level.is_side_solid(x, y, z, 1) and not level.is_side_solid(x, y, z, 0), "An upper half is solid above.")
+    level.set_block_metadata(x, y, z, 2)
+    ctx.assert(level.is_side_solid(x, y, z, 2), "A doubled slab is solid on every side.")
+
+    level.place_block(x + 2, y, z, "grug:coverage_stairs")
+    meta: number = 0
+    while meta < 8 {
+        level.set_block_metadata(x + 2, y, z, meta)
+        _stair(ctx, level, x + 2, y, z, meta)
+        meta = meta + 1
+    }
+}
+
+# A stair is a half block with a half step on the side its metadata names, upside down from 4 up.
+local _stair(ctx: TestTickContext, level: Level, x: number, y: number, z: number, meta: number) {
+    step: number = 0.7
+    half: number = 0.1
+    solid: number = 0
+    if meta >= 4 {
+        step = 0.1
+        half = 0.7
+        solid = 1
+    }
+    facing: number = Math.remainder(meta, 4)
+    open_x: number = 0.4
+    open_z: number = 0.4
+    if facing == 0 {
+        open_x = 0.1
+    } else if facing == 1 {
+        open_x = 0.7
+    } else if facing == 2 {
+        open_z = 0.1
+    } else {
+        open_z = 0.7
+    }
+    ctx.assert(ctx.block_collision(level, x, y, z, 0.4, half, 0.4, 0.6, half + 0.2, 0.6), "A stair's half is filled.")
+    ctx.assert(ctx.block_collision(level, x, y, z, 0.8 - open_x, step, 0.8 - open_z, 1.0 - open_x, step + 0.2, 1.0 - open_z), "A stair's step is filled.")
+    ctx.assert(not ctx.block_collision(level, x, y, z, open_x, step, open_z, open_x + 0.2, step + 0.2, open_z + 0.2), "The front of the step is open.")
+    ctx.assert(level.is_side_solid(x, y, z, solid), "A stair is solid on its flat side.")
+    ctx.assert(not level.is_side_solid(x, y, z, 1 - solid), "A stair is not solid on its stepped side.")
 }

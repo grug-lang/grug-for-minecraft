@@ -181,7 +181,7 @@ static union grug_value Level_get_redstone_output(ARGS) {
     pos_arg(a, p);
     double face = a[4]._number;
     if (!whole_in(face, 0, 5))
-        return fail("Level.get_redstone_output: The face has to be a whole number from 0 to 5, and was %g.", face);
+        return fail("Level.get_redstone_output: The face has to be a whole number from 0 to 5, and was %.1f.", face);
     struct be* e = be_at(p[0], p[1], p[2]);
     if (e) return num(e->out[(int)face]);
     struct block* b = find_block(p[0], p[1], p[2]);
@@ -199,8 +199,10 @@ static union grug_value BE_set_redstone_output(ARGS) {
     struct be* b = be_of(a[0]._id);
     if (!b) return fail("BlockEntity.set_redstone_output: not a live block entity");
     double face = a[1]._number, strength = a[2]._number;
-    if (!whole_in(face, 0, 5) || !whole_in(strength, 0, 15))
-        return fail("BlockEntity.set_redstone_output: The face has to be a whole number from 0 to 5 and the strength from 0 to 15, and they were %g and %g.", face, strength);
+    if (!whole_in(face, 0, 5))
+        return fail("BlockEntity.set_redstone_output: The face has to be a whole number from 0 to 5, and was %.1f.", face);
+    if (!whole_in(strength, 0, 15))
+        return fail("BlockEntity.set_redstone_output: The strength has to be a whole number from 0 to 15, and was %.1f.", strength);
     if (b->out[(int)face] == (int)strength) return none();
     b->out[(int)face] = (unsigned char)strength;
     long x = b->x, y = b->y, z = b->z;
@@ -220,7 +222,7 @@ static union grug_value BE_set_light(ARGS) {
     struct be* b = be_of(a[0]._id);
     if (!b) return fail("BlockEntity.set_light: not a live block entity");
     double value = a[1]._number;
-    if (!whole_in(value, 0, 15)) return fail("BlockEntity.set_light: The value has to be a whole number from 0 to 15, and was %g.", value);
+    if (!whole_in(value, 0, 15)) return fail("BlockEntity.set_light: The value has to be a whole number from 0 to 15, and was %.1f.", value);
     if (b->light != (int)value) {
         b->light = (int)value;
         world_rev++;
