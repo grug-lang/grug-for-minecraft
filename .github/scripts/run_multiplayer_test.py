@@ -1311,6 +1311,23 @@ class ServerUnlistedTest(unittest.TestCase):
         for mod in ("buildcraft", "buildguide", "jei", "safesquares", "mobcap"):
             self.assertNotIn(f"PASS {mod}/", log)
 
+    def test_a_loader_with_a_skip_list_is_asked_for_no_other_mods_test(self):
+        # #2438: a loader still being ported runs mods/coverage alone, on a full run too, so no
+        # other mod's test is required of its leg.
+        (self.loader / "ci-skip-tests.txt").write_text("# nothing skipped\n")
+        tests = self.tmp / "mods" / "coverage" / "tests"
+        tests.mkdir(parents=True, exist_ok=True)
+        (tests / "sound-Test.grug").write_text("")
+        omitted = {
+            path
+            for path in (*self.REQUIRED_PASSES, *OVERLAY_DRAWN_TESTS)
+            if path.split("/")[0] != "coverage"
+        }
+        self.lines_file.write_text(self.server_lines(omit=omitted))
+        result = self.run_script({})
+
+        self.assertEqual(0, result.returncode, result.stderr)
+
     def test_a_full_run_still_requires_a_test_of_any_mod(self):
         # #2414: an unset, empty or blank selection is a full run, and it keeps every check. The
         # proof dispatch that exposed the guard ran coverage alone and was rejected for the absent

@@ -1537,15 +1537,14 @@ jobs:
           GRUG_UPDATE_GOLDENS: ${{ inputs.update-goldens && '1' || '' }}
           GRUG_CI_KEEP_GOING: ${{ inputs.keep-going && '1' || '' }}
           GRUG_CI_STARTER_LEAVES: ${{ inputs.starter-leaves && matrix.loader == '1.20.6-forge' && '1' || '' }}
-          # 1.12.2-forge's and 1.7.10-forge's multiplayer legs run the one test that needs no client
-          # calls, level_get_time, with no joined client (#2438, #3168). 1.7.10's client half is
-          # proved by the build job's client leg, which runs the GUI and capture test instead
-          # (#3039), and 1.12.2's by the same job's level_get_time (#3168). 1.12.2's leg also runs on_break,
-          # which only a server's world calls. The selection grows with
-          # each adapter, and run-multiplayer.sh keeps this test, or only boots the server when a
-          # dispatch narrows the selection to other mods (#3059).
-          GRUG_CI_TESTS: ${{ matrix.loader == '1.12.2-forge' && 'coverage/tests/level_get_time-Test.grug,coverage/tests/on_break-Test.grug,coverage/tests/neighbor_change-Test.grug' || matrix.loader == '1.7.10-forge' && 'coverage/tests/level_get_time-Test.grug' || '' }}
-          GRUG_CI_SERVER_ONLY: ${{ (matrix.loader == '1.12.2-forge' || matrix.loader == '1.7.10-forge') && '1' || '' }}
+          # 1.12.2-forge's multiplayer leg runs the tests that need no client calls, with no joined
+          # client (#3168): level_get_time, on_break, which only a server's world calls, and
+          # neighbor_change. The selection grows with its adapter, and run-multiplayer.sh keeps
+          # these tests, or only boots the server when a dispatch narrows the selection to other
+          # mods (#3059). 1.7.10-forge's leg joins a client and runs the coverage tests its
+          # ci-skip-tests.txt does not name, which run-multiplayer.sh selects (#2438).
+          GRUG_CI_TESTS: ${{ matrix.loader == '1.12.2-forge' && 'coverage/tests/level_get_time-Test.grug,coverage/tests/on_break-Test.grug,coverage/tests/neighbor_change-Test.grug' || '' }}
+          GRUG_CI_SERVER_ONLY: ${{ matrix.loader == '1.12.2-forge' && '1' || '' }}
 
       # The install is a toolchain nothing else can rebuild, and run-multiplayer.sh finishes it
       # before the suite starts, so it is saved in a step of its own rather than by the cache step's
@@ -1581,7 +1580,7 @@ jobs:
       # What the test-control channel did (#1040), from both ends, so a reader of the job log sees the
       # round trips and the injected faults without opening the artifact.
       - name: The test-control channel's log lines
-        if: (matrix.loader == '1.2.5-forge' || matrix.loader == '1.20.6-forge' || matrix.loader == 'a1.1.2_01-ornithe' || matrix.loader == 'b1.7.3-ornithe' || matrix.loader == 'b1.7.3-stationapi') && !cancelled()
+        if: (matrix.loader == '1.2.5-forge' || matrix.loader == '1.7.10-forge' || matrix.loader == '1.20.6-forge' || matrix.loader == 'a1.1.2_01-ornithe' || matrix.loader == 'b1.7.3-ornithe' || matrix.loader == 'b1.7.3-stationapi') && !cancelled()
         run: grep -F '[GRUG CONTROL]' loaders/${{ matrix.loader }}/run-server-ci.log loaders/${{ matrix.loader }}/run-client-ci.log || true
 
       # The dedicated server's JaCoCo segments (#1027), which the coverage job appends to this
