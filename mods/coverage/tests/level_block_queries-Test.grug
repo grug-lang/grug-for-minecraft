@@ -19,7 +19,10 @@ export tick(ctx: TestTickContext) {
     ctx.assert(level.is_side_solid(x, y, z, 5), "The side of stone should be solid.")
     ctx.assert(not level.is_side_solid(x, y + 1, z, 1), "Air should not be solid.")
 
-    ctx.assert(level.get_height(x, z) == y + 1, "The column should end above the stone.")
+    level.place_block(x, y + 30, z, "minecraft:stone")
+    ctx.assert(level.get_height(x, z) == y + 31, "The column should end above its highest block.")
+    level.place_block(x, y + 30, z, "minecraft:air")
+    ctx.assert(level.get_height(x, z) < y + 31, "Removing the block should lower the column.")
     ctx.assert(level.get_ground_level() > 0, "The ground level should be above bedrock.")
 
     ctx.assert(level.get_redstone_output(x, y, z, 1) == 0, "Stone should give no signal.")
