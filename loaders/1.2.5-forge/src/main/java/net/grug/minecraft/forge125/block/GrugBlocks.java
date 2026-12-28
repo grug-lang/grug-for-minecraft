@@ -193,9 +193,9 @@ public final class GrugBlocks {
      * the same search the Ornithe loaders make for their flat fallback name. 1.2.5 draws a block
      * with no face textures from one sprite, so the first one found is the block's texture.
      *
-     * <p>Every block with no model, no render of its own and no by-name texture shares one slot holding the
-     * missing texture: FML has 32 terrain slots for the whole pack. Left alone it would draw
-     * terrain tile 0, the grass top (#3270).
+     * <p>Every block with no model, no render of its own and no by-name texture shares one slot
+     * holding the missing texture: FML has 32 terrain slots for the whole pack. Left alone it would
+     * draw terrain tile 0, the grass top (#3270).
      */
     private static void assignBlockSprite(GrugBlock block, String cleanName) {
         File modsDir = GrugCore.getAdapter().getGrugModsDirectory();
