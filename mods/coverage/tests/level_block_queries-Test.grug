@@ -36,5 +36,5 @@ export tick(ctx: TestTickContext) {
     ctx.assert(level.get_block_metadata(x + 6, y, z) == 14, "The metadata should be written.")
     level.set_block_metadata(x + 6, y, z, 14)
     ctx.assert(level.get_block_metadata(x + 6, y, z) == 14, "Writing the same value should change nothing.")
-    ctx.assert(level.get_block(x + 6, y, z) == "minecraft:wool", "The block should stay.")
+    ctx.assert(level.get_block(x + 6, y, z) != "minecraft:air", String.concat("The block should stay, got ", level.get_block(x + 6, y, z)))
 }

@@ -13,7 +13,7 @@ export tick(ctx: TestTickContext) {
     ctx.assert(ctx.item_bar(plain) == -1, "A stick should have no bar.")
     ctx.assert(ctx.item_tooltip(plain) == "", "A stick should have no lines.")
 
-    ctx.assert(ctx.item_icon(mine) == "coverage/assets/grug/textures/item/coverage_tooltip_tool.png#ff0000\nminecraft:stick#0\nminecraft:stone#0 box 0 0 0 0.5 0.5 0.5", "The layers should be listed in order.")
+    ctx.assert(ctx.item_icon(mine) == "coverage/assets/grug/textures/item/coverage_tooltip_tool.png#ff0000\nminecraft:stick#0\nminecraft:stone#0 box 0 0 0 0.5 0.5 0.5", String.concat("icon: ", ctx.item_icon(mine)))
     ctx.assert(ctx.item_icon(plain) == "", "A stick should keep its model.")
     ctx.assert(item_max_damage(item(resource_location("grug:coverage_tooltip_tool"))) == 3, "The declared durability should apply.")
 }
