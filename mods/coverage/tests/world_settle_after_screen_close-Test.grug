@@ -77,7 +77,9 @@ export tick(ctx: TestTickContext) {
         # These loaders render while this test thread runs, so frames without the screen may already
         # have been drawn since the close, and a settled answer there is not a defect (#2071,
         # #3303). The stall makes sure they have been, so the skip is not passing by luck.
-        ctx.stall(200)
+        if me.loader_name() == "1.12.2-forge" or me.loader_name() == "1.20.6-forge" {
+            ctx.stall(200)
+        }
         if me.loader_name() != "1.12.2-forge" and me.loader_name() != "1.20.6-forge" {
             ctx.assert(not ctx.world_settled(), "A settle answer built from the frames that drew the screen must not outlive it.")
         }
