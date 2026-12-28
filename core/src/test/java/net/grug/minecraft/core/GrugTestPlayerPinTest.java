@@ -34,6 +34,15 @@ class GrugTestPlayerPinTest {
     }
 
     @Test
+    void aColumnHoldLeavesTheHeightAlone() {
+        GrugTestPlayerPin.holdColumn(314.5, 148.5);
+        GrugTestPlayerPin.Pose pose = GrugTestPlayerPin.target();
+        assertEquals(314.5, pose.x);
+        assertTrue(Double.isNaN(pose.y));
+        assertEquals(148.5, pose.z);
+    }
+
+    @Test
     void aSecondHoldMovesTheTarget() {
         GrugTestPlayerPin.hold(1, 2, 3);
         GrugTestPlayerPin.hold(4, 5, 6);

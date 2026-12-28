@@ -35,8 +35,9 @@ public final class GrugTestPlayerPin {
     private GrugTestPlayerPin() {}
 
     /**
-     * A held position on all three axes. The {@code y} is the feet height the hold writes, so a
-     * test that moves the player up or onto a platform keeps the height its move named.
+     * A held position. The {@code y} is the feet height the hold writes, so a test that moves the
+     * player up or onto a platform keeps the height its move named, or NaN for {@link #holdColumn},
+     * which leaves the height alone.
      */
     public static final class Pose {
         public final double x;
@@ -53,6 +54,15 @@ public final class GrugTestPlayerPin {
     /** Holds the player at this feet position from the next client tick until {@link #release}. */
     public static void hold(double x, double y, double z) {
         target = new Pose(x, y, z);
+    }
+
+    /**
+     * Holds x and z alone, with a {@link Pose#y} that is NaN, so the height stays with the client's
+     * own physics. A joined client holds this: a mob's push is horizontal, and a test may remove
+     * the block under its player and expect them to fall (#3294).
+     */
+    public static void holdColumn(double x, double z) {
+        target = new Pose(x, Double.NaN, z);
     }
 
     /**

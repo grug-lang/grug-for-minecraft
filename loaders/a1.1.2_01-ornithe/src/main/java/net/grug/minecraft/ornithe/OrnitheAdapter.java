@@ -2372,10 +2372,28 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
         if (pose == null) {
             return;
         }
+        if (Double.isNaN(pose.y)) {
+            holdColumnForTest(player, pose);
+            return;
+        }
         player.updatePositionAndAngles(
                 pose.x, GrugTestOrigin.clientEye(pose.y), pose.z, player.yaw, player.pitch);
         player.velocityX = 0.0;
         player.velocityY = 0.0;
+        player.velocityZ = 0.0;
+    }
+
+    /**
+     * The joined client's hold, on x and z alone (#3294). It writes only when something moved the
+     * player, so a player standing still is never set again at a height the floor's rounding could
+     * sink them from (#1688).
+     */
+    @GrugGenerated("a mob has to push the player at the right moment for the write to be needed")
+    private static void holdColumnForTest(PlayerEntity player, GrugTestPlayerPin.Pose pose) {
+        if (player.x != pose.x || player.z != pose.z) {
+            player.updatePositionAndAngles(pose.x, player.y, pose.z, player.yaw, player.pitch);
+        }
+        player.velocityX = 0.0;
         player.velocityZ = 0.0;
     }
 
