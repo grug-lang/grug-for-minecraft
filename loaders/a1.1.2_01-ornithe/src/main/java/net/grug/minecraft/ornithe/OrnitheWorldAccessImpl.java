@@ -32,7 +32,7 @@ final class OrnitheWorldAccessImpl extends OrnitheWorldAccess {
             if (id >= 0 && id != blockId(world, bx, by, bz)) {
                 Inventory inventory = (Inventory) entity;
                 for (int slot = 0; slot < inventory.getSize(); slot++) {
-                    inventory.setItem(slot, null);
+                    GrugInventoryAccess.setItem(inventory, slot, null);
                 }
                 world.setBlock(bx, by, bz, id);
                 adapter.oweBlock(world, bx, by, bz);
