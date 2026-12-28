@@ -5,7 +5,8 @@
 # block. A wall of stone fills the view, so nothing but the hand can differ between the two captures.
 # Only the bottom 20 rows right of the hotbar are compared: both the arm and a held block leave the
 # screen there, and the item list the inventory screen carries, whose fire icon animates, ends above
-# them.
+# them. The screen darkens the hand so far that no channel moves by the 8 units `change_from`
+# counts, so the two captures have to be the same to the unit.
 step: number = 0
 waited: number = 0
 before: Option[Screenshot] = Option.new()
@@ -55,7 +56,7 @@ export tick(ctx: TestTickContext) {
 
     after.set(ctx.screenshot())
     after.set(after.unwrap().capture(920, 700, 1200, 720))
-    ctx.assert(after.unwrap().change_from(before.unwrap()) == 0, "The held item should not show behind an open screen.")
+    ctx.assert(after.unwrap().same_as(before.unwrap()), "The held item should not show behind an open screen.")
     ctx.clear_held_item(ctx.get_player())
     ctx.close_screen()
 }
