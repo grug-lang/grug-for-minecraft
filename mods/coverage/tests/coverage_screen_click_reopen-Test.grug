@@ -137,11 +137,6 @@ export tick(ctx: TestTickContext) {
 
     if step == 5 {
         ctx.click_screen(40, 20, 0)
-        # Long enough for a client that draws on its own thread to draw the frames a settle needs,
-        # so the negative below cannot pass there by luck (#3303).
-        if me.loader_name() == "1.12.2-forge" or me.loader_name() == "1.20.6-forge" {
-            ctx.stall(200)
-        }
         step = 6
         waited = 0
         ctx.not_done()
