@@ -71,7 +71,9 @@ public final class GrugResourcePack1122 implements IResourcePack {
 
     @Override
     public Set<String> getResourceDomains() {
-        Set<String> domains = new HashSet<>(GrugResourceIndex.findNamespaces(modsDir));
+        // Not a data-only namespace such as minecraft: the game would ask this pack for every
+        // vanilla resource, and each ask looks through every mod, which slows a resource reload.
+        Set<String> domains = new HashSet<>(GrugResourceIndex.findAssetNamespaces(modsDir));
         domains.add(DOMAIN);
         return domains;
     }

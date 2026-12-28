@@ -125,7 +125,7 @@ public final class GrugResourceIndex {
      */
     public static Set<String> modelTextures(File modsDir) {
         Set<String> textures = new HashSet<>();
-        for (String namespace : findNamespaces(modsDir)) {
+        for (String namespace : findAssetNamespaces(modsDir)) {
             for (String path : findResources(modsDir, "assets", namespace, "models")) {
                 File file = findResource(modsDir, "assets", namespace, path);
                 if (path.endsWith(".json")) addTextures(file, textures);
@@ -147,6 +147,17 @@ public final class GrugResourceIndex {
         } catch (IOException | RuntimeException notAModel) {
             // draw_model and the game's own model loading report a model they cannot read.
         }
+    }
+
+    /** Every namespace that has an {@code assets/} directory under any mod. */
+    public static Set<String> findAssetNamespaces(File modsDir) {
+        Set<String> namespaces = new HashSet<>();
+        File[] modDirs = modsDir.listFiles(File::isDirectory);
+        if (modDirs == null) return namespaces;
+        for (File modDir : modDirs) {
+            namespaces.addAll(namesUnder(new File(modDir, "assets")));
+        }
+        return namespaces;
     }
 
     private static Set<String> namesUnder(File parent) {
