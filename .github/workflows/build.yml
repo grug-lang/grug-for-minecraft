@@ -1095,10 +1095,9 @@ jobs:
           # Empty for every loader except 1.2.5-forge and 1.7.10-forge; their game JVMs use this
           # Java 8.
           GRUG_JAVA8: ${{ steps.java8.outputs.path }}
-          # 1.7.10-forge and 1.12.2-forge run every coverage test their ci-skip-tests.txt does not
-          # name, which run-loader.sh selects (#2438, #3168). .github/scripts/leg-selection.py
-          # keeps those tests, or only boots the game when a dispatch narrows the selection to
-          # other mods (#3059).
+          # 1.7.10-forge runs every coverage test its ci-skip-tests.txt does not name, which
+          # run-loader.sh selects (#2438). .github/scripts/leg-selection.py keeps those tests, or
+          # only boots the game when a dispatch narrows the selection to other mods (#3059).
           GRUG_PREBUILT_GRUG_RS: ${{ github.workspace }}/.grug-ci/libgruggers.a
           # How many times the suite runs in one test run. A dispatch input wins, then the
           # repository variable GRUG_CI_REPEATS, then 1, which is what pull request runs use
@@ -2685,10 +2684,9 @@ jobs:
           GRUG_UNIVERSAL_JAR: ${{ github.workspace }}/universal/grug.jar
           # The mods this run's suite is (#909): the matrix entry's selection, empty for every mod.
           GRUG_CI_MODS: ${{ matrix.mods }}
-          # run-loader.sh selects 1.7.10-forge's and 1.12.2-forge's tests from their
-          # ci-skip-tests.txt, as for the development client, so a golden such a loader accepts is
-          # compared by an installed launch too (#2438), and only boots the game when the
-          # selection names other mods (#3059).
+          # run-loader.sh selects 1.7.10-forge's tests from its ci-skip-tests.txt, as for the
+          # development client, so a golden that loader accepts is compared by an installed launch
+          # too (#2438), and only boots the game when the selection names other mods (#3059).
           # The game's own limit. The launcher's install has its own, GRUG_CI_INSTALL_TIMEOUT (600 s
           # by default), so a slow download there cannot spend this time (#725). This run executes
           # the same suite as the development client job, so it takes the same cap, 2700 s, which
