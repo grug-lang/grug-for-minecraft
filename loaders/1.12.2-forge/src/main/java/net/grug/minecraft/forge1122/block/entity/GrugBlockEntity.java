@@ -16,6 +16,7 @@ import net.grug.minecraft.grug.GrugSavedStrings;
 import net.minecraft.block.Block;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.inventory.IInventory;
+import net.minecraft.inventory.InventoryBasic;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
@@ -201,6 +202,43 @@ public class GrugBlockEntity extends TileEntity
     public void setResultStack(ItemStack stack) {
         result = stack;
         markDirty();
+    }
+
+    /** The one-slot view of the crafting result that a GUI's result slot reads. */
+    private final IInventory resultInventory =
+            new InventoryBasic("Crafting Result", false, 1) {
+                @Override
+                public ItemStack getStackInSlot(int slot) {
+                    return result;
+                }
+
+                @Override
+                public ItemStack decrStackSize(int slot, int amount) {
+                    ItemStack removed = result.splitStack(amount);
+                    GrugBlockEntity.this.markDirty();
+                    return removed;
+                }
+
+                @Override
+                public ItemStack removeStackFromSlot(int slot) {
+                    ItemStack removed = result;
+                    result = ItemStack.EMPTY;
+                    return removed;
+                }
+
+                @Override
+                public void setInventorySlotContents(int slot, ItemStack stack) {
+                    setResultStack(stack);
+                }
+
+                @Override
+                public boolean isEmpty() {
+                    return result.isEmpty();
+                }
+            };
+
+    public IInventory getResultInventory() {
+        return resultInventory;
     }
 
     /** A player, or a script standing in for one, took from the crafting result. */
