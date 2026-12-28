@@ -3,10 +3,15 @@
 # the test ended moved the player again after they were put back. This test marks where it started,
 # moves a block along x many times and ends at once, which is the trigger;
 # player_move_leftover_after-Test runs next and looks for the mark from where it starts. The mark is
-# high in the air and past the area a room build clears, so the next test's room leaves it.
+# high in the air and past the area a room build clears, so the next test's room leaves it. It is
+# about the singleplayer loaders: a dedicated server teleports its joined client on purpose, so the
+# check is skipped there.
 moved: bool = false
 
 export tick(ctx: TestTickContext) {
+    if me.on_dedicated_server() {
+        return
+    }
     if not ctx.world_settled() {
         ctx.not_done()
         return
@@ -20,9 +25,9 @@ export tick(ctx: TestTickContext) {
     feet: Vec3 = ctx.get_player().position()
     # A 1.7.10 client handles at most 1000 packets a tick, so this many teleports are still
     # arriving when the next test snaps the player. Elsewhere a few moves are enough, since each
-    # waits for the client thread or, on a dedicated server, is a wire call.
+    # may wait for the client thread.
     repeats: number = 10
-    if me.loader_name() == "1.7.10-forge" and not me.on_dedicated_server() {
+    if me.loader_name() == "1.7.10-forge" {
         repeats = 3000
     }
     i: number = 0
