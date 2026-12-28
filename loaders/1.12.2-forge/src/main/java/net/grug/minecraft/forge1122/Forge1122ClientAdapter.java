@@ -593,7 +593,7 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
         }
         CountDownLatch latch = new CountDownLatch(1);
         AtomicReference<Throwable> thrown = new AtomicReference<Throwable>();
-        minecraft.addScheduledTask(
+        Runnable scheduled =
                 () -> {
                     try {
                         task.run();
@@ -603,8 +603,16 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
                     } finally {
                         latch.countDown();
                     }
-                });
-        Grug.runWithStateLockReleased(() -> await(latch), clientThread);
+                };
+        // Scheduling is released too: the client runs its tasks while it holds the queue's
+        // monitor, and a task there may want the script lock (a chunk packet destroys a block
+        // entity's grug entity), so taking that monitor with the lock held deadlocks.
+        Grug.runWithStateLockReleased(
+                () -> {
+                    minecraft.addScheduledTask(scheduled);
+                    await(latch);
+                },
+                clientThread);
         if (thrown.get() != null) {
             throw new RuntimeException("A task on the client thread failed", thrown.get());
         }
