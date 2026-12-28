@@ -41,16 +41,16 @@ public final class GrugMissingTexture {
     /** The image as a PNG file, for a loader whose atlas reads its textures from a resource. */
     public static InputStream png() {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        try {
-            ImageIO.write(image(), "png", out);
-        } catch (IOException e) {
-            throw wontHappen(e);
-        }
+        encode(image(), out);
         return new ByteArrayInputStream(out.toByteArray());
     }
 
     @GrugGenerated("writing to a byte array cannot fail")
-    private static RuntimeException wontHappen(IOException e) {
-        return Grug.fatal("Failed to encode the missing texture.", e);
+    private static void encode(BufferedImage image, ByteArrayOutputStream out) {
+        try {
+            ImageIO.write(image, "png", out);
+        } catch (IOException e) {
+            throw Grug.fatal("Failed to encode the missing texture.", e);
+        }
     }
 }
