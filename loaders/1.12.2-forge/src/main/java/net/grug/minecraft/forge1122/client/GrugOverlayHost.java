@@ -2,6 +2,7 @@ package net.grug.minecraft.forge1122.client;
 
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugRunWindow;
+import net.grug.minecraft.forge1122.Forge1122ClientAdapter;
 import net.grug.minecraft.forge1122.GrugEmptyScreen1122;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugGenerated;
@@ -56,6 +57,7 @@ import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -173,6 +175,7 @@ public final class GrugOverlayHost {
         // draws frames between a server's open and its read, so the mark alone cannot tell a hook
         // that ran before this frame from one that ran after it (#1391).
         GrugOverlay.noteFrame(container);
+        Forge1122ClientAdapter.applyForcedNormalization();
 
         readMouse(minecraft, container);
 
@@ -886,7 +889,17 @@ public final class GrugOverlayHost {
             appendMouseEvent(screen, x, y, button, false, 0);
         } else {
             if (!(screen instanceof GuiContainer)) return false;
+            forgetPreviousPress((GuiContainer) screen);
             appendMouseEvent(screen, x, y, button, true, 0);
+            handleInput(screen);
+            // A container sends a carried stack's click from the release. A press an overlay took
+            // never reached it, so it has nothing to release.
+            GuiScreen released = Minecraft.getMinecraft().currentScreen;
+            if (!GrugOverlay.testPressTaken() && released != null) {
+                appendMouseEvent(released, x, y, button, false, 0);
+                handleInput(released);
+            }
+            return GrugOverlay.testPressTaken();
         }
         handleInput(screen);
         return GrugOverlay.testPressTaken();
@@ -914,6 +927,24 @@ public final class GrugOverlayHost {
         appendMouseEvent(screen, x, y, -1, false, (int) Math.round(delta * WHEEL_NOTCH));
         handleInput(screen);
         return GrugOverlay.testPressTaken();
+    }
+
+    /**
+     * A test's press is independent of the one before it, so it must not be read as the second half
+     * of a double click, whose release gathers matching stacks instead of clicking (#1666). The
+     * container's only long fields are times of earlier input, found by type so that no mapped name
+     * is needed.
+     */
+    private static void forgetPreviousPress(GuiContainer container) {
+        for (Field field : GuiContainer.class.getDeclaredFields()) {
+            if (field.getType() != long.class || Modifier.isStatic(field.getModifiers())) continue;
+            field.setAccessible(true);
+            try {
+                field.setLong(container, 0L);
+            } catch (IllegalAccessException e) {
+                throw Grug.fatal("a container's press time cannot be cleared: " + e);
+            }
+        }
     }
 
     /** The screen's own input loop, which reads the queued events. */

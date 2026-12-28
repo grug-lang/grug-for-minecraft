@@ -179,6 +179,7 @@ public final class GrugClientHooks1122 {
                     // The block atlas, the baked models and the language only change with the
                     // game's own resource reload.
                     GrugModelTextures.clear();
+                    GrugOverlayHost.reloadTextures();
                     minecraft.refreshResources();
                     break;
                 }

@@ -234,7 +234,9 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
     }
 
     private boolean blocksArrived(Minecraft minecraft) {
-        World simulated = (World) getLevel();
+        // The player's own world, which after a travel is not the overworld getLevel() names.
+        Object server = testPlayer();
+        World simulated = server == null ? (World) getLevel() : ((EntityPlayer) server).world;
         World drawn = minecraft.world;
         if (simulated == drawn) return true;
         if (loadedUnseen != null) {
@@ -396,6 +398,7 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
     public boolean forceNormalizationForTest() {
         return askClientThread(
                 () -> {
+                    forcingNormalization = true;
                     normalizeWasOn = GL11.glIsEnabled(GL11.GL_NORMALIZE);
                     rescaleNormalWasOn = GL11.glIsEnabled(GL12.GL_RESCALE_NORMAL);
                     GL11.glEnable(GL11.GL_NORMALIZE);
@@ -409,6 +412,7 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
     public boolean restoreNormalizationAfterTest() {
         return askClientThread(
                 () -> {
+                    forcingNormalization = false;
                     for (int capability :
                             GrugForcedNormalization.capabilitiesToTurnOff(
                                     normalizeWasOn,
@@ -428,9 +432,24 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
     @Override
     public boolean normalizationEnabledForTest() {
         return askClientThread(
-                () ->
-                        GL11.glIsEnabled(GL11.GL_NORMALIZE)
-                                & GL11.glIsEnabled(GL12.GL_RESCALE_NORMAL));
+                () -> {
+                    // A frame drawn since the force turned them off, and the overlay's draw turns
+                    // them on again, so what that draw sees is what is answered.
+                    applyForcedNormalization();
+                    return GL11.glIsEnabled(GL11.GL_NORMALIZE)
+                            & GL11.glIsEnabled(GL12.GL_RESCALE_NORMAL);
+                });
+    }
+
+    /** Whether a test asked for the normalizing capabilities to be on while the overlay draws. */
+    private static volatile boolean forcingNormalization = false;
+
+    /** Turns the normalizing capabilities on while a test forces them. */
+    public static void applyForcedNormalization() {
+        if (forcingNormalization) {
+            GL11.glEnable(GL11.GL_NORMALIZE);
+            GL11.glEnable(GL12.GL_RESCALE_NORMAL);
+        }
     }
 
     @Override
@@ -547,7 +566,13 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
                 () -> {
                     EntityPlayer player = minecraft().player;
                     if (player != null) {
-                        player.openContainer = player.inventoryContainer;
+                        if (minecraft().currentScreen instanceof GuiContainer) {
+                            // Tells the server, which closes its container and drops what the
+                            // cursor holds.
+                            player.closeScreen();
+                        } else {
+                            player.openContainer = player.inventoryContainer;
+                        }
                     }
                     // Not null: a headless client is never the active window, so the game's focus
                     // check would put its in-game menu up over the next frame. See
@@ -600,6 +625,19 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
                         player.setPositionAndRotation(savedX, savedY, savedZ, savedYaw, savedPitch);
                     }
                 });
+        moveServerPlayer(savedX, savedY, savedZ, savedYaw, savedPitch);
+    }
+
+    /**
+     * Puts the server's copy of the player where the client was put, through the connection, which
+     * then measures the client's next movement packet from here rather than refusing it as a jump
+     * the server never saw.
+     */
+    private void moveServerPlayer(double x, double y, double z, float yaw, float pitch) {
+        Object server = testPlayer();
+        if (server instanceof EntityPlayerMP) {
+            ((EntityPlayerMP) server).connection.setPlayerLocation(x, y, z, yaw, pitch);
+        }
     }
 
     /** Holds the player at the pose the snap wrote, once per client tick at its head. */
@@ -771,9 +809,7 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
         Object server = testPlayer();
         if (moved.get() && server instanceof EntityPlayerMP) {
             EntityPlayerMP player = (EntityPlayerMP) server;
-            // Through the connection, which then measures the client's next movement packet from
-            // here rather than refusing it as a jump the server never saw.
-            player.connection.setPlayerLocation(x, y, z, player.rotationYaw, player.rotationPitch);
+            moveServerPlayer(x, y, z, player.rotationYaw, player.rotationPitch);
         }
         return moved.get();
     }
@@ -940,9 +976,11 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
 
     private static GuiScreen openScreenFor(String call) {
         GuiScreen screen = minecraft().currentScreen;
-        if (screen == null) {
+        // The empty screen stands for no screen, see GrugEmptyScreen1122.
+        if (screen == null || screen instanceof GrugEmptyScreen1122) {
             Grug.hostFunctionErrorHappened(
                     Grug.statePtr, "TestTickContext." + call + ": There is no screen open.");
+            return null;
         }
         return screen;
     }
