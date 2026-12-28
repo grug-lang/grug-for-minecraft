@@ -44,7 +44,7 @@ public class GrugModLoader {
                 "Minecraft 1.12.2 with this mod loader", System::getenv);
 
         ModLoaderAdapter adapter =
-                dedicated ? new Forge1122Adapter() : GrugClientHooks1122.adapter();
+                dedicated ? new ServerForge1122Adapter() : GrugClientHooks1122.adapter();
         File gameDir = adapter.getGameDirectory();
         File activeGrugDir = GrugModsDirectory.prepare(gameDir, development());
         File modApiJson = GrugModsDirectory.modApiJson(gameDir);
@@ -80,7 +80,9 @@ public class GrugModLoader {
             GrugBlocks1122.modsDirectory = activeGrugDir;
             MinecraftForge.EVENT_BUS.register(GrugBlocks1122.class);
             if (dedicated) {
-                GrugServerRun1122.install();
+                if ("true".equals(System.getenv("GRUG_CI"))) {
+                    GrugServerRun1122.install();
+                }
             } else {
                 GrugClientHooks1122.install(overlayFiles, overlayMods);
             }

@@ -1533,14 +1533,6 @@ jobs:
           GRUG_UPDATE_GOLDENS: ${{ inputs.update-goldens && '1' || '' }}
           GRUG_CI_KEEP_GOING: ${{ inputs.keep-going && '1' || '' }}
           GRUG_CI_STARTER_LEAVES: ${{ inputs.starter-leaves && matrix.loader == '1.20.6-forge' && '1' || '' }}
-          # 1.12.2-forge's multiplayer leg runs the tests that need no client calls, with no joined
-          # client (#3168): level_get_time, on_break, which only a server's world calls, and
-          # neighbor_change. The selection grows with its adapter, and run-multiplayer.sh keeps
-          # these tests, or only boots the server when a dispatch narrows the selection to other
-          # mods (#3059). 1.7.10-forge's leg joins a client and runs the coverage tests its
-          # ci-skip-tests.txt does not name, which run-multiplayer.sh selects (#2438).
-          GRUG_CI_TESTS: ${{ matrix.loader == '1.12.2-forge' && 'coverage/tests/level_get_time-Test.grug,coverage/tests/on_break-Test.grug,coverage/tests/neighbor_change-Test.grug' || '' }}
-          GRUG_CI_SERVER_ONLY: ${{ matrix.loader == '1.12.2-forge' && '1' || '' }}
 
       # The install is a toolchain nothing else can rebuild, and run-multiplayer.sh finishes it
       # before the suite starts, so it is saved in a step of its own rather than by the cache step's

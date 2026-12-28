@@ -308,10 +308,17 @@ EXCLUDED_CLASSES = {
     # each one lands, like every other loader's adapter, once the byte rewrite is measured too:
     # it names Minecraft types, so it needs the classdumpdir data that #2438 records.
     "Forge1710Adapter",
-    # 1.12.2 Forge's adapter is the skeleton that lands with #3168: only what a boot reads is
-    # implemented and every other method throws. It joins the measured set with the port that calls
-    # them.
+    # 1.12.2 Forge's adapter (#3168), excluded as 1.7.10's above: it names Minecraft types, so it
+    # needs the classdumpdir data that #2438 records.
     "Forge1122Adapter",
+    # The 1.12.2 dedicated and joined halves (#3168): only the multiplayer job runs them, and every
+    # decision in them lives in core, as 1.7.10's.
+    "ServerForge1122Adapter",
+    "GrugControl1122",
+    "GrugChannel1122",
+    "GrugJoinedClient1122",
+    # The room light sweep's adapter to the game's world, around core's measured GrugLightSweep.
+    "GrugRoomLight1122",
     # The 1.12.2 dedicated server's run driver (#3168): the tick subscription and the shutdown
     # around core's measured GrugServerTick and GrugServerRunArms, as GrugServerRun1710 below.
     "GrugServerRun1122",

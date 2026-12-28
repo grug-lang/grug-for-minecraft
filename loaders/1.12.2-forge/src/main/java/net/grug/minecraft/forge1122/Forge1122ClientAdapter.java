@@ -19,6 +19,7 @@ import net.grug.minecraft.forge1122.client.GrugOwnedScreenHost;
 import net.grug.minecraft.forge1122.client.GrugScreen1122;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugGenerated;
+import net.grug.minecraft.grug.GrugJoinedLevel;
 import net.grug.minecraft.grug.GrugLevelKey;
 import net.grug.minecraft.grug.GrugOwnedScreen;
 import net.grug.minecraft.grug.GrugReference;
@@ -34,6 +35,8 @@ import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.client.gui.inventory.GuiContainer;
 import net.minecraft.client.gui.inventory.GuiInventory;
+import net.minecraft.client.multiplayer.ServerAddress;
+import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.renderer.ItemRenderer;
 import net.minecraft.client.renderer.block.model.IBakedModel;
 import net.minecraft.client.settings.KeyBinding;
@@ -124,7 +127,7 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
         super.setWorldTime(simulated(levelObj), time);
     }
 
-    @GrugGenerated("no 1.12.2 leg joins a server, so there is always an integrated one")
+    @GrugGenerated("a client with no integrated server has no server copy: only the joined leg")
     private static Object simulated(Object levelObj) {
         MinecraftServer server = minecraft().getIntegratedServer();
         World world = (World) levelObj;
@@ -144,6 +147,12 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
      * The integrated server's player, which owns the inventory and health a test reads and writes,
      * or the client's own when it has joined a server.
      */
+    @GrugGenerated("asked only for a remote world's block entity: only the joined leg")
+    @Override
+    public boolean joinedRemoteServer() {
+        return !minecraft().isIntegratedServerRunning();
+    }
+
     @Override
     public Object testPlayer() {
         EntityPlayer local = minecraft().player;
@@ -731,8 +740,8 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
      * Levels the held player's view at the tail of the client tick: the physics applies gravity
      * after the hold zeroed the velocity, and the game tilts the camera with it (#2415).
      */
-    static void levelHeldPlayer(EntityPlayer player) {
-        if (!GrugTestPlayerPin.levelsTilt(false, player != null)) {
+    static void levelHeldPlayer(EntityPlayer player, boolean joinedCapturePending) {
+        if (!GrugTestPlayerPin.levelsTilt(joinedCapturePending, player != null)) {
             return;
         }
         player.cameraPitch = 0.0F;
@@ -1191,10 +1200,30 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
     public String levelName(Object levelObj) {
         World level = (World) levelObj;
         MinecraftServer server = FMLCommonHandler.instance().getMinecraftServerInstance();
-        if (!level.isRemote || server == null) {
+        if (!level.isRemote) {
             return super.levelName(levelObj);
         }
+        if (server == null) {
+            return joinedLevelName(super.levelName(levelObj));
+        }
         return super.levelName(server.getWorld(0));
+    }
+
+    /**
+     * A joined client has only a placeholder name, so the name of the server it dialled is used.
+     */
+    @GrugGenerated("a client with no integrated server joined a remote one: only the joined leg")
+    private static String joinedLevelName(String placeholder) {
+        ServerData data = minecraft().getCurrentServerData();
+        String address = "";
+        if (data != null) {
+            // A bare host name is the game's default port, so it is written as the launch dials it.
+            ServerAddress dialled = ServerAddress.fromString(data.serverIP);
+            address = GrugLevelKey.address(dialled.getIP(), dialled.getPort());
+        }
+        String name = GrugLevelKey.name(address, placeholder);
+        GrugJoinedLevel.observe(name, address);
+        return name;
     }
 
     /**
