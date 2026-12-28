@@ -11723,6 +11723,9 @@ public class HostFunctions extends PendingHostFunctions {
                                         + " (#2439).");
                         return 0L;
                     }
+                    // The game's copy carries the data id, so the new stack gets rows of its own.
+                    String id = stacks.dataId(copy);
+                    if (id != null) stacks.setDataId(copy, GrugStore.newBag(GrugStore.forBag(id)));
                     return GrugEntities.addEntity(GrugEntityType.ItemStack, copy);
                 },
                 0L);

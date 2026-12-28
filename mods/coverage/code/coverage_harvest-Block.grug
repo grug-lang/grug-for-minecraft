@@ -39,5 +39,5 @@ export projectile_hit(world: Level, x: number, y: number, z: number, burning: bo
 }
 
 export dispensed(world: Level, x: number, y: number, z: number) {
-    world.place_block(x, y, z, "minecraft:planks")
+    world.place_block(x, y, z, "minecraft:oak_planks")
 }
