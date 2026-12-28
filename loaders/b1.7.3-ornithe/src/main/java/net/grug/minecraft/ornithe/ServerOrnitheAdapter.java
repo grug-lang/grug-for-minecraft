@@ -381,12 +381,13 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
         // it promises a type the runtime cannot hand over: the next loop or cast written in this
         // method would break the client, and nothing at the call site would say why.
         // The player who started the run, when one has: forwarded calls use their screen (#1040).
-        PlayerEntity starter = GrugControlBeta.starterPlayer();
-        if (starter != null) {
-            return starter;
-        }
-        List<?> players = MinecraftServerInstance.get().playerManager.players;
-        return players.isEmpty() ? null : players.get(0);
+        return GrugControlBeta.server()
+                .runPlayer(
+                        starter -> GrugControlBeta.starterPlayer(),
+                        () -> {
+                            List<?> players = MinecraftServerInstance.get().playerManager.players;
+                            return players.isEmpty() ? null : players.get(0);
+                        });
     }
 
     /**

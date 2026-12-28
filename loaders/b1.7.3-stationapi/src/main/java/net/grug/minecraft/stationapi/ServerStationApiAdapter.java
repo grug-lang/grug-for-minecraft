@@ -208,9 +208,10 @@ public class ServerStationApiAdapter extends StationApiAdapter {
         // Deliberately an untyped list: Fabric Loader will not define a class the game marked
         // server-only in a client, so no reference the verifier has to resolve may name one here.
         // The player who started the run, when one has: forwarded calls use their screen (#1040).
-        PlayerEntity starter = GrugControlStation.starterPlayer();
-        return GrugArms.askIf(
-                Objects.isNull(starter), starter, ServerStationApiAdapter::firstJoinedPlayer);
+        return GrugControlStation.server()
+                .runPlayer(
+                        starter -> GrugControlStation.starterPlayer(),
+                        ServerStationApiAdapter::firstJoinedPlayer);
     }
 
     @GrugGenerated(

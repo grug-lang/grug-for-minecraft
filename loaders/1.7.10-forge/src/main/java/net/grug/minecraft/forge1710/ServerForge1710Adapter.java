@@ -119,9 +119,11 @@ public class ServerForge1710Adapter extends Forge1710Adapter {
      */
     @Override
     public Object testPlayer() {
-        if (GrugControl1710.server().hasStarter()) {
-            return GrugControl1710.starterPlayer();
-        }
+        return GrugControl1710.server()
+                .runPlayer(GrugControl1710::playerOf, ServerForge1710Adapter::firstJoinedPlayer);
+    }
+
+    private static Object firstJoinedPlayer() {
         List<?> players = MinecraftServer.getServer().getConfigurationManager().playerEntityList;
         return players.isEmpty() ? null : players.get(0);
     }

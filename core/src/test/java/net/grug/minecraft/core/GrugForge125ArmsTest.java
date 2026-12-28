@@ -15,7 +15,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicInteger;
 
 /** The decisions of the 1.2.5 dedicated server's glue, as pure functions. */
 class GrugForge125ArmsTest {
@@ -59,14 +58,6 @@ class GrugForge125ArmsTest {
                         IllegalStateException.class,
                         () -> GrugForge125Arms.required(null, "missing"));
         assertEquals("missing", thrown.getMessage());
-    }
-
-    @Test
-    void orElseGetAsksTheOtherOnlyForAnUnknownFirst() {
-        AtomicInteger asked = new AtomicInteger();
-        assertEquals("a", GrugForge125Arms.orElseGet("a", () -> "b" + asked.incrementAndGet()));
-        assertEquals(0, asked.get());
-        assertEquals("b1", GrugForge125Arms.orElseGet(null, () -> "b" + asked.incrementAndGet()));
     }
 
     @Test

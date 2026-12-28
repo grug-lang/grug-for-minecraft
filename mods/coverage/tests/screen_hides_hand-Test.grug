@@ -16,8 +16,9 @@ export init(ctx: TestInitContext) {
 }
 
 export tick(ctx: TestTickContext) {
-    # A dedicated server has no hand of its own, and the logic smoketest paints nothing.
-    if me.on_dedicated_server() or not me.screenshots_supported() {
+    # The logic smoketest paints nothing. A dedicated server's captures come from its joined client,
+    # whose hand a run it drives has to hide too.
+    if not me.screenshots_supported() {
         return
     }
 

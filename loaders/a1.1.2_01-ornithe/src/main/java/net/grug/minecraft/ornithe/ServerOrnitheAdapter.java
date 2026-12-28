@@ -380,15 +380,16 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
 
     /**
      * The player who started the run, when one has: it is their screen the forwarded calls use.
-     * Else the first player in the world, or null.
+     * Before any start, the first player in the world, or null.
      */
     private static Object playerIn(World world) {
-        PlayerEntity starter = GrugControlAlpha.starterPlayer();
-        if (starter != null) {
-            return starter;
-        }
-        List<?> players = world.players;
-        return players.isEmpty() ? null : players.get(0);
+        return GrugControlAlpha.server()
+                .runPlayer(
+                        starter -> GrugControlAlpha.starterPlayer(),
+                        () -> {
+                            List<?> players = world.players;
+                            return players.isEmpty() ? null : players.get(0);
+                        });
     }
 
     /**

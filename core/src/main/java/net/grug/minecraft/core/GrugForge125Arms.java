@@ -4,7 +4,6 @@ import java.lang.ref.WeakReference;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
-import java.util.function.Supplier;
 
 /**
  * The decisions of the 1.2.5 dedicated server's glue (#1645) that depend only on values the loader
@@ -42,11 +41,6 @@ public final class GrugForge125Arms {
             throw new IllegalStateException(message);
         }
         return value;
-    }
-
-    /** {@code first} when it is known, else what {@code other} gives. */
-    public static <T> T orElseGet(T first, Supplier<T> other) {
-        return first != null ? first : other.get();
     }
 
     /**

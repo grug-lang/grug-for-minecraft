@@ -266,7 +266,8 @@ public final class GrugClientHooks1710 {
     @SubscribeEvent
     public void onRenderHand(RenderHandEvent event) {
         if (GrugTestScreens.hidesHand(
-                testRunner != null, GrugCore.getAdapter().screenIdentityForTest())) {
+                testRunner != null || joinedRunActive,
+                GrugCore.getAdapter().screenIdentityForTest())) {
             event.setCanceled(true);
         }
     }
