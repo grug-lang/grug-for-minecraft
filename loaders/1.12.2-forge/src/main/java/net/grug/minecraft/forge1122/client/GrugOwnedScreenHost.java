@@ -1,10 +1,10 @@
 package net.grug.minecraft.forge1122.client;
 
-import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.core.GrugClipboardEdit;
 import net.grug.minecraft.core.GrugRunWindow;
 import net.grug.minecraft.forge1122.GrugEmptyScreen1122;
 import net.grug.minecraft.forge1122.GrugTextFieldAccess1122;
+import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugListMath;
 import net.grug.minecraft.grug.GrugOverlay;
 import net.grug.minecraft.grug.GrugOverlayGeometry;
@@ -25,10 +25,10 @@ import org.lwjgl.input.Keyboard;
 import org.lwjgl.opengl.Display;
 import org.lwjgl.opengl.GL11;
 
-import java.io.IOException;
 import java.awt.Toolkit;
 import java.awt.datatransfer.Clipboard;
 import java.awt.datatransfer.StringSelection;
+import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 

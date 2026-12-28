@@ -1,8 +1,5 @@
 package net.grug.minecraft.forge1122;
 
-import net.grug.minecraft.grug.GrugMobCap;
-import net.minecraft.entity.EntityList;
-import net.minecraft.entity.EnumCreatureType;
 import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.core.GrugSide;
 import net.grug.minecraft.core.GrugTestBox;
@@ -19,6 +16,7 @@ import net.grug.minecraft.grug.GrugDeclarations;
 import net.grug.minecraft.grug.GrugDisplayTicks;
 import net.grug.minecraft.grug.GrugInsertSlots;
 import net.grug.minecraft.grug.GrugLevelKey;
+import net.grug.minecraft.grug.GrugMobCap;
 import net.grug.minecraft.grug.GrugModsDirectory;
 import net.grug.minecraft.grug.GrugSlotAccess;
 import net.grug.minecraft.grug.GrugVanillaBlocks;
@@ -27,7 +25,9 @@ import net.minecraft.block.Block;
 import net.minecraft.block.material.Material;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityList;
 import net.minecraft.entity.EntityLiving;
+import net.minecraft.entity.EnumCreatureType;
 import net.minecraft.entity.item.EntityItem;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
@@ -309,7 +309,8 @@ public class Forge1122Adapter implements ModLoaderAdapter {
         if (getLiquid(levelObj, x, y, z) == null) return false;
 
         IBlockState state = ((World) levelObj).getBlockState(at(x, y, z));
-        return state.getBlock() instanceof GrugBlock || state.getBlock().getMetaFromState(state) == 0;
+        return state.getBlock() instanceof GrugBlock
+                || state.getBlock().getMetaFromState(state) == 0;
     }
 
     @Override
