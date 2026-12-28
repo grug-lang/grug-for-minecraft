@@ -950,6 +950,14 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
         return super.levelName(server.getWorld(0));
     }
 
+    /**
+     * Not ported yet, as on 1.7.10: the test reads false and skips its other-dimension arm (#3168).
+     */
+    @Override
+    public boolean setDimensionForTest(String dimension) {
+        return false;
+    }
+
     @Override
     public boolean clientBlockEntityPresent(double x, double y, double z) {
         BlockPos pos = new BlockPos(floor(x), floor(y), floor(z));
