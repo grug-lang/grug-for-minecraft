@@ -53,6 +53,9 @@ public class GrugBlockEntity extends TileEntity
      * The host entities this block entity's member scope created, rooted here so they live exactly
      * as long as the block entity and are freed with it.
      */
+    /** Marks an update packet that asks the client to build the block's mesh again. */
+    public static final String REDRAW_TAG = "GrugRedraw";
+
     public final List<GrugObject> childEntities = new ArrayList<GrugObject>();
 
     /**
@@ -405,6 +408,9 @@ public class GrugBlockEntity extends TileEntity
     @Override
     public void onDataPacket(NetworkManager network, SPacketUpdateTileEntity packet) {
         readFromNBT(packet.getNbtCompound());
+        if (packet.getNbtCompound().getBoolean(REDRAW_TAG)) {
+            world.markBlockRangeForRenderUpdate(pos, pos);
+        }
     }
 
     @Override

@@ -1,6 +1,7 @@
 package net.grug.minecraft.forge1122;
 
 import net.grug.minecraft.core.GrugRenderSettle;
+import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.core.GrugTestBox;
 import net.grug.minecraft.core.GrugTestOrigin;
 import net.grug.minecraft.core.GrugTestPlayerMove;
@@ -749,6 +750,7 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
         player.openContainer = simulated;
         // Sends the client every slot, once its screen is there to hold them.
         simulated.addListener(player);
+        GrugSavedDataSync.opened(blockEntity);
     }
 
     @Override
@@ -922,6 +924,12 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
     @Override
     public boolean registersModRecipes() {
         return false;
+    }
+
+    /** Read on the client's thread, which owns the client's copy of the world. */
+    @Override
+    public double savedNumberOnClient(double x, double y, double z, String name) {
+        return askClientThread(() -> super.savedNumberOnClient(x, y, z, name));
     }
 
     @Override
