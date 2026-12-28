@@ -74,7 +74,8 @@ class GrugSpriteSharingTest {
         faces.put("roof", cube("grug:block/stone"));
         faces.put("wall", cube("grug:block/stone"));
 
-        Map<String, List<String>> needs = GrugSpriteSharing.blockSpriteNeeds(mods, faces, Set.of());
+        Map<String, List<String>> needs =
+                GrugSpriteSharing.blockSpriteNeeds(mods, faces, keys(mods, faces));
 
         assertEquals(1, needs.size());
         assertEquals(List.of("a", "b"), needs.get("grug:block/stone"));
@@ -89,7 +90,8 @@ class GrugSpriteSharingTest {
         faces.put("roof", cube("grug:block/stone"));
         faces.put("floor", cube("grug:block/plank"));
 
-        Map<String, List<String>> needs = GrugSpriteSharing.blockSpriteNeeds(mods, faces, Set.of());
+        Map<String, List<String>> needs =
+                GrugSpriteSharing.blockSpriteNeeds(mods, faces, keys(mods, faces));
 
         assertEquals(2, needs.size());
         assertEquals(List.of("a"), needs.get("grug:block/stone"));
@@ -103,7 +105,7 @@ class GrugSpriteSharingTest {
         Map<String, String[]> faces = new HashMap<>();
         faces.put("roof", cube("grug:block/stone"));
 
-        assertEquals(1, GrugSpriteSharing.blockSpriteNeeds(mods, faces, Set.of()).size());
+        assertEquals(1, GrugSpriteSharing.blockSpriteNeeds(mods, faces, keys(mods, faces)).size());
     }
 
     @Test
@@ -117,11 +119,21 @@ class GrugSpriteSharingTest {
         faces.put("second", null);
         faces.put("third", null);
 
-        Map<String, List<String>> needs = GrugSpriteSharing.blockSpriteNeeds(mods, faces, Set.of());
+        Map<String, List<String>> needs =
+                GrugSpriteSharing.blockSpriteNeeds(mods, faces, keys(mods, faces));
 
-        assertEquals(2, needs.size());
+        // No block takes the blank slot, so none is counted (#3270).
+        assertEquals(1, needs.size());
         assertEquals(List.of("a", "b"), needs.get(GrugSpriteSharing.BLOCK_FALLBACK));
-        assertEquals(List.of("a", "b"), needs.get(GrugSpriteSharing.BLOCK_BLANK));
+    }
+
+    /** The keys of model-less blocks that ship no texture and draw nothing themselves. */
+    private static Map<String, String> keys(Map<String, String> mods, Map<String, String[]> faces) {
+        Map<String, String> keys = new HashMap<>();
+        for (String name : mods.keySet()) {
+            if (faces.get(name) == null) keys.put(name, GrugSpriteSharing.BLOCK_FALLBACK);
+        }
+        return keys;
     }
 
     @Test
@@ -134,9 +146,16 @@ class GrugSpriteSharingTest {
         faces.put("plain", null);
 
         Map<String, List<String>> needs =
-                GrugSpriteSharing.blockSpriteNeeds(mods, faces, Set.of("textured"));
+                GrugSpriteSharing.blockSpriteNeeds(
+                        mods,
+                        faces,
+                        Map.of(
+                                "textured",
+                                "block textured",
+                                "plain",
+                                GrugSpriteSharing.BLOCK_FALLBACK));
 
-        assertEquals(3, needs.size());
+        assertEquals(2, needs.size());
         assertEquals(List.of("a"), needs.get("block textured"));
         assertEquals(List.of("b"), needs.get(GrugSpriteSharing.BLOCK_FALLBACK));
     }
@@ -191,9 +210,16 @@ class GrugSpriteSharingTest {
         faces.put("textured", null);
 
         Map<String, List<String>> blockNeeds =
-                GrugSpriteSharing.blockSpriteNeeds(blockMods, faces, Set.of("textured"));
-        // stone, plank, the textured block's own slot, the fallback and the blank one
-        assertEquals(5, blockNeeds.size());
+                GrugSpriteSharing.blockSpriteNeeds(
+                        blockMods,
+                        faces,
+                        Map.of(
+                                "textured",
+                                "block textured",
+                                "plain",
+                                GrugSpriteSharing.BLOCK_BLANK));
+        // stone, plank, the textured block's own slot and the blank one
+        assertEquals(4, blockNeeds.size());
 
         GrugSpriteSharing.Slots blockSlots =
                 new GrugSpriteSharing.Slots(new GrugSpriteSlots.Allocator(160));
@@ -457,6 +483,19 @@ class GrugSpriteSharingTest {
         assertEquals(
                 GrugSpriteSharing.BLOCK_BLANK,
                 GrugSpriteSharing.modellessBlockKey(dir, "drawn", false, true));
+    }
+
+    @Test
+    void aBlockThatIsNoLongerTexturelessGetsItsOwnIndexBack() {
+        assertEquals(40, GrugSpriteSharing.terrainIndex(true, () -> 40, 3));
+        assertEquals(
+                3,
+                GrugSpriteSharing.terrainIndex(
+                        false,
+                        () -> {
+                            throw new AssertionError("nothing registers the missing texture");
+                        },
+                        3));
     }
 
     private void ship(String asset) throws java.io.IOException {
