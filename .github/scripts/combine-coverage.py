@@ -353,6 +353,13 @@ EXCLUDED_CLASSES = {
     # recorded beside the server's exec data and carried through the carry-over, which the adapter
     # above needs for the same reason (#2438).
     "GrugServerRun1710",
+    # 1.7.10's recipe index, recipe parser and room relight name Minecraft types, so FML rewrites
+    # them as the mod jar loads and the run's exec data matches no file in the tree, as for
+    # GrugServerRun1710 above. The rules they apply are core's GrugRecipeBookBuilder,
+    # GrugRecipeTree and GrugLightSweep, which are measured (#2438).
+    "GrugRecipeIndex1710",
+    "GrugRecipeParser1710",
+    "GrugRoomLight1710",
     # The 1.7.10 client's half of #3039: the adapter names client classes, the hook is the frame and
     # tick glue FML calls, the screen is the stand-in the tests close to, and the hand helper is the
     # reflected pair of fields behind the settle answer. Every one of them is loader wiring, for the
