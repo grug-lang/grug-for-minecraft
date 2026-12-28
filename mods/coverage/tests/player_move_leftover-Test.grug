@@ -3,15 +3,10 @@
 # the test ended moved the player again after they were put back. This test marks where it started,
 # moves a block along x many times and ends at once, which is the trigger;
 # player_move_leftover_after-Test runs next and looks for the mark from where it starts. The mark is
-# high in the air and past the area a room build clears, so the next test's room leaves it. It is
-# about the singleplayer loaders: a dedicated server teleports its joined client on purpose, so the
-# check is skipped there.
+# high in the air and past the area a room build clears, so the next test's room leaves it.
 moved: bool = false
 
 export tick(ctx: TestTickContext) {
-    if me.on_dedicated_server() {
-        return
-    }
     if not ctx.world_settled() {
         ctx.not_done()
         return
