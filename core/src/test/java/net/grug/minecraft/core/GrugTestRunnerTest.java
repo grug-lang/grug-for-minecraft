@@ -12,6 +12,7 @@ import com.google.gson.JsonParser;
 
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugErrors;
+import net.grug.minecraft.grug.GrugModTreeDefect;
 import net.grug.minecraft.grug.GrugReference;
 import net.grug.minecraft.grug.GrugTestContexts;
 import net.grug.minecraft.grug.GrugTestState;
@@ -4489,6 +4490,31 @@ class GrugTestRunnerTest {
 
         assertTrue(printed.contains("[GRUG CI] PASS mymod/code/a-Test.grug (expected error)"));
         assertEquals(List.of("restore"), playerRestores);
+    }
+
+    @AfterEach
+    void stopKeepingGoing() {
+        GrugTestState.testRunKeepsGoing = false;
+    }
+
+    @Test
+    void aModTreeDefectFailsItsTestInARunThatKeepsGoing() {
+        FakeOps ops = new FakeOps();
+        int[] calls = {0};
+        ops.onCall =
+                () -> {
+                    if (++calls[0] == 1) GrugModTreeDefect.report("a bad tick budget");
+                };
+        GrugTestRunner runner = keepingGoing(ops, testsNamed("a", "b"));
+        GrugTestState.testRunActive = true;
+
+        String printed = capture(() -> runToEnd(runner));
+
+        assertFalse(printed.contains("FAIL a bad"), printed);
+        assertTrue(printed.contains("TEST FAILED mymod/code/a-Test.grug"), printed);
+        assertTrue(printed.contains("[GRUG CI] a bad tick budget"), printed);
+        assertTrue(printed.contains("PASS mymod/code/b-Test.grug"), printed);
+        assertTrue(printed.contains("FAIL 1 of 2 tests failed"), printed);
     }
 
     @Test

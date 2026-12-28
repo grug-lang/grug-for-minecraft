@@ -170,6 +170,10 @@ public final class GrugTestState {
     // test that needs a report recorded sets it itself.
     public static volatile boolean testRunActive = false;
 
+    // Set beside testRunActive by a run under GRUG_CI_KEEP_GOING, which fails the owning test for a
+    // defect and goes on, so the defect must not print the line that ends the CI scripts' watch.
+    public static volatile boolean testRunKeepsGoing = false;
+
     /**
      * Says whether the test run that is starting owns host function error reports. The loaders call
      * it from the runner that will run them. A run refused before it starts owns nothing, because
