@@ -1,5 +1,8 @@
 package net.grug.minecraft.forge1122;
 
+import net.grug.minecraft.forge1122.client.GrugOverlayHost;
+import net.grug.minecraft.grug.GrugOwnedScreens;
+import java.util.Map;
 import net.grug.minecraft.core.GrugCiWorldWait;
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugRunWindow;
@@ -120,7 +123,9 @@ public final class GrugClientHooks1122 {
     private GrugClientHooks1122() {}
 
     /** Registers the tick with Forge, from the layer's start. */
-    public static void install() {
+    public static void install(
+            Map<String, Long> overlayFiles, Map<String, String> overlayMods) {
+        GrugOverlayHost.init(overlayFiles, overlayMods);
         ClientRegistry.registerKeyBinding(RUN_TESTS_KEY);
         ClientRegistry.registerKeyBinding(FORCE_RESOLUTION_KEY);
         MinecraftForge.EVENT_BUS.register(new GrugClientHooks1122());
@@ -159,6 +164,8 @@ public final class GrugClientHooks1122 {
         }
         Forge1122ClientAdapter.noteClientThread();
         Forge1122ClientAdapter.levelHeldPlayer(minecraft.player);
+        GrugOwnedScreens.runGameRemovals();
+        GrugOverlayHost.pollWorldKeys(minecraft);
         // A headless client is never the active window, and the menu the game would open for that
         // pauses the integrated server.
         minecraft.gameSettings.pauseOnLostFocus = false;
@@ -246,6 +253,7 @@ public final class GrugClientHooks1122 {
     @SubscribeEvent
     public void onRenderTick(TickEvent.RenderTickEvent event) {
         if (event.phase == TickEvent.Phase.END) {
+            GrugOverlayHost.renderCurrent(Minecraft.getMinecraft());
             GrugCore.getAdapter().onFrameRendered();
             return;
         }

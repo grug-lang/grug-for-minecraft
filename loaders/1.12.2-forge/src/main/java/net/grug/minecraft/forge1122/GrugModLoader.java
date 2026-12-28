@@ -19,6 +19,8 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import java.io.File;
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * The 1.12.2 Forge layer (#3168). Not a {@code @Mod} itself: the universal jar's one {@code @Mod}
@@ -54,6 +56,8 @@ public class GrugModLoader {
         // A boot-only run ends here: it has reported what it exists to report.
         String bootOnly = System.getenv("GRUG_CI_BOOT_ONLY");
         if (bootOnly == null || bootOnly.isEmpty()) {
+            Map<String, Long> overlayFiles = new HashMap<String, Long>();
+            Map<String, String> overlayMods = new HashMap<String, String>();
             // The runner reads this file map, and compiling alone does not fill it.
             for (GrugFileIndex.Entry entry : GrugFileIndex.classify(files)) {
                 FileInfo file = entry.file();
@@ -62,6 +66,9 @@ public class GrugModLoader {
                     GrugBlocks1122.blockFiles.put(entry.cleanName(), file.fileId());
                 } else if ("Item".equals(entry.entityType())) {
                     GrugBlocks1122.itemFiles.put(entry.cleanName(), file.fileId());
+                } else if ("Overlay".equals(entry.entityType())) {
+                    overlayFiles.put(entry.cleanName(), file.fileId());
+                    overlayMods.put(entry.cleanName(), entry.mod());
                 } else if ("BlockEntity".equals(entry.entityType())) {
                     GrugEntities.entityFileIdsByName.put(entry.cleanName(), file.fileId());
                 }
@@ -71,7 +78,7 @@ public class GrugModLoader {
             if (dedicated) {
                 GrugServerRun1122.install();
             } else {
-                GrugClientHooks1122.install();
+                GrugClientHooks1122.install(overlayFiles, overlayMods);
             }
         }
     }
