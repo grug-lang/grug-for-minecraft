@@ -11684,6 +11684,24 @@ public class HostFunctions extends PendingHostFunctions {
                 false);
     }
 
+    /** The game's copy of a stack carries its data id, so a copy gets rows of its own. */
+    private static Object unshareData(GrugStacks stacks, Object copy) {
+        String id = stacks.dataId(copy);
+        if (id != null) stacks.setDataId(copy, GrugStore.newBag(GrugStore.forBag(id)));
+        return copy;
+    }
+
+    /**
+     * Whether two stacks a record keeps are equal by value, which no record's loader differs on.
+     */
+    static boolean sameKeptStack(Object stack, Object other) {
+        GrugStacks stacks = stacks("ItemStack.matches");
+        return stacks != null
+                && GrugCore.getAdapter().getStackCount(stack)
+                        == GrugCore.getAdapter().getStackCount(other)
+                && sameStack(stacks, stack, other);
+    }
+
     private static boolean sameStack(GrugStacks stacks, Object stack, Object other) {
         ModLoaderAdapter adapter = GrugCore.getAdapter();
         return adapter.getStackItem(stack) == adapter.getStackItem(other)
@@ -11714,9 +11732,7 @@ public class HostFunctions extends PendingHostFunctions {
                                         + " (#2439).");
                         return 0L;
                     }
-                    // The game's copy carries the data id, so the new stack gets rows of its own.
-                    String id = stacks.dataId(copy);
-                    if (id != null) stacks.setDataId(copy, GrugStore.newBag(GrugStore.forBag(id)));
+                    unshareData(stacks, copy);
                     return GrugEntities.addEntity(GrugEntityType.ItemStack, copy);
                 },
                 0L);
@@ -11730,7 +11746,9 @@ public class HostFunctions extends PendingHostFunctions {
                     Object stack = store.getListStack(key, index, field);
                     GrugStacks stacks = stacks("Store.get_list_stack");
                     return stackOption(
-                            stack == null || stacks == null ? null : stacks.copyStack(stack));
+                            stack == null || stacks == null
+                                    ? null
+                                    : unshareData(stacks, stacks.copyStack(stack)));
                 },
                 0L);
     }
@@ -11746,7 +11764,11 @@ public class HostFunctions extends PendingHostFunctions {
                             "Store.set_list_stack",
                             storeId,
                             store ->
-                                    store.setListStack(key, index, field, stacks.copyStack(stack)));
+                                    store.setListStack(
+                                            key,
+                                            index,
+                                            field,
+                                            unshareData(stacks, stacks.copyStack(stack))));
                     return null;
                 },
                 null);

@@ -703,13 +703,9 @@ static bool same_bag(size_t a, size_t b) {
     const struct store* y = b ? &stores[b - 1] : &none_bag;
     if (strcmp(x->custom_name ? x->custom_name : "", y->custom_name ? y->custom_name : "")) return false;
     if (x->fortune != y->fortune || x->silk_touch != y->silk_touch) return false;
-    // An emptied list is no data, so only rows with content count.
-    size_t nx = 0, ny = 0;
-    for (size_t i = 0; i < y->nrows; i++) if (!y->rows[i].is_list || y->rows[i].nrecords) ny++;
+    if (x->nrows != y->nrows) return false;
     for (size_t i = 0; i < x->nrows; i++) {
         const struct store_row* r = &x->rows[i];
-        if (r->is_list && !r->nrecords) continue;
-        nx++;
         size_t k = 0;
         while (k < y->nrows && strcmp(r->key, y->rows[k].key)) k++;
         if (k == y->nrows) return false;
@@ -717,7 +713,7 @@ static bool same_bag(size_t a, size_t b) {
         if (r->is_list != o->is_list || r->number != o->number || r->nrecords != o->nrecords) return false;
         for (size_t j = 0; j < r->nrecords; j++) if (!same_record(&r->records[j], &o->records[j])) return false;
     }
-    return nx == ny;
+    return true;
 }
 static union grug_value ST_set_list_stack(ARGS) {
     UNUSED;

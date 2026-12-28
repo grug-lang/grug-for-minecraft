@@ -36,11 +36,19 @@ public final class GrugStore {
         final Map<String, Object> stacks = new HashMap<>();
 
         private boolean sameAs(Record other) {
-            // A stack in a record compares by identity, so two copies of the same rows differ.
-            return numbers.equals(other.numbers)
-                    && texts.equals(other.texts)
-                    && items.equals(other.items)
-                    && stacks.equals(other.stacks);
+            if (!numbers.equals(other.numbers)
+                    || !texts.equals(other.texts)
+                    || !items.equals(other.items)
+                    || !stacks.keySet().equals(other.stacks.keySet())) {
+                return false;
+            }
+            for (Map.Entry<String, Object> entry : stacks.entrySet()) {
+                if (!HostFunctions.sameKeptStack(
+                        entry.getValue(), other.stacks.get(entry.getKey()))) {
+                    return false;
+                }
+            }
+            return true;
         }
     }
 
