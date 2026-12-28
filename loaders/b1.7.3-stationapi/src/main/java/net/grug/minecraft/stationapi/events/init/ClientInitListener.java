@@ -101,7 +101,11 @@ public class ClientInitListener {
             String name = block.identifier.getPath();
             String[] faces = GrugBlockModels.resolveFaceTextures(name);
             // Left alone it would draw terrain tile 0, the grass top (#3270).
-            if (GrugSpriteSharing.isTextureless(InitListener.getActiveGrugModsDir(), name, faces)) {
+            if (GrugSpriteSharing.isTextureless(
+                    InitListener.getActiveGrugModsDir(),
+                    name,
+                    faces,
+                    block.drawsCustomGeometry())) {
                 block.textureId =
                         Atlases.getTerrain()
                                 .addTexture(Identifier.of(GrugResourcePack.MISSING_TEXTURE_ID))

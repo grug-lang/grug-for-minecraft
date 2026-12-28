@@ -119,8 +119,9 @@ class GrugSpriteSharingTest {
 
         Map<String, List<String>> needs = GrugSpriteSharing.blockSpriteNeeds(mods, faces, Set.of());
 
-        assertEquals(1, needs.size());
+        assertEquals(2, needs.size());
         assertEquals(List.of("a", "b"), needs.get(GrugSpriteSharing.BLOCK_FALLBACK));
+        assertEquals(List.of("a", "b"), needs.get(GrugSpriteSharing.BLOCK_BLANK));
     }
 
     @Test
@@ -135,7 +136,7 @@ class GrugSpriteSharingTest {
         Map<String, List<String>> needs =
                 GrugSpriteSharing.blockSpriteNeeds(mods, faces, Set.of("textured"));
 
-        assertEquals(2, needs.size());
+        assertEquals(3, needs.size());
         assertEquals(List.of("a"), needs.get("block textured"));
         assertEquals(List.of("b"), needs.get(GrugSpriteSharing.BLOCK_FALLBACK));
     }
@@ -191,8 +192,8 @@ class GrugSpriteSharingTest {
 
         Map<String, List<String>> blockNeeds =
                 GrugSpriteSharing.blockSpriteNeeds(blockMods, faces, Set.of("textured"));
-        // stone, plank, the textured block's own slot, and the one fallback
-        assertEquals(4, blockNeeds.size());
+        // stone, plank, the textured block's own slot, the fallback and the blank one
+        assertEquals(5, blockNeeds.size());
 
         GrugSpriteSharing.Slots blockSlots =
                 new GrugSpriteSharing.Slots(new GrugSpriteSlots.Allocator(160));
@@ -425,14 +426,43 @@ class GrugSpriteSharingTest {
     }
 
     @Test
-    void onlyABlockWithNoModelAndNoOwnTextureIsTextureless() throws java.io.IOException {
+    void onlyABlockWithNothingToDrawWithIsTextureless() throws java.io.IOException {
         File dir = mods.toFile();
-        assertTrue(GrugSpriteSharing.isTextureless(dir, "plain", null));
-        assertFalse(GrugSpriteSharing.isTextureless(dir, "plain", new String[6]));
+        assertTrue(GrugSpriteSharing.isTextureless(dir, "plain", null, false));
+        assertFalse(GrugSpriteSharing.isTextureless(dir, "plain", new String[6], false));
+        assertFalse(GrugSpriteSharing.isTextureless(dir, "plain", null, true), "custom render");
 
-        Path texture = mods.resolve("m/assets/grug/textures/block/painted.png");
-        Files.createDirectories(texture.getParent());
-        Files.write(texture, new byte[0]);
-        assertFalse(GrugSpriteSharing.isTextureless(dir, "painted", null));
+        ship("textures/block/painted.png");
+        assertFalse(GrugSpriteSharing.isTextureless(dir, "painted", null, false));
+        // A model of elements resolves to no face textures, and is still a model (#3270).
+        ship("models/block/engine.json");
+        assertFalse(GrugSpriteSharing.isTextureless(dir, "engine", null, false));
+        ship("blockstates/turned.json");
+        assertFalse(GrugSpriteSharing.isTextureless(dir, "turned", null, false));
+    }
+
+    @Test
+    void aModellessBlockTakesItsOwnTheMissingOrTheBlankSlot() throws java.io.IOException {
+        File dir = mods.toFile();
+        ship("models/block/engine.json");
+
+        assertEquals(
+                "block painted",
+                GrugSpriteSharing.modellessBlockKey(dir, "painted", true, false));
+        assertEquals(
+                GrugSpriteSharing.BLOCK_FALLBACK,
+                GrugSpriteSharing.modellessBlockKey(dir, "plain", false, false));
+        assertEquals(
+                GrugSpriteSharing.BLOCK_BLANK,
+                GrugSpriteSharing.modellessBlockKey(dir, "engine", false, false));
+        assertEquals(
+                GrugSpriteSharing.BLOCK_BLANK,
+                GrugSpriteSharing.modellessBlockKey(dir, "drawn", false, true));
+    }
+
+    private void ship(String asset) throws java.io.IOException {
+        Path file = mods.resolve("m/assets/grug/" + asset);
+        Files.createDirectories(file.getParent());
+        Files.write(file, new byte[0]);
     }
 }
