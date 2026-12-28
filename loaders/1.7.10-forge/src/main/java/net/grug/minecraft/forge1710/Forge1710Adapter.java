@@ -30,6 +30,7 @@ import net.grug.minecraft.grug.GrugSlotAccess;
 import net.grug.minecraft.grug.GrugVanillaBlocks;
 import net.grug.minecraft.grug.Vec3;
 import net.minecraft.block.Block;
+import net.minecraft.block.BlockLever;
 import net.minecraft.block.material.Material;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityList;
@@ -452,7 +453,8 @@ public class Forge1710Adapter extends GrugRecipeBookAdapter implements ModLoader
 
     @Override
     public int maxItemStackCount() {
-        return 64;
+        // writeToNBT writes Count as one signed byte.
+        return Byte.MAX_VALUE;
     }
 
     @Override
@@ -567,7 +569,21 @@ public class Forge1710Adapter extends GrugRecipeBookAdapter implements ModLoader
         int bx = floor(x);
         int by = floor(y);
         int bz = floor(z);
-        world.setBlock(bx, by, bz, block, 0, 3);
+        world.setBlock(bx, by, bz, block, placedMetadata(world, bx, by, bz, block), 3);
+        if (world.getBlock(bx, by, bz) != block) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "place_block: the game did not put "
+                            + blockName
+                            + " at "
+                            + bx
+                            + ", "
+                            + by
+                            + ", "
+                            + bz
+                            + ".");
+            return;
+        }
         // A block placed through this call is placed by the runner rather than by a player, and a
         // joined client's world is remote, so the game skips the block's own added hook there.
         // Initializing the tile here gives every loader the same moment for a grug block's init,
@@ -579,6 +595,18 @@ public class Forge1710Adapter extends GrugRecipeBookAdapter implements ModLoader
         // The client's copy is what a settle poll compares a frame against, so a placement records
         // the block the client now owes (#804).
         blockSync.owe(bx, by, bz, blockNameAt(world, bx, by, bz));
+    }
+
+    /**
+     * Data 0 is a lever hanging from the block above it since this version added ceiling levers,
+     * and such a lever drops at its first click with nothing there. A lever placed under open air
+     * stands on the block below it, as data 0 does on the earlier versions.
+     */
+    private static int placedMetadata(World world, int x, int y, int z, Block block) {
+        if (!(block instanceof BlockLever) || world.getBlock(x, y + 1, z).isNormalCube()) {
+            return 0;
+        }
+        return block.onBlockPlaced(world, x, y, z, 1, 0.5F, 0.0F, 0.5F, 0);
     }
 
     @Override
@@ -736,7 +764,10 @@ public class Forge1710Adapter extends GrugRecipeBookAdapter implements ModLoader
 
     @Override
     public int getBlockLight(Object levelObj, double x, double y, double z) {
-        return ((World) levelObj).getBlockLightValue(floor(x), floor(y), floor(z));
+        // getBlockLightValue is the combined light, sky included: the block channel alone is the
+        // saved value.
+        return ((World) levelObj)
+                .getSavedLightValue(EnumSkyBlock.Block, floor(x), floor(y), floor(z));
     }
 
     @Override

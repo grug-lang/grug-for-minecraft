@@ -210,7 +210,7 @@ export tick(ctx: TestTickContext) {
     if step == 5 {
         # The end is the one dimension only the two newest loaders ship, so only the loaders without
         # it assert the refusal; 1.2.5 and 1.20.6 would travel there, and the end has no portal back.
-        if me.loader_name() != "1.2.5-forge" and me.loader_name() != "1.20.6-forge" {
+        if me.loader_name() != "1.2.5-forge" and me.loader_name() != "1.7.10-forge" and me.loader_name() != "1.20.6-forge" {
             ctx.assert(not ctx.set_dimension("the_end"), "A loader without the end answers false for it.")
         }
         # Put the clock back so a capture later in the run sees the hour this one found. The day

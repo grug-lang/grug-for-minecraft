@@ -134,7 +134,8 @@ final class GrugRecipeIndex1710 {
     }
 
     private static GrugRecipeStacks.Stack stackOf(ItemStack stack) {
-        return new GrugRecipeStacks.Stack(stack.getItem(), stack.stackSize, false);
+        // Some of the game's ingredient stacks carry no count, and a recipe takes one of each.
+        return new GrugRecipeStacks.Stack(stack.getItem(), Math.max(1, stack.stackSize), false);
     }
 
     @GrugGenerated("the field is made accessible before it is read, so a read cannot be refused")
