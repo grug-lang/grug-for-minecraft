@@ -28,7 +28,7 @@ export tick(ctx: TestTickContext) {
             # line begins with a style that carries no colour at all.
             template: string = item_tooltip(item(resource_location("minecraft:netherite_upgrade_smithing_template")))
             ctx.assert(String.index_of(template, String.concat(" ", String.concat(section, "9"))) >= 0, "A smithing template's description should be an unstyled space and then the game's blue.")
-        } else if me.loader_name() == "1.7.10-forge" and not me.on_dedicated_server() {
+        } else if me.loader_name() == "1.7.10-forge" or me.loader_name() == "1.12.2-forge" and not me.on_dedicated_server() {
             ctx.assert(String.index_of(sword, "Attack") >= 0, "A diamond sword's tooltip should carry its attack damage attribute.")
         } else {
             ctx.assert(String.length(sword) == 0, "A version whose tooltip is the name alone should answer no further lines.")

@@ -1,5 +1,6 @@
 package net.grug.minecraft.forge1122;
 
+import net.grug.minecraft.core.GrugForcedNormalization;
 import net.grug.minecraft.core.GrugRenderSettle;
 import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.core.GrugTestBox;
@@ -56,6 +57,7 @@ import net.minecraftforge.fml.common.FMLCommonHandler;
 
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL12;
 
 import java.awt.image.BufferedImage;
 import java.lang.reflect.Field;
@@ -371,6 +373,61 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
         }
         ScaledResolution scaled = new ScaledResolution(minecraft);
         screen.setWorldAndResolution(minecraft, scaled.getScaledWidth(), scaled.getScaledHeight());
+    }
+
+    private boolean normalizeWasOn;
+
+    private boolean rescaleNormalWasOn;
+
+    /** This version's GUI item draw uses fixed-function lighting, as every one before 1.20.6. */
+    @Override
+    public boolean canForceNormalizationForTest() {
+        return true;
+    }
+
+    /**
+     * As 1.2.5's: turns on the two capabilities that normalize normals, past the state manager, as
+     * a leak would, and keeps what each had.
+     */
+    @Override
+    public boolean forceNormalizationForTest() {
+        return askClientThread(
+                () -> {
+                    normalizeWasOn = GL11.glIsEnabled(GL11.GL_NORMALIZE);
+                    rescaleNormalWasOn = GL11.glIsEnabled(GL12.GL_RESCALE_NORMAL);
+                    GL11.glEnable(GL11.GL_NORMALIZE);
+                    GL11.glEnable(GL12.GL_RESCALE_NORMAL);
+                    return GL11.glIsEnabled(GL11.GL_NORMALIZE)
+                            & GL11.glIsEnabled(GL12.GL_RESCALE_NORMAL);
+                });
+    }
+
+    @Override
+    public boolean restoreNormalizationAfterTest() {
+        return askClientThread(
+                () -> {
+                    for (int capability :
+                            GrugForcedNormalization.capabilitiesToTurnOff(
+                                    normalizeWasOn,
+                                    rescaleNormalWasOn,
+                                    GL11.GL_NORMALIZE,
+                                    GL12.GL_RESCALE_NORMAL)) {
+                        GL11.glDisable(capability);
+                    }
+                    return GrugForcedNormalization.matchesFound(
+                            GL11.glIsEnabled(GL11.GL_NORMALIZE),
+                            GL11.glIsEnabled(GL12.GL_RESCALE_NORMAL),
+                            normalizeWasOn,
+                            rescaleNormalWasOn);
+                });
+    }
+
+    @Override
+    public boolean normalizationEnabledForTest() {
+        return askClientThread(
+                () ->
+                        GL11.glIsEnabled(GL11.GL_NORMALIZE)
+                                & GL11.glIsEnabled(GL12.GL_RESCALE_NORMAL));
     }
 
     @Override
