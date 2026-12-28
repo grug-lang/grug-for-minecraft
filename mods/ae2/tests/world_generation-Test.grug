@@ -63,7 +63,7 @@ export tick(ctx: TestTickContext) {
     } else if step == 2 {
         ctx.assert(ores > 0, "The chunk should hold certus quartz ore.")
         ctx.assert(charged < ores, "Few veins are charged.")
-        ctx.assert(chests == 1, "The meteorite should have one chest.")
+        ctx.assert(chests == 1, String.concat("The meteorite should have one chest, and the scan found ", String.from_number(chests)))
         ctx.assert(sky_stone > 8, "The meteorite should be sky stone.")
         ctx.assert(presses >= 1 and presses <= 3, "The chest should hold one to three presses.")
         chests = 0
