@@ -1,6 +1,5 @@
 package net.grug.minecraft.forge1122;
 
-import net.grug.minecraft.bootstrap.GrugUnsupportedGameException;
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.core.ModLoaderAdapter;
@@ -30,19 +29,13 @@ import java.util.Map;
  *
  * <p>Grug reads its mods directory, initializes the VM and compiles every grug file, which a
  * boot-only CI run proves. A CI run then runs tests, from {@link GrugServerRun1122} on a dedicated
- * server and from {@link GrugClientHooks1122} on a client. Grug blocks and their block entities are
- * registered. Items, rendering and the rest of a block's behaviour land with the adapter methods,
- * each with the port or the test that needs it. Until then a run outside CI reports grug's
- * unsupported-game error.
+ * server and from {@link GrugClientHooks1122} on a client.
  */
 public class GrugModLoader {
     static final Logger LOGGER = LogManager.getLogger("grug");
 
     public GrugModLoader() {
         boolean dedicated = FMLCommonHandler.instance().getSide().isServer();
-        GrugUnsupportedGameException.unlessCiRun(
-                "Minecraft 1.12.2 with this mod loader", System::getenv);
-
         ModLoaderAdapter adapter =
                 dedicated ? new ServerForge1122Adapter() : GrugClientHooks1122.adapter();
         File gameDir = adapter.getGameDirectory();
