@@ -46,6 +46,13 @@ public final class GrugChunkGeometry {
 
     public static final Queue<BlockPos> DEFERRED = new ConcurrentLinkedQueue<BlockPos>();
 
+    /**
+     * Blocks whose data reached the client. The game compiles only the chunks it can see, so the
+     * next frame runs each one's {@code render()} itself, as the loaders that compile every changed
+     * chunk would.
+     */
+    public static final Queue<BlockPos> RECEIVED = new ConcurrentLinkedQueue<BlockPos>();
+
     public final GrugGeometry geometry;
 
     /** Bit {@code i} is set when the neighbour on the side with index {@code i} leaves it seen. */

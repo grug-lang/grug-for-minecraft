@@ -196,6 +196,13 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
                 pos = GrugChunkGeometry.DEFERRED.poll()) {
             if (minecraft.world != null) minecraft.world.markBlockRangeForRenderUpdate(pos, pos);
         }
+        for (BlockPos pos = GrugChunkGeometry.RECEIVED.poll();
+                pos != null;
+                pos = GrugChunkGeometry.RECEIVED.poll()) {
+            if (minecraft.world == null) continue;
+            IBlockState state = minecraft.world.getBlockState(pos);
+            state.getBlock().getExtendedState(state, minecraft.world, pos);
+        }
         // The renderer has no chunk dispatcher to ask until it has been given a world.
         boolean chunkPending =
                 minecraft.world != null && !minecraft.renderGlobal.hasNoChunkUpdates();

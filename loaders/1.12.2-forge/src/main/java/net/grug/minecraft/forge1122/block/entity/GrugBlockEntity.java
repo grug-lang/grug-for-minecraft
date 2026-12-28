@@ -3,6 +3,7 @@ package net.grug.minecraft.forge1122.block.entity;
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.forge1122.block.GrugBlock;
+import net.grug.minecraft.forge1122.block.GrugChunkGeometry;
 import net.grug.minecraft.grug.ExportFns;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugEntities;
@@ -413,6 +414,7 @@ public class GrugBlockEntity extends TileEntity
         if (first || packet.getNbtCompound().getBoolean(REDRAW_TAG)) {
             world.markBlockRangeForRenderUpdate(pos, pos);
         }
+        GrugChunkGeometry.RECEIVED.add(pos);
     }
 
     @Override
