@@ -398,6 +398,15 @@ public class GrugTestRunner {
     /** When the boundary wait for the world to come back began, or -1 when it is not waiting. */
     private long levelReloadWaitStartNanos = -1;
 
+    /**
+     * Whether a failed test is cleaned up after and the run goes on to the next one, which {@code
+     * GRUG_CI_KEEP_GOING} asks for. Off by default. See {@link #parseKeepGoing} and #3281.
+     */
+    private boolean keepGoing;
+
+    /** The paths of the tests that failed, which only a run that keeps going has several of. */
+    private final Set<String> failedTests = new LinkedHashSet<>();
+
     /** 0 when no test is active, meaning "start the next one". */
     private long currentEntityHandle = 0;
 
@@ -542,6 +551,9 @@ public class GrugTestRunner {
                 testsFromEnv(),
                 GrugCore.getAdapter().getSide().isDedicatedServer(),
                 GrugCore.getAdapter().forwardsClientCalls());
+        // Read here alone, so a runner a unit test builds is not changed by the environment the
+        // tests happen to run in.
+        this.keepGoing = parseKeepGoing(System.getenv("GRUG_CI_KEEP_GOING"));
         // A host function error with no grug call to fail belongs to this run from now on, so a
         // report is recorded for the runner instead of only reported. A run refused before it
         // started has nothing to own. See GrugTestState.testRunActive.
@@ -1059,6 +1071,22 @@ public class GrugTestRunner {
     }
 
     /**
+     * Whether {@code GRUG_CI_KEEP_GOING} asks the run to go on past a failed test, so one run names
+     * every failure. Off unless set to 1. See #3281.
+     */
+    static boolean parseKeepGoing(String value) {
+        if (value == null || value.isEmpty() || value.equals("0")) {
+            return false;
+        }
+        if (value.equals("1")) return true;
+        throw Grug.fatal("GRUG_CI_KEEP_GOING is neither 0 nor 1: " + value);
+    }
+
+    void setKeepGoingForTest(boolean keep) {
+        keepGoing = keep;
+    }
+
+    /**
      * The mods whose tests {@code GRUG_CI_MODS} asks for: a comma separated list of mod directory
      * names, in the order given with duplicates dropped. Unset, empty or only whitespace selects
      * every mod, which is returned as the empty set.
@@ -1301,6 +1329,9 @@ public class GrugTestRunner {
         // true past the check below only when that start succeeded: a failed one returns.
         boolean justStarted = currentEntityHandle == 0;
         if (justStarted && !startNextTest()) {
+            // A test that failed to start either ended the run, or, in a run that keeps going,
+            // left the tests after it for the next tick.
+            if (finished || nextTestIndex < tests.size()) return;
             // Nothing left to run.
             if (repeatsRemaining > 1) {
                 // A reload between passes replaces the world the next pass starts in, so it runs
@@ -1318,7 +1349,7 @@ public class GrugTestRunner {
                         // run fails here instead of repeating in the same world and reporting
                         // green for a reload that never happened.
                         if (!dedicatedServer) {
-                            fail(
+                            failRun(
                                     lastTestPathOrNull(),
                                     "The run was asked to leave and re-enter the world at the"
                                             + " pass boundary, but the loader accepted no"
@@ -1335,8 +1366,9 @@ public class GrugTestRunner {
                 reloadRequestedAtBoundary = false;
                 levelReloadWaitStartNanos = -1;
                 // A repeat is another sample of the same suite, for a flake that passes most runs
-                // and fails some. A failure above aborts the whole run already, so a repeat is a
-                // detector rather than a second chance. The room is rebuilt before every test, so
+                // and fails some. A failure either aborted the whole run above or is remembered and
+                // fails it at the end, so a repeat is a detector rather than a second chance. The
+                // room is rebuilt before every test, so
                 // each repeat starts every test with a fresh one; the fixtures the tests leave
                 // above the room are re-placed where they were.
                 repeatsRemaining--;
@@ -1362,6 +1394,12 @@ public class GrugTestRunner {
             // left was taken by the drain at the top of this tick, so the run cannot end green for
             // one. See GrugTestState.testRunActive.
             GrugTestState.testRunActive = false;
+            if (!failedTests.isEmpty()) {
+                printTestTimes();
+                writeTestTimesRecord(failedTests);
+                printFailureSummary();
+                return;
+            }
             if (passedCount == totalCount) {
                 // Before announcing the run, because run-loader.sh reads that line as the whole run
                 // succeeding and stops watching: anything that goes wrong after it is never looked
@@ -1507,7 +1545,7 @@ public class GrugTestRunner {
                         }
                     });
         } catch (Exception e) {
-            // Same fail-fast behavior as before: the first failing test aborts the whole run.
+            // The first failing test aborts the whole run, unless the run keeps going.
             String msg = e.getMessage();
             if (msg != null && msg.startsWith("Broken grug invariant: ")) {
                 msg = msg.substring(23);
@@ -1862,7 +1900,8 @@ public class GrugTestRunner {
                     "[GRUG CI] Waiting for the loader's resource reload to finish before starting "
                             + path);
         } else if (now - reloadWaitStartNanos > RELOAD_DEADLINE_NANOS) {
-            fail(
+            // Not a test's failure: every test after this one would wait the same way.
+            failRun(
                     path,
                     "The loader's resource reload never finished: it was still reported after "
                             + (RELOAD_DEADLINE_NANOS / 1_000_000_000L)
@@ -1896,7 +1935,7 @@ public class GrugTestRunner {
             System.out.println("[GRUG CI] Waiting for the world to come back before the next pass");
         } else if (now - levelReloadWaitStartNanos > RELOAD_DEADLINE_NANOS) {
             levelReloadWaitStartNanos = -1;
-            fail(
+            failRun(
                     lastTestPathOrNull(),
                     "The world reload before the next pass never finished: the loader still had no"
                             + " ready world after "
@@ -2270,8 +2309,78 @@ public class GrugTestRunner {
         return Long.toString((long) speed);
     }
 
-    /** Reports a failure, aborts the whole run, and cleans up. */
+    /**
+     * Reports a test's failure. It aborts the whole run, unless the run keeps going, where the test
+     * is cleaned up after and the next one starts. A failure no test owns always aborts.
+     */
     private void fail(String path, String msg) {
+        if (keepGoing && path != null) {
+            failAndKeepGoing(path, msg);
+        } else {
+            failRun(path, msg);
+        }
+    }
+
+    /** Whether {@code path} is the test that is running or starting, not one that already ended. */
+    private boolean isCurrentTest(String path) {
+        return nextTestIndex < tests.size() && tests.get(nextTestIndex).getKey().equals(path);
+    }
+
+    /**
+     * Reports a test's failure and leaves the run to go on. A report against a test that has
+     * already ended, such as a fixture it left that throws later, fails that test without touching
+     * the one that is running.
+     */
+    private void failAndKeepGoing(String path, String msg) {
+        boolean current = isCurrentTest(path);
+        boolean first = failedTests.add(path);
+        runFailed = true;
+        String pending = GrugErrors.takeHostFunctionException();
+        // A fixture that throws every frame would otherwise repeat its report every tick.
+        if (!current && !first) return;
+        // "FAILED" rather than "FAIL ", which is what the CI scripts stop watching a run at.
+        System.out.println("[GRUG CI] TEST FAILED " + path);
+        System.out.println("[GRUG CI] " + msg);
+        if (pending != null) System.out.println("[GRUG CI] " + pending);
+        // Nothing of the failure is left for the chat: a line drawn after the next test cleared the
+        // chat would be in its captures. The summary at the end says it all.
+        synchronized (GrugErrors.printQueue) {
+            GrugErrors.printQueue.clear();
+        }
+        synchronized (GrugErrors.runtimeErrorQueue) {
+            GrugErrors.runtimeErrorQueue.clear();
+        }
+        if (!current) return;
+
+        recordTestTime(path);
+        destroyCurrentEntity();
+        nextTestIndex++;
+        currentTick = 0;
+        staleWaitStartNanos = -1;
+        staleWaitReported = false;
+        // The failed test may have left a screen open, so the next tick closes it, as before the
+        // run's first test.
+        screenClosedForRun = false;
+        endRunOwnershipIfNothingIsLeft();
+    }
+
+    /** The line that fails a run that kept going, naming every test that failed. */
+    private void printFailureSummary() {
+        String summary =
+                "FAIL "
+                        + failedTests.size()
+                        + " of "
+                        + totalCount
+                        + " tests failed: "
+                        + String.join(", ", failedTests);
+        System.out.println("[GRUG CI] " + summary);
+        synchronized (GrugErrors.runtimeErrorQueue) {
+            GrugErrors.runtimeErrorQueue.add(summary);
+        }
+    }
+
+    /** Reports a failure, aborts the whole run, and cleans up. */
+    private void failRun(String path, String msg) {
         // The client hook drains this queue under its monitor, so the pending messages are read
         // and cleared under the same monitor: a concurrent poll could otherwise invalidate the
         // iteration, and a message queued in the tick the test failed in would be lost.
@@ -2313,12 +2422,16 @@ public class GrugTestRunner {
         // The run is over, so a later report is no longer its to fail. See
         // GrugTestState.testRunActive.
         GrugTestState.testRunActive = false;
-        writeTestTimesRecord(path == null ? Collections.emptySet() : Collections.singleton(path));
+        if (path != null) failedTests.add(path);
+        writeTestTimesRecord(failedTests);
+        // More than this failure only in a run that kept going, whose earlier ones are named again.
+        if (keepGoing && !failedTests.isEmpty()) printFailureSummary();
     }
 
     /**
      * Fails the run for a host function exception no test call has dealt with, naming the test that
-     * owns it, and answers whether it did.
+     * owns it, and answers whether that ended the running test or the run, so this tick has nothing
+     * left to do. In a run that keeps going, a report against a test that already ended does not.
      *
      * <p>A test whose own call threw is failed by the abort of that call, which discards the record
      * on the way, so this sees only what arrived with no call to abort.
@@ -2326,8 +2439,10 @@ public class GrugTestRunner {
     private boolean failOnHostFunctionException() {
         String message = GrugErrors.takeHostFunctionException();
         if (message == null) return false;
-        fail(hostFunctionExceptionOwner(), message);
-        return true;
+        String owner = hostFunctionExceptionOwner();
+        boolean endsSomething = !keepGoing || owner == null || isCurrentTest(owner);
+        fail(owner, message);
+        return endsSomething;
     }
 
     /**

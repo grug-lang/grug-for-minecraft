@@ -953,4 +953,11 @@ case "$status" in
     ;;
 esac
 
+# A run under GRUG_CI_KEEP_GOING goes on past a failed test, so the log can name several before the
+# line that ended the watch, or before a crash or a hang that left no summary (#3281).
+if [ "$status" != success ] && grep -q -F '[GRUG CI] TEST FAILED' "$LOG_FILE"; then
+  echo "==> The tests that failed before the run ended:" >&2
+  grep -F -A1 '[GRUG CI] TEST FAILED' "$LOG_FILE" >&2
+fi
+
 [ "$status" = success ]
