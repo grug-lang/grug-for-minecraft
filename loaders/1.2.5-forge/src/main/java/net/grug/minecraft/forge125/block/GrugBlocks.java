@@ -16,6 +16,7 @@ import net.grug.minecraft.grug.GrugItemData;
 import net.grug.minecraft.grug.GrugModTreeDefect;
 import net.grug.minecraft.grug.GrugModels;
 import net.grug.minecraft.grug.GrugResourceIndex;
+import net.grug.minecraft.grug.GrugSpriteSharing;
 import net.minecraft.src.Block;
 import net.minecraft.src.Item;
 import net.minecraft.src.Material;
@@ -192,7 +193,7 @@ public final class GrugBlocks {
      * the same search the Ornithe loaders make for their flat fallback name. 1.2.5 draws a block
      * with no face textures from one sprite, so the first one found is the block's texture.
      *
-     * <p>Every block with neither a model texture nor a by-name texture shares one slot holding the
+     * <p>Every block with no model, no render of its own and no by-name texture shares one slot holding the
      * missing texture: FML has 32 terrain slots for the whole pack. Left alone it would draw
      * terrain tile 0, the grass top (#3270).
      */
@@ -211,7 +212,13 @@ public final class GrugBlocks {
         }
 
         String path = findTexture("block", cleanName);
-        if (path == null) path = MISSING_TEXTURE;
+        if (path == null) {
+            if (!GrugSpriteSharing.isTextureless(
+                    modsDir, cleanName, null, block.drawsCustomGeometry())) {
+                return;
+            }
+            path = MISSING_TEXTURE;
+        }
 
         block.sprite = claimSprite(BLOCK_TEXTURES, TERRAIN_ATLAS, path);
     }

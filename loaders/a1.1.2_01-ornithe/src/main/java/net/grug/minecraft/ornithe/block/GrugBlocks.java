@@ -152,14 +152,20 @@ public final class GrugBlocks {
                 block.faceSheets = faceSheets;
                 block.sprite = faceSprites[2];
             } else {
-                List<String> spriteKeys =
-                        GrugSpriteSharing.blockSpriteKeys(
-                                cleanName, null, ownTextureBlocks.contains(cleanName));
-                GrugSpriteSlots.Slot blockSprite = BLOCK_SPRITE_SLOTS.slotFor(spriteKeys.get(0));
-                if (!ownTextureBlocks.contains(cleanName)) {
+                String key =
+                        GrugSpriteSharing.modellessBlockKey(
+                                modsDir,
+                                cleanName,
+                                ownTextureBlocks.contains(cleanName),
+                                blockData.customRender);
+                GrugSpriteSlots.Slot blockSprite = BLOCK_SPRITE_SLOTS.slotFor(key);
+                if (GrugSpriteSharing.BLOCK_FALLBACK.equals(key)) {
                     blockFallbackSlot = blockSprite;
                 }
-                BLOCK_SPRITES.put(cleanName, blockSprite);
+                // A blank slot takes no upload, so it stays empty.
+                if (!GrugSpriteSharing.BLOCK_BLANK.equals(key)) {
+                    BLOCK_SPRITES.put(cleanName, blockSprite);
+                }
                 block.sprite = blockSprite.index();
                 block.spriteSheet = blockSprite.sheet();
             }
