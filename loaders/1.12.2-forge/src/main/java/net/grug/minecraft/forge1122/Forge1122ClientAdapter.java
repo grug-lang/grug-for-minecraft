@@ -919,6 +919,50 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
         return Keyboard.areRepeatEventsEnabled();
     }
 
+    @Override
+    public boolean registersModRecipes() {
+        return false;
+    }
+
+    @Override
+    public boolean clientBlockEntityPresent(double x, double y, double z) {
+        BlockPos pos = new BlockPos(floor(x), floor(y), floor(z));
+        return askClientThread(
+                () -> minecraft().world != null && minecraft().world.getTileEntity(pos) != null);
+    }
+
+    @Override
+    public Object carriedItem() {
+        return askClientThread(
+                () -> {
+                    ItemStack stack = minecraft().player.inventory.getItemStack();
+                    return stack.isEmpty() ? null : (Object) stack.getItem();
+                });
+    }
+
+    /** The stack on the cursor is the server's to answer a click with, so both sides hold it. */
+    @Override
+    public void setCarriedItem(Object itemObj) {
+        Object server = testPlayer();
+        if (server instanceof EntityPlayerMP) {
+            ((EntityPlayerMP) server).inventory.setItemStack(stackOf((Item) itemObj));
+        }
+        onClientThread(() -> minecraft().player.inventory.setItemStack(stackOf((Item) itemObj)));
+    }
+
+    @Override
+    public void deleteCarriedItem() {
+        setCarriedItem(null);
+    }
+
+    private static int floor(double value) {
+        return (int) Math.floor(value);
+    }
+
+    private static ItemStack stackOf(Item item) {
+        return item == null ? ItemStack.EMPTY : new ItemStack(item);
+    }
+
     private static Minecraft minecraft() {
         return Minecraft.getMinecraft();
     }
