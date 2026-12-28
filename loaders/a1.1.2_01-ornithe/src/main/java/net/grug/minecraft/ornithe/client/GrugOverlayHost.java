@@ -768,9 +768,9 @@ public final class GrugOverlayHost {
             }
         }
         // The wheel is positive up, and a view scrolls down for a positive number.
+        // It is not noted as taken, because TestTickContext.scroll_screen answers about overlays.
         if (screen instanceof GrugScreen
                 && ((GrugScreen) screen).wheel(x, y, (int) Math.round(-delta))) {
-            GrugOverlay.noteTestPressTaken();
             return true;
         }
         return testScroll;
