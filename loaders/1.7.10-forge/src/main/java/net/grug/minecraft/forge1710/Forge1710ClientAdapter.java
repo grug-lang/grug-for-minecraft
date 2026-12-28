@@ -456,6 +456,12 @@ public class Forge1710ClientAdapter extends Forge1710Adapter {
         if (server != null && server.getTickCounter() < sentByServerTick) {
             return false;
         }
+        if (pendingClientRelight != null) {
+            // The client computes its own light, and only now holds the blocks it follows from.
+            GrugRoomLight1710.sweep(world, pendingClientRelight);
+            pendingClientRelight = null;
+            renderSettle.noteBusy();
+        }
         return renderSettle.settledNow(
                 handMovedNow(mc),
                 blockSync.settled((x, y, z) -> getBlock(world, x, y, z)),
@@ -1125,12 +1131,23 @@ public class Forge1710ClientAdapter extends Forge1710Adapter {
         }
     }
 
+    /** A room the client has yet to relight, once it has the room's blocks, or null. */
+    private int[] pendingClientRelight;
+
+    @Override
+    public void relightRoom(
+            Object levelObj, int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
+        super.relightRoom(levelObj, minX, minY, minZ, maxX, maxY, maxZ);
+        pendingClientRelight = new int[] {minX, minY, minZ, maxX, maxY, maxZ};
+        noteBlockEntityLoaded();
+    }
+
     /** The integrated server's tick after which a client has what the server wrote. */
     private int sentByServerTick = 0;
 
     /**
-     * A load writes the server's copy, which the client has only once the server has ticked and the
-     * client has read what it sent, so the world is not settled before that.
+     * A load or a room build writes the server's copy, which the client has only once the server
+     * has ticked and the client has read what it sent, so the world is not settled before that.
      */
     @Override
     public void noteBlockEntityLoaded() {
