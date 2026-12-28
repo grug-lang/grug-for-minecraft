@@ -439,32 +439,35 @@ public class GrugBlockEntity extends TileEntity
      * block: on_break reads its slots when the world already holds air.
      */
     private void writeSlots(NBTTagCompound nbt) {
-        if (slots != null) {
-            NBTTagList list = new NBTTagList();
-            for (int slot = 0; slot < slots.size(); slot++) {
-                if (slots.get(slot).isEmpty()) continue;
-                NBTTagCompound item = slots.get(slot).writeToNBT(new NBTTagCompound());
-                item.setInteger("Slot", slot);
-                list.appendTag(item);
-            }
-            nbt.setInteger("InventorySize", slots.size());
-            nbt.setTag("Items", list);
+        NonNullList<ItemStack> saved = slots();
+        NBTTagList list = new NBTTagList();
+        for (int slot = 0; slot < saved.size(); slot++) {
+            if (saved.get(slot).isEmpty()) continue;
+            NBTTagCompound item = saved.get(slot).writeToNBT(new NBTTagCompound());
+            item.setByte("Slot", (byte) slot);
+            list.appendTag(item);
         }
+        // A tile with no world to size itself from leaves the size out, so a load sizes it later.
+        if (slots != null) {
+            nbt.setInteger("GrugInvSize", saved.size());
+        }
+        nbt.setTag("Items", list);
         if (!result.isEmpty()) {
-            nbt.setTag("Result", result.writeToNBT(new NBTTagCompound()));
+            nbt.setTag("GrugResult", result.writeToNBT(new NBTTagCompound()));
         }
     }
 
     private void readSlots(NBTTagCompound nbt) {
-        result = new ItemStack(nbt.getCompoundTag("Result"));
+        result = new ItemStack(nbt.getCompoundTag("GrugResult"));
         slots = null;
-        if (!nbt.hasKey("InventorySize")) return;
+        if (!nbt.hasKey("GrugInvSize")) return;
 
-        slots = NonNullList.withSize(nbt.getInteger("InventorySize"), ItemStack.EMPTY);
+        slots = NonNullList.withSize(nbt.getInteger("GrugInvSize"), ItemStack.EMPTY);
         NBTTagList list = nbt.getTagList("Items", 10);
         for (int i = 0; i < list.tagCount(); i++) {
             NBTTagCompound item = list.getCompoundTagAt(i);
-            slots.set(item.getInteger("Slot"), new ItemStack(item));
+            int slot = item.getByte("Slot") & 255;
+            if (slot < slots.size()) slots.set(slot, new ItemStack(item));
         }
     }
 
