@@ -23,6 +23,7 @@ import net.grug.minecraft.grug.GrugReference;
 import net.grug.minecraft.grug.GrugScreenshots;
 import net.grug.minecraft.grug.Vec3;
 import net.grug.minecraft.gui.GrugGuiBuilder;
+import net.minecraftforge.fml.common.FMLCommonHandler;
 import net.minecraft.block.Block;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.Minecraft;
@@ -924,6 +925,20 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
     @Override
     public boolean registersModRecipes() {
         return false;
+    }
+
+    /**
+     * The name the server's world has, since a client's own world is named {@code MpServer} and a
+     * frame pass must answer what a test on the server reads.
+     */
+    @Override
+    public String levelName(Object levelObj) {
+        World level = (World) levelObj;
+        MinecraftServer server = FMLCommonHandler.instance().getMinecraftServerInstance();
+        if (!level.isRemote || server == null) {
+            return super.levelName(levelObj);
+        }
+        return super.levelName(server.getWorld(0));
     }
 
     @Override
