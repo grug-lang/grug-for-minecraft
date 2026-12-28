@@ -42,6 +42,22 @@ class GrugOverlayTest {
     }
 
     @Test
+    void aTakenPressTakesItsReleaseAndNoOther() {
+        GrugOverlay.notePress(0, true);
+        assertFalse(GrugOverlay.takeRelease(1), "Another button's release is the screen's.");
+        assertTrue(GrugOverlay.takeRelease(0));
+        assertFalse(GrugOverlay.takeRelease(0), "One press has one release.");
+
+        GrugOverlay.notePress(1, true);
+        GrugOverlay.notePress(1, false);
+        assertFalse(GrugOverlay.takeRelease(1), "A later untaken press ends the record.");
+
+        // A mouse movement has no button.
+        GrugOverlay.notePress(-1, true);
+        assertFalse(GrugOverlay.takeRelease(-1));
+    }
+
+    @Test
     void aRenderPassAnswersItsGeometryAndTheDrawsItRecorded() {
         GrugOverlay.openRender(426, 240, 125, 37, 176, 166, 300, 20);
 

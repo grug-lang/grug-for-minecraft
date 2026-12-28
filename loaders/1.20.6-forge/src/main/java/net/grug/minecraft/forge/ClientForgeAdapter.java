@@ -1696,19 +1696,14 @@ public class ClientForgeAdapter extends ForgeAdapter {
         boolean[] state = new boolean[] {false};
         ForgeEventFactoryClient.onScreenMouseClicked(state, screen, x, y, button);
         outcome[1] = GrugOverlay.testPressTaken();
-        if (outcome[1]) {
-            // The overlay took the press, so the screen never saw it and there is nothing to
-            // release: releasing would click the vanilla slot under the icon, the click the
-            // cancellation exists to prevent.
-            return;
-        }
         // A click is a press and a release. A container screen sends the click packet from the
         // release when the cursor carries a stack, and from the press when the cursor is empty
         // (that press marks the release as already handled), so a carried click reaches the
         // server only when both halves are delivered (#1094). The release follows the screen the
         // client shows now, as a real mouse release does: the press may have closed or replaced
         // the screen it was made on, so releasing on that one would reach a dead container and
-        // leave the current screen's own release unhandled (#1217).
+        // leave the current screen's own release unhandled (#1217). The release of a press an
+        // overlay took is cancelled by the overlay host, as a real one is.
         Screen releasedScreen = Minecraft.getInstance().screen;
         if (releasedScreen == null) {
             return;
