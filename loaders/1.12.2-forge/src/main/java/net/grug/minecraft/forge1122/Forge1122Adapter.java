@@ -1145,6 +1145,12 @@ public class Forge1122Adapter extends GrugRecipeBookAdapter implements ModLoader
     }
 
     @Override
+    public void relightRoom(
+            Object levelObj, int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
+        GrugRoomLight1122.sweep((World) levelObj, new int[] {minX, minY, minZ, maxX, maxY, maxZ});
+    }
+
+    @Override
     public void sweepTestItems() {
         GrugTestBox.sweepItems(this, getLevel(), START_X, START_FEET_Y, START_Z);
     }
