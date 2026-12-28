@@ -1415,6 +1415,18 @@ class ServerUnlistedTest(unittest.TestCase):
                 self.assertEqual(1, result.returncode, result.stdout)
                 self.assertIn("its server printed no test origin line", result.stderr)
 
+    def test_an_origin_line_behind_a_log_prefix_counts(self):
+        # 1.7.10's server logs System.out through log4j, which prefixes every line.
+        self.lines_file.write_text(
+            self.server_lines().replace(
+                SERVER_ORIGIN_LINE,
+                "[09:05:38] [Server thread/INFO]: [a.B:c:1]: " + SERVER_ORIGIN_LINE,
+            )
+        )
+        result = self.run_script()
+
+        self.assertEqual(0, result.returncode, result.stderr)
+
     def test_a_joined_client_that_names_the_shared_world_copy_fails_the_run(self):
         # A wiring that reads the server's copy of the world still prints a name, so the leg has to
         # fail on the wrong one and not only on a missing line (#2134). Alpha and 1.2.5 answered
