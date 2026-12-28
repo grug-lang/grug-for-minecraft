@@ -2,7 +2,11 @@ package net.grug.minecraft.forge1122.block;
 
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugGeometry;
+import net.minecraft.util.math.BlockPos;
 import net.minecraftforge.common.property.IUnlistedProperty;
+
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
 
 /**
  * What a custom rendered block's {@code render()} drew at one position, carried on the extended
@@ -33,6 +37,14 @@ public final class GrugChunkGeometry {
                     return "geometry";
                 }
             };
+
+    /**
+     * The thread that draws no script geometry for now, or null: the client's, while a test's call
+     * waits for it. A block it skips is left in {@link #DEFERRED} to be drawn after a later frame.
+     */
+    public static volatile Thread deferredThread;
+
+    public static final Queue<BlockPos> DEFERRED = new ConcurrentLinkedQueue<BlockPos>();
 
     public final GrugGeometry geometry;
 
