@@ -468,6 +468,7 @@ String.trim(text: string) string
 .client_saved_number(block_entity: BlockEntity, name: string) number
 .close_screen()
 .count_inventory_item(player: Player, item: Item) number
+.count_rooted_entities() number
 .current_tick() number
 .declared_binding_key(mod: string, id: string) number
 .display_tick(level: Level, x: number, y: number, z: number, seed: number) number

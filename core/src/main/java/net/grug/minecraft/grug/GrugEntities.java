@@ -5,6 +5,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.LongConsumer;
+import java.util.function.LongFunction;
+import java.util.function.LongSupplier;
 
 /**
  * The host entities a game object stands behind: the weak table every entity id resolves through,
@@ -423,6 +426,64 @@ public final class GrugEntities {
             task.run();
         } finally {
             fnEntities = oldFnEntities;
+        }
+    }
+
+    /**
+     * Runs one export of a block's script, on a grug entity made for this one call. Every host
+     * entity the call roots by default, the ids the loader adds for the export's arguments
+     * included, is released when it returns. Rooted in {@link #retainedFnEntities} or in a running
+     * test's list instead, each break, placement or click kept its world and player reachable until
+     * that list was cleared. See #3269.
+     */
+    public static void runBlockExport(long blockFileId, LongConsumer export) {
+        callBlockExport(
+                blockFileId,
+                null,
+                blockHandle -> {
+                    export.accept(blockHandle);
+                    return null;
+                });
+    }
+
+    /**
+     * {@link #runBlockExport} for an export with an answer, which is {@code noEntity} when the
+     * block's script made no entity.
+     */
+    public static <T> T callBlockExport(long blockFileId, T noEntity, LongFunction<T> export) {
+        return callBlockExport(
+                () -> Grug.createEntity(blockFileId), Grug::destroyEntity, noEntity, export);
+    }
+
+    /** The same with the VM's two calls passed in, so a test needs no live grug entity. */
+    static <T> T callBlockExport(
+            LongSupplier create, LongConsumer destroy, T noEntity, LongFunction<T> export) {
+        GrugStateLock.lock();
+        try {
+            List<GrugObject> oldFnEntities = fnEntities;
+            fnEntities = new ArrayList<>();
+            try {
+                long blockHandle = create.getAsLong();
+                if (blockHandle == 0) {
+                    return noEntity;
+                }
+                try {
+                    return export.apply(blockHandle);
+                } finally {
+                    destroy.accept(blockHandle);
+                }
+            } finally {
+                fnEntities = oldFnEntities;
+            }
+        } finally {
+            GrugStateLock.unlock();
+        }
+    }
+
+    /** How many entities the root list that calls root in by default holds now. */
+    static int rootedCount() {
+        synchronized (fnEntities) {
+            return fnEntities.size();
         }
     }
 

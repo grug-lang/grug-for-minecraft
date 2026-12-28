@@ -30,4 +30,13 @@ export tick(ctx: TestTickContext) {
 
     level.place_block(x, y + 2, z, "minecraft:air")
     level.place_block(x, y + 3, z, "minecraft:air")
+
+    # The loader hands on_break a Level, which is released when the export returns (#3269). The block
+    # has no block entity, whose own entities the test would be handed when it is removed.
+    level.place_block(x, y, z, "grug:coverage_decline_use")
+    before: number = ctx.count_rooted_entities()
+    level.place_block(x, y, z, "minecraft:stone")
+    level.place_block(x, y, z, "grug:coverage_decline_use")
+    ctx.break_block(level, x, y, z)
+    ctx.assert(ctx.count_rooted_entities() == before, "Replacing or breaking a block should release what its on_break was passed.")
 }
