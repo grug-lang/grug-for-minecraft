@@ -147,12 +147,6 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
      * The integrated server's player, which owns the inventory and health a test reads and writes,
      * or the client's own when it has joined a server.
      */
-    @GrugGenerated("asked only for a remote world's block entity: only the joined leg")
-    @Override
-    public boolean joinedRemoteServer() {
-        return !minecraft().isIntegratedServerRunning();
-    }
-
     @Override
     public Object testPlayer() {
         EntityPlayer local = minecraft().player;
