@@ -3,9 +3,14 @@
 export tick(ctx: TestTickContext) {
     level: Level = ctx.get_client_level()
     origin: Vec3 = ctx.get_origin()
-    level.place_block(origin.x(), origin.y(), origin.z(), "minecraft:chest")
+    # Alpha and Beta have no anvil, and only a grug block entity keeps a name there.
+    if me.loader_name() == "a1.1.2_01-ornithe" or me.loader_name() == "b1.7.3-ornithe" or me.loader_name() == "b1.7.3-stationapi" {
+        level.place_block(origin.x(), origin.y(), origin.z(), "grug:coverage_frame")
+    } else {
+        level.place_block(origin.x(), origin.y(), origin.z(), "minecraft:chest")
+    }
     chest: BlockEntity = level.get_block_entity(origin.x(), origin.y(), origin.z()).unwrap()
-    ctx.assert(not chest.get_custom_name().has(), "A placed chest should have no name of its own.")
+    ctx.assert(not chest.get_custom_name().has(), "A placed block should have no name of its own.")
     ctx.set_custom_name(chest, "Ores")
     ctx.set_custom_name(chest, "Ingots")
     ctx.assert(chest.get_custom_name().unwrap() == "Ingots", "A named block should keep its last name.")
