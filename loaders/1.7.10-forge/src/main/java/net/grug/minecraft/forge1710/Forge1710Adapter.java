@@ -1029,6 +1029,12 @@ public class Forge1710Adapter extends GrugRecipeBookAdapter implements ModLoader
         GrugSavedDataSync.redrawn((TileEntity) blockEntityObj);
     }
 
+    @Override
+    public void relightRoom(
+            Object levelObj, int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
+        GrugRoomLight1710.sweep((World) levelObj, new int[] {minX, minY, minZ, maxX, maxY, maxZ});
+    }
+
     /** A block entity was replaced by one loaded from NBT. A server has nothing to wait for. */
     public void noteBlockEntityLoaded() {}
 
