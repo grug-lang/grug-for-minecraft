@@ -1178,7 +1178,8 @@ while :; do
     # camera disagreement from a light one in the logs. Requiring the line keeps a leg whose print was
     # lost, or that answered null, from passing on its required PASS lines alone, since neither the
     # captures nor any test reads it.
-    if ! grep -qE '^\[GRUG CI\] Test origin is Vec3\[x=-?[0-9][0-9.Ee+-]*, y=-?[0-9][0-9.Ee+-]*, z=-?[0-9][0-9.Ee+-]*\]\.$' "$SERVER_LOG"; then
+    # A server whose game logs System.out through log4j, as 1.7.10's does, prints it behind a prefix.
+    if ! grep -qE '(^|: )\[GRUG CI\] Test origin is Vec3\[x=-?[0-9][0-9.Ee+-]*, y=-?[0-9][0-9.Ee+-]*, z=-?[0-9][0-9.Ee+-]*\]\.$' "$SERVER_LOG"; then
       echo "==> The run passed, but its server printed no test origin line (#1161)." >&2
       exit 1
     fi

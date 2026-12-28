@@ -25,6 +25,7 @@ import net.grug.minecraft.forge1710.client.GrugScreen1710;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugBlockUse;
 import net.grug.minecraft.grug.GrugGenerated;
+import net.grug.minecraft.grug.GrugJoinedLevel;
 import net.grug.minecraft.grug.GrugLevelKey;
 import net.grug.minecraft.grug.GrugOwnedScreen;
 import net.grug.minecraft.grug.GrugReference;
@@ -40,6 +41,8 @@ import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.client.gui.inventory.GuiContainer;
 import net.minecraft.client.gui.inventory.GuiInventory;
+import net.minecraft.client.multiplayer.ServerAddress;
+import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.renderer.RenderGlobal;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.WorldRenderer;
@@ -101,15 +104,35 @@ public class Forge1710ClientAdapter extends Forge1710Adapter {
         return server.worldServerForDimension(mc.theWorld.provider.dimensionId);
     }
 
-    /** A client's own world is named by the server that simulates it, not by the placeholder. */
+    /**
+     * A client's own world is named by the server that simulates it, not by the placeholder, and a
+     * world joined on another server by the address the join dialled.
+     */
     @Override
     public String levelName(Object levelObj) {
         MinecraftServer server = integratedServer();
         World world = (World) levelObj;
-        if (server == null || !world.isRemote) {
+        if (!world.isRemote) {
             return super.levelName(levelObj);
         }
+        if (server == null) {
+            return joinedLevelName(super.levelName(levelObj));
+        }
         return super.levelName(server.worldServerForDimension(world.provider.dimensionId));
+    }
+
+    @GrugGenerated("a client with no integrated server joined a remote one: only the joined leg")
+    private static String joinedLevelName(String placeholder) {
+        ServerData data = minecraft().getCurrentServerData();
+        String address = "";
+        if (data != null) {
+            // A bare host name is the game's default port, so it is written as the launch dials it.
+            ServerAddress dialled = ServerAddress.func_78860_a(data.serverIP);
+            address = GrugLevelKey.address(dialled.getIP(), dialled.getPort());
+        }
+        String name = GrugLevelKey.name(address, placeholder);
+        GrugJoinedLevel.observe(name, address);
+        return name;
     }
 
     @Override
