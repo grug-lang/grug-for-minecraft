@@ -15,6 +15,7 @@ import net.grug.minecraft.core.GrugTestRunner;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugLevelKey;
 import net.grug.minecraft.grug.GrugModsWatcher;
+import net.grug.minecraft.grug.GrugTestState;
 import net.grug.minecraft.ornithe.GrugSendQueue;
 import net.grug.minecraft.ornithe.ServerOrnitheAdapter;
 import net.grug.minecraft.ornithe.control.GrugControlAlpha;
@@ -157,6 +158,10 @@ public final class GrugServerRun {
         ServerOrnitheAdapter.syncViews();
         ServerOrnitheAdapter.syncHotbarData(GrugCore.getAdapter().testPlayer());
         ticking = tickedWorld;
+        // An unloaded chunk of this server's cache is one shared blank chunk at 0,0, so a test's
+        // write to a far chunk would read back from every other one. The flag the spawn search uses
+        // makes the cache load the chunk instead, as a singleplayer world does, during a test run.
+        tickedWorld.searchingSpawnPoint = GrugTestState.testRunActive;
         // #1802: when the joined client is behind, this step is not run at all, so neither the
         // runner nor the flush queue anything and the game's own loop comes around again, which
         // lets the connection's write thread drain the backlog.
