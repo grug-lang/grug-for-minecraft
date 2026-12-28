@@ -117,7 +117,7 @@ public class Forge1710ClientAdapter extends Forge1710Adapter {
         return minecraft().theWorld;
     }
 
-    @GrugGenerated("a client with no integrated server joined a remote one: no 1.7.10 leg does")
+    @GrugGenerated("a client with no integrated server joined a remote one: only the joined leg")
     private static MinecraftServer integratedServer() {
         return minecraft().isIntegratedServerRunning() ? MinecraftServer.getServer() : null;
     }
@@ -179,7 +179,7 @@ public class Forge1710ClientAdapter extends Forge1710Adapter {
         }
     }
 
-    @GrugGenerated("asked only for a remote world's block entity: no 1.7.10 leg joins a server")
+    @GrugGenerated("asked only for a remote world's block entity: only the joined leg")
     @Override
     public boolean joinedRemoteServer() {
         return !minecraft().isIntegratedServerRunning();
@@ -325,7 +325,7 @@ public class Forge1710ClientAdapter extends Forge1710Adapter {
      * Closes on the server what a container screen's own close would, the player's own inventory
      * included, so a carried stack is dropped in the server's world.
      */
-    @GrugGenerated("the no-server arm: no 1.7.10 leg joins a server")
+    @GrugGenerated("the no-server arm: only the joined leg, which the gate does not count")
     private static void closeServerWindow(EntityPlayer player) {
         EntityPlayer server = serverSide(player);
         if (server != player && minecraft().currentScreen instanceof GuiContainer) {
@@ -759,8 +759,8 @@ public class Forge1710ClientAdapter extends Forge1710Adapter {
      * airborne and the game tilts the camera toward {@code atan(-velocityY * 0.2) * 15}, 0.235
      * degrees, which draws the world 2 px off the level view (#2415).
      */
-    public static void levelHeldPlayer(EntityPlayer player) {
-        if (!GrugTestPlayerPin.levelsTilt(false, player != null)) {
+    public static void levelHeldPlayer(EntityPlayer player, boolean joinedCapturePending) {
+        if (!GrugTestPlayerPin.levelsTilt(joinedCapturePending, player != null)) {
             return;
         }
         player.cameraPitch = 0.0F;

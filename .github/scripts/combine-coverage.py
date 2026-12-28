@@ -385,6 +385,14 @@ EXCLUDED_CLASSES = {
     # reason as GrugServerRun1710 above. The list it puts in place is core's GrugPendingList, which
     # is measured, and GrugLocalJoin1710Test runs the swap against the game's own network tick.
     "GrugLocalJoin1710",
+    # The 1.7.10 dedicated server's adapter and the two halves of its control channel (#2438). They
+    # name Minecraft types, which FML rewrites as the jar loads, so no run's exec data matches the
+    # staged bytes, as for GrugServerRun1710 above; the decisions are core's GrugControlServer and
+    # GrugControlClient, which are measured.
+    "ServerForge1710Adapter",
+    "GrugControl1710",
+    "GrugChannel1710",
+    "GrugJoinedClient1710",
     # The reflection helper behind the overlay's screen geometry: the second field name, and the
     # catches around both lookups, are paths only a development run or a broken build takes, so the
     # class is excluded like the overlay's own screen glue rather than annotated line by line.
