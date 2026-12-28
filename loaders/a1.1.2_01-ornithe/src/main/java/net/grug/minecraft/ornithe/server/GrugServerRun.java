@@ -475,7 +475,7 @@ public final class GrugServerRun {
         holdX = x;
         HELD.moveTo(feetY);
         holdZ = z;
-        moveTo(player, feetY, x, z);
+        moveTo(player, feetY, GrugTeleportTag.x(x), z);
     }
 
     /**
@@ -509,8 +509,7 @@ public final class GrugServerRun {
     }
 
     private static void moveTo(
-            PlayerEntity player, double feetY, double at, double z, float yaw, float pitch) {
-        double x = GrugTeleportTag.x(at);
+            PlayerEntity player, double feetY, double x, double z, float yaw, float pitch) {
         // The server's own teleport first, which makes its handler ignore the client's moves until
         // one names this position; this server otherwise takes every late echo as movement
         // (#3304). The packet below follows it, so the client ends on the eye it names.
@@ -590,7 +589,7 @@ public final class GrugServerRun {
         moveTo(
                 player,
                 SNAP.savedY(),
-                SNAP.savedX(),
+                GrugTeleportTag.x(SNAP.savedX()),
                 SNAP.savedZ(),
                 SNAP.savedYaw(),
                 SNAP.savedPitch());

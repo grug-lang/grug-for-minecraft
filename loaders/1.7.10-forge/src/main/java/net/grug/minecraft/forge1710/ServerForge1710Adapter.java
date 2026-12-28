@@ -206,7 +206,7 @@ public class ServerForge1710Adapter extends Forge1710Adapter {
     /** Moves the server's copy of a player, which the joined client follows. */
     static void teleport(
             EntityPlayerMP player, double x, double feetY, double z, float yaw, float pitch) {
-        player.playerNetServerHandler.setPlayerLocation(GrugTeleportTag.x(x), feetY, z, yaw, pitch);
+        player.playerNetServerHandler.setPlayerLocation(x, feetY, z, yaw, pitch);
         player.motionY = 0.0;
         player.fallDistance = 0.0F;
     }
@@ -254,7 +254,7 @@ public class ServerForge1710Adapter extends Forge1710Adapter {
         GrugTestPlayerDimension.travelBack(this, SNAP.savedDimension());
         teleport(
                 player,
-                SNAP.savedX(),
+                GrugTeleportTag.x(SNAP.savedX()),
                 SNAP.savedY(),
                 SNAP.savedZ(),
                 SNAP.savedYaw(),
@@ -271,7 +271,7 @@ public class ServerForge1710Adapter extends Forge1710Adapter {
         if (!GrugTestPlayerMove.canMove(player != null, hasWorld, loaded)) {
             return false;
         }
-        teleport(player, x, y, z, player.rotationYaw, player.rotationPitch);
+        teleport(player, GrugTeleportTag.x(x), y, z, player.rotationYaw, player.rotationPitch);
         GrugTestState.playerMovedTo(x, y, z);
         return true;
     }

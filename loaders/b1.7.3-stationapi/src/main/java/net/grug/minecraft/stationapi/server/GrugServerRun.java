@@ -408,7 +408,7 @@ public final class GrugServerRun {
                 serverPlayer.pitch,
                 GrugLevelKey.ofNumber(serverPlayer.dimensionId));
         serverPlayer.networkHandler.teleport(
-                GrugTeleportTag.x(SNAP.snappedX()),
+                SNAP.snappedX(),
                 SNAP.snappedY(),
                 SNAP.snappedZ(),
                 SNAP.snappedYaw(),
