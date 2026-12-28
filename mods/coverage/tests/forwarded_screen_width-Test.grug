@@ -1,11 +1,11 @@
 # ctx.screen_width asked of a dedicated server's joined client (#1094). The answer is the client's
-# own window measurement, which is why 1.2.5 and 1.7.10 answer a width: their close_screen leaves an
+# own window measurement, which is why 1.2.5, 1.7.10 and 1.12.2 answer a width: their close_screen leaves an
 # empty screen up with the window's size, while the other loaders leave no screen, and a client with
 # no screen open answers 0. Only a multiplayer run that forwards client calls runs a forwarded_ test.
 export tick(ctx: TestTickContext) {
     loader: string = me.loader_name()
     ctx.close_screen()
-    if loader == "1.2.5-forge" or loader == "1.7.10-forge" {
+    if loader == "1.2.5-forge" or loader == "1.7.10-forge" or loader == "1.12.2-forge" {
         ctx.assert(ctx.screen_width() > 0, "close_screen leaves the client's empty screen up with its window width.")
     } else {
         ctx.assert(ctx.screen_width() == 0, "A client with no screen open should answer 0.")
