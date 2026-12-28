@@ -64,7 +64,7 @@ export tick(ctx: TestTickContext) {
         # asks only that the space holds neither a solid block nor a liquid. A block that is neither
         # keeps the space, which every version before 1.20.6 answers the same way; 1.20.6's spawner
         # asks more and refuses two of these blocks.
-        if me.loader_name() != "a1.1.2_01-ornithe" and me.loader_name() != "smoketest" {
+        if me.loader_name() != "a1.1.2_01-ornithe" {
             # Alpha 1.1.2_01 has no tall grass: the game added it in Beta 1.6.
             level.place_block(x, y + 1, z, "minecraft:short_grass")
             ctx.assert(level.is_hostile_spawn_space(x, y + 1, z), "Tall grass is neither a solid block nor a liquid, so the reference's spawn test keeps the space.")

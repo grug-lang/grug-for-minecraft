@@ -25,7 +25,7 @@ export tick(ctx: TestTickContext) {
     ctx.assert(level.find_item_entity(x + 4, y, z, 2).unwrap().count() == 1, "Without Fortune one flint drops.")
 
     # Alpha has neither experience nor enchantments.
-    if me.loader_name() != "a1.1.2_01-ornithe" and me.loader_name() != "smoketest" {
+    if me.loader_name() != "a1.1.2_01-ornithe" {
         _experience_and_enchantments(ctx, level, player, x, y, z)
     }
 

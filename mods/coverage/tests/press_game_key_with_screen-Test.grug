@@ -41,7 +41,7 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
-        if me.loader_name() == "a1.1.2_01-ornithe" or me.loader_name() == "smoketest" {
+        if me.loader_name() == "a1.1.2_01-ornithe" {
             key = 73
         }
         ctx.open_inventory(ctx.get_player())
