@@ -205,12 +205,13 @@ public class ServerForgeAdapter extends ForgeAdapter {
         // and the room, the held item and the cursor are built for them. Once a run started, that
         // player is the only answer: when they have left there is no test player, and picking
         // another would move the run to a player who never started it (#1027).
-        Object starter = GrugControlForge.server().starter();
-        if (starter != null) {
-            return server.getPlayerList().getPlayer((UUID) starter);
-        }
-        var players = server.getPlayerList().getPlayers();
-        return players.isEmpty() ? null : (ServerPlayer) players.get(0);
+        return GrugControlForge.server()
+                .runPlayer(
+                        starter -> server.getPlayerList().getPlayer((UUID) starter),
+                        () -> {
+                            var players = server.getPlayerList().getPlayers();
+                            return players.isEmpty() ? null : (ServerPlayer) players.get(0);
+                        });
     }
 
     /**

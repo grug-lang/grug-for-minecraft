@@ -1353,6 +1353,16 @@ class GrugControlTest {
     }
 
     @Test
+    void aRunWhoseStarterLeftHasNoPlayerUntilItEnds() {
+        Loopback loop = silentLoop();
+        assertEquals("starter", loop.server.runPlayer(owner -> "starter", () -> "first"));
+        loop.server.onDisconnect(PLAYER);
+        assertNull(loop.server.runPlayer(owner -> "starter", () -> "first"));
+        loop.server.endRun();
+        assertEquals("first", loop.server.runPlayer(owner -> "starter", () -> "first"));
+    }
+
+    @Test
     void theRunEndingOrTheStarterLeavingFailsTheCallAndClearsTheStarter() {
         Loopback ended = silentLoop();
         GrugControlServer.ControlException e = waitingCallFails(ended, () -> ended.server.endRun());
