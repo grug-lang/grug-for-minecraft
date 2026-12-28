@@ -120,6 +120,7 @@ static long* sound_count(const char* name) {
 }
 static union grug_value Level_play_sound(ARGS) {
     UNUSED;
+    if (!isfinite(a[5]._number) || !isfinite(a[6]._number)) return fail("Level.play_sound: The volume and pitch have to be finite.");
     long* count = sound_count(a[4]._string);
     if (count) (*count)++;  // SMOKETEST_EXCL_BRANCH@2026-12-25T00:00Z: the overflow above is untaken
     return none();

@@ -418,6 +418,10 @@ static union grug_value Level_add_glow_particle(ARGS) {
         return fail("Level.add_glow_particle: the texture %s is not a PNG the mod ships under textures.", a[1]._string);
     for (int i = 2; i <= 7; i++)
         if (!isfinite(a[i]._number)) return fail("Level.add_glow_particle: every coordinate and velocity has to be finite.");
+    for (int i = 9; i <= 10; i++)
+        if (!isfinite(a[i]._number)) return fail("Level.add_glow_particle: every size has to be finite.");
+    double ticks = a[11]._number;
+    if (!is_whole(ticks) || ticks < 1 || ticks > 1200) return fail("Level.add_glow_particle: The tick count has to be a whole number from 1 to 1200, and was %g.", ticks);
     return none();
 }
 REGISTER("Level", "add_glow_particle", Level_add_glow_particle);

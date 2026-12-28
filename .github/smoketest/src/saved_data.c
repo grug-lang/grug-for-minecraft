@@ -123,7 +123,7 @@ static union grug_value BE_turn(ARGS) {
     UNUSED;
     if (!oriented_be(a[0]._id)) return fail("BlockEntity.turn: not a live grug block entity");
     double axis = a[1]._number;
-    if (axis != floor(axis) || axis < 0 || axis > 5) return fail("BlockEntity.turn: the axis has to be a direction from 0 to 5.");
+    if (axis != floor(axis) || axis < 0 || axis > 5) return fail("BlockEntity.turn: The axis is a direction from 0 to 5, not %g.", axis);
     int forward = (int)read_orientation(a[0], "grug:forward", 3), up = (int)read_orientation(a[0], "grug:up", 1);
     save_orientation(a[0], turn_direction(forward, (int)axis), turn_direction(up, (int)axis));
     return none();
