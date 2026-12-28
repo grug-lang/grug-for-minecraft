@@ -2956,7 +2956,10 @@ public class HostFunctions {
                         return;
                     }
 
-                    GrugCore.getAdapter().openGui(player, be, builder);
+                    // A click's prediction leaves the screen to the server's run of the click.
+                    if (!GrugBlockUse.inClientPrediction()) {
+                        GrugCore.getAdapter().openGui(player, be, builder);
+                    }
                 });
     }
 

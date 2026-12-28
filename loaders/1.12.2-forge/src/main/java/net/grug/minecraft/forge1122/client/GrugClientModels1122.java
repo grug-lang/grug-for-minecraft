@@ -71,7 +71,10 @@ public final class GrugClientModels1122 {
         }
     }
 
-    /** The atlas of this version holds square textures alone, so any other is left out. */
+    /**
+     * The atlas of this version holds square textures, and strips of square frames that a {@code
+     * .mcmeta} beside them animates, so any other is left out.
+     */
     private static void stitch(TextureMap map, File directory, String prefix) {
         File[] files = directory.listFiles();
         if (files == null) return;
@@ -81,7 +84,11 @@ public final class GrugClientModels1122 {
                 stitch(map, file, prefix + name + "/");
             } else if (name.endsWith(".png")) {
                 BufferedImage image = GrugPngImage.decode(file);
-                if (image != null && image.getWidth() == image.getHeight()) {
+                boolean animated = new File(file.getPath() + ".mcmeta").isFile();
+                if (image != null
+                        && (animated
+                                ? image.getHeight() % image.getWidth() == 0
+                                : image.getWidth() == image.getHeight())) {
                     map.registerSprite(
                             new ResourceLocation(prefix + name.substring(0, name.length() - 4)));
                 }

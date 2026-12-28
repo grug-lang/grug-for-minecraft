@@ -79,12 +79,17 @@ import java.util.List;
  */
 public class Forge1122Adapter extends GrugRecipeBookAdapter implements ModLoaderAdapter {
 
-    /** Recipes are registered once at startup, so the index is built once. */
-    private final GrugRecipeBookCache recipeBook = new GrugRecipeBookCache();
+    /** Recipes are registered once at startup, so the index is built once after that. */
+    private GrugRecipeBookCache recipeBook = new GrugRecipeBookCache();
 
     @Override
     protected GrugRecipeBook recipeBook() {
         return recipeBook.get(this, GrugRecipeIndex1122::build);
+    }
+
+    /** Drops an index a block's init built before the mods' recipes were registered. */
+    public void recipesRegistered() {
+        recipeBook = new GrugRecipeBookCache();
     }
 
     private static final String LOADER_NAME = "1.12.2-forge";
@@ -227,7 +232,11 @@ public class Forge1122Adapter extends GrugRecipeBookAdapter implements ModLoader
     }
 
     private static EnumCreatureType creatureType(String category) {
-        return EnumCreatureType.values()[GrugMobCap.indexOf(category)];
+        // The game's enum holds AMBIENT between the passive and water categories.
+        EnumCreatureType[] byCategory = {
+            EnumCreatureType.MONSTER, EnumCreatureType.CREATURE, EnumCreatureType.WATER_CREATURE
+        };
+        return byCategory[GrugMobCap.indexOf(category)];
     }
 
     @Override
@@ -249,7 +258,8 @@ public class Forge1122Adapter extends GrugRecipeBookAdapter implements ModLoader
             dead[i] = player.isDead;
         }
         int chunks = GrugMobCap.eligibleChunks(xs, zs, dead);
-        return GrugMobCap.cap(GrugMobCap.indexOf(category), chunks);
+        // 289 is 17 squared, the game's MOB_COUNT_DIV.
+        return GrugMobCap.cap(creatureType(category).getMaxNumberOfCreature(), chunks, 289);
     }
 
     @Override
