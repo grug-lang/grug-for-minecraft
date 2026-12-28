@@ -9,7 +9,6 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.Function;
 
 /**
  * The error grug reports on a game the universal jar has no layer for (#493): the same kind of
@@ -40,28 +39,6 @@ public final class GrugUnsupportedGameException extends RuntimeException {
                         + ": remove it from the mods folder. It runs on: "
                         + String.join(", ", supported(jar))
                         + ".");
-    }
-
-    /**
-     * Reports a game whose layer cannot be played yet as unsupported, so a player is not left with
-     * a game that starts and holds nothing of grug. A boot-only CI run carries on, because loading
-     * is what it proves (#3168).
-     */
-    public static void unlessBootOnly(String game, Function<String, String> env) {
-        String bootOnly = env.apply("GRUG_CI_BOOT_ONLY");
-        if (bootOnly == null || bootOnly.isEmpty()) {
-            throw of(game);
-        }
-    }
-
-    /**
-     * {@link #unlessBootOnly}, but a CI run carries on too, for a layer that runs tests while a
-     * player cannot play it yet.
-     */
-    public static void unlessCiRun(String game, Function<String, String> env) {
-        if (!"true".equals(env.apply("GRUG_CI"))) {
-            unlessBootOnly(game, env);
-        }
     }
 
     static List<String> supported(GrugForgeLayers.Resources jar) {

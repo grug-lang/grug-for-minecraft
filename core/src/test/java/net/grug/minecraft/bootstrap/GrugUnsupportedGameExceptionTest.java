@@ -30,27 +30,6 @@ class GrugUnsupportedGameExceptionTest {
     }
 
     @Test
-    void anUnplayableLayerIsReportedUnlessCiOnlyBootsIt() {
-        for (String unset : new String[] {null, ""}) {
-            assertThrows(
-                    GrugUnsupportedGameException.class,
-                    () -> GrugUnsupportedGameException.unlessBootOnly("X", name -> unset));
-        }
-        GrugUnsupportedGameException.unlessBootOnly("X", name -> "1");
-    }
-
-    @Test
-    void aCiRunCarriesOnWithoutBootOnly() {
-        GrugUnsupportedGameException.unlessCiRun(
-                "X", name -> "GRUG_CI".equals(name) ? "true" : null);
-        GrugUnsupportedGameException.unlessCiRun(
-                "X", name -> "GRUG_CI_BOOT_ONLY".equals(name) ? "1" : null);
-        assertThrows(
-                GrugUnsupportedGameException.class,
-                () -> GrugUnsupportedGameException.unlessCiRun("X", name -> null));
-    }
-
-    @Test
     void aMissingListIsAnInvariant() {
         IllegalStateException error =
                 assertThrows(
