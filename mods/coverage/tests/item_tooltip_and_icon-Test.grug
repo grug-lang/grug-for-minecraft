@@ -1,0 +1,19 @@
+# The tooltip and icon exports answer what the item adds, an ordinary item adds nothing, and a
+# declared tool breaks once its durability is used up.
+export tick(ctx: TestTickContext) {
+    mine: ItemStack = item_stack(item(resource_location("grug:coverage_tooltip_tool")), 0, 1)
+    plain: ItemStack = item_stack(item(resource_location("minecraft:stick")), 0, 1)
+
+    ctx.assert(ctx.item_name_suffix(mine) == " of testing", "The suffix should be appended.")
+    ctx.assert(ctx.item_bar(mine) == 0.5, "The bar should be half full.")
+    tooltip: string = ctx.item_tooltip(mine)
+    # The smoketest has no language table, so it names the diamond by its id.
+    ctx.assert(tooltip == "first\nDiamond" or tooltip == "first\nminecraft:diamond", "Both lines should show.")
+    ctx.assert(ctx.item_name_suffix(plain) == "", "A stick should have no suffix.")
+    ctx.assert(ctx.item_bar(plain) == -1, "A stick should have no bar.")
+    ctx.assert(ctx.item_tooltip(plain) == "", "A stick should have no lines.")
+
+    ctx.assert(ctx.item_icon(mine) == "coverage/assets/grug/textures/item/coverage_tooltip_tool.png#ff0000\nminecraft:stick#0\nminecraft:stone#0 box 0 0 0 0.5 0.5 0.5", "The layers should be listed in order.")
+    ctx.assert(ctx.item_icon(plain) == "", "A stick should keep its model.")
+    ctx.assert(item_max_damage(item(resource_location("grug:coverage_tooltip_tool"))) == 3, "The declared durability should apply.")
+}

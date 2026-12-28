@@ -1,0 +1,19 @@
+# Fixture for the tooltip and icon exports and for the tool declarations.
+export init(ctx: ItemInitContext) {
+    ctx.set_durability(3)
+    ctx.set_tool("pickaxe", 2, 6)
+    ctx.set_attack_damage(5)
+}
+
+export item_icon(ctx: ItemIconContext, stack: ItemStack) {
+    ctx.add_layer(r"assets/grug/textures/item/coverage_tooltip_tool.png", Color.rgb(255, 0, 0))
+    ctx.add_item_layer(item(resource_location("minecraft:stick")), 0)
+    ctx.add_block_box(item(resource_location("minecraft:stone")), 0, 0, 0, 0, 0.5, 0.5, 0.5)
+}
+
+export tooltip(ctx: ItemTooltipContext, stack: ItemStack) {
+    ctx.append_name(" of testing")
+    ctx.add_line("first")
+    ctx.add_line(ctx.get_item_name(item(resource_location("minecraft:diamond")), 0))
+    ctx.set_bar(0.5)
+}
