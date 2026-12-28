@@ -23,6 +23,7 @@ import net.minecraft.world.EnumDifficulty;
 import net.minecraft.world.WorldServer;
 
 import java.util.List;
+import java.util.concurrent.locks.LockSupport;
 
 /**
  * Drives the test runner on a 1.7.10 dedicated server, one tick at a time (#2438).
@@ -59,6 +60,11 @@ public final class GrugServerRun1710 {
     /** Set once the run has printed its verdict, so the ticks before the halt stay quiet. */
     private static boolean finished;
 
+    /** One tick of the game's own 20 a second. */
+    private static final long TICK_NANOS = 50_000_000L;
+
+    private static long lastTickNanos = System.nanoTime();
+
     private GrugServerRun1710() {}
 
     /** Registers the tick with FML, from the layer's start. */
@@ -85,6 +91,7 @@ public final class GrugServerRun1710 {
         if (finished) {
             return;
         }
+        paceTick();
         // The runner is built from the watcher's file map, which is empty until the engine is
         // asked what it has loaded: on a client that poll happens every tick, and a server has no
         // such hook, so this run asks itself. The first poll reports every compiled file, so the
@@ -162,6 +169,21 @@ public final class GrugServerRun1710 {
                     GrugServerJoin.waitMessage(first.posX, first.boundingBox.minY, first.posZ));
         }
         return false;
+    }
+
+    /**
+     * Keeps the run's ticks no closer together than the game's own 50 ms. A forwarded call holds
+     * the server thread until the client answers, and the 1.7.10 server loop then runs every tick
+     * it missed back to back, which spends a test's tick budget in a fraction of a second while
+     * what the test waits for, such as a changed mod file, takes real time.
+     */
+    @GrugGenerated("it sleeps only when the server loop is catching up after a stall")
+    private static void paceTick() {
+        long wait = lastTickNanos + TICK_NANOS - System.nanoTime();
+        if (wait > 0) {
+            LockSupport.parkNanos(wait);
+        }
+        lastTickNanos = System.nanoTime();
     }
 
     /** One tick of a run that exists, and the report and shutdown of a finished one. */

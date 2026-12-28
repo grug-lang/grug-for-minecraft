@@ -314,13 +314,13 @@ public class ServerForge1710Adapter extends Forge1710Adapter {
         if (player == null || block == Blocks.air) {
             Grug.hostFunctionErrorHappened(
                     Grug.statePtr,
-                    "TestTickContext.use_block: There is no block or no player to right-click "
+                    "TestTickContext.use_block: There is no block at "
                             + blockX
                             + ", "
                             + blockY
                             + ", "
                             + blockZ
-                            + " with.");
+                            + " to right-click, or no player to click it.");
             return;
         }
         int side = GrugUseBlockFace.face(testPlayerEye(player), blockX, blockY, blockZ);
