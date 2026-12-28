@@ -52,7 +52,9 @@ export tick(ctx: TestTickContext) {
     }
 
     if step == 2 {
-        if ctx.get_held_count(player) != 64 {
+        # The click waits for the client's copy of the fixture, so the client's own half of the
+        # click is made too: a loader that wrote the server's hand from both halves takes two.
+        if ctx.get_held_count(player) != 64 or (not me.on_dedicated_server() and not ctx.world_settled()) {
             _wait(ctx)
             return
         }

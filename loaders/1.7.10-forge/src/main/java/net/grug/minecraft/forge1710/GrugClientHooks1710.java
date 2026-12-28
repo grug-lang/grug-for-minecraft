@@ -211,6 +211,7 @@ public final class GrugClientHooks1710 {
         Forge1710ClientAdapter.levelHeldPlayer(minecraft.thePlayer);
         GrugOwnedScreens.runGameRemovals();
         GrugOverlayHost.pollWorldKeys(minecraft);
+        Forge1710ClientAdapter.openPendingScreen();
         gameTick(minecraft);
     }
 
@@ -241,6 +242,11 @@ public final class GrugClientHooks1710 {
         return "true".equals(System.getenv("GRUG_CI"));
     }
 
+    private static final long SERVER_STALL_NANOS = 120_000_000_000L;
+
+    /** When the server was first not taken since it last was, or zero. */
+    private long missedTakeSince = 0;
+
     /**
      * One tick of the runner. With an integrated server it runs while that server is parked between
      * two of its ticks, and answers false when it did not park in time for this client tick.
@@ -254,11 +260,20 @@ public final class GrugClientHooks1710 {
         if (parking) {
             Forge1710ClientAdapter.SERVER_PARK.start();
             if (!Forge1710ClientAdapter.SERVER_PARK.take()) {
+                // A server that stops ticking would otherwise leave the run waiting for the
+                // job's timeout, since no test tick is spent here.
+                long now = System.nanoTime();
+                if (missedTakeSince == 0) {
+                    missedTakeSince = now;
+                } else if (now - missedTakeSince > SERVER_STALL_NANOS) {
+                    throw Grug.fatal("The integrated server stopped finishing its ticks.");
+                }
                 return false;
             }
         } else {
             Forge1710ClientAdapter.SERVER_PARK.stop();
         }
+        missedTakeSince = 0;
         try {
             // Quitting to the title screen ends the run, which the caller then cleans up.
             testRunner.abandonOnLostWorld(minecraft.theWorld != null);
@@ -281,6 +296,7 @@ public final class GrugClientHooks1710 {
     @SubscribeEvent
     public void onServerTick(TickEvent.ServerTickEvent event) {
         if (event.phase == TickEvent.Phase.END) {
+            Forge1710ClientAdapter.sendPendingScreen();
             Forge1710ClientAdapter.SERVER_PARK.park();
         }
     }
