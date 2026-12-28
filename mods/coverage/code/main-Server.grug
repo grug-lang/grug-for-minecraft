@@ -17,6 +17,22 @@ export tick() {
     store.set_number("server_ticks", tick_count)
 }
 
+# chest_loot-Test: one dungeon entry.
+export chest_loot(ctx: ChestLootContext, chest: string) {
+    if chest == "dungeon" {
+        ctx.add(item_stack(item(resource_location("minecraft:flint")), 0, 1), 2, 5, 7)
+    }
+}
+
+# chest_loot-Test: a butcher, which no other mod here gives trades, sells flint for an emerald.
+export villager_trades(ctx: VillagerTradeContext, profession: number) {
+    if profession == 4 {
+        price: number = 1 + ctx.random_int(3)
+        count: number = 4 + Math.floor(ctx.random_float() * 2)
+        ctx.add_trade(item_stack(item(resource_location("minecraft:emerald")), 0, price), item_stack(item(resource_location("minecraft:flint")), 0, count))
+    }
+}
+
 # What a player crafted and picked up, which server_events-Test reads back (#2894).
 export item_crafted(player: Player, stack: ItemStack) {
     me.get_store().set_number("crafted", stack.count())

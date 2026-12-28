@@ -1,0 +1,50 @@
+# Covers BlockInitContext.set_harvest_tool, the HarvestContext and BreakSpeedContext calls, and the
+# test calls that drive them: mine_block, break_speed, enchant_held_item and dropped_experience.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 20
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+    flint: Item = item(resource_location("minecraft:flint"))
+
+    level.place_block(x, y, z, "grug:coverage_harvest")
+    ctx.clear_held_item(player)
+    ctx.assert(ctx.break_speed(level, x, y, z, 4) == 4, "A bare hand has no harvest level.")
+    ctx.mine_block(level, x, y, z)
+    ctx.assert(level.is_air(x, y, z), "The hand should still break the block.")
+    ctx.assert(level.count_item_entities(x, y, z, 2) == 0, "A bare hand should harvest nothing.")
+
+    level.place_block(x + 4, y, z, "grug:coverage_harvest")
+    ctx.set_held_item(player, item(resource_location("minecraft:iron_pickaxe")))
+    ctx.assert(ctx.break_speed(level, x + 4, y, z, 4) == 8, "A pickaxe should mine it twice as fast.")
+    ctx.mine_block(level, x + 4, y, z)
+    ctx.assert(level.count_item_entities_of(x + 4, y, z, 2, flint) == 1, "A pickaxe should harvest the flint.")
+    ctx.assert(level.find_item_entity(x + 4, y, z, 2).unwrap().count() == 1, "Without Fortune one flint drops.")
+
+    # Alpha has neither experience nor enchantments.
+    if me.loader_name() != "a1.1.2_01-ornithe" {
+        _experience_and_enchantments(ctx, level, player, x, y, z)
+    }
+
+    level.place_block(x, y, z + 4, "grug:coverage_harvest")
+    ctx.expect_error("BreakSpeedContext.set_speed: the speed has to be at least 0, and was -1.")
+    ctx.assert(ctx.break_speed(level, x, y, z + 4, 13) == 13, "A negative speed should be refused.")
+}
+
+local _experience_and_enchantments(ctx: TestTickContext, level: Level, player: Player, x: number, y: number, z: number) {
+    ctx.assert(ctx.dropped_experience(x + 4, y, z, 2) == 3, "The harvest should leave three experience.")
+
+    level.place_block(x + 8, y, z, "grug:coverage_harvest")
+    ctx.enchant_held_item(player, "fortune", 2)
+    ctx.mine_block(level, x + 8, y, z)
+    ctx.assert(level.find_item_entity(x + 8, y, z, 2).unwrap().count() == 3, "Fortune II should add two flint.")
+
+    level.place_block(x + 12, y, z, "grug:coverage_harvest")
+    ctx.set_held_item(player, item(resource_location("minecraft:diamond_pickaxe")))
+    ctx.enchant_held_item(player, "silk_touch", 1)
+    ctx.mine_block(level, x + 12, y, z)
+    block: Item = item(resource_location("grug:coverage_harvest"))
+    ctx.assert(level.count_item_entities_of(x + 12, y, z, 2, block) == 1, "Silk Touch should drop the block.")
+}
