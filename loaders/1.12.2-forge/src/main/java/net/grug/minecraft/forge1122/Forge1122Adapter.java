@@ -1111,7 +1111,8 @@ public class Forge1122Adapter implements ModLoaderAdapter {
 
     @Override
     public boolean miningCrackForTest(Object levelObj, double x, double y, double z) {
-        throw unimplemented("miningCrackForTest");
+        refuseWithoutAClient("TestTickContext.mining_crack");
+        return false;
     }
 
     @Override
