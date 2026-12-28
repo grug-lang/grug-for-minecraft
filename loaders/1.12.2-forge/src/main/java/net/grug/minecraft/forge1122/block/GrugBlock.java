@@ -230,6 +230,11 @@ public class GrugBlock extends BlockContainer {
         // A joined client's copy has no saved data until its first packet.
         if (GrugSavedDataSync.awaitingFirstData(blockEntity)) return state;
 
+        if (Thread.currentThread() == GrugChunkGeometry.deferredThread) {
+            GrugChunkGeometry.DEFERRED.add(pos.toImmutable());
+            return state;
+        }
+
         GrugGeometry[] drawn = new GrugGeometry[1];
         // Chunks compile on worker threads, and a block entity's init moves process-wide state
         // around its call into the VM.

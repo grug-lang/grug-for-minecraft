@@ -11,6 +11,7 @@ import net.grug.minecraft.core.GrugTestScreens;
 import net.grug.minecraft.core.GrugUseBlockFace;
 import net.grug.minecraft.core.GrugWorldReady;
 import net.grug.minecraft.forge1122.block.GrugBlock;
+import net.grug.minecraft.forge1122.block.GrugChunkGeometry;
 import net.grug.minecraft.forge1122.client.GrugContainer1122;
 import net.grug.minecraft.forge1122.client.GrugOverlayHost;
 import net.grug.minecraft.forge1122.client.GrugOwnedScreenHost;
@@ -51,7 +52,6 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.util.text.TextComponentString;
 import net.minecraft.world.World;
-import net.minecraftforge.common.ForgeModContainer;
 import net.minecraftforge.fml.common.FMLCommonHandler;
 
 import org.lwjgl.input.Keyboard;
@@ -185,6 +185,11 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
     @Override
     public void onFrameRendered() {
         Minecraft minecraft = minecraft();
+        for (BlockPos pos = GrugChunkGeometry.DEFERRED.poll();
+                pos != null;
+                pos = GrugChunkGeometry.DEFERRED.poll()) {
+            if (minecraft.world != null) minecraft.world.markBlockRangeForRenderUpdate(pos, pos);
+        }
         // The renderer has no chunk dispatcher to ask until it has been given a world.
         boolean chunkPending =
                 minecraft.world != null && !minecraft.renderGlobal.hasNoChunkUpdates();
@@ -605,11 +610,10 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
         // Scheduling is released too: the client runs its tasks while it holds the queue's
         // monitor, and a task there may want the script lock (a chunk packet destroys a block
         // entity's grug entity), so taking that monitor with the lock held deadlocks.
-        // While this call waits, only the client thread may enter the state, and its own frames
-        // would enter it from a chunk rebuild done on that thread, whose err would stop this call
-        // (#836). The game's workers, which are not admitted, do the rebuilds meanwhile.
-        boolean offThread = ForgeModContainer.alwaysSetupTerrainOffThread;
-        ForgeModContainer.alwaysSetupTerrainOffThread = true;
+        // Only the client thread may enter the state while this call waits, and a chunk rebuild
+        // it does in that time must not draw with a script, whose err would stop this call
+        // (#836).
+        GrugChunkGeometry.deferredThread = clientThread;
         try {
             Grug.runWithStateLockReleased(
                     () -> {
@@ -618,7 +622,7 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
                     },
                     clientThread);
         } finally {
-            ForgeModContainer.alwaysSetupTerrainOffThread = offThread;
+            GrugChunkGeometry.deferredThread = null;
         }
         if (thrown.get() != null) {
             throw new RuntimeException("A task on the client thread failed", thrown.get());
