@@ -10192,6 +10192,12 @@
 						"name": "number"
 					}
 				},
+				"count_rooted_entities": {
+					"description": "Test only: the number of host entities the running test keeps alive now, which are the ones its own calls created and have not released. A test reads it on both sides of a block being broken, clicked or placed, to prove that the loader released the world and player it passed to the block's export (#3269).",
+					"return_type": {
+						"name": "number"
+					}
+				},
 				"craft_item": {
 					"description": "Has the player craft `stack`, as taking it out of a crafting result does, which the mod's server root hears as `item_crafted`.",
 					"parameters": [

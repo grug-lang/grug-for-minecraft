@@ -1,5 +1,6 @@
 package net.grug.minecraft.core;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -15,6 +16,18 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 /** Covers where the runner snaps the test player to, and which side's player it moves. See #609. */
 class GrugTestPlayerSnapTest {
+
+    @Test
+    void everyTestOfARunStartsWhereItsFirstOneDid() {
+        GrugTestPlayerSnap.RunStart start = new GrugTestPlayerSnap.RunStart();
+        assertArrayEquals(new double[] {37.5, 71.5, 24.5}, start.pin(37.5, 71.5, 24.5));
+        assertArrayEquals(new double[] {37.5, 71.5, 24.5}, start.pin(37.5, 71.5, 24.5));
+        assertArrayEquals(new double[] {37.5, 71.5, 24.5}, start.pin(38.5, 71.5, 24.5));
+        assertArrayEquals(new double[] {37.5, 71.5, 24.5}, start.pin(37.5, 72.5, 24.5));
+        assertArrayEquals(new double[] {37.5, 71.5, 24.5}, start.pin(37.5, 71.5, 25.5));
+        start.forget();
+        assertArrayEquals(new double[] {38.5, 71.5, 24.5}, start.pin(38.5, 71.5, 24.5));
+    }
 
     @Test
     void snapsToTheCentreOfTheBlockWhateverTheStartingOffset() {

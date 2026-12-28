@@ -1924,6 +1924,11 @@ public class HostFunctions extends PendingHostFunctions {
         GrugTestState.maxTestTicks = (int) ticks;
     }
 
+    public static double TestTickContext_count_rooted_entities(long contextId) {
+        if (!requireTickContext("TestTickContext.count_rooted_entities", contextId)) return 0.0;
+        return (double) GrugEntities.rootedCount();
+    }
+
     public static double TestTickContext_current_tick(long contextId) {
         if (!requireTickContext("TestTickContext.current_tick", contextId)) return 0.0;
         return (double) GrugTestState.currentTestTick;

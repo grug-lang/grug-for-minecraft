@@ -184,15 +184,17 @@ public class GrugBlock extends BlockWithBlockEntity {
 
     @Override
     public boolean use(World world, int x, int y, int z, PlayerEntity player) {
-        long blockHandle = Grug.createEntity(this.blockFileId);
-        if (blockHandle != 0) {
-            long worldId = GrugEntities.addEntity(GrugEntityType.Level, world);
-            long playerId = GrugEntities.addEntity(GrugEntityType.Player, player);
-            boolean handled = GrugBlockUse.use(blockHandle, worldId, x, y, z, playerId);
-            Grug.destroyEntity(blockHandle);
-            if (handled) {
-                return true;
-            }
+        boolean handled =
+                GrugEntities.callBlockExport(
+                        this.blockFileId,
+                        false,
+                        blockHandle -> {
+                            long worldId = GrugEntities.addEntity(GrugEntityType.Level, world);
+                            long playerId = GrugEntities.addEntity(GrugEntityType.Player, player);
+                            return GrugBlockUse.use(blockHandle, worldId, x, y, z, playerId);
+                        });
+        if (handled) {
+            return true;
         }
         return super.use(world, x, y, z, player);
     }
@@ -245,18 +247,18 @@ public class GrugBlock extends BlockWithBlockEntity {
     /** Hands one screen press to the block's {@code gui_button} export. */
     public void grugGuiButton(
             World world, int x, int y, int z, PlayerEntity player, String press, boolean shift) {
-        long blockHandle = Grug.createEntity(this.blockFileId);
-        if (blockHandle != 0) {
-            long worldId = GrugEntities.addEntity(GrugEntityType.Level, world);
-            long playerId = GrugEntities.addEntity(GrugEntityType.Player, player);
-            GrugShiftKey.heldAtPress = shift;
-            try {
-                ExportFns.Block_gui_button(blockHandle, worldId, x, y, z, playerId, press);
-            } finally {
-                GrugShiftKey.heldAtPress = false;
-                Grug.destroyEntity(blockHandle);
-            }
-        }
+        GrugEntities.runBlockExport(
+                this.blockFileId,
+                blockHandle -> {
+                    long worldId = GrugEntities.addEntity(GrugEntityType.Level, world);
+                    long playerId = GrugEntities.addEntity(GrugEntityType.Player, player);
+                    GrugShiftKey.heldAtPress = shift;
+                    try {
+                        ExportFns.Block_gui_button(blockHandle, worldId, x, y, z, playerId, press);
+                    } finally {
+                        GrugShiftKey.heldAtPress = false;
+                    }
+                });
     }
 
     /**
@@ -277,13 +279,13 @@ public class GrugBlock extends BlockWithBlockEntity {
                     .outputs()
                     .setCustomName(GrugStackData.of(held).grug$customName());
         }
-        long blockHandle = Grug.createEntity(this.blockFileId);
-        if (blockHandle != 0) {
-            long worldId = GrugEntities.addEntity(GrugEntityType.Level, world);
-            long playerId = GrugEntities.addEntity(GrugEntityType.Player, placer);
-            ExportFns.Block_placed(blockHandle, worldId, x, y, z, playerId);
-            Grug.destroyEntity(blockHandle);
-        }
+        GrugEntities.runBlockExport(
+                this.blockFileId,
+                blockHandle -> {
+                    long worldId = GrugEntities.addEntity(GrugEntityType.Level, world);
+                    long playerId = GrugEntities.addEntity(GrugEntityType.Player, placer);
+                    ExportFns.Block_placed(blockHandle, worldId, x, y, z, playerId);
+                });
     }
 
     /** Powers a side by the strength BlockEntity.set_redstone_output gave it (#2439). */
@@ -324,12 +326,12 @@ public class GrugBlock extends BlockWithBlockEntity {
             grugBlockEntity.destroyGrugEntity();
         }
 
-        long blockHandle = Grug.createEntity(this.blockFileId);
-        if (blockHandle != 0) {
-            long worldId = GrugEntities.addEntity(GrugEntityType.Level, world);
-            ExportFns.Block_on_break(blockHandle, worldId, x, y, z);
-            Grug.destroyEntity(blockHandle);
-        }
+        GrugEntities.runBlockExport(
+                this.blockFileId,
+                blockHandle -> {
+                    long worldId = GrugEntities.addEntity(GrugEntityType.Level, world);
+                    ExportFns.Block_on_break(blockHandle, worldId, x, y, z);
+                });
         super.onRemoved(world, x, y, z);
     }
 

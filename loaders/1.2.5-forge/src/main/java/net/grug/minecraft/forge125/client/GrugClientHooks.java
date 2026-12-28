@@ -10,6 +10,7 @@ import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugFrameRequest;
 import net.grug.minecraft.core.GrugRunWindow;
 import net.grug.minecraft.core.GrugTestRunner;
+import net.grug.minecraft.core.GrugTestScreens;
 import net.grug.minecraft.forge125.Grug125ClientAdapter;
 import net.grug.minecraft.forge125.control.GrugControl125Client;
 import net.grug.minecraft.forge125.mod_Grug;
@@ -303,6 +304,7 @@ public class GrugClientHooks implements ITickHandler {
             // texture a chunk compile created is really uploaded (GrugPendingUploads, #1096).
             GrugModelRenderer.flushPendingUploads(minecraft.renderEngine);
             renderTick(minecraft);
+            hideHandBehindScreen(minecraft);
         }
     }
 
@@ -326,6 +328,36 @@ public class GrugClientHooks implements ITickHandler {
             // overlay's icons and highlight go. See GrugOverlayHost.
             GrugOverlayHost.renderCurrent(ModLoader.getMinecraftInstance());
             GrugCore.getAdapter().onFrameRendered();
+        }
+        if (types.contains(TickType.RENDER)) {
+            restoreHand(ModLoader.getMinecraftInstance());
+        }
+    }
+
+    /** The player's own hide-GUI setting while a frame is drawn without the hand. */
+    private boolean handHidden;
+
+    private boolean hideGuiBefore;
+
+    /**
+     * Leaves the first-person hand undrawn behind a screen a run captures. This version has no
+     * event or mixin for the hand, and its renderer skips it while the GUI is hidden. An open
+     * screen keeps the HUD drawn whatever that setting says, so only the hand goes, and the
+     * player's own value is put back once the frame is drawn.
+     */
+    private void hideHandBehindScreen(Minecraft minecraft) {
+        if (GrugTestScreens.hidesHand(
+                isTestRunActive(), GrugCore.getAdapter().screenIdentityForTest())) {
+            handHidden = true;
+            hideGuiBefore = minecraft.gameSettings.hideGUI;
+            minecraft.gameSettings.hideGUI = true;
+        }
+    }
+
+    private void restoreHand(Minecraft minecraft) {
+        if (handHidden) {
+            handHidden = false;
+            minecraft.gameSettings.hideGUI = hideGuiBefore;
         }
     }
 

@@ -9,6 +9,7 @@ import net.grug.minecraft.core.GrugCiWorldWait;
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugRunWindow;
 import net.grug.minecraft.core.GrugTestRunner;
+import net.grug.minecraft.core.GrugTestScreens;
 import net.grug.minecraft.core.ModLoaderAdapter;
 import net.grug.minecraft.forge1710.client.GrugModelRenderer;
 import net.grug.minecraft.forge1710.client.GrugOverlayHost;
@@ -31,6 +32,8 @@ import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.tileentity.TileEntityChest;
 import net.minecraft.util.ChatComponentText;
+import net.minecraftforge.client.event.RenderHandEvent;
+import net.minecraftforge.common.MinecraftForge;
 
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
@@ -177,7 +180,10 @@ public final class GrugClientHooks1710 {
 
     /** Registers the hooks with FML, from the layer's start. */
     public static void install() {
-        FMLCommonHandler.instance().bus().register(new GrugClientHooks1710());
+        GrugClientHooks1710 hooks = new GrugClientHooks1710();
+        FMLCommonHandler.instance().bus().register(hooks);
+        // The hand event is Forge's own, not FML's.
+        MinecraftForge.EVENT_BUS.register(hooks);
     }
 
     /**
@@ -235,6 +241,15 @@ public final class GrugClientHooks1710 {
         }
         GrugOverlayHost.renderCurrent(Minecraft.getMinecraft());
         GrugCore.getAdapter().onFrameRendered();
+    }
+
+    /** Leaves the first-person hand undrawn behind a screen a run captures. */
+    @SubscribeEvent
+    public void onRenderHand(RenderHandEvent event) {
+        if (GrugTestScreens.hidesHand(
+                testRunner != null, GrugCore.getAdapter().screenIdentityForTest())) {
+            event.setCanceled(true);
+        }
     }
 
     /** Whether this client was started by a CI run. */
@@ -343,6 +358,7 @@ public final class GrugClientHooks1710 {
                 ciTestsRan = true;
                 if (window.beginRun()) {
                     minimiseParticlesForRun(minecraft);
+                    Forge1710ClientAdapter.forgetRunStart();
                     testRunner = new GrugTestRunner();
                     testRunnerFromCI = true;
                 }
@@ -384,6 +400,7 @@ public final class GrugClientHooks1710 {
         // report, so this has to run every tick a press is meant to count.
         if (minecraft.thePlayer != null && window.tick(KEYS)) {
             minimiseParticlesForRun(minecraft);
+            Forge1710ClientAdapter.forgetRunStart();
             testRunner = new GrugTestRunner();
             testRunnerFromCI = false;
         }

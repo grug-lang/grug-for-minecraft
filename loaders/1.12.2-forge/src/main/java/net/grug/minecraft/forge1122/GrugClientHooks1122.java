@@ -4,6 +4,7 @@ import net.grug.minecraft.core.GrugCiWorldWait;
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugRunWindow;
 import net.grug.minecraft.core.GrugTestRunner;
+import net.grug.minecraft.core.GrugTestScreens;
 import net.grug.minecraft.core.ModLoaderAdapter;
 import net.grug.minecraft.forge1122.block.entity.GrugBlockEntity;
 import net.grug.minecraft.forge1122.client.GrugClientModels1122;
@@ -18,6 +19,7 @@ import net.minecraft.client.gui.GuiDownloadTerrain;
 import net.minecraft.client.gui.GuiMainMenu;
 import net.minecraft.client.renderer.EntityRenderer;
 import net.minecraft.client.settings.KeyBinding;
+import net.minecraftforge.client.event.RenderHandEvent;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.client.registry.ClientRegistry;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
@@ -210,6 +212,15 @@ public final class GrugClientHooks1122 {
             if (runnerFromCi) {
                 minecraft.shutdown();
             }
+        }
+    }
+
+    /** Leaves the first-person hand undrawn behind a screen a run captures. */
+    @SubscribeEvent
+    public void onRenderHand(RenderHandEvent event) {
+        if (GrugTestScreens.hidesHand(
+                runner != null, GrugCore.getAdapter().screenIdentityForTest())) {
+            event.setCanceled(true);
         }
     }
 

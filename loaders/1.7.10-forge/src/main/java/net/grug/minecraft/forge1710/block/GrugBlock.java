@@ -416,12 +416,12 @@ public class GrugBlock extends BlockContainer {
     @Override
     public void breakBlock(
             World world, int x, int y, int z, net.minecraft.block.Block block, int metadata) {
-        long blockHandle = Grug.createEntity(this.blockFileId);
-        if (blockHandle != 0) {
-            long worldId = GrugEntities.addEntity(GrugEntityType.Level, world);
-            ExportFns.Block_on_break(blockHandle, worldId, x, y, z);
-            Grug.destroyEntity(blockHandle);
-        }
+        GrugEntities.runBlockExport(
+                this.blockFileId,
+                blockHandle -> {
+                    long worldId = GrugEntities.addEntity(GrugEntityType.Level, world);
+                    ExportFns.Block_on_break(blockHandle, worldId, x, y, z);
+                });
         super.breakBlock(world, x, y, z, block, metadata);
     }
 
@@ -507,13 +507,13 @@ public class GrugBlock extends BlockContainer {
         if (world.isRemote || !(placer instanceof EntityPlayer)) {
             return;
         }
-        long blockHandle = Grug.createEntity(this.blockFileId);
-        if (blockHandle != 0) {
-            long worldId = GrugEntities.addEntity(GrugEntityType.Level, world);
-            long playerId = GrugEntities.addEntity(GrugEntityType.Player, placer);
-            ExportFns.Block_placed(blockHandle, worldId, x, y, z, playerId);
-            Grug.destroyEntity(blockHandle);
-        }
+        GrugEntities.runBlockExport(
+                this.blockFileId,
+                blockHandle -> {
+                    long worldId = GrugEntities.addEntity(GrugEntityType.Level, world);
+                    long playerId = GrugEntities.addEntity(GrugEntityType.Player, placer);
+                    ExportFns.Block_placed(blockHandle, worldId, x, y, z, playerId);
+                });
     }
 
     @Override
@@ -527,21 +527,24 @@ public class GrugBlock extends BlockContainer {
             float hitX,
             float hitY,
             float hitZ) {
-        long blockHandle = Grug.createEntity(this.blockFileId);
-        if (blockHandle != 0) {
-            long worldId = GrugEntities.addEntity(GrugEntityType.Level, world);
-            long playerId = GrugEntities.addEntity(GrugEntityType.Player, player);
-            // One right-click runs this on the client and again on the server. The client's run is
-            // only its prediction of the click, so what it writes stays on the client's own copy.
-            boolean handled =
-                    world.isRemote
-                            ? GrugBlockUse.useAsClientPrediction(
-                                    blockHandle, worldId, x, y, z, playerId)
-                            : GrugBlockUse.use(blockHandle, worldId, x, y, z, playerId);
-            Grug.destroyEntity(blockHandle);
-            if (handled) {
-                return true;
-            }
+        boolean handled =
+                GrugEntities.callBlockExport(
+                        this.blockFileId,
+                        false,
+                        blockHandle -> {
+                            long worldId = GrugEntities.addEntity(GrugEntityType.Level, world);
+                            long playerId = GrugEntities.addEntity(GrugEntityType.Player, player);
+                            // One right-click runs this on the client and again on the server. The
+                            // client's run is
+                            // only its prediction of the click, so what it writes stays on the
+                            // client's own copy.
+                            return world.isRemote
+                                    ? GrugBlockUse.useAsClientPrediction(
+                                            blockHandle, worldId, x, y, z, playerId)
+                                    : GrugBlockUse.use(blockHandle, worldId, x, y, z, playerId);
+                        });
+        if (handled) {
+            return true;
         }
         return super.onBlockActivated(world, x, y, z, player, side, hitX, hitY, hitZ);
     }

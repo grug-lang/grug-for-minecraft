@@ -23,7 +23,11 @@ export tick(ctx: TestTickContext) {
         level.place_block(x, y - 1 + 21, z, "minecraft:air")
         level.place_block(x, y, z, "grug:coverage_decline_use")
         ctx.set_held_item(ctx.get_player(), item(resource_location("grug:coverage_placed")))
+        # The click runs the fixture's use and the placement the held block's placed. What the loader
+        # passes both is released when each returns (#3269).
+        before: number = ctx.count_rooted_entities()
         ctx.use_block(level, x, y, z)
+        ctx.assert(ctx.count_rooted_entities() == before, "A click and a placement should release what use and placed were passed.")
         ctx.not_done()
     } else if level.get_block(x, y - 1 + 20, z) != "minecraft:glass" {
         ctx.not_done()

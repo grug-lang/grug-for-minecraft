@@ -87,4 +87,12 @@ class GrugTestScreensTest {
         assertEquals(largest, (long) (double) largest);
         assertTrue(largest < (1L << 53));
     }
+
+    @Test
+    void theHandIsHiddenOnlyForARunWithAScreenOpen() {
+        assertTrue(GrugTestScreens.hidesHand(true, 3L));
+        assertFalse(GrugTestScreens.hidesHand(true, 0L));
+        assertFalse(GrugTestScreens.hidesHand(false, 3L));
+        assertFalse(GrugTestScreens.hidesHand(false, 0L));
+    }
 }
