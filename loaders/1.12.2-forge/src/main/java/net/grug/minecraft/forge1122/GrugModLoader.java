@@ -2,8 +2,10 @@ package net.grug.minecraft.forge1122;
 
 import net.grug.minecraft.bootstrap.GrugUnsupportedGameException;
 import net.grug.minecraft.core.GrugCore;
+import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.core.ModLoaderAdapter;
 import net.grug.minecraft.forge1122.block.GrugBlocks1122;
+import net.grug.minecraft.forge1122.block.entity.GrugBlockEntitySync1122;
 import net.grug.minecraft.grug.FileInfo;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugEntities;
@@ -19,6 +21,8 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import java.io.File;
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * The 1.12.2 Forge layer (#3168). Not a {@code @Mod} itself: the universal jar's one {@code @Mod}
@@ -47,6 +51,7 @@ public class GrugModLoader {
 
         LOGGER.info("Starting the 1.12.2 Forge layer in {}", gameDir);
         GrugCore.initialize(adapter, modApiJson, activeGrugDir);
+        GrugSavedDataSync.install(new GrugBlockEntitySync1122());
 
         FileInfo[] files = Grug.compileAllFiles();
         LOGGER.info("Compiled {} grug files on {}", files.length, Loader.MC_VERSION);
@@ -54,6 +59,8 @@ public class GrugModLoader {
         // A boot-only run ends here: it has reported what it exists to report.
         String bootOnly = System.getenv("GRUG_CI_BOOT_ONLY");
         if (bootOnly == null || bootOnly.isEmpty()) {
+            Map<String, Long> overlayFiles = new HashMap<String, Long>();
+            Map<String, String> overlayMods = new HashMap<String, String>();
             // The runner reads this file map, and compiling alone does not fill it.
             for (GrugFileIndex.Entry entry : GrugFileIndex.classify(files)) {
                 FileInfo file = entry.file();
@@ -62,16 +69,20 @@ public class GrugModLoader {
                     GrugBlocks1122.blockFiles.put(entry.cleanName(), file.fileId());
                 } else if ("Item".equals(entry.entityType())) {
                     GrugBlocks1122.itemFiles.put(entry.cleanName(), file.fileId());
+                } else if ("Overlay".equals(entry.entityType())) {
+                    overlayFiles.put(entry.cleanName(), file.fileId());
+                    overlayMods.put(entry.cleanName(), entry.mod());
                 } else if ("BlockEntity".equals(entry.entityType())) {
                     GrugEntities.entityFileIdsByName.put(entry.cleanName(), file.fileId());
                 }
             }
             // Construction comes before the registry events, so the blocks are in time for them.
+            GrugBlocks1122.modsDirectory = activeGrugDir;
             MinecraftForge.EVENT_BUS.register(GrugBlocks1122.class);
             if (dedicated) {
                 GrugServerRun1122.install();
             } else {
-                GrugClientHooks1122.install();
+                GrugClientHooks1122.install(overlayFiles, overlayMods);
             }
         }
     }

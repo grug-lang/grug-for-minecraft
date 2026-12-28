@@ -1,5 +1,8 @@
 package net.grug.minecraft.forge1122.block;
 
+import net.grug.minecraft.core.GrugCore;
+import net.grug.minecraft.forge1122.Forge1122Adapter;
+import net.grug.minecraft.forge1122.GrugRecipes1122;
 import net.grug.minecraft.forge1122.block.entity.GrugBlockEntity;
 import net.grug.minecraft.forge1122.item.GrugItem1122;
 import net.grug.minecraft.grug.GrugBlockData;
@@ -10,11 +13,13 @@ import net.minecraft.block.Block;
 import net.minecraft.block.material.Material;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemBlock;
+import net.minecraft.item.crafting.IRecipe;
 import net.minecraft.util.ResourceLocation;
 import net.minecraftforge.event.RegistryEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.registry.GameRegistry;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -41,6 +46,15 @@ public final class GrugBlocks1122 {
     /** Every block registered so far. */
     public static List<Block> registered() {
         return BLOCKS;
+    }
+
+    /** The mods tree whose recipes are registered once the items are. */
+    public static File modsDirectory;
+
+    @SubscribeEvent
+    public static void registerRecipes(RegistryEvent.Register<IRecipe> event) {
+        GrugRecipes1122.registerAll(modsDirectory);
+        ((Forge1122Adapter) GrugCore.getAdapter()).recipesRegistered();
     }
 
     @SubscribeEvent

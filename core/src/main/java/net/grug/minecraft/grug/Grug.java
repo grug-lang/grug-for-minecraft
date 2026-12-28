@@ -123,6 +123,26 @@ public final class Grug {
         }
     }
 
+    /** Where the errors raised outside a call on this thread go, while it is collecting them. */
+    private static final ThreadLocal<String[]> collectedError = new ThreadLocal<>();
+
+    /**
+     * Runs {@code task} and returns the first host function error it raised with no grug call on
+     * this thread to fail, or null. A loader that does a test's work on another thread than the
+     * test's call uses this to raise the error again on the thread that has the call.
+     */
+    public static String errorRaisedBy(Runnable task) {
+        String[] outer = collectedError.get();
+        String[] first = new String[1];
+        collectedError.set(first);
+        try {
+            task.run();
+        } finally {
+            collectedError.set(outer);
+        }
+        return first[0];
+    }
+
     /**
      * How many calls that pushed a frame on grug's call stack this thread is inside, which is what
      * {@link #hostFunctionErrorHappened} reads to tell an error that has a call to fail from one
@@ -310,6 +330,11 @@ public final class Grug {
      */
     public static void hostFunctionErrorHappened(long statePtr, String message) {
         if (grugCallDepth.get() == 0) {
+            String[] first = collectedError.get();
+            if (first != null) {
+                if (first[0] == null) first[0] = message;
+                return;
+            }
             GrugErrors.hostFunctionErrorOutsideACall(message);
             return;
         }

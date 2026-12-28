@@ -65,7 +65,8 @@ public final class GrugMobCap {
      * 1.20.6's cap of a category: {@code NaturalSpawner.SpawnState.canSpawnForCategory} lets a
      * category spawn only while its count is below {@code perChunk * chunks / 289}, in integer
      * arithmetic, where {@code perChunk} is {@code MobCategory.getMaxInstancesPerChunk}, 70 for
-     * monsters, 10 for creatures and 5 for water creatures, and 289 is 17 squared.
+     * monsters, 10 for creatures and 5 for water creatures, and 289 is 17 squared. 1.12.2 is the
+     * same formula, and 1.7.10 has the same caps over 256.
      */
     public static int cap(int perChunk, int eligibleChunks, int divisor) {
         return perChunk * eligibleChunks / divisor;

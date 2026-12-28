@@ -3691,7 +3691,10 @@ public class HostFunctions extends PendingHostFunctions {
                     if (!builder.widgets.fit) {
                         builder.resolveBottomEdge();
                     }
-                    GrugCore.getAdapter().openGui(player, be, builder);
+                    // A click's prediction leaves the screen to the server's run of the click.
+                    if (!GrugBlockUse.inClientPrediction()) {
+                        GrugCore.getAdapter().openGui(player, be, builder);
+                    }
                 });
     }
 

@@ -161,4 +161,21 @@ class GrugErrorsTest {
             throw new IllegalStateException("this stack cannot be printed");
         }
     }
+
+    @Test
+    void collectsTheFirstErrorRaisedWithNoCallToFail() {
+        String[] inner = new String[1];
+        String outer =
+                Grug.errorRaisedBy(
+                        () -> {
+                            inner[0] =
+                                    Grug.errorRaisedBy(
+                                            () -> Grug.hostFunctionErrorHappened(0, "inner"));
+                            Grug.hostFunctionErrorHappened(0, "first");
+                            Grug.hostFunctionErrorHappened(0, "second");
+                        });
+        assertEquals("inner", inner[0]);
+        assertEquals("first", outer);
+        assertNull(Grug.errorRaisedBy(() -> {}));
+    }
 }

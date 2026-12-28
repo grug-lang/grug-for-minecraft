@@ -1,5 +1,8 @@
 package net.grug.minecraft.forge1122;
 
+import net.grug.minecraft.core.GrugRecipeBook;
+import net.grug.minecraft.core.GrugRecipeBookAdapter;
+import net.grug.minecraft.core.GrugRecipeBookCache;
 import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.core.GrugSide;
 import net.grug.minecraft.core.GrugTestBox;
@@ -16,6 +19,7 @@ import net.grug.minecraft.grug.GrugDeclarations;
 import net.grug.minecraft.grug.GrugDisplayTicks;
 import net.grug.minecraft.grug.GrugInsertSlots;
 import net.grug.minecraft.grug.GrugLevelKey;
+import net.grug.minecraft.grug.GrugMobCap;
 import net.grug.minecraft.grug.GrugModsDirectory;
 import net.grug.minecraft.grug.GrugSlotAccess;
 import net.grug.minecraft.grug.GrugVanillaBlocks;
@@ -24,7 +28,9 @@ import net.minecraft.block.Block;
 import net.minecraft.block.material.Material;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityList;
 import net.minecraft.entity.EntityLiving;
+import net.minecraft.entity.EnumCreatureType;
 import net.minecraft.entity.item.EntityItem;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
@@ -52,6 +58,7 @@ import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.EnumSkyBlock;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldEntitySpawner;
+import net.minecraft.world.WorldServer;
 import net.minecraftforge.common.ForgeHooks;
 import net.minecraftforge.fml.common.FMLCommonHandler;
 import net.minecraftforge.fml.common.ObfuscationReflectionHelper;
@@ -70,7 +77,21 @@ import java.util.List;
  * at the game-facing behaviour would be untested. Each one lands with the port or the test that
  * reads it.
  */
-public class Forge1122Adapter implements ModLoaderAdapter {
+public class Forge1122Adapter extends GrugRecipeBookAdapter implements ModLoaderAdapter {
+
+    /** Recipes are registered once at startup, so the index is built once after that. */
+    private GrugRecipeBookCache recipeBook = new GrugRecipeBookCache();
+
+    @Override
+    protected GrugRecipeBook recipeBook() {
+        return recipeBook.get(this, GrugRecipeIndex1122::build);
+    }
+
+    /** Drops an index a block's init built before the mods' recipes were registered. */
+    public void recipesRegistered() {
+        recipeBook = new GrugRecipeBookCache();
+    }
+
     private static final String LOADER_NAME = "1.12.2-forge";
 
     /** 1.12.2's NBT, for the test-only block entity edits a test asks for. */
@@ -169,6 +190,156 @@ public class Forge1122Adapter implements ModLoaderAdapter {
     public Vec3 playerPosition(Object playerObj) {
         EntityPlayer player = (EntityPlayer) playerObj;
         return new Vec3(player.posX, player.posY, player.posZ);
+    }
+
+    /** The mobs a test spawned, which the next room build removes wherever they walked to. */
+    private final List<Entity> spawnedMobs = new ArrayList<Entity>();
+
+    @Override
+    public boolean spawnMob(Object levelObj, String id, double x, double y, double z) {
+        return spawnMob(levelObj, id, x, y, z, true);
+    }
+
+    @Override
+    public boolean spawnWorldMob(Object levelObj, String id, double x, double y, double z) {
+        return spawnMob(levelObj, id, x, y, z, false);
+    }
+
+    private boolean spawnMob(
+            Object levelObj, String id, double x, double y, double z, boolean track) {
+        World world = (World) levelObj;
+        ResourceLocation key = entityKey(id);
+        Entity entity = key == null ? null : EntityList.createEntityByIDFromName(key, world);
+        if (!(entity instanceof EntityLiving)) {
+            return false;
+        }
+        entity.setLocationAndAngles(x, y, z, 0.0F, 0.0F);
+        world.spawnEntity(entity);
+        if (track) {
+            spawnedMobs.add(entity);
+        }
+        return true;
+    }
+
+    /** A registry name, or the name a mob went by before 1.11, such as "PigZombie". */
+    private static ResourceLocation entityKey(String id) {
+        if (id.indexOf(':') >= 0) return new ResourceLocation(id);
+
+        for (ResourceLocation key : EntityList.getEntityNameList()) {
+            if (id.equals(EntityList.getTranslationName(key))) return key;
+        }
+        return null;
+    }
+
+    private static EnumCreatureType creatureType(String category) {
+        // The game's enum holds AMBIENT between the passive and water categories.
+        EnumCreatureType[] byCategory = {
+            EnumCreatureType.MONSTER, EnumCreatureType.CREATURE, EnumCreatureType.WATER_CREATURE
+        };
+        return byCategory[GrugMobCap.indexOf(category)];
+    }
+
+    @Override
+    public int countMobs(Object levelObj, String category) {
+        return ((World) levelObj).countEntities(creatureType(category).getCreatureClass());
+    }
+
+    @Override
+    public int getMobCap(Object levelObj, String category) {
+        World world = (World) levelObj;
+        int players = world.playerEntities.size();
+        int[] xs = new int[players];
+        int[] zs = new int[players];
+        boolean[] dead = new boolean[players];
+        for (int i = 0; i < players; i++) {
+            EntityPlayer player = world.playerEntities.get(i);
+            xs[i] = (int) Math.floor(player.posX / 16.0D);
+            zs[i] = (int) Math.floor(player.posZ / 16.0D);
+            dead[i] = player.isDead;
+        }
+        int chunks = GrugMobCap.eligibleChunks(xs, zs, dead);
+        // 289 is 17 squared, the game's MOB_COUNT_DIV.
+        return GrugMobCap.cap(creatureType(category).getMaxNumberOfCreature(), chunks, 289);
+    }
+
+    @Override
+    public void removeEntities(Object levelObj, String kind) {
+        World world = (World) levelObj;
+        Class<?> type =
+                "item".equals(kind) ? EntityItem.class : creatureType(kind).getCreatureClass();
+        for (Entity entity : new ArrayList<Entity>(world.loadedEntityList)) {
+            if (type.isInstance(entity)) {
+                remove(world, entity);
+                spawnedMobs.remove(entity);
+            }
+        }
+    }
+
+    private static List<Item> itemsInRegistryOrder() {
+        List<Item> items = new ArrayList<Item>();
+        for (Item item : Item.REGISTRY) {
+            // This version registers air as an item, which the older lists do not hold.
+            if (item != Items.AIR) items.add(item);
+        }
+        return items;
+    }
+
+    @Override
+    public int itemCount() {
+        return itemsInRegistryOrder().size();
+    }
+
+    @Override
+    public Object itemByIndex(int index) {
+        List<Item> items = itemsInRegistryOrder();
+        return index >= 0 && index < items.size() ? items.get(index) : null;
+    }
+
+    @Override
+    public String itemModId(Object itemObj) {
+        ResourceLocation name = Item.REGISTRY.getNameForObject((Item) itemObj);
+        return name != null && "grug".equals(name.getNamespace()) ? "grug" : null;
+    }
+
+    @Override
+    public String itemDisplayName(Object itemObj) {
+        Item item = (Item) itemObj;
+        return item.getItemStackDisplayName(new ItemStack(item));
+    }
+
+    @Override
+    public int getItemBurnTime(Object itemObj, int damage) {
+        return TileEntityFurnace.getItemBurnTime(new ItemStack((Item) itemObj, 1, damage));
+    }
+
+    @Override
+    public Object getItemContainerItem(Object itemObj) {
+        return ((Item) itemObj).getContainerItem();
+    }
+
+    @Override
+    public double countInventoryItem(Object playerObj, Object itemObj) {
+        InventoryPlayer inventory = ((EntityPlayer) playerObj).inventory;
+        int count = 0;
+        for (int slot = 0; slot < inventory.getSizeInventory(); slot++) {
+            ItemStack stack = inventory.getStackInSlot(slot);
+            if (!stack.isEmpty() && stack.getItem() == itemObj) count += stack.getCount();
+        }
+        return count;
+    }
+
+    @Override
+    public boolean isLiquidSource(Object levelObj, double x, double y, double z) {
+        if (getLiquid(levelObj, x, y, z) == null) return false;
+
+        IBlockState state = ((World) levelObj).getBlockState(at(x, y, z));
+        return state.getBlock() instanceof GrugBlock
+                || state.getBlock().getMetaFromState(state) == 0;
+    }
+
+    @Override
+    public String levelName(Object levelObj) {
+        return GrugLevelKey.name("", ((World) levelObj).getWorldInfo().getWorldName());
     }
 
     private static UnsupportedOperationException unimplemented(String call) {
@@ -439,7 +610,8 @@ public class Forge1122Adapter implements ModLoaderAdapter {
 
     @Override
     public int maxItemStackCount() {
-        return 64;
+        // ItemStack's NBT keeps the count in one byte.
+        return Byte.MAX_VALUE;
     }
 
     @Override
@@ -526,6 +698,27 @@ public class Forge1122Adapter implements ModLoaderAdapter {
         tile.setResultStack(CraftingManager.findMatchingResult(matrix, tile.getWorld()).copy());
     }
 
+    /**
+     * Runs a server world's tick as the server's own does, the scheduled updates and then the
+     * entities, so that a test need not pay a frame for each.
+     */
+    @Override
+    public int tickLevel(Object levelObj, int ticks) {
+        if (!(levelObj instanceof WorldServer)) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "TestTickContext.tick_level: Only a server level has a tick this process can"
+                            + " run, and this is not one.");
+            return 0;
+        }
+        WorldServer world = (WorldServer) levelObj;
+        for (int tick = 0; tick < ticks; tick++) {
+            world.tick();
+            world.updateEntities();
+        }
+        return ticks;
+    }
+
     @Override
     public void placeBlock(Object levelObj, double x, double y, double z, String blockName) {
         Block block = resolveBlock(blockName);
@@ -537,6 +730,22 @@ public class Forge1122Adapter implements ModLoaderAdapter {
         // Flag 3 notifies the neighbours and sends the change to clients.
         World world = (World) levelObj;
         world.setBlockState(at(x, y, z), block.getDefaultState(), 3);
+        // A y outside the world's height is refused. The call answers false for a block that was
+        // already there too, so the block's presence is the check (#151).
+        if (world.getBlockState(at(x, y, z)).getBlock() != block) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "place_block: the game did not put "
+                            + blockName
+                            + " at "
+                            + at(x, y, z).getX()
+                            + ", "
+                            + at(x, y, z).getY()
+                            + ", "
+                            + at(x, y, z).getZ()
+                            + ". A y outside this version's world height is refused.");
+            return;
+        }
         // A client's world skips the block's added hook, so the tile is initialized here.
         TileEntity tile = world.getTileEntity(at(x, y, z));
         if (tile instanceof GrugBlockEntity) {
@@ -682,6 +891,11 @@ public class Forge1122Adapter implements ModLoaderAdapter {
     public void clearMobEntities(
             Object levelObj, double x1, double y1, double z1, double x2, double y2, double z2) {
         World world = (World) levelObj;
+        for (Entity mob : spawnedMobs) {
+            // What the mob sweep left stands outside the box, and goes wherever it is (#2066).
+            remove(world, mob);
+        }
+        spawnedMobs.clear();
         // A player is not an EntityLiving, so the test player is never in the list.
         for (EntityLiving mob :
                 world.getEntitiesWithinAABB(
@@ -731,8 +945,12 @@ public class Forge1122Adapter implements ModLoaderAdapter {
             if (removed > 0) tile.notifyOutputTaken(removed);
             return removed;
         }
-        // A furnace's output is its third slot.
-        return takeItemFromSlot(blockEntityObj, 2, amount);
+        Grug.hostFunctionErrorHappened(
+                Grug.statePtr,
+                "take_crafting_result: "
+                        + blockEntityObj.getClass().getName()
+                        + " has no crafting result container.");
+        return 0;
     }
 
     @Override
@@ -836,7 +1054,7 @@ public class Forge1122Adapter implements ModLoaderAdapter {
 
     @Override
     public boolean registersModRecipes() {
-        throw unimplemented("registersModRecipes");
+        return true;
     }
 
     @Override
@@ -844,6 +1062,9 @@ public class Forge1122Adapter implements ModLoaderAdapter {
         TileEntity tile = (TileEntity) blockEntityObj;
         tile.readFromNBT(tile.writeToNBT(new NBTTagCompound()));
     }
+
+    /** A dedicated server has no client of its own to wait for. */
+    void awaitLoaded(TileEntity loaded) {}
 
     @Override
     public GrugBlockEntityNbt.Access blockEntityNbt() {
@@ -934,7 +1155,8 @@ public class Forge1122Adapter implements ModLoaderAdapter {
 
     @Override
     public boolean miningCrackForTest(Object levelObj, double x, double y, double z) {
-        throw unimplemented("miningCrackForTest");
+        refuseWithoutAClient("TestTickContext.mining_crack");
+        return false;
     }
 
     @Override

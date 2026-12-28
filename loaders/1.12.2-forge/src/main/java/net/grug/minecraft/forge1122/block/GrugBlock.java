@@ -1,9 +1,11 @@
 package net.grug.minecraft.forge1122.block;
 
+import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.forge1122.block.entity.GrugBlockEntity;
 import net.grug.minecraft.grug.ExportFns;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugBlockData;
+import net.grug.minecraft.grug.GrugBlockGeometry;
 import net.grug.minecraft.grug.GrugBlockUse;
 import net.grug.minecraft.grug.GrugBox;
 import net.grug.minecraft.grug.GrugDeclarations;
@@ -11,11 +13,14 @@ import net.grug.minecraft.grug.GrugDisplayTicks;
 import net.grug.minecraft.grug.GrugEntities;
 import net.grug.minecraft.grug.GrugEntityType;
 import net.grug.minecraft.grug.GrugGenerated;
+import net.grug.minecraft.grug.GrugGeometry;
 import net.grug.minecraft.grug.GrugShape;
 import net.grug.minecraft.grug.GrugShapes;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockContainer;
 import net.minecraft.block.material.Material;
+import net.minecraft.block.properties.IProperty;
+import net.minecraft.block.state.BlockStateContainer;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
@@ -34,6 +39,9 @@ import net.minecraft.util.math.RayTraceResult;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.IBlockAccess;
 import net.minecraft.world.World;
+import net.minecraftforge.common.property.ExtendedBlockState;
+import net.minecraftforge.common.property.IExtendedBlockState;
+import net.minecraftforge.common.property.IUnlistedProperty;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
 
@@ -42,8 +50,7 @@ import java.util.Random;
 
 /**
  * A dynamic block backed by a grug block script (#3168). Its script data lives in {@link
- * GrugDeclarations#blockDataByFileId}. Its placed and use exports and the chunk's copy of its
- * custom geometry land with the tests that read them.
+ * GrugDeclarations#blockDataByFileId}.
  */
 public class GrugBlock extends BlockContainer {
     public final long blockFileId;
@@ -183,6 +190,77 @@ public class GrugBlock extends BlockContainer {
                                     blockHandle, worldId, x, y, z, playerId)
                             : GrugBlockUse.use(blockHandle, worldId, x, y, z, playerId);
                 });
+    }
+
+    /** Whether any of the geometry is baked into the chunk, rather than drawn every frame. */
+    public boolean drawsChunkGeometry() {
+        return blockData().drawsChunkGeometry();
+    }
+
+    /** Whether the block declares which volumes its frame pass covers. */
+    public boolean drawsFrameRenderBounds() {
+        return blockData().frameRenderBounds;
+    }
+
+    /** Whether the custom geometry is drawn flat, declared by set_flat_lighting. */
+    public boolean drawsFlatLighting() {
+        return blockData().flatLighting;
+    }
+
+    @Override
+    protected BlockStateContainer createBlockState() {
+        return new ExtendedBlockState(
+                this, new IProperty<?>[0], new IUnlistedProperty<?>[] {GrugChunkGeometry.PROPERTY});
+    }
+
+    /**
+     * Runs a custom rendered block's {@code render()} for the chunk compile, or for the breaking
+     * overlay, and carries what it drew to the block's baked model.
+     */
+    @Override
+    public IBlockState getExtendedState(IBlockState state, IBlockAccess world, BlockPos pos) {
+        if (!(state instanceof IExtendedBlockState)
+                || !drawsCustomGeometry()
+                || !drawsChunkGeometry()) {
+            return state;
+        }
+        TileEntity tile = world.getTileEntity(pos);
+        if (!(tile instanceof GrugBlockEntity)) return state;
+        GrugBlockEntity blockEntity = (GrugBlockEntity) tile;
+        // A joined client's copy has no saved data until its first packet.
+        if (GrugSavedDataSync.awaitingFirstData(blockEntity)) return state;
+
+        GrugGeometry[] drawn = new GrugGeometry[1];
+        // Chunks compile on worker threads, and a block entity's init moves process-wide state
+        // around its call into the VM.
+        GrugEntities.runLocked(
+                () -> {
+                    // Asked with the lock held: this thread may have waited for it since before a
+                    // test's call started waiting on it, and would draw inside that call.
+                    if (Thread.currentThread() == GrugChunkGeometry.deferredThread) {
+                        GrugChunkGeometry.DEFERRED.add(pos.toImmutable());
+                    } else if (!blockEntity.isInvalid()) {
+                        drawn[0] =
+                                GrugBlockGeometry.draw(
+                                        blockEntity.getGrugEntityHandle(),
+                                        blockEntity.getRenderFnId(),
+                                        blockData().id
+                                                + " at "
+                                                + pos.getX()
+                                                + ", "
+                                                + pos.getY()
+                                                + ", "
+                                                + pos.getZ());
+                    }
+                });
+        if (drawn[0] == null) return state;
+
+        int visible = 0;
+        for (EnumFacing side : EnumFacing.values()) {
+            if (state.shouldSideBeRendered(world, pos, side)) visible |= 1 << side.getIndex();
+        }
+        return ((IExtendedBlockState) state)
+                .withProperty(GrugChunkGeometry.PROPERTY, new GrugChunkGeometry(drawn[0], visible));
     }
 
     public int getInventorySize() {

@@ -1425,7 +1425,11 @@ public class Forge1710Adapter extends GrugRecipeBookAdapter implements ModLoader
     }
 
     private static EnumCreatureType creatureType(String category) {
-        return EnumCreatureType.values()[GrugMobCap.indexOf(category)];
+        // The game's enum holds ambient between the passive and water categories.
+        EnumCreatureType[] byCategory = {
+            EnumCreatureType.monster, EnumCreatureType.creature, EnumCreatureType.waterCreature
+        };
+        return byCategory[GrugMobCap.indexOf(category)];
     }
 
     @Override
@@ -1447,7 +1451,8 @@ public class Forge1710Adapter extends GrugRecipeBookAdapter implements ModLoader
             dead[i] = player.isDead;
         }
         int chunks = GrugMobCap.eligibleChunks(xs, zs, dead);
-        return GrugMobCap.cap(GrugMobCap.indexOf(category), chunks);
+        // SpawnerAnimals keeps the older divisor of 256 with this version's caps.
+        return GrugMobCap.cap(creatureType(category).getMaxNumberOfCreature(), chunks, 256);
     }
 
     /** The mobs {@link #spawnMob} added, which the next room build removes. */

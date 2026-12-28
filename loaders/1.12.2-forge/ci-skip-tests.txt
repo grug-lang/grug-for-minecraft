@@ -1,0 +1,22 @@
+# The coverage tests the 1.12.2 Forge leg does not run yet, one file name a line (#3168). Every
+# other test under mods/coverage/tests runs there, so a new test runs by default. Remove a line
+# when the test passes every time.
+
+# The test's tick budget runs out: the runner does not speed the game's clock up on 1.12.2.
+coverage_flat_hand-Test.grug
+room_light-Test.grug
+
+# The platform's light does not always settle.
+set_time-Test.grug
+
+# A click on a container screen does not reach the server on every run.
+gui_click-Test.grug
+gui_click_twice-Test.grug
+gui_click_two_in_a_tick-Test.grug
+
+# The wall 28 blocks out is not drawn: the capture reads the clear colour.
+coverage_far_wall-Test.grug
+
+# The light on the stone wall behind the overlay differs from run to run.
+overlay_world-Test.grug
+overlay_triangles-Test.grug

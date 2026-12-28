@@ -10,15 +10,19 @@ import net.grug.minecraft.forge1122.block.entity.GrugBlockEntity;
 import net.grug.minecraft.forge1122.client.GrugClientModels1122;
 import net.grug.minecraft.forge1122.client.GrugFrameRenderer;
 import net.grug.minecraft.forge1122.client.GrugModelTextures;
+import net.grug.minecraft.forge1122.client.GrugOverlayHost;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugModTreeDefect;
 import net.grug.minecraft.grug.GrugModsWatcher;
+import net.grug.minecraft.grug.GrugOwnedScreens;
 import net.grug.minecraft.grug.GrugScreenshots;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiDownloadTerrain;
 import net.minecraft.client.gui.GuiMainMenu;
 import net.minecraft.client.renderer.EntityRenderer;
 import net.minecraft.client.settings.KeyBinding;
+import net.minecraft.client.tutorial.TutorialSteps;
+import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraftforge.client.event.RenderHandEvent;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.client.registry.ClientRegistry;
@@ -33,6 +37,7 @@ import org.lwjgl.opengl.DisplayMode;
 import org.lwjgl.opengl.GL11;
 
 import java.lang.reflect.Field;
+import java.util.Map;
 
 /**
  * Drives the test runner of a 1.12.2 client in CI, one client tick at a time (#3168), the way
@@ -112,13 +117,18 @@ public final class GrugClientHooks1122 {
     private final GrugCiWorldWait worldWait = GrugCiWorldWait.create();
     private boolean worldRequested = false;
     private boolean started = false;
-    private GrugTestRunner runner = null;
+
+    /** Written by the client thread and ticked by the integrated server's. */
+    private volatile GrugTestRunner runner = null;
+
     private boolean runnerFromCi = false;
 
     private GrugClientHooks1122() {}
 
     /** Registers the tick with Forge, from the layer's start. */
-    public static void install() {
+    public static void install(Map<String, Long> overlayFiles, Map<String, String> overlayMods) {
+        GrugOverlayHost.init(overlayFiles, overlayMods);
+        GrugClickBarrier1122.install();
         ClientRegistry.registerKeyBinding(RUN_TESTS_KEY);
         ClientRegistry.registerKeyBinding(FORCE_RESOLUTION_KEY);
         MinecraftForge.EVENT_BUS.register(new GrugClientHooks1122());
@@ -155,7 +165,10 @@ public final class GrugClientHooks1122 {
             Forge1122ClientAdapter.holdPlayerForTest(minecraft.player);
             return;
         }
+        Forge1122ClientAdapter.noteClientThread();
         Forge1122ClientAdapter.levelHeldPlayer(minecraft.player);
+        GrugOwnedScreens.runGameRemovals();
+        GrugOverlayHost.pollWorldKeys(minecraft);
         // A headless client is never the active window, and the menu the game would open for that
         // pauses the integrated server.
         minecraft.gameSettings.pauseOnLostFocus = false;
@@ -168,6 +181,7 @@ public final class GrugClientHooks1122 {
                     // The block atlas, the baked models and the language only change with the
                     // game's own resource reload.
                     GrugModelTextures.clear();
+                    GrugOverlayHost.reloadTextures();
                     minecraft.refreshResources();
                     break;
                 }
@@ -188,6 +202,7 @@ public final class GrugClientHooks1122 {
             startWhenReady(minecraft);
         }
         if (runner != null) {
+            hideNotificationsForRun(minecraft);
             tickRunner(minecraft);
         }
         if (minecraft.player != null && window.tick(KEYS)) {
@@ -196,18 +211,39 @@ public final class GrugClientHooks1122 {
         }
     }
 
+    /**
+     * One runner tick per tick of the integrated server, on its thread, where the test's world and
+     * player are.
+     */
+    @SubscribeEvent
+    public void onServerTick(TickEvent.ServerTickEvent event) {
+        GrugTestRunner current = runner;
+        if (event.phase != TickEvent.Phase.END || current == null || current.isFinished()) {
+            return;
+        }
+        GrugClickBarrier1122.apply();
+        Object player = GrugCore.getAdapter().testPlayer();
+        if (player instanceof EntityPlayerMP) {
+            current.tick(player);
+        }
+    }
+
+    /** The client's half of a run: ending it, which gives the window back. */
     private void tickRunner(Minecraft minecraft) {
         // Quitting to the title screen ends the run, which the end below then cleans up.
         runner.abandonOnLostWorld(minecraft.world != null);
-        if (minecraft.player != null) {
+        // With no integrated server there is no server tick to advance the run.
+        if (minecraft.getIntegratedServer() == null && minecraft.player != null) {
             runner.tick(minecraft.player);
-        } else {
+        }
+        if (minecraft.player == null) {
             runner.checkLevelReloadDeadline();
         }
         if (runner.isFinished()) {
             runner = null;
             restoreParticlesAfterRun(minecraft);
             restoreViewAfterRun(minecraft);
+            restoreTutorialAfterRun(minecraft);
             window.endRun();
             if (runnerFromCi) {
                 minecraft.shutdown();
@@ -228,6 +264,7 @@ public final class GrugClientHooks1122 {
     @SubscribeEvent
     public void onRenderTick(TickEvent.RenderTickEvent event) {
         if (event.phase == TickEvent.Phase.END) {
+            GrugOverlayHost.renderCurrent(Minecraft.getMinecraft());
             GrugCore.getAdapter().onFrameRendered();
             return;
         }
@@ -243,6 +280,28 @@ public final class GrugClientHooks1122 {
         // An open screen highlights the slot under the mouse, which a capture must not depend on.
         if (runner != null && !Mouse.isGrabbed()) {
             window.parkCursor();
+        }
+    }
+
+    /** The tutorial step a run found, put back when the run ends. */
+    private TutorialSteps savedTutorialStep = null;
+
+    /**
+     * Stops the tutorial and drops the game's toasts, which would land in a capture. Only setting
+     * the step keeps the tutorial's own tick from starting it again.
+     */
+    private void hideNotificationsForRun(Minecraft minecraft) {
+        if (savedTutorialStep == null) {
+            savedTutorialStep = minecraft.gameSettings.tutorialStep;
+            minecraft.getTutorial().setStep(TutorialSteps.NONE);
+        }
+        minecraft.getToastGui().clear();
+    }
+
+    private void restoreTutorialAfterRun(Minecraft minecraft) {
+        if (savedTutorialStep != null) {
+            minecraft.getTutorial().setStep(savedTutorialStep);
+            savedTutorialStep = null;
         }
     }
 

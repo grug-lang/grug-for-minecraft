@@ -1,43 +1,78 @@
 package net.grug.minecraft.forge1122;
 
+import net.grug.minecraft.core.GrugForcedNormalization;
 import net.grug.minecraft.core.GrugRenderSettle;
+import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.core.GrugTestBox;
 import net.grug.minecraft.core.GrugTestOrigin;
+import net.grug.minecraft.core.GrugTestPlayerMove;
 import net.grug.minecraft.core.GrugTestPlayerPin;
 import net.grug.minecraft.core.GrugTestPlayerSnap;
 import net.grug.minecraft.core.GrugTestScreens;
 import net.grug.minecraft.core.GrugUseBlockFace;
 import net.grug.minecraft.core.GrugWorldReady;
 import net.grug.minecraft.forge1122.block.GrugBlock;
+import net.grug.minecraft.forge1122.block.GrugChunkGeometry;
+import net.grug.minecraft.forge1122.client.GrugContainer1122;
+import net.grug.minecraft.forge1122.client.GrugOverlayHost;
+import net.grug.minecraft.forge1122.client.GrugOwnedScreenHost;
+import net.grug.minecraft.forge1122.client.GrugScreen1122;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugLevelKey;
+import net.grug.minecraft.grug.GrugOwnedScreen;
+import net.grug.minecraft.grug.GrugReference;
 import net.grug.minecraft.grug.GrugScreenshots;
 import net.grug.minecraft.grug.Vec3;
+import net.grug.minecraft.gui.GrugGuiBuilder;
 import net.minecraft.block.Block;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.audio.ISound;
+import net.minecraft.client.audio.PositionedSoundRecord;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.ScaledResolution;
+import net.minecraft.client.gui.inventory.GuiContainer;
 import net.minecraft.client.gui.inventory.GuiInventory;
 import net.minecraft.client.renderer.ItemRenderer;
+import net.minecraft.client.renderer.block.model.IBakedModel;
+import net.minecraft.client.settings.KeyBinding;
+import net.minecraft.client.util.ITooltipFlag;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.entity.player.InventoryPlayer;
+import net.minecraft.inventory.Container;
+import net.minecraft.inventory.IInventory;
+import net.minecraft.inventory.InventoryBasic;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.EnumFacing;
+import net.minecraft.util.EnumHand;
+import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.SoundCategory;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.util.text.TextComponentString;
 import net.minecraft.world.World;
+import net.minecraftforge.fml.common.FMLCommonHandler;
 
+import org.lwjgl.input.Keyboard;
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL12;
 
 import java.awt.image.BufferedImage;
 import java.lang.reflect.Field;
 import java.nio.ByteBuffer;
-import java.util.Random;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 
 /**
  * The 1.12.2 Forge adapter of a running client (#3168): everything that names a client-only class,
@@ -52,8 +87,18 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
     private double savedX, savedY, savedZ;
     private float savedYaw, savedPitch;
 
+    /**
+     * The world a test's fixture goes into: the integrated server's, which owns it and ticks its
+     * block entities, or the client's own when it has joined a server.
+     */
     @Override
     public Object getLevel() {
+        Object level = super.getLevel();
+        return level != null ? level : clientLevel();
+    }
+
+    @Override
+    public Object clientLevel() {
         return minecraft().world;
     }
 
@@ -90,9 +135,18 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
         return GrugLevelKey.ofNumber(((World) levelObj).provider.getDimension());
     }
 
+    /**
+     * The integrated server's player, which owns the inventory and health a test reads and writes,
+     * or the client's own when it has joined a server.
+     */
     @Override
     public Object testPlayer() {
-        return minecraft().player;
+        EntityPlayer local = minecraft().player;
+        MinecraftServer server = minecraft().getIntegratedServer();
+        if (local == null || server == null) return local;
+
+        EntityPlayer simulated = server.getPlayerList().getPlayerByUUID(local.getUniqueID());
+        return simulated != null ? simulated : local;
     }
 
     @Override
@@ -102,8 +156,15 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
     }
 
     @Override
+    public Vec3 testCamera() {
+        Object player = minecraft().player;
+        return player == null ? null : testPlayerEye(player);
+    }
+
+    @Override
     public Vec3 getTestOrigin() {
-        Object player = testPlayer();
+        // The camera is the client's, which the snap has moved before the server has heard of it.
+        Object player = minecraft().player;
         return player == null ? null : GrugTestOrigin.of(testPlayerEye(player));
     }
 
@@ -124,13 +185,25 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
         if (minecraft.world == null) {
             return false;
         }
-        // A test places its blocks in this client's own world, so no edit is owed to it.
-        return renderSettle.settledNow(handMoved(minecraft), true, screenIdentityForTest());
+        return renderSettle.settledNow(
+                handMoved(minecraft), blocksArrived(minecraft), screenIdentityForTest());
     }
 
     @Override
     public void onFrameRendered() {
         Minecraft minecraft = minecraft();
+        for (BlockPos pos = GrugChunkGeometry.DEFERRED.poll();
+                pos != null;
+                pos = GrugChunkGeometry.DEFERRED.poll()) {
+            if (minecraft.world != null) minecraft.world.markBlockRangeForRenderUpdate(pos, pos);
+        }
+        for (BlockPos pos = GrugChunkGeometry.RECEIVED.poll();
+                pos != null;
+                pos = GrugChunkGeometry.RECEIVED.poll()) {
+            if (minecraft.world == null) continue;
+            IBlockState state = minecraft.world.getBlockState(pos);
+            state.getBlock().getExtendedState(state, minecraft.world, pos);
+        }
         // The renderer has no chunk dispatcher to ask until it has been given a world.
         boolean chunkPending =
                 minecraft.world != null && !minecraft.renderGlobal.hasNoChunkUpdates();
@@ -149,6 +222,62 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
     @Override
     public void forgetSettledFrames() {
         renderSettle.reset();
+    }
+
+    /** How far around the player a test's blocks reach, sideways, down and up. */
+    private static final int SETTLE_REACH = 12;
+
+    private static final int SETTLE_BELOW = 4;
+
+    /**
+     * Whether the client holds the simulated world's blocks around the player, and the item that
+     * player holds. The server sends a change at the end of its tick, so a frame drawn before it
+     * arrives shows the world as it was.
+     */
+    /** The block entity a {@code load_nbt} made whose data the client has not shown yet. */
+    private TileEntity loadedUnseen;
+
+    @Override
+    void awaitLoaded(TileEntity loaded) {
+        loadedUnseen = loaded;
+    }
+
+    private boolean blocksArrived(Minecraft minecraft) {
+        // The player's own world, which after a travel is not the overworld getLevel() names.
+        Object server = testPlayer();
+        World simulated = server == null ? (World) getLevel() : ((EntityPlayer) server).world;
+        World drawn = minecraft.world;
+        if (simulated == drawn) return true;
+        if (loadedUnseen != null) {
+            TileEntity shown = drawn.getTileEntity(loadedUnseen.getPos());
+            if (!loadedUnseen.isInvalid()
+                    && (shown == null
+                            || !shown.writeToNBT(new NBTTagCompound())
+                                    .equals(loadedUnseen.writeToNBT(new NBTTagCompound())))) {
+                return false;
+            }
+            loadedUnseen = null;
+        }
+
+        EntityPlayer player = minecraft.player;
+        EntityPlayer serverPlayer = (EntityPlayer) testPlayer();
+        if (player == null || serverPlayer == null) return false;
+
+        if (!ItemStack.areItemStacksEqual(
+                player.getHeldItemMainhand(), serverPlayer.getHeldItemMainhand())) {
+            return false;
+        }
+        BlockPos centre = new BlockPos(player.posX, player.posY, player.posZ);
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        for (int dx = -SETTLE_REACH; dx <= SETTLE_REACH; dx++) {
+            for (int dy = -SETTLE_BELOW; dy <= SETTLE_REACH; dy++) {
+                for (int dz = -SETTLE_REACH; dz <= SETTLE_REACH; dz++) {
+                    pos.setPos(centre.getX() + dx, centre.getY() + dy, centre.getZ() + dz);
+                    if (simulated.getBlockState(pos) != drawn.getBlockState(pos)) return false;
+                }
+            }
+        }
+        return true;
     }
 
     private static boolean handMoved(Minecraft minecraft) {
@@ -224,38 +353,117 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
 
     @Override
     public void openInventory(Object playerObj) {
-        EntityPlayer player = (EntityPlayer) playerObj;
-        // A click belongs to the player's own container rather than to whatever was open before.
-        player.openContainer = player.inventoryContainer;
-        minecraft().displayGuiScreen(new GuiInventory(player));
+        onClientThread(
+                () -> {
+                    EntityPlayer player = minecraft().player;
+                    // A click belongs to the player's own container rather than to whatever was
+                    // open before.
+                    player.openContainer = player.inventoryContainer;
+                    minecraft().displayGuiScreen(new GuiInventory(player));
+                });
     }
 
     @Override
     public boolean isScreenOpenForTest() {
-        return minecraft().currentScreen != null;
+        return GrugTestScreens.isOpen(minecraft().currentScreen, GrugEmptyScreen1122.class);
     }
 
     @Override
     public long screenIdentityForTest() {
-        GuiScreen screen = minecraft().currentScreen;
-        return screen == null ? 0 : GrugTestScreens.identityOf(screen);
+        return isScreenOpenForTest() ? GrugTestScreens.identityOf(minecraft().currentScreen) : 0;
     }
 
     @Override
     public void setGuiScale(int scale) {
+        onClientThread(() -> applyGuiScale(scale));
+    }
+
+    private static void applyGuiScale(int scale) {
         Minecraft minecraft = minecraft();
         minecraft.gameSettings.guiScale = scale;
         GuiScreen screen = minecraft.currentScreen;
-        if (screen == null) {
+        if (!GrugTestScreens.isOpen(screen, GrugEmptyScreen1122.class)) {
             return;
         }
         ScaledResolution scaled = new ScaledResolution(minecraft);
         screen.setWorldAndResolution(minecraft, scaled.getScaledWidth(), scaled.getScaledHeight());
     }
 
+    private boolean normalizeWasOn;
+
+    private boolean rescaleNormalWasOn;
+
+    /** This version's GUI item draw uses fixed-function lighting, as every one before 1.20.6. */
+    @Override
+    public boolean canForceNormalizationForTest() {
+        return true;
+    }
+
+    /**
+     * As 1.2.5's: turns on the two capabilities that normalize normals, past the state manager, as
+     * a leak would, and keeps what each had.
+     */
+    @Override
+    public boolean forceNormalizationForTest() {
+        return askClientThread(
+                () -> {
+                    forcingNormalization = true;
+                    normalizeWasOn = GL11.glIsEnabled(GL11.GL_NORMALIZE);
+                    rescaleNormalWasOn = GL11.glIsEnabled(GL12.GL_RESCALE_NORMAL);
+                    GL11.glEnable(GL11.GL_NORMALIZE);
+                    GL11.glEnable(GL12.GL_RESCALE_NORMAL);
+                    return GL11.glIsEnabled(GL11.GL_NORMALIZE)
+                            & GL11.glIsEnabled(GL12.GL_RESCALE_NORMAL);
+                });
+    }
+
+    @Override
+    public boolean restoreNormalizationAfterTest() {
+        return askClientThread(
+                () -> {
+                    forcingNormalization = false;
+                    for (int capability :
+                            GrugForcedNormalization.capabilitiesToTurnOff(
+                                    normalizeWasOn,
+                                    rescaleNormalWasOn,
+                                    GL11.GL_NORMALIZE,
+                                    GL12.GL_RESCALE_NORMAL)) {
+                        GL11.glDisable(capability);
+                    }
+                    return GrugForcedNormalization.matchesFound(
+                            GL11.glIsEnabled(GL11.GL_NORMALIZE),
+                            GL11.glIsEnabled(GL12.GL_RESCALE_NORMAL),
+                            normalizeWasOn,
+                            rescaleNormalWasOn);
+                });
+    }
+
+    @Override
+    public boolean normalizationEnabledForTest() {
+        return askClientThread(
+                () -> {
+                    // A frame drawn since the force turned them off, and the overlay's draw turns
+                    // them on again, so what that draw sees is what is answered.
+                    applyForcedNormalization();
+                    return GL11.glIsEnabled(GL11.GL_NORMALIZE)
+                            & GL11.glIsEnabled(GL12.GL_RESCALE_NORMAL);
+                });
+    }
+
+    /** Whether a test asked for the normalizing capabilities to be on while the overlay draws. */
+    private static volatile boolean forcingNormalization = false;
+
+    /** Turns the normalizing capabilities on while a test forces them. */
+    public static void applyForcedNormalization() {
+        if (forcingNormalization) {
+            GL11.glEnable(GL11.GL_NORMALIZE);
+            GL11.glEnable(GL12.GL_RESCALE_NORMAL);
+        }
+    }
+
     @Override
     public void clearChatForTest() {
-        minecraft().ingameGUI.getChatGUI().clearChatMessages(true);
+        onClientThread(() -> minecraft().ingameGUI.getChatGUI().clearChatMessages(true));
     }
 
     @Override
@@ -277,17 +485,13 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
     }
 
     @Override
-    public void displayTickForTest(Object levelObj, double x, double y, double z, long seed) {
-        World world = (World) levelObj;
-        net.minecraft.util.math.BlockPos pos =
-                new net.minecraft.util.math.BlockPos(
-                        (int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z));
-        IBlockState state = world.getBlockState(pos);
-        state.getBlock().randomDisplayTick(state, world, pos, new Random(seed));
+    public BufferedImage captureScreenshot(double x1, double y1, double x2, double y2) {
+        AtomicReference<BufferedImage> image = new AtomicReference<BufferedImage>();
+        onClientThread(() -> image.set(readFrame(x1, y1, x2, y2)));
+        return image.get();
     }
 
-    @Override
-    public BufferedImage captureScreenshot(double x1, double y1, double x2, double y2) {
+    private static BufferedImage readFrame(double x1, double y1, double x2, double y2) {
         Minecraft minecraft = minecraft();
         int left = (int) x1;
         int top = (int) y1;
@@ -298,23 +502,8 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
             return captureFailed(
                     "the window is " + minecraft.displayWidth + "x" + minecraft.displayHeight);
         }
-        if (x1 < 0
-                || y1 < 0
-                || x2 > GrugScreenshots.WIDTH
-                || y2 > GrugScreenshots.HEIGHT
-                || right <= left
-                || bottom <= top) {
-            return captureFailed(
-                    "the rectangle ("
-                            + left
-                            + ","
-                            + top
-                            + ") to ("
-                            + right
-                            + ","
-                            + bottom
-                            + ") is empty or outside the frame");
-        }
+        String bad = GrugScreenshots.rectangleProblem(x1, y1, x2, y2);
+        if (bad != null) return captureFailed(bad);
         // Read from the client tick, after the previous frame was drawn and before the next one,
         // so the frame of interest is the one LWJGL 2 leaves in the back buffer.
         int width = right - left;
@@ -369,6 +558,8 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
             inventory.setInventorySlotContents(slot, ItemStack.EMPTY);
         }
         inventory.currentItem = 0;
+        // The selected slot is the client's to choose, and it tells the server, not the reverse.
+        onClientThread(() -> minecraft().player.inventory.currentItem = 0);
     }
 
     @Override
@@ -380,12 +571,32 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
 
     @Override
     public void closeOpenScreenForTest() {
-        minecraft().displayGuiScreen(null);
+        onClientThread(
+                () -> {
+                    EntityPlayer player = minecraft().player;
+                    if (player != null) {
+                        if (minecraft().currentScreen instanceof GuiContainer) {
+                            // Tells the server, which closes its container and drops what the
+                            // cursor holds.
+                            player.closeScreen();
+                        } else {
+                            player.openContainer = player.inventoryContainer;
+                        }
+                    }
+                    // Not null: a headless client is never the active window, so the game's focus
+                    // check would put its in-game menu up over the next frame. See
+                    // GrugEmptyScreen1122.
+                    minecraft().displayGuiScreen(new GrugEmptyScreen1122());
+                });
     }
 
     /** Moves the player to the centre of their block with a level view, and holds them there. */
     @Override
     public void snapPlayerForTestOnClient() {
+        onClientThread(this::snapPlayer);
+    }
+
+    private void snapPlayer() {
         EntityPlayer player = minecraft().player;
         if (player == null) {
             throw Grug.fatal(
@@ -416,9 +627,32 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
         }
         snapped = false;
         GrugTestPlayerPin.release();
-        EntityPlayer player = minecraft().player;
-        if (player != null) {
-            player.setPositionAndRotation(savedX, savedY, savedZ, savedYaw, savedPitch);
+        // Only a test that moved the player leaves the server's copy far off, which the client's
+        // own movement cannot bring back. A teleport nobody needs would reach the client after the
+        // next test's snap and turn its view.
+        Object server = testPlayer();
+        if (server instanceof EntityPlayerMP
+                && ((EntityPlayerMP) server).getDistanceSq(savedX, savedY, savedZ) > 4.0) {
+            moveServerPlayer(savedX, savedY, savedZ, savedYaw, savedPitch);
+        }
+        onClientThread(
+                () -> {
+                    EntityPlayer player = minecraft().player;
+                    if (player != null) {
+                        player.setPositionAndRotation(savedX, savedY, savedZ, savedYaw, savedPitch);
+                    }
+                });
+    }
+
+    /**
+     * Puts the server's copy of the player where the client was put, through the connection, which
+     * then measures the client's next movement packet from here rather than refusing it as a jump
+     * the server never saw.
+     */
+    private void moveServerPlayer(double x, double y, double z, float yaw, float pitch) {
+        Object server = testPlayer();
+        if (server instanceof EntityPlayerMP) {
+            ((EntityPlayerMP) server).connection.setPlayerLocation(x, y, z, yaw, pitch);
         }
     }
 
@@ -456,19 +690,551 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
         player.prevDistanceWalkedModified = 0.0F;
     }
 
+    /** The render thread, which the wait below lets into the grug state. */
+    private static volatile Thread clientThread = null;
+
+    static void noteClientThread() {
+        clientThread = Thread.currentThread();
+    }
+
+    /**
+     * Runs a task on the render thread and waits for it, because the runner advances on the
+     * integrated server's thread and the screen, the camera and the frame are the client's.
+     */
+    private static void onClientThread(Runnable task) {
+        Minecraft minecraft = minecraft();
+        if (minecraft.isCallingFromMinecraftThread()) {
+            task.run();
+            return;
+        }
+        CountDownLatch latch = new CountDownLatch(1);
+        AtomicReference<Throwable> thrown = new AtomicReference<Throwable>();
+        AtomicReference<String> raised = new AtomicReference<String>();
+        Runnable scheduled =
+                () -> {
+                    try {
+                        raised.set(Grug.errorRaisedBy(task));
+                    } catch (Throwable failure) {
+                        // The game's task queue would log this and carry on.
+                        thrown.set(failure);
+                    } finally {
+                        latch.countDown();
+                    }
+                };
+        // Scheduling is released too: the client runs its tasks while it holds the queue's
+        // monitor, and a task there may want the script lock (a chunk packet destroys a block
+        // entity's grug entity), so taking that monitor with the lock held deadlocks.
+        // Only the client thread may enter the state while this call waits, and a chunk rebuild
+        // it does in that time must not draw with a script, whose err would stop this call
+        // (#836).
+        GrugChunkGeometry.deferredThread = clientThread;
+        try {
+            Grug.runWithStateLockReleased(
+                    () -> {
+                        minecraft.addScheduledTask(scheduled);
+                        await(latch);
+                    },
+                    clientThread);
+        } finally {
+            GrugChunkGeometry.deferredThread = null;
+        }
+        if (thrown.get() != null) {
+            throw new RuntimeException("A task on the client thread failed", thrown.get());
+        }
+        // The client has no grug call to fail, so an error there is raised again on this one.
+        if (raised.get() != null) {
+            Grug.hostFunctionErrorHappened(Grug.statePtr, raised.get());
+        }
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            latch.await();
+        } catch (InterruptedException e) {
+            throw Grug.fatal("interrupted while waiting for the client thread", e);
+        }
+    }
+
+    @Override
+    public double textWidth(String text) {
+        return minecraft().fontRenderer.getStringWidth(text);
+    }
+
+    @Override
+    public String languageCode() {
+        return minecraft().gameSettings.language.toLowerCase(Locale.ROOT);
+    }
+
+    @Override
+    public List<String> itemTooltipLines(Object itemObj) {
+        ItemStack stack = new ItemStack((Item) itemObj);
+        List<String> raw = stack.getTooltip(minecraft().player, ITooltipFlag.TooltipFlags.NORMAL);
+        List<String> lines = new ArrayList<String>(raw.size());
+        for (int index = 0; index < raw.size(); index++) {
+            String colour = index == 0 ? stack.getRarity().color.toString() : "\u00a77";
+            lines.add(colour + raw.get(index));
+        }
+        return lines;
+    }
+
+    @Override
+    public boolean hasSound(String path) {
+        return minecraft().getSoundHandler().getAccessor(new ResourceLocation(path)) != null;
+    }
+
+    @Override
+    public void playUiSound(String path, double volume, double pitch) {
+        onClientThread(
+                () ->
+                        minecraft()
+                                .getSoundHandler()
+                                .playSound(
+                                        new PositionedSoundRecord(
+                                                new ResourceLocation(path),
+                                                SoundCategory.MASTER,
+                                                (float) volume,
+                                                (float) pitch,
+                                                false,
+                                                0,
+                                                ISound.AttenuationType.NONE,
+                                                0.0F,
+                                                0.0F,
+                                                0.0F)));
+    }
+
+    @Override
+    public void chatSend(String text) {
+        if (GrugReference.isCiChatSilenced()) {
+            logInfo(text);
+            return;
+        }
+        onClientThread(
+                () ->
+                        minecraft()
+                                .ingameGUI
+                                .getChatGUI()
+                                .printChatMessage(new TextComponentString(text)));
+    }
+
+    @Override
+    public boolean setPlayerPositionForTest(double x, double y, double z) {
+        AtomicReference<Boolean> moved = new AtomicReference<Boolean>(false);
+        onClientThread(() -> moved.set(movePlayer(x, y, z)));
+        // A test reads its player back from the server's copy, which the client's movement packet
+        // only reaches on a later tick.
+        Object server = testPlayer();
+        if (moved.get() && server instanceof EntityPlayerMP) {
+            EntityPlayerMP player = (EntityPlayerMP) server;
+            moveServerPlayer(x, y, z, player.rotationYaw, player.rotationPitch);
+        }
+        return moved.get();
+    }
+
+    private static boolean movePlayer(double x, double y, double z) {
+        Minecraft minecraft = minecraft();
+        EntityPlayer player = minecraft.player;
+        boolean hasWorld = minecraft.world != null;
+        boolean chunkLoaded =
+                hasWorld && minecraft.world.isBlockLoaded(new BlockPos(x, y, z), false);
+        if (!GrugTestPlayerMove.canMove(player != null, hasWorld, chunkLoaded)) {
+            return false;
+        }
+        player.setPositionAndRotation(x, y, z, player.rotationYaw, player.rotationPitch);
+        GrugTestPlayerPin.retarget(x, y, z);
+        return true;
+    }
+
+    /** {@link #onClientThread(Runnable)} for a question with an answer. */
+    private static <T> T askClientThread(Supplier<T> question) {
+        AtomicReference<T> answer = new AtomicReference<T>();
+        onClientThread(() -> answer.set(question.get()));
+        return answer.get();
+    }
+
+    /**
+     * Opens a block's GUI. The server's player takes a container over the server's block entity,
+     * and the client a matching one over its own copy, both under one window id, so that a click is
+     * the game's own window click.
+     */
+    @Override
+    public void openGui(Object playerObj, Object blockEntityObj, Object guiBuilderObj) {
+        TileEntity blockEntity = (TileEntity) blockEntityObj;
+        BlockPos pos = blockEntity.getPos();
+        GrugGuiBuilder layout = (GrugGuiBuilder) guiBuilderObj;
+        if (!(playerObj instanceof EntityPlayerMP)) {
+            GrugScreen1122.open(
+                    (EntityPlayer) playerObj,
+                    (IInventory) blockEntity,
+                    layout,
+                    pos.getX(),
+                    pos.getY(),
+                    pos.getZ());
+            return;
+        }
+
+        EntityPlayerMP player = (EntityPlayerMP) playerObj;
+        EntityPlayer local = minecraft().player;
+        if (local == null || !local.getUniqueID().equals(player.getUniqueID())) {
+            // A LAN guest's screen would otherwise open on the host.
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "GUI.open: Opening a GUI for a player other than the local one is not"
+                            + " supported yet.");
+            return;
+        }
+        GrugContainer1122 simulated =
+                new GrugContainer1122(
+                        player,
+                        (IInventory) blockEntity,
+                        layout,
+                        player.world,
+                        pos.getX(),
+                        pos.getY(),
+                        pos.getZ());
+        player.getNextWindowId();
+        int windowId = player.currentWindowId;
+        onClientThread(
+                () -> {
+                    TileEntity shown = minecraft().world.getTileEntity(pos);
+                    // Until the client has its block entity the screen shows a stand-in: a click
+                    // predicted on the server's own inventory would change the server's world.
+                    IInventory inventory =
+                            shown instanceof IInventory
+                                    ? (IInventory) shown
+                                    : new InventoryBasic(
+                                            "grug",
+                                            false,
+                                            ((IInventory) blockEntity).getSizeInventory());
+                    GrugScreen1122.open(
+                            minecraft().player,
+                            inventory,
+                            layout,
+                            pos.getX(),
+                            pos.getY(),
+                            pos.getZ());
+                    minecraft().player.openContainer.windowId = windowId;
+                });
+        simulated.windowId = windowId;
+        player.openContainer = simulated;
+        // Sends the client every slot, once its screen is there to hold them.
+        simulated.addListener(player);
+        GrugSavedDataSync.opened(blockEntity);
+    }
+
+    @Override
+    public boolean ownedScreensSupported() {
+        return true;
+    }
+
+    @Override
+    public void showOwnedScreen(GrugOwnedScreen screen) {
+        onClientThread(() -> minecraft().displayGuiScreen(new GrugOwnedScreenHost(screen)));
+    }
+
+    @Override
+    public void hideOwnedScreen(GrugOwnedScreen screen) {
+        onClientThread(() -> GrugOwnedScreenHost.hideIfShowing(screen));
+    }
+
+    @Override
+    public void pressWorldKey(int key, boolean ctrl) {
+        onClientThread(() -> GrugOverlayHost.pressWorldKey(key, ctrl));
+    }
+
+    @Override
+    public void pressGameKey(int key) {
+        onClientThread(
+                () -> {
+                    int code = GrugOverlayHost.keyIndex(key);
+                    KeyBinding.setKeyBindState(code, true);
+                    KeyBinding.onTick(code);
+                    KeyBinding.setKeyBindState(code, false);
+                });
+    }
+
+    @Override
+    public boolean pressScreenKey(int key, boolean ctrl, boolean shift, boolean release) {
+        return askClientThread(
+                () -> {
+                    GuiScreen screen = openScreenFor("press_screen_key");
+                    return screen != null
+                            && GrugOverlayHost.pressKey(screen, key, ctrl, shift, false, release);
+                });
+    }
+
+    @Override
+    public boolean pressScreenKeyAltgr(int key) {
+        return askClientThread(
+                () -> {
+                    GuiScreen screen = openScreenFor("press_screen_key_altgr");
+                    return screen != null && GrugOverlayHost.pressKeyAltgr(screen, key);
+                });
+    }
+
+    @Override
+    public boolean scrollScreen(double x, double y, double delta) {
+        return askClientThread(
+                () -> {
+                    GuiScreen screen = openScreenFor("scroll_screen");
+                    return screen != null
+                            && GrugOverlayHost.scrollThroughScreen(screen, (int) x, (int) y, delta);
+                });
+    }
+
+    @Override
+    public boolean clickScreen(double x, double y, double button) {
+        // A slot the test changed reaches the client with the next tick's sync. A press predicted
+        // on the old stacks is applied but refused afterwards, and the server then ignores the
+        // clicks that follow until the client confirms, so the client's menu is brought up to date.
+        Object server = testPlayer();
+        Container menu = server == null ? null : ((EntityPlayer) server).openContainer;
+        // While an earlier click of this tick is unapplied the server's menu is older than the
+        // client's prediction of it, which the copy would undo.
+        int windowId = menu == null || GrugClickBarrier1122.pending() ? 0 : menu.windowId;
+        List<ItemStack> stacks = new ArrayList<ItemStack>();
+        if (menu != null) {
+            for (ItemStack stack : menu.getInventory()) stacks.add(stack.copy());
+        }
+        return askClientThread(
+                () -> {
+                    Container shown = minecraft().player.openContainer;
+                    if (windowId != 0 && shown.windowId == windowId) {
+                        for (int slot = 0; slot < stacks.size(); slot++) {
+                            shown.putStackInSlot(slot, stacks.get(slot));
+                        }
+                    }
+                    GuiScreen screen = openScreenFor("click_screen");
+                    boolean taken =
+                            screen != null
+                                    && GrugOverlayHost.clickThroughScreen(
+                                            screen, (int) x, (int) y, (int) button);
+                    GrugClickBarrier1122.follow();
+                    return taken;
+                });
+    }
+
+    @Override
+    public void releaseScreen(double x, double y, double button) {
+        onClientThread(
+                () -> {
+                    GuiScreen screen = openScreenFor("release_screen", " to release on");
+                    if (screen != null) {
+                        GrugOverlayHost.releaseThroughScreen(
+                                screen, (int) x, (int) y, (int) button);
+                        GrugClickBarrier1122.follow();
+                    }
+                });
+    }
+
+    private static GuiScreen openScreenFor(String call) {
+        return openScreenFor(call, "");
+    }
+
+    /** As above, with what the refusal says the screen was needed for. */
+    private static GuiScreen openScreenFor(String call, String purpose) {
+        GuiScreen screen = minecraft().currentScreen;
+        // The empty screen stands for no screen, see GrugEmptyScreen1122.
+        if (screen == null || screen instanceof GrugEmptyScreen1122) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "TestTickContext." + call + ": There is no screen open" + purpose + ".");
+            return null;
+        }
+        return screen;
+    }
+
+    @Override
+    public void rebuildScreen() {
+        onClientThread(
+                () -> {
+                    GuiScreen screen = minecraft().currentScreen;
+                    if (!(screen instanceof GrugOwnedScreenHost)) {
+                        Grug.hostFunctionErrorHappened(
+                                Grug.statePtr,
+                                "TestTickContext.rebuild_screen: There is no mod screen open to"
+                                        + " rebuild.");
+                        return;
+                    }
+                    ((GrugOwnedScreenHost) screen).rebuild();
+                });
+    }
+
+    @Override
+    public double screenWidthForTest() {
+        return askClientThread(
+                () -> {
+                    GuiScreen screen = minecraft().currentScreen;
+                    return screen == null ? 0.0 : (double) screen.width;
+                });
+    }
+
+    @Override
+    public double guiLeftForTest() {
+        return askClientThread(
+                () -> {
+                    GuiScreen screen = minecraft().currentScreen;
+                    return screen instanceof GuiContainer
+                            ? (double) ((GuiContainer) screen).getGuiLeft()
+                            : 0.0;
+                });
+    }
+
+    @Override
+    public double guiTopForTest() {
+        return askClientThread(
+                () -> {
+                    GuiScreen screen = minecraft().currentScreen;
+                    return screen instanceof GuiContainer
+                            ? (double) ((GuiContainer) screen).getGuiTop()
+                            : 0.0;
+                });
+    }
+
+    @Override
+    public double guiWidthForTest() {
+        return askClientThread(
+                () -> {
+                    GuiScreen screen = minecraft().currentScreen;
+                    if (screen instanceof GrugOwnedScreenHost) return (double) screen.width;
+                    return screen instanceof GuiContainer
+                            ? (double) ((GuiContainer) screen).getXSize()
+                            : 0.0;
+                });
+    }
+
+    @Override
+    public double guiHeightForTest() {
+        return askClientThread(
+                () -> {
+                    GuiScreen screen = minecraft().currentScreen;
+                    if (screen instanceof GrugOwnedScreenHost) return (double) screen.height;
+                    return screen instanceof GuiContainer
+                            ? (double) ((GuiContainer) screen).getYSize()
+                            : 0.0;
+                });
+    }
+
+    @Override
+    public boolean repeatEventsEnabled() {
+        return Keyboard.areRepeatEventsEnabled();
+    }
+
+    /**
+     * The name the server's world has, since a client's own world is named {@code MpServer} and a
+     * frame pass must answer what a test on the server reads.
+     */
+    @Override
+    public String levelName(Object levelObj) {
+        World level = (World) levelObj;
+        MinecraftServer server = FMLCommonHandler.instance().getMinecraftServerInstance();
+        if (!level.isRemote || server == null) {
+            return super.levelName(levelObj);
+        }
+        return super.levelName(server.getWorld(0));
+    }
+
+    /**
+     * The server's own travel, with no portal built at the far end: a portal would pull the player
+     * back once its countdown ran out.
+     */
+    @Override
+    public boolean setDimensionForTest(String dimension) {
+        GrugLevelKey.Parsed parsed = GrugLevelKey.parse(dimension);
+        Object server = testPlayer();
+        if (parsed == null
+                || !parsed.numbered()
+                || parsed.number() < -1
+                || parsed.number() > 1
+                || !(server instanceof EntityPlayerMP)) {
+            return false;
+        }
+        EntityPlayerMP player = (EntityPlayerMP) server;
+        if (player.dimension != parsed.number()) {
+            player.changeDimension(parsed.number(), (world, entity, yaw) -> {});
+            // The pin would otherwise hold the client at the coordinates of the level it left.
+            GrugTestPlayerPin.retarget(player.posX, player.posY, player.posZ);
+        }
+        return player.dimension == parsed.number();
+    }
+
+    @Override
+    public boolean clientBlockEntityPresent(double x, double y, double z) {
+        BlockPos pos = new BlockPos(floor(x), floor(y), floor(z));
+        return askClientThread(
+                () -> minecraft().world != null && minecraft().world.getTileEntity(pos) != null);
+    }
+
+    @Override
+    public Object carriedItem() {
+        return askClientThread(
+                () -> {
+                    ItemStack stack = minecraft().player.inventory.getItemStack();
+                    return stack.isEmpty() ? null : (Object) stack.getItem();
+                });
+    }
+
+    /** The stack on the cursor is the server's to answer a click with, so both sides hold it. */
+    @Override
+    public void setCarriedItem(Object itemObj) {
+        Object server = testPlayer();
+        if (server instanceof EntityPlayerMP) {
+            ((EntityPlayerMP) server).inventory.setItemStack(stackOf((Item) itemObj));
+        }
+        onClientThread(() -> minecraft().player.inventory.setItemStack(stackOf((Item) itemObj)));
+    }
+
+    @Override
+    public void deleteCarriedItem() {
+        setCarriedItem(null);
+    }
+
+    private static int floor(double value) {
+        return (int) Math.floor(value);
+    }
+
+    private static ItemStack stackOf(Item item) {
+        return item == null ? ItemStack.EMPTY : new ItemStack(item);
+    }
+
     private static Minecraft minecraft() {
         return Minecraft.getMinecraft();
     }
 
-    /** A click on the fixture, which lives in this client's world, so its script runs here. */
+    /** A click on the fixture, run on the server, which owns the block and the held stack. */
     @Override
     public void useBlockForTest(Object levelObj, double x, double y, double z) {
         if (refuseWithoutAClient("TestTickContext.use_block")) return;
-        World world = (World) levelObj;
-        EntityPlayer player = minecraft().player;
+        // A right-click is the player's whichever copy of the level the test named.
+        World world = (World) simulated(levelObj);
+        EntityPlayer player = (EntityPlayer) testPlayer();
         BlockPos pos = new BlockPos((int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z));
         Block block = world.getBlockState(pos).getBlock();
-        if (block instanceof GrugBlock && ((GrugBlock) block).use(world, pos, player, false)) {
+        IBlockState state = world.getBlockState(pos);
+        // The two runs of a real click, in its order: the client's prediction on its own copy,
+        // then the server's.
+        if (block instanceof GrugBlock) {
+            onClientThread(
+                    () -> {
+                        World client = minecraft().world;
+                        if (client != world
+                                && client.provider.getDimension() == world.provider.getDimension()
+                                && client.getBlockState(pos).getBlock() == block) {
+                            ((GrugBlock) block).use(client, pos, minecraft().player, true);
+                        }
+                    });
+        }
+        if (block instanceof GrugBlock
+                ? ((GrugBlock) block).use(world, pos, player, false)
+                : block.onBlockActivated(
+                        world,
+                        pos,
+                        state,
+                        player,
+                        EnumHand.MAIN_HAND,
+                        EnumFacing.UP,
+                        0.5f,
+                        0.5f,
+                        0.5f)) {
             return;
         }
         ItemStack held = player.getHeldItemMainhand();
@@ -478,7 +1244,10 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
         EnumFacing face =
                 EnumFacing.values()[
                         GrugUseBlockFace.face(
-                                testPlayerEye(player), pos.getX(), pos.getY(), pos.getZ())];
+                                testPlayerEye(minecraft().player),
+                                pos.getX(),
+                                pos.getY(),
+                                pos.getZ())];
         BlockPos target = pos.offset(face);
         if (held.getItem() instanceof ItemBlock) {
             Block placedBlock = ((ItemBlock) held.getItem()).getBlock();
@@ -487,6 +1256,44 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
                 ((GrugBlock) placedBlock).placed(world, target, player);
             }
         }
+    }
+
+    /**
+     * The crack is drawn from the block's model, whose quads for no one side are the ones a render
+     * export drew. A plain cube keeps all of its quads on the sides.
+     */
+    @Override
+    public boolean miningCrackForTest(Object levelObj, double x, double y, double z) {
+        if (refuseWithoutAClient("TestTickContext.mining_crack")) return false;
+        BlockPos pos = new BlockPos(floor(x), floor(y), floor(z));
+        return askClientThread(
+                () -> {
+                    World world = minecraft().world;
+                    IBlockState state = world.getBlockState(pos);
+                    if (state.getBlock().isAir(state, world, pos)) {
+                        Grug.hostFunctionErrorHappened(
+                                Grug.statePtr,
+                                "TestTickContext.mining_crack: There is no block at "
+                                        + pos.getX()
+                                        + ", "
+                                        + pos.getY()
+                                        + ", "
+                                        + pos.getZ()
+                                        + ".");
+                        return false;
+                    }
+                    IBakedModel model =
+                            minecraft().getBlockRendererDispatcher().getModelForState(state);
+                    // Drawn now rather than deferred, since the answer is wanted here.
+                    Thread deferred = GrugChunkGeometry.deferredThread;
+                    GrugChunkGeometry.deferredThread = null;
+                    try {
+                        IBlockState drawn = state.getBlock().getExtendedState(state, world, pos);
+                        return !model.getQuads(drawn, null, 0).isEmpty();
+                    } finally {
+                        GrugChunkGeometry.deferredThread = deferred;
+                    }
+                });
     }
 
     @Override

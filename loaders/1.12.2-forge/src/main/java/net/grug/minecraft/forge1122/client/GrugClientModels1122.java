@@ -1,19 +1,28 @@
 package net.grug.minecraft.forge1122.client;
 
 import net.grug.minecraft.core.GrugCore;
+import net.grug.minecraft.forge1122.block.GrugBlock;
 import net.grug.minecraft.forge1122.block.GrugBlocks1122;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugGenerated;
+import net.grug.minecraft.grug.GrugPngImage;
 import net.minecraft.block.Block;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.block.model.IBakedModel;
 import net.minecraft.client.renderer.block.model.ModelResourceLocation;
+import net.minecraft.client.renderer.texture.TextureMap;
 import net.minecraft.client.resources.IResourcePack;
 import net.minecraft.item.Item;
+import net.minecraft.util.ResourceLocation;
+import net.minecraftforge.client.event.ModelBakeEvent;
 import net.minecraftforge.client.event.ModelRegistryEvent;
+import net.minecraftforge.client.event.TextureStitchEvent;
 import net.minecraftforge.client.model.ModelLoader;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 
+import java.awt.image.BufferedImage;
+import java.io.File;
 import java.lang.reflect.Field;
 import java.util.List;
 
@@ -42,6 +51,61 @@ public final class GrugClientModels1122 {
         for (Item item : GrugBlocks1122.registeredItems()) {
             ModelLoader.setCustomModelResourceLocation(
                     item, 0, new ModelResourceLocation(item.getRegistryName(), "inventory"));
+        }
+    }
+
+    /** A model face that {@code draw_model} draws into a chunk is a sprite of the block atlas. */
+    @SubscribeEvent
+    public static void stitchModelTextures(TextureStitchEvent.Pre event) {
+        File[] mods = GrugCore.getAdapter().getGrugModsDirectory().listFiles();
+        if (mods == null) return;
+        for (File mod : mods) {
+            File[] namespaces = new File(mod, "assets").listFiles();
+            if (namespaces == null) continue;
+            for (File namespace : namespaces) {
+                stitch(
+                        event.getMap(),
+                        new File(namespace, "textures/block"),
+                        namespace.getName() + ":block/");
+            }
+        }
+    }
+
+    /**
+     * The atlas of this version holds square textures, and strips of square frames that a {@code
+     * .mcmeta} beside them animates, so any other is left out.
+     */
+    private static void stitch(TextureMap map, File directory, String prefix) {
+        File[] files = directory.listFiles();
+        if (files == null) return;
+        for (File file : files) {
+            String name = file.getName();
+            if (file.isDirectory()) {
+                stitch(map, file, prefix + name + "/");
+            } else if (name.endsWith(".png")) {
+                BufferedImage image = GrugPngImage.decode(file);
+                boolean animated = new File(file.getPath() + ".mcmeta").isFile();
+                if (image != null
+                        && (animated
+                                ? image.getHeight() % image.getWidth() == 0
+                                : image.getWidth() == image.getHeight())) {
+                    map.registerSprite(
+                            new ResourceLocation(prefix + name.substring(0, name.length() - 4)));
+                }
+            }
+        }
+    }
+
+    @SubscribeEvent
+    public static void wrapCustomModels(ModelBakeEvent event) {
+        for (Block block : GrugBlocks1122.registered()) {
+            if (!((GrugBlock) block).drawsCustomGeometry()) continue;
+            ModelResourceLocation location =
+                    new ModelResourceLocation(block.getRegistryName(), "normal");
+            IBakedModel original = event.getModelRegistry().getObject(location);
+            if (original != null) {
+                event.getModelRegistry().putObject(location, new GrugBakedModel1122(original));
+            }
         }
     }
 

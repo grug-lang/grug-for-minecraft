@@ -32,6 +32,7 @@ public final class GrugBlockEntityNbtAccess1122 implements GrugBlockEntityNbt.Ac
         TileEntity loaded = TileEntity.create(world, (NBTTagCompound) compound);
         world.setTileEntity(pos, loaded);
         GrugCore.getAdapter().redraw(loaded);
+        ((Forge1122Adapter) GrugCore.getAdapter()).awaitLoaded(loaded);
     }
 
     @Override
@@ -51,16 +52,17 @@ public final class GrugBlockEntityNbtAccess1122 implements GrugBlockEntityNbt.Ac
 
     @Override
     public Object getCompound(Object compound, String key) {
-        return ((NBTTagCompound) compound).getCompoundTag(key);
+        // getCompoundTag answers an empty compound for a key of another type, which would drop the
+        // edit without a word, so the tag itself is cast.
+        NBTBase tag = ((NBTTagCompound) compound).getTag(key);
+        return tag == null ? new NBTTagCompound() : (NBTTagCompound) tag;
     }
 
-    /**
-     * The lists this walk reaches hold compounds, so the element type is the compound one: this
-     * version's {@code getTagList} takes the type it expects.
-     */
+    /** As for a compound: {@code getTagList} answers an empty list for another type. */
     @Override
     public Object getList(Object compound, String key) {
-        return ((NBTTagCompound) compound).getTagList(key, 10);
+        NBTBase tag = ((NBTTagCompound) compound).getTag(key);
+        return tag == null ? new NBTTagList() : (NBTTagList) tag;
     }
 
     @Override

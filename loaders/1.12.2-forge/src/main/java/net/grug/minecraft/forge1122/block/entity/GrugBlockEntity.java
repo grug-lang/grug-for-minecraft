@@ -3,6 +3,7 @@ package net.grug.minecraft.forge1122.block.entity;
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.forge1122.block.GrugBlock;
+import net.grug.minecraft.forge1122.block.GrugChunkGeometry;
 import net.grug.minecraft.grug.ExportFns;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugEntities;
@@ -16,12 +17,16 @@ import net.grug.minecraft.grug.GrugSavedStrings;
 import net.minecraft.block.Block;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.inventory.IInventory;
+import net.minecraft.inventory.InventoryBasic;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
+import net.minecraft.network.NetworkManager;
+import net.minecraft.network.play.server.SPacketUpdateTileEntity;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.ITickable;
 import net.minecraft.util.NonNullList;
+import net.minecraft.util.math.AxisAlignedBB;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -49,6 +54,9 @@ public class GrugBlockEntity extends TileEntity
      * The host entities this block entity's member scope created, rooted here so they live exactly
      * as long as the block entity and are freed with it.
      */
+    /** Marks an update packet that asks the client to build the block's mesh again. */
+    public static final String REDRAW_TAG = "GrugRedraw";
+
     public final List<GrugObject> childEntities = new ArrayList<GrugObject>();
 
     /**
@@ -201,6 +209,43 @@ public class GrugBlockEntity extends TileEntity
         markDirty();
     }
 
+    /** The one-slot view of the crafting result that a GUI's result slot reads. */
+    private final IInventory resultInventory =
+            new InventoryBasic("Crafting Result", false, 1) {
+                @Override
+                public ItemStack getStackInSlot(int slot) {
+                    return result;
+                }
+
+                @Override
+                public ItemStack decrStackSize(int slot, int amount) {
+                    ItemStack removed = result.splitStack(amount);
+                    GrugBlockEntity.this.markDirty();
+                    return removed;
+                }
+
+                @Override
+                public ItemStack removeStackFromSlot(int slot) {
+                    ItemStack removed = result;
+                    result = ItemStack.EMPTY;
+                    return removed;
+                }
+
+                @Override
+                public void setInventorySlotContents(int slot, ItemStack stack) {
+                    setResultStack(stack);
+                }
+
+                @Override
+                public boolean isEmpty() {
+                    return result.isEmpty();
+                }
+            };
+
+    public IInventory getResultInventory() {
+        return resultInventory;
+    }
+
     /** A player, or a script standing in for one, took from the crafting result. */
     public void notifyOutputTaken(int amount) {
         initGrug();
@@ -350,6 +395,28 @@ public class GrugBlockEntity extends TileEntity
         GrugSavedDataSync.changed(this);
     }
 
+    /** What a client is sent with the chunk: everything, since its frame pass reads any of it. */
+    @Override
+    public NBTTagCompound getUpdateTag() {
+        return writeToNBT(new NBTTagCompound());
+    }
+
+    @Override
+    public SPacketUpdateTileEntity getUpdatePacket() {
+        return new SPacketUpdateTileEntity(pos, 0, getUpdateTag());
+    }
+
+    @Override
+    public void onDataPacket(NetworkManager network, SPacketUpdateTileEntity packet) {
+        // A chunk built while the copy waited for its first data drew none of the block.
+        boolean first = GrugSavedDataSync.awaitingFirstData(this);
+        readFromNBT(packet.getNbtCompound());
+        if (first || packet.getNbtCompound().getBoolean(REDRAW_TAG)) {
+            world.markBlockRangeForRenderUpdate(pos, pos);
+        }
+        GrugChunkGeometry.RECEIVED.add(pos);
+    }
+
     @Override
     public void readFromNBT(NBTTagCompound nbt) {
         super.readFromNBT(nbt);
@@ -376,32 +443,35 @@ public class GrugBlockEntity extends TileEntity
      * block: on_break reads its slots when the world already holds air.
      */
     private void writeSlots(NBTTagCompound nbt) {
-        if (slots != null) {
-            NBTTagList list = new NBTTagList();
-            for (int slot = 0; slot < slots.size(); slot++) {
-                if (slots.get(slot).isEmpty()) continue;
-                NBTTagCompound item = slots.get(slot).writeToNBT(new NBTTagCompound());
-                item.setInteger("Slot", slot);
-                list.appendTag(item);
-            }
-            nbt.setInteger("InventorySize", slots.size());
-            nbt.setTag("Items", list);
+        NonNullList<ItemStack> saved = slots();
+        NBTTagList list = new NBTTagList();
+        for (int slot = 0; slot < saved.size(); slot++) {
+            if (saved.get(slot).isEmpty()) continue;
+            NBTTagCompound item = saved.get(slot).writeToNBT(new NBTTagCompound());
+            item.setInteger("Slot", slot);
+            list.appendTag(item);
         }
+        // A tile with no world to size itself from leaves the size out, so a load sizes it later.
+        if (slots != null) {
+            nbt.setInteger("GrugInvSize", saved.size());
+        }
+        nbt.setTag("Items", list);
         if (!result.isEmpty()) {
-            nbt.setTag("Result", result.writeToNBT(new NBTTagCompound()));
+            nbt.setTag("GrugResult", result.writeToNBT(new NBTTagCompound()));
         }
     }
 
     private void readSlots(NBTTagCompound nbt) {
-        result = new ItemStack(nbt.getCompoundTag("Result"));
+        result = new ItemStack(nbt.getCompoundTag("GrugResult"));
         slots = null;
-        if (!nbt.hasKey("InventorySize")) return;
+        if (!nbt.hasKey("GrugInvSize")) return;
 
-        slots = NonNullList.withSize(nbt.getInteger("InventorySize"), ItemStack.EMPTY);
+        slots = NonNullList.withSize(nbt.getInteger("GrugInvSize"), ItemStack.EMPTY);
         NBTTagList list = nbt.getTagList("Items", 10);
         for (int i = 0; i < list.tagCount(); i++) {
             NBTTagCompound item = list.getCompoundTagAt(i);
-            slots.set(item.getInteger("Slot"), new ItemStack(item));
+            int slot = item.getInteger("Slot");
+            if (slot >= 0 && slot < slots.size()) slots.set(slot, new ItemStack(item));
         }
     }
 
@@ -516,5 +586,62 @@ public class GrugBlockEntity extends TileEntity
             lists.put(listTag.getString("Name"), records);
         }
         GrugSavedLists.replace(this, lists);
+    }
+
+    private long renderFnId = Grug.INVALID_GRUG_EXPORT_FN_ID;
+    private long frameRenderFnId = Grug.INVALID_GRUG_EXPORT_FN_ID;
+    private long boundsFnId = Grug.INVALID_GRUG_EXPORT_FN_ID;
+    private boolean renderFnIdsResolved = false;
+
+    public long getRenderFnId() {
+        resolveRenderFnIds();
+        return renderFnId;
+    }
+
+    public long getFrameRenderFnId() {
+        resolveRenderFnIds();
+        return frameRenderFnId;
+    }
+
+    public long getBoundsFnId() {
+        resolveRenderFnIds();
+        return boundsFnId;
+    }
+
+    /** These are asked for every frame, so they are looked up once. */
+    private void resolveRenderFnIds() {
+        if (renderFnIdsResolved) return;
+        renderFnId = Grug.getExportFnId("BlockEntity", "render");
+        frameRenderFnId = Grug.getExportFnId("BlockEntity", "render_frame");
+        boundsFnId = Grug.getExportFnId("BlockEntity", "render_bounds");
+        renderFnIdsResolved = true;
+    }
+
+    /**
+     * Unbounded for a block that declared its own render bounds, so that the frame renderer visits
+     * it however far its own block is, and culls the declared volume itself.
+     */
+    @Override
+    public double getMaxRenderDistanceSquared() {
+        return declaresRenderBounds() ? Double.MAX_VALUE : super.getMaxRenderDistanceSquared();
+    }
+
+    /**
+     * A box no frustum culls. {@code INFINITE_EXTENT_AABB} does not do that: a plane with a zero
+     * coefficient, as a level camera has, multiplies it by infinity and culls the block entity.
+     */
+    private static final AxisAlignedBB EVERYWHERE =
+            new AxisAlignedBB(-3.0e7, -3.0e7, -3.0e7, 3.0e7, 3.0e7, 3.0e7);
+
+    /** Every other block gets one block of margin, so a frame just past its block is not culled. */
+    @Override
+    public AxisAlignedBB getRenderBoundingBox() {
+        if (declaresRenderBounds()) return EVERYWHERE;
+        return new AxisAlignedBB(getPos().add(-1, -1, -1), getPos().add(2, 2, 2));
+    }
+
+    private boolean declaresRenderBounds() {
+        Block block = getBlockType();
+        return block instanceof GrugBlock && ((GrugBlock) block).drawsFrameRenderBounds();
     }
 }
