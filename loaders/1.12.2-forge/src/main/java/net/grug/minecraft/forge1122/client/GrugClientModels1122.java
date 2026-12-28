@@ -82,13 +82,16 @@ public final class GrugClientModels1122 {
                                     + "/textures/"
                                     + name.getPath()
                                     + ".png");
-            if (file != null && stitchable(file)) event.getMap().registerSprite(name);
+            if (file != null && stitchable(file, name.getPath().startsWith("block/"))) {
+                event.getMap().registerSprite(name);
+            }
         }
     }
 
     /**
      * The atlas of this version holds square textures, and strips of square frames that a {@code
-     * .mcmeta} beside them animates, so any other is left out.
+     * .mcmeta} beside them animates. The resource pack stretches a still one to a square, so only a
+     * strip of other frames is left out.
      */
     private static void stitch(TextureMap map, File directory, String prefix) {
         File[] files = directory.listFiles();
@@ -97,25 +100,26 @@ public final class GrugClientModels1122 {
             String name = file.getName();
             if (file.isDirectory()) {
                 stitch(map, file, prefix + name + "/");
-            } else if (name.endsWith(".png") && stitchable(file)) {
+            } else if (name.endsWith(".png") && stitchable(file, true)) {
                 map.registerSprite(
                         new ResourceLocation(prefix + name.substring(0, name.length() - 4)));
             }
         }
     }
 
-    private static boolean stitchable(File file) {
+    private static boolean stitchable(File file, boolean squared) {
         if (!file.isFile()) return false;
         BufferedImage image = GrugPngImage.decode(file);
         if (image == null) return false;
         return new File(file.getPath() + ".mcmeta").isFile()
                 ? image.getHeight() % image.getWidth() == 0
-                : image.getWidth() == image.getHeight();
+                : squared || image.getWidth() == image.getHeight();
     }
 
     @SubscribeEvent
     public static void wrapCustomModels(ModelBakeEvent event) {
         for (Block block : GrugBlocks1122.registered()) {
+            if (((GrugBlock) block).drawsFlatLighting()) wrapFlatItem(event, block);
             if (!((GrugBlock) block).drawsCustomGeometry()) continue;
             ModelResourceLocation location =
                     new ModelResourceLocation(block.getRegistryName(), "normal");
@@ -124,6 +128,17 @@ public final class GrugClientModels1122 {
                 event.getModelRegistry().putObject(location, new GrugBakedModel1122(original));
             }
         }
+    }
+
+    /** A block with flat lighting is unshaded as an item too, the one in a hand included. */
+    private static void wrapFlatItem(ModelBakeEvent event, Block block) {
+        ModelResourceLocation location =
+                new ModelResourceLocation(block.getRegistryName(), "inventory");
+        IBakedModel original = event.getModelRegistry().getObject(location);
+        if (original == null) return;
+        event.getModelRegistry().putObject(location, new GrugFlatItemModel1122(original));
+        Item.getItemFromBlock(block)
+                .setTileEntityItemStackRenderer(new GrugFlatItemRenderer1122(original));
     }
 
     /**

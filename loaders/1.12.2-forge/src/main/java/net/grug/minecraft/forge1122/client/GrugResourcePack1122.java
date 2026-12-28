@@ -1,6 +1,7 @@
 package net.grug.minecraft.forge1122.client;
 
 import net.grug.minecraft.grug.GrugGenerated;
+import net.grug.minecraft.grug.GrugPngImage;
 import net.grug.minecraft.grug.GrugResourceIndex;
 import net.minecraft.client.resources.IResourcePack;
 import net.minecraft.client.resources.data.IMetadataSection;
@@ -9,6 +10,7 @@ import net.minecraft.util.ResourceLocation;
 
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileNotFoundException;
@@ -16,6 +18,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.HashSet;
 import java.util.Set;
+
+import javax.imageio.ImageIO;
 
 /**
  * Serves the mods tree's {@code assets} to 1.12.2's resource manager (#3168): textures and models
@@ -66,7 +70,35 @@ public final class GrugResourcePack1122 implements IResourcePack {
         if (path.startsWith("blockstates/")) {
             return new ByteArrayInputStream(GrugResourceIndex.legacyBlockstate(file));
         }
+        if (path.startsWith("textures/block/") && path.endsWith(".png")) {
+            byte[] squared = squared(file);
+            if (squared != null) return new ByteArrayInputStream(squared);
+        }
         return new FileInputStream(file);
+    }
+
+    /**
+     * A still texture that is not square, stretched to a square, or null to serve the file as it
+     * is. This version's block atlas refuses any other shape, and a model addresses a texture by
+     * fractions of it, so the stretch leaves every face showing the same texels.
+     */
+    private static byte[] squared(File file) throws IOException {
+        if (new File(file.getPath() + ".mcmeta").isFile()) return null;
+        BufferedImage image = GrugPngImage.decode(file);
+        if (image == null || image.getWidth() == image.getHeight()) return null;
+        int side = Math.max(image.getWidth(), image.getHeight());
+        BufferedImage square = new BufferedImage(side, side, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < side; y++) {
+            for (int x = 0; x < side; x++) {
+                square.setRGB(
+                        x,
+                        y,
+                        image.getRGB(x * image.getWidth() / side, y * image.getHeight() / side));
+            }
+        }
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        ImageIO.write(square, "png", bytes);
+        return bytes.toByteArray();
     }
 
     @Override

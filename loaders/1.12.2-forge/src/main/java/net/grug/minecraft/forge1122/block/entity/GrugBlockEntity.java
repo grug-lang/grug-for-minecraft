@@ -437,7 +437,11 @@ public class GrugBlockEntity extends TileEntity
         boolean first = GrugSavedDataSync.awaitingFirstData(this);
         readFromNBT(packet.getNbtCompound());
         GrugSavedDataSync.clientCopyReceived(this);
-        if (first || packet.getNbtCompound().getBoolean(REDRAW_TAG)) {
+        // The data replaced what this copy held, a number its own mesh render saved included, so
+        // a block that bakes geometry is rebuilt, which saves that number again.
+        if (first
+                || packet.getNbtCompound().getBoolean(REDRAW_TAG)
+                || ((GrugBlock) getBlockType()).drawsChunkGeometry()) {
             world.markBlockRangeForRenderUpdate(pos, pos);
         }
         GrugChunkGeometry.RECEIVED.add(pos);
