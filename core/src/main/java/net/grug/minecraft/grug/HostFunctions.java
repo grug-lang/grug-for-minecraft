@@ -3304,7 +3304,9 @@ public class HostFunctions extends PendingHostFunctions {
                                     if (hasSlot("GUI.add_slot_filter", builder, slot)) {
                                         builder.widgets.filters.add(
                                                 new GrugGuiWidgets.Filter(
-                                                        (int) slot, item, (int) max));
+                                                        (int) slot,
+                                                        GrugCore.getAdapter().canonicalItem(item),
+                                                        (int) max));
                                     }
                                 }));
     }
@@ -12246,7 +12248,9 @@ public class HostFunctions extends PendingHostFunctions {
                 guiId,
                 "item",
                 itemId,
-                (gui, item) -> ((GrugGuiBuilder) gui).stackFilters.add(item));
+                (gui, item) ->
+                        ((GrugGuiBuilder) gui)
+                                .stackFilters.add(GrugCore.getAdapter().canonicalItem(item)));
     }
 
     public static void GUI_add_filtered_block_slot(
@@ -12279,7 +12283,7 @@ public class HostFunctions extends PendingHostFunctions {
                                     "",
                                     (int) slot,
                                     be,
-                                    accepts,
+                                    GrugCore.getAdapter().canonicalItem(accepts),
                                     (int) x,
                                     (int) y));
                 });

@@ -1682,16 +1682,6 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
         sendToPlayer(player, new GrugScreenClosePacket(menu.windowId));
     }
 
-    /** A server script's chat goes to the player of the run, over their connection. */
-    @Override
-    public void chatSend(String text) {
-        GrugLinkArms.deliverOrReport(
-                (PlayerEntity) testPlayer(),
-                "Chat.send: There is no player to send to.",
-                ServerOrnitheAdapter::reportFailure,
-                player -> sendChatTo(player, text));
-    }
-
     @Override
     protected void sendChatTo(PlayerEntity player, String text) {
         Connection connection = GrugControlAlpha.connectionOfPlayer(player);
