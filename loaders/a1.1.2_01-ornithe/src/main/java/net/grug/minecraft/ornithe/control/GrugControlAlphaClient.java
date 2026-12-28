@@ -126,6 +126,18 @@ public final class GrugControlAlphaClient {
     }
 
     /**
+     * While a run is active, holds this joined client's player in the column the server's last
+     * position packet put it in: the snap, a test's move or a correction. The server cannot do it
+     * alone, because it is frozen inside every forwarded call while this client keeps ticking, so a
+     * mob pushed the player between one camera read and the next (#3294).
+     */
+    public static void holdAtCorrection(PlayerEntity player) {
+        if (GrugControlClient.runActiveHere()) {
+            GrugTestPlayerPin.holdColumn(player.x, player.z);
+        }
+    }
+
+    /**
      * Holds the client's own player at the eye the capture named. The server cannot: it is frozen
      * inside the call that asked for the frame, so nothing there ticks to hold its player, and a
      * client that drifted from the eye drew the room from where it had drifted to (#1178). The
@@ -307,6 +319,7 @@ public final class GrugControlAlphaClient {
             pending = false;
             client().endRun();
             hooks.endControlRun();
+            GrugTestPlayerPin.release();
             if (mc.world == null) {
                 // A run belongs to the connection that started it, and a fresh connection starts
                 // its own.

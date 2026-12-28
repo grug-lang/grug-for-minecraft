@@ -57,8 +57,8 @@ export tick(ctx: TestTickContext) {
         snap_z = origin.z()
         # Ten pigs on the player: each overlaps them, so each pushes them every tick, on every
         # loader whose client holds its player at the snap (#1580).
-        # A dedicated server holds the player's x and z only on a1 so far (the joined client's camera
-        # follows the server's copy), so the other loaders' dedicated legs run without the crowd.
+        # Only a1 holds the x and z of a dedicated server's player and of its joined client so far
+        # (#3294), so the other loaders' dedicated legs run without the crowd.
         crowd = 10
         if me.on_dedicated_server() and me.loader_name() != "a1.1.2_01-ornithe" {
             crowd = 0
@@ -125,6 +125,12 @@ export tick(ctx: TestTickContext) {
     ctx.assert(camera.x() == x, "The camera's x changed between ticks.")
     ctx.assert(camera.y() == y, "The camera's y changed between ticks.")
     ctx.assert(camera.z() == z, "The camera's z changed between ticks.")
+    # The ten pigs stand exactly on the player, and Alpha pushes nothing apart that shares a centre,
+    # so whether they moved the player was down to where they wandered (#3294). One more pig a third
+    # of a block to the side, every tenth tick, pushes for certain.
+    if me.on_dedicated_server() and me.loader_name() == "a1.1.2_01-ornithe" and Math.remainder(ticks, 10.0) == 0.0 {
+        ctx.spawn_mob(level, "Pig", snap_x, snap_y - 1.62, snap_z + 0.3)
+    }
     ticks = ticks + 1
     if ticks < 120 {
         ctx.not_done()
