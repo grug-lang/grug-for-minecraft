@@ -16,6 +16,9 @@ export tick(ctx: TestTickContext) {
     ctx.assert(level.has_neighbor_signal(x, y + 2, z), "The block above a redstone torch should be powered.")
     ctx.assert(not level.has_neighbor_signal(x, y, z), "The block a redstone torch is attached to should not be powered.")
 
+    ctx.assert(level.get_redstone_signal(x, y + 2, z) == 15, "A torch should send the full signal up.")
+    ctx.assert(level.get_redstone_signal(x + 8, y + 8, z + 8) == 0, "A block away from any torch gets no signal.")
+
     ctx.assert(not level.has_neighbor_signal(x + 8, y + 8, z + 8), "A block away from any torch should not be powered.")
 
     # A vanilla stone and a grug block are neighbours that give no signal.
