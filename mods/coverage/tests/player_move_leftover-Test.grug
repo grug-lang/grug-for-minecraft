@@ -19,10 +19,11 @@ export tick(ctx: TestTickContext) {
     ctx.get_client_level().place_block(origin.x() + 20.0, origin.y() + 20.0, origin.z(), "minecraft:stone")
     feet: Vec3 = ctx.get_player().position()
     # A 1.7.10 client handles at most 1000 packets a tick, so this many teleports are still
-    # arriving when the next test snaps the player. A dedicated server makes each a wire call.
-    repeats: number = 3000
-    if me.on_dedicated_server() {
-        repeats = 10
+    # arriving when the next test snaps the player. Elsewhere a few moves are enough, since each
+    # waits for the client thread or, on a dedicated server, is a wire call.
+    repeats: number = 10
+    if me.loader_name() == "1.7.10-forge" and not me.on_dedicated_server() {
+        repeats = 3000
     }
     i: number = 0
     while i < repeats {
