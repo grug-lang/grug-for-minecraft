@@ -1006,7 +1006,9 @@ while :; do
   fi
   # Under GRUG_CI_KEEP_GOING a failure the client reports does not end the watch, so the server
   # goes on to name every test that fails; the leg fails on it when the suite ends (#3281).
-  if [ "${GRUG_CI_KEEP_GOING:-}" != 1 ]; then
+  # A client that never became ready runs nothing the server forwards to it, so that ends the leg
+  # at once in either mode.
+  if [ "${GRUG_CI_KEEP_GOING:-}" != 1 ] || grep -qF '[GRUG CI] FAIL world readiness' "$CLIENT_LOG"; then
     fail_on_client_failure
   fi
   if line=$(grep -m1 -E "$SUCCESS_RE" "$SERVER_LOG"); then

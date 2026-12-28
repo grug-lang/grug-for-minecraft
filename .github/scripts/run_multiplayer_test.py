@@ -1624,6 +1624,16 @@ Execution failed for task ':compileJava'.
         # The server's verdict was waited for: the leg did not stop at the client's line.
         self.assertIn("TESTS PASSED", (self.loader / "run-server-ci.log").read_text())
 
+    def test_keep_going_ends_the_leg_at_once_on_a_client_that_never_became_ready(self):
+        line = "127.0.0.1:25565\n[GRUG CI] FAIL world readiness"
+        env = {"FAKE_CLIENT_LEVEL_NAME": line, "GRUG_CI_KEEP_GOING": "1"}
+        with mock.patch.dict(os.environ, env):
+            result = self.run_script()
+
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("A test failed on the joined client.", result.stderr)
+        self.assertNotIn("TESTS PASSED", (self.loader / "run-server-ci.log").read_text())
+
     def test_without_keep_going_a_client_failure_ends_the_leg_at_once(self):
         with mock.patch.dict(os.environ, {"FAKE_CLIENT_LEVEL_NAME": self.CLIENT_FAILURE}):
             os.environ.pop("GRUG_CI_KEEP_GOING", None)

@@ -4495,6 +4495,34 @@ class GrugTestRunnerTest {
     @AfterEach
     void stopKeepingGoing() {
         GrugTestState.testRunKeepsGoing = false;
+        GrugModTreeDefect.takePendingForRun();
+    }
+
+    @Test
+    void aTestThatExpectsAnErrorDoesNotSwallowAModTreeDefect() {
+        FakeOps ops = new FakeOps();
+        int[] calls = {0};
+        ops.onCall =
+                () -> {
+                    if (++calls[0] == 1) {
+                        GrugTestState.testExpectedError = "boom";
+                        GrugTestState.testRuntimeErrors.add("boom");
+                        GrugModTreeDefect.report("a bad tick budget");
+                        GrugModTreeDefect.report("a second defect, after the one kept");
+                        ops.completed = false;
+                    } else {
+                        ops.completed = true;
+                    }
+                };
+        GrugTestRunner runner = keepingGoing(ops, testsNamed("a", "b"));
+        GrugTestState.testRunActive = true;
+
+        String printed = capture(() -> runToEnd(runner));
+
+        assertFalse(runner.isPassed());
+        assertFalse(printed.contains("TESTS PASSED"), printed);
+        assertTrue(printed.contains("TEST FAILED mymod/code/a-Test.grug"), printed);
+        assertTrue(printed.contains("FAIL 1 of 2 tests failed"), printed);
     }
 
     @Test

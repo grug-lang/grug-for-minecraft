@@ -23,6 +23,23 @@ public final class GrugModTreeDefect {
     @GrugGenerated("utility class: never instantiated")
     private GrugModTreeDefect() {}
 
+    // The first defect a run that keeps going has not dealt with. Not GrugErrors' host function
+    // record, which a test that expects an error discards.
+    private static String pendingForRun;
+
+    /** Takes the defect the running test run has to fail a test for, or null when there is none. */
+    public static synchronized String takePendingForRun() {
+        String message = pendingForRun;
+        pendingForRun = null;
+        return message;
+    }
+
+    private static synchronized void recordForRun(String message) {
+        if (pendingForRun == null) {
+            pendingForRun = message;
+        }
+    }
+
     /** Reports {@code message} through whichever channels a running game has. */
     public static void report(String message) {
         reportToRunAndPlayer(message, GrugCore.getAdapter());
@@ -42,7 +59,7 @@ public final class GrugModTreeDefect {
         // A run that keeps going fails the test that owns the report and says so itself. Printing
         // the line here would end the CI scripts' watch at this test (#3281).
         if (GrugTestState.testRunActive && GrugTestState.testRunKeepsGoing) {
-            GrugErrors.recordHostFunctionException(message);
+            recordForRun(message);
             return;
         }
         System.out.println("[GRUG CI] FAIL " + message);
