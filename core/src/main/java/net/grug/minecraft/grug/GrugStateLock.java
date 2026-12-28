@@ -2,6 +2,7 @@ package net.grug.minecraft.grug;
 
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.ReentrantLock;
 
 /**
@@ -52,6 +53,9 @@ final class GrugStateLock {
 
     /** The released wait in progress that keeps other threads out, or null. */
     private static volatile Window window;
+
+    /** How many calls are suspended in a released wait, their holds given back until it ends. */
+    private static final AtomicInteger suspendedCalls = new AtomicInteger();
 
     /**
      * Holds an unlock still owes because an acquisition did not take the lock, per thread.
@@ -246,11 +250,11 @@ final class GrugStateLock {
      */
     static void runReleased(Runnable blockingWait) {
         int holds = isHeldByCurrentThread() ? holdCount() : 0;
-        release(holds);
+        suspend(holds);
         try {
             blockingWait.run();
         } finally {
-            reacquire(holds);
+            resume(holds);
         }
     }
 
@@ -271,18 +275,39 @@ final class GrugStateLock {
             opened = new Window(Thread.currentThread(), admitted);
             window = opened;
         }
-        release(holds);
+        suspend(holds);
         try {
             blockingWait.run();
         } finally {
             try {
-                reacquire(holds);
+                resume(holds);
             } finally {
                 if (opened != null) {
                     window = null;
                     opened.over.countDown();
                 }
             }
+        }
+    }
+
+    /**
+     * Whether a call into the state is suspended in a released wait. It still borrows the backend's
+     * file table, so compiling or updating files now would panic.
+     */
+    static boolean hasSuspendedCall() {
+        return suspendedCalls.get() > 0;
+    }
+
+    private static void suspend(int holds) {
+        if (holds > 0) suspendedCalls.incrementAndGet();
+        release(holds);
+    }
+
+    private static void resume(int holds) {
+        try {
+            reacquire(holds);
+        } finally {
+            if (holds > 0) suspendedCalls.decrementAndGet();
         }
     }
 

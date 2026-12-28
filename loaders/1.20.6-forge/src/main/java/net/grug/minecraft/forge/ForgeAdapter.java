@@ -1416,7 +1416,20 @@ public abstract class ForgeAdapter extends GrugRecipeBookAdapter implements ModL
                             : entity instanceof Mob
                                     && MOB_CATEGORIES[GrugMobCap.indexOf(kind)].equals(
                                             entity.getClassification(true));
-            if (matches) {
+            // A mob that must persist is one countMobs skips, so it stays. A rider is not skipped
+            // for riding: it would be counted once its vehicle is gone.
+            boolean persistent =
+                    Optional.of(entity)
+                            .filter(Mob.class::isInstance)
+                            .map(Mob.class::cast)
+                            .map(
+                                    mob ->
+                                            mob.isPersistenceRequired()
+                                                    | (mob.requiresCustomPersistence()
+                                                            & Boolean.logicalXor(
+                                                                    mob.isPassenger(), true)))
+                            .orElse(false);
+            if (GrugMobCap.counted(persistent, matches)) {
                 entity.discard();
             }
         }

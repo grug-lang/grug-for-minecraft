@@ -2,6 +2,7 @@ package net.grug.minecraft.grug;
 
 import java.util.HashSet;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 
 /**
  * Turns the held state of a mod's declared key bindings into presses, the way {@link GrugWorldKeys}
@@ -37,5 +38,26 @@ public final class GrugKeyBindings {
             down.remove(name);
         }
         return isDown && !was && screenClosed;
+    }
+
+    /**
+     * Records the presses the game queued for the binding since the last poll, taking every one off
+     * the queue, and answers how many the export is to be asked about. Each is a press of its own,
+     * so two that reached one poll, or consecutive polls, are not read as one held key.
+     *
+     * @param takePress takes one press off the game's queue, answering false once it is empty
+     * @param screenClosed whether no screen is open and a world is shown
+     */
+    public int deliverQueued(
+            String mod, String id, BooleanSupplier takePress, boolean screenClosed) {
+        int presses = 0;
+        boolean pressed = false;
+        while (takePress.getAsBoolean()) {
+            pressed = true;
+            deliver(mod, id, false, screenClosed);
+            if (deliver(mod, id, true, screenClosed)) presses++;
+        }
+        if (!pressed) deliver(mod, id, false, screenClosed);
+        return presses;
     }
 }

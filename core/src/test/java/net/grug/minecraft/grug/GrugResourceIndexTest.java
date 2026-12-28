@@ -16,6 +16,9 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -438,5 +441,34 @@ class GrugResourceIndexTest {
         assertThrows(
                 RuntimeException.class,
                 () -> GrugResourceIndex.legacyBlockstate(mods.resolve("absent").toFile()));
+    }
+
+    @Test
+    void modelTexturesNamesEveryTextureAModelNames() throws IOException {
+        Path models = Files.createDirectories(mods.resolve("a/assets/ns/models/block"));
+        Files.write(
+                models.resolve("part.json"),
+                ("{\"textures\":{\"all\":\"ns:gui/part\",\"side\":\"blocks/stone\","
+                                + "\"particle\":\"#all\"}}")
+                        .getBytes(StandardCharsets.UTF_8));
+        Files.write(models.resolve("bare.json"), "{}".getBytes(StandardCharsets.UTF_8));
+        Files.write(models.resolve("broken.json"), "[".getBytes(StandardCharsets.UTF_8));
+        Files.write(models.resolve("notes.txt"), "x".getBytes(StandardCharsets.UTF_8));
+
+        assertEquals(
+                new HashSet<>(Arrays.asList("ns:gui/part", "minecraft:blocks/stone")),
+                GrugResourceIndex.modelTextures(mods.toFile()));
+    }
+
+    @Test
+    void assetNamespacesLeavesOutADataOnlyNamespace() throws IOException {
+        Files.createDirectories(mods.resolve("a/assets/ns"));
+        Files.createDirectories(mods.resolve("a/data/minecraft"));
+
+        assertEquals(
+                Collections.singleton("ns"), GrugResourceIndex.findAssetNamespaces(mods.toFile()));
+        assertEquals(
+                Collections.emptySet(),
+                GrugResourceIndex.findAssetNamespaces(mods.resolve("absent").toFile()));
     }
 }

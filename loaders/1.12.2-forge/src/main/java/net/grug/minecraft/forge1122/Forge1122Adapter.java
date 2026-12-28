@@ -250,14 +250,15 @@ public class Forge1122Adapter extends GrugRecipeBookAdapter implements ModLoader
         int players = world.playerEntities.size();
         int[] xs = new int[players];
         int[] zs = new int[players];
-        boolean[] dead = new boolean[players];
+        // The spawner skips spectators, and a dead player's copy is skipped as GrugMobCap says.
+        boolean[] skipped = new boolean[players];
         for (int i = 0; i < players; i++) {
             EntityPlayer player = world.playerEntities.get(i);
             xs[i] = (int) Math.floor(player.posX / 16.0D);
             zs[i] = (int) Math.floor(player.posZ / 16.0D);
-            dead[i] = player.isDead;
+            skipped[i] = player.isDead || player.isSpectator();
         }
-        int chunks = GrugMobCap.eligibleChunks(xs, zs, dead);
+        int chunks = GrugMobCap.eligibleChunks(xs, zs, skipped);
         // 289 is 17 squared, the game's MOB_COUNT_DIV.
         return GrugMobCap.cap(creatureType(category).getMaxNumberOfCreature(), chunks, 289);
     }
@@ -268,7 +269,12 @@ public class Forge1122Adapter extends GrugRecipeBookAdapter implements ModLoader
         Class<?> type =
                 "item".equals(kind) ? EntityItem.class : creatureType(kind).getCreatureClass();
         for (Entity entity : new ArrayList<Entity>(world.loadedEntityList)) {
-            if (type.isInstance(entity)) {
+            // A mob that must persist is one countEntities skips, so it stays.
+            boolean persistent =
+                    !"item".equals(kind)
+                            && entity instanceof EntityLiving
+                            && ((EntityLiving) entity).isNoDespawnRequired();
+            if (GrugMobCap.counted(persistent, type.isInstance(entity))) {
                 remove(world, entity);
                 spawnedMobs.remove(entity);
             }

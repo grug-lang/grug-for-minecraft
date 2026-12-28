@@ -385,7 +385,7 @@ public final class GrugOwnedScreenHost extends GuiScreen {
         // screen_render is asked after the background and the widgets, so a mod draws its labels
         // and titles on top of them.
         GrugOverlayGeometry geometry =
-                GrugOwnedScreens.renderScreen(screen, width, height, mouseX, mouseY);
+                GrugOwnedScreens.renderScreen(screen, generation, width, height, mouseX, mouseY);
         // screen_render may have closed or reopened the screen too, and neither the old open
         // time's geometry nor its drawn mark belongs to the screen the game shows now (#1885).
         if (!GrugOwnedScreens.stillOpen(screen, generation)) return;
@@ -975,8 +975,8 @@ public final class GrugOwnedScreenHost extends GuiScreen {
             }
             GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
             int handle = this.xPosition + round(widget.sliderFraction() * (this.width - 8));
-            this.drawTexturedModalRect(handle, this.yPosition, 0, 66, 4, 20);
-            this.drawTexturedModalRect(handle + 4, this.yPosition, 196, 66, 4, 20);
+            this.drawTexturedModalRect(handle, this.yPosition, 0, 66, 4, this.height);
+            this.drawTexturedModalRect(handle + 4, this.yPosition, 196, 66, 4, this.height);
         }
 
         @Override

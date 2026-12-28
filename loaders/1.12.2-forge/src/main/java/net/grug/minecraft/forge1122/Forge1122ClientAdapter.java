@@ -48,6 +48,7 @@ import net.minecraft.item.Item;
 import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.network.play.server.SPacketPlayerPosLook;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.EnumFacing;
@@ -58,6 +59,7 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.util.text.TextComponentString;
 import net.minecraft.world.World;
+import net.minecraft.world.chunk.Chunk;
 import net.minecraftforge.fml.common.FMLCommonHandler;
 
 import org.lwjgl.input.Keyboard;
@@ -68,6 +70,7 @@ import java.awt.image.BufferedImage;
 import java.lang.reflect.Field;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
@@ -84,6 +87,8 @@ import java.util.function.Supplier;
 public class Forge1122ClientAdapter extends Forge1122Adapter {
     private final GrugRenderSettle renderSettle = new GrugRenderSettle();
     private boolean snapped = false;
+    // Whether set_player_position teleported the server's player since the snap.
+    private boolean teleported = false;
     private double savedX, savedY, savedZ;
     private float savedYaw, savedPitch;
 
@@ -608,6 +613,7 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
         savedYaw = player.rotationYaw;
         savedPitch = player.rotationPitch;
         snapped = true;
+        teleported = false;
         player.setPositionAndRotation(
                 GrugTestPlayerSnap.blockCentre(savedX),
                 savedY,
@@ -627,13 +633,24 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
         }
         snapped = false;
         GrugTestPlayerPin.release();
-        // Only a test that moved the player leaves the server's copy far off, which the client's
-        // own movement cannot bring back. A teleport nobody needs would reach the client after the
-        // next test's snap and turn its view.
+        // A test's move teleported the server's player, and those teleports may still be on their
+        // way: one sent after them is what leaves the client at the saved position (#3306). Without
+        // one, only a server copy far off needs it, which the client's own movement cannot bring
+        // back. The view is left alone, since the teleport may arrive after the next test's snap.
         Object server = testPlayer();
-        if (server instanceof EntityPlayerMP
-                && ((EntityPlayerMP) server).getDistanceSq(savedX, savedY, savedZ) > 4.0) {
-            moveServerPlayer(savedX, savedY, savedZ, savedYaw, savedPitch);
+        if (server instanceof EntityPlayerMP) {
+            EntityPlayerMP player = (EntityPlayerMP) server;
+            if (teleported || player.getDistanceSq(savedX, savedY, savedZ) > 4.0) {
+                player.connection.setPlayerLocation(
+                        savedX,
+                        savedY,
+                        savedZ,
+                        0.0F,
+                        0.0F,
+                        EnumSet.of(
+                                SPacketPlayerPosLook.EnumFlags.Y_ROT,
+                                SPacketPlayerPosLook.EnumFlags.X_ROT));
+            }
         }
         onClientThread(
                 () -> {
@@ -768,7 +785,11 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
     @Override
     public List<String> itemTooltipLines(Object itemObj) {
         ItemStack stack = new ItemStack((Item) itemObj);
-        List<String> raw = stack.getTooltip(minecraft().player, ITooltipFlag.TooltipFlags.NORMAL);
+        ITooltipFlag flag =
+                minecraft().gameSettings.advancedItemTooltips
+                        ? ITooltipFlag.TooltipFlags.ADVANCED
+                        : ITooltipFlag.TooltipFlags.NORMAL;
+        List<String> raw = stack.getTooltip(minecraft().player, flag);
         List<String> lines = new ArrayList<String>(raw.size());
         for (int index = 0; index < raw.size(); index++) {
             String colour = index == 0 ? stack.getRarity().color.toString() : "\u00a77";
@@ -826,6 +847,7 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
         if (moved.get() && server instanceof EntityPlayerMP) {
             EntityPlayerMP player = (EntityPlayerMP) server;
             moveServerPlayer(x, y, z, player.rotationYaw, player.rotationPitch);
+            teleported = true;
         }
         return moved.get();
     }
@@ -1160,8 +1182,17 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
     @Override
     public boolean clientBlockEntityPresent(double x, double y, double z) {
         BlockPos pos = new BlockPos(floor(x), floor(y), floor(z));
+        // The chunk's map, since World.getTileEntity makes the entity a block is missing.
         return askClientThread(
-                () -> minecraft().world != null && minecraft().world.getTileEntity(pos) != null);
+                () -> {
+                    if (minecraft().world == null) return false;
+                    Chunk chunk =
+                            minecraft()
+                                    .world
+                                    .getChunkProvider()
+                                    .getLoadedChunk(pos.getX() >> 4, pos.getZ() >> 4);
+                    return chunk != null && chunk.getTileEntityMap().containsKey(pos);
+                });
     }
 
     @Override

@@ -1,5 +1,6 @@
 package net.grug.minecraft.grug;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -819,5 +820,33 @@ class GrugStateLockTest {
                     "round " + round + " left an acquisition parked past the gate");
             assertNull(failure.get(), "round " + round + ": " + failure.get());
         }
+    }
+
+    /**
+     * A .grug file that changed while a call waited on another thread made the watcher's poll on
+     * that thread panic in the engine, so the poll does nothing until the call has finished.
+     */
+    @Test
+    void theWatcherDefersItsPollWhileACallIsSuspended() {
+        long savedStatePtr = Grug.statePtr;
+        // No poll may reach the engine with this, which is what the test is about.
+        Grug.statePtr = 12345L;
+        GrugStateLock.lock();
+        try {
+            GrugStateLock.runReleased(
+                    () -> {
+                        assertTrue(GrugStateLock.hasSuspendedCall());
+                        assertArrayEquals(new String[0], GrugModsWatcher.update(null));
+                    },
+                    Thread.currentThread());
+            assertFalse(GrugStateLock.hasSuspendedCall(), "the call resumed");
+            GrugStateLock.runReleased(
+                    () -> assertTrue(GrugStateLock.hasSuspendedCall(), "an ungated wait too"));
+        } finally {
+            GrugStateLock.unlock();
+            Grug.statePtr = savedStatePtr;
+        }
+        GrugStateLock.runReleased(
+                () -> assertFalse(GrugStateLock.hasSuspendedCall(), "no call to suspend"));
     }
 }

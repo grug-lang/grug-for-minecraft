@@ -24,7 +24,6 @@ import net.grug.minecraft.grug.GrugTextureQuad;
 import net.grug.minecraft.grug.GrugWorldKeys;
 import net.grug.minecraft.grug.GrugWorldOverlay;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.client.gui.inventory.GuiContainer;
@@ -314,8 +313,23 @@ public final class GrugOverlayHost {
             GL11.glDisable(GL11.GL_TEXTURE_2D);
             GL11.glEnable(GL11.GL_BLEND);
             GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
-            GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
-            Gui.drawRect((int) x1, (int) y1, (int) x2, (int) y2, argb);
+            // Not Gui.drawRect: it sets the colour through GlStateManager, whose cached value
+            // the pop below does not restore, so a second fill of the same colour drew white.
+            GL11.glColor4f(
+                    ((argb >>> 16) & 0xFF) / 255.0F,
+                    ((argb >>> 8) & 0xFF) / 255.0F,
+                    (argb & 0xFF) / 255.0F,
+                    ((argb >>> 24) & 0xFF) / 255.0F);
+            int left = Math.min((int) x1, (int) x2);
+            int right = Math.max((int) x1, (int) x2);
+            int top = Math.min((int) y1, (int) y2);
+            int bottom = Math.max((int) y1, (int) y2);
+            GL11.glBegin(GL11.GL_QUADS);
+            GL11.glVertex2i(left, bottom);
+            GL11.glVertex2i(right, bottom);
+            GL11.glVertex2i(right, top);
+            GL11.glVertex2i(left, top);
+            GL11.glEnd();
         } finally {
             GL11.glPopAttrib();
         }
@@ -1330,16 +1344,17 @@ public final class GrugOverlayHost {
             }
         }
         for (DeclaredBinding declared : declaredBindings) {
-            // Consumed even when no overlay answers, so a press is never left to fire later. An
+            // Drained even when no overlay answers, so a press is never left to fire later. An
             // unbound binding (KEY_NONE) is not held by any real key, so it is never asked for a
             // press and the Controls screen's unbound row cannot fire the mod.
-            boolean down =
-                    declared.binding.getKeyCode() != Keyboard.KEY_NONE
-                            && declared.binding.isPressed();
-            java.util.List<GrugOverlayScripts.Script> scripts =
-                    GrugOverlayScripts.bindingScripts(declared.mod);
-            if (scripts.isEmpty()) continue;
-            GrugWorldOverlay.binding(scripts, declared.mod, declared.id, down, open);
+            GrugWorldOverlay.queuedBinding(
+                    GrugOverlayScripts.bindingScripts(declared.mod),
+                    declared.mod,
+                    declared.id,
+                    () ->
+                            declared.binding.getKeyCode() != Keyboard.KEY_NONE
+                                    && declared.binding.isPressed(),
+                    open);
         }
     }
 

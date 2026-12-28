@@ -120,7 +120,7 @@ public final class GrugTextures {
             int tile = slot % GrugBlocks.ITEM_SHEET_TILES;
             int x = tile % SHEET_COLUMNS * TILE;
             int y = tile / SHEET_COLUMNS * TILE;
-            BufferedImage image = GrugStaticTexture.readImage(requireTextureFile(sprite.getKey()));
+            BufferedImage image = GrugStaticTexture.readImage(textureFile(sprite.getKey()));
             sheets.get(sheet)
                     .setRGB(x, y, TILE, TILE, GrugStaticTexture.tilePixels(image, TILE), 0, TILE);
         }
@@ -131,10 +131,14 @@ public final class GrugTextures {
     }
 
     private static void upload(RenderEngine engine, int atlas, String path, int sprite) {
-        GrugStaticTexture texture =
-                new GrugStaticTexture(sprite, atlas, requireTextureFile(path), engine);
+        GrugStaticTexture texture = new GrugStaticTexture(sprite, atlas, textureFile(path), engine);
         engine.registerTextureFX(texture);
         REGISTERED.add(texture);
+    }
+
+    /** The texture's file, or null for the missing texture, which has none. */
+    private static File textureFile(String path) {
+        return path.equals(GrugBlocks.MISSING_TEXTURE) ? null : requireTextureFile(path);
     }
 
     /**

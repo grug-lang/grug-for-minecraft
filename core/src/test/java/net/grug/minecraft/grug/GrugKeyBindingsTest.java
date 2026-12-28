@@ -1,9 +1,12 @@
 package net.grug.minecraft.grug;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
+
+import java.util.function.BooleanSupplier;
 
 /**
  * Covers how a polled binding becomes one press: the first poll that sees it down, no press while a
@@ -42,5 +45,21 @@ class GrugKeyBindingsTest {
         assertTrue(keys.deliver("two", "toggle", true, true));
         assertFalse(keys.deliver("one", "toggle", true, true));
         assertFalse(keys.deliver("two", "toggle", true, true));
+    }
+
+    @Test
+    void everyQueuedPressIsAPressOfItsOwn() {
+        GrugKeyBindings bindings = new GrugKeyBindings();
+        // Two presses in one poll, then one more on the next poll.
+        assertEquals(2, bindings.deliverQueued("mod", "key", queue(2), true));
+        assertEquals(1, bindings.deliverQueued("mod", "key", queue(1), true));
+        assertEquals(0, bindings.deliverQueued("mod", "key", queue(0), true));
+        // A press made with a screen open is taken off the queue and asked about never.
+        assertEquals(0, bindings.deliverQueued("mod", "key", queue(2), false));
+    }
+
+    private static BooleanSupplier queue(int presses) {
+        int[] left = {presses};
+        return () -> left[0]-- > 0;
     }
 }

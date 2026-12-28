@@ -14,13 +14,13 @@ import java.io.FileInputStream;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
-import java.util.Collections;
+import java.util.HashSet;
 import java.util.Set;
 
 /**
- * Serves the mods tree's {@code assets/grug} to 1.12.2's resource manager (#3168): textures and
- * models as they are, blockstates rewritten to this version's format and the language files merged
- * into its {@code .lang} format.
+ * Serves the mods tree's {@code assets} to 1.12.2's resource manager (#3168): textures and models
+ * as they are, blockstates rewritten to this version's format and the language files merged into
+ * its {@code .lang} format.
  */
 @GrugGenerated("serves the game's resource loading, which only a real client runs")
 public final class GrugResourcePack1122 implements IResourcePack {
@@ -53,14 +53,15 @@ public final class GrugResourcePack1122 implements IResourcePack {
 
     /** The resource's contents, or null when no mod ships it. */
     private InputStream open(ResourceLocation location) throws IOException {
-        if (!DOMAIN.equals(location.getNamespace())) return null;
+        String namespace = location.getNamespace();
         String path = location.getPath();
-        if (path.startsWith("lang/") && path.endsWith(".lang")) {
+        if (DOMAIN.equals(namespace) && path.startsWith("lang/") && path.endsWith(".lang")) {
             String language = path.substring("lang/".length(), path.length() - ".lang".length());
             byte[] merged = GrugResourceIndex.mergeLang(modsDir, language);
             return merged == null ? null : new ByteArrayInputStream(merged);
         }
-        File file = GrugResourceIndex.findDirectResource(modsDir, "assets/grug/" + path);
+        File file =
+                GrugResourceIndex.findDirectResource(modsDir, "assets/" + namespace + "/" + path);
         if (file == null || !file.isFile()) return null;
         if (path.startsWith("blockstates/")) {
             return new ByteArrayInputStream(GrugResourceIndex.legacyBlockstate(file));
@@ -70,7 +71,11 @@ public final class GrugResourcePack1122 implements IResourcePack {
 
     @Override
     public Set<String> getResourceDomains() {
-        return Collections.singleton(DOMAIN);
+        // Not a data-only namespace such as minecraft: the game would ask this pack for every
+        // vanilla resource, and each ask looks through every mod, which slows a resource reload.
+        Set<String> domains = new HashSet<>(GrugResourceIndex.findAssetNamespaces(modsDir));
+        domains.add(DOMAIN);
+        return domains;
     }
 
     @Override

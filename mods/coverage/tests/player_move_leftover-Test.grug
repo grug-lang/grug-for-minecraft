@@ -1,0 +1,43 @@
+# A move a test makes must not outlive the runner's restore (#3291). The 1.7.10 singleplayer client
+# moved its own player and also had the server teleport it, so the teleports still in flight when
+# the test ended moved the player again after they were put back. This test marks where it started,
+# moves a block along x many times and ends at once, which is the trigger;
+# player_move_leftover_after-Test runs next and looks for the mark from where it starts. The mark is
+# high in the air and past the area a room build clears, so the next test's room leaves it. It is
+# about the singleplayer loaders: a dedicated server teleports its joined client on purpose, so the
+# check is skipped there.
+moved: bool = false
+
+export tick(ctx: TestTickContext) {
+    if me.on_dedicated_server() {
+        return
+    }
+    if not ctx.world_settled() {
+        ctx.not_done()
+        return
+    }
+    if moved {
+        return
+    }
+    moved = true
+    origin: Vec3 = ctx.get_origin()
+    ctx.get_client_level().place_block(origin.x() + 20.0, origin.y() + 20.0, origin.z(), "minecraft:stone")
+    feet: Vec3 = ctx.get_player().position()
+    # A 1.7.10 client handles at most 1000 packets a tick, so this many teleports are still
+    # arriving when the next test snaps the player. Elsewhere a few moves are enough, since each
+    # may wait for the client thread.
+    repeats: number = 10
+    if me.loader_name() == "1.7.10-forge" {
+        repeats = 3000
+    }
+    # A 1.12.2 teleport also goes to the server's player, and a longer queue of them is more likely
+    # to be on its way still at the restore (#3306).
+    if me.loader_name() == "1.12.2-forge" {
+        repeats = 100
+    }
+    i: number = 0
+    while i < repeats {
+        ctx.set_player_position(feet.x() + 1.0, feet.y(), feet.z())
+        i = i + 1
+    }
+}

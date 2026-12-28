@@ -312,6 +312,9 @@ class HostFunctionsConfigAndScanTest {
         GrugWorldOverlay.binding(candidates, "coverage", "toggle", false, true);
         GrugWorldOverlay.binding(candidates, "coverage", "toggle", true, false);
         GrugWorldOverlay.binding(Collections.emptyList(), "coverage", "toggle", true, true);
+        int[] queued = {2};
+        GrugWorldOverlay.queuedBinding(
+                candidates, "coverage", "toggle", () -> queued[0]-- > 0, true);
 
         GrugWorldOverlay.bindingDefaultsFor(candidates, 'L');
         GrugWorldOverlay.bindingDefaultsFor(candidates, 'Q');

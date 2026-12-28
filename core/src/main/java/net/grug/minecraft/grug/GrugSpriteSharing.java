@@ -29,6 +29,12 @@ public final class GrugSpriteSharing {
     /** The key of the one slot every block with no texture of its own draws from. */
     public static final String BLOCK_FALLBACK = "block: no texture";
 
+    /**
+     * The key of the one slot, left empty, of every block with no sprite of its own that its model
+     * or its own render draws.
+     */
+    public static final String BLOCK_BLANK = "block: drawn by its model or render";
+
     /** The key of the one slot every item with no texture of its own draws from. */
     public static final String ITEM_FALLBACK = "item: no texture";
 
@@ -51,6 +57,35 @@ public final class GrugSpriteSharing {
     public static boolean isSharedFallback(
             GrugSpriteSlots.Slot slot, GrugSpriteSlots.Slot fallback) {
         return fallback != null && fallback.equals(slot);
+    }
+
+    /**
+     * Whether a block has nothing to draw with: no model, no render of its own and no texture a mod
+     * ships under its name. It draws the missing texture (#3270). A model that does not resolve to
+     * six faces, such as one built of elements, is still a model.
+     *
+     * @param faces the six face texture references, or null when the model did not resolve
+     * @param customRender whether the block declared set_custom_render
+     */
+    public static boolean isTextureless(
+            File modsDir, String blockName, String[] faces, boolean customRender) {
+        return faces == null
+                && !customRender
+                && ownTexturePath(modsDir, "block", blockName) == null
+                && !shipsAsset(modsDir, "blockstates/" + blockName)
+                && !shipsAsset(modsDir, "models/block/" + blockName);
+    }
+
+    private static boolean shipsAsset(File modsDir, String name) {
+        return GrugResourceIndex.findDirectResource(modsDir, "assets/grug/" + name + ".json")
+                != null;
+    }
+
+    /** The key of the slot of a block whose model did not resolve to face textures. */
+    public static String modellessBlockKey(
+            File modsDir, String blockName, boolean shipsOwnTexture, boolean customRender) {
+        if (shipsOwnTexture) return blockSpriteKeys(blockName, null, true).get(0);
+        return isTextureless(modsDir, blockName, null, customRender) ? BLOCK_FALLBACK : BLOCK_BLANK;
     }
 
     /**
@@ -93,6 +128,9 @@ public final class GrugSpriteSharing {
                     blockSpriteKeys(
                             name, facesByBlock.get(name), ownTextureBlocks.contains(name))) {
                 addMod(needs, key, block.getValue());
+                // Which of the two a block takes is only known once its init has run, so both
+                // are counted.
+                if (BLOCK_FALLBACK.equals(key)) addMod(needs, BLOCK_BLANK, block.getValue());
             }
         }
         return needs;

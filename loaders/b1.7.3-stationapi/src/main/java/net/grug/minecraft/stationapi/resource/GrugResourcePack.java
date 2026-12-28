@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import net.grug.minecraft.grug.Grug;
+import net.grug.minecraft.grug.GrugMissingTexture;
 import net.grug.minecraft.stationapi.events.init.InitListener;
 import net.modificationstation.stationapi.api.resource.InputSupplier;
 import net.modificationstation.stationapi.api.resource.ResourcePack;
@@ -28,6 +29,8 @@ import java.util.Map;
 import java.util.Set;
 
 public class GrugResourcePack extends AbstractFileResourcePack {
+    /** The atlas id of the generated texture textureless blocks draw (#3270). */
+    public static final String MISSING_TEXTURE_ID = "grug:block/grug_missing_texture";
 
     public GrugResourcePack() {
         super("Grug Generated", true);
@@ -83,6 +86,11 @@ public class GrugResourcePack extends AbstractFileResourcePack {
         // JSON files on disk
         if (path.startsWith("stationapi/lang/") && path.endsWith(".lang")) {
             return openJsonAsLang(id.getNamespace(), diskPath);
+        }
+
+        // The missing texture is generated rather than shipped as a file.
+        if (diskPath.equals("textures/block/grug_missing_texture.png")) {
+            return GrugMissingTexture::png;
         }
 
         // Standard files (Textures, Models, Blockstates, Recipes)
@@ -176,6 +184,13 @@ public class GrugResourcePack extends AbstractFileResourcePack {
         // Allow any namespace for tags, but restrict others to the mod's namespace
         if (!prefix.startsWith("stationapi/tags") && !namespace.equals(InitListener.NAMESPACE)) {
             return;
+        }
+
+        // The atlas stitches only the textures listed here, so the generated one is listed too.
+        if (diskPrefix.equals("textures/block")) {
+            Identifier missing =
+                    Identifier.of(namespace, "stationapi/textures/block/grug_missing_texture.png");
+            consumer.accept(missing, open(type, missing));
         }
 
         String baseDir = type == ResourceType.SERVER_DATA ? "data" : "assets";

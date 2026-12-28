@@ -6,6 +6,7 @@ import net.grug.minecraft.forge1122.block.GrugBlocks1122;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugPngImage;
+import net.grug.minecraft.grug.GrugResourceIndex;
 import net.minecraft.block.Block;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.block.model.IBakedModel;
@@ -69,6 +70,20 @@ public final class GrugClientModels1122 {
                         namespace.getName() + ":block/");
             }
         }
+        // A model that only draw_model reads may name a texture outside textures/block.
+        File modsDir = GrugCore.getAdapter().getGrugModsDirectory();
+        for (String reference : GrugResourceIndex.modelTextures(modsDir)) {
+            ResourceLocation name = new ResourceLocation(reference);
+            File file =
+                    GrugResourceIndex.findDirectResource(
+                            modsDir,
+                            "assets/"
+                                    + name.getNamespace()
+                                    + "/textures/"
+                                    + name.getPath()
+                                    + ".png");
+            if (file != null && stitchable(file)) event.getMap().registerSprite(name);
+        }
     }
 
     /**
@@ -82,18 +97,20 @@ public final class GrugClientModels1122 {
             String name = file.getName();
             if (file.isDirectory()) {
                 stitch(map, file, prefix + name + "/");
-            } else if (name.endsWith(".png")) {
-                BufferedImage image = GrugPngImage.decode(file);
-                boolean animated = new File(file.getPath() + ".mcmeta").isFile();
-                if (image != null
-                        && (animated
-                                ? image.getHeight() % image.getWidth() == 0
-                                : image.getWidth() == image.getHeight())) {
-                    map.registerSprite(
-                            new ResourceLocation(prefix + name.substring(0, name.length() - 4)));
-                }
+            } else if (name.endsWith(".png") && stitchable(file)) {
+                map.registerSprite(
+                        new ResourceLocation(prefix + name.substring(0, name.length() - 4)));
             }
         }
+    }
+
+    private static boolean stitchable(File file) {
+        if (!file.isFile()) return false;
+        BufferedImage image = GrugPngImage.decode(file);
+        if (image == null) return false;
+        return new File(file.getPath() + ".mcmeta").isFile()
+                ? image.getHeight() % image.getWidth() == 0
+                : image.getWidth() == image.getHeight();
     }
 
     @SubscribeEvent
