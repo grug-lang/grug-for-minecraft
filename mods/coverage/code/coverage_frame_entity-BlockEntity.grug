@@ -130,6 +130,13 @@ export render_frame(ctx: RenderFrameContext) {
 
     # A log is a block item, so it is a cube a quarter of a block across, lifted a quarter. The
     # stick is one flat sprite half a block across, lifted a tenth, turned to face the camera.
+    # The frame pass's other draws, armed only by smoketest_draws-Test.
+    if me.get_saved_number("smoke_draws") == 1 {
+        ctx.draw_flat_item(stick, 0, 1, 0.5, 0.5, 0.4)
+        ctx.draw_text("8", 1, 0.5, 0.5, 0.2, Color.rgb(0, 0, 0))
+        ctx.draw_oriented_model(r"assets/grug/models/block/coverage_frame_pedestal.json", 2, 1, 90.0)
+    }
+
     ctx.draw_item(log, 0, 1, 0.3, 0.2, 0.5)
     ctx.draw_item(stick, 0, 1, 0.7, 0.2, 0.5)
 
