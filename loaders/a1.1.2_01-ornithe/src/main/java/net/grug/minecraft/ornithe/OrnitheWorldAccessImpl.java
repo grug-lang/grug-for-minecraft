@@ -1,9 +1,12 @@
 package net.grug.minecraft.ornithe;
 
+import net.grug.minecraft.ornithe.block.entity.GrugBlockEntity;
 import net.minecraft.block.Block;
+import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.PrimedTntEntity;
 import net.minecraft.entity.mob.MobEntity;
+import net.minecraft.inventory.Inventory;
 import net.minecraft.util.math.Box;
 import net.minecraft.world.World;
 
@@ -11,6 +14,32 @@ import net.minecraft.world.World;
 final class OrnitheWorldAccessImpl extends OrnitheWorldAccess {
     OrnitheWorldAccessImpl(OrnitheAdapter adapter) {
         super(adapter);
+    }
+
+    /**
+     * Alpha's chest and furnace read their block entity while their block is removed, so a vanilla
+     * container is emptied and left in place rather than removed first, which would crash them.
+     */
+    @Override
+    public boolean swapInBlock(Object level, double x, double y, double z, String name) {
+        World world = (World) level;
+        int bx = (int) Math.floor(x);
+        int by = (int) Math.floor(y);
+        int bz = (int) Math.floor(z);
+        BlockEntity entity = world.getBlockEntity(bx, by, bz);
+        if (entity instanceof Inventory && !(entity instanceof GrugBlockEntity)) {
+            int id = adapter.swapBlockId(name);
+            if (id >= 0 && id != blockId(world, bx, by, bz)) {
+                Inventory inventory = (Inventory) entity;
+                for (int slot = 0; slot < inventory.getSize(); slot++) {
+                    inventory.setItem(slot, null);
+                }
+                world.setBlock(bx, by, bz, id);
+                adapter.oweBlock(world, bx, by, bz);
+                return true;
+            }
+        }
+        return super.swapInBlock(level, x, y, z, name);
     }
 
     @Override

@@ -26,7 +26,7 @@ public abstract class OrnitheWorldAccess implements GrugWorldAccess {
     /** The sea level, which neither version's dimension names. */
     private static final int GROUND_LEVEL = 64;
 
-    private final OrnitheAdapter adapter;
+    protected final OrnitheAdapter adapter;
 
     protected OrnitheWorldAccess(OrnitheAdapter adapter) {
         this.adapter = adapter;
