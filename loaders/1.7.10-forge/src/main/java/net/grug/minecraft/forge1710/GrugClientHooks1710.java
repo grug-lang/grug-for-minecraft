@@ -14,6 +14,7 @@ import net.grug.minecraft.core.GrugRunWindow;
 import net.grug.minecraft.core.GrugTestRunner;
 import net.grug.minecraft.core.GrugTestScreens;
 import net.grug.minecraft.core.ModLoaderAdapter;
+import net.grug.minecraft.forge1710.client.GrugFrozenTextures;
 import net.grug.minecraft.forge1710.client.GrugModelRenderer;
 import net.grug.minecraft.forge1710.client.GrugOverlayHost;
 import net.grug.minecraft.forge1710.client.GrugScreen1710;
@@ -252,6 +253,9 @@ public final class GrugClientHooks1710 {
     @SubscribeEvent
     public void onRenderTick(TickEvent.RenderTickEvent event) {
         if (event.phase == TickEvent.Phase.START) {
+            if (GrugReference.isAnimationFrozen()) {
+                GrugFrozenTextures.pin(Minecraft.getMinecraft());
+            }
             // Outside every display list, which is where a texture a chunk compile made gets
             // its pixels.
             GrugModelRenderer.flushPendingUploads();
