@@ -20,7 +20,8 @@ export tick(ctx: TestTickContext) {
     } else if not ctx.world_settled() {
         ctx.not_done()
     } else if placed_tick == 0 {
-        before.set(ctx.screenshot().capture(400, 120, 880, 600))
+        # The region ends above the crosshair, where a joined client draws no selection outline.
+        before.set(ctx.screenshot().capture(400, 120, 880, 310))
         level: Level = ctx.get_client_level()
         origin: Vec3 = ctx.get_origin()
         level.place_block(origin.x(), origin.y() - 1.88, origin.z() + 3, "grug:coverage_use")
@@ -29,7 +30,7 @@ export tick(ctx: TestTickContext) {
     } else if ctx.current_tick() < placed_tick + 30 {
         ctx.not_done()
     } else {
-        after: Screenshot = ctx.screenshot().capture(400, 120, 880, 600)
+        after: Screenshot = ctx.screenshot().capture(400, 120, 880, 310)
         # The block covers well over this share of the crop, and a frame without it stays at 0.
         if after.change_from(before.unwrap()) < 3 {
             attempts = attempts + 1
@@ -37,7 +38,7 @@ export tick(ctx: TestTickContext) {
             placed_tick = ctx.current_tick()
             ctx.not_done()
         } else {
-            ctx.screenshot().equals(r"screenshots/block_textureless", 400, 120, 880, 600)
+            ctx.screenshot().equals(r"screenshots/block_textureless", 400, 120, 880, 310)
         }
     }
 }
