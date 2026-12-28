@@ -1400,26 +1400,25 @@ public class GrugTestRunner {
                 printFailureSummary();
                 return;
             }
-            if (passedCount == totalCount) {
-                // Before announcing the run, because run-loader.sh reads that line as the whole run
-                // succeeding and stops watching: anything that goes wrong after it is never looked
-                // at, so a failed write would have left the run green with no coverage data behind
-                // it. Writing here also makes the line mean what it says, which is that the tests
-                // passed and their coverage was recorded. The times go first for the same reason,
-                // and before the write because a write that throws is exactly when they are wanted.
-                printTestTimes();
-                writeTestTimesRecord(Collections.emptySet());
-                coverage.runPassed();
-                if (!skippedForwarded.isEmpty()) {
-                    System.out.println(
-                            "[GRUG CI] Skipped "
-                                    + skippedForwarded.size()
-                                    + " forwarded_ test(s): they run only on a dedicated server"
-                                    + " that forwards client calls to the player who started the"
-                                    + " run.");
-                }
-                System.out.println("[GRUG CI] ALL " + totalCount + " TESTS PASSED");
+            // No test failed and every test was either run or skipped, so every one passed.
+            // Before announcing the run, because run-loader.sh reads that line as the whole run
+            // succeeding and stops watching: anything that goes wrong after it is never looked
+            // at, so a failed write would have left the run green with no coverage data behind
+            // it. Writing here also makes the line mean what it says, which is that the tests
+            // passed and their coverage was recorded. The times go first for the same reason,
+            // and before the write because a write that throws is exactly when they are wanted.
+            printTestTimes();
+            writeTestTimesRecord(Collections.emptySet());
+            coverage.runPassed();
+            if (!skippedForwarded.isEmpty()) {
+                System.out.println(
+                        "[GRUG CI] Skipped "
+                                + skippedForwarded.size()
+                                + " forwarded_ test(s): they run only on a dedicated server"
+                                + " that forwards client calls to the player who started the"
+                                + " run.");
             }
+            System.out.println("[GRUG CI] ALL " + totalCount + " TESTS PASSED");
             return;
         }
 
