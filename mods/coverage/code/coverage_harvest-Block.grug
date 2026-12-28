@@ -2,7 +2,8 @@
 # Only a pickaxe harvests it: a harvest drops one flint, or one more for each Fortune level, and
 # three experience; Silk Touch takes the block itself. A pickaxe mines it twice as fast, and a speed
 # of 13 asks for a negative one, which the host reports. A burning arrow turns it to stone, and a
-# dispenser puts planks down instead of it. A player's placement stores the clicked face.
+# dispenser puts planks down instead of it. A player's placement stores the clicked face,
+# and a click on it takes one of the held item.
 export init(ctx: BlockInitContext) {
     ctx.set_material("stone")
     ctx.set_drops_nothing()
@@ -17,6 +18,10 @@ export harvest(ctx: HarvestContext, world: Level, x: number, y: number, z: numbe
     }
     ctx.drop(item_stack(item(resource_location("minecraft:flint")), 0.0, 1 + ctx.fortune()))
     ctx.drop_experience(3)
+}
+
+export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
+    ctx.take_held_item()
 }
 
 export break_speed(ctx: BreakSpeedContext, player: Player) {

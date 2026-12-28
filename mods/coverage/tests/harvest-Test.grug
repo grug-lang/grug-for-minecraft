@@ -44,6 +44,11 @@ export tick(ctx: TestTickContext) {
     ctx.dispense(level, x + 24, y, z, 5)
     ctx.assert(level.get_block(x + 25, y, z) == "minecraft:planks", "A dispenser should put planks in front.")
 
+    level.place_block(x + 28, y, z, "grug:coverage_harvest")
+    ctx.set_held_item(player, flint)
+    ctx.use_block(level, x + 28, y, z)
+    ctx.assert(not player.get_held_stack().has(), "A click should take the one held flint.")
+
     level.place_block(x, y, z + 4, "grug:coverage_harvest")
     ctx.expect_error("BreakSpeedContext.set_speed: the speed has to be at least 0, and was -1.")
     ctx.assert(ctx.break_speed(level, x, y, z + 4, 13) == 13, "A negative speed should be refused.")
