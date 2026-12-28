@@ -1211,9 +1211,16 @@ public class Grug125ServerAdapter extends Grug125Adapter {
         World world = (World) getLevel();
         // The placements left the field their order made, which differs from the one the final
         // blocks define and from the client-only run's, so it is recomputed before it is sent.
-        int[] box = lightResend.lastBox();
-        relightRoom(
-                world, box[0], Math.max(box[1], 0), box[2], box[3], Math.min(box[4], 127), box[5]);
+        for (int[] box : lightResend.lastBoxes()) {
+            relightRoom(
+                    world,
+                    box[0],
+                    Math.max(box[1], 0),
+                    box[2],
+                    box[3],
+                    Math.min(box[4], 127),
+                    box[5]);
+        }
         // The tick's block changes go out first, so the client applies them to the light it holds
         // and the region then replaces that light with this server's.
         GrugServerRun.flushBlockChanges();
