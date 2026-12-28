@@ -30,6 +30,11 @@ export tick(ctx: TestTickContext) {
     if me.loader_name() == "1.7.10-forge" {
         repeats = 3000
     }
+    # A 1.12.2 teleport also goes to the server's player, and a longer queue of them is more likely
+    # to be on its way still at the restore (#3306).
+    if me.loader_name() == "1.12.2-forge" {
+        repeats = 100
+    }
     i: number = 0
     while i < repeats {
         ctx.set_player_position(feet.x() + 1.0, feet.y(), feet.z())
