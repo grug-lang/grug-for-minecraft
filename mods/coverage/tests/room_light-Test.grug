@@ -16,6 +16,12 @@ requested: bool = false
 # How many ticks this step has waited for the world to settle.
 waited: number = 0
 
+# Eight rebuilds, each waited on until it has settled, took 6 to 8 of the default 10 seconds on
+# 1.12.2 under llvmpipe, and a slower run took longer than all of them.
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(600)
+}
+
 export tick(ctx: TestTickContext) {
     if not requested {
         requested = true
