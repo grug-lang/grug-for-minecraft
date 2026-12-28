@@ -12,7 +12,10 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Runs each mod's {@code generate_chunk} once the game has populated a chunk (#2439). */
+/**
+ * Runs each mod's {@code generate_chunk} once the game has populated a chunk outside a test run
+ * (#2439).
+ */
 @GrugGenerated("a mixin into world generation, which the game runs")
 @Mixin(OverworldChunkGenerator.class)
 public abstract class ChunkGeneratorMixin {
@@ -20,6 +23,6 @@ public abstract class ChunkGeneratorMixin {
 
     @Inject(method = "populateChunk", at = @At("TAIL"))
     private void grug$generateChunk(ChunkSource source, int chunkX, int chunkZ, CallbackInfo info) {
-        GrugServerRoots.generateChunk(this.world, chunkX, chunkZ);
+        GrugServerRoots.naturalChunkGenerated(this.world, chunkX, chunkZ);
     }
 }

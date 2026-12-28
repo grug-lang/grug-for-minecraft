@@ -39,7 +39,8 @@ export tick(ctx: TestTickContext) {
         ctx.assert(level.get_block(x, y, z + 6) == "grug:me_paint", "A paint ball should leave paint on the obsidian's face.")
         ctx.assert(level.get_block_metadata(x, y, z + 6) == 1, "The paint should be orange.")
 
-        # The sheep needs ground, or it falls out of reach in the ticks the test waits.
+        # The sheep needs ground, or it falls out of reach in the ticks the test waits. The floor
+        # runs on behind it, because the hits below knock it back.
         _floor(level, x, y - 1, z)
         ctx.spawn_world_mob(level, "minecraft:sheep", x + 0.5, y, z + 2.5)
         sheep: Entity = ctx.find_mob(level, x + 0.5, y, z + 2.5, 1).unwrap()
@@ -75,7 +76,7 @@ export tick(ctx: TestTickContext) {
         ctx.not_done()
         return
     }
-    sheep: Entity = ctx.find_mob(level, x + 0.5, y, z + 2.5, 3).unwrap()
+    sheep: Entity = ctx.find_mob(level, x + 0.5, y, z + 2.5, 7).unwrap()
 
     _charge(ctx, player, 500.0)
     ctx.attack_entity(player, sheep)
@@ -103,10 +104,10 @@ export tick(ctx: TestTickContext) {
 }
 
 local _floor(level: Level, x: number, y: number, z: number) {
-    dx: number = -2
-    while dx <= 2 {
+    dx: number = -4
+    while dx <= 4 {
         dz: number = 1
-        while dz <= 4 {
+        while dz <= 12 {
             level.place_block(x + dx, y, z + dz, "minecraft:stone")
             dz = dz + 1
         }

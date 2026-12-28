@@ -246,6 +246,17 @@ public final class GrugServerRoots {
     }
 
     /**
+     * The game's own world generation reached a chunk. A test run leaves it alone: the game
+     * populates a chunk whenever something first loads its neighbours, which a test does not
+     * choose, so a structure a mod started there would land in the middle of a test's area or among
+     * the rows a test reads. A test generates the chunks it asks about itself.
+     */
+    public static void naturalChunkGenerated(Object level, int chunkX, int chunkZ) {
+        if (GrugTestState.testRunActive) return;
+        generateChunk(level, chunkX, chunkZ);
+    }
+
+    /**
      * Runs every mod's {@code generate_chunk} on a chunk the game just generated. The terrain
      * around a new world's spawn is generated before the server's first tick, so this makes the
      * instances when there are none. A block the export places can generate a neighbouring chunk,

@@ -129,6 +129,23 @@ class GrugServerRootsTest {
     }
 
     @Test
+    void aTestRunLeavesNaturalGenerationAlone() {
+        GrugServerRoots.register(file("a/code/main-Server.grug", 1));
+        boolean before = GrugTestState.testRunActive;
+        try {
+            GrugTestState.testRunActive = true;
+            GrugServerRoots.naturalChunkGenerated("level", 3, 5);
+            assertEquals(List.of(), calls);
+
+            GrugTestState.testRunActive = false;
+            GrugServerRoots.naturalChunkGenerated("level", 3, 5);
+            assertEquals(List.of("create 1", "init 10", "generate_chunk 10 3 5"), calls);
+        } finally {
+            GrugTestState.testRunActive = before;
+        }
+    }
+
+    @Test
     void leavesAnOpenLightBatchToItsOwner() {
         GrugServerRoots.register(file("a/code/main-Server.grug", 1));
         GrugLightBatch.begin();
