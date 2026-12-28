@@ -21,6 +21,7 @@ import net.minecraft.client.gui.GuiDownloadTerrain;
 import net.minecraft.client.gui.GuiMainMenu;
 import net.minecraft.client.renderer.EntityRenderer;
 import net.minecraft.client.settings.KeyBinding;
+import net.minecraft.client.tutorial.TutorialSteps;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraftforge.client.event.RenderHandEvent;
 import net.minecraftforge.common.MinecraftForge;
@@ -201,6 +202,7 @@ public final class GrugClientHooks1122 {
             startWhenReady(minecraft);
         }
         if (runner != null) {
+            hideNotificationsForRun(minecraft);
             tickRunner(minecraft);
         }
         if (minecraft.player != null && window.tick(KEYS)) {
@@ -237,6 +239,7 @@ public final class GrugClientHooks1122 {
             runner = null;
             restoreParticlesAfterRun(minecraft);
             restoreViewAfterRun(minecraft);
+            restoreTutorialAfterRun(minecraft);
             window.endRun();
             if (runnerFromCi) {
                 minecraft.shutdown();
@@ -273,6 +276,28 @@ public final class GrugClientHooks1122 {
         // An open screen highlights the slot under the mouse, which a capture must not depend on.
         if (runner != null && !Mouse.isGrabbed()) {
             window.parkCursor();
+        }
+    }
+
+    /** The tutorial step a run found, put back when the run ends. */
+    private TutorialSteps savedTutorialStep = null;
+
+    /**
+     * Stops the tutorial and drops the game's toasts, which would land in a capture. Only setting
+     * the step keeps the tutorial's own tick from starting it again.
+     */
+    private void hideNotificationsForRun(Minecraft minecraft) {
+        if (savedTutorialStep == null) {
+            savedTutorialStep = minecraft.gameSettings.tutorialStep;
+            minecraft.getTutorial().setStep(TutorialSteps.NONE);
+        }
+        minecraft.getToastGui().clear();
+    }
+
+    private void restoreTutorialAfterRun(Minecraft minecraft) {
+        if (savedTutorialStep != null) {
+            minecraft.getTutorial().setStep(savedTutorialStep);
+            savedTutorialStep = null;
         }
     }
 
