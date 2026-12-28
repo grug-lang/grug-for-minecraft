@@ -703,10 +703,9 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
         Object server = testPlayer();
         if (moved.get() && server instanceof EntityPlayerMP) {
             EntityPlayerMP player = (EntityPlayerMP) server;
-            player.setPositionAndRotation(x, y, z, player.rotationYaw, player.rotationPitch);
-            // The client's next movement packet is measured from here, so it is not refused as
-            // a jump the server never saw.
-            player.connection.captureCurrentPosition();
+            // Through the connection, which then measures the client's next movement packet from
+            // here rather than refusing it as a jump the server never saw.
+            player.connection.setPlayerLocation(x, y, z, player.rotationYaw, player.rotationPitch);
         }
         return moved.get();
     }
