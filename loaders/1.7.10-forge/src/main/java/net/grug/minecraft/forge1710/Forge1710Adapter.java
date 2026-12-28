@@ -56,6 +56,7 @@ import net.minecraft.world.ChunkPosition;
 import net.minecraft.world.EnumSkyBlock;
 import net.minecraft.world.SpawnerAnimals;
 import net.minecraft.world.World;
+import net.minecraft.world.WorldServer;
 import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.chunk.IChunkProvider;
 
@@ -566,6 +567,32 @@ public class Forge1710Adapter extends GrugRecipeBookAdapter implements ModLoader
                         .findMatchingRecipe(
                                 new CraftingGrid(entity, (int) startSlot), entity.getWorld());
         entity.setResultStack(result != null ? result.copy() : null);
+    }
+
+    /**
+     * Runs a server world's tick as the server's own does, the scheduled updates and then the
+     * entities, so that a test need not pay a frame for each. FML's world tick events, which drive
+     * the test runner, are fired by the server around these two calls, so an advance cannot
+     * re-enter it.
+     */
+    @GrugGenerated(
+            "which process holds a level: a test's level is the server's world in every run, and a"
+                    + " client's own copy only against another server, which no test reaches")
+    @Override
+    public int tickLevel(Object levelObj, int ticks) {
+        if (!(levelObj instanceof WorldServer)) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "TestTickContext.tick_level: Only a server level has a tick this process can"
+                            + " run, and this is not one.");
+            return 0;
+        }
+        WorldServer world = (WorldServer) levelObj;
+        for (int tick = 0; tick < ticks; tick++) {
+            world.tick();
+            world.updateEntities();
+        }
+        return ticks;
     }
 
     @Override
