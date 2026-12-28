@@ -203,6 +203,9 @@ public final class GrugClientHooks1710 {
         Minecraft minecraft = Minecraft.getMinecraft();
         if (event.phase == TickEvent.Phase.START) {
             Forge1710ClientAdapter.holdPlayerForTest(minecraft.thePlayer);
+            if (minecraft.currentScreen != null) {
+                GrugOverlayHost.screenInput(minecraft.currentScreen);
+            }
             return;
         }
         Forge1710ClientAdapter.levelHeldPlayer(minecraft.thePlayer);

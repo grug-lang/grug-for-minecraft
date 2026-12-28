@@ -111,8 +111,8 @@ public final class GrugOverlayHost {
 
     /**
      * Registers the overlay's passes with Forge: the world pass, the HUD pass, and the notice of a
-     * screen or a world being replaced. 1.7.10 posts no event for a screen's mouse or keys, so a
-     * vanilla screen's input reaches an overlay only through the test calls.
+     * screen or a world being replaced. 1.7.10 posts no event for a screen's mouse or keys, so the
+     * client tick runs the screen's input itself, through {@link #screenInput}.
      */
     private static void installRuntimeHooks() {
         MinecraftForge.EVENT_BUS.register(new Events());
@@ -530,9 +530,9 @@ public final class GrugOverlayHost {
     /**
      * Clears the drawn mark when a screen opens or closes, before the screen's first frame.
      *
-     * <p>The patched {@code Minecraft.displayGuiScreen} calls this for every screen it assigns.
-     * Clearing here rather than on the render tick means a test cannot read the previous screen's
-     * mark while the new screen waits for its first frame.
+     * <p>Forge's {@code InitGuiEvent} calls this for every screen that opens. Clearing here rather
+     * than on the render tick means a test cannot read the previous screen's mark while the new
+     * screen waits for its first frame.
      */
     public static void screenOpened(Object screen) {
         GrugOverlay.screenOpened();
@@ -540,9 +540,8 @@ public final class GrugOverlayHost {
 
     /**
      * Ends a mod screen's open time before the world it draws over goes away, so its {@code
-     * screen_closed} runs while the world still exists. The patched {@code Minecraft.changeWorld}
-     * calls this with the world the client is moving to, and the patched {@code exitToMainMenu}
-     * with null before it drops the world. Only leaving the world for good ends the screen: a
+     * screen_closed} runs while the world still exists. Forge's {@code WorldEvent.Load} calls this
+     * with the world the client is moving to. Only leaving the world for good ends the screen: a
      * dimension change hands the client another world and keeps the screen open, as the reference
      * does, because the player is still in a world to build in.
      */
@@ -552,14 +551,30 @@ public final class GrugOverlayHost {
     }
 
     /**
+     * Runs the open screen's input loop with the overlays asked first about each event.
+     *
+     * <p>This is {@code GuiScreen.handleInput} with those two questions added. The client tick
+     * starts before the game calls that method, and LWJGL only queues new events when the frame is
+     * presented, so this drains the queue and the game's own call finds it empty. No game class has
+     * to be patched.
+     */
+    public static void screenInput(GuiScreen screen) {
+        while (Mouse.next()) {
+            if (!handleMouseEvent(screen)) screen.handleMouseInput();
+        }
+        while (Keyboard.next()) {
+            if (!handleKeyEvent(screen)) screen.handleKeyboardInput();
+        }
+    }
+
+    /**
      * Routes one real mouse event through the overlays before the screen sees it.
      *
-     * <p>The patched {@code GuiScreen.handleInput} calls this after {@code Mouse.next()} has
-     * selected the event and before the screen's own handler runs. A press an overlay takes is
-     * consumed by returning true, so the vanilla slot under it never sees it. Every other event,
-     * including a press no overlay took, returns false and is then handled by the screen exactly as
-     * vanilla would have handled it: the wheel, key state and release events are not removed from
-     * the game's input pass.
+     * <p>{@link #screenInput} calls this after {@code Mouse.next()} has selected the event and
+     * before the screen's own handler runs. A press an overlay takes is consumed by returning true,
+     * so the vanilla slot under it never sees it. Every other event, including a press no overlay
+     * took, returns false and is then handled by the screen exactly as vanilla would have handled
+     * it: the wheel, key state and release events are not removed from the game's input pass.
      */
     public static boolean handleMouseEvent(Object screenObj) {
         GuiScreen screen = (GuiScreen) screenObj;
@@ -670,13 +685,12 @@ public final class GrugOverlayHost {
     /**
      * Routes one real key event through the overlays before the screen sees it.
      *
-     * <p>The patched {@code GuiScreen.handleInput} calls this after {@code Keyboard.next()} has
-     * selected the event and before the screen's own handler runs. A key an overlay takes is
-     * consumed by returning true, so the screen never sees it; every other event, a release
-     * included, returns false and is handled as vanilla would. LWJGL 2.9.3 on Windows reports a
-     * typed character as its own event with no key and the key state false, which {@link
-     * GrugOverlay#keyEventDelivered} lets through so typed punctuation reaches the character pass
-     * (#1790).
+     * <p>{@link #screenInput} calls this after {@code Keyboard.next()} has selected the event and
+     * before the screen's own handler runs. A key an overlay takes is consumed by returning true,
+     * so the screen never sees it; every other event, a release included, returns false and is
+     * handled as vanilla would. LWJGL 2.9.3 on Windows reports a typed character as its own event
+     * with no key and the key state false, which {@link GrugOverlay#keyEventDelivered} lets through
+     * so typed punctuation reaches the character pass (#1790).
      */
     public static boolean handleKeyEvent(Object screenObj) {
         int key = Keyboard.getEventKey();
@@ -761,7 +775,7 @@ public final class GrugOverlayHost {
      *
      * <p>Unlike a mouse press, a key press is not put into LWJGL's queue: the keyboard state that
      * says whether control is held cannot be written, so the decoded event goes to {@link #key}
-     * directly, the same call the patched input loop makes.
+     * directly, the same call the input loop makes.
      */
     public static boolean pressKey(
             GuiScreen screen,
@@ -859,11 +873,12 @@ public final class GrugOverlayHost {
     }
 
     /**
-     * Test only: puts one press into the game's own mouse queue and runs the screen's input loop.
+     * Test only: puts one press and its release into the game's own mouse queue and runs the
+     * screen's input loop.
      *
-     * <p>This is the same patched loop a real press goes through, so it tests the input patch as
-     * well as the overlay: a press an overlay takes must be skipped by {@code handleMouseInput},
-     * and a press no overlay takes must still reach it.
+     * <p>This is the same loop a real press goes through, so it tests the input loop as well as the
+     * overlay: a press an overlay takes must be skipped by {@code handleMouseInput}, and a press no
+     * overlay takes must still reach it.
      *
      * <p>A grug mod's own {@link GrugScreen} is not offered to the overlays, as {@link #eligible}
      * says, but a press on it still has to reach the screen: its container is the server's, so a
@@ -872,18 +887,16 @@ public final class GrugOverlayHost {
      */
     public static boolean clickThroughScreen(GuiScreen screen, int x, int y, int button) {
         GrugOverlay.beginTestPress();
-        if (screen instanceof GrugOwnedScreenHost) {
-            // The press and its release go into the game's own queue: the patched loop asks the
-            // mouse hook, which leaves both to the screen, and the screen's mouseClicked reports
-            // what it did. A release is what ends a slider drag, and a test's press is independent
-            // of the one before it.
-            appendMouseEvent(screen, x, y, button, true, 0);
-            appendMouseEvent(screen, x, y, button, false, 0);
-        } else {
-            if (!(screen instanceof GuiContainer)) return false;
-            appendMouseEvent(screen, x, y, button, true, 0);
+        if (!(screen instanceof GrugOwnedScreenHost) && !(screen instanceof GuiContainer)) {
+            return false;
         }
-        screen.handleInput();
+        // The press and its release go into the game's own queue: the input loop asks the mouse
+        // hook about each, then the screen does what it would for a real click. 1.7.10 places a
+        // carried stack on the release, so a press alone would not click a slot, and a release is
+        // also what ends a slider drag on a mod screen.
+        appendMouseEvent(screen, x, y, button, true, 0);
+        appendMouseEvent(screen, x, y, button, false, 0);
+        screenInput(screen);
         return GrugOverlay.testPressTaken();
     }
 
@@ -901,13 +914,13 @@ public final class GrugOverlayHost {
 
     /**
      * Test only: puts one wheel movement into the game's own mouse queue and runs the screen's
-     * input loop, the same patched loop a real wheel goes through.
+     * input loop, the same loop a real wheel goes through.
      */
     public static boolean scrollThroughScreen(GuiScreen screen, int x, int y, double delta) {
         if (eligible(screen) == null && !(screen instanceof GrugOwnedScreenHost)) return false;
         GrugOverlay.beginTestPress();
         appendMouseEvent(screen, x, y, -1, false, (int) Math.round(delta * WHEEL_NOTCH));
-        screen.handleInput();
+        screenInput(screen);
         return GrugOverlay.testPressTaken();
     }
 
@@ -1090,8 +1103,8 @@ public final class GrugOverlayHost {
 
     /**
      * Draws every overlay's HUD export after the game's own HUD, in the GUI's scaled pixels, while
-     * no screen is open and F1 has not hidden the HUD. The patched {@code
-     * GuiIngame.renderGameOverlay} calls it at each return, with the GUI's projection still set.
+     * no screen is open and F1 has not hidden the HUD. Forge's HUD event calls it, with the GUI's
+     * projection still set.
      */
     public static void drawHud() {
         Minecraft minecraft = Minecraft.getMinecraft();
@@ -1136,10 +1149,9 @@ public final class GrugOverlayHost {
     }
 
     /**
-     * Draws every overlay's world export as lines, depth-tested against the level. The patched
-     * {@code EntityRenderer.renderRainSnow} calls it with the partial tick, after the level and its
-     * entities and before the clouds and the hand, with the camera's model-view matrix set, so the
-     * vertices are camera-relative.
+     * Draws every overlay's world export as lines, depth-tested against the level. Forge's {@code
+     * RenderWorldLastEvent} calls it with the partial tick and the camera's model-view matrix set,
+     * so the vertices are camera-relative.
      */
     public static void drawWorld(double partialTick) {
         Minecraft minecraft = Minecraft.getMinecraft();
