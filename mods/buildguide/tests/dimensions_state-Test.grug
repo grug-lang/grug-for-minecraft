@@ -512,11 +512,11 @@ export tick(ctx: TestTickContext) {
     }
 }
 
-# The state text the mod saved for this world and dimension. The world name is the level's own, which
-# the mod keys with, so it is read rather than spelled: it is World1 on 1.2.5, New World on both
-# b1.7.3 loaders and 1.20.6, and smoketest in the local logic host. The rest of the reference's
-# AbstractStateManager file name is pinned literally, and a port that keys the file differently fails
-# to read it.
+# The state text the mod saved for this world and dimension. The world name is the level's own,
+# which the mod keys with, so it is read rather than spelled: it is World1 on 1.2.5 and 1.7.10,
+# New World on both b1.7.3 loaders and 1.20.6, and smoketest in the local logic host. The rest of
+# the reference's AbstractStateManager file name is pinned literally, and a port that keys the
+# file differently fails to read it.
 local _saved_state(ctx: TestTickContext, dimension: string) string {
     path: string = _state_file(ctx, dimension)
     files: File = File.open(r"files")
