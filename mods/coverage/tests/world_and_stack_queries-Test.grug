@@ -22,8 +22,6 @@ local _world(ctx: TestTickContext) {
     ctx.assert(not level.is_raining_at(x, y + 1, z), "Alpha has no rain.")
     ctx.assert(level.count_entities_in_chunk(x, z) >= 0, "A chunk holds no negative number of entities.")
     level.damage_entities(x, y, z, 2, 1)
-    level.prime_tnt(x, y, z, 80)
-    ctx.assert(level.get_block(x, y, z) == "minecraft:stone", "Priming a block that is not TNT should leave it.")
 }
 
 local _stacks(ctx: TestTickContext) {

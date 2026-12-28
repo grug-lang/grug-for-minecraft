@@ -56,6 +56,7 @@ import net.minecraft.network.packet.ChatMessagePacket;
 import net.minecraft.network.packet.Packet;
 import net.minecraft.network.packet.PlayerInventoryPacket;
 import net.minecraft.network.packet.WorldChunkPacket;
+import net.minecraft.network.packet.WorldTimePacket;
 import net.minecraft.util.math.Box;
 import net.minecraft.world.LightType;
 import net.minecraft.world.World;
@@ -1667,6 +1668,21 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
         super.clearMobEntities(levelObj, x1, y1, z1, x2, y2, z2);
         for (MobEntity mob : mobs) {
             GrugPlayerManagerAccess.untrack(mob);
+        }
+    }
+
+    /**
+     * Sends the time as soon as it is set: the server's own packet goes out every 20 of its ticks,
+     * which is 200 of a test's at the maximum game speed, so a capture would be drawn at the hour
+     * before (#2111). The field is set because the client's constructor is not the server's.
+     */
+    @Override
+    public void setWorldTime(Object levelObj, long time) {
+        super.setWorldTime(levelObj, time);
+        WorldTimePacket packet = new WorldTimePacket();
+        packet.time = time;
+        for (Object player : ((World) levelObj).players) {
+            sendToPlayer((PlayerEntity) player, packet);
         }
     }
 
