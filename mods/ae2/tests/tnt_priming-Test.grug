@@ -17,7 +17,8 @@ export tick(ctx: TestTickContext) {
     tool: Item = item(resource_location("grug:me_entropy_manipulator"))
 
     if step == 0 {
-        level.place_block(x, y - 1, z, "minecraft:obsidian")
+        # An obsidian floor holds both fuses above the player, whom a blast would otherwise kill.
+        _floor(level, x - 9, y - 1, z - 6)
         level.place_block(x + 1, y, z, "minecraft:tnt")
         level.place_block(x, y, z, "grug:me_tiny_tnt")
         ctx.set_held_item(player, item(resource_location("minecraft:flint_and_steel")))
@@ -73,5 +74,17 @@ export tick(ctx: TestTickContext) {
     # The lit TNT goes off here rather than in the next test's room.
     if ctx.primed_block_count(level, "minecraft:tnt", x, y, z, 16) > 0 {
         ctx.not_done()
+        return
+    }
+    # A dead player stays dead on Alpha, and the death screen then answers every later test.
+    ctx.assert(not ctx.screen_open(), "The blasts should not kill the player and open the death screen.")
+}
+
+local _floor(level: Level, west: number, y: number, north: number) {
+    i: number = 0
+    while i < 16 * 13 {
+        row: number = Math.floor(i / 16)
+        level.place_block(west + i - row * 16, y, north + row, "minecraft:obsidian")
+        i = i + 1
     }
 }
