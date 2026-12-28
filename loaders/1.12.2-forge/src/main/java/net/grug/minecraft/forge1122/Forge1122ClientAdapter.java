@@ -1,5 +1,18 @@
 package net.grug.minecraft.forge1122;
 
+import net.grug.minecraft.forge1122.client.GrugContainer1122;
+import net.grug.minecraft.forge1122.client.GrugOverlayHost;
+import net.grug.minecraft.forge1122.client.GrugOwnedScreenHost;
+import net.grug.minecraft.forge1122.client.GrugScreen1122;
+import net.grug.minecraft.gui.GrugGuiBuilder;
+import net.grug.minecraft.grug.GrugOwnedScreen;
+import net.minecraft.client.gui.inventory.GuiContainer;
+import net.minecraft.client.settings.KeyBinding;
+import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.inventory.IInventory;
+import net.minecraft.tileentity.TileEntity;
+import java.util.function.Supplier;
+import org.lwjgl.input.Keyboard;
 import net.grug.minecraft.grug.GrugReference;
 import net.grug.minecraft.core.GrugTestPlayerMove;
 import net.minecraft.client.audio.ISound;
@@ -676,6 +689,236 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
         player.setPositionAndRotation(x, y, z, player.rotationYaw, player.rotationPitch);
         GrugTestPlayerPin.retarget(x, y, z);
         return true;
+    }
+
+    /** {@link #onClientThread(Runnable)} for a question with an answer. */
+    private static <T> T askClientThread(Supplier<T> question) {
+        AtomicReference<T> answer = new AtomicReference<T>();
+        onClientThread(() -> answer.set(question.get()));
+        return answer.get();
+    }
+
+    /**
+     * Opens a block's GUI. The server's player takes a container over the server's block entity,
+     * and the client a matching one over its own copy, both under one window id, so that a click is
+     * the game's own window click.
+     */
+    @Override
+    public void openGui(Object playerObj, Object blockEntityObj, Object guiBuilderObj) {
+        TileEntity blockEntity = (TileEntity) blockEntityObj;
+        BlockPos pos = blockEntity.getPos();
+        GrugGuiBuilder layout = (GrugGuiBuilder) guiBuilderObj;
+        if (!(playerObj instanceof EntityPlayerMP)) {
+            GrugScreen1122.open(
+                    (EntityPlayer) playerObj,
+                    (IInventory) blockEntity,
+                    layout,
+                    pos.getX(),
+                    pos.getY(),
+                    pos.getZ());
+            return;
+        }
+
+        EntityPlayerMP player = (EntityPlayerMP) playerObj;
+        GrugContainer1122 simulated =
+                new GrugContainer1122(
+                        player,
+                        (IInventory) blockEntity,
+                        layout,
+                        player.world,
+                        pos.getX(),
+                        pos.getY(),
+                        pos.getZ());
+        player.getNextWindowId();
+        int windowId = player.currentWindowId;
+        onClientThread(
+                () -> {
+                    TileEntity shown = minecraft().world.getTileEntity(pos);
+                    IInventory inventory =
+                            shown instanceof IInventory
+                                    ? (IInventory) shown
+                                    : (IInventory) blockEntity;
+                    GrugScreen1122.open(
+                            minecraft().player,
+                            inventory,
+                            layout,
+                            pos.getX(),
+                            pos.getY(),
+                            pos.getZ());
+                    minecraft().player.openContainer.windowId = windowId;
+                });
+        simulated.windowId = windowId;
+        player.openContainer = simulated;
+        // Sends the client every slot, once its screen is there to hold them.
+        simulated.addListener(player);
+    }
+
+    @Override
+    public boolean ownedScreensSupported() {
+        return true;
+    }
+
+    @Override
+    public void showOwnedScreen(GrugOwnedScreen screen) {
+        onClientThread(() -> minecraft().displayGuiScreen(new GrugOwnedScreenHost(screen)));
+    }
+
+    @Override
+    public void hideOwnedScreen(GrugOwnedScreen screen) {
+        onClientThread(() -> GrugOwnedScreenHost.hideIfShowing(screen));
+    }
+
+    @Override
+    public void pressWorldKey(int key, boolean ctrl) {
+        onClientThread(() -> GrugOverlayHost.pressWorldKey(key, ctrl));
+    }
+
+    @Override
+    public void pressGameKey(int key) {
+        onClientThread(
+                () -> {
+                    int code = GrugOverlayHost.keyIndex(key);
+                    KeyBinding.setKeyBindState(code, true);
+                    KeyBinding.onTick(code);
+                    KeyBinding.setKeyBindState(code, false);
+                });
+    }
+
+    @Override
+    public boolean pressScreenKey(int key, boolean ctrl, boolean shift, boolean release) {
+        return askClientThread(
+                () -> {
+                    GuiScreen screen = openScreenFor("press_screen_key");
+                    return screen != null
+                            && GrugOverlayHost.pressKey(screen, key, ctrl, shift, false, release);
+                });
+    }
+
+    @Override
+    public boolean pressScreenKeyAltgr(int key) {
+        return askClientThread(
+                () -> {
+                    GuiScreen screen = openScreenFor("press_screen_key_altgr");
+                    return screen != null && GrugOverlayHost.pressKeyAltgr(screen, key);
+                });
+    }
+
+    @Override
+    public boolean scrollScreen(double x, double y, double delta) {
+        return askClientThread(
+                () -> {
+                    GuiScreen screen = openScreenFor("scroll_screen");
+                    return screen != null
+                            && GrugOverlayHost.scrollThroughScreen(screen, (int) x, (int) y, delta);
+                });
+    }
+
+    @Override
+    public boolean clickScreen(double x, double y, double button) {
+        return askClientThread(
+                () -> {
+                    GuiScreen screen = openScreenFor("click_screen");
+                    return screen != null
+                            && GrugOverlayHost.clickThroughScreen(
+                                    screen, (int) x, (int) y, (int) button);
+                });
+    }
+
+    @Override
+    public void releaseScreen(double x, double y, double button) {
+        onClientThread(
+                () -> {
+                    GuiScreen screen = openScreenFor("release_screen");
+                    if (screen != null) {
+                        GrugOverlayHost.releaseThroughScreen(
+                                screen, (int) x, (int) y, (int) button);
+                    }
+                });
+    }
+
+    private static GuiScreen openScreenFor(String call) {
+        GuiScreen screen = minecraft().currentScreen;
+        if (screen == null) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr, "TestTickContext." + call + ": There is no screen open.");
+        }
+        return screen;
+    }
+
+    @Override
+    public void rebuildScreen() {
+        onClientThread(
+                () -> {
+                    GuiScreen screen = minecraft().currentScreen;
+                    if (!(screen instanceof GrugOwnedScreenHost)) {
+                        Grug.hostFunctionErrorHappened(
+                                Grug.statePtr,
+                                "TestTickContext.rebuild_screen: There is no mod screen open to"
+                                        + " rebuild.");
+                        return;
+                    }
+                    ((GrugOwnedScreenHost) screen).rebuild();
+                });
+    }
+
+    @Override
+    public double screenWidthForTest() {
+        return askClientThread(
+                () -> {
+                    GuiScreen screen = minecraft().currentScreen;
+                    return screen == null ? 0.0 : (double) screen.width;
+                });
+    }
+
+    @Override
+    public double guiLeftForTest() {
+        return askClientThread(
+                () -> {
+                    GuiScreen screen = minecraft().currentScreen;
+                    return screen instanceof GuiContainer
+                            ? (double) ((GuiContainer) screen).getGuiLeft()
+                            : 0.0;
+                });
+    }
+
+    @Override
+    public double guiTopForTest() {
+        return askClientThread(
+                () -> {
+                    GuiScreen screen = minecraft().currentScreen;
+                    return screen instanceof GuiContainer
+                            ? (double) ((GuiContainer) screen).getGuiTop()
+                            : 0.0;
+                });
+    }
+
+    @Override
+    public double guiWidthForTest() {
+        return askClientThread(
+                () -> {
+                    GuiScreen screen = minecraft().currentScreen;
+                    if (screen instanceof GrugOwnedScreenHost) return (double) screen.width;
+                    return screen instanceof GuiContainer
+                            ? (double) ((GuiContainer) screen).getXSize()
+                            : 0.0;
+                });
+    }
+
+    @Override
+    public double guiHeightForTest() {
+        return askClientThread(
+                () -> {
+                    GuiScreen screen = minecraft().currentScreen;
+                    if (screen instanceof GrugOwnedScreenHost) return (double) screen.height;
+                    return screen instanceof GuiContainer
+                            ? (double) ((GuiContainer) screen).getYSize()
+                            : 0.0;
+                });
+    }
+
+    @Override
+    public boolean repeatEventsEnabled() {
+        return Keyboard.areRepeatEventsEnabled();
     }
 
     private static Minecraft minecraft() {
