@@ -2759,12 +2759,13 @@ local _ground(world: Level, x: number, y: number, z: number, reach: number) numb
     low_x: number = Math.floor(x / 16) * 16
     low_z: number = Math.floor(z / 16) * 16
     found: number = 0
+    ceiling: number = Math.min(y + reach, world.get_build_height())
     i: number = Math.max(x - reach, low_x)
     while i < Math.min(x + reach, low_x + 16) {
         k: number = Math.max(z - reach, low_z)
         while k < Math.min(z + reach, low_z + 16) {
             j: number = y - reach
-            while j < y + reach {
+            while j < ceiling {
                 block: string = world.get_block(i, j, k)
                 if reach > 6 and _forbidden_ground(block) {
                     return -1
@@ -2928,6 +2929,8 @@ local _put(world: Level, x: number, y: number, z: number, name: string) {
 }
 
 local _rock(world: Level, x: number, y: number, z: number, size: number, chunk_x: number, chunk_z: number) {
+    north: number = Math.max(z - 8, chunk_z * 16)
+    south: number = Math.min(z + 8, chunk_z * 16 + 16)
     i: number = Math.max(x - 8, chunk_x * 16)
     while i < Math.min(x + 8, chunk_x * 16 + 16) {
         j: number = y - 8
@@ -2936,8 +2939,8 @@ local _rock(world: Level, x: number, y: number, z: number, size: number, chunk_x
             if j > y {
                 squash = 1.4
             }
-            k: number = Math.max(z - 8, chunk_z * 16)
-            while k < Math.min(z + 8, chunk_z * 16 + 16) {
+            k: number = north
+            while k < south {
                 if (i - x) * (i - x) * 0.7 + (j - y) * (j - y) * squash + (k - z) * (k - z) * 0.7 < size * size {
                     _put(world, i, j, k, "grug:me_sky_stone")
                 }
@@ -3034,35 +3037,48 @@ local _nugget(kind: number) Item {
 }
 
 # MeteoritePlacer.decay: loose blocks fall a step, debris is thrown around the rim and the walls
-# are pitted.
+# are pitted. A meteorite is placed inside one export, which has 100 milliseconds, so each column is
+# read once: the blocks around the cell are carried along, and nothing above the world is visited.
 local _decay(world: Level, x: number, y: number, z: number, size: number, under: string, chunk_x: number, chunk_z: number) {
     crater: number = (size * 2 + 5) * (size * 2 + 5)
+    top: number = Math.min(y + 30, world.get_build_height())
     thrown: number = 0
     i: number = Math.max(x - 30, chunk_x * 16)
     while i < Math.min(x + 30, chunk_x * 16 + 16) {
         k: number = Math.max(z - 30, chunk_z * 16)
         while k < Math.min(z + 30, chunk_z * 16 + 16) {
             j: number = y - 9
-            while j < y + 30 {
-                block: string = world.get_block(i, j, k)
+            below: string = world.get_block(i, j - 1, k)
+            block: string = world.get_block(i, j, k)
+            while j < top {
+                above: string = world.get_block(i, j + 1, k)
                 dist: number = (i - x) * (i - x) + (j - y) * (j - y) + (k - z) * (k - z)
+                changed: bool = false
                 if block != "minecraft:lava" and _replaceable(block) {
-                    above: string = world.get_block(i, j + 1, k)
                     if above != "minecraft:air" {
                         meta: number = world.get_block_metadata(i, j + 1, k)
                         world.place_block(i, j, k, above)
                         world.set_block_metadata(i, j, k, meta)
                         world.place_block(i, j + 1, k, "minecraft:air")
-                    } else if thrown < 100 * crater and not _replaceable(world.get_block(i, j - 1, k)) {
+                        block = above
+                        above = "minecraft:air"
+                    } else if thrown < 100 * crater and not _replaceable(below) {
                         height: number = crater * (world.random_float() * 0.6 + 0.2) - Math.abs(dist - crater * 1.7)
                         if height > 0 and world.random_float() > 0.6 {
                             thrown = thrown + 1
                             _fall(world, i, j, k, under)
+                            changed = true
                         }
                     }
-                } else if block != "minecraft:lava" and world.is_air(i, j + 1, k) and world.random_float() > 0.4 and dist < crater * 1.6 {
+                } else if block != "minecraft:lava" and above == "minecraft:air" and world.random_float() > 0.4 and dist < crater * 1.6 {
                     _inset(world, i, j, k, under)
+                    changed = true
                 }
+                below = block
+                if changed {
+                    below = world.get_block(i, j, k)
+                }
+                block = above
                 j = j + 1
             }
             k = k + 1
