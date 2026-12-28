@@ -38,6 +38,8 @@ import java.awt.image.BufferedImage;
 import java.lang.reflect.Field;
 import java.nio.ByteBuffer;
 import java.util.Random;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * The 1.12.2 Forge adapter of a running client (#3168): everything that names a client-only class,
@@ -52,8 +54,18 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
     private double savedX, savedY, savedZ;
     private float savedYaw, savedPitch;
 
+    /**
+     * The world a test's fixture goes into: the integrated server's, which owns it and ticks its
+     * block entities, or the client's own when it has joined a server.
+     */
     @Override
     public Object getLevel() {
+        Object level = super.getLevel();
+        return level != null ? level : clientLevel();
+    }
+
+    @Override
+    public Object clientLevel() {
         return minecraft().world;
     }
 
@@ -90,9 +102,18 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
         return GrugLevelKey.ofNumber(((World) levelObj).provider.getDimension());
     }
 
+    /**
+     * The integrated server's player, which owns the inventory and health a test reads and writes,
+     * or the client's own when it has joined a server.
+     */
     @Override
     public Object testPlayer() {
-        return minecraft().player;
+        EntityPlayer local = minecraft().player;
+        MinecraftServer server = minecraft().getIntegratedServer();
+        if (local == null || server == null) return local;
+
+        EntityPlayer simulated = server.getPlayerList().getPlayerByUUID(local.getUniqueID());
+        return simulated != null ? simulated : local;
     }
 
     @Override
@@ -103,7 +124,8 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
 
     @Override
     public Vec3 getTestOrigin() {
-        Object player = testPlayer();
+        // The camera is the client's, which the snap has moved before the server has heard of it.
+        Object player = minecraft().player;
         return player == null ? null : GrugTestOrigin.of(testPlayerEye(player));
     }
 
@@ -124,8 +146,8 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
         if (minecraft.world == null) {
             return false;
         }
-        // A test places its blocks in this client's own world, so no edit is owed to it.
-        return renderSettle.settledNow(handMoved(minecraft), true, screenIdentityForTest());
+        return renderSettle.settledNow(
+                handMoved(minecraft), blocksArrived(minecraft), screenIdentityForTest());
     }
 
     @Override
@@ -149,6 +171,42 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
     @Override
     public void forgetSettledFrames() {
         renderSettle.reset();
+    }
+
+    /** How far around the player a test's blocks reach, sideways, down and up. */
+    private static final int SETTLE_REACH = 12;
+
+    private static final int SETTLE_BELOW = 4;
+
+    /**
+     * Whether the client holds the simulated world's blocks around the player, and the item that
+     * player holds. The server sends a change at the end of its tick, so a frame drawn before it
+     * arrives shows the world as it was.
+     */
+    private boolean blocksArrived(Minecraft minecraft) {
+        World simulated = (World) getLevel();
+        World drawn = minecraft.world;
+        if (simulated == drawn) return true;
+
+        EntityPlayer player = minecraft.player;
+        EntityPlayer serverPlayer = (EntityPlayer) testPlayer();
+        if (player == null || serverPlayer == null) return false;
+
+        if (!ItemStack.areItemStacksEqual(
+                player.getHeldItemMainhand(), serverPlayer.getHeldItemMainhand())) {
+            return false;
+        }
+        BlockPos centre = new BlockPos(player.posX, player.posY, player.posZ);
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        for (int dx = -SETTLE_REACH; dx <= SETTLE_REACH; dx++) {
+            for (int dy = -SETTLE_BELOW; dy <= SETTLE_REACH; dy++) {
+                for (int dz = -SETTLE_REACH; dz <= SETTLE_REACH; dz++) {
+                    pos.setPos(centre.getX() + dx, centre.getY() + dy, centre.getZ() + dz);
+                    if (simulated.getBlockState(pos) != drawn.getBlockState(pos)) return false;
+                }
+            }
+        }
+        return true;
     }
 
     private static boolean handMoved(Minecraft minecraft) {
@@ -224,10 +282,14 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
 
     @Override
     public void openInventory(Object playerObj) {
-        EntityPlayer player = (EntityPlayer) playerObj;
-        // A click belongs to the player's own container rather than to whatever was open before.
-        player.openContainer = player.inventoryContainer;
-        minecraft().displayGuiScreen(new GuiInventory(player));
+        onClientThread(
+                () -> {
+                    EntityPlayer player = minecraft().player;
+                    // A click belongs to the player's own container rather than to whatever was
+                    // open before.
+                    player.openContainer = player.inventoryContainer;
+                    minecraft().displayGuiScreen(new GuiInventory(player));
+                });
     }
 
     @Override
@@ -243,6 +305,10 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
 
     @Override
     public void setGuiScale(int scale) {
+        onClientThread(() -> applyGuiScale(scale));
+    }
+
+    private static void applyGuiScale(int scale) {
         Minecraft minecraft = minecraft();
         minecraft.gameSettings.guiScale = scale;
         GuiScreen screen = minecraft.currentScreen;
@@ -255,7 +321,7 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
 
     @Override
     public void clearChatForTest() {
-        minecraft().ingameGUI.getChatGUI().clearChatMessages(true);
+        onClientThread(() -> minecraft().ingameGUI.getChatGUI().clearChatMessages(true));
     }
 
     @Override
@@ -278,16 +344,25 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
 
     @Override
     public void displayTickForTest(Object levelObj, double x, double y, double z, long seed) {
-        World world = (World) levelObj;
-        net.minecraft.util.math.BlockPos pos =
-                new net.minecraft.util.math.BlockPos(
-                        (int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z));
-        IBlockState state = world.getBlockState(pos);
-        state.getBlock().randomDisplayTick(state, world, pos, new Random(seed));
+        BlockPos pos =
+                new BlockPos((int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z));
+        // Only the client's world draws the particles a display tick spawns.
+        onClientThread(
+                () -> {
+                    World world = minecraft().world;
+                    IBlockState state = world.getBlockState(pos);
+                    state.getBlock().randomDisplayTick(state, world, pos, new Random(seed));
+                });
     }
 
     @Override
     public BufferedImage captureScreenshot(double x1, double y1, double x2, double y2) {
+        AtomicReference<BufferedImage> image = new AtomicReference<BufferedImage>();
+        onClientThread(() -> image.set(readFrame(x1, y1, x2, y2)));
+        return image.get();
+    }
+
+    private static BufferedImage readFrame(double x1, double y1, double x2, double y2) {
         Minecraft minecraft = minecraft();
         int left = (int) x1;
         int top = (int) y1;
@@ -369,6 +444,8 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
             inventory.setInventorySlotContents(slot, ItemStack.EMPTY);
         }
         inventory.currentItem = 0;
+        // The selected slot is the client's to choose, and it tells the server, not the reverse.
+        onClientThread(() -> minecraft().player.inventory.currentItem = 0);
     }
 
     @Override
@@ -380,12 +457,16 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
 
     @Override
     public void closeOpenScreenForTest() {
-        minecraft().displayGuiScreen(null);
+        onClientThread(() -> minecraft().displayGuiScreen(null));
     }
 
     /** Moves the player to the centre of their block with a level view, and holds them there. */
     @Override
     public void snapPlayerForTestOnClient() {
+        onClientThread(this::snapPlayer);
+    }
+
+    private void snapPlayer() {
         EntityPlayer player = minecraft().player;
         if (player == null) {
             throw Grug.fatal(
@@ -416,10 +497,13 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
         }
         snapped = false;
         GrugTestPlayerPin.release();
-        EntityPlayer player = minecraft().player;
-        if (player != null) {
-            player.setPositionAndRotation(savedX, savedY, savedZ, savedYaw, savedPitch);
-        }
+        onClientThread(
+                () -> {
+                    EntityPlayer player = minecraft().player;
+                    if (player != null) {
+                        player.setPositionAndRotation(savedX, savedY, savedZ, savedYaw, savedPitch);
+                    }
+                });
     }
 
     /** Holds the player at the pose the snap wrote, once per client tick at its head. */
@@ -456,16 +540,60 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
         player.prevDistanceWalkedModified = 0.0F;
     }
 
+    /** The render thread, which the wait below lets into the grug state. */
+    private static volatile Thread clientThread = null;
+
+    static void noteClientThread() {
+        clientThread = Thread.currentThread();
+    }
+
+    /**
+     * Runs a task on the render thread and waits for it, because the runner advances on the
+     * integrated server's thread and the screen, the camera and the frame are the client's.
+     */
+    private static void onClientThread(Runnable task) {
+        Minecraft minecraft = minecraft();
+        if (minecraft.isCallingFromMinecraftThread()) {
+            task.run();
+            return;
+        }
+        CountDownLatch latch = new CountDownLatch(1);
+        AtomicReference<Throwable> thrown = new AtomicReference<Throwable>();
+        minecraft.addScheduledTask(
+                () -> {
+                    try {
+                        task.run();
+                    } catch (Throwable failure) {
+                        // The game's task queue would log this and carry on.
+                        thrown.set(failure);
+                    } finally {
+                        latch.countDown();
+                    }
+                });
+        Grug.runWithStateLockReleased(() -> await(latch), clientThread);
+        if (thrown.get() != null) {
+            throw new RuntimeException("A task on the client thread failed", thrown.get());
+        }
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            latch.await();
+        } catch (InterruptedException e) {
+            throw Grug.fatal("interrupted while waiting for the client thread", e);
+        }
+    }
+
     private static Minecraft minecraft() {
         return Minecraft.getMinecraft();
     }
 
-    /** A click on the fixture, which lives in this client's world, so its script runs here. */
+    /** A click on the fixture, run on the server, which owns the block and the held stack. */
     @Override
     public void useBlockForTest(Object levelObj, double x, double y, double z) {
         if (refuseWithoutAClient("TestTickContext.use_block")) return;
         World world = (World) levelObj;
-        EntityPlayer player = minecraft().player;
+        EntityPlayer player = (EntityPlayer) testPlayer();
         BlockPos pos = new BlockPos((int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z));
         Block block = world.getBlockState(pos).getBlock();
         if (block instanceof GrugBlock && ((GrugBlock) block).use(world, pos, player, false)) {
@@ -478,7 +606,10 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
         EnumFacing face =
                 EnumFacing.values()[
                         GrugUseBlockFace.face(
-                                testPlayerEye(player), pos.getX(), pos.getY(), pos.getZ())];
+                                testPlayerEye(minecraft().player),
+                                pos.getX(),
+                                pos.getY(),
+                                pos.getZ())];
         BlockPos target = pos.offset(face);
         if (held.getItem() instanceof ItemBlock) {
             Block placedBlock = ((ItemBlock) held.getItem()).getBlock();

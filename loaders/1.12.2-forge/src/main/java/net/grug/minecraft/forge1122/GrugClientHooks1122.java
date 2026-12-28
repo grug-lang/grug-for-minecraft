@@ -19,6 +19,7 @@ import net.minecraft.client.gui.GuiDownloadTerrain;
 import net.minecraft.client.gui.GuiMainMenu;
 import net.minecraft.client.renderer.EntityRenderer;
 import net.minecraft.client.settings.KeyBinding;
+import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraftforge.client.event.RenderHandEvent;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.client.registry.ClientRegistry;
@@ -112,7 +113,8 @@ public final class GrugClientHooks1122 {
     private final GrugCiWorldWait worldWait = GrugCiWorldWait.create();
     private boolean worldRequested = false;
     private boolean started = false;
-    private GrugTestRunner runner = null;
+    /** Written by the client thread and ticked by the integrated server's. */
+    private volatile GrugTestRunner runner = null;
     private boolean runnerFromCi = false;
 
     private GrugClientHooks1122() {}
@@ -155,6 +157,7 @@ public final class GrugClientHooks1122 {
             Forge1122ClientAdapter.holdPlayerForTest(minecraft.player);
             return;
         }
+        Forge1122ClientAdapter.noteClientThread();
         Forge1122ClientAdapter.levelHeldPlayer(minecraft.player);
         // A headless client is never the active window, and the menu the game would open for that
         // pauses the integrated server.
@@ -196,12 +199,27 @@ public final class GrugClientHooks1122 {
         }
     }
 
+    /**
+     * One runner tick per tick of the integrated server, on its thread, where the test's world and
+     * player are.
+     */
+    @SubscribeEvent
+    public void onServerTick(TickEvent.ServerTickEvent event) {
+        GrugTestRunner current = runner;
+        if (event.phase != TickEvent.Phase.END || current == null || current.isFinished()) {
+            return;
+        }
+        Object player = GrugCore.getAdapter().testPlayer();
+        if (player instanceof EntityPlayerMP) {
+            current.tick(player);
+        }
+    }
+
+    /** The client's half of a run: ending it, which gives the window back. */
     private void tickRunner(Minecraft minecraft) {
         // Quitting to the title screen ends the run, which the end below then cleans up.
         runner.abandonOnLostWorld(minecraft.world != null);
-        if (minecraft.player != null) {
-            runner.tick(minecraft.player);
-        } else {
+        if (minecraft.player == null) {
             runner.checkLevelReloadDeadline();
         }
         if (runner.isFinished()) {
