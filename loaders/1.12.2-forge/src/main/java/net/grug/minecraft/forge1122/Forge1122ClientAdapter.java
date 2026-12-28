@@ -23,7 +23,6 @@ import net.grug.minecraft.grug.GrugReference;
 import net.grug.minecraft.grug.GrugScreenshots;
 import net.grug.minecraft.grug.Vec3;
 import net.grug.minecraft.gui.GrugGuiBuilder;
-import net.minecraftforge.fml.common.FMLCommonHandler;
 import net.minecraft.block.Block;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.Minecraft;
@@ -52,6 +51,7 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.util.text.TextComponentString;
 import net.minecraft.world.World;
+import net.minecraftforge.fml.common.FMLCommonHandler;
 
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.opengl.GL11;
@@ -320,13 +320,12 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
 
     @Override
     public boolean isScreenOpenForTest() {
-        return minecraft().currentScreen != null;
+        return GrugTestScreens.isOpen(minecraft().currentScreen, GrugEmptyScreen1122.class);
     }
 
     @Override
     public long screenIdentityForTest() {
-        GuiScreen screen = minecraft().currentScreen;
-        return screen == null ? 0 : GrugTestScreens.identityOf(screen);
+        return isScreenOpenForTest() ? GrugTestScreens.identityOf(minecraft().currentScreen) : 0;
     }
 
     @Override
@@ -338,7 +337,7 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
         Minecraft minecraft = minecraft();
         minecraft.gameSettings.guiScale = scale;
         GuiScreen screen = minecraft.currentScreen;
-        if (screen == null) {
+        if (!GrugTestScreens.isOpen(screen, GrugEmptyScreen1122.class)) {
             return;
         }
         ScaledResolution scaled = new ScaledResolution(minecraft);
@@ -482,7 +481,17 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
 
     @Override
     public void closeOpenScreenForTest() {
-        onClientThread(() -> minecraft().displayGuiScreen(null));
+        onClientThread(
+                () -> {
+                    EntityPlayer player = minecraft().player;
+                    if (player != null) {
+                        player.openContainer = player.inventoryContainer;
+                    }
+                    // Not null: a headless client is never the active window, so the game's focus
+                    // check would put its in-game menu up over the next frame. See
+                    // GrugEmptyScreen1122.
+                    minecraft().displayGuiScreen(new GrugEmptyScreen1122());
+                });
     }
 
     /** Moves the player to the centre of their block with a level view, and holds them there. */
