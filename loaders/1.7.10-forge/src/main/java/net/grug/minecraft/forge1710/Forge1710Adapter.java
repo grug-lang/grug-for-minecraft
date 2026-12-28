@@ -1029,6 +1029,9 @@ public class Forge1710Adapter extends GrugRecipeBookAdapter implements ModLoader
         GrugSavedDataSync.redrawn((TileEntity) blockEntityObj);
     }
 
+    /** A block entity was replaced by one loaded from NBT. A server has nothing to wait for. */
+    public void noteBlockEntityLoaded() {}
+
     /**
      * Whether this client's own chunk map holds a block entity at the position (#2107). The map is
      * read directly because {@code World.getTileEntity} calls the chunk's lazy lookup, which makes

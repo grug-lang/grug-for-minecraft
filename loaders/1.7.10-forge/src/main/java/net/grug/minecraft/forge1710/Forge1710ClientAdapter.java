@@ -660,6 +660,18 @@ public class Forge1710ClientAdapter extends Forge1710Adapter {
         EntityPlayer player = minecraft().thePlayer;
         if (player != null) {
             player.setPositionAndRotation(savedX, savedY, savedZ, savedYaw, savedPitch);
+            // Told to the server too, or it judges the way back from a far move as too fast and
+            // pulls the client to where the test left it.
+            EntityPlayer server = serverSide(player);
+            if (server instanceof EntityPlayerMP) {
+                ((EntityPlayerMP) server)
+                        .playerNetServerHandler.setPlayerLocation(
+                                savedX,
+                                savedY - GrugTestOrigin.EYE_HEIGHT,
+                                savedZ,
+                                savedYaw,
+                                savedPitch);
+            }
         }
     }
 
@@ -893,9 +905,13 @@ public class Forge1710ClientAdapter extends Forge1710Adapter {
                 block.onBlockActivated(
                         world, blockX, blockY, blockZ, player, side, 0.5F, 0.5F, 0.5F);
         ItemStack stack = player.inventory.getCurrentItem();
-        if (GrugBlockUse.heldItemUseFollows(handled, stack != null)) {
+        if (GrugBlockUse.heldItemUseFollows(!handled, stack != null)) {
             stack.tryPlaceItemIntoWorld(
                     player, world, blockX, blockY, blockZ, side, 0.5F, 0.5F, 0.5F);
+            // The game's own click empties the hand a use spent the last item of.
+            if (stack.stackSize <= 0) {
+                player.inventory.setInventorySlotContents(player.inventory.currentItem, null);
+            }
         }
     }
 
@@ -1113,12 +1129,11 @@ public class Forge1710ClientAdapter extends Forge1710Adapter {
     private int sentByServerTick = 0;
 
     /**
-     * A redraw follows a write to the server's copy, which the client has only once the server has
-     * ticked and the client has read what it sent, so the world is not settled before that.
+     * A load writes the server's copy, which the client has only once the server has ticked and the
+     * client has read what it sent, so the world is not settled before that.
      */
     @Override
-    public void redraw(Object blockEntity) {
-        super.redraw(blockEntity);
+    public void noteBlockEntityLoaded() {
         MinecraftServer server = integratedServer();
         if (server != null) {
             sentByServerTick = server.getTickCounter() + 2;
