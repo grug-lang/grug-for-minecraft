@@ -3151,7 +3151,7 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
                         blockY,
                         blockZ,
                         new java.util.Random(seed)::nextFloat);
-            } else {
+            } else if (getSide() == GrugSide.CLIENT) {
                 block.randomDisplayTick(world, blockX, blockY, blockZ, new java.util.Random(seed));
             }
         }

@@ -3049,7 +3049,7 @@ public class StationApiAdapter extends GrugRecipeBookAdapter implements ModLoade
                         blockY,
                         blockZ,
                         new java.util.Random(seed)::nextFloat);
-            } else {
+            } else if (getSide() == GrugSide.CLIENT) {
                 block.randomDisplayTick(world, blockX, blockY, blockZ, new java.util.Random(seed));
             }
         }

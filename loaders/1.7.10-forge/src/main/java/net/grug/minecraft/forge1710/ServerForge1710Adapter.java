@@ -192,6 +192,12 @@ public class ServerForge1710Adapter extends Forge1710Adapter {
         };
     }
 
+    @Override
+    public double getHeldCount(Object playerObj) {
+        ItemStack stack = ((EntityPlayer) playerObj).inventory.getCurrentItem();
+        return stack == null ? 0.0 : stack.stackSize;
+    }
+
     // --- Moving the player ---
 
     /** Moves the server's copy of a player, which the joined client follows. */
