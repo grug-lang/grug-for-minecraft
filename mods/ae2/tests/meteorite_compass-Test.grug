@@ -27,7 +27,10 @@ export tick(ctx: TestTickContext) {
         _forget_meteorites(ctx.get_store())
         level.place_block(x, y, z, "grug:me_meteorite_compass")
         ctx.assert(_state(level, x, y, z) == 0, "A compass with no sky stone near should have no direction.")
-        _fill(level, (Math.floor(x / 16) + 60) * 16, Math.floor(z / 16) * 16)
+        _fill(level, (Math.floor(x / 16) + 60) * 16, Math.floor(z / 16) * 16, 20, 74)
+        step = 5
+    } else if step == 5 {
+        _fill(level, (Math.floor(x / 16) + 60) * 16, Math.floor(z / 16) * 16, 74, 128)
         ctx.generate_chunk(Math.floor(x / 16) + 60, Math.floor(z / 16))
         step = 1
     } else if step == 1 {
@@ -73,14 +76,14 @@ local _state(level: Level, x: number, y: number, z: number) number {
     return level.get_block_entity(x, y, z).unwrap().get_saved_number("compass_state")
 }
 
-# Stone where the meteorite can generate.
-local _fill(level: Level, west: number, north: number) {
+# Stone over the whole column, so that no natural water stops the meteorite.
+local _fill(level: Level, west: number, north: number, bottom: number, top: number) {
     x: number = west
     while x < west + 16 {
         z: number = north
         while z < north + 16 {
-            y: number = 20
-            while y < 60 {
+            y: number = bottom
+            while y < top {
                 level.place_block(x, y, z, "minecraft:stone")
                 y = y + 1
             }

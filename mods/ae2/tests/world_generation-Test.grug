@@ -1,6 +1,7 @@
 # World generation (#2548, #2563): a chunk of stone far from the test area gets certus quartz veins
 # and a meteorite with a press in its chest, and a chunk three along, well within 707 blocks of it, starts none of its own.
 step: number = 0
+east: number = 0
 column: number = 0
 ores: number = 0
 charged: number = 0
@@ -20,19 +21,24 @@ export tick(ctx: TestTickContext) {
         step = 4
         ctx.not_done()
     } else if step == 4 {
-        _fill(level, 3200, 20, 74)
-        step = 5
+        # A vein starts 8 to 29 blocks past the chunk's corner, as the reference's does, so the
+        # three chunks east and south of it take most of them.
+        _fill(level, 3200 + 16 * Math.remainder(east, 2), 3200 + 16 * Math.floor(east / 2), 20, 74)
+        east = east + 1
+        if east == 4 {
+            step = 5
+        }
         ctx.not_done()
     } else if step == 5 {
-        _fill(level, 3200, 74, 128)
+        _fill(level, 3200, 3200, 74, 128)
         step = 6
         ctx.not_done()
     } else if step == 6 {
-        _fill(level, 3248, 20, 74)
+        _fill(level, 3248, 3200, 20, 74)
         step = 7
         ctx.not_done()
     } else if step == 7 {
-        _fill(level, 3248, 74, 128)
+        _fill(level, 3248, 3200, 74, 128)
         step = 8
         ctx.not_done()
     } else if step == 8 {
@@ -42,9 +48,10 @@ export tick(ctx: TestTickContext) {
         step = 1
         ctx.not_done()
     } else if step == 1 {
-        _scan_slice(level, 3200 + column)
+        # 32 columns of the chunk's row of blocks, then 32 of the row south of it.
+        _scan_slice(level, 3200 + Math.remainder(column, 32), 3200 + 16 * Math.floor(column / 32))
         column = column + 1
-        if column == 16 {
+        if column == 64 {
             step = 2
         }
         ctx.not_done()
@@ -60,7 +67,7 @@ export tick(ctx: TestTickContext) {
         step = 3
         ctx.not_done()
     } else {
-        _scan_slice(level, 3248 + column)
+        _scan_slice(level, 3248 + column, 3200)
         column = column + 1
         if column < 16 {
             ctx.not_done()
@@ -86,11 +93,11 @@ local _forget_meteorites(store: Store) {
 }
 
 # Stone over the whole column, so that nothing the world generated is left to be counted.
-local _fill(level: Level, west: number, bottom: number, top: number) {
+local _fill(level: Level, west: number, north: number, bottom: number, top: number) {
     x: number = west
     while x < west + 16 {
-        z: number = 3200
-        while z < 3216 {
+        z: number = north
+        while z < north + 16 {
             y: number = bottom
             while y < top {
                 level.place_block(x, y, z, "minecraft:stone")
@@ -103,9 +110,9 @@ local _fill(level: Level, west: number, bottom: number, top: number) {
 }
 
 # One slice of 16 by 108 blocks per tick, so that no call runs past the time limit.
-local _scan_slice(level: Level, x: number) {
-    z: number = 3200
-    while z < 3216 {
+local _scan_slice(level: Level, x: number, north: number) {
+    z: number = north
+    while z < north + 16 {
         y: number = 20
         while y < 128 {
             block: string = level.get_block(x, y, z)
