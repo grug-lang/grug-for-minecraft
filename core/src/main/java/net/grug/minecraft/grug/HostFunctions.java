@@ -2758,14 +2758,25 @@ public class HostFunctions extends PendingHostFunctions {
      * asked for too many records, and leaves the connection alone.
      */
     private static boolean layoutRecordFits(String method, int count, String what) {
-        if (count < GrugGuiLayoutCodec.MAX_ENTRIES) {
+        return layoutFits(method, count, what, GrugGuiLayoutCodec.MAX_ENTRIES);
+    }
+
+    /**
+     * As {@link #layoutRecordFits}, for slots, of which a screen such as a workbench holds more.
+     */
+    private static boolean layoutSlotFits(String method, int count, String what) {
+        return layoutFits(method, count, what, GrugGuiLayoutCodec.MAX_SLOTS);
+    }
+
+    private static boolean layoutFits(String method, int count, String what, int most) {
+        if (count < most) {
             return true;
         }
         Grug.hostFunctionErrorHappened(
                 Grug.statePtr,
                 method
                         + ": A GUI holds at most "
-                        + GrugGuiLayoutCodec.MAX_ENTRIES
+                        + most
                         + " "
                         + what
                         + ", so this one is not added.");
@@ -2955,7 +2966,7 @@ public class HostFunctions extends PendingHostFunctions {
                 guiId,
                 gui -> {
                     GrugGuiBuilder builder = (GrugGuiBuilder) gui;
-                    if (!layoutRecordFits("GUI.add_slot", builder.slots.size(), "slots")) {
+                    if (!layoutSlotFits("GUI.add_slot", builder.slots.size(), "slots")) {
                         return;
                     }
                     builder.slots.add(new GrugGuiBuilder.SlotDef((int) slot, (int) x, (int) y));
@@ -5677,35 +5688,35 @@ public class HostFunctions extends PendingHostFunctions {
      */
     @GrugGenerated("reads the adapter's recipe index: a unit test has no game")
     public static String recipe_category_reference(double category) {
-        int categories = GrugCore.getAdapter().recipeCategoryCount();
+        int categories = GrugModRecipes.categoryCount();
         String problem = indexIntoProblem(category, categories, "category");
         if (problem != null) {
             Grug.hostFunctionErrorHappened(Grug.statePtr, "recipe_category_reference: " + problem);
             return "";
         }
-        return GrugCore.getAdapter().recipeCategoryReference((int) category);
+        return GrugModRecipes.reference((int) category);
     }
 
     /** How many items the reference registers as a category's catalysts. */
     @GrugGenerated("reads the adapter's recipe index: a unit test has no game")
     public static double recipe_catalyst_count(double category) {
-        int categories = GrugCore.getAdapter().recipeCategoryCount();
+        int categories = GrugModRecipes.categoryCount();
         String problem = indexIntoProblem(category, categories, "category");
         if (problem != null) {
             Grug.hostFunctionErrorHappened(Grug.statePtr, "recipe_catalyst_count: " + problem);
             return 0.0;
         }
-        return GrugCore.getAdapter().recipeCatalystCount((int) category);
+        return GrugModRecipes.catalystCount((int) category);
     }
 
     /** The item at one of a category's catalysts. */
     @GrugGenerated("reads the adapter's recipe index: a unit test has no game")
     public static long recipe_catalyst_item(double category, double index) {
-        int categories = GrugCore.getAdapter().recipeCategoryCount();
+        int categories = GrugModRecipes.categoryCount();
         String problem = indexIntoProblem(category, categories, "category");
         int catalysts = 0;
         if (problem == null) {
-            catalysts = GrugCore.getAdapter().recipeCatalystCount((int) category);
+            catalysts = GrugModRecipes.catalystCount((int) category);
             problem = indexIntoProblem(index, catalysts, "catalyst");
         }
         if (problem != null) {
@@ -6446,7 +6457,9 @@ public class HostFunctions extends PendingHostFunctions {
         if (!(experience >= 0)) {
             Grug.hostFunctionErrorHappened(
                     Grug.statePtr,
-                    "add_smelting_recipe: The experience " + experience + " is below 0.");
+                    "add_smelting_recipe: The experience has to be at least 0, and was "
+                            + String_from_number(experience)
+                            + ".");
             return;
         }
         withStacks(
@@ -6554,6 +6567,15 @@ public class HostFunctions extends PendingHostFunctions {
     }
 
     public static double Player_take_inventory_items(long playerId, double slot, double count) {
+        if (!(count >= 0 && count == Math.floor(count))) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "Player.take_inventory_items: The count has to be a whole number of 0 or more,"
+                            + " and was "
+                            + String_from_number(count)
+                            + ".");
+            return 0.0;
+        }
         worldChanged();
         return withStacks(
                 "Player.take_inventory_items",
@@ -6562,8 +6584,7 @@ public class HostFunctions extends PendingHostFunctions {
                 (stacks, player) ->
                         inventorySlot("Player.take_inventory_items", slot)
                                 ? (double)
-                                        stacks.takeInventoryItems(
-                                                player, (int) slot, Math.max(0, (int) count))
+                                        stacks.takeInventoryItems(player, (int) slot, (int) count)
                                 : 0.0,
                 0.0);
     }
@@ -12150,7 +12171,7 @@ public class HostFunctions extends PendingHostFunctions {
 
     private static void addBoundSlot(
             String method, GrugGuiBuilder builder, GrugGuiBuilder.BoundSlotDef slot) {
-        if (layoutRecordFits(method, builder.boundSlots.size(), "bound slots")) {
+        if (layoutSlotFits(method, builder.boundSlots.size(), "bound slots")) {
             builder.boundSlots.add(slot);
         }
     }

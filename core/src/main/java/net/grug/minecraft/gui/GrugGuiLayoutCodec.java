@@ -36,6 +36,9 @@ public final class GrugGuiLayoutCodec {
      */
     public static final int MAX_ENTRIES = 64;
 
+    /** The most slots of one kind: the cell workbench binds 66 (#2439). */
+    public static final int MAX_SLOTS = 128;
+
     private GrugGuiLayoutCodec() {}
 
     /**
@@ -69,14 +72,14 @@ public final class GrugGuiLayoutCodec {
             out.writeInt(result.y());
         }
 
-        writeCount(out, layout.slots.size(), "slots");
+        writeCount(out, layout.slots.size(), "slots", MAX_SLOTS);
         for (GrugGuiBuilder.SlotDef slot : layout.slots) {
             out.writeInt(slot.slot());
             out.writeInt(slot.x());
             out.writeInt(slot.y());
         }
 
-        writeCount(out, layout.boundSlots.size(), "bound slots");
+        writeCount(out, layout.boundSlots.size(), "bound slots", MAX_SLOTS);
         for (GrugGuiBuilder.BoundSlotDef slot : layout.boundSlots) {
             out.writeByte(slot.kind);
             out.writeInt(slot.x);
@@ -389,7 +392,7 @@ public final class GrugGuiLayoutCodec {
             }
         }
 
-        int slots = readCount(in, "slots");
+        int slots = readCount(in, "slots", MAX_SLOTS);
         for (int i = 0; i < slots; i++) {
             int slot = in.readInt();
             int x = in.readInt();
@@ -399,7 +402,7 @@ public final class GrugGuiLayoutCodec {
             }
         }
 
-        int bound = readCount(in, "bound slots");
+        int bound = readCount(in, "bound slots", MAX_SLOTS);
         for (int i = 0; i < bound; i++) {
             int kind = in.readByte();
             int x = in.readInt();
@@ -495,7 +498,12 @@ public final class GrugGuiLayoutCodec {
 
     /** Writes a record count, refusing one no layout could have read back. */
     private static void writeCount(DataOutput out, int count, String what) throws IOException {
-        if (count > MAX_ENTRIES) {
+        writeCount(out, count, what, MAX_ENTRIES);
+    }
+
+    private static void writeCount(DataOutput out, int count, String what, int most)
+            throws IOException {
+        if (count > most) {
             throw new IOException("a GUI layout names " + count + " " + what);
         }
         out.writeInt(count);
@@ -503,8 +511,12 @@ public final class GrugGuiLayoutCodec {
 
     /** Reads a record count, refusing one no layout can hold. */
     private static int readCount(DataInput in, String what) throws IOException {
+        return readCount(in, what, MAX_ENTRIES);
+    }
+
+    private static int readCount(DataInput in, String what, int most) throws IOException {
         int count = in.readInt();
-        if (count < 0 || count > MAX_ENTRIES) {
+        if (count < 0 || count > most) {
             throw new IOException("a GUI layout names " + count + " " + what);
         }
         return count;

@@ -1947,12 +1947,13 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
 
     @GrugGenerated("vanilla item reflection: the reflection failure is unreachable")
     private Object matchVanillaItem(String path) {
-        // Match Vanilla Items via reflection
+        // Match Vanilla Items via reflection. Alpha's clay ball is Item.CLAY.
+        String wanted = path.equals("clay_ball") ? "clay" : path;
         for (Field field : Item.class.getFields()) {
             if (Modifier.isStatic(field.getModifiers())
                     && Item.class.isAssignableFrom(field.getType())) {
                 String fieldName = GrugVanillaNames.of(field);
-                if (GrugVanillaIds.key(fieldName).equals(GrugVanillaIds.key(path))) {
+                if (GrugVanillaIds.key(fieldName).equals(GrugVanillaIds.key(wanted))) {
                     try {
                         return field.get(null);
                     } catch (Exception ignored) {

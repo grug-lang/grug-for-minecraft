@@ -108,6 +108,16 @@ final class GrugModRecipes {
                 : adapter().recipeCategoryKind(category);
     }
 
+    /** A mod category is no reference recipe type, so it names none. */
+    static String reference(int category) {
+        return isModCategory(category) ? "" : adapter().recipeCategoryReference(category);
+    }
+
+    /** A mod category lists no catalyst. */
+    static int catalystCount(int category) {
+        return isModCategory(category) ? 0 : adapter().recipeCatalystCount(category);
+    }
+
     static String name(int category) {
         return isModCategory(category)
                 ? mod(category).name

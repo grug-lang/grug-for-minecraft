@@ -50,7 +50,7 @@ export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, 
         _no_field(world.get_block_entity(x, y, z).unwrap(), player)
         return
     }
-    if held.has() and equals(held.unwrap(), item(resource_location("minecraft:bone"))) {
+    if held.has() and equals(held.unwrap(), item(resource_location("minecraft:leather"))) {
         _block_slot(world.get_block_entity(x, y, z).unwrap(), world.get_block_entity(x + 1, y, z).unwrap(), player)
         return
     }

@@ -290,8 +290,12 @@ class HostFunctionsStacksTest {
                 valueOf(HostFunctions.Player_get_inventory_stack(player, 35)));
         assertEquals(3.0, HostFunctions.Player_give_stack(player, stackId(carried)));
         assertEquals(4.0, HostFunctions.Player_take_inventory_items(player, 0, 4));
-        assertEquals(0.0, HostFunctions.Player_take_inventory_items(player, 0, -1));
         assertNull(report());
+        assertEquals(0.0, HostFunctions.Player_take_inventory_items(player, 0, -1));
+        assertEquals(
+                "Player.take_inventory_items: The count has to be a whole number of 0 or more,"
+                        + " and was -1.",
+                report());
     }
 
     @Test

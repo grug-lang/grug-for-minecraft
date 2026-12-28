@@ -201,7 +201,7 @@ class GrugGuiLayoutCodecTest {
 
     @Test
     void refusesTooManySlots() {
-        assertThrows(IOException.class, () -> read(slotHeader(GrugGuiLayoutCodec.MAX_ENTRIES + 1)));
+        assertThrows(IOException.class, () -> read(slotHeader(GrugGuiLayoutCodec.MAX_SLOTS + 1)));
     }
 
     @Test
@@ -244,7 +244,7 @@ class GrugGuiLayoutCodecTest {
     @Test
     void refusesToWriteTooManySlots() {
         GrugGuiBuilder layout = new GrugGuiBuilder("");
-        for (int i = 0; i <= GrugGuiLayoutCodec.MAX_ENTRIES; i++) {
+        for (int i = 0; i <= GrugGuiLayoutCodec.MAX_SLOTS; i++) {
             layout.slots.add(new GrugGuiBuilder.SlotDef(0, 0, 0));
         }
 
