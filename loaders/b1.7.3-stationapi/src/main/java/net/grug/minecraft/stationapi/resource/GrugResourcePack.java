@@ -186,6 +186,13 @@ public class GrugResourcePack extends AbstractFileResourcePack {
             return;
         }
 
+        // The atlas stitches only the textures listed here, so the generated one is listed too.
+        if (diskPrefix.equals("textures/block")) {
+            Identifier missing =
+                    Identifier.of(namespace, "stationapi/textures/block/grug_missing_texture.png");
+            consumer.accept(missing, open(type, missing));
+        }
+
         String baseDir = type == ResourceType.SERVER_DATA ? "data" : "assets";
         File[] modDirs = InitListener.getActiveGrugModsDir().listFiles(File::isDirectory);
 
