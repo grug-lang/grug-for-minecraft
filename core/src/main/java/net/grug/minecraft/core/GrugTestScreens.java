@@ -23,6 +23,19 @@ public final class GrugTestScreens {
     }
 
     /**
+     * Whether the loader leaves the first-person hand undrawn: a run owns the client and a screen a
+     * test can see is open. The hand sits behind the screen's darkened background, where it is no
+     * part of what a test captures, and its shading does not round the same way on every run
+     * (#2475). Outside a run, or with no screen open, the hand is drawn.
+     *
+     * @param runActive whether this client is driving a run or a server's run is driving it
+     * @param screenIdentity the number of the open screen, 0 when none is open
+     */
+    public static boolean hidesHand(boolean runActive, long screenIdentity) {
+        return runActive && screenIdentity != 0;
+    }
+
+    /**
      * Whether a forwarded capture closes {@code screen} before it frames the world: there is one
      * and it is not an instance of a class in {@code kept}, the screens a server opened for the
      * test's player, which are the capture's subject. The player's own inventory is one of them,

@@ -11,6 +11,7 @@ import net.grug.minecraft.core.GrugLocalRun;
 import net.grug.minecraft.core.GrugRunWindow;
 import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.core.GrugTestRunner;
+import net.grug.minecraft.core.GrugTestScreens;
 import net.grug.minecraft.forge.block.GrugBakedModel;
 import net.grug.minecraft.forge.block.GrugBlock;
 import net.grug.minecraft.forge.block.GrugItemBakedModel;
@@ -68,6 +69,7 @@ import net.minecraft.world.level.material.MapColor;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ModelEvent;
 import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
+import net.minecraftforge.client.event.RenderHandEvent;
 import net.minecraftforge.client.event.RenderLevelStageEvent;
 import net.minecraftforge.common.extensions.IForgeMenuType;
 import net.minecraftforge.event.AddPackFindersEvent;
@@ -706,6 +708,15 @@ public class GrugModLoader {
             double[] y = new double[1];
             GLFW.glfwGetCursorPos(Minecraft.getInstance().getWindow().getWindow(), x, y);
             return new double[] {x[0], y[0]};
+        }
+
+        /** Leaves the first-person hand undrawn behind a screen a run captures. */
+        @SubscribeEvent
+        public static void onRenderHand(RenderHandEvent event) {
+            if (GrugTestScreens.hidesHand(
+                    isTestRunActive(), GrugCore.getAdapter().screenIdentityForTest())) {
+                event.setCanceled(true);
+            }
         }
 
         /**

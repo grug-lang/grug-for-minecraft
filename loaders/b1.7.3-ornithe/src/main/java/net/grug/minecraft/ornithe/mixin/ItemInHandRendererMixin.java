@@ -1,6 +1,9 @@
 package net.grug.minecraft.ornithe.mixin;
 
+import net.grug.minecraft.core.GrugCore;
+import net.grug.minecraft.core.GrugTestScreens;
 import net.grug.minecraft.grug.GrugGenerated;
+import net.grug.minecraft.ornithe.GrugClientHooks;
 import net.grug.minecraft.ornithe.client.GrugModelRenderer;
 import net.grug.minecraft.ornithe.client.GrugSheets;
 import net.minecraft.block.Block;
@@ -11,7 +14,9 @@ import net.minecraft.item.ItemStack;
 
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * Draws a sprite item model in the hand as the flat icon the game itself draws a block item's icon
@@ -31,6 +36,15 @@ import org.spongepowered.asm.mixin.injection.Redirect;
                 + " and a dedicated server applies no client mixin")
 @Mixin(ItemInHandRenderer.class)
 public class ItemInHandRendererMixin {
+
+    /** Leaves the first-person hand undrawn behind a screen a run captures. */
+    @Inject(method = "renderHand(F)V", at = @At("HEAD"), cancellable = true)
+    private void grug$noHandBehindScreen(float tickDelta, CallbackInfo info) {
+        if (GrugTestScreens.hidesHand(
+                GrugClientHooks.isTestRunActive(), GrugCore.getAdapter().screenIdentityForTest())) {
+            info.cancel();
+        }
+    }
 
     @Redirect(
             method = "render(Lnet/minecraft/entity/mob/MobEntity;Lnet/minecraft/item/ItemStack;)V",
