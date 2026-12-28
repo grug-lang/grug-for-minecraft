@@ -4,6 +4,7 @@ import net.fabricmc.api.ClientModInitializer;
 import net.grug.minecraft.core.GrugMissingClientMod;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugIdShortage;
+import net.grug.minecraft.grug.GrugMissingTexture;
 import net.grug.minecraft.grug.GrugModTreeDefect;
 import net.grug.minecraft.grug.GrugSpriteSharing;
 import net.grug.minecraft.grug.GrugSpriteSlots;
@@ -92,13 +93,17 @@ public class ClientGrugModLoader implements ClientModInitializer {
                         // registration and already baked into the game's sprite, so a texture a
                         // pack adds under that block's name at reload time has no slot of its own,
                         // and putting it into the fallback would paint every other block with no
-                        // texture of its own (#3035).
+                        // texture of its own (#3035). The fallback draws the missing texture
+                        // (#3270).
                         GrugSpriteSlots.Slot blockFallback = GrugBlocks.blockFallback();
                         for (Map.Entry<String, GrugSpriteSlots.Slot> entry :
                                 GrugBlocks.BLOCK_SPRITES.entrySet()) {
                             String name = entry.getKey();
                             GrugSpriteSlots.Slot slot = entry.getValue();
-                            if (GrugSpriteSharing.isSharedFallback(slot, blockFallback)) continue;
+                            if (GrugSpriteSharing.isSharedFallback(slot, blockFallback)) {
+                                GrugSheets.blocks().put(slot, GrugMissingTexture.image(), null);
+                                continue;
+                            }
                             String path = findTexture(manager, "block", name);
                             if (path == null) continue;
                             try (InputStream is = manager.getResource(path);

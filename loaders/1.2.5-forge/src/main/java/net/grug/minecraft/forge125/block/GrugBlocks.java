@@ -79,6 +79,9 @@ public final class GrugBlocks {
     /** Texture path in the mods tree -> items sprite index, shared the same way. */
     public static final Map<String, Integer> ITEM_TEXTURES = new HashMap<String, Integer>();
 
+    /** The key of {@link #BLOCK_TEXTURES} for the missing texture, which no mod's file has. */
+    public static final String MISSING_TEXTURE = "";
+
     private static boolean registered = false;
 
     public static void init() {
@@ -189,10 +192,9 @@ public final class GrugBlocks {
      * the same search the Ornithe loaders make for their flat fallback name. 1.2.5 draws a block
      * with no face textures from one sprite, so the first one found is the block's texture.
      *
-     * <p>A block with neither a model texture nor a by-name texture is left alone rather than given
-     * a slot of its own: FML has 32 terrain slots for the whole pack, so a slot spent on a block
-     * with nothing to draw is one a mod that has a texture cannot have. It keeps the sprite {@code
-     * Block} gave it, which is what a 1.2.5 block registered without a texture renders from anyway.
+     * <p>Every block with neither a model texture nor a by-name texture shares one slot holding the
+     * missing texture: FML has 32 terrain slots for the whole pack. Left alone it would draw
+     * terrain tile 0, the grass top (#3270).
      */
     private static void assignBlockSprite(GrugBlock block, String cleanName) {
         File modsDir = GrugCore.getAdapter().getGrugModsDirectory();
@@ -209,7 +211,7 @@ public final class GrugBlocks {
         }
 
         String path = findTexture("block", cleanName);
-        if (path == null) return;
+        if (path == null) path = MISSING_TEXTURE;
 
         block.sprite = claimSprite(BLOCK_TEXTURES, TERRAIN_ATLAS, path);
     }

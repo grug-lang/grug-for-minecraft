@@ -3,6 +3,7 @@ package net.grug.minecraft.forge125.client;
 import cpw.mods.fml.client.FMLTextureFX;
 
 import net.grug.minecraft.grug.Grug;
+import net.grug.minecraft.grug.GrugMissingTexture;
 import net.grug.minecraft.grug.GrugSpriteAnimation;
 import net.minecraft.src.RenderEngine;
 
@@ -48,7 +49,10 @@ import javax.imageio.ImageIO;
  */
 public class GrugStaticTexture extends FMLTextureFX {
 
-    /** The file this sprite's pixels come from, read again by {@link #read()}. */
+    /**
+     * The file this sprite's pixels come from, read again by {@link #read()}, or null for the
+     * missing texture.
+     */
     private final File file;
 
     /** The render engine whose atlas this sprite is written into, for the upload. */
@@ -232,6 +236,7 @@ public class GrugStaticTexture extends FMLTextureFX {
     }
 
     private GrugSpriteAnimation readAnimation(BufferedImage image) {
+        if (this.file == null) return GrugSpriteAnimation.of(image, null, "missing texture");
         File declaration = new File(this.file.getPath() + ".mcmeta");
         if (!declaration.isFile()) {
             return GrugSpriteAnimation.of(image, null, this.file.getPath());
@@ -244,6 +249,7 @@ public class GrugStaticTexture extends FMLTextureFX {
     }
 
     private BufferedImage readImage() {
+        if (this.file == null) return GrugMissingTexture.image();
         try {
             BufferedImage image = ImageIO.read(this.file);
             if (image == null) {
