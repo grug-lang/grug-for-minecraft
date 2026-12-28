@@ -1,0 +1,17 @@
+# The bolt and glow particle effects take any pair of ends and a zero life, and a player's ray finds
+# the block in front of them, or nothing when the reach is too short.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y()
+    z: number = origin.z()
+
+    level.add_bolt(x, y, z, x + 1, y + 1, z + 1, Color.rgb(230, 166, 217))
+    level.add_bolt(x, y, z, x, y, z, Color.rgb(230, 166, 217))
+    level.add_glow_particle(r"assets/grug/textures/block/coverage_block.png", x, y, z, 0, 0.1, 0, Color.rgb(255, 255, 255), 0.7, 0.2, 10)
+    level.add_glow_particle(r"assets/grug/textures/block/coverage_block.png", x, y, z, 0, 0, 0, Color.rgb(1, 2, 3), 0, 0, 1)
+
+    player: Player = ctx.get_player()
+    ctx.assert(not player.ray_trace(0.01).has(), "A tiny reach should find nothing.")
+}
