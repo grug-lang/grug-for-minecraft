@@ -1,12 +1,17 @@
 package net.grug.minecraft.ornithe;
 
+import net.grug.minecraft.ornithe.item.GrugDeclaredItem;
 import net.grug.minecraft.ornithe.mixin.FurnaceBlockEntityInvoker;
-import net.minecraft.block.Block;
 import net.minecraft.block.entity.FurnaceBlockEntity;
 import net.minecraft.entity.mob.player.PlayerEntity;
 import net.minecraft.inventory.Inventory;
+import net.minecraft.item.ArmorItem;
+import net.minecraft.item.FlintAndSteelItem;
+import net.minecraft.item.HoeItem;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.SwordItem;
+import net.minecraft.item.ToolItem;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -36,7 +41,20 @@ public final class OrnitheStacksImpl extends OrnitheStacks {
 
     @Override
     public int maxDamage(Object item) {
-        return item instanceof Block ? 0 : ((Item) item).getMaxDamage();
+        // Alpha gives every item 32 uses, and only these classes ever spend one.
+        boolean wears =
+                item instanceof ToolItem
+                        || item instanceof SwordItem
+                        || item instanceof HoeItem
+                        || item instanceof ArmorItem
+                        || item instanceof FlintAndSteelItem
+                        || item instanceof GrugDeclaredItem && ((GrugDeclaredItem) item).wears();
+        return wears ? ((Item) item).getMaxDamage() : 0;
+    }
+
+    @Override
+    protected int durability(ItemStack stack) {
+        return maxDamage(stack.getItem());
     }
 
     @Override

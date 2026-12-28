@@ -29,6 +29,11 @@ public class GrugDeclaredItem extends GrugItem {
         }
     }
 
+    /** Whether the item declared a durability, so it spends uses. */
+    public boolean wears() {
+        return data.durability > 0;
+    }
+
     /** The tool class the item declared, or null. */
     public String toolClass() {
         return data.toolClass;

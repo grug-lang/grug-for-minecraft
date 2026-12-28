@@ -71,10 +71,15 @@ public abstract class OrnitheStacks implements GrugStacks {
         GrugStackData.of((ItemStack) stack).grug$setCustomName(name);
     }
 
+    /** The uses the stack's item has, or 0 for one that does not wear. */
+    protected int durability(ItemStack stack) {
+        return stack.getMaxDamage();
+    }
+
     @Override
     public boolean wear(Object stackObj, int amount) {
         ItemStack stack = (ItemStack) stackObj;
-        int max = stack.getMaxDamage();
+        int max = durability(stack);
         if (max <= 0) {
             return false;
         }
