@@ -384,6 +384,8 @@ public final class GrugClientHooks1710 {
             for (String path : updatedResources) {
                 if (path.endsWith(".png")) {
                     GrugModelRenderer.reload();
+                    // The overlay host uploads its PNGs itself, outside the resources.
+                    GrugOverlayHost.reloadTextures();
                     minecraft.refreshResources();
                     break;
                 }
