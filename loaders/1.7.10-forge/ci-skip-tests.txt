@@ -2,17 +2,6 @@
 # other test under mods/coverage/tests runs there, so a new test runs by default. Remove a line
 # when the test passes.
 
-# The index of recipes and the mods' recipe registration are not ported to 1.7.10.
-expect_container_transfer_past_the_recipe-Test.grug
-expect_container_transfer_state_past_the_recipe-Test.grug
-expect_recipe_catalyst_count_past_the_last-Test.grug
-expect_recipe_catalyst_item_past_the_category-Test.grug
-expect_recipe_category_reference_past_the_last-Test.grug
-expect_recipe_count_for_past_the_last-Test.grug
-expect_recipe_index_for_past_the_last-Test.grug
-recipe_index_live-Test.grug
-recipe_transfer-Test.grug
-
 # A press or a wheel on a screen does not reach an overlay or a row as it does elsewhere: 1.7.10
 # posts no screen input event.
 coverage_screen_row_boundary-Test.grug
