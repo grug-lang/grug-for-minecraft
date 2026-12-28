@@ -881,12 +881,6 @@ public class Forge1710ClientAdapter extends Forge1710Adapter {
 
     // --- Capabilities this slice does not wire yet ---
 
-    @Override
-    public boolean placedSupportedForTest() {
-        // The placement hook lands with the first port whose test reads a block's placed export.
-        return false;
-    }
-
     /** The id of the last container opened, which the server and its client name a window by. */
     private int windowId = 0;
 
