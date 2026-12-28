@@ -506,34 +506,20 @@ REGISTER("ItemStack", "get_burn_time", ItemStack_get_burn_time);
 // and the region's size as "size_x", "size_y" and "size_z". An empty store takes the level's cuboid
 // and leaves air, and a store of the same size gives its blocks back, which is one swap either way.
 // Only names move: a block entity under a written position is freed and the block's own init makes a
-// fresh one, so data an entity kept is lost, as the port's phase one cannot carry it. Two records
-// that name the same position are reported by the position check below rather than placed twice.
-static struct store_record* swap_record(struct store_row* row, size_t index) { return &row->records[index]; }
-static const char* swap_record_text(struct store_record* r, const char* key) {
-    for (size_t i = 0; i < r->ntexts; i++) if (!strcmp(r->texts[i].key, key)) return r->texts[i].value;
-    return NULL;
-}
-static double swap_record_number(struct store_record* r, const char* key, bool* found) {
-    for (size_t i = 0; i < r->nnums; i++) if (!strcmp(r->nums[i].key, key)) { *found = true; return r->nums[i].value; }
-    *found = false;
-    return 0;
+// fresh one, so data an entity kept is lost, as the port's phase one cannot carry it. The records are
+// read in x, then y, then z order, so their offsets are written and never read.
+static const char* swap_record_text(const struct store_record* r) {
+    for (size_t i = 0; i < r->ntexts; i++) if (!strcmp(r->texts[i].key, "block")) return r->texts[i].value;
+    return "";
 }
 static void swap_record_put_number(struct store_record* r, const char* key, double v) {
-    for (size_t i = 0; i < r->nnums; i++) if (!strcmp(r->nums[i].key, key)) { r->nums[i].value = v; return; }
     r->nums = xrealloc(r->nums, (r->nnums + 1) * sizeof *r->nums);
     r->nums[r->nnums].key = xstrdup(key);
     r->nums[r->nnums++].value = v;
 }
-static void swap_record_put_text(struct store_record* r, const char* key, const char* v) {
-    for (size_t i = 0; i < r->ntexts; i++) if (!strcmp(r->texts[i].key, key)) { free(r->texts[i].value); r->texts[i].value = xstrdup(v); return; }
-    r->texts = xrealloc(r->texts, (r->ntexts + 1) * sizeof *r->texts);
-    r->texts[r->ntexts].key = xstrdup(key);
-    r->texts[r->ntexts++].value = xstrdup(v);
-}
 static void swap_put_number(struct store* s, const char* key, double v) {
     struct store_row* row = find_store_row(s, key);
     if (!row) row = add_store_row(s, key);
-    row->is_list = false;
     row->number = v;
 }
 static union grug_value Level_swap_region(ARGS) {
@@ -543,65 +529,42 @@ static union grug_value Level_swap_region(ARGS) {
     double wanted[3] = {a[2]._number, a[3]._number, a[4]._number};
     for (int i = 0; i < 3; i++)
         if (!(is_whole(wanted[i]) && wanted[i] >= 1))
-            return fail("Level.swap_region: the size %g is not a whole number of at least one block", wanted[i]);
-    double volume_d = wanted[0] * wanted[1] * wanted[2];
-    if (!(volume_d <= 2097152))
-        return fail("Level.swap_region: a region of %g by %g by %g is larger than the 128 cubed a spatial cell holds", wanted[0], wanted[1], wanted[2]);
-    size_t volume = (size_t)volume_d;
-    double origin[3] = {a[5]._number, a[6]._number, a[7]._number};
-    for (int i = 0; i < 3; i++)
-        if (!is_whole(origin[i]))
-            return fail("Level.swap_region: the coordinate %g is not a whole block position", origin[i]);
-    long ox = (long)origin[0], oy = (long)origin[1], oz = (long)origin[2];
+            return fail("Level.swap_region: Each size has to be a whole number of at least 1, and one was %g.", wanted[i]);
+    long ox = (long)a[5]._number, oy = (long)a[6]._number, oz = (long)a[7]._number;
     long sx = (long)wanted[0], sy = (long)wanted[1], sz = (long)wanted[2];
+    size_t volume = (size_t)(sx * sy * sz);
     double have[3] = {0, 0, 0};
     static const char* const size_keys[3] = {"size_x", "size_y", "size_z"};
     for (int i = 0; i < 3; i++) {
         struct store_row* row = find_store_row(s, size_keys[i]);
-        if (row && row->is_list) return fail("Level.swap_region: the key %s holds a list, not the region size", size_keys[i]);
+        if (row && row->is_list) return fail("Store.get_number: the key %s holds a list, not a number", size_keys[i]);
         if (row) have[i] = row->number;
-        if (!(is_whole(have[i]) && have[i] >= 0))
-            return fail("Level.swap_region: the stored size %g is not a whole number of blocks", have[i]);
     }
     bool empty = have[0] == 0 && have[1] == 0 && have[2] == 0;
     if (!empty && (have[0] != wanted[0] || have[1] != wanted[1] || have[2] != wanted[2])) return boolean(false);
     struct store_row* blocks = find_store_row(s, "blocks");
-    if (blocks && !blocks->is_list) return fail("Level.swap_region: the key blocks holds a number, not a region");
-    size_t stored = blocks ? blocks->nrecords : 0;
-    if (!empty && stored != volume)
-        return fail("Level.swap_region: the region of %zu records does not fill its declared %zu positions", stored, volume);
-    char** give = xmalloc(volume * sizeof *give);
-    for (size_t i = 0; i < volume; i++) give[i] = NULL;
     if (!empty) {
-        for (size_t i = 0; i < stored; i++) {
-            struct store_record* r = swap_record(blocks, i);
-            bool f[3];
-            double rox = swap_record_number(r, "ox", &f[0]);
-            double roy = swap_record_number(r, "oy", &f[1]);
-            double roz = swap_record_number(r, "oz", &f[2]);
-            const char* name = swap_record_text(r, "block");
-            if (!f[0] || !f[1] || !f[2] || !name)
-                return fail("Level.swap_region: record %zu of the region has no position or no block name", i);
-            if (!(is_whole(rox) && is_whole(roy) && is_whole(roz) && rox >= 0 && roy >= 0 && roz >= 0 && rox < sx && roy < sy && roz < sz))
-                return fail("Level.swap_region: record %zu of the region lies outside its declared size", i);
-            size_t at = (size_t)rox * (size_t)sy * (size_t)sz + (size_t)roy * (size_t)sz + (size_t)roz;
-            if (give[at]) return fail("Level.swap_region: two records name the position (%g, %g, %g)", rox, roy, roz);
-            if (resolve_block_fwd(name) == -2) return fail("Level.swap_region: Could not resolve block %s", name);
-            give[at] = xstrdup(name);
-        }
+        if (blocks && !blocks->is_list) return fail("Store.list_size: the key blocks holds a number, not a list");
+        size_t stored = blocks ? blocks->nrecords : 0;
+        if (stored != volume) return fail("Level.swap_region: The store holds %zu blocks and its size needs %zu.", stored, volume);
     }
+    char** give = xmalloc(volume * sizeof *give);
+    for (size_t i = 0; i < volume; i++) give[i] = xstrdup(empty ? "minecraft:air" : swap_record_text(&blocks->records[i]));
     char** keep = xmalloc(volume * sizeof *keep);
     size_t at = 0;
     for (long bx = 0; bx < sx; bx++)
         for (long by = 0; by < sy; by++)
-            for (long bz = 0; bz < sz; bz++) {
+            for (long bz = 0; bz < sz; bz++, at++) {
                 struct block* b = find_block(ox + bx, oy + by, oz + bz);
-                keep[at++] = xstrdup(b ? b->name : "minecraft:air");
+                keep[at] = xstrdup(b ? b->name : "minecraft:air");
+                if (!give[at][0] || resolve_block_fwd(give[at]) == -2) {
+                    fail("Level.swap_region: Could not resolve block %s", give[at]);
+                    continue;
+                }
                 struct be* e = be_at(ox + bx, oy + by, oz + bz);
                 if (e) free_be(e);
-                if (give[at - 1] && strcmp(give[at - 1], "minecraft:air"))
-                    on_block_placed(ox + bx, oy + by, oz + bz, give[at - 1]);
-                set_block(ox + bx, oy + by, oz + bz, give[at - 1] ? give[at - 1] : "minecraft:air");
+                if (strcmp(give[at], "minecraft:air")) on_block_placed(ox + bx, oy + by, oz + bz, give[at]);
+                set_block(ox + bx, oy + by, oz + bz, give[at]);
             }
     world_written(2);
     // on_block_placed runs a block entity's init, which may make a stack's data and grow the store
@@ -614,19 +577,17 @@ static union grug_value Level_swap_region(ARGS) {
     blocks->nrecords = volume;
     blocks->records = xmalloc(volume * sizeof *blocks->records);
     memset(blocks->records, 0, volume * sizeof *blocks->records);
-    at = 0;
-    for (long bx = 0; bx < sx; bx++)
-        for (long by = 0; by < sy; by++)
-            for (long bz = 0; bz < sz; bz++) {
-                struct store_record* r = swap_record(blocks, at);
-                swap_record_put_number(r, "ox", (double)bx);
-                swap_record_put_number(r, "oy", (double)by);
-                swap_record_put_number(r, "oz", (double)bz);
-                swap_record_put_text(r, "block", keep[at]);
-                free(keep[at]);
-                at++;
-            }
-    for (size_t i = 0; i < volume; i++) free(give[i]);
+    for (size_t i = 0; i < volume; i++) {
+        struct store_record* r = &blocks->records[i];
+        swap_record_put_number(r, "ox", (double)((long)i / (sy * sz)));
+        swap_record_put_number(r, "oy", (double)((long)i / sz % sy));
+        swap_record_put_number(r, "oz", (double)((long)i % sz));
+        r->texts = xmalloc(sizeof *r->texts);
+        r->texts[0].key = xstrdup("block");
+        r->texts[0].value = keep[i];
+        r->ntexts = 1;
+        free(give[i]);
+    }
     free(give);
     free(keep);
     swap_put_number(s, "size_x", wanted[0]);
