@@ -244,6 +244,7 @@ public final class GrugClientHooks1122 {
     @SubscribeEvent
     public void onServerTick(TickEvent.ServerTickEvent event) {
         GrugTestRunner current = runner;
+        if (current != null) GrugTickBacklog1122.onServerTick(event);
         if (event.phase != TickEvent.Phase.END || current == null || current.isFinished()) {
             return;
         }

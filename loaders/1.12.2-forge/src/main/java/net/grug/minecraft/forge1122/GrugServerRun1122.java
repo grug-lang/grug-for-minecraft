@@ -77,6 +77,7 @@ public final class GrugServerRun1122 {
     @SubscribeEvent
     public void onServerTick(TickEvent.ServerTickEvent event) {
         ModLoaderAdapter adapter = GrugCore.getAdapter();
+        if (adapter.getSide().isDedicatedServer()) GrugTickBacklog1122.onServerTick(event);
         // FML posts every tick twice, and the world has already moved by the end one. The event
         // also fires on a client's integrated server, where the client's own path runs the tests,
         // so only a dedicated server drives this run. Both sides of that rule are core's tested
