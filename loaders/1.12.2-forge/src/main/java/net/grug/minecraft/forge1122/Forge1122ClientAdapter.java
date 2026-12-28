@@ -241,6 +241,8 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
                 pos != null;
                 pos = GrugChunkGeometry.DEFERRED.poll()) {
             if (minecraft.world != null) minecraft.world.markBlockRangeForRenderUpdate(pos, pos);
+            // A chunk out of view is not rebuilt, so the skipped render() is run below.
+            GrugChunkGeometry.RECEIVED.add(pos);
         }
         for (BlockPos pos = GrugChunkGeometry.RECEIVED.poll();
                 pos != null;
