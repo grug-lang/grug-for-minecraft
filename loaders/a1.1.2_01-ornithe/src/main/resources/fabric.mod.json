@@ -33,7 +33,8 @@
         "grug.gui_scale.mixins.json",
         "grug.chat.mixins.json",
         "grug.recipes.mixins.json",
-        "grug.world_gen.mixins.json"
+        "grug.world_gen.mixins.json",
+        "grug.item_views.mixins.json"
     ],
     "depends": {
         "minecraft": [

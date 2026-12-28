@@ -330,7 +330,7 @@ public final class GrugOverlayHost {
      * Negative when the file is missing or is not a readable image, which the host has already
      * refused when the pass recorded the draw (#870).
      */
-    private static int textureId(String path) {
+    static int textureId(String path) {
         Integer cached = textureIds.get(path);
         if (cached != null) return cached;
         int id = -1;
