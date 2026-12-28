@@ -29,6 +29,7 @@ import time
 import unittest
 import zipfile
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import parallel_test_runner  # noqa: E402
@@ -1610,6 +1611,55 @@ Execution failed for task ':compileJava'.
 
     def kept_log(self, attempt):
         return self.loader / f"run-client-ci.log.attempt-{attempt}"
+
+    CLIENT_FAILURE = "127.0.0.1:25565\n[GRUG CI] FAIL the client drew nothing"
+
+    def test_keep_going_fails_on_a_client_failure_only_when_the_suite_ends(self):
+        env = {"FAKE_CLIENT_LEVEL_NAME": self.CLIENT_FAILURE, "GRUG_CI_KEEP_GOING": "1"}
+        with mock.patch.dict(os.environ, env):
+            result = self.run_script()
+
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("A test failed on the joined client.", result.stderr)
+        # The server's verdict was waited for: the leg did not stop at the client's line.
+        self.assertIn("TESTS PASSED", (self.loader / "run-server-ci.log").read_text())
+
+    def test_keep_going_ends_the_leg_at_once_on_a_client_that_never_became_ready(self):
+        line = "127.0.0.1:25565\n[GRUG CI] FAIL world readiness"
+        env = {"FAKE_CLIENT_LEVEL_NAME": line, "GRUG_CI_KEEP_GOING": "1"}
+        with mock.patch.dict(os.environ, env):
+            result = self.run_script()
+
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("A test failed on the joined client.", result.stderr)
+        self.assertNotIn("TESTS PASSED", (self.loader / "run-server-ci.log").read_text())
+
+    def test_without_keep_going_a_client_failure_ends_the_leg_at_once(self):
+        with mock.patch.dict(os.environ, {"FAKE_CLIENT_LEVEL_NAME": self.CLIENT_FAILURE}):
+            os.environ.pop("GRUG_CI_KEEP_GOING", None)
+            result = self.run_script()
+
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("A test failed on the joined client.", result.stderr)
+        self.assertNotIn("TESTS PASSED", (self.loader / "run-server-ci.log").read_text())
+
+    def test_keep_going_lists_the_server_failures_and_the_client_one(self):
+        def lines():
+            return (
+                "[GRUG CI] TEST FAILED coverage/tests/a-Test.grug\n"
+                "[GRUG CI] first reason\n"
+                "[GRUG CI] FAIL 1 of 2 tests failed: coverage/tests/a-Test.grug\n"
+            )
+
+        self.server_lines = lines
+        env = {"FAKE_CLIENT_LEVEL_NAME": self.CLIENT_FAILURE, "GRUG_CI_KEEP_GOING": "1"}
+        with mock.patch.dict(os.environ, env):
+            result = self.run_script()
+
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("A test failed on the dedicated server.", result.stderr)
+        self.assertIn("A test failed on the joined client.", result.stderr)
+        self.assertIn("The tests that failed before the leg ended:", result.stderr)
 
     def test_a_client_download_failure_is_retried_and_the_leg_passes(self):
         self.client_failure(1, self.DOWNLOAD_FAILURE)

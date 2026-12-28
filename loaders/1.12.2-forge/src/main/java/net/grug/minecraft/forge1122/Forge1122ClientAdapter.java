@@ -6,11 +6,14 @@ import net.grug.minecraft.core.GrugTestOrigin;
 import net.grug.minecraft.core.GrugTestPlayerPin;
 import net.grug.minecraft.core.GrugTestPlayerSnap;
 import net.grug.minecraft.core.GrugTestScreens;
+import net.grug.minecraft.core.GrugUseBlockFace;
 import net.grug.minecraft.core.GrugWorldReady;
+import net.grug.minecraft.forge1122.block.GrugBlock;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugLevelKey;
 import net.grug.minecraft.grug.GrugScreenshots;
 import net.grug.minecraft.grug.Vec3;
+import net.minecraft.block.Block;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiScreen;
@@ -20,7 +23,10 @@ import net.minecraft.client.renderer.ItemRenderer;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.InventoryPlayer;
 import net.minecraft.item.Item;
+import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemStack;
+import net.minecraft.util.EnumFacing;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
 
@@ -423,5 +429,39 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
 
     private static Minecraft minecraft() {
         return Minecraft.getMinecraft();
+    }
+
+    /** A click on the fixture, which lives in this client's world, so its script runs here. */
+    @Override
+    public void useBlockForTest(Object levelObj, double x, double y, double z) {
+        if (refuseWithoutAClient("TestTickContext.use_block")) return;
+        World world = (World) levelObj;
+        EntityPlayer player = minecraft().player;
+        BlockPos pos = new BlockPos((int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z));
+        Block block = world.getBlockState(pos).getBlock();
+        if (block instanceof GrugBlock && ((GrugBlock) block).use(world, pos, player, false)) {
+            return;
+        }
+        ItemStack held = player.getHeldItemMainhand();
+        if (held.isEmpty()) return;
+
+        // A declined click places the held block against the face the eye sees.
+        EnumFacing face =
+                EnumFacing.values()[
+                        GrugUseBlockFace.face(
+                                testPlayerEye(player), pos.getX(), pos.getY(), pos.getZ())];
+        BlockPos target = pos.offset(face);
+        if (held.getItem() instanceof ItemBlock) {
+            Block placedBlock = ((ItemBlock) held.getItem()).getBlock();
+            world.setBlockState(target, placedBlock.getDefaultState(), 3);
+            if (placedBlock instanceof GrugBlock) {
+                ((GrugBlock) placedBlock).placed(world, target, player);
+            }
+        }
+    }
+
+    @Override
+    public boolean placedSupportedForTest() {
+        return true;
     }
 }

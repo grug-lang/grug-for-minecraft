@@ -261,6 +261,12 @@ second_tail_pid=""
 xvfb_pid=""
 cleanup() {
   local status=$?
+  # Under GRUG_CI_KEEP_GOING the server goes on past a failed test, so its log can name several
+  # before whatever ended the leg, a crash or a hang included (#3281).
+  if [ "$status" -ne 0 ] && grep -q -F '[GRUG CI] TEST FAILED' "$SERVER_LOG" 2>/dev/null; then
+    echo "==> The tests that failed before the leg ended:" >&2
+    grep -F -A1 '[GRUG CI] TEST FAILED' "$SERVER_LOG" >&2
+  fi
   # A run that did not pass leaves the stacks of both game JVMs next to the logs, which is the only
   # way to see where a process that went quiet was stuck. The JVMs are every JVM `jcmd -l` names,
   # less Gradle's own, and never a `pgrep -f` pattern: the pattern sat in pgrep's own command line,
@@ -922,6 +928,17 @@ if [ "$SECOND_CLIENT" = true ]; then
   second_tail_pid=$!
 fi
 
+# A client-side failure is a test failure too (#1101): the joined client reports what it drew, and a
+# block that declared custom rendering and drew nothing is such a line. The capture can still pass
+# while it is there, so the leg fails on it rather than only on a crash.
+fail_on_client_failure() {
+  if grep -qF '[GRUG CI] FAIL' "$CLIENT_LOG"; then
+    echo "==> A test failed on the joined client." >&2
+    grep -m1 -B 5 -A 10 -F '[GRUG CI] FAIL' "$CLIENT_LOG" >&2
+    exit 1
+  fi
+}
+
 # True once the arm has killed the starter and the server has written the starter-left marker, which
 # the arm's own check judges on the next pass.
 starter_left_marker_landed() {
@@ -983,15 +1000,16 @@ while :; do
   if grep -F '[GRUG CI] FAIL' "$SERVER_LOG" | { [ "$STARTER_LEAVES" = true ] && [ "$starter_killed" = true ] && grep -vF '[GRUG CI] FAIL the test player left' || cat; } | grep -q .; then
     echo "==> A test failed on the dedicated server." >&2
     grep -m1 -B 5 -A 10 -F '[GRUG CI] FAIL' "$SERVER_LOG" >&2
+    # Under GRUG_CI_KEEP_GOING the client's own line waited for this end, and is printed too.
+    fail_on_client_failure
     exit 1
   fi
-  # A client-side failure is a test failure too (#1101): the joined client reports what it drew,
-  # and a block that declared custom rendering and drew nothing is such a line. The capture can
-  # still pass while it is there, so the leg fails here rather than only on a crash.
-  if grep -qF '[GRUG CI] FAIL' "$CLIENT_LOG"; then
-    echo "==> A test failed on the joined client." >&2
-    grep -m1 -B 5 -A 10 -F '[GRUG CI] FAIL' "$CLIENT_LOG" >&2
-    exit 1
+  # Under GRUG_CI_KEEP_GOING a failure the client reports does not end the watch, so the server
+  # goes on to name every test that fails; the leg fails on it when the suite ends (#3281).
+  # A client that never became ready runs nothing the server forwards to it, so that ends the leg
+  # at once in either mode.
+  if [ "${GRUG_CI_KEEP_GOING:-}" != 1 ] || grep -qF '[GRUG CI] FAIL world readiness' "$CLIENT_LOG"; then
+    fail_on_client_failure
   fi
   if line=$(grep -m1 -E "$SUCCESS_RE" "$SERVER_LOG"); then
     # The arm's own check above can have read the log just before this line landed. A suite that
@@ -1000,6 +1018,7 @@ while :; do
       echo "==> The suite finished although its starter had left, so the run followed another player." >&2
       exit 1
     fi
+    fail_on_client_failure
     grep -E '\[GRUG CI\] Skipped ' "$SERVER_LOG"
     # A server skips a forwarded_ test it cannot forward, and a skip is a green run: the tests below
     # have to show as passed. The forwarded_ ones are the channel's own tests, including

@@ -6,29 +6,55 @@ import net.grug.minecraft.core.GrugTestBox;
 import net.grug.minecraft.core.GrugTestOrigin;
 import net.grug.minecraft.core.GrugWorldReady;
 import net.grug.minecraft.core.ModLoaderAdapter;
+import net.grug.minecraft.forge1122.block.GrugBlock;
 import net.grug.minecraft.forge1122.block.entity.GrugBlockEntity;
 import net.grug.minecraft.grug.BlockDrop;
 import net.grug.minecraft.grug.BlockPos;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugBlockEntityNbt;
+import net.grug.minecraft.grug.GrugDeclarations;
+import net.grug.minecraft.grug.GrugDisplayTicks;
+import net.grug.minecraft.grug.GrugInsertSlots;
+import net.grug.minecraft.grug.GrugLevelKey;
 import net.grug.minecraft.grug.GrugModsDirectory;
+import net.grug.minecraft.grug.GrugSlotAccess;
 import net.grug.minecraft.grug.GrugVanillaBlocks;
 import net.grug.minecraft.grug.Vec3;
 import net.minecraft.block.Block;
+import net.minecraft.block.material.Material;
+import net.minecraft.block.state.IBlockState;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLiving;
 import net.minecraft.entity.item.EntityItem;
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.entity.player.InventoryPlayer;
+import net.minecraft.init.Blocks;
+import net.minecraft.init.Items;
+import net.minecraft.inventory.Container;
+import net.minecraft.inventory.IInventory;
+import net.minecraft.inventory.InventoryCrafting;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.crafting.CraftingManager;
+import net.minecraft.item.crafting.IRecipe;
+import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.tileentity.TileEntity;
+import net.minecraft.tileentity.TileEntityBrewingStand;
+import net.minecraft.tileentity.TileEntityFurnace;
 import net.minecraft.util.EnumParticleTypes;
+import net.minecraft.util.NonNullList;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.RayTraceResult;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.EnumSkyBlock;
 import net.minecraft.world.World;
+import net.minecraft.world.WorldEntitySpawner;
+import net.minecraftforge.common.ForgeHooks;
 import net.minecraftforge.fml.common.FMLCommonHandler;
+import net.minecraftforge.fml.common.ObfuscationReflectionHelper;
 import net.minecraftforge.fml.relauncher.Side;
 
 import java.awt.image.BufferedImage;
@@ -83,6 +109,66 @@ public class Forge1122Adapter implements ModLoaderAdapter {
     private static Block resolveBlock(String blockName) {
         String local = BLOCKS.localName(blockName);
         return Block.getBlockFromName(local.contains(":") ? local : "minecraft:" + local);
+    }
+
+    private static boolean matches(ItemStack stack, Object itemObj, double damage) {
+        return !stack.isEmpty()
+                && stack.getItem() == itemObj
+                && stack.getMetadata() == (int) damage;
+    }
+
+    private static List<EntityItem> itemsWithin(
+            World world, double x, double y, double z, double radius) {
+        List<EntityItem> found = new ArrayList<EntityItem>();
+        for (Entity entity : world.loadedEntityList) {
+            if (entity instanceof EntityItem
+                    && !entity.isDead
+                    && entity.getDistanceSq(x, y, z) <= radius * radius) {
+                found.add((EntityItem) entity);
+            }
+        }
+        return found;
+    }
+
+    /** The 3x3 crafting grid held in the nine slots from {@code start}, as the game reads one. */
+    private static InventoryCrafting craftingMatrix(IInventory inventory, int start) {
+        InventoryCrafting matrix =
+                new InventoryCrafting(
+                        new Container() {
+                            @Override
+                            public boolean canInteractWith(EntityPlayer player) {
+                                return false;
+                            }
+                        },
+                        3,
+                        3);
+        for (int i = 0; i < matrix.getSizeInventory(); i++) {
+            matrix.setInventorySlotContents(i, inventory.getStackInSlot(start + i).copy());
+        }
+        return matrix;
+    }
+
+    /** The registry name, which starts with the namespace of the mod that registered the item. */
+    @Override
+    public String itemName(Object itemObj) {
+        return String.valueOf(((Item) itemObj).getRegistryName());
+    }
+
+    @Override
+    public int getItemMaxStack(Object itemObj) {
+        return ((Item) itemObj).getItemStackLimit();
+    }
+
+    @Override
+    public String levelDimension(Object levelObj) {
+        return GrugLevelKey.ofNumber(((World) levelObj).provider.getDimension());
+    }
+
+    /** This version keeps a player's position at the feet. */
+    @Override
+    public Vec3 playerPosition(Object playerObj) {
+        EntityPlayer player = (EntityPlayer) playerObj;
+        return new Vec3(player.posX, player.posY, player.posZ);
     }
 
     private static UnsupportedOperationException unimplemented(String call) {
@@ -145,43 +231,88 @@ public class Forge1122Adapter implements ModLoaderAdapter {
 
     @Override
     public void setEntityDeltaMovement(Object entityObj, double dx, double dy, double dz) {
-        throw unimplemented("setEntityDeltaMovement");
+        Entity entity = (Entity) entityObj;
+        entity.motionX = dx;
+        entity.motionY = dy;
+        entity.motionZ = dz;
     }
 
     @Override
     public Vec3 getEntityDeltaMovement(Object entityObj) {
-        throw unimplemented("getEntityDeltaMovement");
+        Entity entity = (Entity) entityObj;
+        return new Vec3(entity.motionX, entity.motionY, entity.motionZ);
     }
 
     @Override
     public Vec3 getEntityPosition(Object entityObj) {
-        throw unimplemented("getEntityPosition");
+        Entity entity = (Entity) entityObj;
+        return new Vec3(entity.posX, entity.posY, entity.posZ);
     }
 
     @Override
     public void spawnEntity(Object levelObj, Object entityObj) {
-        throw unimplemented("spawnEntity");
+        ((World) levelObj).spawnEntity((Entity) entityObj);
     }
 
     @Override
     public void consumeCraftingIngredients(Object blockEntityObj, double startSlot) {
-        throw unimplemented("consumeCraftingIngredients");
+        IInventory inventory = (IInventory) blockEntityObj;
+        InventoryCrafting matrix = craftingMatrix(inventory, (int) startSlot);
+        // With no matching recipe, CraftingManager.getRemainingItems hands back the grid's own
+        // stacks, which would refill a slot that held one item, so ask for the container items.
+        IRecipe recipe =
+                CraftingManager.findMatchingRecipe(
+                        matrix, ((TileEntity) blockEntityObj).getWorld());
+        NonNullList<ItemStack> returned =
+                recipe != null
+                        ? recipe.getRemainingItems(matrix)
+                        : ForgeHooks.defaultRecipeGetRemainingItems(matrix);
+        for (int i = 0; i < matrix.getSizeInventory(); i++) {
+            int slot = (int) startSlot + i;
+            if (!inventory.getStackInSlot(slot).isEmpty()) inventory.decrStackSize(slot, 1);
+            ItemStack back = returned.get(i);
+            if (!back.isEmpty() && inventory.getStackInSlot(slot).isEmpty()) {
+                inventory.setInventorySlotContents(slot, back);
+            }
+        }
     }
 
     @Override
     public double countItemInInventory(Object blockEntityObj, Object itemObj, double damage) {
-        throw unimplemented("countItemInInventory");
+        IInventory inventory = (IInventory) blockEntityObj;
+        int total = 0;
+        for (int i = 0; i < inventory.getSizeInventory(); i++) {
+            ItemStack stack = inventory.getStackInSlot(i);
+            if (matches(stack, itemObj, damage)) total += stack.getCount();
+        }
+        return total;
     }
 
     @Override
     public void dropInventory(Object levelObj, double x, double y, double z) {
-        throw unimplemented("dropInventory");
+        World world = (World) levelObj;
+        IInventory inventory = (IInventory) world.getTileEntity(at(x, y, z));
+        for (int i = 0; i < inventory.getSizeInventory(); i++) {
+            ItemStack stack = inventory.removeStackFromSlot(i);
+            if (!stack.isEmpty()) world.spawnEntity(new EntityItem(world, x, y, z, stack));
+        }
     }
 
     @Override
     public double extractItemFromInventory(
             Object blockEntityObj, Object itemObj, double damage, double amount) {
-        throw unimplemented("extractItemFromInventory");
+        IInventory inventory = (IInventory) blockEntityObj;
+        int remaining = (int) amount;
+        for (int i = 0; i < inventory.getSizeInventory() && remaining > 0; i++) {
+            if (!GrugSlotAccess.isExtractable(blockEntityObj, i)) continue;
+            ItemStack stack = inventory.getStackInSlot(i);
+            if (matches(stack, itemObj, damage)) {
+                int taken = Math.min(stack.getCount(), remaining);
+                inventory.decrStackSize(i, taken);
+                remaining -= taken;
+            }
+        }
+        return amount - remaining;
     }
 
     @Override
@@ -202,7 +333,7 @@ public class Forge1122Adapter implements ModLoaderAdapter {
 
     @Override
     public double getInventorySize(Object blockEntityObj) {
-        throw unimplemented("getInventorySize");
+        return ((IInventory) blockEntityObj).getSizeInventory();
     }
 
     @Override
@@ -213,22 +344,51 @@ public class Forge1122Adapter implements ModLoaderAdapter {
             double amount,
             double fromSide,
             boolean insert) {
-        throw unimplemented("insertItemIntoInventory");
+        if (!(blockEntityObj instanceof IInventory)) return 0;
+        IInventory inventory = (IInventory) blockEntityObj;
+        int remaining = (int) amount;
+
+        GrugInsertSlots offered;
+        if (blockEntityObj instanceof TileEntityFurnace) {
+            offered = GrugInsertSlots.forTile(GrugInsertSlots.VanillaTile.FURNACE, (int) fromSide);
+        } else if (blockEntityObj instanceof TileEntityBrewingStand) {
+            offered =
+                    GrugInsertSlots.forTile(
+                            GrugInsertSlots.VanillaTile.BREWING_STAND, (int) fromSide);
+        } else {
+            offered = GrugInsertSlots.forSide(inventory.getSizeInventory(), (int) fromSide);
+        }
+        int end = offered.first() + offered.count();
+
+        // Stacks that already hold the item fill first, then empty slots.
+        for (boolean empty : new boolean[] {false, true}) {
+            for (int i = offered.first(); i < end && remaining > 0; i++) {
+                if (!GrugSlotAccess.isInsertable(blockEntityObj, i)) continue;
+                if (inventory.getStackInSlot(i).isEmpty() != empty) continue;
+                remaining -=
+                        (int)
+                                insertItemIntoSlot(
+                                        blockEntityObj, i, itemObj, damage, remaining, insert);
+            }
+        }
+        return amount - remaining;
     }
 
     @Override
     public double getItemCountInSlot(Object blockEntityObj, double slot) {
-        return ((GrugBlockEntity) blockEntityObj).getSlot((int) slot).getCount();
+        return ((IInventory) blockEntityObj).getStackInSlot((int) slot).getCount();
     }
 
     @Override
     public double getItemDamageInSlot(Object blockEntityObj, double slot) {
-        throw unimplemented("getItemDamageInSlot");
+        ItemStack stack = ((IInventory) blockEntityObj).getStackInSlot((int) slot);
+        return stack.isEmpty() ? 0 : stack.getMetadata();
     }
 
     @Override
     public Object getItemInSlot(Object blockEntityObj, double slot) {
-        throw unimplemented("getItemInSlot");
+        ItemStack stack = ((IInventory) blockEntityObj).getStackInSlot((int) slot);
+        return stack.isEmpty() ? null : stack.getItem();
     }
 
     @Override
@@ -241,28 +401,35 @@ public class Forge1122Adapter implements ModLoaderAdapter {
 
     @Override
     public void giveItemCountToPlayer(Object playerObj, Object itemObj, int count) {
-        throw unimplemented("giveItemCountToPlayer");
+        EntityPlayer player = (EntityPlayer) playerObj;
+        ItemStack stack = new ItemStack((Item) itemObj, count);
+        if (!player.inventory.addItemStackToInventory(stack)) {
+            player.dropItem(stack, false);
+        }
     }
 
     @Override
     public boolean isOperator(Object playerObj) {
-        throw unimplemented("isOperator");
+        EntityPlayerMP player = (EntityPlayerMP) playerObj;
+        return player.server.getPlayerList().canSendCommands(player.getGameProfile());
     }
 
     @Override
     public void makeOperator(Object playerObj) {
-        throw unimplemented("makeOperator");
+        EntityPlayerMP player = (EntityPlayerMP) playerObj;
+        player.server.getPlayerList().addOp(player.getGameProfile());
     }
 
     @Override
     public void removeOperator(Object playerObj) {
-        throw unimplemented("removeOperator");
+        EntityPlayerMP player = (EntityPlayerMP) playerObj;
+        player.server.getPlayerList().removeOp(player.getGameProfile());
     }
 
     @Override
     public Object createItemEntity(
             Object levelObj, double x, double y, double z, Object itemStackObj) {
-        throw unimplemented("createItemEntity");
+        return new EntityItem((World) levelObj, x, y, z, (ItemStack) itemStackObj);
     }
 
     @Override
@@ -272,32 +439,40 @@ public class Forge1122Adapter implements ModLoaderAdapter {
 
     @Override
     public int maxItemStackCount() {
-        throw unimplemented("maxItemStackCount");
+        return 64;
     }
 
     @Override
     public double getItemEntityDamage(Object itemEntityObj) {
-        throw unimplemented("getItemEntityDamage");
+        return ((EntityItem) itemEntityObj).getItem().getMetadata();
     }
 
     @Override
     public double getItemEntityCount(Object itemEntityObj) {
-        throw unimplemented("getItemEntityCount");
+        return ((EntityItem) itemEntityObj).getItem().getCount();
     }
 
     @Override
     public double getItemEntityPickupDelay(Object itemEntityObj) {
-        throw unimplemented("getItemEntityPickupDelay");
+        try {
+            return ObfuscationReflectionHelper.findField(EntityItem.class, "field_145804_b")
+                    .getInt(itemEntityObj);
+        } catch (IllegalAccessException e) {
+            throw Grug.fatal("could not read an item entity's pickup delay", e);
+        }
     }
 
     @Override
     public void setItemEntityPickupDelay(Object itemEntityObj, int ticks) {
-        throw unimplemented("setItemEntityPickupDelay");
+        ((EntityItem) itemEntityObj).setPickupDelay(ticks);
     }
 
     @Override
     public Object findItemEntity(Object levelObj, double x, double y, double z, double radius) {
-        throw unimplemented("findItemEntity");
+        for (EntityItem item : itemsWithin((World) levelObj, x, y, z, radius)) {
+            return item;
+        }
+        return null;
     }
 
     @Override
@@ -307,31 +482,48 @@ public class Forge1122Adapter implements ModLoaderAdapter {
 
     @Override
     public String resourceLocationName(Object resourceLocationObj) {
-        throw unimplemented("resourceLocationName");
+        return ((ResourceLocation) resourceLocationObj).toString();
     }
 
     @Override
     public void setItemCountInSlot(Object blockEntityObj, double slot, double count) {
-        throw unimplemented("setItemCountInSlot");
-    }
-
-    @Override
-    public void setItemDamageInSlot(Object blockEntityObj, double slot, double damage) {
-        throw unimplemented("setItemDamageInSlot");
-    }
-
-    @Override
-    public void setItemInSlot(Object blockEntityObj, double slot, Object itemObj, double count) {
-        ItemStack stack = new ItemStack((Item) itemObj, (int) count);
-        if (!((GrugBlockEntity) blockEntityObj).setSlot((int) slot, stack)) {
-            Grug.hostFunctionErrorHappened(
-                    Grug.statePtr, "set_item_in_slot: The block has no slot " + (int) slot);
+        IInventory inventory = (IInventory) blockEntityObj;
+        ItemStack stack = inventory.getStackInSlot((int) slot);
+        if (!stack.isEmpty()) {
+            stack.setCount(Math.max((int) count, 0));
+            inventory.markDirty();
         }
     }
 
     @Override
+    public void setItemDamageInSlot(Object blockEntityObj, double slot, double damage) {
+        IInventory inventory = (IInventory) blockEntityObj;
+        ItemStack stack = inventory.getStackInSlot((int) slot);
+        if (!stack.isEmpty()) {
+            stack.setItemDamage((int) damage);
+            inventory.markDirty();
+        }
+    }
+
+    @Override
+    public void setItemInSlot(Object blockEntityObj, double slot, Object itemObj, double count) {
+        ((IInventory) blockEntityObj)
+                .setInventorySlotContents((int) slot, new ItemStack((Item) itemObj, (int) count));
+    }
+
+    @Override
     public void updateRecipeOutput(Object blockEntityObj, double startSlot) {
-        throw unimplemented("updateRecipeOutput");
+        if (!(blockEntityObj instanceof GrugBlockEntity)) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "update_recipe_output: "
+                            + blockEntityObj.getClass().getName()
+                            + " has no crafting result container.");
+            return;
+        }
+        GrugBlockEntity tile = (GrugBlockEntity) blockEntityObj;
+        InventoryCrafting matrix = craftingMatrix(tile, (int) startSlot);
+        tile.setResultStack(CraftingManager.findMatchingResult(matrix, tile.getWorld()).copy());
     }
 
     @Override
@@ -354,27 +546,31 @@ public class Forge1122Adapter implements ModLoaderAdapter {
 
     @Override
     public void explode(Object levelObj, double x, double y, double z, double power) {
-        throw unimplemented("explode");
+        ((World) levelObj).createExplosion(null, x, y, z, (float) power, true);
     }
 
     @Override
     public Object getHeldItem(Object playerObj) {
-        throw unimplemented("getHeldItem");
+        ItemStack stack = ((EntityPlayer) playerObj).getHeldItemMainhand();
+        return stack.isEmpty() ? null : stack.getItem();
     }
 
     @Override
     public void setHeldItem(Object playerObj, Object itemObj) {
-        throw unimplemented("setHeldItem");
+        InventoryPlayer inventory = ((EntityPlayer) playerObj).inventory;
+        inventory.setInventorySlotContents(
+                inventory.currentItem,
+                itemObj == null ? ItemStack.EMPTY : new ItemStack((Item) itemObj));
     }
 
     @Override
     public void setHeldItemCount(Object playerObj, int count) {
-        throw unimplemented("setHeldItemCount");
+        ((EntityPlayer) playerObj).getHeldItemMainhand().setCount(count);
     }
 
     @Override
     public boolean hasNeighborSignal(Object levelObj, double x, double y, double z) {
-        throw unimplemented("hasNeighborSignal");
+        return ((World) levelObj).isBlockPowered(at(x, y, z));
     }
 
     @Override
@@ -386,22 +582,24 @@ public class Forge1122Adapter implements ModLoaderAdapter {
 
     @Override
     public void setWorldTime(Object levelObj, long time) {
-        throw unimplemented("setWorldTime");
+        World world = (World) levelObj;
+        world.setTotalWorldTime(time);
+        world.setWorldTime(time);
     }
 
     @Override
     public int nextRandomInt(Object levelObj, int bound) {
-        throw unimplemented("nextRandomInt");
+        return ((World) levelObj).rand.nextInt(bound);
     }
 
     @Override
     public double nextRandomFloat(Object levelObj) {
-        throw unimplemented("nextRandomFloat");
+        return ((World) levelObj).rand.nextFloat();
     }
 
     @Override
     public double nextRandomGaussian(Object levelObj) {
-        throw unimplemented("nextRandomGaussian");
+        return ((World) levelObj).rand.nextGaussian();
     }
 
     @Override
@@ -416,12 +614,30 @@ public class Forge1122Adapter implements ModLoaderAdapter {
 
     @Override
     public BlockDrop getBlockDrop(Object levelObj, double x, double y, double z) {
-        throw unimplemented("getBlockDrop");
+        World world = (World) levelObj;
+        net.minecraft.util.math.BlockPos pos = at(x, y, z);
+        if (!isOutOfHeightLimit(world, pos.getY()) && !world.isBlockLoaded(pos, false)) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr, BlockDrop.notLoadedMessage(pos.getX() >> 4, pos.getZ() >> 4));
+            return null;
+        }
+        IBlockState state = world.getBlockState(pos);
+        Block block = state.getBlock();
+        Item item = block.getItemDropped(state, world.rand, 0);
+        int count = block.quantityDroppedWithBonus(0, world.rand);
+        if (item == null || item == Items.AIR || count <= 0) return null;
+        return new BlockDrop(item, count, block.damageDropped(state));
     }
 
     @Override
     public String getLiquid(Object levelObj, double x, double y, double z) {
-        throw unimplemented("getLiquid");
+        IBlockState state = ((World) levelObj).getBlockState(at(x, y, z));
+        if (state.getBlock() instanceof GrugBlock) {
+            return GrugDeclarations.liquidOf(((GrugBlock) state.getBlock()).blockFileId);
+        }
+        if (state.getMaterial() == Material.WATER) return "minecraft:water";
+        if (state.getMaterial() == Material.LAVA) return "minecraft:lava";
+        return null;
     }
 
     @Override
@@ -431,22 +647,23 @@ public class Forge1122Adapter implements ModLoaderAdapter {
 
     @Override
     public int getBlockLight(Object levelObj, double x, double y, double z) {
-        throw unimplemented("getBlockLight");
+        return ((World) levelObj).getLightFor(EnumSkyBlock.BLOCK, at(x, y, z));
     }
 
     @Override
     public int getSkyLight(Object levelObj, double x, double y, double z) {
-        throw unimplemented("getSkyLight");
+        return ((World) levelObj).getLightFor(EnumSkyBlock.SKY, at(x, y, z));
     }
 
     @Override
     public boolean isHostileSpawnSpace(Object levelObj, double x, double y, double z) {
-        throw unimplemented("isHostileSpawnSpace");
+        return WorldEntitySpawner.canCreatureTypeSpawnAtLocation(
+                EntityLiving.SpawnPlacementType.ON_GROUND, (World) levelObj, at(x, y, z));
     }
 
     @Override
     public boolean isOutOfHeightLimit(Object levelObj, int y) {
-        throw unimplemented("isOutOfHeightLimit");
+        return y < 0 || y >= ((World) levelObj).getHeight();
     }
 
     @Override
@@ -474,13 +691,17 @@ public class Forge1122Adapter implements ModLoaderAdapter {
 
     @Override
     public double countItemEntities(Object levelObj, double x, double y, double z, double radius) {
-        throw unimplemented("countItemEntities");
+        return itemsWithin((World) levelObj, x, y, z, radius).size();
     }
 
     @Override
     public double countItemEntitiesOf(
             Object levelObj, double x, double y, double z, double radius, Object itemObj) {
-        throw unimplemented("countItemEntitiesOf");
+        int count = 0;
+        for (EntityItem item : itemsWithin((World) levelObj, x, y, z, radius)) {
+            if (item.getItem().getItem() == itemObj) count++;
+        }
+        return count;
     }
 
     @Override
@@ -498,17 +719,26 @@ public class Forge1122Adapter implements ModLoaderAdapter {
 
     @Override
     public double takeItemFromSlot(Object blockEntityObj, double slot, double amount) {
-        throw unimplemented("takeItemFromSlot");
+        return ((IInventory) blockEntityObj).decrStackSize((int) slot, (int) amount).getCount();
     }
 
     @Override
     public double takeCraftingResult(Object blockEntityObj, double amount) {
-        throw unimplemented("takeCraftingResult");
+        if (blockEntityObj instanceof GrugBlockEntity) {
+            GrugBlockEntity tile = (GrugBlockEntity) blockEntityObj;
+            int removed = tile.getResultStack().splitStack((int) amount).getCount();
+            if (removed > 0) tile.notifyOutputTaken(removed);
+            return removed;
+        }
+        // A furnace's output is its third slot.
+        return takeItemFromSlot(blockEntityObj, 2, amount);
     }
 
     @Override
     public Object getResultStack(Object blockEntityObj) {
-        throw unimplemented("getResultStack");
+        if (!(blockEntityObj instanceof GrugBlockEntity)) return null;
+        ItemStack stack = ((GrugBlockEntity) blockEntityObj).getResultStack();
+        return stack.isEmpty() ? null : stack;
     }
 
     @Override
@@ -532,7 +762,27 @@ public class Forge1122Adapter implements ModLoaderAdapter {
             double damage,
             double amount,
             boolean commit) {
-        throw unimplemented("insertItemIntoSlot");
+        IInventory inventory = (IInventory) blockEntityObj;
+        Item item = (Item) itemObj;
+        ItemStack stack = inventory.getStackInSlot((int) slot);
+        int limit = new ItemStack(item, 1, (int) damage).getMaxStackSize();
+        int room = 0;
+        if (stack.isEmpty()) {
+            room = limit;
+        } else if (matches(stack, item, damage)) {
+            room = limit - stack.getCount();
+        }
+        int add = Math.min(Math.max(room, 0), (int) amount);
+        if (commit && add > 0) {
+            if (stack.isEmpty()) {
+                inventory.setInventorySlotContents(
+                        (int) slot, new ItemStack(item, add, (int) damage));
+            } else {
+                stack.grow(add);
+                inventory.markDirty();
+            }
+        }
+        return add;
     }
 
     @Override
@@ -590,7 +840,8 @@ public class Forge1122Adapter implements ModLoaderAdapter {
 
     @Override
     public void roundTripNbt(Object blockEntityObj) {
-        throw unimplemented("roundTripNbt");
+        TileEntity tile = (TileEntity) blockEntityObj;
+        tile.readFromNBT(tile.writeToNBT(new NBTTagCompound()));
     }
 
     @Override
@@ -621,12 +872,15 @@ public class Forge1122Adapter implements ModLoaderAdapter {
 
     @Override
     public void healOf(Object playerObj) {
-        throw unimplemented("healOf");
+        EntityPlayer player = (EntityPlayer) playerObj;
+        player.heal(player.getMaxHealth());
     }
 
     @Override
     public void clearInventoryOf(Object playerObj) {
-        throw unimplemented("clearInventoryOf");
+        InventoryPlayer inventory = ((EntityPlayer) playerObj).inventory;
+        inventory.clear();
+        inventory.currentItem = 0;
     }
 
     /** No player has moved, so there is nothing to put back. */
@@ -711,7 +965,18 @@ public class Forge1122Adapter implements ModLoaderAdapter {
             double pointX,
             double pointY,
             double pointZ) {
-        throw unimplemented("blockSelectionContains");
+        if (refuseWithoutAClient("TestTickContext.block_selection")) return false;
+        World world = (World) levelObj;
+        net.minecraft.util.math.BlockPos pos = at(x, y, z);
+        IBlockState state = world.getBlockState(pos);
+        if (state.getBlock() == Blocks.AIR) return false;
+        AxisAlignedBB box = state.getBoundingBox(world, pos);
+        return pointX >= box.minX
+                && pointX <= box.maxX
+                && pointY >= box.minY
+                && pointY <= box.maxY
+                && pointZ >= box.minZ
+                && pointZ <= box.maxZ;
     }
 
     @Override
@@ -745,7 +1010,18 @@ public class Forge1122Adapter implements ModLoaderAdapter {
 
     @Override
     public void displayTickForTest(Object levelObj, double x, double y, double z, long seed) {
-        throw unimplemented("displayTickForTest");
+        World world = (World) levelObj;
+        net.minecraft.util.math.BlockPos pos = at(x, y, z);
+        IBlockState state = world.getBlockState(pos);
+        if (state.getBlock() instanceof GrugBlock) {
+            GrugDisplayTicks.run(
+                    ((GrugBlock) state.getBlock()).blockFileId,
+                    world,
+                    pos.getX(),
+                    pos.getY(),
+                    pos.getZ(),
+                    new java.util.Random(seed)::nextFloat);
+        }
     }
 
     @Override

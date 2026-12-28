@@ -39,6 +39,10 @@ public final class GrugClientModels1122 {
                     0,
                     new ModelResourceLocation(block.getRegistryName(), "inventory"));
         }
+        for (Item item : GrugBlocks1122.registeredItems()) {
+            ModelLoader.setCustomModelResourceLocation(
+                    item, 0, new ModelResourceLocation(item.getRegistryName(), "inventory"));
+        }
     }
 
     /**

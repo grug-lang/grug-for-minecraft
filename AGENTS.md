@@ -500,9 +500,10 @@ with `NoClassDefFoundError` (#1246).
   loader itself, and the alternatives are worse: the leg's own test reports another mod's result
   under this selection, and running the mod tests an adapter the mod does not claim rather than the
   mod. A leg that should have run a test but selected none still fails.
-- The suite fails fast at the first `[GRUG CI] FAIL`. A grug file that fails to compile is reported
-  the same way, but check grug syntax before pushing: `~/agent-workspaces/grug-check.sh <worktree>`
-  compiles every `.grug` file with `grugc`.
+- The suite fails fast at the first `[GRUG CI] FAIL`. A dispatch with `-f keep-going=true` (or
+  `GRUG_CI_KEEP_GOING=1`) runs past a failed test and names every failure at the end. A grug file
+  that fails to compile is reported the same way, but check grug syntax before pushing:
+  `~/agent-workspaces/grug-check.sh <worktree>` compiles every `.grug` file with `grugc`.
 - Print diagnostics before `ALL N TESTS PASSED`: `run-loader.sh` stops reading the log there.
 - Run the part a change can reach rather than all five. `./gradlew :core:test
   -Dgrug.activeLoader=a1.1.2_01-ornithe` and `python3 core/test_generate.py` cover `core/`,

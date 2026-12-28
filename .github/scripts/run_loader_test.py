@@ -474,6 +474,29 @@ class RunLoaderTest(unittest.TestCase):
         self.assertIn("FAIL coverage/code/block_pos-Test.grug", result.stderr)
         self.assertNotIn("inside grug-rs", result.stderr)
 
+    def test_a_run_that_kept_going_lists_every_failed_test(self):
+        log = (
+            "[GRUG CI] TEST FAILED fake/code/a-Test.grug\n"
+            "[GRUG CI] first reason\n"
+            "[GRUG CI] TEST FAILED fake/code/b-Test.grug\n"
+            "[GRUG CI] second reason\n"
+            "[GRUG CI] FAIL 2 of 2 tests failed: fake/code/a-Test.grug, fake/code/b-Test.grug\n"
+        )
+        result = self.run_script(log, 1)
+
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("fake-loader tests failed.", result.stderr)
+        listed = result.stderr.split("The tests that failed before the run ended:")[1]
+        for line in ("a-Test.grug", "first reason", "b-Test.grug", "second reason"):
+            self.assertIn(line, listed)
+
+    def test_a_run_that_kept_going_and_then_died_still_lists_the_failed_tests(self):
+        log = "[GRUG CI] TEST FAILED fake/code/a-Test.grug\n[GRUG CI] first reason\n"
+        result = self.run_script(log, 1)
+
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("The tests that failed before the run ended:", result.stderr)
+
     def test_a_panic_after_a_failed_test_is_still_reported(self):
         result = self.run_script(FAIL_THEN_PANIC_LOG, 1)
 

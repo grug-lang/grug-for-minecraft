@@ -12,6 +12,7 @@ import com.google.gson.JsonParser;
 
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugErrors;
+import net.grug.minecraft.grug.GrugModTreeDefect;
 import net.grug.minecraft.grug.GrugReference;
 import net.grug.minecraft.grug.GrugTestContexts;
 import net.grug.minecraft.grug.GrugTestState;
@@ -4515,5 +4516,294 @@ class GrugTestRunnerTest {
 
         assertTrue(printed.contains("[GRUG CI] PASS mymod/code/a-Test.grug (expected error)"));
         assertEquals(List.of("restore"), playerRestores);
+    }
+
+    @AfterEach
+    void stopKeepingGoing() {
+        GrugTestState.testRunKeepsGoing = false;
+        GrugModTreeDefect.takePendingForRun();
+    }
+
+    @Test
+    void aTestThatExpectsAnErrorDoesNotSwallowAModTreeDefect() {
+        FakeOps ops = new FakeOps();
+        int[] calls = {0};
+        ops.onCall =
+                () -> {
+                    if (++calls[0] == 1) {
+                        GrugTestState.testExpectedError = "boom";
+                        GrugTestState.testRuntimeErrors.add("boom");
+                        GrugModTreeDefect.report("a bad tick budget");
+                        GrugModTreeDefect.report("a second defect, after the one kept");
+                        ops.completed = false;
+                    } else {
+                        ops.completed = true;
+                    }
+                };
+        GrugTestRunner runner = keepingGoing(ops, testsNamed("a", "b"));
+        GrugTestState.testRunActive = true;
+
+        String printed = capture(() -> runToEnd(runner));
+
+        assertFalse(runner.isPassed());
+        assertFalse(printed.contains("TESTS PASSED"), printed);
+        assertTrue(printed.contains("TEST FAILED mymod/code/a-Test.grug"), printed);
+        assertTrue(printed.contains("FAIL 1 of 2 tests failed"), printed);
+    }
+
+    @Test
+    void aModTreeDefectFailsItsTestInARunThatKeepsGoing() {
+        FakeOps ops = new FakeOps();
+        int[] calls = {0};
+        ops.onCall =
+                () -> {
+                    if (++calls[0] == 1) GrugModTreeDefect.report("a bad tick budget");
+                };
+        GrugTestRunner runner = keepingGoing(ops, testsNamed("a", "b"));
+        GrugTestState.testRunActive = true;
+
+        String printed = capture(() -> runToEnd(runner));
+
+        assertFalse(printed.contains("FAIL a bad"), printed);
+        assertTrue(printed.contains("TEST FAILED mymod/code/a-Test.grug"), printed);
+        assertTrue(printed.contains("[GRUG CI] a bad tick budget"), printed);
+        assertTrue(printed.contains("PASS mymod/code/b-Test.grug"), printed);
+        assertTrue(printed.contains("FAIL 1 of 2 tests failed"), printed);
+    }
+
+    @Test
+    void keepGoingIsOffUnlessSetToOne() {
+        assertFalse(GrugTestRunner.parseKeepGoing(null));
+        assertFalse(GrugTestRunner.parseKeepGoing(""));
+        assertFalse(GrugTestRunner.parseKeepGoing("0"));
+        assertTrue(GrugTestRunner.parseKeepGoing("1"));
+        assertThrows(RuntimeException.class, () -> GrugTestRunner.parseKeepGoing("true"));
+    }
+
+    private static Map<String, Long> testsNamed(String... names) {
+        Map<String, Long> files = new LinkedHashMap<>();
+        long id = 1;
+        for (String name : names) {
+            files.put("mymod/code/" + name + "-Test.grug", id++);
+        }
+        return files;
+    }
+
+    private GrugTestRunner keepingGoing(FakeOps ops, Map<String, Long> files) {
+        ops.pathsAre(files);
+        GrugTestRunner runner = runner(ops, files);
+        runner.setKeepGoingForTest(true);
+        return runner;
+    }
+
+    @Test
+    void aRunThatKeepsGoingRunsEveryTestAndNamesEveryFailure() {
+        FakeOps ops = new FakeOps();
+        ops.neither.add("mymod/code/a-Test.grug");
+        ops.neither.add("mymod/code/c-Test.grug");
+        GrugTestRunner runner = keepingGoing(ops, testsNamed("a", "b", "c"));
+
+        String printed = capture(() -> runToEnd(runner));
+
+        assertTrue(runner.isFinished());
+        assertFalse(runner.isPassed());
+        assertEquals(3, ops.created);
+        assertEquals(3, ops.destroyed);
+        assertEquals(3, playerRestores.size());
+        assertTrue(printed.contains("[GRUG CI] TEST FAILED mymod/code/a-Test.grug"), printed);
+        assertTrue(printed.contains("[GRUG CI] PASS mymod/code/b-Test.grug"), printed);
+        assertTrue(
+                printed.contains(
+                        "[GRUG CI] FAIL 2 of 3 tests failed: mymod/code/a-Test.grug,"
+                                + " mymod/code/c-Test.grug"),
+                printed);
+        // The CI scripts stop at "FAIL ", so only the summary may hold it.
+        assertEquals(1, printed.split("FAIL ", -1).length - 1, printed);
+        assertFalse(printed.contains("TESTS PASSED"), printed);
+        assertEquals(1, GrugErrors.runtimeErrorQueue.size());
+    }
+
+    @Test
+    void aRunThatKeepsGoingPassesLikeAnyOtherWhenNothingFails() {
+        GrugTestRunner runner = keepingGoing(new FakeOps(), testsNamed("a", "b"));
+
+        String printed = capture(() -> runToEnd(runner));
+
+        assertTrue(runner.isPassed());
+        assertTrue(printed.contains("ALL 2 TESTS PASSED"), printed);
+    }
+
+    @Test
+    void aTestThatCannotStartDoesNotEndARunThatKeepsGoing() {
+        FakeOps ops = new FakeOps();
+        ops.throwOnCreate = new IllegalStateException("no entity");
+        GrugTestRunner runner = keepingGoing(ops, testsNamed("a", "b"));
+
+        String printed = capture(() -> runToEnd(runner));
+
+        assertTrue(runner.isFinished());
+        assertEquals(2, ops.created);
+        assertTrue(printed.contains("FAIL 2 of 2 tests failed"), printed);
+    }
+
+    @Test
+    void aReportAgainstAnEndedTestIsSaidOnceAndLeavesTheNextOneAlone() {
+        FakeOps ops = new FakeOps();
+        Map<String, Long> files = testsNamed("a", "b");
+        ops.pathsAre(files);
+        boolean[] reloading = {false};
+        GrugTestRunner runner =
+                new GrugTestRunner(
+                        files,
+                        List.of(),
+                        ops,
+                        () -> 0L,
+                        new GrugTestRunner.TestBoxBuilder() {
+                            @Override
+                            public void build(int radius) {}
+
+                            @Override
+                            public void sweepItems() {}
+
+                            @Override
+                            public boolean loaderReloading() {
+                                return reloading[0];
+                            }
+                        },
+                        1);
+        runner.setKeepGoingForTest(true);
+
+        String printed =
+                capture(
+                        () -> {
+                            runner.tick(null);
+                            // A fixture that test a left, throwing between tests, twice.
+                            reloading[0] = true;
+                            GrugErrors.recordHostFunctionException("left behind");
+                            runner.tick(null);
+                            GrugErrors.recordHostFunctionException("left behind again");
+                            runner.tick(null);
+                            reloading[0] = false;
+                            runToEnd(runner);
+                        });
+
+        assertTrue(printed.contains("TEST FAILED mymod/code/a-Test.grug"), printed);
+        assertFalse(printed.contains("left behind again"), printed);
+        assertTrue(printed.contains("PASS mymod/code/b-Test.grug"), printed);
+        assertTrue(printed.contains("FAIL 1 of 2 tests failed: mymod/code/a"), printed);
+        assertFalse(runner.isPassed());
+    }
+
+    @Test
+    void aHostFunctionThatThrowsOutsideACallFailsTheRunningTestAndGoesOn() {
+        FakeOps ops = new FakeOps();
+        GrugTestRunner runner = keepingGoing(ops, testsNamed("a", "b"));
+        int[] calls = {0};
+        ops.onCall =
+                () -> {
+                    GrugTestState.testNotDone = ++calls[0] == 1;
+                };
+
+        String printed =
+                capture(
+                        () -> {
+                            runner.tick(null);
+                            GrugErrors.recordHostFunctionException("a render pass threw");
+                            runToEnd(runner);
+                        });
+
+        assertTrue(printed.contains("TEST FAILED mymod/code/a-Test.grug"), printed);
+        assertTrue(printed.contains("a render pass threw"), printed);
+        assertTrue(printed.contains("PASS mymod/code/b-Test.grug"), printed);
+    }
+
+    @Test
+    void aFailureNoTestOwnsStillEndsARunThatKeepsGoing() {
+        FakeOps ops = new FakeOps();
+        GrugTestRunner runner = keepingGoing(ops, testsNamed("a"));
+        GrugErrors.recordHostFunctionException("before the first test");
+
+        String printed = capture(() -> runner.tick(null));
+
+        assertTrue(runner.isFinished());
+        assertEquals(0, ops.created);
+        assertTrue(printed.contains("FAIL a host function outside every test"), printed);
+    }
+
+    @Test
+    void anAbortInARunThatKeptGoingNamesTheEarlierFailuresAgain() {
+        FakeOps ops = new FakeOps();
+        ops.neither.add("mymod/code/a-Test.grug");
+        Map<String, Long> files = testsNamed("a", "b");
+        ops.pathsAre(files);
+        long[] now = {0L};
+        boolean[] reloading = {false};
+        GrugTestRunner runner =
+                new GrugTestRunner(
+                        files,
+                        List.of(),
+                        ops,
+                        () -> now[0],
+                        new GrugTestRunner.TestBoxBuilder() {
+                            @Override
+                            public void build(int radius) {}
+
+                            @Override
+                            public void sweepItems() {}
+
+                            @Override
+                            public boolean loaderReloading() {
+                                return reloading[0];
+                            }
+                        },
+                        1);
+        runner.setKeepGoingForTest(true);
+
+        String printed =
+                capture(
+                        () -> {
+                            runner.tick(null);
+                            reloading[0] = true;
+                            for (int i = 0; i < 10 && !runner.isFinished(); i++) {
+                                now[0] += GrugTestRunner.RELOAD_DEADLINE_NANOS / 2;
+                                runner.tick(null);
+                            }
+                        });
+
+        assertTrue(runner.isFinished());
+        assertTrue(printed.contains("[GRUG CI] FAIL mymod/code/b-Test.grug"), printed);
+        assertTrue(
+                printed.contains(
+                        "FAIL 2 of 2 tests failed: mymod/code/a-Test.grug,"
+                                + " mymod/code/b-Test.grug"),
+                printed);
+    }
+
+    @Test
+    void theLastTestCanBeFailedByAReportAfterItEnded() {
+        FakeOps ops = new FakeOps();
+        ops.onCall = () -> GrugErrors.recordHostFunctionException("left by the last test");
+        GrugTestRunner runner = keepingGoing(ops, testsNamed("a"));
+
+        String printed = capture(() -> runToEnd(runner));
+
+        assertFalse(runner.isPassed());
+        assertTrue(printed.contains("FAIL 1 of 1 tests failed"), printed);
+    }
+
+    @Test
+    void aCallAbortedByAHostFunctionNamesItInARunThatKeepsGoing() {
+        FakeOps ops = new FakeOps();
+        ops.onCall =
+                () -> {
+                    GrugErrors.recordHostFunctionException(HOST_FUNCTION_THREW);
+                    ops.completed = false;
+                };
+        GrugTestRunner runner = keepingGoing(ops, testsNamed("a"));
+
+        String printed = capture(() -> runToEnd(runner));
+
+        assertTrue(printed.contains("TEST FAILED mymod/code/a-Test.grug"), printed);
+        assertTrue(printed.contains("java.lang.NullPointerException"), printed);
     }
 }

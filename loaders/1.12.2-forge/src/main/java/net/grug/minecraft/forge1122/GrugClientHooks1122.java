@@ -162,8 +162,11 @@ public final class GrugClientHooks1122 {
                 GrugModsWatcher.update(message -> System.out.println("[GRUG CI] " + message));
         if (updatedResources.length > 0) {
             for (String path : updatedResources) {
-                if (path.endsWith(".png")) {
+                if (path.endsWith(".png") || path.endsWith(".json") || path.endsWith(".lang")) {
+                    // The block atlas, the baked models and the language only change with the
+                    // game's own resource reload.
                     GrugModelTextures.clear();
+                    minecraft.refreshResources();
                     break;
                 }
             }
