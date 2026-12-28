@@ -1,69 +1,69 @@
 package net.grug.minecraft.forge1122;
 
-import net.grug.minecraft.forge1122.client.GrugContainer1122;
-import net.grug.minecraft.forge1122.client.GrugOverlayHost;
-import net.grug.minecraft.forge1122.client.GrugOwnedScreenHost;
-import net.grug.minecraft.forge1122.client.GrugScreen1122;
-import net.grug.minecraft.gui.GrugGuiBuilder;
-import net.grug.minecraft.grug.GrugOwnedScreen;
-import net.minecraft.client.gui.inventory.GuiContainer;
-import net.minecraft.client.settings.KeyBinding;
-import net.minecraft.entity.player.EntityPlayerMP;
-import net.minecraft.inventory.IInventory;
-import net.minecraft.tileentity.TileEntity;
-import java.util.function.Supplier;
-import org.lwjgl.input.Keyboard;
-import net.grug.minecraft.grug.GrugReference;
-import net.grug.minecraft.core.GrugTestPlayerMove;
-import net.minecraft.client.audio.ISound;
-import net.minecraft.client.audio.PositionedSoundRecord;
-import net.minecraft.client.util.ITooltipFlag;
-import net.minecraft.util.ResourceLocation;
-import net.minecraft.util.SoundCategory;
-import net.minecraft.util.text.TextComponentString;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Locale;
 import net.grug.minecraft.core.GrugRenderSettle;
 import net.grug.minecraft.core.GrugTestBox;
 import net.grug.minecraft.core.GrugTestOrigin;
+import net.grug.minecraft.core.GrugTestPlayerMove;
 import net.grug.minecraft.core.GrugTestPlayerPin;
 import net.grug.minecraft.core.GrugTestPlayerSnap;
 import net.grug.minecraft.core.GrugTestScreens;
 import net.grug.minecraft.core.GrugUseBlockFace;
 import net.grug.minecraft.core.GrugWorldReady;
 import net.grug.minecraft.forge1122.block.GrugBlock;
+import net.grug.minecraft.forge1122.client.GrugContainer1122;
+import net.grug.minecraft.forge1122.client.GrugOverlayHost;
+import net.grug.minecraft.forge1122.client.GrugOwnedScreenHost;
+import net.grug.minecraft.forge1122.client.GrugScreen1122;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugLevelKey;
+import net.grug.minecraft.grug.GrugOwnedScreen;
+import net.grug.minecraft.grug.GrugReference;
 import net.grug.minecraft.grug.GrugScreenshots;
 import net.grug.minecraft.grug.Vec3;
+import net.grug.minecraft.gui.GrugGuiBuilder;
 import net.minecraft.block.Block;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.audio.ISound;
+import net.minecraft.client.audio.PositionedSoundRecord;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.ScaledResolution;
+import net.minecraft.client.gui.inventory.GuiContainer;
 import net.minecraft.client.gui.inventory.GuiInventory;
 import net.minecraft.client.renderer.ItemRenderer;
+import net.minecraft.client.settings.KeyBinding;
+import net.minecraft.client.util.ITooltipFlag;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.entity.player.InventoryPlayer;
+import net.minecraft.inventory.IInventory;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemStack;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.EnumFacing;
+import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.SoundCategory;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.util.text.TextComponentString;
 import net.minecraft.world.World;
 
+import org.lwjgl.input.Keyboard;
 import org.lwjgl.opengl.GL11;
 
 import java.awt.image.BufferedImage;
 import java.lang.reflect.Field;
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 import java.util.Random;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 
 /**
  * The 1.12.2 Forge adapter of a running client (#3168): everything that names a client-only class,
@@ -368,8 +368,7 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
 
     @Override
     public void displayTickForTest(Object levelObj, double x, double y, double z, long seed) {
-        BlockPos pos =
-                new BlockPos((int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z));
+        BlockPos pos = new BlockPos((int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z));
         // Only the client's world draws the particles a display tick spawns.
         onClientThread(
                 () -> {
@@ -621,8 +620,7 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
     @Override
     public List<String> itemTooltipLines(Object itemObj) {
         ItemStack stack = new ItemStack((Item) itemObj);
-        List<String> raw =
-                stack.getTooltip(minecraft().player, ITooltipFlag.TooltipFlags.NORMAL);
+        List<String> raw = stack.getTooltip(minecraft().player, ITooltipFlag.TooltipFlags.NORMAL);
         List<String> lines = new ArrayList<String>(raw.size());
         for (int index = 0; index < raw.size(); index++) {
             String colour = index == 0 ? stack.getRarity().color.toString() : "\u00a77";

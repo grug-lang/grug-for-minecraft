@@ -1,7 +1,5 @@
 package net.grug.minecraft.forge1122.client;
 
-import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
-
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugRunWindow;
 import net.grug.minecraft.forge1122.GrugEmptyScreen1122;
@@ -29,12 +27,12 @@ import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.client.gui.inventory.GuiContainer;
-import net.minecraft.client.renderer.RenderHelper;
 import net.minecraft.client.renderer.BufferBuilder;
-import net.minecraft.client.renderer.Tessellator;
-import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
+import net.minecraft.client.renderer.RenderHelper;
 import net.minecraft.client.renderer.RenderItem;
+import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.entity.Entity;
 import net.minecraft.item.Item;
@@ -46,6 +44,7 @@ import net.minecraftforge.client.event.RenderGameOverlayEvent;
 import net.minecraftforge.client.event.RenderWorldLastEvent;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.world.WorldEvent;
+import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
@@ -485,7 +484,7 @@ public final class GrugOverlayHost {
         GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
         GL11.glShadeModel(GL11.GL_SMOOTH);
         Tessellator tessellator = Tessellator.getInstance();
-            BufferBuilder buffer = tessellator.getBuffer();
+        BufferBuilder buffer = tessellator.getBuffer();
         buffer.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
         buffer.pos(x2, y1, 0.0D).color(r1, g1, b1, a1).endVertex();
         buffer.pos(x1, y1, 0.0D).color(r1, g1, b1, a1).endVertex();
@@ -1072,8 +1071,7 @@ public final class GrugOverlayHost {
         for (DeclaredBinding declared : declaredBindings) {
             if (!all.contains(declared.binding)) all.add(declared.binding);
             String line = declared.binding.getKeyDescription() + "=" + declared.label;
-            LanguageMap.inject(
-                    new ByteArrayInputStream(line.getBytes(StandardCharsets.UTF_8)));
+            LanguageMap.inject(new ByteArrayInputStream(line.getBytes(StandardCharsets.UTF_8)));
         }
         minecraft.gameSettings.keyBindings = all.toArray(new KeyBinding[all.size()]);
         GrugMetadata.migrateSavedKeys(new File(minecraft.gameDir, "options.txt"), declaredKeys);
@@ -1102,8 +1100,7 @@ public final class GrugOverlayHost {
         if (minecraft.world == null || !noScreen(minecraft) || minecraft.gameSettings.hideGUI) {
             return;
         }
-        ScaledResolution resolution =
-                new ScaledResolution(minecraft);
+        ScaledResolution resolution = new ScaledResolution(minecraft);
         String testMod = GrugTestState.currentTestMod;
         // The game's HUD leaves lighting, the depth test and the blend state as its last element
         // wanted them, so the text pins what a glyph needs and puts the frame's state back.

@@ -1,8 +1,5 @@
 package net.grug.minecraft.forge1122;
 
-import net.grug.minecraft.forge1122.client.GrugOverlayHost;
-import net.grug.minecraft.grug.GrugOwnedScreens;
-import java.util.Map;
 import net.grug.minecraft.core.GrugCiWorldWait;
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugRunWindow;
@@ -13,9 +10,11 @@ import net.grug.minecraft.forge1122.block.entity.GrugBlockEntity;
 import net.grug.minecraft.forge1122.client.GrugClientModels1122;
 import net.grug.minecraft.forge1122.client.GrugFrameRenderer;
 import net.grug.minecraft.forge1122.client.GrugModelTextures;
+import net.grug.minecraft.forge1122.client.GrugOverlayHost;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugModTreeDefect;
 import net.grug.minecraft.grug.GrugModsWatcher;
+import net.grug.minecraft.grug.GrugOwnedScreens;
 import net.grug.minecraft.grug.GrugScreenshots;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiDownloadTerrain;
@@ -37,6 +36,7 @@ import org.lwjgl.opengl.DisplayMode;
 import org.lwjgl.opengl.GL11;
 
 import java.lang.reflect.Field;
+import java.util.Map;
 
 /**
  * Drives the test runner of a 1.12.2 client in CI, one client tick at a time (#3168), the way
@@ -116,15 +116,16 @@ public final class GrugClientHooks1122 {
     private final GrugCiWorldWait worldWait = GrugCiWorldWait.create();
     private boolean worldRequested = false;
     private boolean started = false;
+
     /** Written by the client thread and ticked by the integrated server's. */
     private volatile GrugTestRunner runner = null;
+
     private boolean runnerFromCi = false;
 
     private GrugClientHooks1122() {}
 
     /** Registers the tick with Forge, from the layer's start. */
-    public static void install(
-            Map<String, Long> overlayFiles, Map<String, String> overlayMods) {
+    public static void install(Map<String, Long> overlayFiles, Map<String, String> overlayMods) {
         GrugOverlayHost.init(overlayFiles, overlayMods);
         ClientRegistry.registerKeyBinding(RUN_TESTS_KEY);
         ClientRegistry.registerKeyBinding(FORCE_RESOLUTION_KEY);
