@@ -447,8 +447,7 @@ class GrugSpriteSharingTest {
         ship("models/block/engine.json");
 
         assertEquals(
-                "block painted",
-                GrugSpriteSharing.modellessBlockKey(dir, "painted", true, false));
+                "block painted", GrugSpriteSharing.modellessBlockKey(dir, "painted", true, false));
         assertEquals(
                 GrugSpriteSharing.BLOCK_FALLBACK,
                 GrugSpriteSharing.modellessBlockKey(dir, "plain", false, false));
