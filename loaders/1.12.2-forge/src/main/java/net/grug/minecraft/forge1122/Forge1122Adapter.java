@@ -1,5 +1,8 @@
 package net.grug.minecraft.forge1122;
 
+import net.grug.minecraft.core.GrugRecipeBook;
+import net.grug.minecraft.core.GrugRecipeBookAdapter;
+import net.grug.minecraft.core.GrugRecipeBookCache;
 import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.core.GrugSide;
 import net.grug.minecraft.core.GrugTestBox;
@@ -73,7 +76,16 @@ import java.util.List;
  * at the game-facing behaviour would be untested. Each one lands with the port or the test that
  * reads it.
  */
-public class Forge1122Adapter implements ModLoaderAdapter {
+public class Forge1122Adapter extends GrugRecipeBookAdapter implements ModLoaderAdapter {
+
+    /** Recipes are registered once at startup, so the index is built once. */
+    private final GrugRecipeBookCache recipeBook = new GrugRecipeBookCache();
+
+    @Override
+    protected GrugRecipeBook recipeBook() {
+        return recipeBook.get(this, GrugRecipeIndex1122::build);
+    }
+
     private static final String LOADER_NAME = "1.12.2-forge";
 
     /** 1.12.2's NBT, for the test-only block entity edits a test asks for. */
@@ -1010,7 +1022,7 @@ public class Forge1122Adapter implements ModLoaderAdapter {
 
     @Override
     public boolean registersModRecipes() {
-        throw unimplemented("registersModRecipes");
+        return true;
     }
 
     @Override

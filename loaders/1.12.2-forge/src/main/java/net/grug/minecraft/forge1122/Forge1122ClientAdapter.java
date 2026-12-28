@@ -1023,11 +1023,6 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
         return Keyboard.areRepeatEventsEnabled();
     }
 
-    @Override
-    public boolean registersModRecipes() {
-        return false;
-    }
-
     /**
      * The name the server's world has, since a client's own world is named {@code MpServer} and a
      * frame pass must answer what a test on the server reads.
