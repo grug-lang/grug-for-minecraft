@@ -660,11 +660,10 @@ static union grug_value TTC_scroll_screen(ARGS) {
             int moved = gu->scroll_value + (a[3]._number > 0 ? -gu->scroll_step : gu->scroll_step);
             if (moved < 0) moved = 0;
             if (moved > gu->scroll_last) moved = gu->scroll_last;
-            if (moved != gu->scroll_value) {
-                char value[32];
-                snprintf(value, sizeof value, "%d", moved);
-                gui_send(be_of(screen_be), gu->scroll_name, value);
-            }
+            // A turn past an end still says that end's row, as the loaders do.
+            char value[32];
+            snprintf(value, sizeof value, "%d", moved);
+            gui_send(be_of(screen_be), gu->scroll_name, value);
             return boolean(false);
         }
     }

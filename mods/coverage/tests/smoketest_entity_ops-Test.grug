@@ -14,7 +14,8 @@ export tick(ctx: TestTickContext) {
     level.break_block(x, y, z)
     ctx.assert(level.is_air(x, y, z), "A broken block should be gone.")
     drop: ItemEntity = level.find_item_entity(x, y, z, 2).unwrap()
-    ctx.assert(drop.position().y() == y + 0.5, "The drop should be in the middle of its cell.")
+    # The game scatters a drop inside its cell, and the smoketest puts it in the middle.
+    ctx.assert(drop.position().y() > y and drop.position().y() < y + 1, "The drop should be in its cell.")
     data: Store = drop.get_data()
     data.set_number("seen", 1)
     ctx.assert(drop.get_data().get_number("seen") == 1, "An item entity keeps its bag.")
