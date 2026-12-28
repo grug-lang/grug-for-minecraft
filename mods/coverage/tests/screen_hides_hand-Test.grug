@@ -3,6 +3,9 @@
 # (#2475). A run draws no hand while a screen is open, so the corner the hand sits in is the same
 # whatever the player holds: with an empty hand the arm would be there, and with a block held the
 # block. A wall of stone fills the view, so nothing but the hand can differ between the two captures.
+# Only the bottom 20 rows right of the hotbar are compared: both the arm and a held block leave the
+# screen there, and the item list the inventory screen carries, whose fire icon animates, ends above
+# them.
 step: number = 0
 waited: number = 0
 before: Option[Screenshot] = Option.new()
@@ -42,7 +45,7 @@ export tick(ctx: TestTickContext) {
 
     if step == 1 {
         before.set(ctx.screenshot())
-        before.set(before.unwrap().capture(940, 550, 1140, 720))
+        before.set(before.unwrap().capture(920, 700, 1200, 720))
         ctx.set_held_item(ctx.get_player(), item(resource_location("minecraft:cobblestone")))
         step = 2
         ctx.not_done()
@@ -50,7 +53,7 @@ export tick(ctx: TestTickContext) {
     }
 
     after.set(ctx.screenshot())
-    after.set(after.unwrap().capture(940, 550, 1140, 720))
+    after.set(after.unwrap().capture(920, 700, 1200, 720))
     ctx.assert(after.unwrap().change_from(before.unwrap()) == 0, "The held item should not show behind an open screen.")
     ctx.clear_held_item(ctx.get_player())
     ctx.close_screen()
