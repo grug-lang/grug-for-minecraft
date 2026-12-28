@@ -1895,6 +1895,13 @@ jobs:
           path: loaders/1.2.5-forge/mcp125
           key: grug-mcp125-v2-${{ runner.os }}-${{ hashFiles('loaders/1.2.5-forge/build.gradle') }}
 
+      - name: Cache the 1.7.10 MCP snapshot
+        if: steps.select.outputs.loader == '1.7.10-forge'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: loaders/1.7.10-forge/mcp1710
+          key: grug-mcp1710-v1-${{ runner.os }}-${{ hashFiles('loaders/1.7.10-forge/build.gradle', 'loaders/1.7.10-forge/gradle.properties', 'loaders/1.7.10-forge/tools/setup_mcp.py') }}
+
       # The reference's jars are pinned by sha256 in the mod's about.json, so the entry is keyed on
       # it: a changed pin misses and downloads again, and verify checks every hash either way.
       - name: Cache the reference artifacts
