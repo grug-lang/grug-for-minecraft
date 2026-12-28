@@ -58,6 +58,7 @@ import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.EnumSkyBlock;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldEntitySpawner;
+import net.minecraft.world.WorldServer;
 import net.minecraftforge.common.ForgeHooks;
 import net.minecraftforge.fml.common.FMLCommonHandler;
 import net.minecraftforge.fml.common.ObfuscationReflectionHelper;
@@ -685,6 +686,27 @@ public class Forge1122Adapter extends GrugRecipeBookAdapter implements ModLoader
         GrugBlockEntity tile = (GrugBlockEntity) blockEntityObj;
         InventoryCrafting matrix = craftingMatrix(tile, (int) startSlot);
         tile.setResultStack(CraftingManager.findMatchingResult(matrix, tile.getWorld()).copy());
+    }
+
+    /**
+     * Runs a server world's tick as the server's own does, the scheduled updates and then the
+     * entities, so that a test need not pay a frame for each.
+     */
+    @Override
+    public int tickLevel(Object levelObj, int ticks) {
+        if (!(levelObj instanceof WorldServer)) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "TestTickContext.tick_level: Only a server level has a tick this process can"
+                            + " run, and this is not one.");
+            return 0;
+        }
+        WorldServer world = (WorldServer) levelObj;
+        for (int tick = 0; tick < ticks; tick++) {
+            world.tick();
+            world.updateEntities();
+        }
+        return ticks;
     }
 
     @Override
