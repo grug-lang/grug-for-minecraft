@@ -46,10 +46,11 @@ import java.util.Set;
  * face takes the block's own light with no shade. That is the same light a standard block face gets
  * with smooth lighting off, with no second rule to keep in step with the game's.
  *
- * <p>A texture first created inside a chunk compile is recorded into that compile's display list
- * and holds no pixels until the list draws (#1096), so it is queued in {@link GrugPendingUploads}
- * and re-uploaded for real at the start of a frame, outside every list, by {@link
- * #flushPendingUploads}.
+ * <p>A texture first met inside a chunk compile only takes a name there, and is queued in {@link
+ * GrugPendingUploads} to be uploaded at the start of a frame, outside every list, by {@link
+ * #flushPendingUploads}. Uploading inside the compile would give every texture of it one name:
+ * 1.7.10's {@link TextureUtil} deletes a name before it binds it, the delete runs at once while the
+ * bind is only recorded, and the freed name is the next one the game hands out.
  *
  * <p>Excluded from coverage because the class carries {@link GrugGenerated}: it draws into the
  * game's renderer. What it draws is core's {@code GrugModels}, which is measured there.
@@ -354,9 +355,8 @@ public final class GrugModelRenderer {
     }
 
     /**
-     * The GL texture id {@code path} was uploaded as, uploading it the first time, or -1 when no
-     * mod ships it. This runs inside a chunk compile, where the upload is only recorded into that
-     * display list, so it is queued for the frame-start re-upload.
+     * The GL texture id of {@code path}, or -1 when no mod ships it. The first call uploads it,
+     * unless it runs inside a chunk compile, which only queues the upload.
      */
     private static int texture(String path) {
         Integer cached = TEXTURES.get(path);
@@ -366,9 +366,12 @@ public final class GrugModelRenderer {
         if (image == null) return -1;
 
         int id = GL11.glGenTextures();
-        TextureUtil.uploadTextureImageAllocate(id, image, false, false);
         TEXTURES.put(path, id);
-        PENDING_UPLOADS.add(path);
+        if (GL11.glGetInteger(GL11.GL_LIST_INDEX) == 0) {
+            TextureUtil.uploadTextureImageAllocate(id, image, false, false);
+        } else {
+            PENDING_UPLOADS.add(path);
+        }
         return id;
     }
 
