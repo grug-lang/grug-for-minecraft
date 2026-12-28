@@ -30,8 +30,13 @@ export tick(ctx: TestTickContext) {
         }
         ctx.not_done()
     } else if step == 5 {
-        _fill(level, 3200, 3200, 74, 128)
-        step = 6
+        # All four chunks the scan reads, up to its top, so that a chest the world's own generation
+        # left on high ground is not counted.
+        east = east - 1
+        _fill(level, 3200 + 16 * Math.remainder(east, 2), 3200 + 16 * Math.floor(east / 2), 74, 128)
+        if east == 0 {
+            step = 6
+        }
         ctx.not_done()
     } else if step == 6 {
         _fill(level, 3248, 3200, 20, 74)
