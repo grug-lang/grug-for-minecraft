@@ -3,6 +3,9 @@ package net.grug.minecraft.forge1710;
 import net.grug.minecraft.core.GrugBlockSync;
 import net.grug.minecraft.core.GrugItemStacks;
 import net.grug.minecraft.core.GrugOperatorStatus;
+import net.grug.minecraft.core.GrugRecipeBook;
+import net.grug.minecraft.core.GrugRecipeBookAdapter;
+import net.grug.minecraft.core.GrugRecipeBookCache;
 import net.grug.minecraft.core.GrugRenderSettle;
 import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.core.GrugSide;
@@ -70,7 +73,15 @@ import java.util.List;
  * render or accept a client yet and a guess at the game-facing behaviour would be untested. Each
  * one lands with the port or the test that reads it.
  */
-public class Forge1710Adapter implements ModLoaderAdapter {
+public class Forge1710Adapter extends GrugRecipeBookAdapter implements ModLoaderAdapter {
+    /** Built once a run: the game's recipe tables only change while mods load. */
+    private final GrugRecipeBookCache recipeBook = new GrugRecipeBookCache();
+
+    @Override
+    protected GrugRecipeBook recipeBook() {
+        return recipeBook.get(this, GrugRecipeIndex1710::build);
+    }
+
     private static final String LOADER_NAME = "1.7.10-forge";
 
     /**
@@ -949,7 +960,7 @@ public class Forge1710Adapter implements ModLoaderAdapter {
 
     @Override
     public boolean registersModRecipes() {
-        return false;
+        return true;
     }
 
     @Override

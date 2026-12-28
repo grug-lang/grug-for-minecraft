@@ -100,6 +100,7 @@ public class GrugModLoader {
             // A boot-only run never reaches this and registers nothing.
             GrugBlocks1710.init();
             GrugItems1710.init();
+            GrugRecipeParser1710.registerAll(activeGrugDir);
 
             GrugSavedDataSync.install(new GrugSavedDataServer1710());
         }
