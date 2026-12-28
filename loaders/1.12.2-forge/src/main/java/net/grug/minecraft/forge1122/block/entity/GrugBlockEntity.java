@@ -407,8 +407,10 @@ public class GrugBlockEntity extends TileEntity
 
     @Override
     public void onDataPacket(NetworkManager network, SPacketUpdateTileEntity packet) {
+        // A chunk built while the copy waited for its first data drew none of the block.
+        boolean first = GrugSavedDataSync.awaitingFirstData(this);
         readFromNBT(packet.getNbtCompound());
-        if (packet.getNbtCompound().getBoolean(REDRAW_TAG)) {
+        if (first || packet.getNbtCompound().getBoolean(REDRAW_TAG)) {
             world.markBlockRangeForRenderUpdate(pos, pos);
         }
     }
