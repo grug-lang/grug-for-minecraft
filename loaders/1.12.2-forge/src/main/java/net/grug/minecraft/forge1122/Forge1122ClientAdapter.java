@@ -50,6 +50,7 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.util.text.TextComponentString;
 import net.minecraft.world.World;
+import net.minecraftforge.common.ForgeModContainer;
 import net.minecraftforge.fml.common.FMLCommonHandler;
 
 import org.lwjgl.input.Keyboard;
@@ -144,6 +145,12 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
     public Vec3 testPlayerEye(Object playerObj) {
         EntityPlayer player = (EntityPlayer) playerObj;
         return new Vec3(player.posX, player.posY + player.getEyeHeight(), player.posZ);
+    }
+
+    @Override
+    public Vec3 testCamera() {
+        Object player = minecraft().player;
+        return player == null ? null : testPlayerEye(player);
     }
 
     @Override
@@ -594,12 +601,21 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
         // Scheduling is released too: the client runs its tasks while it holds the queue's
         // monitor, and a task there may want the script lock (a chunk packet destroys a block
         // entity's grug entity), so taking that monitor with the lock held deadlocks.
-        Grug.runWithStateLockReleased(
-                () -> {
-                    minecraft.addScheduledTask(scheduled);
-                    await(latch);
-                },
-                clientThread);
+        // While this call waits, only the client thread may enter the state, and its own frames
+        // would enter it from a chunk rebuild done on that thread, whose err would stop this call
+        // (#836). The game's workers, which are not admitted, do the rebuilds meanwhile.
+        boolean offThread = ForgeModContainer.alwaysSetupTerrainOffThread;
+        ForgeModContainer.alwaysSetupTerrainOffThread = true;
+        try {
+            Grug.runWithStateLockReleased(
+                    () -> {
+                        minecraft.addScheduledTask(scheduled);
+                        await(latch);
+                    },
+                    clientThread);
+        } finally {
+            ForgeModContainer.alwaysSetupTerrainOffThread = offThread;
+        }
         if (thrown.get() != null) {
             throw new RuntimeException("A task on the client thread failed", thrown.get());
         }
@@ -682,6 +698,16 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
     public boolean setPlayerPositionForTest(double x, double y, double z) {
         AtomicReference<Boolean> moved = new AtomicReference<Boolean>(false);
         onClientThread(() -> moved.set(movePlayer(x, y, z)));
+        // A test reads its player back from the server's copy, which the client's movement packet
+        // only reaches on a later tick.
+        Object server = testPlayer();
+        if (moved.get() && server instanceof EntityPlayerMP) {
+            EntityPlayerMP player = (EntityPlayerMP) server;
+            player.setPositionAndRotation(x, y, z, player.rotationYaw, player.rotationPitch);
+            // The client's next movement packet is measured from here, so it is not refused as
+            // a jump the server never saw.
+            player.connection.captureCurrentPosition();
+        }
         return moved.get();
     }
 
