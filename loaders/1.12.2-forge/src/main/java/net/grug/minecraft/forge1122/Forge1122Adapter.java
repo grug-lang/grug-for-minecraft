@@ -104,10 +104,10 @@ public class Forge1122Adapter extends GrugRecipeBookAdapter implements ModLoader
      * Where a server-only run builds and stands: the test save's own player, as feet, the same
      * point the 1.7.10 leg uses. No client joins, so there is no player object to read it from.
      */
-    private static final double START_X = 37.5;
+    static final double START_X = 37.5;
 
-    private static final double START_FEET_Y = 70.0;
-    private static final double START_Z = 24.5;
+    static final double START_FEET_Y = 70.0;
+    static final double START_Z = 24.5;
 
     private static net.minecraft.util.math.BlockPos at(double x, double y, double z) {
         return new net.minecraft.util.math.BlockPos(

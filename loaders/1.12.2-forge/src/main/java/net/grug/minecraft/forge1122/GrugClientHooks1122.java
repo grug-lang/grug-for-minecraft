@@ -1,6 +1,7 @@
 package net.grug.minecraft.forge1122;
 
 import net.grug.minecraft.core.GrugCiWorldWait;
+import net.grug.minecraft.core.GrugConnectAddress;
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugRunWindow;
 import net.grug.minecraft.core.GrugTestRunner;
@@ -11,11 +12,16 @@ import net.grug.minecraft.forge1122.client.GrugClientModels1122;
 import net.grug.minecraft.forge1122.client.GrugFrameRenderer;
 import net.grug.minecraft.forge1122.client.GrugModelTextures;
 import net.grug.minecraft.forge1122.client.GrugOverlayHost;
+import net.grug.minecraft.forge1122.client.GrugScreen1122;
+import net.grug.minecraft.forge1122.control.GrugChannel1122;
 import net.grug.minecraft.grug.Grug;
+import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugModTreeDefect;
 import net.grug.minecraft.grug.GrugModsWatcher;
 import net.grug.minecraft.grug.GrugOwnedScreens;
 import net.grug.minecraft.grug.GrugScreenshots;
+import net.grug.minecraft.gui.GrugGuiBuilder;
+import net.grug.minecraft.gui.GrugGuiLayoutCodec;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiDownloadTerrain;
 import net.minecraft.client.gui.GuiMainMenu;
@@ -23,11 +29,16 @@ import net.minecraft.client.renderer.EntityRenderer;
 import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.client.tutorial.TutorialSteps;
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.inventory.IInventory;
+import net.minecraft.tileentity.TileEntity;
+import net.minecraft.util.math.BlockPos;
 import net.minecraftforge.client.event.RenderHandEvent;
 import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.fml.client.FMLClientHandler;
 import net.minecraftforge.fml.client.registry.ClientRegistry;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
+import net.minecraftforge.fml.common.network.FMLNetworkEvent;
 
 import org.lwjgl.LWJGLException;
 import org.lwjgl.input.Keyboard;
@@ -36,6 +47,9 @@ import org.lwjgl.opengl.Display;
 import org.lwjgl.opengl.DisplayMode;
 import org.lwjgl.opengl.GL11;
 
+import java.io.ByteArrayInputStream;
+import java.io.DataInputStream;
+import java.io.IOException;
 import java.lang.reflect.Field;
 import java.util.Map;
 
@@ -123,6 +137,13 @@ public final class GrugClientHooks1122 {
 
     private boolean runnerFromCi = false;
 
+    private final GrugJoinedClient1122 joinedClient = new GrugJoinedClient1122();
+
+    /** A dedicated server is driving a run through this client, which owns the window. */
+    private boolean joinedRunActive = false;
+
+    private boolean connectRequested = false;
+
     private GrugClientHooks1122() {}
 
     /** Registers the tick with Forge, from the layer's start. */
@@ -166,7 +187,7 @@ public final class GrugClientHooks1122 {
             return;
         }
         Forge1122ClientAdapter.noteClientThread();
-        Forge1122ClientAdapter.levelHeldPlayer(minecraft.player);
+        Forge1122ClientAdapter.levelHeldPlayer(minecraft.player, joinedClient.capturePending());
         GrugOwnedScreens.runGameRemovals();
         GrugOverlayHost.pollWorldKeys(minecraft);
         // A headless client is never the active window, and the menu the game would open for that
@@ -188,6 +209,11 @@ public final class GrugClientHooks1122 {
             }
             GrugModsWatcher.noteLoaderReloadFinished(GrugModsWatcher.takePendingReloadPaths());
         }
+        connectOnTitleScreen(minecraft);
+        joinedClient.onClientTick(minecraft, this);
+        if (joinedRunActive) {
+            hideNotificationsForRun(minecraft);
+        }
         if (ciRun() && !worldRequested) {
             if (minecraft.currentScreen instanceof GuiMainMenu) {
                 System.out.println("[GRUG CI] BOOT TO TITLE SCREEN SUCCESSFUL");
@@ -205,7 +231,7 @@ public final class GrugClientHooks1122 {
             hideNotificationsForRun(minecraft);
             tickRunner(minecraft);
         }
-        if (minecraft.player != null && window.tick(KEYS)) {
+        if (minecraft.player != null && !joinedRunActive && window.tick(KEYS)) {
             runner = new GrugTestRunner();
             runnerFromCi = false;
         }
@@ -255,7 +281,7 @@ public final class GrugClientHooks1122 {
     @SubscribeEvent
     public void onRenderHand(RenderHandEvent event) {
         if (GrugTestScreens.hidesHand(
-                runner != null, GrugCore.getAdapter().screenIdentityForTest())) {
+                runner != null || joinedRunActive, GrugCore.getAdapter().screenIdentityForTest())) {
             event.setCanceled(true);
         }
     }
@@ -270,7 +296,8 @@ public final class GrugClientHooks1122 {
         }
         // A capture must not depend on when the light was sampled or on a particle drawn at
         // random.
-        if (runner != null) {
+        boolean inRun = runner != null || joinedRunActive;
+        if (inRun) {
             Minecraft minecraft = Minecraft.getMinecraft();
             pinLight(minecraft);
             minimiseParticlesForRun(minecraft);
@@ -278,9 +305,109 @@ public final class GrugClientHooks1122 {
             forceChunkCompiles(minecraft);
         }
         // An open screen highlights the slot under the mouse, which a capture must not depend on.
-        if (runner != null && !Mouse.isGrabbed()) {
+        if (inRun && !Mouse.isGrabbed()) {
             window.parkCursor();
         }
+    }
+
+    /** Connects a CI client to the dedicated server it was launched against. */
+    @GrugGenerated("only the multiplayer job sets GRUG_CI_CONNECT, and the gate does not count it")
+    private void connectOnTitleScreen(Minecraft minecraft) {
+        String address = System.getenv("GRUG_CI_CONNECT");
+        if (address == null
+                || connectRequested
+                || !(minecraft.currentScreen instanceof GuiMainMenu)) {
+            return;
+        }
+        connectRequested = true;
+        // The joined run starts no world of its own.
+        worldRequested = true;
+        started = true;
+        System.out.println("[GRUG CI] BOOT TO TITLE SCREEN SUCCESSFUL");
+        GrugConnectAddress server = GrugConnectAddress.parse(address);
+        // FML's own connect, which sets up what its handshake waits on.
+        FMLClientHandler.instance().connectToServerAtStartup(server.host(), server.port());
+    }
+
+    /** Hands a connection to a server the two control channels, on the reader thread. */
+    @SubscribeEvent
+    @GrugGenerated("only the multiplayer job joins a server, and the gate does not count it")
+    public void onConnected(FMLNetworkEvent.ClientConnectedToServerEvent event) {
+        if (event.isLocal()) {
+            return;
+        }
+        GrugChannel1122.install(
+                event.getManager(),
+                new GrugChannel1122.Inbound() {
+                    @Override
+                    public boolean onRead(String channel, byte[] data) {
+                        return false;
+                    }
+
+                    @Override
+                    public void schedule(String channel, byte[] data) {
+                        Minecraft.getMinecraft()
+                                .addScheduledTask(
+                                        () -> {
+                                            if (GrugChannel1122.CONTROL.equals(channel)) {
+                                                joinedClient.onMessage(data);
+                                            } else {
+                                                openServerScreen(data);
+                                            }
+                                        });
+                    }
+                });
+    }
+
+    @GrugGenerated("only the multiplayer job joins a server, and the gate does not count it")
+    private static void openServerScreen(byte[] data) {
+        Minecraft minecraft = Minecraft.getMinecraft();
+        try {
+            DataInputStream in = new DataInputStream(new ByteArrayInputStream(data));
+            BlockPos pos = new BlockPos(in.readInt(), in.readInt(), in.readInt());
+            int windowId = in.readInt();
+            GrugGuiBuilder layout = GrugGuiLayoutCodec.read(in);
+            TileEntity tile = minecraft.world.getTileEntity(pos);
+            if (!(tile instanceof IInventory)) {
+                throw Grug.fatal(
+                        "The server opened a screen at "
+                                + pos
+                                + ", where this client holds no inventory.");
+            }
+            GrugScreen1122.open(
+                    minecraft.player,
+                    (IInventory) tile,
+                    layout,
+                    pos.getX(),
+                    pos.getY(),
+                    pos.getZ());
+            minecraft.player.openContainer.windowId = windowId;
+        } catch (IOException e) {
+            throw Grug.fatal("The server's screen message could not be read: " + e);
+        }
+    }
+
+    /** Takes over the window for a run a server drives; false while another run owns it. */
+    boolean beginControlRun() {
+        if (runner != null || !window.beginRun()) {
+            return false;
+        }
+        minimiseParticlesForRun(Minecraft.getMinecraft());
+        joinedRunActive = true;
+        return true;
+    }
+
+    /** Gives the window back after a run a server drove. */
+    void endControlRun() {
+        if (!joinedRunActive) {
+            return;
+        }
+        joinedRunActive = false;
+        Minecraft minecraft = Minecraft.getMinecraft();
+        window.endRun();
+        restoreParticlesAfterRun(minecraft);
+        restoreViewAfterRun(minecraft);
+        restoreTutorialAfterRun(minecraft);
     }
 
     /** The tutorial step a run found, put back when the run ends. */

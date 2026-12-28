@@ -32,7 +32,8 @@
 # the way a development client runs: its own Gradle build's runServer, in run-server, after core has
 # been published into build/maven for it to resolve.
 #
-# Needs a display for the client, so run it under xvfb-run. 1.2.5-forge, 1.20.6-forge, 1.7.10-forge,
+# Needs a display for the client, so run it under xvfb-run. 1.12.2-forge, 1.2.5-forge, 1.20.6-forge,
+# 1.7.10-forge,
 # a1.1.2_01-ornithe, b1.7.3-ornithe and b1.7.3-stationapi have a server run so far.
 
 set -uo pipefail
@@ -198,9 +199,11 @@ CONTROL_TIMEOUT_MILLIS=5000
 if [ "$LOADER" = "a1.1.2_01-ornithe" ]; then
   CONTROL_TIMEOUT_MILLIS=30000
 fi
-# The Beta and 1.2.5 clients read their socket with a 30 s timeout, and a frozen server sends nothing, so
+# The Beta, 1.2.5 and 1.12.2 clients read their socket with a 30 s timeout, and a frozen server sends
+# nothing, so
 # their wait stays under it.
-if [ "$LOADER" = "1.2.5-forge" ] || [ "$LOADER" = "b1.7.3-ornithe" ] || [ "$LOADER" = "b1.7.3-stationapi" ]; then
+if [ "$LOADER" = "1.12.2-forge" ] || [ "$LOADER" = "1.2.5-forge" ] || [ "$LOADER" = "b1.7.3-ornithe" ] ||
+  [ "$LOADER" = "b1.7.3-stationapi" ]; then
   CONTROL_TIMEOUT_MILLIS=20000
 fi
 # 1.7.10's client reads its socket with a 20 s timeout (NetworkManager's ReadTimeoutHandler), so a
@@ -251,7 +254,8 @@ simulation-distance=4
 max-tick-time=-1
 spawn-protection=0
 PROPS
-if [ -n "$SERVER_VERSION" ] || [ "$STANDALONE" = true ] || [ "$LOADER" = "1.7.10-forge" ]; then
+if [ -n "$SERVER_VERSION" ] || [ "$STANDALONE" = true ] || [ "$LOADER" = "1.7.10-forge" ] ||
+    [ "$LOADER" = "1.12.2-forge" ]; then
   # An old server spawns monsters and animals around the player by itself, and a mob in the test
   # room or a hit on the test player would fail a test for a reason the test is not about.
   printf 'spawn-monsters=false\nspawn-animals=false\n' >> "${SERVER_DIR}/server.properties"
@@ -1071,7 +1075,7 @@ while :; do
     # (#2107): the test places one, clears it, reads that the client's own chunk map holds no tile
     # there, then places it again and reads that it holds a live one. A client leg's world is the
     # client's own, where the game already removes the tile, so it cannot fail without the fix.
-    if [ "$LOADER" = "1.20.6-forge" ] || [ "$LOADER" = "1.2.5-forge" ] || [ "$LOADER" = "1.7.10-forge" ] || [ "$LOADER" = "a1.1.2_01-ornithe" ] || [ "$LOADER" = "b1.7.3-ornithe" ] || [ "$LOADER" = "b1.7.3-stationapi" ]; then
+    if [ "$LOADER" = "1.20.6-forge" ] || [ "$LOADER" = "1.2.5-forge" ] || [ "$LOADER" = "1.7.10-forge" ] || [ "$LOADER" = "1.12.2-forge" ] || [ "$LOADER" = "a1.1.2_01-ornithe" ] || [ "$LOADER" = "b1.7.3-ornithe" ] || [ "$LOADER" = "b1.7.3-stationapi" ]; then
       for required in forwarded_capture forwarded_capture_dropped forwarded_capture_late forwarded_capture_late_then forwarded_capture_same_tick forwarded_world_settled forwarded_screen_open forwarded_screen_width forwarded_gui_left forwarded_gui_top forwarded_gui_width forwarded_gui_height forwarded_close_screen forwarded_open_inventory client_block_entity_cleared client_saved_number coverage_frame_saved_number coverage_frame_saved_list_energy coverage_mesh_saved_number coverage_mesh_saved_reinit coverage_mesh_frame_saved_number; do
         mod_selected "coverage/tests/${required}" || continue
         if ! grep -qF "[GRUG CI] PASS coverage/tests/${required}-Test.grug" "$SERVER_LOG"; then
@@ -1240,7 +1244,7 @@ while :; do
     # gui_click_two_in_a_tick makes two presses in one tick whose two effects are read on the next
     # tick, which is the count of click barriers a dedicated server owes (#1774).
     case "$LOADER" in
-      1.20.6-forge|1.2.5-forge|1.7.10-forge|b1.7.3-ornithe|b1.7.3-stationapi)
+      1.12.2-forge|1.20.6-forge|1.2.5-forge|1.7.10-forge|b1.7.3-ornithe|b1.7.3-stationapi)
         gui_tests="coverage/tests/remote_gui coverage/tests/item_icon coverage/tests/gui_builder coverage/tests/gui_click coverage/tests/gui_click_empty coverage/tests/gui_click_twice coverage/tests/gui_click_two_in_a_tick buildcraft/tests/autocrafting_table buildcraft/tests/redstone_engine_item"
         ;;
       a1.1.2_01-ornithe)
@@ -1270,7 +1274,7 @@ while :; do
     # block's own activation, so the chest opens there too (#1494). The forwarded tests place the
     # chest and click it in the same tick, which is also the ordering this packet's delayed queue
     # has to keep.
-    if [ "$LOADER" = "1.20.6-forge" ] || [ "$LOADER" = "1.2.5-forge" ] || [ "$LOADER" = "1.7.10-forge" ] || [ "$LOADER" = "b1.7.3-ornithe" ] || [ "$LOADER" = "b1.7.3-stationapi" ] || [ "$LOADER" = "a1.1.2_01-ornithe" ]; then
+    if [ "$LOADER" = "1.20.6-forge" ] || [ "$LOADER" = "1.2.5-forge" ] || [ "$LOADER" = "1.7.10-forge" ] || [ "$LOADER" = "1.12.2-forge" ] || [ "$LOADER" = "b1.7.3-ornithe" ] || [ "$LOADER" = "b1.7.3-stationapi" ] || [ "$LOADER" = "a1.1.2_01-ornithe" ]; then
       for input in forwarded_press_screen_key forwarded_scroll_screen; do
         mod_selected "coverage/tests/${input}" || continue
         if ! grep -qF "[GRUG CI] PASS coverage/tests/${input}-Test.grug" "$SERVER_LOG"; then
