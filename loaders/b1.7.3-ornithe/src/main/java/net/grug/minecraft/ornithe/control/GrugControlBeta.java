@@ -67,8 +67,7 @@ public final class GrugControlBeta {
 
     /** The player who started the run, or null when none has or they have left. */
     public static PlayerEntity starterPlayer() {
-        Object starter = server().starter();
-        return starter == null ? null : PLAYERS.get((Connection) starter);
+        return PLAYERS.get((Connection) server().starter());
     }
 
     private static final class BetaLink implements GrugControlServer.Link {
