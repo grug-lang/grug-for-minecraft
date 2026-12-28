@@ -255,7 +255,8 @@ public class Forge1122Adapter implements ModLoaderAdapter {
     private static List<Item> itemsInRegistryOrder() {
         List<Item> items = new ArrayList<Item>();
         for (Item item : Item.REGISTRY) {
-            items.add(item);
+            // This version registers air as an item, which the older lists do not hold.
+            if (item != Items.AIR) items.add(item);
         }
         return items;
     }
@@ -883,8 +884,12 @@ public class Forge1122Adapter implements ModLoaderAdapter {
             if (removed > 0) tile.notifyOutputTaken(removed);
             return removed;
         }
-        // A furnace's output is its third slot.
-        return takeItemFromSlot(blockEntityObj, 2, amount);
+        Grug.hostFunctionErrorHappened(
+                Grug.statePtr,
+                "take_crafting_result: "
+                        + blockEntityObj.getClass().getName()
+                        + " has no crafting result container.");
+        return 0;
     }
 
     @Override
