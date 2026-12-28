@@ -1986,6 +1986,7 @@ jobs:
           GRUG_REFERENCE: '1'
           GRUG_MODS_DIR: ${{ github.workspace }}/reference-harness
           GRUG_REFERENCE_MODS_DIR: ${{ github.workspace }}/loaders/${{ steps.select.outputs.loader }}/run/reference-mods
+          GRUG_CI_KEEP_GOING: ${{ inputs.keep-going && '1' || '' }}
           GRUG_JAVA8: ${{ steps.gamejava.outputs.path }}
           GRUG_PREBUILT_GRUG_RS: ${{ github.workspace }}/.grug-ci/libgruggers.a
           GRUG_CI_RUN_TIMEOUT: '360'

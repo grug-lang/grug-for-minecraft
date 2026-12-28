@@ -10,6 +10,7 @@ import net.grug.minecraft.grug.GrugEntities;
 import net.grug.minecraft.grug.GrugErrors;
 import net.grug.minecraft.grug.GrugFileIndex;
 import net.grug.minecraft.grug.GrugGenerated;
+import net.grug.minecraft.grug.GrugModTreeDefect;
 import net.grug.minecraft.grug.GrugModsWatcher;
 import net.grug.minecraft.grug.GrugReference;
 import net.grug.minecraft.grug.GrugReportedNumbers;
@@ -2336,7 +2337,7 @@ public class GrugTestRunner {
         boolean current = isCurrentTest(path);
         boolean first = failedTests.add(path);
         runFailed = true;
-        String pending = GrugErrors.takeHostFunctionException();
+        String pending = takeRunReport();
         // A fixture that throws every frame would otherwise repeat its report every tick.
         if (!current && !first) return;
         // "FAILED" rather than "FAIL ", which is what the CI scripts stop watching a run at.
@@ -2406,7 +2407,7 @@ public class GrugTestRunner {
         // The failure has its own message, and a record still waiting belongs to it: the run ends
         // here, so the tick that would have taken the record never runs, and dropping it would
         // leave the host function that reported before this failure unnamed (#1134).
-        String pending = GrugErrors.takeHostFunctionException();
+        String pending = takeRunReport();
         if (pending != null) {
             System.out.println("[GRUG CI] " + pending);
             synchronized (GrugErrors.runtimeErrorQueue) {
@@ -2438,12 +2439,19 @@ public class GrugTestRunner {
      * on the way, so this sees only what arrived with no call to abort.
      */
     private boolean failOnHostFunctionException() {
-        String message = GrugErrors.takeHostFunctionException();
+        String message = takeRunReport();
         if (message == null) return false;
         String owner = hostFunctionExceptionOwner();
         boolean endsSomething = !keepGoing || owner == null || isCurrentTest(owner);
         fail(owner, message);
         return endsSomething;
+    }
+
+    /** Takes what a host function or, in a run that keeps going, a mod tree defect left. */
+    private static String takeRunReport() {
+        String exception = GrugErrors.takeHostFunctionException();
+        String defect = GrugModTreeDefect.takePendingForRun();
+        return exception != null ? exception : defect;
     }
 
     /**
