@@ -554,6 +554,7 @@ public class GrugTestRunner {
         // Read here alone, so a runner a unit test builds is not changed by the environment the
         // tests happen to run in.
         this.keepGoing = parseKeepGoing(System.getenv("GRUG_CI_KEEP_GOING"));
+        GrugTestState.testRunKeepsGoing = keepGoing;
         // A host function error with no grug call to fail belongs to this run from now on, so a
         // report is recorded for the runner instead of only reported. A run refused before it
         // started has nothing to own. See GrugTestState.testRunActive.
@@ -1084,6 +1085,7 @@ public class GrugTestRunner {
 
     void setKeepGoingForTest(boolean keep) {
         keepGoing = keep;
+        GrugTestState.testRunKeepsGoing = keep;
     }
 
     /**

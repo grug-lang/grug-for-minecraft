@@ -15,7 +15,8 @@ import net.grug.minecraft.core.ModLoaderAdapter;
  * instead.
  *
  * <p>The {@code [GRUG CI] FAIL} line is what {@code run-loader.sh} fails the run on, and the queue
- * entry is what every loader drains into chat as a red message.
+ * entry is what every loader drains into chat as a red message. A test run under {@code
+ * GRUG_CI_KEEP_GOING} takes the report instead of the line, and fails the owning test for it.
  */
 public final class GrugModTreeDefect {
 
@@ -37,6 +38,12 @@ public final class GrugModTreeDefect {
         }
         synchronized (GrugErrors.runtimeErrorQueue) {
             GrugErrors.runtimeErrorQueue.add(message);
+        }
+        // A run that keeps going fails the test that owns the report and says so itself. Printing
+        // the line here would end the CI scripts' watch at this test (#3281).
+        if (GrugTestState.testRunActive && GrugTestState.testRunKeepsGoing) {
+            GrugErrors.recordHostFunctionException(message);
+            return;
         }
         System.out.println("[GRUG CI] FAIL " + message);
     }
