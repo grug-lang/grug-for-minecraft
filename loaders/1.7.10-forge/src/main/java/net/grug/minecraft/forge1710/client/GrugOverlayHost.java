@@ -1303,16 +1303,17 @@ public final class GrugOverlayHost {
             }
         }
         for (DeclaredBinding declared : declaredBindings) {
-            // Consumed even when no overlay answers, so a press is never left to fire later. An
+            // Drained even when no overlay answers, so a press is never left to fire later. An
             // unbound binding (KEY_NONE) is not held by any real key, so it is never asked for a
             // press and the Controls screen's unbound row cannot fire the mod.
-            boolean down =
-                    declared.binding.getKeyCode() != Keyboard.KEY_NONE
-                            && declared.binding.isPressed();
-            java.util.List<GrugOverlayScripts.Script> scripts =
-                    GrugOverlayScripts.bindingScripts(declared.mod);
-            if (scripts.isEmpty()) continue;
-            GrugWorldOverlay.binding(scripts, declared.mod, declared.id, down, open);
+            GrugWorldOverlay.queuedBinding(
+                    GrugOverlayScripts.bindingScripts(declared.mod),
+                    declared.mod,
+                    declared.id,
+                    () ->
+                            declared.binding.getKeyCode() != Keyboard.KEY_NONE
+                                    && declared.binding.isPressed(),
+                    open);
         }
     }
 

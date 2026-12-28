@@ -2,7 +2,7 @@ package net.grug.minecraft.forge1122;
 
 import io.netty.buffer.Unpooled;
 
-import net.grug.minecraft.core.GrugCore;
+import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.minecraft.network.PacketBuffer;
 import net.minecraft.server.MinecraftServer;
@@ -72,26 +72,27 @@ public final class GrugClickBarrier1122 {
         }
     }
 
-    /** From the server thread: waits for every marker sent, then runs what was queued. */
-    static void apply() {
+    /**
+     * From the server thread: waits for every marker sent, then runs what was queued. Answers false
+     * when the wait was interrupted, so the runner must not tick: its click is not applied yet. A
+     * marker that never comes crashes the game, since every later read would be of a world the
+     * click has not reached.
+     */
+    static boolean apply() {
         synchronized (LOCK) {
             // A marker that has arrived may still have its click queued, so that is drained too.
-            if (applied >= sent) return;
+            if (applied >= sent) return true;
             long deadline = System.currentTimeMillis() + 5000L;
             while (arrived < sent) {
                 long left = deadline - System.currentTimeMillis();
                 if (left <= 0) {
-                    GrugCore.getAdapter()
-                            .logInfo("A test's click did not reach the server in 5 seconds.");
-                    arrived = sent;
-                    applied = sent;
-                    return;
+                    throw Grug.fatal("A test's click did not reach the server in 5 seconds.");
                 }
                 try {
                     LOCK.wait(left);
                 } catch (InterruptedException interrupted) {
                     Thread.currentThread().interrupt();
-                    return;
+                    return false;
                 }
             }
             applied = sent;
@@ -103,5 +104,6 @@ public final class GrugClickBarrier1122 {
                 Util.runTask(task, LOGGER);
             }
         }
+        return true;
     }
 }

@@ -1091,7 +1091,9 @@ public class Forge1710ClientAdapter extends Forge1710Adapter {
     @SuppressWarnings("unchecked")
     public List<String> itemTooltipLines(Object itemObj) {
         ItemStack stack = new ItemStack((Item) itemObj);
-        List<Object> raw = stack.getTooltip(minecraft().thePlayer, false);
+        List<Object> raw =
+                stack.getTooltip(
+                        minecraft().thePlayer, minecraft().gameSettings.advancedItemTooltips);
         List<String> lines = new ArrayList<String>(raw.size());
         for (int index = 0; index < raw.size(); index++) {
             Object line = raw.get(index);

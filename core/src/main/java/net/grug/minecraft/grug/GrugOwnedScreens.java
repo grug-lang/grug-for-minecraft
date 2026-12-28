@@ -682,10 +682,19 @@ public final class GrugOwnedScreens {
         }
     }
 
-    /** Asks the screen's {@code screen_render} for one frame, after its widgets were drawn. */
+    /**
+     * Asks the screen's {@code screen_render} for one frame, after its widgets were drawn. A host
+     * whose open time has ended asks nothing: drawing a widget can report a change that closes or
+     * reopens the screen, and the new open time's frame belongs to its own host.
+     */
     public static GrugOverlayGeometry renderScreen(
-            GrugOwnedScreen screen, double width, double height, double mouseX, double mouseY) {
-        if (screen != openScreen) return GrugOverlayGeometry.EMPTY;
+            GrugOwnedScreen screen,
+            long generation,
+            double width,
+            double height,
+            double mouseX,
+            double mouseY) {
+        if (!stillOpen(screen, generation)) return GrugOverlayGeometry.EMPTY;
         GrugOverlayScripts.Script script = screen.script();
         return GrugOverlay.render(
                 script.entityHandle,

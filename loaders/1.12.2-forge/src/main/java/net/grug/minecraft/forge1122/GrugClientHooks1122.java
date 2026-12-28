@@ -221,7 +221,7 @@ public final class GrugClientHooks1122 {
         if (event.phase != TickEvent.Phase.END || current == null || current.isFinished()) {
             return;
         }
-        GrugClickBarrier1122.apply();
+        if (!GrugClickBarrier1122.apply()) return;
         Object player = GrugCore.getAdapter().testPlayer();
         if (player instanceof EntityPlayerMP) {
             current.tick(player);
