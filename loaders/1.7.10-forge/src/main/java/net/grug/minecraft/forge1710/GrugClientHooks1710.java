@@ -343,6 +343,7 @@ public final class GrugClientHooks1710 {
                 ciTestsRan = true;
                 if (window.beginRun()) {
                     minimiseParticlesForRun(minecraft);
+                    Forge1710ClientAdapter.forgetRunStart();
                     testRunner = new GrugTestRunner();
                     testRunnerFromCI = true;
                 }
@@ -384,6 +385,7 @@ public final class GrugClientHooks1710 {
         // report, so this has to run every tick a press is meant to count.
         if (minecraft.thePlayer != null && window.tick(KEYS)) {
             minimiseParticlesForRun(minecraft);
+            Forge1710ClientAdapter.forgetRunStart();
             testRunner = new GrugTestRunner();
             testRunnerFromCI = false;
         }

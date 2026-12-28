@@ -672,6 +672,12 @@ public class Forge1710ClientAdapter extends Forge1710Adapter {
     boolean testPlayerSnapped = false;
     private double savedX, savedY, savedZ;
     private float savedYaw, savedPitch;
+    private static final GrugTestPlayerSnap.RunStart RUN_START = new GrugTestPlayerSnap.RunStart();
+
+    /** Called as a run starts, which begins where its player then stands. */
+    static void forgetRunStart() {
+        RUN_START.forget();
+    }
 
     @Override
     public void snapPlayerForTestOnClient() {
@@ -680,9 +686,10 @@ public class Forge1710ClientAdapter extends Forge1710Adapter {
             throw Grug.fatal(
                     "The test runner: there is no local player to snap to their block centre.");
         }
-        savedX = player.posX;
-        savedY = player.posY;
-        savedZ = player.posZ;
+        double[] start = RUN_START.pin(player.posX, player.posY, player.posZ);
+        savedX = start[0];
+        savedY = start[1];
+        savedZ = start[2];
         savedYaw = player.rotationYaw;
         savedPitch = player.rotationPitch;
         testPlayerSnapped = true;
