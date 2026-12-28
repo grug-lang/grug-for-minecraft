@@ -1315,12 +1315,40 @@ public class Forge1710ClientAdapter extends Forge1710Adapter {
     /** The integrated server's tick after which a client has what the server wrote. */
     private int sentByServerTick = 0;
 
-    /**
-     * A load or a room build writes the server's copy, which the client has only once the server
-     * has ticked and the client has read what it sent, so the world is not settled before that.
-     */
+    // The client's own count of mobs, which an overlay draws, changes only when it has read what
+    // the server sent about a spawn or a removal.
+
+    @Override
+    public boolean spawnMob(Object levelObj, String id, double x, double y, double z) {
+        boolean spawned = super.spawnMob(levelObj, id, x, y, z);
+        noteServerWrite();
+        return spawned;
+    }
+
+    @Override
+    public boolean spawnWorldMob(Object levelObj, String id, double x, double y, double z) {
+        boolean spawned = super.spawnWorldMob(levelObj, id, x, y, z);
+        noteServerWrite();
+        return spawned;
+    }
+
+    @Override
+    public void removeEntities(Object levelObj, String kind) {
+        super.removeEntities(levelObj, kind);
+        noteServerWrite();
+    }
+
     @Override
     public void noteBlockEntityLoaded() {
+        noteServerWrite();
+    }
+
+    /**
+     * A load, a room build, a spawn or a removal writes the server's copy, which the client has
+     * only once the server has ticked and the client has read what it sent, so the world is not
+     * settled before that.
+     */
+    private void noteServerWrite() {
         MinecraftServer server = integratedServer();
         if (server != null) {
             sentByServerTick = server.getTickCounter() + 2;
