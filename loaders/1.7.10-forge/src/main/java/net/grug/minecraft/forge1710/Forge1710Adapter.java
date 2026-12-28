@@ -1289,7 +1289,7 @@ public class Forge1710Adapter extends GrugRecipeBookAdapter implements ModLoader
                     blockY,
                     blockZ,
                     new java.util.Random(seed)::nextFloat);
-        } else {
+        } else if (getSide() == GrugSide.CLIENT) {
             block.randomDisplayTick(world, blockX, blockY, blockZ, new java.util.Random(seed));
         }
     }
