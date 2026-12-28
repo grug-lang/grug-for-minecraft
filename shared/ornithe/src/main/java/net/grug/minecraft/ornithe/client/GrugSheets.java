@@ -345,6 +345,12 @@ public final class GrugSheets {
             if (image == null) {
                 throw Grug.fatal("The texture for " + slot + " is not a readable image.");
             }
+            put(slot, image, mcmeta);
+        }
+
+        /** Draws an image grug made itself, as {@link #put} does one read from a file. */
+        public void put(GrugSpriteSlots.Slot slot, BufferedImage image, InputStream mcmeta) {
+            reserve(slot.sheet());
             int x = (slot.index() % 16) * TILE;
             int y = (slot.index() / 16) * TILE;
             // A copy, not a draw; GrugSheetTile says why a draw is wrong (#3035).

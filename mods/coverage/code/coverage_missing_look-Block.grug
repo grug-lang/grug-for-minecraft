@@ -1,0 +1,5 @@
+# A block textured with the magenta and black checkerboard, which block_textureless-Test.grug
+# compares a block with no texture against.
+export init(ctx: BlockInitContext) {
+    ctx.set_material("stone")
+}

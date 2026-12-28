@@ -99,10 +99,12 @@ public final class GrugTextures {
      */
     private static void upload(RenderEngine engine, int atlas, String path, int sprite) {
         File file =
-                requireTextureFile(
-                        path,
-                        GrugResourceIndex.findDirectResource(
-                                GrugCore.getAdapter().getGrugModsDirectory(), path));
+                path.equals(GrugBlocks.MISSING_TEXTURE)
+                        ? null
+                        : requireTextureFile(
+                                path,
+                                GrugResourceIndex.findDirectResource(
+                                        GrugCore.getAdapter().getGrugModsDirectory(), path));
         GrugStaticTexture texture = new GrugStaticTexture(sprite, atlas, file, engine);
         engine.registerTextureFX(texture);
         REGISTERED.add(texture);

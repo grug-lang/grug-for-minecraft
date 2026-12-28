@@ -1,0 +1,98 @@
+# A block with no texture draws the magenta and black checkerboard on every loader (#3270). The
+# session captures the block with no texture, takes it away, and places coverage_missing_look, whose
+# texture is that checkerboard, at the same spot: the two frames must match. coverage_use is the
+# block with no texture.
+before: Option[Screenshot] = Option.new()
+textureless: Option[Screenshot] = Option.new()
+
+# 0 places the textureless block, 1 waits for it to be drawn, 2 for it to be gone, and 3 for the
+# checkerboard block to be drawn.
+step: number = 0
+
+# The runner tick the step began on, and how many captures it has taken.
+step_tick: number = 0
+attempts: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(1000)
+}
+
+export tick(ctx: TestTickContext) {
+    if ctx.current_tick() == 0 {
+        _setup(ctx)
+        ctx.not_done()
+    } else if not ctx.world_settled() {
+        ctx.not_done()
+    } else if step == 0 {
+        before.set(ctx.screenshot().capture(400, 120, 880, 600))
+        level: Level = ctx.get_client_level()
+        origin: Vec3 = ctx.get_origin()
+        level.place_block(origin.x(), origin.y() - 1.88, origin.z() + 3, "grug:coverage_use")
+        _next(ctx)
+    } else if ctx.current_tick() < step_tick + 30 {
+        ctx.not_done()
+    } else if step == 1 {
+        shot: Screenshot = ctx.screenshot().capture(400, 120, 880, 600)
+        if shot.change_from(before.unwrap()) < 3 {
+            _retry(ctx, "The block with no texture was never drawn.")
+        } else {
+            textureless.set(shot)
+            level: Level = ctx.get_client_level()
+            origin: Vec3 = ctx.get_origin()
+            level.place_block(origin.x(), origin.y() - 1.88, origin.z() + 3, "minecraft:air")
+            _next(ctx)
+        }
+    } else if step == 2 {
+        gone: Screenshot = ctx.screenshot().capture(400, 120, 880, 600)
+        if gone.change_from(before.unwrap()) >= 1 {
+            _retry(ctx, "The removed block was still drawn.")
+        } else {
+            level: Level = ctx.get_client_level()
+            origin: Vec3 = ctx.get_origin()
+            level.place_block(origin.x(), origin.y() - 1.88, origin.z() + 3, "grug:coverage_missing_look")
+            _next(ctx)
+        }
+    } else {
+        look: Screenshot = ctx.screenshot().capture(400, 120, 880, 600)
+        if look.change_from(before.unwrap()) < 3 {
+            _retry(ctx, "The checkerboard block was never drawn.")
+        } else {
+            ctx.assert(look.change_from(textureless.unwrap()) < 1, "A block with no texture did not draw the checkerboard.")
+        }
+    }
+}
+
+local _next(ctx: TestTickContext) {
+    step = step + 1
+    step_tick = ctx.current_tick()
+    attempts = 0
+    ctx.not_done()
+}
+
+local _retry(ctx: TestTickContext, message: string) {
+    attempts = attempts + 1
+    ctx.assert(attempts < 8, message)
+    step_tick = ctx.current_tick()
+    ctx.not_done()
+}
+
+local _setup(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    ctx.set_box_radius(6)
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y()
+    z: number = origin.z()
+
+    # The wall behind the block, the size the frame tests use, so no sky and no drifting cloud can
+    # change the crop on its own.
+    wy: number = y - 9
+    while wy < y + 4 {
+        wx: number = x - 6
+        while wx < x + 7 {
+            level.place_block(wx, wy, z + 5, "minecraft:stone")
+            wx = wx + 1
+        }
+        wy = wy + 1
+    }
+}
