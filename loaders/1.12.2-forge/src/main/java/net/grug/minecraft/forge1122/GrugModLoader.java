@@ -77,6 +77,7 @@ public class GrugModLoader {
                 }
             }
             // Construction comes before the registry events, so the blocks are in time for them.
+            GrugBlocks1122.modsDirectory = activeGrugDir;
             MinecraftForge.EVENT_BUS.register(GrugBlocks1122.class);
             if (dedicated) {
                 GrugServerRun1122.install();
