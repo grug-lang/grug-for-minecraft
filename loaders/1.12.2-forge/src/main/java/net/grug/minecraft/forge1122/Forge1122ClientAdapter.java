@@ -190,8 +190,44 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
         if (minecraft.world == null) {
             return false;
         }
+        MinecraftServer server = FMLCommonHandler.instance().getMinecraftServerInstance();
+        if (server != null && server.getTickCounter() < sentByServerTick) {
+            return false;
+        }
+        if (pendingClientRelight != null) {
+            // The client computes its own light, and only now holds the blocks it follows from.
+            int[] box = pendingClientRelight;
+            pendingClientRelight = null;
+            onClientThread(() -> GrugRoomLight1122.sweep(minecraft().world, box));
+            renderSettle.noteBusy();
+        }
         return renderSettle.settledNow(
                 handMoved(minecraft), blocksArrived(minecraft), screenIdentityForTest());
+    }
+
+    /** A room the client has yet to relight, once it has the room's blocks, or null. */
+    private int[] pendingClientRelight;
+
+    @Override
+    public void relightRoom(
+            Object levelObj, int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
+        super.relightRoom(levelObj, minX, minY, minZ, maxX, maxY, maxZ);
+        pendingClientRelight = new int[] {minX, minY, minZ, maxX, maxY, maxZ};
+        noteRoomWritten();
+    }
+
+    /** The integrated server's tick after which a client has what the server wrote. */
+    private int sentByServerTick = 0;
+
+    /**
+     * A room build writes the server's copy, which the client has only once the server has ticked
+     * and the client has read what it sent, so the world is not settled before that.
+     */
+    private void noteRoomWritten() {
+        MinecraftServer server = FMLCommonHandler.instance().getMinecraftServerInstance();
+        if (server != null) {
+            sentByServerTick = server.getTickCounter() + 2;
+        }
     }
 
     @Override
@@ -1014,8 +1050,10 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
         // client's prediction of it, which the copy would undo.
         int windowId = menu == null || GrugClickBarrier1122.pending() ? 0 : menu.windowId;
         List<ItemStack> stacks = new ArrayList<ItemStack>();
+        ItemStack[] carried = new ItemStack[1];
         if (menu != null) {
             for (ItemStack stack : menu.getInventory()) stacks.add(stack.copy());
+            carried[0] = ((EntityPlayer) server).inventory.getItemStack().copy();
         }
         return askClientThread(
                 () -> {
@@ -1024,8 +1062,12 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
                         for (int slot = 0; slot < stacks.size(); slot++) {
                             shown.putStackInSlot(slot, stacks.get(slot));
                         }
+                        minecraft().player.inventory.setItemStack(carried[0]);
                     }
                     GuiScreen screen = openScreenFor("click_screen");
+                    // A test's click is never the second half of a double click, which would
+                    // gather the item back to the cursor rather than place it.
+                    if (screen instanceof GuiContainer) forgetLastClick((GuiContainer) screen);
                     boolean taken =
                             screen != null
                                     && GrugOverlayHost.clickThroughScreen(
@@ -1195,13 +1237,36 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
                 });
     }
 
+    private static final Field LAST_CLICK_SLOT = lastClickSlotField();
+
+    private static Field lastClickSlotField() {
+        for (String name : new String[] {"lastClickSlot", "field_146998_K"}) {
+            try {
+                Field field = GuiContainer.class.getDeclaredField(name);
+                field.setAccessible(true);
+                return field;
+            } catch (NoSuchFieldException missing) {
+                // The other name is the one this launch carries.
+            }
+        }
+        throw Grug.fatal("GuiContainer carries neither lastClickSlot nor field_146998_K");
+    }
+
+    private static void forgetLastClick(GuiContainer screen) {
+        try {
+            LAST_CLICK_SLOT.set(screen, null);
+        } catch (IllegalAccessException e) {
+            throw Grug.fatal("GuiContainer's last clicked slot cannot be written", e);
+        }
+    }
+
+    /** The server's cursor, which answers a click, and which a late packet cannot overwrite. */
     @Override
     public Object carriedItem() {
-        return askClientThread(
-                () -> {
-                    ItemStack stack = minecraft().player.inventory.getItemStack();
-                    return stack.isEmpty() ? null : (Object) stack.getItem();
-                });
+        Object server = testPlayer();
+        if (server == null) return null;
+        ItemStack stack = ((EntityPlayer) server).inventory.getItemStack();
+        return stack.isEmpty() ? null : stack.getItem();
     }
 
     /** The stack on the cursor is the server's to answer a click with, so both sides hold it. */
