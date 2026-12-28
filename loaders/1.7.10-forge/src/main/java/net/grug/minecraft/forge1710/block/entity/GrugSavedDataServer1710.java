@@ -2,9 +2,11 @@ package net.grug.minecraft.forge1710.block.entity;
 
 import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.forge1710.block.GrugBlock;
+import net.grug.minecraft.forge1710.client.GrugContainer1710;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.minecraft.block.Block;
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.inventory.Container;
 import net.minecraft.network.Packet;
 import net.minecraft.network.play.server.S35PacketUpdateTileEntity;
 import net.minecraft.world.WorldServer;
@@ -32,6 +34,18 @@ public final class GrugSavedDataServer1710 implements GrugSavedDataSync.Transpor
         GrugBlockEntity entity = (GrugBlockEntity) blockEntity;
         Block block = entity.getWorld().getBlock(entity.xCoord, entity.yCoord, entity.zCoord);
         return block instanceof GrugBlock && ((GrugBlock) block).drawsCustomGeometry();
+    }
+
+    @Override
+    public boolean guiOpen(Object blockEntity) {
+        GrugBlockEntity entity = (GrugBlockEntity) blockEntity;
+        for (Object one : entity.getWorld().playerEntities) {
+            Container open = ((EntityPlayerMP) one).openContainer;
+            if (open instanceof GrugContainer1710 && ((GrugContainer1710) open).holds(entity)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override

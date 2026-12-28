@@ -35,6 +35,17 @@ public final class GrugBoxRenderer implements ISimpleBlockRenderingHandler {
 
     private final int renderId;
 
+    /** Whether the mining overlay drew a box since the last reset. */
+    private static boolean overlayDrew;
+
+    public static void resetOverlayProbe() {
+        overlayDrew = false;
+    }
+
+    public static boolean overlayDrew() {
+        return overlayDrew;
+    }
+
     GrugBoxRenderer(int renderId) {
         this.renderId = renderId;
     }
@@ -109,6 +120,7 @@ public final class GrugBoxRenderer implements ISimpleBlockRenderingHandler {
 
         try {
             for (GrugBox box : geometry.boxes()) {
+                if (renderer.hasOverrideBlockTexture()) overlayDrew = true;
                 grugBlock.setRenderBounds(
                         box.x1(), box.y1(), box.z1(), box.x2(), box.y2(), box.z2());
                 renderer.setRenderBoundsFromBlock(block);

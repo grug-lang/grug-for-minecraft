@@ -13,6 +13,7 @@ import net.grug.minecraft.core.ModLoaderAdapter;
 import net.grug.minecraft.forge1710.client.GrugModelRenderer;
 import net.grug.minecraft.forge1710.client.GrugOverlayHost;
 import net.grug.minecraft.grug.Grug;
+import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugModTreeDefect;
 import net.grug.minecraft.grug.GrugModsWatcher;
 import net.grug.minecraft.grug.GrugOwnedScreens;
@@ -202,11 +203,15 @@ public final class GrugClientHooks1710 {
         Minecraft minecraft = Minecraft.getMinecraft();
         if (event.phase == TickEvent.Phase.START) {
             Forge1710ClientAdapter.holdPlayerForTest(minecraft.thePlayer);
+            if (minecraft.currentScreen != null) {
+                GrugOverlayHost.screenInput(minecraft.currentScreen);
+            }
             return;
         }
         Forge1710ClientAdapter.levelHeldPlayer(minecraft.thePlayer);
         GrugOwnedScreens.runGameRemovals();
         GrugOverlayHost.pollWorldKeys(minecraft);
+        Forge1710ClientAdapter.openPendingScreen();
         gameTick(minecraft);
     }
 
@@ -235,6 +240,65 @@ public final class GrugClientHooks1710 {
     /** Whether this client was started by a CI run. */
     private static boolean ciRun() {
         return "true".equals(System.getenv("GRUG_CI"));
+    }
+
+    private static final long SERVER_STALL_NANOS = 120_000_000_000L;
+
+    /** When the server was first not taken since it last was, or zero. */
+    private long missedTakeSince = 0;
+
+    /**
+     * One tick of the runner. With an integrated server it runs while that server is parked between
+     * two of its ticks, and answers false when it did not park in time for this client tick.
+     */
+    @GrugGenerated("the no-server, paused and not-parked arms: thread timing, or no 1.7.10 leg")
+    private boolean driveRunner(Minecraft minecraft) {
+        boolean parking =
+                minecraft.isIntegratedServerRunning()
+                        && minecraft.theWorld != null
+                        && !minecraft.isGamePaused();
+        if (parking) {
+            Forge1710ClientAdapter.SERVER_PARK.start();
+            if (!Forge1710ClientAdapter.SERVER_PARK.take()) {
+                // A server that stops ticking would otherwise leave the run waiting for the
+                // job's timeout, since no test tick is spent here.
+                long now = System.nanoTime();
+                if (missedTakeSince == 0) {
+                    missedTakeSince = now;
+                } else if (now - missedTakeSince > SERVER_STALL_NANOS) {
+                    throw Grug.fatal("The integrated server stopped finishing its ticks.");
+                }
+                return false;
+            }
+        } else {
+            Forge1710ClientAdapter.SERVER_PARK.stop();
+        }
+        missedTakeSince = 0;
+        try {
+            // Quitting to the title screen ends the run, which the caller then cleans up.
+            testRunner.abandonOnLostWorld(minecraft.theWorld != null);
+            if (minecraft.thePlayer != null) {
+                testRunner.tick(minecraft.thePlayer);
+            } else {
+                // A requested world reload has no player until the new world is ready, so there is
+                // no test tick to give the runner; it still checks the reload's deadline, so a
+                // world that never comes back fails the run instead of waiting for the job's
+                // timeout.
+                testRunner.checkLevelReloadDeadline();
+            }
+        } finally {
+            Forge1710ClientAdapter.SERVER_PARK.release();
+        }
+        return true;
+    }
+
+    /** Parks the integrated server at the end of its tick while a run wants it. */
+    @SubscribeEvent
+    public void onServerTick(TickEvent.ServerTickEvent event) {
+        if (event.phase == TickEvent.Phase.END) {
+            Forge1710ClientAdapter.sendPendingScreen();
+            Forge1710ClientAdapter.SERVER_PARK.park();
+        }
     }
 
     /** The client tick, which is where the test runner is driven. */
@@ -298,19 +362,9 @@ public final class GrugClientHooks1710 {
         // One Test.tick() call per client tick, so ticks separate a test's invocations. A world
         // reload between passes leaves the world without a player for a moment, and a tick with no
         // player is not a test's tick: the runner holds its own boundary until the world is back.
-        if (testRunner != null) {
-            // Quitting to the title screen ends the run, which the end below then cleans up.
-            testRunner.abandonOnLostWorld(minecraft.theWorld != null);
-            if (minecraft.thePlayer != null) {
-                testRunner.tick(minecraft.thePlayer);
-            } else {
-                // A requested world reload has no player until the new world is ready, so there is
-                // no test tick to give the runner; it still checks the reload's deadline, so a
-                // world that never comes back fails the run instead of waiting for the job's
-                // timeout.
-                testRunner.checkLevelReloadDeadline();
-            }
+        if (testRunner != null && driveRunner(minecraft)) {
             if (testRunner.isFinished()) {
+                Forge1710ClientAdapter.SERVER_PARK.stop();
                 boolean fromCI = testRunnerFromCI;
                 testRunner = null;
                 testRunnerFromCI = false;
@@ -346,6 +400,8 @@ public final class GrugClientHooks1710 {
             for (String path : updatedResources) {
                 if (path.endsWith(".png")) {
                     GrugModelRenderer.reload();
+                    // The overlay host uploads its PNGs itself, outside the resources.
+                    GrugOverlayHost.reloadTextures();
                     minecraft.refreshResources();
                     break;
                 }

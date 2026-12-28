@@ -7,7 +7,7 @@
 # inside a frame, and the runner draws no frame for a test that never asks for one, so every wait
 # here asks the world whether it has settled, which is what asks for a frame. See GrugFrameRequest.
 # The placement destroys the block entity on the loaders whose client and server share the world, so
-# the test reads the world there. On 1.20.6 singleplayer the client draws its own copy of a world the
+# the test reads the world there. On 1.20.6 and 1.7.10 singleplayer the client draws its own copy of a world the
 # test places into through the integrated server, so the placement is the server's and the client's
 # copy keeps the block: that is the asynchronous case, and the test places nothing there. A dedicated
 # server's joined client removes only its own copy for the same reason, so the test skips those legs
@@ -27,7 +27,7 @@ export tick(ctx: TestTickContext) {
         # Nothing is placed, so this leg reads no marker and fails no assertion.
         return
     }
-    if me.loader_name() == "1.20.6-forge" {
+    if me.loader_name() == "1.20.6-forge" or me.loader_name() == "1.7.10-forge" {
         # The client draws its own copy of a world the test places into through the integrated
         # server, so the placement is the server's and the client's copy keeps the block: this is
         # the asynchronous case, and nothing is placed here either.

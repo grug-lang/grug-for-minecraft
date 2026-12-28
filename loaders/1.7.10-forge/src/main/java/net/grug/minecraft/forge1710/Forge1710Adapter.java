@@ -4,6 +4,9 @@ import net.grug.minecraft.core.GrugBlockSync;
 import net.grug.minecraft.core.GrugEntityAccess;
 import net.grug.minecraft.core.GrugItemStacks;
 import net.grug.minecraft.core.GrugOperatorStatus;
+import net.grug.minecraft.core.GrugRecipeBook;
+import net.grug.minecraft.core.GrugRecipeBookAdapter;
+import net.grug.minecraft.core.GrugRecipeBookCache;
 import net.grug.minecraft.core.GrugRenderSettle;
 import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.core.GrugSide;
@@ -30,6 +33,7 @@ import net.grug.minecraft.grug.GrugSlotAccess;
 import net.grug.minecraft.grug.GrugVanillaBlocks;
 import net.grug.minecraft.grug.Vec3;
 import net.minecraft.block.Block;
+import net.minecraft.block.BlockLever;
 import net.minecraft.block.material.Material;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityList;
@@ -73,7 +77,7 @@ import java.util.List;
  * render or accept a client yet and a guess at the game-facing behaviour would be untested. Each
  * one lands with the port or the test that reads it.
  */
-public class Forge1710Adapter implements ModLoaderAdapter {
+public class Forge1710Adapter extends GrugRecipeBookAdapter implements ModLoaderAdapter {
     private final GrugStacks stacks = new GrugStacks1710();
     private final GrugWorldAccess worldAccess = new GrugWorldAccess1710(this);
     private final GrugEntityAccess entityAccess = new GrugEntityAccess1710();
@@ -89,6 +93,14 @@ public class Forge1710Adapter implements ModLoaderAdapter {
                 || method.equals("BlockInitContext.set_face_metadata")
                 || method.equals("BlockInitContext.set_slab")
                 || method.equals("BlockInitContext.set_stairs");
+    }
+
+    /** Built once a run: the game's recipe tables only change while mods load. */
+    private final GrugRecipeBookCache recipeBook = new GrugRecipeBookCache();
+
+    @Override
+    protected GrugRecipeBook recipeBook() {
+        return recipeBook.get(this, GrugRecipeIndex1710::build);
     }
 
     private static final String LOADER_NAME = "1.7.10-forge";
@@ -485,7 +497,8 @@ public class Forge1710Adapter implements ModLoaderAdapter {
 
     @Override
     public int maxItemStackCount() {
-        return 64;
+        // writeToNBT writes Count as one signed byte.
+        return Byte.MAX_VALUE;
     }
 
     @Override
@@ -600,7 +613,21 @@ public class Forge1710Adapter implements ModLoaderAdapter {
         int bx = floor(x);
         int by = floor(y);
         int bz = floor(z);
-        world.setBlock(bx, by, bz, block, 0, 3);
+        world.setBlock(bx, by, bz, block, placedMetadata(world, bx, by, bz, block), 3);
+        if (world.getBlock(bx, by, bz) != block) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "place_block: the game did not put "
+                            + blockName
+                            + " at "
+                            + bx
+                            + ", "
+                            + by
+                            + ", "
+                            + bz
+                            + ".");
+            return;
+        }
         // A block placed through this call is placed by the runner rather than by a player, and a
         // joined client's world is remote, so the game skips the block's own added hook there.
         // Initializing the tile here gives every loader the same moment for a grug block's init,
@@ -612,6 +639,18 @@ public class Forge1710Adapter implements ModLoaderAdapter {
         // The client's copy is what a settle poll compares a frame against, so a placement records
         // the block the client now owes (#804).
         blockSync.owe(bx, by, bz, blockNameAt(world, bx, by, bz));
+    }
+
+    /**
+     * Data 0 is a lever hanging from the block above it since this version added ceiling levers,
+     * and such a lever drops at its first click with nothing there. A lever placed under open air
+     * stands on the block below it, as data 0 does on the earlier versions.
+     */
+    private static int placedMetadata(World world, int x, int y, int z, Block block) {
+        if (!(block instanceof BlockLever) || world.getBlock(x, y + 1, z).isNormalCube()) {
+            return 0;
+        }
+        return block.onBlockPlaced(world, x, y, z, 1, 0.5F, 0.0F, 0.5F, 0);
     }
 
     @Override
@@ -769,7 +808,10 @@ public class Forge1710Adapter implements ModLoaderAdapter {
 
     @Override
     public int getBlockLight(Object levelObj, double x, double y, double z) {
-        return ((World) levelObj).getBlockLightValue(floor(x), floor(y), floor(z));
+        // getBlockLightValue is the combined light, sky included: the block channel alone is the
+        // saved value.
+        return ((World) levelObj)
+                .getSavedLightValue(EnumSkyBlock.Block, floor(x), floor(y), floor(z));
     }
 
     @Override
@@ -993,7 +1035,7 @@ public class Forge1710Adapter implements ModLoaderAdapter {
 
     @Override
     public boolean registersModRecipes() {
-        return false;
+        return true;
     }
 
     @Override
@@ -1030,6 +1072,15 @@ public class Forge1710Adapter implements ModLoaderAdapter {
         // is all of it.
         GrugSavedDataSync.redrawn((TileEntity) blockEntityObj);
     }
+
+    @Override
+    public void relightRoom(
+            Object levelObj, int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
+        GrugRoomLight1710.sweep((World) levelObj, new int[] {minX, minY, minZ, maxX, maxY, maxZ});
+    }
+
+    /** A block entity was replaced by one loaded from NBT. A server has nothing to wait for. */
+    public void noteBlockEntityLoaded() {}
 
     /**
      * Whether this client's own chunk map holds a block entity at the position (#2107). The map is

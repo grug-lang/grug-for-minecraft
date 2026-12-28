@@ -531,7 +531,13 @@ public class GrugBlock extends BlockContainer {
         if (blockHandle != 0) {
             long worldId = GrugEntities.addEntity(GrugEntityType.Level, world);
             long playerId = GrugEntities.addEntity(GrugEntityType.Player, player);
-            boolean handled = GrugBlockUse.use(blockHandle, worldId, x, y, z, playerId);
+            // One right-click runs this on the client and again on the server. The client's run is
+            // only its prediction of the click, so what it writes stays on the client's own copy.
+            boolean handled =
+                    world.isRemote
+                            ? GrugBlockUse.useAsClientPrediction(
+                                    blockHandle, worldId, x, y, z, playerId)
+                            : GrugBlockUse.use(blockHandle, worldId, x, y, z, playerId);
             Grug.destroyEntity(blockHandle);
             if (handled) {
                 return true;
