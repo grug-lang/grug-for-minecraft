@@ -81,6 +81,8 @@ public final class OrnitheStacksImpl extends OrnitheStacks {
 
     @Override
     public Object smeltResult(Object item, int damage) {
+        // Alpha has no item subtypes, so no recipe takes a damage other than 0.
+        if (damage != 0) return null;
         int result =
                 ((FurnaceBlockEntityInvoker) new FurnaceBlockEntity()).grug$getResult(idOf(item));
         return result < 0 ? null : new ItemStack(result, 1);

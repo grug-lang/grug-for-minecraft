@@ -2636,7 +2636,13 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
     @Override
     @GrugGenerated("screenshot/GL integration: failure paths a healthy run cannot enter")
     public void closeOpenScreenForTest() {
-        MinecraftInstance.get().openScreen(null);
+        Minecraft minecraft = MinecraftInstance.get();
+        // A joined client's cursor is a copy of the one its server holds, and Alpha's inventory
+        // screen drops what it holds as it closes, which the server takes as a new item.
+        if (minecraft.player != null && minecraft.world.isMultiplayer) {
+            minecraft.player.inventory.cursorItem = null;
+        }
+        minecraft.openScreen(null);
     }
 
     @Override

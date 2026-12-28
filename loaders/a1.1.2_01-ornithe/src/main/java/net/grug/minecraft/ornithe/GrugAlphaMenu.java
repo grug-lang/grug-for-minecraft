@@ -262,7 +262,7 @@ public final class GrugAlphaMenu {
             return null;
         }
         Slot slot = slots.get(index);
-        return slot.inventory == playerInventory && itemOf(slot) != null
+        return slot.inventory == playerInventory && itemOf(slot) != null && !locked(index)
                 ? name + ":" + slot.index
                 : null;
     }
@@ -476,10 +476,10 @@ public final class GrugAlphaMenu {
         }
         return layout.widgets.accepts(
                 slot.index,
-                GrugCore.getAdapter().getStackItem(stack),
+                filterItem(stack),
                 index -> {
                     ItemStack held = blockInventory.getItem(index);
-                    return held == null ? null : GrugCore.getAdapter().getStackItem(held);
+                    return held == null ? null : filterItem(held);
                 },
                 index -> {
                     ItemStack held = blockInventory.getItem(index);
@@ -487,9 +487,14 @@ public final class GrugAlphaMenu {
                 });
     }
 
+    /** A stack's item as a filter keeps it: a filter built from a block's name holds the block. */
+    private static Object filterItem(ItemStack stack) {
+        return GrugCore.getAdapter().canonicalItem(GrugCore.getAdapter().getStackItem(stack));
+    }
+
     /** A record holds no data of a stack's own, so a slot kept in one takes no stack with any. */
     private boolean acceptsBound(GrugGuiBuilder.BoundSlotDef bound, ItemStack stack) {
-        Object item = GrugCore.getAdapter().getStackItem(stack);
+        Object item = filterItem(stack);
         if (bound.kind == GrugGuiBuilder.BoundSlotDef.BLOCK) {
             return item == bound.accepts;
         }
@@ -505,7 +510,7 @@ public final class GrugAlphaMenu {
                 item,
                 index -> {
                     Object[] held = heldByItemSlot(index);
-                    return held == null ? null : held[0];
+                    return held == null ? null : GrugCore.getAdapter().canonicalItem(held[0]);
                 },
                 index -> {
                     Object[] held = heldByItemSlot(index);
