@@ -367,6 +367,13 @@ public class GrugBlock extends BlockWithBlockEntity {
         return blockData().slab || blockData().stairs;
     }
 
+    /** Whether {@code face} of the slab or stair with this metadata is a full solid square. */
+    public boolean isSlabOrStairsSideSolid(int metadata, int face) {
+        return blockData().slab
+                ? GrugSlabStairs.slabSideSolid(metadata, face)
+                : GrugSlabStairs.stairSideSolid(metadata, face);
+    }
+
     /** The boxes of the slab or stair at a position, in block-local coordinates. */
     public List<GrugBox> slabOrStairsBoxes(WorldView world, int x, int y, int z) {
         int metadata = world.getBlockMetadata(x, y, z);

@@ -1,6 +1,7 @@
 package net.grug.minecraft.ornithe;
 
 import net.grug.minecraft.core.GrugWorldAccess;
+import net.grug.minecraft.ornithe.block.GrugBlock;
 import net.grug.minecraft.ornithe.block.entity.GrugBlockEntity;
 import net.grug.minecraft.ornithe.mixin.BlockStrengthAccess;
 import net.minecraft.block.Block;
@@ -182,6 +183,10 @@ public abstract class OrnitheWorldAccess implements GrugWorldAccess {
     @Override
     public boolean isSideSolid(Object level, double x, double y, double z, int face) {
         Block block = blockAt((World) level, x, y, z);
+        if (block instanceof GrugBlock && ((GrugBlock) block).isSlabOrStairs()) {
+            int metadata = metadata((World) level, floor(x), floor(y), floor(z));
+            return ((GrugBlock) block).isSlabOrStairsSideSolid(metadata, face);
+        }
         return block != null && opaque(block);
     }
 

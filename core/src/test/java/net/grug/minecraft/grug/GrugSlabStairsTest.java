@@ -101,4 +101,21 @@ class GrugSlabStairsTest {
                 Arrays.asList(BASE, EAST_STEP),
                 GrugSlabStairs.stairBoxes(0, beside(new int[] {1, 0, 1}, new int[] {-1, 0, 7})));
     }
+
+    @Test
+    void aHalfSlabIsSolidOnlyBelowOrAboveAndADoubledOneEverywhere() {
+        for (int side = 0; side < 6; side++) {
+            assertEquals(side == 0, GrugSlabStairs.slabSideSolid(0, side));
+            assertEquals(side == 1, GrugSlabStairs.slabSideSolid(1, side));
+            assertTrue(GrugSlabStairs.slabSideSolid(GrugSlabStairs.DOUBLE_SLAB, side));
+        }
+    }
+
+    @Test
+    void aStairIsSolidOnlyOnItsFlatSide() {
+        for (int side = 0; side < 6; side++) {
+            assertEquals(side == 0, GrugSlabStairs.stairSideSolid(3, side));
+            assertEquals(side == 1, GrugSlabStairs.stairSideSolid(7, side));
+        }
+    }
 }

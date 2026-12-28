@@ -58,6 +58,19 @@ public final class GrugSlabStairs {
         return (metadata == 0 && side == 1) || (metadata == 1 && side == 0);
     }
 
+    /**
+     * Whether {@code side} is a full solid square: a half slab only on the face away from its free
+     * half, and a stair only on its flat side.
+     */
+    public static boolean slabSideSolid(int metadata, int side) {
+        return metadata == DOUBLE_SLAB || side == metadata;
+    }
+
+    /** See {@link #slabSideSolid}. */
+    public static boolean stairSideSolid(int metadata, int side) {
+        return side == ((metadata & UPSIDE_DOWN) == 0 ? 0 : 1);
+    }
+
     /** The box of a slab. */
     public static GrugBox slabBox(int metadata) {
         double bottom = metadata == 1 ? 0.5 : 0.0;
