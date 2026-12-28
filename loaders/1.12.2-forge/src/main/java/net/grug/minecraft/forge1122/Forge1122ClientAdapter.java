@@ -1,5 +1,16 @@
 package net.grug.minecraft.forge1122;
 
+import net.grug.minecraft.grug.GrugReference;
+import net.grug.minecraft.core.GrugTestPlayerMove;
+import net.minecraft.client.audio.ISound;
+import net.minecraft.client.audio.PositionedSoundRecord;
+import net.minecraft.client.util.ITooltipFlag;
+import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.SoundCategory;
+import net.minecraft.util.text.TextComponentString;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 import net.grug.minecraft.core.GrugRenderSettle;
 import net.grug.minecraft.core.GrugTestBox;
 import net.grug.minecraft.core.GrugTestOrigin;
@@ -582,6 +593,89 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
         } catch (InterruptedException e) {
             throw Grug.fatal("interrupted while waiting for the client thread", e);
         }
+    }
+
+    @Override
+    public double textWidth(String text) {
+        return minecraft().fontRenderer.getStringWidth(text);
+    }
+
+    @Override
+    public String languageCode() {
+        return minecraft().gameSettings.language.toLowerCase(Locale.ROOT);
+    }
+
+    @Override
+    public List<String> itemTooltipLines(Object itemObj) {
+        ItemStack stack = new ItemStack((Item) itemObj);
+        List<String> raw =
+                stack.getTooltip(minecraft().player, ITooltipFlag.TooltipFlags.NORMAL);
+        List<String> lines = new ArrayList<String>(raw.size());
+        for (int index = 0; index < raw.size(); index++) {
+            String colour = index == 0 ? stack.getRarity().color.toString() : "\u00a77";
+            lines.add(colour + raw.get(index));
+        }
+        return lines;
+    }
+
+    @Override
+    public boolean hasSound(String path) {
+        return minecraft().getSoundHandler().getAccessor(new ResourceLocation(path)) != null;
+    }
+
+    @Override
+    public void playUiSound(String path, double volume, double pitch) {
+        onClientThread(
+                () ->
+                        minecraft()
+                                .getSoundHandler()
+                                .playSound(
+                                        new PositionedSoundRecord(
+                                                new ResourceLocation(path),
+                                                SoundCategory.MASTER,
+                                                (float) volume,
+                                                (float) pitch,
+                                                false,
+                                                0,
+                                                ISound.AttenuationType.NONE,
+                                                0.0F,
+                                                0.0F,
+                                                0.0F)));
+    }
+
+    @Override
+    public void chatSend(String text) {
+        if (GrugReference.isCiChatSilenced()) {
+            logInfo(text);
+            return;
+        }
+        onClientThread(
+                () ->
+                        minecraft()
+                                .ingameGUI
+                                .getChatGUI()
+                                .printChatMessage(new TextComponentString(text)));
+    }
+
+    @Override
+    public boolean setPlayerPositionForTest(double x, double y, double z) {
+        AtomicReference<Boolean> moved = new AtomicReference<Boolean>(false);
+        onClientThread(() -> moved.set(movePlayer(x, y, z)));
+        return moved.get();
+    }
+
+    private static boolean movePlayer(double x, double y, double z) {
+        Minecraft minecraft = minecraft();
+        EntityPlayer player = minecraft.player;
+        boolean hasWorld = minecraft.world != null;
+        boolean chunkLoaded =
+                hasWorld && minecraft.world.isBlockLoaded(new BlockPos(x, y, z), false);
+        if (!GrugTestPlayerMove.canMove(player != null, hasWorld, chunkLoaded)) {
+            return false;
+        }
+        player.setPositionAndRotation(x, y, z, player.rotationYaw, player.rotationPitch);
+        GrugTestPlayerPin.retarget(x, y, z);
+        return true;
     }
 
     private static Minecraft minecraft() {

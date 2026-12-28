@@ -1,5 +1,8 @@
 package net.grug.minecraft.forge1122;
 
+import net.grug.minecraft.grug.GrugMobCap;
+import net.minecraft.entity.EntityList;
+import net.minecraft.entity.EnumCreatureType;
 import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.core.GrugSide;
 import net.grug.minecraft.core.GrugTestBox;
@@ -169,6 +172,149 @@ public class Forge1122Adapter implements ModLoaderAdapter {
     public Vec3 playerPosition(Object playerObj) {
         EntityPlayer player = (EntityPlayer) playerObj;
         return new Vec3(player.posX, player.posY, player.posZ);
+    }
+
+    /** The mobs a test spawned, which the next room build removes wherever they walked to. */
+    private final List<Entity> spawnedMobs = new ArrayList<Entity>();
+
+    @Override
+    public boolean spawnMob(Object levelObj, String id, double x, double y, double z) {
+        return spawnMob(levelObj, id, x, y, z, true);
+    }
+
+    @Override
+    public boolean spawnWorldMob(Object levelObj, String id, double x, double y, double z) {
+        return spawnMob(levelObj, id, x, y, z, false);
+    }
+
+    private boolean spawnMob(
+            Object levelObj, String id, double x, double y, double z, boolean track) {
+        World world = (World) levelObj;
+        ResourceLocation key = entityKey(id);
+        Entity entity = key == null ? null : EntityList.createEntityByIDFromName(key, world);
+        if (!(entity instanceof EntityLiving)) {
+            return false;
+        }
+        entity.setLocationAndAngles(x, y, z, 0.0F, 0.0F);
+        world.spawnEntity(entity);
+        if (track) {
+            spawnedMobs.add(entity);
+        }
+        return true;
+    }
+
+    /** A registry name, or the name a mob went by before 1.11, such as "PigZombie". */
+    private static ResourceLocation entityKey(String id) {
+        if (id.indexOf(':') >= 0) return new ResourceLocation(id);
+
+        for (ResourceLocation key : EntityList.getEntityNameList()) {
+            if (id.equals(EntityList.getTranslationName(key))) return key;
+        }
+        return null;
+    }
+
+    private static EnumCreatureType creatureType(String category) {
+        return EnumCreatureType.values()[GrugMobCap.indexOf(category)];
+    }
+
+    @Override
+    public int countMobs(Object levelObj, String category) {
+        return ((World) levelObj).countEntities(creatureType(category).getCreatureClass());
+    }
+
+    @Override
+    public int getMobCap(Object levelObj, String category) {
+        World world = (World) levelObj;
+        int players = world.playerEntities.size();
+        int[] xs = new int[players];
+        int[] zs = new int[players];
+        boolean[] dead = new boolean[players];
+        for (int i = 0; i < players; i++) {
+            EntityPlayer player = world.playerEntities.get(i);
+            xs[i] = (int) Math.floor(player.posX / 16.0D);
+            zs[i] = (int) Math.floor(player.posZ / 16.0D);
+            dead[i] = player.isDead;
+        }
+        int chunks = GrugMobCap.eligibleChunks(xs, zs, dead);
+        return GrugMobCap.cap(GrugMobCap.indexOf(category), chunks);
+    }
+
+    @Override
+    public void removeEntities(Object levelObj, String kind) {
+        World world = (World) levelObj;
+        Class<?> type =
+                "item".equals(kind) ? EntityItem.class : creatureType(kind).getCreatureClass();
+        for (Entity entity : new ArrayList<Entity>(world.loadedEntityList)) {
+            if (type.isInstance(entity)) {
+                remove(world, entity);
+                spawnedMobs.remove(entity);
+            }
+        }
+    }
+
+    private static List<Item> itemsInRegistryOrder() {
+        List<Item> items = new ArrayList<Item>();
+        for (Item item : Item.REGISTRY) {
+            items.add(item);
+        }
+        return items;
+    }
+
+    @Override
+    public int itemCount() {
+        return itemsInRegistryOrder().size();
+    }
+
+    @Override
+    public Object itemByIndex(int index) {
+        List<Item> items = itemsInRegistryOrder();
+        return index >= 0 && index < items.size() ? items.get(index) : null;
+    }
+
+    @Override
+    public String itemModId(Object itemObj) {
+        ResourceLocation name = Item.REGISTRY.getNameForObject((Item) itemObj);
+        return name != null && "grug".equals(name.getNamespace()) ? "grug" : null;
+    }
+
+    @Override
+    public String itemDisplayName(Object itemObj) {
+        Item item = (Item) itemObj;
+        return item.getItemStackDisplayName(new ItemStack(item));
+    }
+
+    @Override
+    public int getItemBurnTime(Object itemObj, int damage) {
+        return TileEntityFurnace.getItemBurnTime(new ItemStack((Item) itemObj, 1, damage));
+    }
+
+    @Override
+    public Object getItemContainerItem(Object itemObj) {
+        return ((Item) itemObj).getContainerItem();
+    }
+
+    @Override
+    public double countInventoryItem(Object playerObj, Object itemObj) {
+        InventoryPlayer inventory = ((EntityPlayer) playerObj).inventory;
+        int count = 0;
+        for (int slot = 0; slot < inventory.getSizeInventory(); slot++) {
+            ItemStack stack = inventory.getStackInSlot(slot);
+            if (!stack.isEmpty() && stack.getItem() == itemObj) count += stack.getCount();
+        }
+        return count;
+    }
+
+    @Override
+    public boolean isLiquidSource(Object levelObj, double x, double y, double z) {
+        if (getLiquid(levelObj, x, y, z) == null) return false;
+
+        IBlockState state = ((World) levelObj).getBlockState(at(x, y, z));
+        return state.getBlock() instanceof GrugBlock || state.getBlock().getMetaFromState(state) == 0;
+    }
+
+    @Override
+    public String levelName(Object levelObj) {
+        return GrugLevelKey.name("", ((World) levelObj).getWorldInfo().getWorldName());
     }
 
     private static UnsupportedOperationException unimplemented(String call) {
@@ -682,6 +828,11 @@ public class Forge1122Adapter implements ModLoaderAdapter {
     public void clearMobEntities(
             Object levelObj, double x1, double y1, double z1, double x2, double y2, double z2) {
         World world = (World) levelObj;
+        for (Entity mob : spawnedMobs) {
+            // What the mob sweep left stands outside the box, and goes wherever it is (#2066).
+            remove(world, mob);
+        }
+        spawnedMobs.clear();
         // A player is not an EntityLiving, so the test player is never in the list.
         for (EntityLiving mob :
                 world.getEntitiesWithinAABB(
