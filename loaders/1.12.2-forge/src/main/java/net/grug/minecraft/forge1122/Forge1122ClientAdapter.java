@@ -52,6 +52,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.EnumHand;
+import net.minecraft.network.play.server.SPacketPlayerPosLook;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.SoundCategory;
 import net.minecraft.util.math.BlockPos;
@@ -69,6 +70,7 @@ import java.awt.image.BufferedImage;
 import java.lang.reflect.Field;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
@@ -85,6 +87,8 @@ import java.util.function.Supplier;
 public class Forge1122ClientAdapter extends Forge1122Adapter {
     private final GrugRenderSettle renderSettle = new GrugRenderSettle();
     private boolean snapped = false;
+    // Whether set_player_position teleported the server's player since the snap.
+    private boolean teleported = false;
     private double savedX, savedY, savedZ;
     private float savedYaw, savedPitch;
 
@@ -609,6 +613,7 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
         savedYaw = player.rotationYaw;
         savedPitch = player.rotationPitch;
         snapped = true;
+        teleported = false;
         player.setPositionAndRotation(
                 GrugTestPlayerSnap.blockCentre(savedX),
                 savedY,
@@ -628,13 +633,24 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
         }
         snapped = false;
         GrugTestPlayerPin.release();
-        // Only a test that moved the player leaves the server's copy far off, which the client's
-        // own movement cannot bring back. A teleport nobody needs would reach the client after the
-        // next test's snap and turn its view.
+        // A test's move teleported the server's player, and those teleports may still be on their
+        // way: one sent after them is what leaves the client at the saved position (#3306). Without
+        // one, only a server copy far off needs it, which the client's own movement cannot bring
+        // back. The view is left alone, since the teleport may arrive after the next test's snap.
         Object server = testPlayer();
-        if (server instanceof EntityPlayerMP
-                && ((EntityPlayerMP) server).getDistanceSq(savedX, savedY, savedZ) > 4.0) {
-            moveServerPlayer(savedX, savedY, savedZ, savedYaw, savedPitch);
+        if (server instanceof EntityPlayerMP) {
+            EntityPlayerMP player = (EntityPlayerMP) server;
+            if (teleported || player.getDistanceSq(savedX, savedY, savedZ) > 4.0) {
+                player.connection.setPlayerLocation(
+                        savedX,
+                        savedY,
+                        savedZ,
+                        0.0F,
+                        0.0F,
+                        EnumSet.of(
+                                SPacketPlayerPosLook.EnumFlags.Y_ROT,
+                                SPacketPlayerPosLook.EnumFlags.X_ROT));
+            }
         }
         onClientThread(
                 () -> {
@@ -831,6 +847,7 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
         if (moved.get() && server instanceof EntityPlayerMP) {
             EntityPlayerMP player = (EntityPlayerMP) server;
             moveServerPlayer(x, y, z, player.rotationYaw, player.rotationPitch);
+            teleported = true;
         }
         return moved.get();
     }
