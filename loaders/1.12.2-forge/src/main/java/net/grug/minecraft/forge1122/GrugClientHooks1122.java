@@ -127,6 +127,7 @@ public final class GrugClientHooks1122 {
     /** Registers the tick with Forge, from the layer's start. */
     public static void install(Map<String, Long> overlayFiles, Map<String, String> overlayMods) {
         GrugOverlayHost.init(overlayFiles, overlayMods);
+        GrugClickBarrier1122.install();
         ClientRegistry.registerKeyBinding(RUN_TESTS_KEY);
         ClientRegistry.registerKeyBinding(FORCE_RESOLUTION_KEY);
         MinecraftForge.EVENT_BUS.register(new GrugClientHooks1122());
@@ -218,6 +219,7 @@ public final class GrugClientHooks1122 {
         if (event.phase != TickEvent.Phase.END || current == null || current.isFinished()) {
             return;
         }
+        GrugClickBarrier1122.apply();
         Object player = GrugCore.getAdapter().testPlayer();
         if (player instanceof EntityPlayerMP) {
             current.tick(player);

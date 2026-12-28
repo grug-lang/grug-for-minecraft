@@ -980,9 +980,12 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
                         }
                     }
                     GuiScreen screen = openScreenFor("click_screen");
-                    return screen != null
-                            && GrugOverlayHost.clickThroughScreen(
-                                    screen, (int) x, (int) y, (int) button);
+                    boolean taken =
+                            screen != null
+                                    && GrugOverlayHost.clickThroughScreen(
+                                            screen, (int) x, (int) y, (int) button);
+                    GrugClickBarrier1122.follow();
+                    return taken;
                 });
     }
 
@@ -994,6 +997,7 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
                     if (screen != null) {
                         GrugOverlayHost.releaseThroughScreen(
                                 screen, (int) x, (int) y, (int) button);
+                        GrugClickBarrier1122.follow();
                     }
                 });
     }
