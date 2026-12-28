@@ -56,6 +56,8 @@ import net.minecraft.inventory.Slot;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.stats.Achievement;
+import net.minecraft.stats.AchievementList;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.ChatComponentText;
 import net.minecraft.util.ResourceLocation;
@@ -90,6 +92,24 @@ public class Forge1710ClientAdapter extends Forge1710Adapter {
 
     /** Parks the integrated server while the runner's tick runs on the client thread. */
     static final GrugServerPark SERVER_PARK = new GrugServerPark();
+
+    /**
+     * Earns every achievement in the client's stat file and drops the toasts, so neither the "Press
+     * 'E' to open your inventory" hint nor an award's popup is drawn over a capture. The player
+     * queues the hint only while the file lacks "Taking Inventory", and a server's statistics
+     * packet pops an award only for one the file lacks. The server's file is left alone, because
+     * unlocking there announces each achievement in chat.
+     */
+    @Override
+    public void markAchievementsEarnedForTest() {
+        Minecraft mc = minecraft();
+        for (Object achievement : AchievementList.achievementList) {
+            mc.thePlayer
+                    .getStatFileWriter()
+                    .func_150873_a(mc.thePlayer, (Achievement) achievement, 1);
+        }
+        mc.guiAchievement.clearAchievements();
+    }
 
     // --- Level and player ---
 
