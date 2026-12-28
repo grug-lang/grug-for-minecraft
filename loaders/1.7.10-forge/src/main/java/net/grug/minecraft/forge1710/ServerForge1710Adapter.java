@@ -99,6 +99,12 @@ public class ServerForge1710Adapter extends Forge1710Adapter {
         return true;
     }
 
+    /** The server jar's Block has no getSelectedBoundingBoxFromPool: only the client's does. */
+    @Override
+    public boolean blockSelectionIsClientOnly() {
+        return true;
+    }
+
     @Override
     @GrugGenerated("a defect in the caller: the runner reads the client level only on a client")
     public Object clientLevel() {
