@@ -1,20 +1,16 @@
-# A block with no texture draws the magenta and black checkerboard on every loader (#3270). The
-# session captures the block with no texture, takes it away, and places coverage_missing_look, whose
-# texture is that checkerboard, at the same spot: the two frames must match. coverage_use is the
-# block with no texture.
+# A block with no model and no texture of its own draws the missing texture (#3270), which
+# coverage_use is. Placing it has to change the frame, and the golden pins what each loader draws.
 before: Option[Screenshot] = Option.new()
-textureless: Option[Screenshot] = Option.new()
 
-# 0 places the textureless block, 1 waits for it to be drawn, 2 for it to be gone, and 3 for the
-# checkerboard block to be drawn.
-step: number = 0
+# The runner tick the block was placed on, and 0 while it is not placed yet.
+placed_tick: number = 0
 
-# The runner tick the step began on, and how many captures it has taken.
-step_tick: number = 0
+# How many captures have already shown the frame from before the block was placed.
 attempts: number = 0
 
 export init(ctx: TestInitContext) {
-    ctx.set_max_ticks(1000)
+    # Eight captures 30 ticks apart, beside the setup and settle.
+    ctx.set_max_ticks(800)
 }
 
 export tick(ctx: TestTickContext) {
@@ -23,57 +19,27 @@ export tick(ctx: TestTickContext) {
         ctx.not_done()
     } else if not ctx.world_settled() {
         ctx.not_done()
-    } else if step == 0 {
+    } else if placed_tick == 0 {
         before.set(ctx.screenshot().capture(400, 120, 880, 600))
         level: Level = ctx.get_client_level()
         origin: Vec3 = ctx.get_origin()
         level.place_block(origin.x(), origin.y() - 1.88, origin.z() + 3, "grug:coverage_use")
-        _next(ctx)
-    } else if ctx.current_tick() < step_tick + 30 {
+        placed_tick = ctx.current_tick()
         ctx.not_done()
-    } else if step == 1 {
-        shot: Screenshot = ctx.screenshot().capture(400, 120, 880, 600)
-        if shot.change_from(before.unwrap()) < 3 {
-            _retry(ctx, "The block with no texture was never drawn.")
-        } else {
-            textureless.set(shot)
-            level: Level = ctx.get_client_level()
-            origin: Vec3 = ctx.get_origin()
-            level.place_block(origin.x(), origin.y() - 1.88, origin.z() + 3, "minecraft:air")
-            _next(ctx)
-        }
-    } else if step == 2 {
-        gone: Screenshot = ctx.screenshot().capture(400, 120, 880, 600)
-        if gone.change_from(before.unwrap()) >= 1 {
-            _retry(ctx, "The removed block was still drawn.")
-        } else {
-            level: Level = ctx.get_client_level()
-            origin: Vec3 = ctx.get_origin()
-            level.place_block(origin.x(), origin.y() - 1.88, origin.z() + 3, "grug:coverage_missing_look")
-            _next(ctx)
-        }
+    } else if ctx.current_tick() < placed_tick + 30 {
+        ctx.not_done()
     } else {
-        look: Screenshot = ctx.screenshot().capture(400, 120, 880, 600)
-        if look.change_from(before.unwrap()) < 3 {
-            _retry(ctx, "The checkerboard block was never drawn.")
+        after: Screenshot = ctx.screenshot().capture(400, 120, 880, 600)
+        # The block covers well over this share of the crop, and a frame without it stays at 0.
+        if after.change_from(before.unwrap()) < 3 {
+            attempts = attempts + 1
+            ctx.assert(attempts < 8, "The block with no texture was never drawn.")
+            placed_tick = ctx.current_tick()
+            ctx.not_done()
         } else {
-            ctx.assert(look.change_from(textureless.unwrap()) < 1, "A block with no texture did not draw the checkerboard.")
+            ctx.screenshot().equals(r"screenshots/block_textureless", 400, 120, 880, 600)
         }
     }
-}
-
-local _next(ctx: TestTickContext) {
-    step = step + 1
-    step_tick = ctx.current_tick()
-    attempts = 0
-    ctx.not_done()
-}
-
-local _retry(ctx: TestTickContext, message: string) {
-    attempts = attempts + 1
-    ctx.assert(attempts < 8, message)
-    step_tick = ctx.current_tick()
-    ctx.not_done()
 }
 
 local _setup(ctx: TestTickContext) {
