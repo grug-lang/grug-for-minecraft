@@ -237,14 +237,17 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
     @Override
     public void onFrameRendered() {
         Minecraft minecraft = minecraft();
-        for (BlockPos pos = GrugChunkGeometry.DEFERRED.poll();
+        // A frame drawn while a test's call waits draws no script geometry, so a section rebuilt
+        // now would be meshed empty under the call's own capture.
+        boolean idle = GrugChunkGeometry.deferredThread == null;
+        for (BlockPos pos = idle ? GrugChunkGeometry.DEFERRED.poll() : null;
                 pos != null;
                 pos = GrugChunkGeometry.DEFERRED.poll()) {
             if (minecraft.world != null) minecraft.world.markBlockRangeForRenderUpdate(pos, pos);
             // A chunk out of view is not rebuilt, so the skipped render() is run below.
             GrugChunkGeometry.RECEIVED.add(pos);
         }
-        for (BlockPos pos = GrugChunkGeometry.RECEIVED.poll();
+        for (BlockPos pos = idle ? GrugChunkGeometry.RECEIVED.poll() : null;
                 pos != null;
                 pos = GrugChunkGeometry.RECEIVED.poll()) {
             if (minecraft.world == null) continue;
