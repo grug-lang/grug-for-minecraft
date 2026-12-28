@@ -10,6 +10,7 @@ import net.grug.minecraft.core.ModLoaderAdapter;
 import net.grug.minecraft.forge1122.block.entity.GrugBlockEntity;
 import net.grug.minecraft.forge1122.client.GrugClientModels1122;
 import net.grug.minecraft.forge1122.client.GrugFrameRenderer;
+import net.grug.minecraft.forge1122.client.GrugFrozenTextures1122;
 import net.grug.minecraft.forge1122.client.GrugModelTextures;
 import net.grug.minecraft.forge1122.client.GrugOverlayHost;
 import net.grug.minecraft.forge1122.client.GrugScreen1122;
@@ -184,6 +185,7 @@ public final class GrugClientHooks1122 {
         Minecraft minecraft = Minecraft.getMinecraft();
         if (event.phase != TickEvent.Phase.END) {
             Forge1122ClientAdapter.holdPlayerForTest(minecraft.player);
+            GrugFrozenTextures1122.freeze(minecraft);
             return;
         }
         Forge1122ClientAdapter.noteClientThread();
