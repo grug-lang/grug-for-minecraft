@@ -1,5 +1,6 @@
 package net.grug.minecraft.ornithe.mixin;
 
+import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.ornithe.client.GrugItemViewDraw;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.inventory.menu.InventoryMenuScreen;
@@ -13,6 +14,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import java.util.List;
 
 /** Draws the {@code tooltip()} of the slot under the pointer on a container screen. */
+@GrugGenerated("a mixin: the game runs its merged body, which JaCoCo does not count here")
 @Mixin(InventoryMenuScreen.class)
 public abstract class ItemTooltipMixin {
 

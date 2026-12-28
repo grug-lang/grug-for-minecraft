@@ -1,5 +1,6 @@
 package net.grug.minecraft.ornithe.mixin;
 
+import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.ornithe.GrugPrimedEntity;
 import net.minecraft.block.Block;
 import net.minecraft.client.render.entity.PrimedTntRenderer;
@@ -11,6 +12,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
 /** Draws a grug primed block as its own block rather than as TNT (#2439). */
+@GrugGenerated("a mixin: the game runs its merged body, which JaCoCo does not count here")
 @Mixin(PrimedTntRenderer.class)
 public class PrimedTntRendererMixin {
     @Redirect(

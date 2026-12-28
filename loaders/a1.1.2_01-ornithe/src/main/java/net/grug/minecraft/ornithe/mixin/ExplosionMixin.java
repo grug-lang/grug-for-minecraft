@@ -1,5 +1,6 @@
 package net.grug.minecraft.ornithe.mixin;
 
+import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugItemEntities;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.ItemEntity;
@@ -13,6 +14,7 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 /**
  * Hands an explosion's hit on a dropped grug item to its {@code entity_exploded} export (#2881).
  */
+@GrugGenerated("a mixin: the game runs its merged body, which JaCoCo does not count here")
 @Mixin(Explosion.class)
 public abstract class ExplosionMixin {
     @Redirect(

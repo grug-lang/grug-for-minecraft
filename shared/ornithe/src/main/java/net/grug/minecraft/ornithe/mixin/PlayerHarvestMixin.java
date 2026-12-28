@@ -2,6 +2,7 @@ package net.grug.minecraft.ornithe.mixin;
 
 import net.grug.minecraft.grug.GrugBlockData;
 import net.grug.minecraft.grug.GrugDeclarations;
+import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugHarvest;
 import net.grug.minecraft.ornithe.block.GrugBlock;
 import net.grug.minecraft.ornithe.item.GrugDeclaredItem;
@@ -23,6 +24,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * game asks the player before it drops a mined block's item, and these versions have no tool
  * classes, so a pickaxe's level is what the vanilla blocks it can mine say it is.
  */
+@GrugGenerated("a mixin: the game runs its merged body, which JaCoCo does not count here")
 @Mixin(PlayerEntity.class)
 public class PlayerHarvestMixin {
     @Inject(method = "canMineBlock", at = @At("HEAD"), cancellable = true)

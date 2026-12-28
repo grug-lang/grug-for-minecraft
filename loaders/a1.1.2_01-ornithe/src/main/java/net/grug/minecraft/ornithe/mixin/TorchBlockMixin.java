@@ -1,5 +1,6 @@
 package net.grug.minecraft.ornithe.mixin;
 
+import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.ornithe.block.GrugBlock;
 import net.minecraft.block.Block;
 import net.minecraft.block.TorchBlock;
@@ -16,6 +17,7 @@ import org.spongepowered.asm.mixin.injection.Redirect;
  * (#2439). Later versions attach only to full cubes. {@code isSolid} itself stays as it is: {@code
  * World.hasSignal} asks it too.
  */
+@GrugGenerated("a mixin: the game runs its merged body, which JaCoCo does not count here")
 @Mixin(TorchBlock.class)
 public class TorchBlockMixin {
 
