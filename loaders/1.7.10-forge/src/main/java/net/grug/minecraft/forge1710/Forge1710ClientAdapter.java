@@ -1,6 +1,8 @@
 package net.grug.minecraft.forge1710;
 
+import net.grug.minecraft.core.GrugForcedNormalization;
 import net.grug.minecraft.core.GrugRenderSettle;
+import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.core.GrugServerPark;
 import net.grug.minecraft.core.GrugTestCamera;
 import net.grug.minecraft.core.GrugTestOrigin;
@@ -10,6 +12,7 @@ import net.grug.minecraft.core.GrugTestPlayerSnap;
 import net.grug.minecraft.core.GrugTestScreens;
 import net.grug.minecraft.core.GrugUseBlockFace;
 import net.grug.minecraft.core.GrugWorldReady;
+import net.grug.minecraft.forge1710.client.GrugBoxRenderer;
 import net.grug.minecraft.forge1710.client.GrugContainer1710;
 import net.grug.minecraft.forge1710.client.GrugOverlayHost;
 import net.grug.minecraft.forge1710.client.GrugOwnedScreenHost;
@@ -33,12 +36,15 @@ import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.client.gui.inventory.GuiContainer;
 import net.minecraft.client.gui.inventory.GuiInventory;
 import net.minecraft.client.renderer.RenderGlobal;
+import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.WorldRenderer;
 import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.Blocks;
+import net.minecraft.inventory.Container;
 import net.minecraft.inventory.IInventory;
+import net.minecraft.inventory.Slot;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.server.MinecraftServer;
@@ -50,6 +56,7 @@ import net.minecraft.world.World;
 
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL12;
 
 import java.awt.image.BufferedImage;
 import java.lang.reflect.Field;
@@ -87,6 +94,17 @@ public class Forge1710ClientAdapter extends Forge1710Adapter {
             return mc.theWorld;
         }
         return server.worldServerForDimension(mc.theWorld.provider.dimensionId);
+    }
+
+    /** A client's own world is named by the server that simulates it, not by the placeholder. */
+    @Override
+    public String levelName(Object levelObj) {
+        MinecraftServer server = integratedServer();
+        World world = (World) levelObj;
+        if (server == null || !world.isRemote) {
+            return super.levelName(levelObj);
+        }
+        return super.levelName(server.worldServerForDimension(world.provider.dimensionId));
     }
 
     @Override
@@ -350,6 +368,81 @@ public class Forge1710ClientAdapter extends Forge1710Adapter {
         }
     }
 
+    /** The capabilities the force found, so the restore puts back exactly that. */
+    private boolean normalizeWasOn;
+
+    private boolean rescaleNormalWasOn;
+
+    /** This version's item draw uses the game's fixed-function lighting. */
+    @Override
+    public boolean canForceNormalizationForTest() {
+        return true;
+    }
+
+    @Override
+    public boolean forceNormalizationForTest() {
+        normalizeWasOn = GL11.glIsEnabled(GL11.GL_NORMALIZE);
+        rescaleNormalWasOn = GL11.glIsEnabled(GL12.GL_RESCALE_NORMAL);
+        GL11.glEnable(GL11.GL_NORMALIZE);
+        GL11.glEnable(GL12.GL_RESCALE_NORMAL);
+        return GL11.glIsEnabled(GL11.GL_NORMALIZE) & GL11.glIsEnabled(GL12.GL_RESCALE_NORMAL);
+    }
+
+    @Override
+    public boolean restoreNormalizationAfterTest() {
+        for (int capability :
+                GrugForcedNormalization.capabilitiesToTurnOff(
+                        normalizeWasOn,
+                        rescaleNormalWasOn,
+                        GL11.GL_NORMALIZE,
+                        GL12.GL_RESCALE_NORMAL)) {
+            GL11.glDisable(capability);
+        }
+        return GrugForcedNormalization.matchesFound(
+                GL11.glIsEnabled(GL11.GL_NORMALIZE),
+                GL11.glIsEnabled(GL12.GL_RESCALE_NORMAL),
+                normalizeWasOn,
+                rescaleNormalWasOn);
+    }
+
+    @Override
+    public boolean normalizationEnabledForTest() {
+        return GL11.glIsEnabled(GL11.GL_NORMALIZE) & GL11.glIsEnabled(GL12.GL_RESCALE_NORMAL);
+    }
+
+    /**
+     * One pass of the game's own mining overlay over the block, at the middle of the break, drawn
+     * from the client's world, which is what a frame draws.
+     */
+    @Override
+    @GrugGenerated("screenshot/GL integration: failure paths a healthy run cannot enter")
+    public boolean miningCrackForTest(Object levelObj, double x, double y, double z) {
+        if (refuseWithoutAClient("TestTickContext.mining_crack")) return false;
+        Minecraft mc = minecraft();
+        int blockX = floor(x);
+        int blockY = floor(y);
+        int blockZ = floor(z);
+        if (mc.thePlayer == null || mc.theWorld.getBlock(blockX, blockY, blockZ) == Blocks.air) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "TestTickContext.mining_crack: There is no block or no player to mine "
+                            + blockX
+                            + ", "
+                            + blockY
+                            + ", "
+                            + blockZ
+                            + " with.");
+            return false;
+        }
+        // Any breaker id no entity has: the entry is taken out again below.
+        int breaker = -1;
+        GrugBoxRenderer.resetOverlayProbe();
+        mc.renderGlobal.destroyBlockPartially(breaker, blockX, blockY, blockZ, 5);
+        mc.renderGlobal.drawBlockDamageTexture(Tessellator.instance, mc.thePlayer, 0.0F);
+        mc.renderGlobal.destroyBlockPartially(breaker, blockX, blockY, blockZ, -1);
+        return GrugBoxRenderer.overlayDrew();
+    }
+
     // --- Settling and frames ---
 
     @Override
@@ -357,6 +450,10 @@ public class Forge1710ClientAdapter extends Forge1710Adapter {
         Minecraft mc = minecraft();
         World world = mc.theWorld;
         if (world == null) {
+            return false;
+        }
+        MinecraftServer server = integratedServer();
+        if (server != null && server.getTickCounter() < sentByServerTick) {
             return false;
         }
         return renderSettle.settledNow(
@@ -762,6 +859,8 @@ public class Forge1710ClientAdapter extends Forge1710Adapter {
                 windowId);
         // Sends the container's contents, which the client reads after the screen above is open.
         container.onCraftGuiOpened(server);
+        // A number saved while nothing drew and no screen was open was never sent (#3133).
+        GrugSavedDataSync.opened(tile);
     }
 
     @Override
@@ -903,45 +1002,127 @@ public class Forge1710ClientAdapter extends Forge1710Adapter {
 
     @Override
     public boolean pressScreenKey(int key, boolean ctrl, boolean shift, boolean release) {
-        GuiScreen screen = openScreenFor("press_screen_key");
+        GuiScreen screen = openScreenFor("press_screen_key", "press");
         return screen != null && GrugOverlayHost.pressKey(screen, key, ctrl, shift, false, release);
     }
 
     @Override
     public boolean pressScreenKeyAltgr(int key) {
-        GuiScreen screen = openScreenFor("press_screen_key_altgr");
+        GuiScreen screen = openScreenFor("press_screen_key_altgr", "press");
         return screen != null && GrugOverlayHost.pressKeyAltgr(screen, key);
     }
 
     @Override
     public boolean scrollScreen(double x, double y, double delta) {
-        GuiScreen screen = openScreenFor("scroll_screen");
+        GuiScreen screen = openScreenFor("scroll_screen", "scroll");
+        if (screen != null) prepareScreenInput(screen);
         return screen != null
                 && GrugOverlayHost.scrollThroughScreen(screen, (int) x, (int) y, delta);
     }
 
     @Override
     public boolean clickScreen(double x, double y, double button) {
-        GuiScreen screen = openScreenFor("click_screen");
-        return screen != null
-                && GrugOverlayHost.clickThroughScreen(screen, (int) x, (int) y, (int) button);
+        GuiScreen screen = openScreenFor("click_screen", "click");
+        if (screen == null) {
+            return false;
+        }
+        prepareScreenInput(screen);
+        boolean taken = GrugOverlayHost.clickThroughScreen(screen, (int) x, (int) y, (int) button);
+        MinecraftServer server = integratedServer();
+        if (server != null) {
+            lastClickServerTick = server.getTickCounter();
+        }
+        return taken;
     }
 
     @Override
     public void releaseScreen(double x, double y, double button) {
-        GuiScreen screen = openScreenFor("release_screen");
+        GuiScreen screen = openScreenFor("release_screen", "release on");
         if (screen != null) {
             GrugOverlayHost.releaseThroughScreen(screen, (int) x, (int) y, (int) button);
         }
     }
 
-    private static GuiScreen openScreenFor(String call) {
-        GuiScreen screen = minecraft().currentScreen;
-        if (screen == null) {
+    private GuiScreen openScreenFor(String call, String verb) {
+        if (!isScreenOpenForTest()) {
             Grug.hostFunctionErrorHappened(
-                    Grug.statePtr, "TestTickContext." + call + ": There is no screen open.");
+                    Grug.statePtr,
+                    "TestTickContext." + call + ": There is no screen open to " + verb + ".");
+            return null;
         }
-        return screen;
+        return minecraft().currentScreen;
+    }
+
+    /** The integrated server's tick a screen was last clicked in. */
+    private int lastClickServerTick = -1;
+
+    /**
+     * Gives the client's open container what the server's holds, so a click is predicted from the
+     * slots a test just wrote rather than from the last sync: a click the server resolves
+     * differently is refused, and so is every click after it until the client has answered. A click
+     * still on its way to the server keeps the client's own slots. A test's click is also never the
+     * second half of a double click, however soon after the last one it is made.
+     */
+    @GrugGenerated("the no-server and not-a-container arms: the screen's own shape")
+    private void prepareScreenInput(GuiScreen screen) {
+        if (!(screen instanceof GuiContainer)) return;
+        forgetLastClick((GuiContainer) screen);
+        MinecraftServer server = integratedServer();
+        if (server == null || server.getTickCounter() == lastClickServerTick) return;
+        EntityPlayer client = minecraft().thePlayer;
+        EntityPlayer owner = serverSide(client);
+        Container held = owner.openContainer;
+        Container shown = client.openContainer;
+        if (owner == client || held.windowId != shown.windowId) return;
+        for (int slot = 0; slot < held.inventorySlots.size(); slot++) {
+            ItemStack stack = ((Slot) held.inventorySlots.get(slot)).getStack();
+            shown.putStackInSlot(slot, stack == null ? null : stack.copy());
+        }
+        ItemStack carried = owner.inventory.getItemStack();
+        client.inventory.setItemStack(carried == null ? null : carried.copy());
+    }
+
+    private static final Field LAST_CLICK_SLOT = lastClickSlotField();
+
+    @GrugGenerated("which of the two names the runtime has is fixed by how it was launched")
+    private static Field lastClickSlotField() {
+        try {
+            Field found;
+            try {
+                found = GuiContainer.class.getDeclaredField("lastClickSlot");
+            } catch (NoSuchFieldException missing) {
+                found = GuiContainer.class.getDeclaredField("field_146998_K");
+            }
+            found.setAccessible(true);
+            return found;
+        } catch (NoSuchFieldException e) {
+            throw new ExceptionInInitializerError(e);
+        }
+    }
+
+    @GrugGenerated("the field is made accessible before it is written, so its catch cannot fire")
+    private static void forgetLastClick(GuiContainer screen) {
+        try {
+            LAST_CLICK_SLOT.set(screen, null);
+        } catch (IllegalAccessException e) {
+            throw Grug.fatal("GuiContainer's last clicked slot cannot be written", e);
+        }
+    }
+
+    /** The integrated server's tick after which a client has what the server wrote. */
+    private int sentByServerTick = 0;
+
+    /**
+     * A redraw follows a write to the server's copy, which the client has only once the server has
+     * ticked and the client has read what it sent, so the world is not settled before that.
+     */
+    @Override
+    public void redraw(Object blockEntity) {
+        super.redraw(blockEntity);
+        MinecraftServer server = integratedServer();
+        if (server != null) {
+            sentByServerTick = server.getTickCounter() + 2;
+        }
     }
 
     @Override
