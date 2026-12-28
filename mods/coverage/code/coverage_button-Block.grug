@@ -125,6 +125,9 @@ local _widgets(entity: BlockEntity, player: Player) {
     layout.add_item(item(resource_location("minecraft:stone")), 0, 8, 100, "Stone|64")
     layout.add_rect(8, 100, 16, 16, Color.rgba(255, 0, 0, 26))
     layout.add_aligned_text("64", 24, 110, Color.rgb(64, 64, 64), 1, 0.5)
+    layout.add_cycle_button("widget_cycle", "C", -18, 8, 16, 16)
+    layout.add_press_grid("widget_grid", -40, 40, 2, 1)
+    layout.add_texture(r"assets/grug/textures/gui/crafting.png", -40, 80, 0, 0, 16, 16)
     layout.open(player, entity)
 }
 

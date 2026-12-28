@@ -24,6 +24,9 @@ export tick(ctx: TestTickContext) {
     ctx.press_screen_key(65, false, false, false)
     _expect(ctx, entity, "widget_field:a", 1, "A field should have the keyboard when its screen opens.")
 
+    ctx.assert(ctx.gui_item_view_item(0, 0).has(), "The view's first cell should hold the stored item.")
+    ctx.assert(ctx.gui_item_view_count(0, 0) == 0, "The record's count is what the slot draws.")
+
     _press(ctx, 16, 26, 2)
     _expect(ctx, entity, "widget_view:2:0", 2, "A middle press on a view record should name the button and the record.")
     _press(ctx, 34, 26, 0)
@@ -72,6 +75,17 @@ export tick(ctx: TestTickContext) {
     ctx.assert(entity.get_saved_number("widget_presses") == presses, "The bare screen should send nothing.")
     _press(ctx, 16, 26, 0)
     _expect(ctx, entity, "widget_view:0:0", presses + 1, "A press on an empty view cell should name index 0.")
+    ctx.close_screen()
+
+    # The full screen again, for the cycle button and the press grid left of the panel.
+    ctx.set_held_item(ctx.get_player(), item(resource_location("minecraft:stick")))
+    ctx.use_block(level, origin.x(), origin.y(), origin.z())
+    ctx.clear_held_item(ctx.get_player())
+    presses = entity.get_saved_number("widget_presses")
+    _press(ctx, -10, 16, 0)
+    _expect(ctx, entity, "widget_cycle:0", presses + 1, "A cycle button should press.")
+    _press(ctx, -14, 48, 0)
+    _expect(ctx, entity, "widget_grid:1:0", presses + 2, "A press grid should name the cell.")
     ctx.close_screen()
 }
 
