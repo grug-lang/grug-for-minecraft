@@ -58,6 +58,7 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.util.text.TextComponentString;
 import net.minecraft.world.World;
+import net.minecraft.world.chunk.Chunk;
 import net.minecraftforge.fml.common.FMLCommonHandler;
 
 import org.lwjgl.input.Keyboard;
@@ -768,7 +769,11 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
     @Override
     public List<String> itemTooltipLines(Object itemObj) {
         ItemStack stack = new ItemStack((Item) itemObj);
-        List<String> raw = stack.getTooltip(minecraft().player, ITooltipFlag.TooltipFlags.NORMAL);
+        ITooltipFlag flag =
+                minecraft().gameSettings.advancedItemTooltips
+                        ? ITooltipFlag.TooltipFlags.ADVANCED
+                        : ITooltipFlag.TooltipFlags.NORMAL;
+        List<String> raw = stack.getTooltip(minecraft().player, flag);
         List<String> lines = new ArrayList<String>(raw.size());
         for (int index = 0; index < raw.size(); index++) {
             String colour = index == 0 ? stack.getRarity().color.toString() : "\u00a77";
@@ -1160,8 +1165,17 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
     @Override
     public boolean clientBlockEntityPresent(double x, double y, double z) {
         BlockPos pos = new BlockPos(floor(x), floor(y), floor(z));
+        // The chunk's map, since World.getTileEntity makes the entity a block is missing.
         return askClientThread(
-                () -> minecraft().world != null && minecraft().world.getTileEntity(pos) != null);
+                () -> {
+                    if (minecraft().world == null) return false;
+                    Chunk chunk =
+                            minecraft()
+                                    .world
+                                    .getChunkProvider()
+                                    .getLoadedChunk(pos.getX() >> 4, pos.getZ() >> 4);
+                    return chunk != null && chunk.getTileEntityMap().containsKey(pos);
+                });
     }
 
     @Override

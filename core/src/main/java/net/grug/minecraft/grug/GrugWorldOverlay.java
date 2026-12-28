@@ -5,6 +5,7 @@ import net.grug.minecraft.core.GrugFrameRequest;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 
 /**
  * The overlay passes that run while no screen is open: a key press in the world, the text drawn on
@@ -601,7 +602,10 @@ public final class GrugWorldOverlay {
             String id,
             boolean down,
             boolean gated) {
-        if (!bindings.deliver(callerMod, id, down, gated)) return;
+        if (bindings.deliver(callerMod, id, down, gated)) ask(scripts, callerMod, id);
+    }
+
+    private static void ask(List<GrugOverlayScripts.Script> scripts, String callerMod, String id) {
         GrugStateLock.lock();
         try {
             openBinding(callerMod, id);
@@ -614,6 +618,24 @@ public final class GrugWorldOverlay {
             }
         } finally {
             GrugStateLock.unlock();
+        }
+    }
+
+    /**
+     * {@link #binding} for a loader whose game queues a binding's presses and hands them out one a
+     * call: the overlays are asked once for each, as {@link GrugKeyBindings#deliverQueued} counts
+     * them.
+     */
+    public static void queuedBinding(
+            List<GrugOverlayScripts.Script> scripts,
+            String callerMod,
+            String id,
+            BooleanSupplier takePress,
+            boolean gated) {
+        for (int press = bindings.deliverQueued(callerMod, id, takePress, gated);
+                press > 0;
+                press--) {
+            ask(scripts, callerMod, id);
         }
     }
 

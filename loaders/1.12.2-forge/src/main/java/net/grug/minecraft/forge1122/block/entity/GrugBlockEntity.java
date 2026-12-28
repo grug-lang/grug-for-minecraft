@@ -27,6 +27,7 @@ import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.ITickable;
 import net.minecraft.util.NonNullList;
 import net.minecraft.util.math.AxisAlignedBB;
+import net.minecraftforge.fml.common.FMLCommonHandler;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -406,11 +407,36 @@ public class GrugBlockEntity extends TileEntity
         return new SPacketUpdateTileEntity(pos, 0, getUpdateTag());
     }
 
+    /**
+     * Marks a joined client's fresh copy as waiting for its data. A client that runs its own server
+     * never waits, as on 1.7.10.
+     */
+    @Override
+    public void validate() {
+        super.validate();
+        GrugSavedDataSync.clientCopyCreated(this, onRemoteServer());
+    }
+
+    @GrugGenerated("a client joined to another process's server, which only the dedicated leg has")
+    private boolean onRemoteServer() {
+        return world != null
+                && world.isRemote
+                && FMLCommonHandler.instance().getMinecraftServerInstance() == null;
+    }
+
+    /** The data a chunk's packet carries for this tile. */
+    @Override
+    public void handleUpdateTag(NBTTagCompound tag) {
+        super.handleUpdateTag(tag);
+        GrugSavedDataSync.clientCopyReceived(this);
+    }
+
     @Override
     public void onDataPacket(NetworkManager network, SPacketUpdateTileEntity packet) {
         // A chunk built while the copy waited for its first data drew none of the block.
         boolean first = GrugSavedDataSync.awaitingFirstData(this);
         readFromNBT(packet.getNbtCompound());
+        GrugSavedDataSync.clientCopyReceived(this);
         if (first || packet.getNbtCompound().getBoolean(REDRAW_TAG)) {
             world.markBlockRangeForRenderUpdate(pos, pos);
         }

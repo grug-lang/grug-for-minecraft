@@ -27,7 +27,9 @@ public final class GrugModsWatcher {
     public static String[] update(Consumer<String> onError) {
         GrugStateLock.lock();
         try {
-            if (Grug.statePtr == 0) return new String[0];
+            // A call suspended in a released wait still borrows the backend's file table, so an
+            // update would panic in the engine: the changes stay queued for a later poll.
+            if (Grug.statePtr == 0 || GrugStateLock.hasSuspendedCall()) return new String[0];
             return updateLocked(onError);
         } finally {
             GrugStateLock.unlock();

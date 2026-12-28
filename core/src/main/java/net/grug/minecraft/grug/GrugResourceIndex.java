@@ -117,6 +117,38 @@ public final class GrugResourceIndex {
         return namespaces;
     }
 
+    /**
+     * Every texture a model JSON under any mod's {@code assets/<namespace>/models} names, as {@code
+     * namespace:path}, for a loader that has to stitch a model's textures itself. A {@code #key}
+     * reference names no file, and a file that is not a model is left to whoever draws it to
+     * report.
+     */
+    public static Set<String> modelTextures(File modsDir) {
+        Set<String> textures = new HashSet<>();
+        for (String namespace : findNamespaces(modsDir)) {
+            for (String path : findResources(modsDir, "assets", namespace, "models")) {
+                File file = findResource(modsDir, "assets", namespace, path);
+                if (path.endsWith(".json")) addTextures(file, textures);
+            }
+        }
+        return textures;
+    }
+
+    private static void addTextures(File model, Set<String> textures) {
+        try (Reader reader =
+                new InputStreamReader(new FileInputStream(model), StandardCharsets.UTF_8)) {
+            JsonElement named = JsonParser.parseReader(reader).getAsJsonObject().get("textures");
+            if (named == null) return;
+            for (Map.Entry<String, JsonElement> entry : named.getAsJsonObject().entrySet()) {
+                String texture = entry.getValue().getAsString();
+                if (texture.startsWith("#")) continue;
+                textures.add(texture.indexOf(':') < 0 ? "minecraft:" + texture : texture);
+            }
+        } catch (IOException | RuntimeException notAModel) {
+            // draw_model and the game's own model loading report a model they cannot read.
+        }
+    }
+
     private static Set<String> namesUnder(File parent) {
         Set<String> names = new HashSet<>();
         File[] dirs = parent.listFiles(File::isDirectory);

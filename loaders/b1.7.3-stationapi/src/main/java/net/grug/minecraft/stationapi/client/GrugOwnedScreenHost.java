@@ -320,7 +320,7 @@ public final class GrugOwnedScreenHost extends Screen implements GrugScreenGeome
         // screen_render is asked after the background and the widgets, so a mod draws its labels
         // and titles on top of them.
         GrugOverlayGeometry geometry =
-                GrugOwnedScreens.renderScreen(screen, width, height, mouseX, mouseY);
+                GrugOwnedScreens.renderScreen(screen, generation, width, height, mouseX, mouseY);
         // screen_render may have closed or reopened the screen too, and neither the old open
         // time's geometry nor its drawn mark belongs to the screen the game shows now (#1885).
         if (!GrugOwnedScreens.stillOpen(screen, generation)) return;

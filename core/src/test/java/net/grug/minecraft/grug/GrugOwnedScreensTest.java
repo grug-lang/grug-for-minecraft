@@ -1870,7 +1870,8 @@ class GrugOwnedScreensTest {
         GrugOwnedScreens.initScreen(screen, 320, 240);
         GrugOwnedScreens.prepareFrame(screen);
         assertTrue(recorder.asked.isEmpty());
-        assertEquals(GrugOverlayGeometry.EMPTY, GrugOwnedScreens.renderScreen(screen, 1, 1, 0, 0));
+        assertEquals(
+                GrugOverlayGeometry.EMPTY, GrugOwnedScreens.renderScreen(screen, 0, 1, 1, 0, 0));
         assertFalse(GrugOwnedScreens.clickScreen(screen, 1, 1, 0, 0, 0, false));
         assertFalse(GrugOwnedScreens.keyScreen(screen, 1, 0, false, false, false));
         assertFalse(GrugOwnedScreens.scrollScreen(screen, 1, 1, 0, 0, 1));
@@ -1886,7 +1887,12 @@ class GrugOwnedScreensTest {
         recorder.asked.clear();
         // The script has no entity handle yet, so its pass reaches no export and answers the
         // empty result rather than failing.
-        GrugOverlayGeometry drawn = GrugOwnedScreens.renderScreen(screen, 1, 1, 0, 0);
+        // A host whose open time has ended asks nothing: a widget's draw reopened the screen.
+        long generation = screen.generation();
+        assertEquals(
+                GrugOverlayGeometry.EMPTY,
+                GrugOwnedScreens.renderScreen(screen, generation - 1, 1, 1, 0, 0));
+        GrugOverlayGeometry drawn = GrugOwnedScreens.renderScreen(screen, generation, 1, 1, 0, 0);
         assertTrue(drawn.items().isEmpty());
         assertFalse(GrugOwnedScreens.clickScreen(screen, 1, 1, 0, 0, 0, false));
         assertFalse(GrugOwnedScreens.keyScreen(screen, 1, 0, false, false, false));
