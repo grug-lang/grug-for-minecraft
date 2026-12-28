@@ -25,6 +25,7 @@ import net.minecraft.network.play.server.SPacketUpdateTileEntity;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.ITickable;
 import net.minecraft.util.NonNullList;
+import net.minecraft.util.math.AxisAlignedBB;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -572,5 +573,55 @@ public class GrugBlockEntity extends TileEntity
             lists.put(listTag.getString("Name"), records);
         }
         GrugSavedLists.replace(this, lists);
+    }
+
+    private long renderFnId = Grug.INVALID_GRUG_EXPORT_FN_ID;
+    private long frameRenderFnId = Grug.INVALID_GRUG_EXPORT_FN_ID;
+    private long boundsFnId = Grug.INVALID_GRUG_EXPORT_FN_ID;
+    private boolean renderFnIdsResolved = false;
+
+    public long getRenderFnId() {
+        resolveRenderFnIds();
+        return renderFnId;
+    }
+
+    public long getFrameRenderFnId() {
+        resolveRenderFnIds();
+        return frameRenderFnId;
+    }
+
+    public long getBoundsFnId() {
+        resolveRenderFnIds();
+        return boundsFnId;
+    }
+
+    /** These are asked for every frame, so they are looked up once. */
+    private void resolveRenderFnIds() {
+        if (renderFnIdsResolved) return;
+        renderFnId = Grug.getExportFnId("BlockEntity", "render");
+        frameRenderFnId = Grug.getExportFnId("BlockEntity", "render_frame");
+        boundsFnId = Grug.getExportFnId("BlockEntity", "render_bounds");
+        renderFnIdsResolved = true;
+    }
+
+    /**
+     * Unbounded for a block that declared its own render bounds, so that the frame renderer visits
+     * it however far its own block is, and culls the declared volume itself.
+     */
+    @Override
+    public double getMaxRenderDistanceSquared() {
+        return declaresRenderBounds() ? Double.MAX_VALUE : super.getMaxRenderDistanceSquared();
+    }
+
+    /** Every other block gets one block of margin, so a frame just past its block is not culled. */
+    @Override
+    public AxisAlignedBB getRenderBoundingBox() {
+        if (declaresRenderBounds()) return INFINITE_EXTENT_AABB;
+        return new AxisAlignedBB(getPos().add(-1, -1, -1), getPos().add(2, 2, 2));
+    }
+
+    private boolean declaresRenderBounds() {
+        Block block = getBlockType();
+        return block instanceof GrugBlock && ((GrugBlock) block).drawsFrameRenderBounds();
     }
 }
