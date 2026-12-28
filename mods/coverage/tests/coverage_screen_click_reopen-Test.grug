@@ -137,6 +137,9 @@ export tick(ctx: TestTickContext) {
 
     if step == 5 {
         ctx.click_screen(40, 20, 0)
+        # Long enough for a client that draws on its own thread to draw the frames a settle needs,
+        # so the negative below cannot pass there by luck (#3303).
+        ctx.stall(200)
         step = 6
         waited = 0
         ctx.not_done()
@@ -145,8 +148,9 @@ export tick(ctx: TestTickContext) {
 
     # The press closed the screen in the previous tick, so the frames that drew it must not answer
     # for the world it revealed (#2071). The host's close notes the screen, which leaves the count
-    # at one on this tick; without that note it is already zero.
-    if waited == 0 {
+    # at one on this tick; without that note it is already zero. 1.12.2-forge and 1.20.6-forge
+    # draw on their own thread, so frames of the world can already have answered there (#3303).
+    if waited == 0 and me.loader_name() != "1.12.2-forge" and me.loader_name() != "1.20.6-forge" {
         ctx.assert(not ctx.world_settled(), "A settle answer built from the frames that drew the closed screen must not outlive it.")
     }
     if not ctx.world_settled() {
