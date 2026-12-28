@@ -5,7 +5,6 @@ import net.grug.minecraft.core.GrugControlFaults;
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugQuietCount;
 import net.grug.minecraft.core.GrugTestCamera;
-import net.grug.minecraft.core.GrugTestOrigin;
 import net.grug.minecraft.core.GrugTestPlayerPin;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugScreenshots;
@@ -127,14 +126,14 @@ public final class GrugControlAlphaClient {
     }
 
     /**
-     * While a run is active, holds this joined client's player where the server's last position
-     * packet put it: the snap, a test's move or a correction. The server cannot do it alone,
-     * because it is frozen inside every forwarded call while this client keeps ticking, so a mob
-     * pushed the player between one camera read and the next (#3294).
+     * While a run is active, holds this joined client's player in the column the server's last
+     * position packet put it in: the snap, a test's move or a correction. The server cannot do it
+     * alone, because it is frozen inside every forwarded call while this client keeps ticking, so a
+     * mob pushed the player between one camera read and the next (#3294).
      */
     public static void holdAtCorrection(PlayerEntity player) {
         if (GrugControlClient.runActiveHere()) {
-            GrugTestPlayerPin.hold(player.x, GrugTestOrigin.feetOfEye(player.y), player.z);
+            GrugTestPlayerPin.holdColumn(player.x, player.z);
         }
     }
 
