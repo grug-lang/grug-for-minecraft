@@ -32,6 +32,7 @@ public final class GrugBlockEntityNbtAccess1122 implements GrugBlockEntityNbt.Ac
         TileEntity loaded = TileEntity.create(world, (NBTTagCompound) compound);
         world.setTileEntity(pos, loaded);
         GrugCore.getAdapter().redraw(loaded);
+        ((Forge1122Adapter) GrugCore.getAdapter()).awaitLoaded(loaded);
     }
 
     @Override

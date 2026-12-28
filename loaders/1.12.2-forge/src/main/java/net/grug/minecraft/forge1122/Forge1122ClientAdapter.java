@@ -41,6 +41,7 @@ import net.minecraft.inventory.IInventory;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.EnumFacing;
@@ -214,10 +215,28 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
      * player holds. The server sends a change at the end of its tick, so a frame drawn before it
      * arrives shows the world as it was.
      */
+    /** The block entity a {@code load_nbt} made whose data the client has not shown yet. */
+    private TileEntity loadedUnseen;
+
+    @Override
+    void awaitLoaded(TileEntity loaded) {
+        loadedUnseen = loaded;
+    }
+
     private boolean blocksArrived(Minecraft minecraft) {
         World simulated = (World) getLevel();
         World drawn = minecraft.world;
         if (simulated == drawn) return true;
+        if (loadedUnseen != null) {
+            TileEntity shown = drawn.getTileEntity(loadedUnseen.getPos());
+            if (!loadedUnseen.isInvalid()
+                    && (shown == null
+                            || !shown.writeToNBT(new NBTTagCompound())
+                                    .equals(loadedUnseen.writeToNBT(new NBTTagCompound())))) {
+                return false;
+            }
+            loadedUnseen = null;
+        }
 
         EntityPlayer player = minecraft.player;
         EntityPlayer serverPlayer = (EntityPlayer) testPlayer();
@@ -390,23 +409,8 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
             return captureFailed(
                     "the window is " + minecraft.displayWidth + "x" + minecraft.displayHeight);
         }
-        if (x1 < 0
-                || y1 < 0
-                || x2 > GrugScreenshots.WIDTH
-                || y2 > GrugScreenshots.HEIGHT
-                || right <= left
-                || bottom <= top) {
-            return captureFailed(
-                    "the rectangle ("
-                            + left
-                            + ","
-                            + top
-                            + ") to ("
-                            + right
-                            + ","
-                            + bottom
-                            + ") is empty or outside the frame");
-        }
+        String bad = GrugScreenshots.rectangleProblem(x1, y1, x2, y2);
+        if (bad != null) return captureFailed(bad);
         // Read from the client tick, after the previous frame was drawn and before the next one,
         // so the frame of interest is the one LWJGL 2 leaves in the back buffer.
         int width = right - left;

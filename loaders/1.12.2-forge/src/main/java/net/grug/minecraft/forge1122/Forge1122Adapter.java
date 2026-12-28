@@ -1002,6 +1002,9 @@ public class Forge1122Adapter implements ModLoaderAdapter {
         tile.readFromNBT(tile.writeToNBT(new NBTTagCompound()));
     }
 
+    /** A dedicated server has no client of its own to wait for. */
+    void awaitLoaded(TileEntity loaded) {}
+
     @Override
     public GrugBlockEntityNbt.Access blockEntityNbt() {
         return blockEntityNbt;

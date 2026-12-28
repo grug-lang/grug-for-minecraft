@@ -1147,7 +1147,9 @@ public final class GrugOverlayHost {
         Entity view = minecraft.getRenderViewEntity();
         if (minecraft.world == null || view == null) return;
         double cameraX = view.lastTickPosX + (view.posX - view.lastTickPosX) * partialTick;
-        double cameraY = view.lastTickPosY + (view.posY - view.lastTickPosY) * partialTick;
+        // The world is drawn about the view entity's feet, and its camera is an eye height above.
+        double originY = view.lastTickPosY + (view.posY - view.lastTickPosY) * partialTick;
+        double cameraY = originY + view.getEyeHeight();
         double cameraZ = view.lastTickPosZ + (view.posZ - view.lastTickPosZ) * partialTick;
         Entity feet = minecraft.player == null ? view : minecraft.player;
         double feetX = feet.posX;
@@ -1204,15 +1206,15 @@ public final class GrugOverlayHost {
                             1.0F);
                     GL11.glVertex3f(
                             (float) (line.x1() - cameraX),
-                            (float) (line.y1() - cameraY),
+                            (float) (line.y1() - originY),
                             (float) (line.z1() - cameraZ));
                     GL11.glVertex3f(
                             (float) (line.x2() - cameraX),
-                            (float) (line.y2() - cameraY),
+                            (float) (line.y2() - originY),
                             (float) (line.z2() - cameraZ));
                 }
                 GL11.glEnd();
-                drawTriangles(triangles, cameraX, cameraY, cameraZ);
+                drawTriangles(triangles, cameraX, originY, cameraZ);
             } finally {
                 GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
                 GL11.glLineWidth(1.0F);
@@ -1245,7 +1247,7 @@ public final class GrugOverlayHost {
     private static void drawTriangles(
             List<GrugWorldOverlay.Triangle> triangles,
             double cameraX,
-            double cameraY,
+            double originY,
             double cameraZ) {
         if (triangles.isEmpty()) return;
         GL11.glEnable(GL11.GL_BLEND);
@@ -1263,7 +1265,7 @@ public final class GrugOverlayHost {
             for (int corner = 0; corner < 3; corner++) {
                 GL11.glVertex3f(
                         (float) (triangle.corner(corner, 0) - cameraX),
-                        (float) (triangle.corner(corner, 1) - cameraY),
+                        (float) (triangle.corner(corner, 1) - originY),
                         (float) (triangle.corner(corner, 2) - cameraZ));
             }
         }
