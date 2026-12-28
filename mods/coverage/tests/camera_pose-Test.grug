@@ -125,6 +125,12 @@ export tick(ctx: TestTickContext) {
     ctx.assert(camera.x() == x, "The camera's x changed between ticks.")
     ctx.assert(camera.y() == y, "The camera's y changed between ticks.")
     ctx.assert(camera.z() == z, "The camera's z changed between ticks.")
+    # The ten pigs stand exactly on the player, and Alpha pushes nothing apart that shares a centre,
+    # so whether they moved the player was down to where they wandered (#3294). One more pig a third
+    # of a block to the side, every tenth tick, pushes for certain.
+    if me.on_dedicated_server() and me.loader_name() == "a1.1.2_01-ornithe" and Math.remainder(ticks, 10.0) == 0.0 {
+        ctx.spawn_mob(level, "Pig", snap_x, snap_y - 1.62, snap_z + 0.3)
+    }
     ticks = ticks + 1
     if ticks < 120 {
         ctx.not_done()
