@@ -216,17 +216,17 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
             Object levelObj, int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
         super.relightRoom(levelObj, minX, minY, minZ, maxX, maxY, maxZ);
         pendingClientRelight = new int[] {minX, minY, minZ, maxX, maxY, maxZ};
-        noteRoomWritten();
+        noteServerWrite();
     }
 
     /** The integrated server's tick after which a client has what the server wrote. */
     private int sentByServerTick = 0;
 
     /**
-     * A room build writes the server's copy, which the client has only once the server has ticked
-     * and the client has read what it sent, so the world is not settled before that.
+     * A room build or a click writes the server's copy, which the client has only once the server
+     * has ticked and the client has read what it sent, so the world is not settled before that.
      */
-    private void noteRoomWritten() {
+    private void noteServerWrite() {
         MinecraftServer server = FMLCommonHandler.instance().getMinecraftServerInstance();
         if (server != null) {
             sentByServerTick = server.getTickCounter() + 2;
@@ -1058,26 +1058,33 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
             for (ItemStack stack : menu.getInventory()) stacks.add(stack.copy());
             carried[0] = ((EntityPlayer) server).inventory.getItemStack().copy();
         }
-        return askClientThread(
-                () -> {
-                    Container shown = minecraft().player.openContainer;
-                    if (windowId != 0 && shown.windowId == windowId) {
-                        for (int slot = 0; slot < stacks.size(); slot++) {
-                            shown.putStackInSlot(slot, stacks.get(slot));
-                        }
-                        minecraft().player.inventory.setItemStack(carried[0]);
-                    }
-                    GuiScreen screen = openScreenFor("click_screen");
-                    // A test's click is never the second half of a double click, which would
-                    // gather the item back to the cursor rather than place it.
-                    if (screen instanceof GuiContainer) forgetLastClick((GuiContainer) screen);
-                    boolean taken =
-                            screen != null
-                                    && GrugOverlayHost.clickThroughScreen(
-                                            screen, (int) x, (int) y, (int) button);
-                    GrugClickBarrier1122.follow();
-                    return taken;
-                });
+        boolean clicked =
+                askClientThread(
+                        () -> {
+                            Container shown = minecraft().player.openContainer;
+                            if (windowId != 0 && shown.windowId == windowId) {
+                                for (int slot = 0; slot < stacks.size(); slot++) {
+                                    shown.putStackInSlot(slot, stacks.get(slot));
+                                }
+                                minecraft().player.inventory.setItemStack(carried[0]);
+                            }
+                            GuiScreen screen = openScreenFor("click_screen");
+                            // A test's click is never the second half of a double click, which
+                            // would
+                            // gather the item back to the cursor rather than place it.
+                            if (screen instanceof GuiContainer)
+                                forgetLastClick((GuiContainer) screen);
+                            boolean taken =
+                                    screen != null
+                                            && GrugOverlayHost.clickThroughScreen(
+                                                    screen, (int) x, (int) y, (int) button);
+                            GrugClickBarrier1122.follow();
+                            return taken;
+                        });
+        // What the click changed, a screen it closed included, is not settled by the frames drawn
+        // while this tick still runs: the server thread ticks far slower than the client draws.
+        noteServerWrite();
+        return clicked;
     }
 
     @Override
