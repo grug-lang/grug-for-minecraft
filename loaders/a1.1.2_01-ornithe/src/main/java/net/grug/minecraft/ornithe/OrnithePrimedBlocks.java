@@ -4,7 +4,6 @@ import net.grug.minecraft.core.GrugPrimedBlocks;
 import net.grug.minecraft.core.GrugTestOrigin;
 import net.grug.minecraft.grug.GrugBlockEvents;
 import net.grug.minecraft.grug.GrugDeclarations;
-import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugItemData;
 import net.grug.minecraft.grug.GrugItemUse;
 import net.grug.minecraft.grug.Vec3;
@@ -20,7 +19,6 @@ import net.minecraft.util.math.Box;
 import net.minecraft.world.World;
 
 /** The primed blocks, dispenser and arrow of Alpha, which has no dispenser of its own (#2439). */
-@GrugGenerated("needs a grug block script, which only a game run has")
 final class OrnithePrimedBlocks implements GrugPrimedBlocks {
     private final OrnitheAdapter adapter;
 

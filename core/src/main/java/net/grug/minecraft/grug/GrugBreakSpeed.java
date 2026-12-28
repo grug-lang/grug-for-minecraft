@@ -16,7 +16,6 @@ public final class GrugBreakSpeed {
     private GrugBreakSpeed() {}
 
     /** The speed the export leaves, which is {@code speed} for a block without one. */
-    @GrugGenerated("needs a grug block script, which only a game run has")
     public static double run(long blockFileId, Object player, double speed, int harvestLevel) {
         long exportFnId = Grug.getExportFnId("Block", "break_speed");
         if (exportFnId == Grug.INVALID_GRUG_EXPORT_FN_ID) return speed;

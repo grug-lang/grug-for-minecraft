@@ -1074,7 +1074,6 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
      * mod's from its language file.
      */
     @Override
-    @GrugGenerated("asks for the name of a registered item, which only a game run has")
     public String itemDisplayName(Object itemObj) {
         String id = itemName(itemObj);
         if (id == null) return null;
@@ -1098,7 +1097,6 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
         return modNames.getProperty("item.grug." + path, modNames.getProperty("tile.grug." + path));
     }
 
-    @GrugGenerated("reads a resource for a registered item, which only a game run has")
     private String vanillaName(String numericId) {
         if (vanillaNames == null) {
             vanillaNames = new java.util.Properties();
@@ -2834,7 +2832,6 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
     }
 
     @Override
-    @GrugGenerated("the no-screen arm: a run measures the screen it just opened")
     public double screenHeightForTest() {
         if (refuseWithoutAClient("TestTickContext.screen_height")) return 0.0;
         Minecraft minecraft = MinecraftInstance.get();
@@ -2842,7 +2839,6 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
     }
 
     @Override
-    @GrugGenerated("the no-screen arm: a run measures the screen it just opened")
     public double terminalRowsForTest() {
         if (refuseWithoutAClient("TestTickContext.gui_terminal_rows")) return 0.0;
         Object screen = MinecraftInstance.get().screen;
@@ -2850,7 +2846,6 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
     }
 
     @Override
-    @GrugGenerated("the no-screen arm: a run reads the screen it just opened")
     public List<GrugItemView> openItemViews() {
         if (refuseWithoutAClient("TestTickContext.gui_item_view_item")) {
             return Collections.emptyList();
@@ -3061,14 +3056,17 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
     }
 
     @Override
-    @GrugGenerated("a CI client drops the effect")
     public void addBolt(Object levelObj, double[] from, double[] to, int rgb) {
         if (getSide() != GrugSide.CLIENT || "true".equals(System.getenv("GRUG_CI"))) return;
+        drawBolt(levelObj, from, to, rgb);
+    }
+
+    @GrugGenerated("a CI client returns before this, so no test reaches the particle")
+    private static void drawBolt(Object levelObj, double[] from, double[] to, int rgb) {
         GrugEffectParticle.bolt((World) levelObj, from, to, rgb);
     }
 
     @Override
-    @GrugGenerated("a CI client drops the effect")
     public void addGlowParticle(
             Object levelObj,
             String texture,
@@ -3079,6 +3077,19 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
             float endSize,
             int ticks) {
         if (getSide() != GrugSide.CLIENT || "true".equals(System.getenv("GRUG_CI"))) return;
+        drawGlow(levelObj, texture, at, velocity, rgb, size, endSize, ticks);
+    }
+
+    @GrugGenerated("a CI client returns before this, so no test reaches the particle")
+    private static void drawGlow(
+            Object levelObj,
+            String texture,
+            double[] at,
+            double[] velocity,
+            int rgb,
+            float size,
+            float endSize,
+            int ticks) {
         GrugEffectParticle.glow((World) levelObj, texture, at, velocity, rgb, size, endSize, ticks);
     }
 
@@ -3380,9 +3391,13 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
     }
 
     @Override
-    @GrugGenerated("a dedicated server draws nothing and a CI client drops the particle")
     public void addColoredDust(Object levelObj, double x, double y, double z, int rgb) {
         if (getSide() != GrugSide.CLIENT || "true".equals(System.getenv("GRUG_CI"))) return;
+        drawDust(levelObj, x, y, z, rgb);
+    }
+
+    @GrugGenerated("a CI client returns before this, so no test reaches the particle")
+    private static void drawDust(Object levelObj, double x, double y, double z, int rgb) {
         GrugDustParticle.spawn((World) levelObj, x, y, z, rgb);
     }
 

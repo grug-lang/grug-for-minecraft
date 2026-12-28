@@ -1,6 +1,5 @@
 package net.grug.minecraft.gui;
 
-import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugItemView;
 
 import java.util.ArrayList;
@@ -23,7 +22,6 @@ public final class GrugGuiWidgets {
     private static final int CELL = 18;
 
     /** A rectangle of another sheet, drawn at a position of the panel. */
-    @GrugGenerated("record-equivalent: a value holder with no decisions")
     public static final class Sheet {
         public final String path;
         public final int x;
@@ -45,7 +43,6 @@ public final class GrugGuiWidgets {
     }
 
     /** A button, or with {@code any} a button or area that takes every mouse button. */
-    @GrugGenerated("record-equivalent: a value holder with no decisions")
     public static final class Button {
         public final String name;
         public final String label;
@@ -86,7 +83,6 @@ public final class GrugGuiWidgets {
     }
 
     /** One press area over a block of 18 pixel cells, which names the cell pressed. */
-    @GrugGenerated("record-equivalent: a value holder with no decisions")
     public static final class PressGrid {
         public final String name;
         public final int x;
@@ -104,7 +100,6 @@ public final class GrugGuiWidgets {
     }
 
     /** The game's scrollbar, a 12 pixel track with its handle at {@code value} of {@code last}. */
-    @GrugGenerated("record-equivalent: a value holder with no decisions")
     public static final class Scrollbar {
         public static final int WIDTH = 12;
         public static final int HANDLE = 15;
@@ -166,7 +161,6 @@ public final class GrugGuiWidgets {
     }
 
     /** One item a filtered slot lists, and how many the filtered slots may hold of it. */
-    @GrugGenerated("record-equivalent: a value holder with no decisions")
     /** One item's icon, drawn with no slot behind it. */
     public static final class Icon {
         /** The game's item, or null on a client that reads it by {@link #itemName}. */

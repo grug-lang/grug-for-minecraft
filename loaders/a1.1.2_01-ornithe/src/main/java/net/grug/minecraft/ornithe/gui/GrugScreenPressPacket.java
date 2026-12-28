@@ -2,7 +2,6 @@ package net.grug.minecraft.ornithe.gui;
 
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugSide;
-import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.ornithe.ServerOrnitheAdapter;
 import net.minecraft.network.PacketHandler;
 import net.minecraft.network.packet.Packet;
@@ -16,8 +15,6 @@ import java.io.IOException;
  * to the block's {@code gui_button} export, and whether shift was held. Registered on both ends as
  * {@link GrugScreenClickPacket} is.
  */
-@GrugGenerated(
-        "the game's packet type: only the dispatch-only multiplayer job opens a GUI on a server")
 public class GrugScreenPressPacket extends Packet {
     /** The next free id after the screen packets. */
     public static final int ID = 157;

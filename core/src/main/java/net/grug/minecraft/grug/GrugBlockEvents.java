@@ -14,12 +14,10 @@ public final class GrugBlockEvents {
     private GrugBlockEvents() {}
 
     /** Whether any block has the export, which spares the work when none does. */
-    @GrugGenerated("needs a grug block script, which only a game run has")
     public static boolean declared(String export) {
         return Grug.getExportFnId("Block", export) != Grug.INVALID_GRUG_EXPORT_FN_ID;
     }
 
-    @GrugGenerated("needs a grug block script, which only a game run has")
     private static boolean call(long blockFileId, String export, Object level, Call call) {
         if (!declared(export)) return false;
         return GrugEntities.callBlockExport(
@@ -30,7 +28,6 @@ public final class GrugBlockEvents {
     }
 
     /** Whether the block ran its {@code exploded} export, and so drops nothing of its own. */
-    @GrugGenerated("needs a grug block script, which only a game run has")
     public static boolean exploded(long blockFileId, Object level, int x, int y, int z) {
         return call(
                 blockFileId,
@@ -39,7 +36,6 @@ public final class GrugBlockEvents {
                 (block, levelId) -> ExportFns.Block_exploded(block, levelId, x, y, z));
     }
 
-    @GrugGenerated("needs a grug block script, which only a game run has")
     public static void projectileHit(
             long blockFileId, Object level, int x, int y, int z, boolean burning) {
         call(
@@ -51,7 +47,6 @@ public final class GrugBlockEvents {
     }
 
     /** Whether the block ran its {@code dispensed} export for the cell ahead of a dispenser. */
-    @GrugGenerated("needs a grug block script, which only a game run has")
     public static boolean dispensed(long blockFileId, Object level, int x, int y, int z) {
         return call(
                 blockFileId,
@@ -60,7 +55,6 @@ public final class GrugBlockEvents {
                 (block, levelId) -> ExportFns.Block_dispensed(block, levelId, x, y, z));
     }
 
-    @GrugGenerated("needs a grug block script, which only a game run has")
     public static void primedTick(long blockFileId, Object level, Object primed) {
         call(
                 blockFileId,
@@ -73,7 +67,6 @@ public final class GrugBlockEvents {
                                 GrugEntities.addEntity(GrugEntityType.PrimedBlock, primed)));
     }
 
-    @GrugGenerated("needs a grug block script, which only a game run has")
     public static void primedExpired(long blockFileId, Object level, Object primed) {
         call(
                 blockFileId,
@@ -87,7 +80,6 @@ public final class GrugBlockEvents {
     }
 
     /** Whether the block may be placed at the cell against the face. */
-    @GrugGenerated("needs a grug block script, which only a game run has")
     public static boolean canPlace(long blockFileId, Object level, int x, int y, int z, int face) {
         PlaceContext context = new PlaceContext();
         call(

@@ -2,7 +2,6 @@ package net.grug.minecraft.ornithe.gui;
 
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugSide;
-import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugStore;
 import net.minecraft.network.PacketHandler;
 import net.minecraft.network.packet.Packet;
@@ -19,7 +18,6 @@ import java.io.UncheckedIOException;
  * item's id, count and damage only, so a client that draws from a stack's data, a tool that hides
  * facades for one, needs this beside them. Only a server sends it.
  */
-@GrugGenerated("the game's packet type: only a joined client's run sends one")
 public class GrugHotbarDataPacket extends Packet {
     /** The GUI packets take 152 to 155 and 157, and the use of a block 156. */
     public static final int ID = 158;

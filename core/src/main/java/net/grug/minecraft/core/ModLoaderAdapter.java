@@ -131,7 +131,6 @@ public interface ModLoaderAdapter {
      * Places one of {@code stack} in the empty or replaceable cell at ({@code x}, {@code y}, {@code
      * z}) as a player clicking {@code face} would (#2439), answering whether one was used up.
      */
-    @GrugGenerated("the default of a loader that cannot place yet; no test reaches it")
     default boolean placeItem(
             Object levelObj, double x, double y, double z, int face, Object stackObj) {
         Grug.hostFunctionErrorHappened(
@@ -140,14 +139,12 @@ public interface ModLoaderAdapter {
     }
 
     /** Draws Level.add_bolt (#2439). */
-    @GrugGenerated("the default of a loader that cannot draw it yet; no test reaches it")
     default void addBolt(Object levelObj, double[] from, double[] to, int rgb) {
         Grug.hostFunctionErrorHappened(
                 Grug.statePtr, "Level.add_bolt is not implemented on this loader yet (#2439).");
     }
 
     /** Draws Level.add_glow_particle (#2439). */
-    @GrugGenerated("the default of a loader that cannot draw it yet; no test reaches it")
     default void addGlowParticle(
             Object levelObj,
             String texture,
@@ -467,25 +464,21 @@ public interface ModLoaderAdapter {
     Object createItemEntity(Object levelObj, double x, double y, double z, Object itemStackObj);
 
     /** The loader's primed blocks, or null while it has none (#2439). */
-    @GrugGenerated("the default arm: a loader without them reports each call")
     default GrugPrimedBlocks primedBlocks() {
         return null;
     }
 
     /** The loader's AE2 player and entity operations, or null while it has none (#2439). */
-    @GrugGenerated("the default arm: a loader without them reports each call")
     default GrugEntityAccess entityAccess() {
         return null;
     }
 
     /** The loader's AE2 world operations, or null while it has none (#2439). */
-    @GrugGenerated("the default arm: a loader without world operations reports each call")
     default GrugWorldAccess worldAccess() {
         return null;
     }
 
     /** The loader's whole-stack operations, or null while it has none (#2439). */
-    @GrugGenerated("the default arm: a loader without stack operations reports each call")
     default GrugStacks stacks() {
         return null;
     }
@@ -824,7 +817,6 @@ public interface ModLoaderAdapter {
      * block and check the orientation the reference derives from the player's view. The runner puts
      * the view back when the test ends.
      */
-    @GrugGenerated("no turn: a loader that has not added it keeps this default")
     default void setPlayerRotationForTest(double yaw, double pitch) {
         throw Grug.fatal("TestTickContext.set_player_rotation is not supported on this loader");
     }
@@ -1803,7 +1795,6 @@ public interface ModLoaderAdapter {
      * around the vertical axis, in degrees, in the game's own convention. Every loader keeps this
      * number itself, so each reads its own field or getting method rather than deriving one.
      */
-    @GrugGenerated("no player yaw: a loader that has not added it keeps this default")
     default double playerYaw(Object player) {
         throw Grug.fatal("Player.yaw is not supported on this loader");
     }
@@ -1812,7 +1803,6 @@ public interface ModLoaderAdapter {
      * The pitch of {@code player} as {@code Player.pitch} answers it: how far up or down the player
      * looks, in degrees, positive looking down as every version of the game keeps it.
      */
-    @GrugGenerated("no player pitch: a loader that has not added it keeps this default")
     default double playerPitch(Object player) {
         throw Grug.fatal("Player.pitch is not supported on this loader");
     }
@@ -2013,26 +2003,22 @@ public interface ModLoaderAdapter {
     }
 
     /** Test only: the height of the open screen in scaled pixels. */
-    @GrugGenerated("default only: the loaders that draw a fitted panel override it")
     default double screenHeightForTest() {
         // Silent, because a geometry read asks every measurement at once.
         return 0.0;
     }
 
     /** Test only: the rows the open screen's fitted panel got, 0 for none. */
-    @GrugGenerated("default only: the loaders that draw a fitted panel override it")
     default double terminalRowsForTest() {
         return 0.0;
     }
 
     /** Test only: the item views of the open screen, as the side that owns their data has them. */
-    @GrugGenerated("default only: the loaders that draw item views override it")
     default java.util.List<net.grug.minecraft.grug.GrugItemView> openItemViews() {
         return java.util.Collections.emptyList();
     }
 
     /** The item an item name names, or null. */
-    @GrugGenerated("asks the game's own registry: a unit test has no game")
     default Object itemByName(String name) {
         for (int index = 0; index < listedItemCount(); index++) {
             Object item = listedItemByIndex(index);

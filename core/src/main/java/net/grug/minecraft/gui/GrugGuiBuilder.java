@@ -620,7 +620,6 @@ public class GrugGuiBuilder {
     }
 
     /** A rectangle of the panel filled with an ARGB color. */
-    @GrugGenerated("value class: the loaders read its fields")
     public static final class RectDef {
         private final int x;
         private final int y;

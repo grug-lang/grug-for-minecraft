@@ -3064,7 +3064,6 @@ public class HostFunctions extends PendingHostFunctions {
                 });
     }
 
-    @GrugGenerated("asks the adapter about the game's own screen: a unit test has no game")
     public static double TestTickContext_gui_item_view_count(
             long contextId, double view, double cell) {
         String method = "TestTickContext.gui_item_view_count";
@@ -3073,7 +3072,6 @@ public class HostFunctions extends PendingHostFunctions {
         return row == null ? 0.0 : row.count;
     }
 
-    @GrugGenerated("asks the adapter about the game's own screen: a unit test has no game")
     public static long TestTickContext_gui_item_view_item(
             long contextId, double view, double cell) {
         String method = "TestTickContext.gui_item_view_item";
@@ -3088,7 +3086,6 @@ public class HostFunctions extends PendingHostFunctions {
                 new GrugOption(GrugEntities.addEntity(GrugEntityType.Item, item)));
     }
 
-    @GrugGenerated("asks the adapter about the game's own screen: a unit test has no game")
     private static GrugItemView.Row itemViewRow(String method, double view, double cell) {
         List<GrugItemView> views = GrugCore.getAdapter().openItemViews();
         if (view < 0 || view >= views.size() || view != Math.floor(view)) {
@@ -3099,13 +3096,11 @@ public class HostFunctions extends PendingHostFunctions {
         return views.get((int) view).rowAt((int) cell);
     }
 
-    @GrugGenerated("asks the adapter about the game's own screen: a unit test has no game")
     public static double TestTickContext_gui_terminal_rows(long contextId) {
         if (!requireTickContext("TestTickContext.gui_terminal_rows", contextId)) return 0.0;
         return GrugScreenCalls.read(GrugCore.getAdapter(), GrugScreenCalls.TERMINAL_ROWS);
     }
 
-    @GrugGenerated("asks the adapter about the game's own screen: a unit test has no game")
     public static double TestTickContext_screen_height(long contextId) {
         if (!requireTickContext("TestTickContext.screen_height", contextId)) return 0.0;
         double height = GrugScreenCalls.read(GrugCore.getAdapter(), GrugScreenCalls.SCREEN_HEIGHT);
@@ -4117,7 +4112,6 @@ public class HostFunctions extends PendingHostFunctions {
      * Reports a category that is not one of the three, or that this version of the game does not
      * have, and answers whether it refused it.
      */
-    @GrugGenerated("reports an argument refusal through the VM, which a unit test has no game for")
     private static boolean rejectMobCategory(String method, String category) {
         if (GrugMobCap.indexOf(category) < 0) {
             Grug.hostFunctionErrorHappened(
@@ -4261,12 +4255,10 @@ public class HostFunctions extends PendingHostFunctions {
         setOptionValue(optionId, value);
     }
 
-    @GrugGenerated("Option.set(bool): $Value is fixed at the Option's declaration")
     public static void Option_set(long optionId, boolean value) {
         setOptionValue(optionId, value);
     }
 
-    @GrugGenerated("Option.set(string): $Value is fixed at the Option's declaration")
     public static void Option_set(long optionId, String value) {
         setOptionValue(optionId, value);
     }
@@ -4639,7 +4631,6 @@ public class HostFunctions extends PendingHostFunctions {
      */
     static Consumer<String> staleIdReport = HostFunctions::reportStaleId;
 
-    @GrugGenerated("a report goes to the live grug state, which a unit test does not have")
     private static void reportStaleId(String message) {
         Grug.hostFunctionErrorHappened(Grug.statePtr, message);
     }
@@ -4799,7 +4790,6 @@ public class HostFunctions extends PendingHostFunctions {
         return valuesEqual(a, b);
     }
 
-    @GrugGenerated("equality: the entity-id branch cannot be produced from grug without crashing")
     private static boolean valuesEqual(Object a, Object b) {
         if (a instanceof Long && b instanceof Long) {
             Long idA = (Long) a;
@@ -4837,7 +4827,6 @@ public class HostFunctions extends PendingHostFunctions {
      * GrugGenerated}; what a unit test drives, and does, is the id guard in the caller and the
      * stale item it reports.
      */
-    @GrugGenerated("gives through the adapter's player: a unit test has no game")
     private static void giveItem(String method, Object item) {
         Object player = playerToGiveTo(method);
         if (player != null) {
@@ -4868,7 +4857,6 @@ public class HostFunctions extends PendingHostFunctions {
      * maximum stack, which the client sends with the give and the server applies as it is, so both
      * sides agree on the size of the stack the test asserts on.
      */
-    @GrugGenerated("gives through the adapter's player: a unit test has no game")
     private static void giveItemStack(String method, Object item) {
         Object player = playerToGiveTo(method);
         if (player == null) return;
@@ -4882,7 +4870,6 @@ public class HostFunctions extends PendingHostFunctions {
      * <p>Both giving functions name themselves in the report, since which one a test called is what
      * tells it which item did not arrive.
      */
-    @GrugGenerated("asks the adapter for its test player: a unit test has no game")
     private static Object playerToGiveTo(String method) {
         Object player = GrugCore.getAdapter().testPlayer();
         if (player == null) {
@@ -5147,7 +5134,6 @@ public class HostFunctions extends PendingHostFunctions {
      * themselves are in {@link #itemIndexProblem} and {@link #itemAtIndexProblem}, which a Java
      * test drives without a game; what is left here is the adapter's own item list.
      */
-    @GrugGenerated("reads the adapter's item list: a unit test has no game")
     public static long item_at(double index) {
         String problem = itemIndexProblem(index);
         if (problem == null) {
@@ -5230,7 +5216,6 @@ public class HostFunctions extends PendingHostFunctions {
      * or the screen changed, which is where the language may have changed under it. Null when this
      * loader has no item list.
      */
-    @GrugGenerated("reads the adapter's item list: a unit test has no game")
     private static List<Integer> searchedItems(String method, String text) {
         ModLoaderAdapter adapter = GrugCore.getAdapter();
         int count = adapter.listedItemCount();
@@ -5327,7 +5312,6 @@ public class HostFunctions extends PendingHostFunctions {
      * How many of the host's listed items the search text lists, in the reference JEI's search
      * syntax (see {@link GrugItemSearch}); an empty text lists them all.
      */
-    @GrugGenerated("reads the adapter's item list: a unit test has no game")
     public static double search_item_count(String text) {
         List<Integer> indexes = searchedItems("search_item_count", text);
         return indexes == null ? 0.0 : indexes.size();
@@ -5337,7 +5321,6 @@ public class HostFunctions extends PendingHostFunctions {
      * The item at index among the items the search text lists, from 0 up to search_item_count minus
      * 1, in the order the host lists its items. An index outside that range is reported.
      */
-    @GrugGenerated("reads the adapter's item list: a unit test has no game")
     public static long search_item_at(String text, double index) {
         List<Integer> indexes = searchedItems("search_item_at", text);
         if (indexes == null) {
@@ -5378,7 +5361,6 @@ public class HostFunctions extends PendingHostFunctions {
     }
 
     /** How many items the host lists, or a refusal for a loader that has no list to enumerate. */
-    @GrugGenerated("reads the adapter's item list: a unit test has no game")
     public static double item_count() {
         int count = GrugCore.getAdapter().listedItemCount();
         if (itemListMissing(count)) {
@@ -5696,7 +5678,6 @@ public class HostFunctions extends PendingHostFunctions {
      * and the transfer handlers name, or the empty string when the port draws no reference recipe
      * for it.
      */
-    @GrugGenerated("reads the adapter's recipe index: a unit test has no game")
     public static String recipe_category_reference(double category) {
         int categories = GrugModRecipes.categoryCount();
         String problem = indexIntoProblem(category, categories, "category");
@@ -5708,7 +5689,6 @@ public class HostFunctions extends PendingHostFunctions {
     }
 
     /** How many items the reference registers as a category's catalysts. */
-    @GrugGenerated("reads the adapter's recipe index: a unit test has no game")
     public static double recipe_catalyst_count(double category) {
         int categories = GrugModRecipes.categoryCount();
         String problem = indexIntoProblem(category, categories, "category");
@@ -5720,7 +5700,6 @@ public class HostFunctions extends PendingHostFunctions {
     }
 
     /** The item at one of a category's catalysts. */
-    @GrugGenerated("reads the adapter's recipe index: a unit test has no game")
     public static long recipe_catalyst_item(double category, double index) {
         int categories = GrugModRecipes.categoryCount();
         String problem = indexIntoProblem(category, categories, "category");
@@ -5750,7 +5729,6 @@ public class HostFunctions extends PendingHostFunctions {
      * for, comma separated, or the empty string when no click area holds the point. The screen's
      * own kind names the table, so a loader with no screen of that kind never answers it.
      */
-    @GrugGenerated("reads the open screen: a unit test has no game")
     public static String screen_click_area(double x, double y) {
         if (!GrugClickAreas.isPosition(x, y)) {
             return "";
@@ -5762,7 +5740,6 @@ public class HostFunctions extends PendingHostFunctions {
      * Why the transfer button cannot move the category's recipe into the open menu, as one of
      * {@link GrugRecipeTransfer}'s state numbers, or 0 when it can.
      */
-    @GrugGenerated("reads the open menu: a unit test has no game")
     public static double container_transfer_state(double category, double recipe) {
         int categories = GrugCore.getAdapter().recipeCategoryCount();
         int recipes = 0;
@@ -5781,7 +5758,6 @@ public class HostFunctions extends PendingHostFunctions {
      * Moves the category's recipe into the open menu, the way the recipe screen's transfer button
      * does, answering whether the reference would have closed its recipe screen for it.
      */
-    @GrugGenerated("reads the open menu: a unit test has no game")
     public static boolean container_transfer(double category, double recipe, boolean max) {
         int categories = GrugCore.getAdapter().recipeCategoryCount();
         int recipes = 0;
@@ -8142,7 +8118,6 @@ public class HostFunctions extends PendingHostFunctions {
         return GrugCore.getAdapter().textWidth(text == null ? "" : text);
     }
 
-    @GrugGenerated("reports an argument refusal through the VM, which a unit test has no game for")
     public static void OverlayRenderContext_draw_item(
             long contextId, long itemId, double count, double x, double y) {
         if (!requireOverlayRenderContext("OverlayRenderContext.draw_item", contextId)) return;
@@ -8182,7 +8157,6 @@ public class HostFunctions extends PendingHostFunctions {
         return null;
     }
 
-    @GrugGenerated("reports an argument refusal through the VM, which a unit test has no game for")
     public static void OverlayRenderContext_draw_text(
             long contextId, String text, double x, double y, long colorId) {
         if (!requireOverlayRenderContext("OverlayRenderContext.draw_text", contextId)) return;
@@ -8201,7 +8175,6 @@ public class HostFunctions extends PendingHostFunctions {
                 color -> GrugOverlay.recordText(text, x, y, ((Color) color).getRGB()));
     }
 
-    @GrugGenerated("reports an argument refusal through the VM, which a unit test has no game for")
     public static void OverlayRenderContext_draw_box(
             long contextId, double x1, double y1, double x2, double y2) {
         if (!requireOverlayRenderContext("OverlayRenderContext.draw_box", contextId)) return;
@@ -8249,7 +8222,6 @@ public class HostFunctions extends PendingHostFunctions {
      * colour is the script's, alpha included, so 255 hides what is under it and a lower alpha
      * shades it.
      */
-    @GrugGenerated("reports an argument refusal through the VM, which a unit test has no game for")
     public static void OverlayRenderContext_draw_fill(
             long contextId, double x1, double y1, double x2, double y2, long colorId) {
         if (!requireOverlayRenderContext("OverlayRenderContext.draw_fill", contextId)) return;
@@ -8739,7 +8711,6 @@ public class HostFunctions extends PendingHostFunctions {
      * left click would delete the stack on the cursor, so this is how an overlay draws that
      * message: the game's own tooltip, in the loader's own version's look.
      */
-    @GrugGenerated("reports an argument refusal through the VM, which a unit test has no game for")
     public static void OverlayRenderContext_draw_tooltip(
             long contextId, String text, double x, double y) {
         if (!requireOverlayRenderContext("OverlayRenderContext.draw_tooltip", contextId)) return;
@@ -8761,7 +8732,6 @@ public class HostFunctions extends PendingHostFunctions {
      * on the slot under the mouse would delete it rather than give another one, so a render pass
      * can tell carrying from empty.
      */
-    @GrugGenerated("asks the adapter about the game's own screen: a unit test has no game")
     public static long OverlayRenderContext_carried_item(long contextId) {
         if (!requireOverlayRenderContext("OverlayRenderContext.carried_item", contextId)) {
             return GrugEntities.addEntity(GrugEntityType.Option, new GrugOption(null));
@@ -8830,7 +8800,6 @@ public class HostFunctions extends PendingHostFunctions {
      * stack the reference deletes on a left click, so an overlay can tell carrying from empty
      * before it decides what the press does.
      */
-    @GrugGenerated("asks the adapter about the game's own screen: a unit test has no game")
     public static long OverlayClickContext_carried_item(long contextId) {
         if (!requireOverlayClickContext("OverlayClickContext.carried_item", contextId)) {
             return GrugEntities.addEntity(GrugEntityType.Option, new GrugOption(null));
@@ -8848,7 +8817,6 @@ public class HostFunctions extends PendingHostFunctions {
      * Clears the item on the mouse cursor of the screen the press is over. The reference deletes
      * the carried stack on a left click over its list rather than giving another item.
      */
-    @GrugGenerated("asks the adapter about the game's own screen: a unit test has no game")
     public static void OverlayClickContext_delete_carried_item(long contextId) {
         if (!requireOverlayClickContext("OverlayClickContext.delete_carried_item", contextId)) {
             return;
@@ -8951,7 +8919,6 @@ public class HostFunctions extends PendingHostFunctions {
         return GrugCore.getAdapter().hudTopInset();
     }
 
-    @GrugGenerated("reports an argument refusal through the VM, which a unit test has no game for")
     public static void OverlayHudContext_add_text(
             long contextId, String text, double x, double y, long colorId) {
         if (!requireHudContext("OverlayHudContext.add_text", contextId)) return;
@@ -9267,7 +9234,6 @@ public class HostFunctions extends PendingHostFunctions {
         return (int) index;
     }
 
-    @GrugGenerated("reports an argument refusal through the VM, which a unit test has no game for")
     public static void OverlayWorldContext_draw_line(
             long contextId,
             double x1,
@@ -9420,7 +9386,6 @@ public class HostFunctions extends PendingHostFunctions {
      * so a key another mod binds by default cannot change that mod's state in a test that never
      * meant to touch it (#1873). The key is the number OverlayWorldKeyContext.key answers.
      */
-    @GrugGenerated("asks the adapter to press a key in the game's world: a unit test has no game")
     public static void TestTickContext_press_world_key(long contextId, double key, boolean ctrl) {
         if (!requireTickContext("TestTickContext.press_world_key", contextId)) return;
         if (!Double.isFinite(key) || key != Math.floor(key) || !GrugWorldKeys.tracked((int) key)) {
@@ -11323,7 +11288,6 @@ public class HostFunctions extends PendingHostFunctions {
      * The one character whose Unicode code point the number is, as text, which is how a mod turns
      * the key code it was given into the character it types.
      */
-    @GrugGenerated("reports an argument refusal through the VM, which a unit test has no game for")
     public static String String_from_character(double code) {
         String problem = characterProblem(code);
         if (problem != null) {
@@ -11420,7 +11384,6 @@ public class HostFunctions extends PendingHostFunctions {
      * The characters of the text from start up to but not including end, counted from 0 in the
      * characters String.length counts.
      */
-    @GrugGenerated("reports an argument refusal through the VM, which a unit test has no game for")
     public static String String_substring(String text, double start, double end) {
         String problem = substringProblem(text, start, end);
         if (problem != null) {

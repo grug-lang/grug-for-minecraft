@@ -1,7 +1,6 @@
 package net.grug.minecraft.ornithe;
 
 import net.grug.minecraft.grug.GrugBlockEvents;
-import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.ornithe.block.GrugBlock;
 import net.minecraft.entity.PrimedTntEntity;
 import net.minecraft.world.World;
@@ -10,7 +9,6 @@ import net.minecraft.world.World;
  * A grug block's primed block (#2439): the game's primed TNT, so it is drawn and saved like one,
  * but whose fuse runs the block's exports instead of exploding.
  */
-@GrugGenerated("needs a grug block script, which only a game run has")
 public final class GrugPrimedEntity extends PrimedTntEntity {
     public final GrugBlock block;
     boolean spawned;

@@ -15,7 +15,6 @@ public final class GrugItemEntities {
      * Whether the dropped stack's item ran the export. An item that ran {@code entity_exploded}
      * keeps its entity undamaged.
      */
-    @GrugGenerated("needs a grug item script, which only a game run has")
     public static boolean run(String export, Object level, Object itemEntity, Object stack) {
         long exportFnId = Grug.getExportFnId("Item", export);
         if (exportFnId == Grug.INVALID_GRUG_EXPORT_FN_ID) return false;

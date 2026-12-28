@@ -1,7 +1,6 @@
 package net.grug.minecraft.ornithe.client;
 
 import net.grug.minecraft.core.GrugControlClient;
-import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.ornithe.GrugStackData;
 import net.grug.minecraft.ornithe.gui.GrugHotbarDataPacket;
 import net.minecraft.client.Minecraft;
@@ -11,7 +10,6 @@ import net.minecraft.item.ItemStack;
  * Puts the hotbar stack data a server sent on this client's own stacks (#2439). The server's next
  * inventory packet replaces those stacks with ones without data, so it is put back every tick.
  */
-@GrugGenerated("client glue: only a joined client receives the packet")
 public final class ClientHotbarData {
     private static volatile Sent sent = null;
 
@@ -45,7 +43,6 @@ public final class ClientHotbarData {
         }
     }
 
-    @GrugGenerated("client glue: only a joined client receives the packet")
     private static final class Sent {
         final int[] itemIds;
         final String[] dataIds;

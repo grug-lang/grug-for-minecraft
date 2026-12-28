@@ -10,7 +10,6 @@ import java.util.Map;
 public final class GrugItemScreens {
     private GrugItemScreens() {}
 
-    @GrugGenerated("needs a grug item script, which only a game run has")
     public static void press(
             Object level, Object player, Object stack, String button, boolean shift) {
         GrugShiftKey.heldAtPress = shift;
@@ -21,13 +20,11 @@ public final class GrugItemScreens {
         }
     }
 
-    @GrugGenerated("needs a grug item script, which only a game run has")
     public static void closed(Object level, Object player, Object stack) {
         run(level, player, stack, null);
     }
 
     /** A null button is the screen closing. */
-    @GrugGenerated("needs a grug item script, which only a game run has")
     private static void run(Object level, Object player, Object stack, String button) {
         ModLoaderAdapter adapter = GrugCore.getAdapter();
         String name = adapter.itemName(adapter.getStackItem(stack));

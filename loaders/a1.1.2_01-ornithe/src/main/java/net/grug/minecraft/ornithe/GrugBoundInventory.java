@@ -1,7 +1,6 @@
 package net.grug.minecraft.ornithe;
 
 import net.grug.minecraft.core.GrugCore;
-import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugStore;
 import net.grug.minecraft.gui.GrugGuiBuilder;
 import net.minecraft.inventory.Inventory;
@@ -73,6 +72,5 @@ public final class GrugBoundInventory implements Inventory {
     }
 
     @Override
-    @GrugGenerated("nothing to mark: a record lives in memory and a block slot writes its own")
     public void markDirty() {}
 }

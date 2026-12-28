@@ -137,7 +137,6 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
     private static final Map<PlayerEntity, ItemStack> CARRIED_ITEMS = new WeakHashMap<>();
 
     @Override
-    @GrugGenerated("server only: the menus are the joined clients'")
     public int viewerCount(Object blockEntity) {
         int count = 0;
         for (GrugAlphaMenu menu : MENUS.values()) {
@@ -213,11 +212,9 @@ public class ServerOrnitheAdapter extends OrnitheAdapter {
      */
     /** A dedicated server draws nothing, and no effect packet exists yet (#2439). */
     @Override
-    @GrugGenerated("draws nothing")
     public void addBolt(Object levelObj, double[] from, double[] to, int rgb) {}
 
     @Override
-    @GrugGenerated("draws nothing")
     public void addGlowParticle(
             Object levelObj,
             String texture,

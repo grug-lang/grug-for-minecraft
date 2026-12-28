@@ -20,7 +20,6 @@ public final class GrugItemView {
     private static final String WHEEL = "\u0000wheel:";
 
     /** One record of the list: what one cell draws. */
-    @GrugGenerated("record-equivalent: a value holder with no decisions")
     public static final class Row {
         public final String itemName;
         public final int damage;

@@ -13,13 +13,11 @@ public final class GrugHarvestDrops {
     private GrugHarvestDrops() {}
 
     /** Whether the game has any block with a {@code harvest} export to run. */
-    @GrugGenerated("needs a grug block script, which only a game run has")
     public static boolean declared() {
         return Grug.getExportFnId("Block", "harvest") != Grug.INVALID_GRUG_EXPORT_FN_ID;
     }
 
     /** The stacks the export drops for the block harvested at the position. */
-    @GrugGenerated("needs a grug block script, which only a game run has")
     public static List<Object> run(long blockFileId, Object level, int x, int y, int z) {
         Context context = new Context();
         GrugEntities.runBlockExport(

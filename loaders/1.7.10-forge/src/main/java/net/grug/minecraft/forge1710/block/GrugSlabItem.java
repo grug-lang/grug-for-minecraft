@@ -1,6 +1,5 @@
 package net.grug.minecraft.forge1710.block;
 
-import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugSlabStairs;
 import net.minecraft.block.Block;
 import net.minecraft.entity.player.EntityPlayer;
@@ -78,7 +77,6 @@ public final class GrugSlabItem extends ItemBlock {
     }
 
     /** The cell the clicked side looks into. */
-    @GrugGenerated("the six sides the game numbers")
     private static int[] beside(int x, int y, int z, int side) {
         int[][] steps = {{0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}};
         return new int[] {x + steps[side][0], y + steps[side][1], z + steps[side][2]};

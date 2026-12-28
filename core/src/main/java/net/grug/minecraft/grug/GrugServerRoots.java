@@ -41,34 +41,29 @@ public final class GrugServerRoots {
     private static final Entities NATIVE =
             new Entities() {
                 @Override
-                @GrugGenerated("the call into the VM: a unit test cannot make a grug entity")
                 public long create(long fileId, List<GrugObject> owner) {
                     return GrugEntities.createEntityWithOwner(fileId, owner, null);
                 }
 
                 @Override
-                @GrugGenerated("the call into the VM: a unit test cannot make a grug entity")
                 public void call(long entityHandle, String function, List<GrugObject> owner) {
                     GrugEntities.callExportFnWithOwner(
                             entityHandle, Grug.getExportFnId("Server", function), owner, null);
                 }
 
                 @Override
-                @GrugGenerated("the call into the VM: a unit test cannot make a grug entity")
                 public void call(long entityHandle, String function, long first, long second) {
                     Grug.callExportFn(
                             entityHandle, Grug.getExportFnId("Server", function), first, second);
                 }
 
                 @Override
-                @GrugGenerated("the call into the VM: a unit test cannot make a grug entity")
                 public void call(long entityHandle, String function, long argument) {
                     Grug.callExportFn(
                             entityHandle, Grug.getExportFnId("Server", function), argument);
                 }
 
                 @Override
-                @GrugGenerated("the call into the VM: a unit test cannot make a grug entity")
                 public void generateChunk(long entityHandle, Object level, int x, int z) {
                     GrugEntities.runWithOwner(
                             new ArrayList<GrugObject>(),
@@ -82,7 +77,6 @@ public final class GrugServerRoots {
                 }
 
                 @Override
-                @GrugGenerated("the call into the VM: a unit test cannot make a grug entity")
                 public void destroy(long entityHandle) {
                     Grug.destroyEntity(entityHandle);
                 }

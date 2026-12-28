@@ -57,7 +57,6 @@ public final class GrugItemUse {
     }
 
     /** A right-click on a block with the item in hand. */
-    @GrugGenerated("needs a grug item script, which only a game run has")
     public static boolean useOnBlock(
             long itemFileId,
             Object level,
@@ -71,13 +70,11 @@ public final class GrugItemUse {
     }
 
     /** A right-click at the air with the item in hand. */
-    @GrugGenerated("needs a grug item script, which only a game run has")
     public static boolean useInAir(long itemFileId, Object level, Object player, Object stack) {
         return run(itemFileId, level, player, stack, null, -1);
     }
 
     /** Runs the item's {@code hit_entity} export, after the hit's own damage. */
-    @GrugGenerated("needs a grug item script, which only a game run has")
     public static void hit(
             long itemFileId, Object level, Object target, Object player, Object stack) {
         long itemHandle = Grug.createEntity(itemFileId);
@@ -94,7 +91,6 @@ public final class GrugItemUse {
         }
     }
 
-    @GrugGenerated("needs a grug item script, which only a game run has")
     private static boolean run(
             long itemFileId, Object level, Object player, Object stack, BlockPos pos, int face) {
         long itemHandle = Grug.createEntity(itemFileId);

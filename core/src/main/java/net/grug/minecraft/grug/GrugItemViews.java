@@ -35,21 +35,18 @@ public final class GrugItemViews {
         return context;
     }
 
-    @GrugGenerated("needs a grug item script, which only a game run has")
     public static Tooltip tooltip(Object stack) {
         Tooltip tooltip = new Tooltip();
         run(stack, "tooltip", GrugEntityType.ItemTooltipContext, tooltip);
         return tooltip;
     }
 
-    @GrugGenerated("needs a grug item script, which only a game run has")
     public static Icon icon(Object stack) {
         Icon icon = new Icon();
         run(stack, "item_icon", GrugEntityType.ItemIconContext, icon);
         return icon;
     }
 
-    @GrugGenerated("needs a grug item script, which only a game run has")
     private static void run(Object stack, String export, GrugEntityType type, Object view) {
         ModLoaderAdapter adapter = GrugCore.getAdapter();
         String name = adapter.itemName(adapter.getStackItem(stack));

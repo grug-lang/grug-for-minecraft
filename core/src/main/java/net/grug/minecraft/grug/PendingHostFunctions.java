@@ -7,7 +7,6 @@ package net.grug.minecraft.grug;
  * implemented, which fails the running test and leaves the game up. A function moves to {@link
  * HostFunctions} when it is implemented, and this class goes with the last of them.
  */
-@GrugGenerated("not implemented yet: each method moves to HostFunctions with its tests (#2439)")
 class PendingHostFunctions {
     public static void ChestLootContext_add(long a0, long a1, double a2, double a3, double a4) {
         unsupported("ChestLootContext.add");
