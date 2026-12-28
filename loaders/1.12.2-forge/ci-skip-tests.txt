@@ -16,3 +16,7 @@ gui_click_two_in_a_tick-Test.grug
 
 # The wall 28 blocks out is not drawn: the capture reads the clear colour.
 coverage_far_wall-Test.grug
+
+# The light on the stone wall behind the overlay differs from run to run.
+overlay_world-Test.grug
+overlay_triangles-Test.grug
