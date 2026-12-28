@@ -26,6 +26,7 @@ import net.grug.minecraft.grug.GrugScreenshots;
 import net.grug.minecraft.grug.Vec3;
 import net.grug.minecraft.gui.GrugGuiBuilder;
 import net.minecraft.block.Block;
+import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.audio.ISound;
 import net.minecraft.client.audio.PositionedSoundRecord;
@@ -47,6 +48,7 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.EnumFacing;
+import net.minecraft.util.EnumHand;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.SoundCategory;
 import net.minecraft.util.math.BlockPos;
@@ -1040,11 +1042,27 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
     }
 
     /**
-     * Not ported yet, as on 1.7.10: the test reads false and skips its other-dimension arm (#3168).
+     * The server's own travel, with no portal built at the far end: a portal would pull the player
+     * back once its countdown ran out.
      */
     @Override
     public boolean setDimensionForTest(String dimension) {
-        return false;
+        GrugLevelKey.Parsed parsed = GrugLevelKey.parse(dimension);
+        Object server = testPlayer();
+        if (parsed == null
+                || !parsed.numbered()
+                || parsed.number() < -1
+                || parsed.number() > 1
+                || !(server instanceof EntityPlayerMP)) {
+            return false;
+        }
+        EntityPlayerMP player = (EntityPlayerMP) server;
+        if (player.dimension != parsed.number()) {
+            player.changeDimension(parsed.number(), (world, entity, yaw) -> {});
+            // The pin would otherwise hold the client at the coordinates of the level it left.
+            GrugTestPlayerPin.retarget(player.posX, player.posY, player.posZ);
+        }
+        return player.dimension == parsed.number();
     }
 
     @Override
@@ -1098,7 +1116,19 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
         EntityPlayer player = (EntityPlayer) testPlayer();
         BlockPos pos = new BlockPos((int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z));
         Block block = world.getBlockState(pos).getBlock();
-        if (block instanceof GrugBlock && ((GrugBlock) block).use(world, pos, player, false)) {
+        IBlockState state = world.getBlockState(pos);
+        if (block instanceof GrugBlock
+                ? ((GrugBlock) block).use(world, pos, player, false)
+                : block.onBlockActivated(
+                        world,
+                        pos,
+                        state,
+                        player,
+                        EnumHand.MAIN_HAND,
+                        EnumFacing.UP,
+                        0.5f,
+                        0.5f,
+                        0.5f)) {
             return;
         }
         ItemStack held = player.getHeldItemMainhand();
