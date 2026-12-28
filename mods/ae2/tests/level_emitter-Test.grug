@@ -43,7 +43,7 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
         } else {
             ctx.assert(bus.get_saved_number("le_emitting_3") == 1, "The default threshold of zero should be met by eight items.")
-            ctx.assert(level.get_redstone_signal(x + 1, y, z + 1) == 15, "The signal beside the emitter's face should be 15.")
+            ctx.assert(level.get_redstone_output(x + 1, y, z, 3) == 15, "The signal out of the emitter's face should be 15.")
             _type_level(ctx, level, x + 1, y, z, 3, 10)
             step = 2
             ctx.not_done()
@@ -51,21 +51,21 @@ export tick(ctx: TestTickContext) {
     } else if step == 2 {
         bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
         ctx.assert(bus.get_saved_number("le_emitting_3") == 0, "Eight items should be under a threshold of ten.")
-        ctx.assert(level.get_redstone_signal(x + 1, y, z + 1) == 0, "The signal beside the emitter's face should be 0.")
+        ctx.assert(level.get_redstone_output(x + 1, y, z, 3) == 0, "The signal out of the emitter's face should be 0.")
         _type_level(ctx, level, x + 1, y, z, 3, 8)
         step = 3
         ctx.not_done()
     } else if step == 3 {
         bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
         ctx.assert(bus.get_saved_number("le_emitting_3") == 1, "Eight items should meet a threshold of eight.")
-        ctx.assert(level.get_redstone_signal(x + 1, y, z + 1) == 15, "The signal beside the emitter's face should be 15.")
+        ctx.assert(level.get_redstone_output(x + 1, y, z, 3) == 15, "The signal out of the emitter's face should be 15.")
         _press(ctx, level, x + 1, y, z, 3, -10, 16)
         step = 4
         ctx.not_done()
     } else if step == 4 {
         bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
         ctx.assert(bus.get_saved_number("le_emitting_3") == 0, "LOW_SIGNAL should turn an emitter off at its threshold.")
-        ctx.assert(level.get_redstone_signal(x + 1, y, z + 1) == 0, "The signal beside the emitter's face should be 0.")
+        ctx.assert(level.get_redstone_output(x + 1, y, z, 3) == 0, "The signal out of the emitter's face should be 0.")
         _press(ctx, level, x + 1, y, z, 3, -10, 16)
         _press(ctx, level, x + 1, y, z, 3, -10, 36)
         _type_level(ctx, level, x + 1, y, z, 3, 1000)

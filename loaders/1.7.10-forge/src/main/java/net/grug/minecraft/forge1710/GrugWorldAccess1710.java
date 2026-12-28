@@ -141,11 +141,6 @@ final class GrugWorldAccess1710 implements GrugWorldAccess {
     }
 
     @Override
-    public int redstoneSignal(Object level, double x, double y, double z) {
-        return ((World) level).getStrongestIndirectPower(floor(x), floor(y), floor(z));
-    }
-
-    @Override
     public boolean isSideSolid(Object level, double x, double y, double z, int face) {
         World world = (World) level;
         Block block = world.getBlock(floor(x), floor(y), floor(z));

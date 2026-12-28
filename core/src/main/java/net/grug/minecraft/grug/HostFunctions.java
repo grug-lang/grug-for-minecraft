@@ -7394,15 +7394,6 @@ public class HostFunctions extends PendingHostFunctions {
                 0.0);
     }
 
-    public static double Level_get_redstone_signal(long levelId, double x, double y, double z) {
-        return withWorld(
-                "Level.get_redstone_signal",
-                "level",
-                levelId,
-                (access, level) -> (double) access.redstoneSignal(level, x, y, z),
-                0.0);
-    }
-
     public static boolean Level_is_side_solid(
             long levelId, double x, double y, double z, double face) {
         if (!wholeUpTo("Level.is_side_solid", "face", face, 5)) return false;

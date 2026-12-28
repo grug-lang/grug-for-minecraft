@@ -174,11 +174,6 @@ final class ForgeWorldAccess implements GrugWorldAccess {
     }
 
     @Override
-    public int redstoneSignal(Object level, double x, double y, double z) {
-        return ((Level) level).getBestNeighborSignal(pos(x, y, z));
-    }
-
-    @Override
     public boolean isSideSolid(Object level, double x, double y, double z, int face) {
         return state(level, x, y, z)
                 .isFaceSturdy((Level) level, pos(x, y, z), Direction.from3DDataValue(face));

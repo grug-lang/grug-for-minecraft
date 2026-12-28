@@ -175,20 +175,6 @@ int redstone_signal_from(long x, long y, long z, int from) {
     struct be* e = be_at(x, y, z);
     return e ? e->out[face_back[from]] : 0;
 }
-static union grug_value Level_get_redstone_signal(ARGS) {
-    long p[3];
-    pos_arg(a, p);
-    static const long d[6][3] = {{0,-1,0},{0,1,0},{-1,0,0},{1,0,0},{0,0,-1},{0,0,1}};
-    int best = 0;
-    for (int i = 0; i < 6; i++) {
-        int s = redstone_signal_from(p[0] + d[i][0], p[1] + d[i][1], p[2] + d[i][2], i);
-        if (s > best) best = s;
-    }
-    // A vanilla source is the full 15 that has_neighbor_signal answers about.
-    if (!best && Level_has_neighbor_signal(gst, a, g)._bool) best = 15;
-    return num(best);
-}
-REGISTER("Level", "get_redstone_signal", Level_get_redstone_signal);
 static union grug_value Level_get_redstone_output(ARGS) {
     UNUSED;
     long p[3];

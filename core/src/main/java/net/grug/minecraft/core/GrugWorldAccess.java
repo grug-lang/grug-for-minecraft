@@ -39,8 +39,6 @@ public interface GrugWorldAccess {
 
     int redstoneOutput(Object level, double x, double y, double z, int face);
 
-    int redstoneSignal(Object level, double x, double y, double z);
-
     boolean isSideSolid(Object level, double x, double y, double z, int face);
 
     void setLight(Object blockEntity, int light);

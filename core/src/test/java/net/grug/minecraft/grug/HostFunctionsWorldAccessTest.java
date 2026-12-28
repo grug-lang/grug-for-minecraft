@@ -106,11 +106,6 @@ class HostFunctionsWorldAccessTest {
         }
 
         @Override
-        public int redstoneSignal(Object level, double x, double y, double z) {
-            return 15;
-        }
-
-        @Override
         public boolean isSideSolid(Object level, double x, double y, double z, int face) {
             return face == 1;
         }
@@ -206,7 +201,6 @@ class HostFunctionsWorldAccessTest {
         assertEquals(64.0, HostFunctions.Level_get_ground_level(level));
         assertEquals(70.0, HostFunctions.Level_get_height(level, 0, 0));
         assertEquals(2.0, HostFunctions.Level_get_redstone_output(level, 0, 0, 0, 2));
-        assertEquals(15.0, HostFunctions.Level_get_redstone_signal(level, 0, 0, 0));
         assertTrue(HostFunctions.Level_is_side_solid(level, 0, 0, 0, 1));
         long be = id(GrugEntityType.BlockEntity, "be");
         HostFunctions.BlockEntity_set_light(be, 7);

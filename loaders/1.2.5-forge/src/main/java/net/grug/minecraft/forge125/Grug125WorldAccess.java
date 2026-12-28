@@ -153,23 +153,6 @@ final class Grug125WorldAccess implements GrugWorldAccess {
     }
 
     @Override
-    public int redstoneSignal(Object level, double x, double y, double z) {
-        int strongest = 0;
-        for (int face = 0; face < 6; face++) {
-            strongest =
-                    Math.max(
-                            strongest,
-                            output(
-                                    (World) level,
-                                    floor(x) + FACES[face][0],
-                                    floor(y) + FACES[face][1],
-                                    floor(z) + FACES[face][2],
-                                    face ^ 1));
-        }
-        return strongest;
-    }
-
-    @Override
     public boolean isSideSolid(Object level, double x, double y, double z, int face) {
         return ((World) level).isBlockSolidOnSide(floor(x), floor(y), floor(z), face);
     }

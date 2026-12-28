@@ -32,7 +32,7 @@ export tick(ctx: TestTickContext) {
         ctx.assert(not ctx.block_collision(level, x, y + 1, z, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0), "A fixture has no collision.")
         ctx.set_held_item(player, item(resource_location("grug:me_light_detecting_fixture")))
         ctx.use_block_face(level, x + 3, y, z, 1)
-        ctx.assert(level.get_redstone_signal(x + 4, y + 1, z) == 0, "No signal before the detector ticks.")
+        ctx.assert(level.get_redstone_output(x + 3, y + 1, z, 5) == 0, "No signal before the detector ticks.")
         # A fixture is no solid face to hang another on, and nothing places a matrix frame.
         ctx.set_held_item(player, item(resource_location("grug:me_charged_quartz_fixture")))
         ctx.use_block_face(level, x, y + 1, z, 1)
@@ -45,7 +45,7 @@ export tick(ctx: TestTickContext) {
     } else if step == 1 {
         ticks = ticks + 1
         # The detector reads the light every 31 ticks, and the light may still be spreading.
-        strength: number = level.get_redstone_signal(x + 4, y + 1, z)
+        strength: number = level.get_redstone_output(x + 3, y + 1, z, 5)
         # The room is sealed, so what the detector reads is its torches' light.
         expected: number = Math.max(0, level.get_light(x + 3, y + 1, z) - 6)
         if ticks < 100 and (strength != expected or strength == 0) {
