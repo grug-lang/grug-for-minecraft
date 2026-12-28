@@ -230,17 +230,16 @@ public class GrugBlock extends BlockContainer {
         // A joined client's copy has no saved data until its first packet.
         if (GrugSavedDataSync.awaitingFirstData(blockEntity)) return state;
 
-        if (Thread.currentThread() == GrugChunkGeometry.deferredThread) {
-            GrugChunkGeometry.DEFERRED.add(pos.toImmutable());
-            return state;
-        }
-
         GrugGeometry[] drawn = new GrugGeometry[1];
         // Chunks compile on worker threads, and a block entity's init moves process-wide state
         // around its call into the VM.
         GrugEntities.runLocked(
                 () -> {
-                    if (!blockEntity.isInvalid()) {
+                    // Asked with the lock held: this thread may have waited for it since before a
+                    // test's call started waiting on it, and would draw inside that call.
+                    if (Thread.currentThread() == GrugChunkGeometry.deferredThread) {
+                        GrugChunkGeometry.DEFERRED.add(pos.toImmutable());
+                    } else if (!blockEntity.isInvalid()) {
                         drawn[0] =
                                 GrugBlockGeometry.draw(
                                         blockEntity.getGrugEntityHandle(),
