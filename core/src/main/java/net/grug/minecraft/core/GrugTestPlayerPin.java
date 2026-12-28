@@ -57,7 +57,7 @@ public final class GrugTestPlayerPin {
 
     /**
      * A test moved the player on purpose, so the held position moves with them, height included;
-     * with nothing held (a joined client, whose server owns the snap) it holds nothing.
+     * with nothing held it holds nothing.
      */
     public static void retarget(double x, double y, double z) {
         if (target != null) {
