@@ -256,7 +256,7 @@ static union grug_value GUI_add_button(ARGS) {
     UNUSED;
     struct gui* gu = gui_of(a[0]._id, "GUI.add_button");
     if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:29Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
-    if (gui_full(gu->nbuttons, "GUI.add_button", "buttons")) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:29Z: the priority screen's nine buttons are the most a committed mod adds, so no test reaches 64
+    if (gui_full(gu->nbuttons, "GUI.add_button", "buttons")) return none();
     double x = a[3]._number, y = a[4]._number, w = a[5]._number, h = a[6]._number;
     if (!isfinite(x) || !isfinite(y)) return fail("GUI.add_button: The position has to be finite in both directions, and x and y were %g and %g.", x, y);
     if (!is_whole(w) || w < 1 || w > 4096) return fail("GUI.add_button: The width has to be a whole number from 1 to 4096, and was %g.", w);
@@ -333,7 +333,9 @@ REGISTER("GUI", "add_ticker", GUI_add_ticker);
 // GUI.add_item, GUI.add_aligned_text, GUI.add_rect and GUI.add_overlay_rect draw alone, which the host cannot observe.
 static union grug_value GUI_add_item(ARGS) {
     UNUSED;
-    gui_of(a[0]._id, "GUI.add_item");
+    struct gui* gu = gui_of(a[0]._id, "GUI.add_item");
+    if (gui_full(gu->nicons, "GUI.add_item", "icons")) return none();
+    gu->nicons++;
     return none();
 }
 REGISTER("GUI", "add_item", GUI_add_item);
@@ -354,7 +356,9 @@ static union grug_value GUI_add_rect(ARGS) {
 REGISTER("GUI", "add_rect", GUI_add_rect);
 static union grug_value GUI_add_overlay_rect(ARGS) {
     UNUSED;
-    gui_of(a[0]._id, "GUI.add_overlay_rect");
+    struct gui* gu = gui_of(a[0]._id, "GUI.add_overlay_rect");
+    if (gui_full(gu->noverlay_rects, "GUI.add_overlay_rect", "overlay rectangles")) return none();
+    gu->noverlay_rects++;
     return none();
 }
 REGISTER("GUI", "add_overlay_rect", GUI_add_overlay_rect);
@@ -500,12 +504,12 @@ static union grug_value GUI_add_image(ARGS) {
     return none();
 }
 REGISTER("GUI", "add_image", GUI_add_image);
-// add_texture: an image from another sheet, counted with the images the screen draws.
+// add_texture: an image from another sheet.
 static union grug_value GUI_add_texture(ARGS) {
     UNUSED;
     struct gui* gu = gui_of(a[0]._id, "GUI.add_texture");
-    if (!gu || gui_full(gu->nimages, "GUI.add_texture", "images")) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-25T00:30Z: grug type-checks a GUI and the security screen's ten icons are the most a committed mod adds, so no test takes either refusal
-    gu->nimages++;
+    if (gui_full(gu->nsheets, "GUI.add_texture", "textures")) return none();
+    gu->nsheets++;
     return none();
 }
 REGISTER("GUI", "add_texture", GUI_add_texture);
