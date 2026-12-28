@@ -2355,9 +2355,10 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
 
     /**
      * Puts the player back on the pose the snap, or the last {@code set_player_position}, gave
-     * them, once per client tick at its head. Whatever moved them since, a crowd of mobs pushing or
-     * hitting them, would otherwise move the camera a capture is drawn from (#1580). The velocity
-     * goes too, because the game moves the player by the velocity the previous tick ended with.
+     * them, at the head and the tail of each client tick. Whatever moved them since, a crowd of
+     * mobs pushing or hitting them, would otherwise move the camera a capture is drawn from
+     * (#1580). The velocity goes too, because the game moves the player by the velocity the
+     * previous tick ended with.
      *
      * <p>The height is the feet the pose names: the height the snap found, or the feet a test's
      * move carried. This version's {@code y} is the eye, so the feet are lifted by the game's eye

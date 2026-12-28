@@ -1,0 +1,24 @@
+package net.grug.minecraft.ornithe.mixin;
+
+import net.grug.minecraft.ornithe.control.GrugControlAlphaClient;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.network.handler.ClientNetworkHandler;
+import net.minecraft.network.packet.PlayerMovePacket;
+
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+/** Tells a joined client where the server has just put its player, so a test run can hold it. */
+@Mixin(ClientNetworkHandler.class)
+public abstract class ClientNetworkHandlerMixin {
+
+    @Shadow private Minecraft minecraft;
+
+    @Inject(method = "handlePlayerMove", at = @At("TAIL"))
+    private void grug$holdAtCorrection(PlayerMovePacket packet, CallbackInfo ci) {
+        GrugControlAlphaClient.holdAtCorrection(minecraft.player);
+    }
+}

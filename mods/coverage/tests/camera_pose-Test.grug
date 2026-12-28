@@ -57,8 +57,8 @@ export tick(ctx: TestTickContext) {
         snap_z = origin.z()
         # Ten pigs on the player: each overlaps them, so each pushes them every tick, on every
         # loader whose client holds its player at the snap (#1580).
-        # A dedicated server holds the player's x and z only on a1 so far (the joined client's camera
-        # follows the server's copy), so the other loaders' dedicated legs run without the crowd.
+        # Only a1 holds the x and z of a dedicated server's player and of its joined client so far
+        # (#3294), so the other loaders' dedicated legs run without the crowd.
         crowd = 10
         if me.on_dedicated_server() and me.loader_name() != "a1.1.2_01-ornithe" {
             crowd = 0
