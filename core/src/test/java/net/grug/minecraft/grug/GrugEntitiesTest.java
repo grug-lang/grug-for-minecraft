@@ -3,6 +3,7 @@ package net.grug.minecraft.grug;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.AfterEach;
@@ -150,5 +151,59 @@ class GrugEntitiesTest {
 
         assertNull(GrugEntities.entityData.get(ENTITY_ID));
         assertEquals(0, owner.size());
+    }
+
+    @Test
+    void releasesWhatABlockExportRootedOnceItReturns() {
+        List<Long> destroyed = new ArrayList<>();
+        long[] levelId = new long[1];
+
+        boolean answer =
+                GrugEntities.callBlockExport(
+                        () -> ENTITY_ID,
+                        destroyed::add,
+                        false,
+                        blockHandle -> {
+                            levelId[0] = GrugEntities.addEntity(GrugEntityType.Level, new Object());
+                            assertEquals(1, GrugEntities.rootedCount());
+                            return true;
+                        });
+
+        assertTrue(answer);
+        assertTrue(levelId[0] >= HOST_ENTITY_ID_FLOOR);
+        assertEquals(0, GrugEntities.retainedFnEntities.size(), "nothing outlives the call");
+        assertSame(GrugEntities.retainedFnEntities, GrugEntities.fnEntities);
+        assertEquals(List.of(ENTITY_ID), destroyed);
+    }
+
+    @Test
+    void restoresTheRootListWhenABlockExportThrows() {
+        List<Long> destroyed = new ArrayList<>();
+
+        assertThrows(
+                IllegalStateException.class,
+                () ->
+                        GrugEntities.callBlockExport(
+                                () -> ENTITY_ID,
+                                destroyed::add,
+                                false,
+                                blockHandle -> {
+                                    throw new IllegalStateException();
+                                }));
+
+        assertSame(GrugEntities.retainedFnEntities, GrugEntities.fnEntities);
+        assertEquals(List.of(ENTITY_ID), destroyed);
+    }
+
+    @Test
+    void runsNoExportForABlockWhoseScriptMadeNoEntity() {
+        List<Long> destroyed = new ArrayList<>();
+
+        String answer =
+                GrugEntities.callBlockExport(
+                        () -> 0L, destroyed::add, "none", blockHandle -> "ran");
+
+        assertEquals("none", answer);
+        assertTrue(destroyed.isEmpty());
     }
 }

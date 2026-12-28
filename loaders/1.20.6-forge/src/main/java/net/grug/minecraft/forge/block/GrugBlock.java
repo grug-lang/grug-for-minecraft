@@ -171,12 +171,13 @@ public class GrugBlock extends Block implements EntityBlock {
     public void onRemove(
             BlockState state, Level level, BlockPos pos, BlockState newState, boolean isMoving) {
         if (!state.is(newState.getBlock())) {
-            long blockHandle = Grug.createEntity(this.blockFileId);
-            if (blockHandle != 0) {
-                long worldId = GrugEntities.addEntity(GrugEntityType.Level, level);
-                ExportFns.Block_on_break(blockHandle, worldId, pos.getX(), pos.getY(), pos.getZ());
-                Grug.destroyEntity(blockHandle);
-            }
+            GrugEntities.runBlockExport(
+                    this.blockFileId,
+                    blockHandle -> {
+                        long worldId = GrugEntities.addEntity(GrugEntityType.Level, level);
+                        ExportFns.Block_on_break(
+                                blockHandle, worldId, pos.getX(), pos.getY(), pos.getZ());
+                    });
             super.onRemove(state, level, pos, newState, isMoving);
         }
     }
@@ -197,14 +198,14 @@ public class GrugBlock extends Block implements EntityBlock {
             ItemStack stack) {
         super.setPlacedBy(level, pos, state, placer, stack);
         if (!level.isClientSide() && isPlayer(placer)) {
-            long blockHandle = Grug.createEntity(this.blockFileId);
-            if (blockHandle != 0) {
-                long worldId = GrugEntities.addEntity(GrugEntityType.Level, level);
-                long playerId = GrugEntities.addEntity(GrugEntityType.Player, placer);
-                ExportFns.Block_placed(
-                        blockHandle, worldId, pos.getX(), pos.getY(), pos.getZ(), playerId);
-                Grug.destroyEntity(blockHandle);
-            }
+            GrugEntities.runBlockExport(
+                    this.blockFileId,
+                    blockHandle -> {
+                        long worldId = GrugEntities.addEntity(GrugEntityType.Level, level);
+                        long playerId = GrugEntities.addEntity(GrugEntityType.Player, placer);
+                        ExportFns.Block_placed(
+                                blockHandle, worldId, pos.getX(), pos.getY(), pos.getZ(), playerId);
+                    });
         }
     }
 
@@ -241,33 +242,33 @@ public class GrugBlock extends Block implements EntityBlock {
         // made the prediction replace the server's hand before the server ran the same click
         // (c13d382a6). Unlike placed, this export is not server logic.
         boolean client = level.isClientSide();
-        long blockHandle = Grug.createEntity(this.blockFileId);
-        if (blockHandle != 0) {
-            long worldId = GrugEntities.addEntity(GrugEntityType.Level, level);
-            long playerId = GrugEntities.addEntity(GrugEntityType.Player, player);
-            boolean handled =
-                    client
-                            ? GrugBlockUse.useAsClientPrediction(
-                                    blockHandle,
-                                    worldId,
-                                    pos.getX(),
-                                    pos.getY(),
-                                    pos.getZ(),
-                                    playerId)
-                            : GrugBlockUse.use(
-                                    blockHandle,
-                                    worldId,
-                                    pos.getX(),
-                                    pos.getY(),
-                                    pos.getZ(),
-                                    playerId);
-            Grug.destroyEntity(blockHandle);
-
-            if (handled) {
-                // The client's answer consumes the click so the game does not also use the held
-                // item, and the server's answer is what its own click had to give.
-                return InteractionResult.sidedSuccess(client);
-            }
+        boolean handled =
+                GrugEntities.callBlockExport(
+                        this.blockFileId,
+                        false,
+                        blockHandle -> {
+                            long worldId = GrugEntities.addEntity(GrugEntityType.Level, level);
+                            long playerId = GrugEntities.addEntity(GrugEntityType.Player, player);
+                            return client
+                                    ? GrugBlockUse.useAsClientPrediction(
+                                            blockHandle,
+                                            worldId,
+                                            pos.getX(),
+                                            pos.getY(),
+                                            pos.getZ(),
+                                            playerId)
+                                    : GrugBlockUse.use(
+                                            blockHandle,
+                                            worldId,
+                                            pos.getX(),
+                                            pos.getY(),
+                                            pos.getZ(),
+                                            playerId);
+                        });
+        if (handled) {
+            // The client's answer consumes the click so the game does not also use the held
+            // item, and the server's answer is what its own click had to give.
+            return InteractionResult.sidedSuccess(client);
         }
         return super.useWithoutItem(state, level, pos, player, hit);
     }

@@ -423,6 +423,9 @@ REGISTER("Test", "registers_mod_recipes", Test_registers_mod_recipes);
 // a joined client's copy, or drive a server-held list) return early here: a pass that asked is STUBBED.
 static union grug_value Test_on_dedicated_server(ARGS) { UNUSED; stubbed = true; return boolean(false); }
 REGISTER("Test", "on_dedicated_server", Test_on_dedicated_server);
+// The toy host roots no host entities, so a test that compares two counts (#3269) is STUBBED.
+static union grug_value Test_count_rooted_entities(ARGS) { UNUSED; stubbed = true; return num(0); }
+REGISTER("TestTickContext", "count_rooted_entities", Test_count_rooted_entities);
 // Whether this loader calls a block's placed export when a player places the block (#1558). The toy
 // host places a block item through the client's own right click in TestTickContext.use_block, which
 // runs the block's placed export once the block and its block entity are in the world, as the

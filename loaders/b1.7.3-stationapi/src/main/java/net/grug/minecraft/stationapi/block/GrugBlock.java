@@ -169,27 +169,29 @@ public class GrugBlock extends TemplateBlockWithEntity {
 
     @Override
     public boolean onUse(World world, int x, int y, int z, PlayerEntity player) {
-        long blockHandle = Grug.createEntity(this.blockFileId);
-        if (blockHandle != 0) {
-            long worldId = GrugEntities.addEntity(GrugEntityType.Level, world);
-            long playerId = GrugEntities.addEntity(GrugEntityType.Player, player);
-            boolean handled = GrugBlockUse.use(blockHandle, worldId, x, y, z, playerId);
-            Grug.destroyEntity(blockHandle);
-            if (handled) {
-                return true;
-            }
+        boolean handled =
+                GrugEntities.callBlockExport(
+                        this.blockFileId,
+                        false,
+                        blockHandle -> {
+                            long worldId = GrugEntities.addEntity(GrugEntityType.Level, world);
+                            long playerId = GrugEntities.addEntity(GrugEntityType.Player, player);
+                            return GrugBlockUse.use(blockHandle, worldId, x, y, z, playerId);
+                        });
+        if (handled) {
+            return true;
         }
         return super.onUse(world, x, y, z, player);
     }
 
     @Override
     public void onBreak(World world, int x, int y, int z) {
-        long blockHandle = Grug.createEntity(this.blockFileId);
-        if (blockHandle != 0) {
-            long worldId = GrugEntities.addEntity(GrugEntityType.Level, world);
-            ExportFns.Block_on_break(blockHandle, worldId, x, y, z);
-            Grug.destroyEntity(blockHandle);
-        }
+        GrugEntities.runBlockExport(
+                this.blockFileId,
+                blockHandle -> {
+                    long worldId = GrugEntities.addEntity(GrugEntityType.Level, world);
+                    ExportFns.Block_on_break(blockHandle, worldId, x, y, z);
+                });
         super.onBreak(world, x, y, z);
     }
 
@@ -205,13 +207,13 @@ public class GrugBlock extends TemplateBlockWithEntity {
         if (world.isRemote || !isPlayer(placer)) {
             return;
         }
-        long blockHandle = Grug.createEntity(this.blockFileId);
-        if (blockHandle != 0) {
-            long worldId = GrugEntities.addEntity(GrugEntityType.Level, world);
-            long playerId = GrugEntities.addEntity(GrugEntityType.Player, placer);
-            ExportFns.Block_placed(blockHandle, worldId, x, y, z, playerId);
-            Grug.destroyEntity(blockHandle);
-        }
+        GrugEntities.runBlockExport(
+                this.blockFileId,
+                blockHandle -> {
+                    long worldId = GrugEntities.addEntity(GrugEntityType.Level, world);
+                    long playerId = GrugEntities.addEntity(GrugEntityType.Player, placer);
+                    ExportFns.Block_placed(blockHandle, worldId, x, y, z, playerId);
+                });
     }
 
     @GrugGenerated(

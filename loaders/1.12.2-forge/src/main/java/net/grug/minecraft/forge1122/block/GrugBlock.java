@@ -140,14 +140,14 @@ public class GrugBlock extends BlockContainer {
 
     /** Runs the script's {@code placed} for a player's placement in the world that owns it. */
     public void placed(World world, BlockPos pos, EntityPlayer placer) {
-        long blockHandle = Grug.createEntity(blockFileId);
-        if (blockHandle != 0) {
-            long worldId = GrugEntities.addEntity(GrugEntityType.Level, world);
-            long playerId = GrugEntities.addEntity(GrugEntityType.Player, placer);
-            ExportFns.Block_placed(
-                    blockHandle, worldId, pos.getX(), pos.getY(), pos.getZ(), playerId);
-            Grug.destroyEntity(blockHandle);
-        }
+        GrugEntities.runBlockExport(
+                blockFileId,
+                blockHandle -> {
+                    long worldId = GrugEntities.addEntity(GrugEntityType.Level, world);
+                    long playerId = GrugEntities.addEntity(GrugEntityType.Player, placer);
+                    ExportFns.Block_placed(
+                            blockHandle, worldId, pos.getX(), pos.getY(), pos.getZ(), playerId);
+                });
     }
 
     @Override
@@ -169,21 +169,20 @@ public class GrugBlock extends BlockContainer {
 
     /** Runs the script's {@code use}, or with {@code prediction} only asks what it would answer. */
     public boolean use(World world, BlockPos pos, EntityPlayer player, boolean prediction) {
-        long blockHandle = Grug.createEntity(blockFileId);
-        if (blockHandle == 0) return false;
-
-        long worldId = GrugEntities.addEntity(GrugEntityType.Level, world);
-        long playerId = GrugEntities.addEntity(GrugEntityType.Player, player);
-        int x = pos.getX();
-        int y = pos.getY();
-        int z = pos.getZ();
-        boolean handled =
-                prediction
-                        ? GrugBlockUse.useAsClientPrediction(
-                                blockHandle, worldId, x, y, z, playerId)
-                        : GrugBlockUse.use(blockHandle, worldId, x, y, z, playerId);
-        Grug.destroyEntity(blockHandle);
-        return handled;
+        return GrugEntities.callBlockExport(
+                blockFileId,
+                false,
+                blockHandle -> {
+                    long worldId = GrugEntities.addEntity(GrugEntityType.Level, world);
+                    long playerId = GrugEntities.addEntity(GrugEntityType.Player, player);
+                    int x = pos.getX();
+                    int y = pos.getY();
+                    int z = pos.getZ();
+                    return prediction
+                            ? GrugBlockUse.useAsClientPrediction(
+                                    blockHandle, worldId, x, y, z, playerId)
+                            : GrugBlockUse.use(blockHandle, worldId, x, y, z, playerId);
+                });
     }
 
     public int getInventorySize() {
@@ -213,12 +212,13 @@ public class GrugBlock extends BlockContainer {
      */
     @Override
     public void breakBlock(World world, BlockPos pos, IBlockState state) {
-        long blockHandle = Grug.createEntity(this.blockFileId);
-        if (blockHandle != 0) {
-            long worldId = GrugEntities.addEntity(GrugEntityType.Level, world);
-            ExportFns.Block_on_break(blockHandle, worldId, pos.getX(), pos.getY(), pos.getZ());
-            Grug.destroyEntity(blockHandle);
-        }
+        GrugEntities.runBlockExport(
+                this.blockFileId,
+                blockHandle -> {
+                    long worldId = GrugEntities.addEntity(GrugEntityType.Level, world);
+                    ExportFns.Block_on_break(
+                            blockHandle, worldId, pos.getX(), pos.getY(), pos.getZ());
+                });
         super.breakBlock(world, pos, state);
     }
 
