@@ -35,6 +35,7 @@ import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.client.gui.inventory.GuiContainer;
 import net.minecraft.client.gui.inventory.GuiInventory;
 import net.minecraft.client.renderer.ItemRenderer;
+import net.minecraft.client.renderer.block.model.IBakedModel;
 import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.client.util.ITooltipFlag;
 import net.minecraft.entity.player.EntityPlayer;
@@ -1150,6 +1151,44 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
                 ((GrugBlock) placedBlock).placed(world, target, player);
             }
         }
+    }
+
+    /**
+     * The crack is drawn from the block's model, whose quads for no one side are the ones a render
+     * export drew. A plain cube keeps all of its quads on the sides.
+     */
+    @Override
+    public boolean miningCrackForTest(Object levelObj, double x, double y, double z) {
+        if (refuseWithoutAClient("TestTickContext.mining_crack")) return false;
+        BlockPos pos = new BlockPos(floor(x), floor(y), floor(z));
+        return askClientThread(
+                () -> {
+                    World world = minecraft().world;
+                    IBlockState state = world.getBlockState(pos);
+                    if (state.getBlock().isAir(state, world, pos)) {
+                        Grug.hostFunctionErrorHappened(
+                                Grug.statePtr,
+                                "TestTickContext.mining_crack: There is no block at "
+                                        + pos.getX()
+                                        + ", "
+                                        + pos.getY()
+                                        + ", "
+                                        + pos.getZ()
+                                        + ".");
+                        return false;
+                    }
+                    IBakedModel model =
+                            minecraft().getBlockRendererDispatcher().getModelForState(state);
+                    // Drawn now rather than deferred, since the answer is wanted here.
+                    Thread deferred = GrugChunkGeometry.deferredThread;
+                    GrugChunkGeometry.deferredThread = null;
+                    try {
+                        IBlockState drawn = state.getBlock().getExtendedState(state, world, pos);
+                        return !model.getQuads(drawn, null, 0).isEmpty();
+                    } finally {
+                        GrugChunkGeometry.deferredThread = deferred;
+                    }
+                });
     }
 
     @Override
