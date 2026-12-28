@@ -1,0 +1,17 @@
+# Runs right after player_move_leftover-Test, which marked a block 20 east of and above its origin
+# and then moved its player a block: this test starts where that one did only if the move did not
+# outlive the restore, and only then is the mark at that offset from this test's origin (#3291). The
+# smoketest host gives every test a fresh world, so it has no mark to find.
+export tick(ctx: TestTickContext) {
+    if not ctx.world_settled() {
+        ctx.not_done()
+        return
+    }
+    if me.loader_name() == "smoketest" {
+        return
+    }
+    origin: Vec3 = ctx.get_origin()
+    level: Level = ctx.get_client_level()
+    ctx.assert(not level.is_air(origin.x() + 20.0, origin.y() + 20.0, origin.z()), "The previous test's player move outlived the restore: this test did not start where that one did.")
+    level.place_block(origin.x() + 20.0, origin.y() + 20.0, origin.z(), "minecraft:air")
+}
