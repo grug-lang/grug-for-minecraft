@@ -336,6 +336,9 @@ public class ServerForge1710Adapter extends Forge1710Adapter {
         TileEntity tile = (TileEntity) blockEntityObj;
         GrugGuiBuilder layout = (GrugGuiBuilder) guiBuilderObj;
         closeServerContainer(player);
+        // The game sends a tick's block changes at its end, and the client has to hold the block
+        // the screen is over.
+        GrugControl1710.flushWorld();
         GrugContainer1710 container =
                 new GrugContainer1710(
                         player,
