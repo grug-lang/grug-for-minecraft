@@ -1,7 +1,6 @@
-# Arms the draw calls that only the smoketest host answers without a game, so its coverage reaches
-# them. The loaders' own tests of these calls are the mods' captures.
+# Arms the draw calls on the smoketest and a1, so their coverage reaches them. The loaders' own tests of these calls are the mods' captures.
 export tick(ctx: TestTickContext) {
-    if me.loader_name() != "smoketest" {
+    if me.loader_name() != "smoketest" and me.loader_name() != "a1.1.2_01-ornithe" {
         return
     }
     if ctx.current_tick() == 0 {
@@ -10,7 +9,7 @@ export tick(ctx: TestTickContext) {
         _arm(level, origin.x(), origin.y(), origin.z() + 3, "grug:coverage_render")
         _arm(level, origin.x() + 2, origin.y(), origin.z() + 3, "grug:coverage_frame")
     }
-    if ctx.current_tick() < 3 {
+    if ctx.current_tick() < 20 {
         ctx.not_done()
     }
 }

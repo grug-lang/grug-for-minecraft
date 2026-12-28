@@ -1,12 +1,12 @@
 # Covers GUI.add_filtered_block_slot (#2617): the slot shows another block entity's inventory, gives
 # up what it holds, takes only its accepted item, and does nothing once that block is gone. Only the
-# smoketest maps these presses, so the test asserts nothing elsewhere.
+# smoketest and a1 map these presses, so the test asserts nothing elsewhere.
 export init(ctx: TestInitContext) {
     ctx.set_max_ticks(200)
 }
 
 export tick(ctx: TestTickContext) {
-    if me.loader_name() != "smoketest" {
+    if me.loader_name() != "smoketest" and me.loader_name() != "a1.1.2_01-ornithe" {
         return
     }
     level: Level = ctx.get_client_level()

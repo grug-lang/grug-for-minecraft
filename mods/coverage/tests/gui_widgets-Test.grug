@@ -2,13 +2,13 @@
 # record, GUI.add_scrollbar's presses and wheel, GUI.add_text_field's typing across a redraw,
 # Player.is_shift_down with TestTickContext.set_shift_down, and that add_item, add_rect and
 # add_aligned_text are accepted. coverage_button's block opens the screen for a held stick and keeps
-# the last press. Only the smoketest maps these presses, so the test asserts nothing elsewhere.
+# the last press. The smoketest and a1 map these presses, so the test asserts nothing elsewhere.
 export init(ctx: TestInitContext) {
     ctx.set_max_ticks(200)
 }
 
 export tick(ctx: TestTickContext) {
-    if me.loader_name() != "smoketest" {
+    if me.loader_name() != "smoketest" and me.loader_name() != "a1.1.2_01-ornithe" {
         return
     }
     level: Level = ctx.get_client_level()

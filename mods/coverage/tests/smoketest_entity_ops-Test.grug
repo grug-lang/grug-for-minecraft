@@ -1,7 +1,6 @@
-# Covers the smoketest host's item entity, ray hit and entity motion calls, which only the smoketest
-# answers without a game: the real loaders run the tests that use each call in play.
+# Covers the item entity, ray hit and entity motion calls on the smoketest and a1: the real loaders run the tests that use each call in play.
 export tick(ctx: TestTickContext) {
-    if me.loader_name() != "smoketest" {
+    if me.loader_name() != "smoketest" and me.loader_name() != "a1.1.2_01-ornithe" {
         return
     }
     level: Level = ctx.get_client_level()

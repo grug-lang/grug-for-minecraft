@@ -1,10 +1,10 @@
 # Covers GUI.add_ticker and GUI.add_top_button (#2803): the ticker calls gui_button every third tick
 # while its screen is open and stops with it, and a top button with a negative y is pressed above the
-# panel. Only the smoketest maps these presses, so the test asserts nothing elsewhere.
+# panel. Only the smoketest and a1 map these presses, so the test asserts nothing elsewhere.
 waited: number = 0
 
 export tick(ctx: TestTickContext) {
-    if me.loader_name() != "smoketest" {
+    if me.loader_name() != "smoketest" and me.loader_name() != "a1.1.2_01-ornithe" {
         return
     }
     level: Level = ctx.get_client_level()

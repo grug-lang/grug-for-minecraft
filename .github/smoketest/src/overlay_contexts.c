@@ -246,15 +246,21 @@ static bool gui_full(size_t n, const char* who, const char* what) {
     fail("%s: A GUI holds at most %d %s, so this one is not added.", who, GUI_MAX_ENTRIES, what);
     return true;
 }
+// The game's refusal of a widget's number that is not a whole number in its range.
+static bool gui_in_range(const char* who, const char* what, double v, double least, double most) {
+    if (is_whole(v) && v >= least && v <= most) return true;
+    fail("%s: The %s has to be a whole number from %.0f to %.0f, and was %g.", who, what, least, most, v);
+    return false;
+}
 static union grug_value GUI_add_button(ARGS) {
     UNUSED;
     struct gui* gu = gui_of(a[0]._id, "GUI.add_button");
     if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:29Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
     if (gui_full(gu->nbuttons, "GUI.add_button", "buttons")) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:29Z: the priority screen's nine buttons are the most a committed mod adds, so no test reaches 64
     double x = a[3]._number, y = a[4]._number, w = a[5]._number, h = a[6]._number;
-    if (!isfinite(x) || !isfinite(y)) return fail("GUI.add_button: The position has to be finite in both directions, and x and y were %g and %g.", x, y);  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:29Z: every committed button sits at the reference's own finite position, so no test passes a non-finite one
-    if (!is_whole(w) || w < 1 || w > 4096) return fail("GUI.add_button: The width has to be a whole number from 1 to 4096, and was %g.", w);  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:29Z: every committed button passes the reference's own size, so no test takes this refusal
-    if (!is_whole(h) || h < 1 || h > 4096) return fail("GUI.add_button: The height has to be a whole number from 1 to 4096, and was %g.", h);  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:29Z: every committed button passes the reference's own size, so no test takes this refusal
+    if (!isfinite(x) || !isfinite(y)) return fail("GUI.add_button: The position has to be finite in both directions, and x and y were %g and %g.", x, y);
+    if (!is_whole(w) || w < 1 || w > 4096) return fail("GUI.add_button: The width has to be a whole number from 1 to 4096, and was %g.", w);
+    if (!is_whole(h) || h < 1 || h > 4096) return fail("GUI.add_button: The height has to be a whole number from 1 to 4096, and was %g.", h);
     gu->button_name[gu->nbuttons] = keep(xstrdup(a[1]._string));
     gu->button_x[gu->nbuttons] = java_int(x);
     gu->button_y[gu->nbuttons] = java_int(y);
@@ -336,7 +342,7 @@ static union grug_value GUI_add_aligned_text(ARGS) {
     gui_of(a[0]._id, "GUI.add_aligned_text");
     double align = a[5]._number, scale = a[6]._number;
     if (!isfinite(align)) return fail("GUI.add_aligned_text: The alignment has to be finite.");
-    if (!(scale > 0) || !isfinite(scale)) return fail("GUI.add_aligned_text: The scale has to be a finite number above 0, and was %g.", scale);  // SMOKETEST_EXCL_BRANCH@2026-12-24T18:42Z: the refusal test passes a scale of 0, and no test passes an infinite one
+    if (!(scale > 0) || !isfinite(scale)) return fail("GUI.add_aligned_text: The scale has to be a finite number above 0, and was %g.", scale);
     return none();
 }
 REGISTER("GUI", "add_aligned_text", GUI_add_aligned_text);
@@ -356,6 +362,9 @@ static union grug_value GUI_add_scrollbar(ARGS) {
     UNUSED;
     struct gui* gu = gui_of(a[0]._id, "GUI.add_scrollbar");
     if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-23T12:00Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
+    const char* who = "GUI.add_scrollbar";
+    if (gu->scroll_name) return fail("%s: A GUI holds one scrollbar.", who);
+    if (!gui_in_range(who, "x", a[2]._number, -4096, 4096) || !gui_in_range(who, "y", a[3]._number, -4096, 4096) || !gui_in_range(who, "height", a[4]._number, 15, 4096) || !gui_in_range(who, "last row", a[5]._number, 0, 1000000) || !gui_in_range(who, "value", a[6]._number, 0, java_int(a[5]._number)) || !gui_in_range(who, "step", a[7]._number, 1, 1000000)) return none();
     gu->scroll_name = keep(xstrdup(a[1]._string));
     gu->scroll_x = java_int(a[2]._number);
     gu->scroll_y = java_int(a[3]._number);
@@ -366,23 +375,31 @@ static union grug_value GUI_add_scrollbar(ARGS) {
     return none();
 }
 REGISTER("GUI", "add_scrollbar", GUI_add_scrollbar);
-static union grug_value GUI_add_text_field(ARGS) {
-    UNUSED;
-    struct gui* gu = gui_of(a[0]._id, "GUI.add_text_field");
-    if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-23T12:00Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
+static void gui_add_field(const union grug_value a[], const char* who, bool search) {
+    struct gui* gu = gui_of(a[0]._id, who);
+    if (!gu) return;  // SMOKETEST_EXCL_BRANCH@2026-12-28T20:00Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
+    if (gu->field_name) {
+        fail("%s: A GUI holds one text field.", who);
+        return;
+    }
+    if (!gui_in_range(who, "x", a[3]._number, -4096, 4096) || !gui_in_range(who, "y", a[4]._number, -4096, 4096) || !gui_in_range(who, "width", a[5]._number, 1, 4096) || !gui_in_range(who, "height", a[6]._number, 1, 4096)) return;
     gu->field_name = keep(xstrdup(a[1]._string));
     gu->field_text = keep(xstrdup(a[2]._string));
     gu->field_x = java_int(a[3]._number);
     gu->field_y = java_int(a[4]._number);
     gu->field_w = java_int(a[5]._number);
     gu->field_h = java_int(a[6]._number);
+    gu->field_search = search;
+}
+static union grug_value GUI_add_text_field(ARGS) {
+    UNUSED;
+    gui_add_field(a, "GUI.add_text_field", false);
     return none();
 }
 REGISTER("GUI", "add_text_field", GUI_add_text_field);
 static union grug_value GUI_add_search_field(ARGS) {
-    GUI_add_text_field(gst, a, g);
-    struct gui* gu = gui_of(a[0]._id, "GUI.add_search_field");
-    if (gu) gu->field_search = true;  // SMOKETEST_EXCL_BRANCH@2026-12-23T12:00Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
+    UNUSED;
+    gui_add_field(a, "GUI.add_search_field", true);
     return none();
 }
 REGISTER("GUI", "add_search_field", GUI_add_search_field);
@@ -425,9 +442,10 @@ static union grug_value GUI_add_item_view(ARGS) {
     UNUSED;
     struct gui* gu = gui_of(a[0]._id, "GUI.add_item_view");
     if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:55Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
-    if (gu->nviews >= GUI_MAX_VIEWS) return fail("GUI.add_item_view: A GUI holds at most %d item views, so this one is not added.", GUI_MAX_VIEWS);  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:55Z: a terminal adds one view, so no committed test reaches 8
+    if (gu->nviews >= GUI_MAX_VIEWS) return fail("GUI.add_item_view: A GUI holds at most %d item views, so this one is not added.", GUI_MAX_VIEWS);
     double cols = a[4]._number;
-    if (!is_whole(cols) || cols < 1 || cols > 9) return fail("GUI.add_item_view: The column count has to be a whole number from 1 to 9, and was %g.", cols);  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:55Z: every committed terminal passes the reference's 9 columns, so no test takes this refusal
+    const char* who = "GUI.add_item_view";
+    if (!gui_in_range(who, "x", a[2]._number, -4096, 4096) || !gui_in_range(who, "y", a[3]._number, -4096, 4096) || !gui_in_range(who, "column count", cols, 1, 9)) return none();
     gu->view_list[gu->nviews] = keep(xstrdup(a[1]._string));
     gu->view_x[gu->nviews] = java_int(a[2]._number);
     gu->view_y[gu->nviews] = java_int(a[3]._number);
@@ -822,10 +840,10 @@ REGISTER("TestTickContext", "gui_terminal_rows", TTC_gui_terminal_rows);
 static union grug_value TTC_gui_item_view_item(ARGS) {
     UNUSED;
     uint64_t o = new_obj(K_OPTION);
-    if (!screen_is_open || screen_kind != SCREEN_GUI) return id(o);  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:55Z: every committed read happens with a terminal's GUI open, so no test takes the no-GUI arm
-    struct gui* gu = &guis[screen_gui];
     double view = a[1]._number, cell = a[2]._number;
-    if (!is_whole(view) || view < 0 || view >= (double)gu->nviews) return id(o);  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:55Z: each committed read names view 0 of a terminal that has one, so no test takes this arm
+    size_t views = screen_is_open && screen_kind == SCREEN_GUI ? guis[screen_gui].nviews : 0;
+    if (!is_whole(view) || view < 0 || view >= (double)views) return fail("TestTickContext.gui_item_view_item: The open screen has no item view %g.", view);
+    struct gui* gu = &guis[screen_gui];
     if (!is_whole(cell) || cell < 0 || cell >= (double)gu->view_cols[(size_t)view] * gu->fit_rows) return id(o);  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:55Z: each committed read names a cell of the view's grid, so no test takes this arm
     struct store_row* row = gui_view_row(gu, (size_t)view);
     long index = (long)view_scroll[(size_t)view] * gu->view_cols[(size_t)view] + (long)cell;
@@ -845,10 +863,10 @@ REGISTER("TestTickContext", "gui_item_view_item", TTC_gui_item_view_item);
 // same item apart after a wheel paged the view.
 static union grug_value TTC_gui_item_view_count(ARGS) {
     UNUSED;
-    if (!screen_is_open || screen_kind != SCREEN_GUI) return num(0);  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:20Z: every committed read happens with a terminal's GUI open, so no test takes the no-GUI arm
-    struct gui* gu = &guis[screen_gui];
     double view = a[1]._number, cell = a[2]._number;
-    if (!is_whole(view) || view < 0 || view >= (double)gu->nviews) return num(0);  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:20Z: each committed read names view 0 of a terminal that has one, so no test takes this arm
+    size_t views = screen_is_open && screen_kind == SCREEN_GUI ? guis[screen_gui].nviews : 0;
+    if (!is_whole(view) || view < 0 || view >= (double)views) return fail("TestTickContext.gui_item_view_count: The open screen has no item view %g.", view);
+    struct gui* gu = &guis[screen_gui];
     if (!is_whole(cell) || cell < 0 || cell >= (double)gu->view_cols[(size_t)view] * gu->fit_rows) return num(0);  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:20Z: each committed read names a cell of the view's grid, so no test takes this arm
     struct store_row* row = gui_view_row(gu, (size_t)view);
     long index = (long)view_scroll[(size_t)view] * gu->view_cols[(size_t)view] + (long)cell;

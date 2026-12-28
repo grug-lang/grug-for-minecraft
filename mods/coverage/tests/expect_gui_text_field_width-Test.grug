@@ -1,0 +1,7 @@
+# A text field's width outside its range is refused (#2803).
+export tick(ctx: TestTickContext) {
+    layout: GUI = gui(r"assets/grug/textures/gui/crafting.png")
+
+    ctx.expect_error("GUI.add_text_field: The width has to be a whole number from 1 to 4096")
+    layout.add_text_field("f", "", 0, 0, 0, 10)
+}

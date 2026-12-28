@@ -1,0 +1,8 @@
+# A GUI holds one scrollbar, so a second is refused (#2803).
+export tick(ctx: TestTickContext) {
+    layout: GUI = gui(r"assets/grug/textures/gui/crafting.png")
+
+    layout.add_scrollbar("row", 0, 0, 30, 2, 0, 1)
+    ctx.expect_error("GUI.add_scrollbar: A GUI holds one scrollbar.")
+    layout.add_scrollbar("row", 0, 0, 30, 2, 0, 1)
+}

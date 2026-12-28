@@ -1,0 +1,7 @@
+# An item view's y outside its range is refused (#2803).
+export tick(ctx: TestTickContext) {
+    layout: GUI = gui(r"assets/grug/textures/gui/crafting.png")
+
+    ctx.expect_error("GUI.add_item_view: The y has to be a whole number from -4096 to 4096")
+    layout.add_item_view("v", 0, 5000, 9)
+}

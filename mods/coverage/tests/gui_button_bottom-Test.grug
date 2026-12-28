@@ -7,8 +7,8 @@
 # absolute y of the upper button, an x below both buttons, an x past both, a y above both) and then
 # an empty slot, which the host models without stubbing. The last slot is declared at a negative y,
 # -60, which GUI.add_slot measures from the bottom edge the way the button does, and it holds a stone
-# so the press at its resolved place proves the slot was hit rather than missed. Only the smoketest
-# maps this press, so the test asserts nothing on another loader.
+# so the press at its resolved place proves the slot was hit rather than missed. Only the smoketest and
+# a1 map this press, so the test asserts nothing on another loader.
 started: bool = false
 step: number = 0
 waited: number = 0
@@ -20,7 +20,7 @@ export init(ctx: TestInitContext) {
 export tick(ctx: TestTickContext) {
     if not started {
         started = true
-        if me.loader_name() != "smoketest" {
+        if me.loader_name() != "smoketest" and me.loader_name() != "a1.1.2_01-ornithe" {
             return
         }
         level: Level = ctx.get_client_level()

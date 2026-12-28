@@ -1,0 +1,15 @@
+# A GUI holds at most 8 item views (#2803).
+export tick(ctx: TestTickContext) {
+    layout: GUI = gui(r"assets/grug/textures/gui/crafting.png")
+
+    layout.add_item_view("v", 0, 0, 9)
+    layout.add_item_view("v", 0, 0, 9)
+    layout.add_item_view("v", 0, 0, 9)
+    layout.add_item_view("v", 0, 0, 9)
+    layout.add_item_view("v", 0, 0, 9)
+    layout.add_item_view("v", 0, 0, 9)
+    layout.add_item_view("v", 0, 0, 9)
+    layout.add_item_view("v", 0, 0, 9)
+    ctx.expect_error("GUI.add_item_view: A GUI holds at most 8 item views")
+    layout.add_item_view("v", 0, 0, 9)
+}

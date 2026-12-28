@@ -1,0 +1,11 @@
+# A GUI holds at most 4 press grids (#2803).
+export tick(ctx: TestTickContext) {
+    layout: GUI = gui(r"assets/grug/textures/gui/crafting.png")
+
+    layout.add_press_grid("g", 0, 0, 1, 1)
+    layout.add_press_grid("g", 0, 18, 1, 1)
+    layout.add_press_grid("g", 0, 36, 1, 1)
+    layout.add_press_grid("g", 0, 54, 1, 1)
+    ctx.expect_error("GUI.add_press_grid: A GUI holds at most 4 press grids")
+    layout.add_press_grid("g", 0, 72, 1, 1)
+}
