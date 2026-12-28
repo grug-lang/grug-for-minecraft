@@ -17,6 +17,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -457,5 +458,17 @@ class GrugResourceIndexTest {
         assertEquals(
                 new HashSet<>(Arrays.asList("ns:gui/part", "minecraft:blocks/stone")),
                 GrugResourceIndex.modelTextures(mods.toFile()));
+    }
+
+    @Test
+    void assetNamespacesLeavesOutADataOnlyNamespace() throws IOException {
+        Files.createDirectories(mods.resolve("a/assets/ns"));
+        Files.createDirectories(mods.resolve("a/data/minecraft"));
+
+        assertEquals(
+                Collections.singleton("ns"), GrugResourceIndex.findAssetNamespaces(mods.toFile()));
+        assertEquals(
+                Collections.emptySet(),
+                GrugResourceIndex.findAssetNamespaces(mods.resolve("absent").toFile()));
     }
 }
