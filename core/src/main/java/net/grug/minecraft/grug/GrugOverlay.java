@@ -116,6 +116,34 @@ public final class GrugOverlay {
      */
     private static volatile boolean testPressTaken = false;
 
+    /** The mouse buttons whose latest press an overlay took, one bit each. Client thread only. */
+    private static int takenButtons = 0;
+
+    /**
+     * Records whether an overlay took the latest press of a mouse button. A loader records every
+     * press as not taken before it asks the overlays, so a press no overlay saw ends an older
+     * record whose release never arrived.
+     */
+    public static void notePress(int button, boolean taken) {
+        if (button < 0) return;
+        if (taken) {
+            takenButtons |= 1 << button;
+        } else {
+            takenButtons &= ~(1 << button);
+        }
+    }
+
+    /**
+     * Whether a release belongs to a press an overlay took, which the screen must then not see
+     * either: a container screen clicks on the release while the cursor carries a stack, so a
+     * release outside the GUI would drop the stack. Asking ends the record.
+     */
+    public static boolean takeRelease(int button) {
+        if (button < 0 || (takenButtons & (1 << button)) == 0) return false;
+        takenButtons &= ~(1 << button);
+        return true;
+    }
+
     @GrugGenerated("utility class: never instantiated")
     private GrugOverlay() {}
 

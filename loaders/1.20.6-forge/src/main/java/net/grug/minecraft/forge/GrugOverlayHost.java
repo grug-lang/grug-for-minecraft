@@ -380,6 +380,7 @@ public final class GrugOverlayHost {
      */
     @SubscribeEvent
     public static void onScreenMousePressed(ScreenEvent.MouseButtonPressed.Pre event) {
+        GrugOverlay.notePress(event.getButton(), false);
         AbstractContainerScreen<?> container = eligible(event.getScreen());
         if (container == null) return;
 
@@ -400,10 +401,20 @@ public final class GrugOverlayHost {
                             Screen.hasShiftDown());
             if (taken) {
                 GrugOverlay.noteTestPressTaken();
+                GrugOverlay.notePress(event.getButton(), true);
                 event.setCanceled(true);
                 return;
             }
         }
+    }
+
+    /**
+     * Keeps the release of a press an overlay took from the screen, which would otherwise click
+     * with a carried stack where the pointer is.
+     */
+    @SubscribeEvent
+    public static void onScreenMouseReleased(ScreenEvent.MouseButtonReleased.Pre event) {
+        if (GrugOverlay.takeRelease(event.getButton())) event.setCanceled(true);
     }
 
     /**

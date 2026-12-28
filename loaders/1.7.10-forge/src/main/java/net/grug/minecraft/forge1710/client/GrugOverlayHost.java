@@ -572,13 +572,20 @@ public final class GrugOverlayHost {
      *
      * <p>{@link #screenInput} calls this after {@code Mouse.next()} has selected the event and
      * before the screen's own handler runs. A press an overlay takes is consumed by returning true,
-     * so the vanilla slot under it never sees it. Every other event, including a press no overlay
-     * took, returns false and is then handled by the screen exactly as vanilla would have handled
-     * it: the wheel, key state and release events are not removed from the game's input pass.
+     * with its release, so the vanilla slot under it never sees either. Every other event,
+     * including a press no overlay took, returns false and is then handled by the screen exactly as
+     * vanilla would have handled it: the wheel, the key state and every other release stay in the
+     * game's input pass.
      */
     public static boolean handleMouseEvent(Object screenObj) {
         GuiScreen screen = (GuiScreen) screenObj;
         Minecraft minecraft = Minecraft.getMinecraft();
+        // A taken press takes its release with it, on whichever screen is up by then.
+        if (Mouse.getEventButtonState()) {
+            GrugOverlay.notePress(Mouse.getEventButton(), false);
+        } else if (GrugOverlay.takeRelease(Mouse.getEventButton())) {
+            return true;
+        }
         if (screen instanceof GrugOwnedScreenHost) {
             // A mod screen has no overlay over it: its own screen_click, screen_scroll and widgets
             // are what the mouse reaches. This version's screen has no wheel path at all, so the
@@ -604,7 +611,9 @@ public final class GrugOverlayHost {
         int wheel = Mouse.getEventDWheel();
         if (wheel != 0) return scroll(container, x, y, wheel / WHEEL_NOTCH);
         if (!Mouse.getEventButtonState()) return false;
-        return click(container, x, y, Mouse.getEventButton(), GuiScreen.isShiftKeyDown());
+        boolean taken = click(container, x, y, Mouse.getEventButton(), GuiScreen.isShiftKeyDown());
+        GrugOverlay.notePress(Mouse.getEventButton(), taken);
+        return taken;
     }
 
     /**
