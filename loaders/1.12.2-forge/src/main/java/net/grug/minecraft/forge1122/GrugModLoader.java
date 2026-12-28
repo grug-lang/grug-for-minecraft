@@ -2,8 +2,10 @@ package net.grug.minecraft.forge1122;
 
 import net.grug.minecraft.bootstrap.GrugUnsupportedGameException;
 import net.grug.minecraft.core.GrugCore;
+import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.core.ModLoaderAdapter;
 import net.grug.minecraft.forge1122.block.GrugBlocks1122;
+import net.grug.minecraft.forge1122.block.entity.GrugBlockEntitySync1122;
 import net.grug.minecraft.grug.FileInfo;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugEntities;
@@ -49,6 +51,7 @@ public class GrugModLoader {
 
         LOGGER.info("Starting the 1.12.2 Forge layer in {}", gameDir);
         GrugCore.initialize(adapter, modApiJson, activeGrugDir);
+        GrugSavedDataSync.install(new GrugBlockEntitySync1122());
 
         FileInfo[] files = Grug.compileAllFiles();
         LOGGER.info("Compiled {} grug files on {}", files.length, Loader.MC_VERSION);
