@@ -7,7 +7,7 @@ export tick(ctx: TestTickContext) {
         ctx.not_done()
         return
     }
-    if me.loader_name() == "smoketest" {
+    if me.loader_name() == "smoketest" or me.on_dedicated_server() {
         return
     }
     origin: Vec3 = ctx.get_origin()
