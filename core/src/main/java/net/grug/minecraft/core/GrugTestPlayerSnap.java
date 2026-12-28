@@ -37,53 +37,6 @@ public final class GrugTestPlayerSnap {
     }
 
     /**
-     * Where a run's first test found a singleplayer client's player, which every later test of the
-     * run starts from. The game can leave the player a block away after a test has put them back,
-     * and the same room drawn at another absolute position differs by a pixel from its golden
-     * (#3288).
-     */
-    public static final class RunStart {
-        private boolean known;
-        private double x;
-        private double y;
-        private double z;
-
-        /**
-         * The position to save, snap to and restore, as x, y and z: the first one this run was
-         * given. A later position that is not that one is reported, because the test before this
-         * one is what moved the player.
-         */
-        public double[] pin(double foundX, double foundY, double foundZ) {
-            if (!known) {
-                known = true;
-                x = foundX;
-                y = foundY;
-                z = foundZ;
-            } else if (foundX != x || foundY != y || foundZ != z) {
-                System.out.println(
-                        "[GRUG CI] the test player was at "
-                                + foundX
-                                + ", "
-                                + foundY
-                                + ", "
-                                + foundZ
-                                + ", starting the test at "
-                                + x
-                                + ", "
-                                + y
-                                + ", "
-                                + z);
-            }
-            return new double[] {x, y, z};
-        }
-
-        /** Forgets the start, so the next run begins where its player then stands. */
-        public void forget() {
-            known = false;
-        }
-    }
-
-    /**
      * A dedicated server's copy of the test player as they were before the snap, so the server can
      * put them back after the test.
      *
