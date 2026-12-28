@@ -587,7 +587,8 @@ public class Forge1122Adapter implements ModLoaderAdapter {
 
     @Override
     public int maxItemStackCount() {
-        return 64;
+        // ItemStack's NBT keeps the count in one byte.
+        return Byte.MAX_VALUE;
     }
 
     @Override
@@ -685,6 +686,22 @@ public class Forge1122Adapter implements ModLoaderAdapter {
         // Flag 3 notifies the neighbours and sends the change to clients.
         World world = (World) levelObj;
         world.setBlockState(at(x, y, z), block.getDefaultState(), 3);
+        // A y outside the world's height is refused. The call answers false for a block that was
+        // already there too, so the block's presence is the check (#151).
+        if (world.getBlockState(at(x, y, z)).getBlock() != block) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    "place_block: the game did not put "
+                            + blockName
+                            + " at "
+                            + at(x, y, z).getX()
+                            + ", "
+                            + at(x, y, z).getY()
+                            + ", "
+                            + at(x, y, z).getZ()
+                            + ". A y outside this version's world height is refused.");
+            return;
+        }
         // A client's world skips the block's added hook, so the tile is initialized here.
         TileEntity tile = world.getTileEntity(at(x, y, z));
         if (tile instanceof GrugBlockEntity) {

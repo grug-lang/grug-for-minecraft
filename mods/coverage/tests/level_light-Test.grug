@@ -73,6 +73,8 @@ export tick(ctx: TestTickContext) {
         level.place_block(x, y + 1, z, "minecraft:rail")
         if me.loader_name() == "1.20.6-forge" {
             ctx.assert(not level.is_hostile_spawn_space(x, y + 1, z), "A rail is in 1.20.6's prevent_mob_spawning_inside tag, so that spawner refuses its space.")
+        } else if me.loader_name() == "1.12.2-forge" {
+            ctx.assert(not level.is_hostile_spawn_space(x, y + 1, z), "1.12.2's spawn test names rails as a space no mob spawns in.")
         } else {
             ctx.assert(level.is_hostile_spawn_space(x, y + 1, z), "A rail is neither a solid block nor a liquid, so the reference's spawn test keeps the space.")
         }

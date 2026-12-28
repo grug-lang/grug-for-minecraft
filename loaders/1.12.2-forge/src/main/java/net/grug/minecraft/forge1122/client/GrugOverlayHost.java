@@ -140,6 +140,17 @@ public final class GrugOverlayHost {
             screenOpened(event.getGui());
         }
 
+        /** The game posts this from its input loop, once an event, before the screen reads it. */
+        @SubscribeEvent
+        public void onMouseInput(GuiScreenEvent.MouseInputEvent.Pre event) {
+            if (handleMouseEvent(event.getGui())) event.setCanceled(true);
+        }
+
+        @SubscribeEvent
+        public void onKeyboardInput(GuiScreenEvent.KeyboardInputEvent.Pre event) {
+            if (handleKeyEvent(event.getGui())) event.setCanceled(true);
+        }
+
         @SubscribeEvent
         public void onWorldLoad(WorldEvent.Load event) {
             worldChanging(event.getWorld());
@@ -548,7 +559,7 @@ public final class GrugOverlayHost {
     /**
      * Routes one real mouse event through the overlays before the screen sees it.
      *
-     * <p>The patched {@code GuiScreen.handleInput} calls this after {@code Mouse.next()} has
+     * <p>{@code GuiScreen.handleInput} posts the event this answers after {@code Mouse.next()} has
      * selected the event and before the screen's own handler runs. A press an overlay takes is
      * consumed by returning true, so the vanilla slot under it never sees it. Every other event,
      * including a press no overlay took, returns false and is then handled by the screen exactly as
@@ -664,8 +675,8 @@ public final class GrugOverlayHost {
     /**
      * Routes one real key event through the overlays before the screen sees it.
      *
-     * <p>The patched {@code GuiScreen.handleInput} calls this after {@code Keyboard.next()} has
-     * selected the event and before the screen's own handler runs. A key an overlay takes is
+     * <p>{@code GuiScreen.handleInput} posts the event this answers after {@code Keyboard.next()}
+     * has selected the event and before the screen's own handler runs. A key an overlay takes is
      * consumed by returning true, so the screen never sees it; every other event, a release
      * included, returns false and is handled as vanilla would. LWJGL 2.9.3 on Windows reports a
      * typed character as its own event with no key and the key state false, which {@link
@@ -755,7 +766,7 @@ public final class GrugOverlayHost {
      *
      * <p>Unlike a mouse press, a key press is not put into LWJGL's queue: the keyboard state that
      * says whether control is held cannot be written, so the decoded event goes to {@link #key}
-     * directly, the same call the patched input loop makes.
+     * directly, the same call the input event makes.
      */
     public static boolean pressKey(
             GuiScreen screen,
@@ -855,9 +866,9 @@ public final class GrugOverlayHost {
     /**
      * Test only: puts one press into the game's own mouse queue and runs the screen's input loop.
      *
-     * <p>This is the same patched loop a real press goes through, so it tests the input patch as
-     * well as the overlay: a press an overlay takes must be skipped by {@code handleMouseInput},
-     * and a press no overlay takes must still reach it.
+     * <p>This is the same loop a real press goes through, so it tests the input event as well as
+     * the overlay: a press an overlay takes must be skipped by {@code handleMouseInput}, and a
+     * press no overlay takes must still reach it.
      *
      * <p>A grug mod's own {@link GrugScreen} is not offered to the overlays, as {@link #eligible}
      * says, but a press on it still has to reach the screen: its container is the server's, so a
@@ -867,7 +878,7 @@ public final class GrugOverlayHost {
     public static boolean clickThroughScreen(GuiScreen screen, int x, int y, int button) {
         GrugOverlay.beginTestPress();
         if (screen instanceof GrugOwnedScreenHost) {
-            // The press and its release go into the game's own queue: the patched loop asks the
+            // The press and its release go into the game's own queue: the loop posts the
             // mouse hook, which leaves both to the screen, and the screen's mouseClicked reports
             // what it did. A release is what ends a slider drag, and a test's press is independent
             // of the one before it.
@@ -895,7 +906,7 @@ public final class GrugOverlayHost {
 
     /**
      * Test only: puts one wheel movement into the game's own mouse queue and runs the screen's
-     * input loop, the same patched loop a real wheel goes through.
+     * input loop, the same loop a real wheel goes through.
      */
     public static boolean scrollThroughScreen(GuiScreen screen, int x, int y, double delta) {
         if (eligible(screen) == null && !(screen instanceof GrugOwnedScreenHost)) return false;
