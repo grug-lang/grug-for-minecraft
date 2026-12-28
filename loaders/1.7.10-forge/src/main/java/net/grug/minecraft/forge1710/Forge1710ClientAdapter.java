@@ -254,12 +254,26 @@ public class Forge1710ClientAdapter extends Forge1710Adapter {
     public void closeOpenScreenForTest() {
         EntityPlayer player = minecraft().thePlayer;
         if (player != null) {
+            closeServerWindow(player);
             onBothSides(player, Forge1710ClientAdapter::dropContainer);
         }
         // Not null: a headless client is never the active window, so 1.7.10's focus check would put
         // its in-game menu up over the next frame and pause the world behind it. See
         // GrugEmptyScreen1710.
         minecraft().displayGuiScreen(new GrugEmptyScreen1710());
+    }
+
+    /**
+     * Closes on the server what a container screen's own close would, the player's own inventory
+     * included, so a carried stack is dropped in the server's world.
+     */
+    @GrugGenerated("the no-server arm: no 1.7.10 leg joins a server")
+    private static void closeServerWindow(EntityPlayer player) {
+        EntityPlayer server = serverSide(player);
+        if (server != player && minecraft().currentScreen instanceof GuiContainer) {
+            server.openContainer.onContainerClosed(server);
+            server.openContainer = server.inventoryContainer;
+        }
     }
 
     /**
