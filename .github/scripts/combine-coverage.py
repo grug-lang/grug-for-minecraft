@@ -322,6 +322,18 @@ EXCLUDED_CLASSES = {
     # glue FML calls, for the same reasons as the two above.
     "Forge1122ClientAdapter",
     "GrugClientHooks1122",
+    # The rest of 1.12.2's Minecraft glue (#3168): the screen and its container, the recipe index
+    # and registration, the block entity's sync packet, the private text field reads and the
+    # stand-in screen. FML rewrites them as the jar loads, so no run's exec data matches the file.
+    # The rules they apply are core's, which are measured.
+    "GrugScreen1122",
+    "GrugContainer1122",
+    "GrugRecipeIndex1122",
+    "GrugRecipes1122",
+    "GrugBlockEntitySync1122",
+    "GrugTextFieldAccess1122",
+    "GrugEmptyScreen1122",
+    "GrugChunkGeometry",
     # The 1.7.10 block layer's registry, the same registration glue as GrugBlocks above: it runs
     # only inside the game's boot, which a headless CI cannot drive, and the name and material
     # tables it reads are core's.
