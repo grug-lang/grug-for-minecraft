@@ -1,0 +1,15 @@
+# Stacks differ by their enchantments (#2439).
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" and me.loader_name() != "a1.1.2_01-ornithe" {
+        return
+    }
+    player: Player = ctx.get_player()
+    pick: Item = item(resource_location("minecraft:diamond_pickaxe"))
+    ctx.set_held_item(player, pick)
+    plain: ItemStack = player.get_held_stack().unwrap().with_count(1)
+    ctx.enchant_held_item(player, "fortune", 1)
+    ctx.assert(not player.get_held_stack().unwrap().matches(plain), "Fortune should tell the stacks apart.")
+    ctx.set_held_item(player, pick)
+    ctx.enchant_held_item(player, "silk_touch", 1)
+    ctx.assert(not player.get_held_stack().unwrap().matches(plain), "Silk Touch should tell the stacks apart.")
+}

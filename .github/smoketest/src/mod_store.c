@@ -625,11 +625,7 @@ REGISTER("BlockEntity", "get_item_stack_in_slot", BE_get_item_stack_in_slot);
 // Stack values in records (#967). A stack in a record is a copy, as writing NBT is, and so is the
 // stack a read answers, so neither shares data with the stack it came from.
 static struct store_record* bag_append(struct store* s, const char* key) {
-    struct store_row* row = find_store_row(s, key);
-    if (!row) {
-        row = add_store_row(s, key);
-        row->is_list = true;
-    }
+    struct store_row* row = find_store_row(s, key);  // copy_data has added the row
     row->records = xrealloc(row->records, (row->nrecords + 1) * sizeof *row->records);
     memset(&row->records[row->nrecords], 0, sizeof *row->records);
     return &row->records[row->nrecords++];

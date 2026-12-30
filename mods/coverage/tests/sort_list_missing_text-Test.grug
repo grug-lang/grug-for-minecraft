@@ -1,0 +1,12 @@
+# A record without the text field sorts as an empty text (#2439).
+export tick(ctx: TestTickContext) {
+    bag: Store = item_stack(item(resource_location("minecraft:stick")), 0, 1).get_data()
+    bag.list_append("rows")
+    bag.set_list_text("rows", 0, "id", "b")
+    bag.list_append("rows")
+    bag.list_append("rows")
+    bag.set_list_text("rows", 2, "id", "a")
+    bag.sort_list("rows", "id", false)
+    ctx.assert(bag.get_list_text("rows", 1, "id") == "a", "The missing text sorts first.")
+    ctx.assert(bag.get_list_text("rows", 2, "id") == "b", "Then b.")
+}
