@@ -33,7 +33,11 @@ minecraft {
             workingDirectory project.file('run')
         }
 
-        client {}
+        client {
+            // ForgeGradle otherwise picks a random name, and the name picks the skin: half the runs
+            // drew the slim arm and the other half the wide one into the first-person captures.
+            args '--username', 'Dev'
+        }
 
         server {
             // Its own game directory, so a server and a client running at once (the multiplayer CI
