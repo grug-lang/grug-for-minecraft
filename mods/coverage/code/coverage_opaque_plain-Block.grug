@@ -1,8 +1,0 @@
-# A block that draws itself and still declares a full opaque cube, with no block entity, for
-# plain_opaque_blocks-Test.
-export init(ctx: BlockInitContext) {
-    ctx.set_hardness(1)
-    ctx.set_material("stone")
-    ctx.set_custom_render()
-    ctx.set_opaque_cube()
-}

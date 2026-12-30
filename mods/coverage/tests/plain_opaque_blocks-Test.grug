@@ -8,7 +8,6 @@ export tick(ctx: TestTickContext) {
     ctx.assert(not is_plain_opaque_block(item(resource_location("grug:coverage_stairs"))), "Nor are stairs.")
     ctx.assert(not is_plain_opaque_block(item(resource_location("grug:coverage_shape"))), "Nor is a shaped block.")
     ctx.assert(not is_plain_opaque_block(item(resource_location("grug:coverage_render_nobe"))), "Nor is a block that draws itself.")
-    ctx.assert(is_plain_opaque_block(item(resource_location("grug:coverage_opaque_plain"))), "One declaring a full cube is.")
-    ctx.assert(not is_plain_opaque_block(item(resource_location("grug:coverage_shape_plain"))), "Shaped with no entity is not.")
+    ctx.assert(not is_plain_opaque_block(item(resource_location("grug:coverage_mat_cake"))), "Shaped with no entity is not.")
     ctx.assert(not is_plain_opaque_block(item(resource_location("minecraft:glass"))), "Nor is glass.")
 }

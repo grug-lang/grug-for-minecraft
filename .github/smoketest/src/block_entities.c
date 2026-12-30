@@ -822,7 +822,7 @@ static union grug_value hf_is_plain_opaque_block(ARGS) {
     if (strncmp(name, "grug:", 5) || resolve_block(name) != BLOCK_NO_ENTITY) return boolean(false);
     for (size_t i = 0; i < nblockdefs; i++) {  // SMOKETEST_EXCL_BRANCH@2026-12-30T22:17Z: a grug name with no block entity is always in the table, so the loop never runs out
         const struct blockdef* d = &blockdefs[i];
-        if (!strcmp(d->name, name)) return boolean(!d->shape && !d->slab && !d->stairs && (!d->custom_render || d->opaque_cube));
+        if (!strcmp(d->name, name)) return boolean(!d->shape && !d->slab && !d->stairs && !d->custom_render);
     }
     return boolean(false);  // SMOKETEST_EXCL@2026-12-24T12:00Z: a name resolve_block answers without an entity has a definition
 }

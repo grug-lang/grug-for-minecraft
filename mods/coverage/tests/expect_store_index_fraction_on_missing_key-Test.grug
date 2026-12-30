@@ -1,0 +1,8 @@
+# A fraction is refused on a key that was never written too, which holds no records, so the range the
+# error names is just 0.
+export tick(ctx: TestTickContext) {
+    store: Store = ctx.get_store()
+
+    ctx.expect_error("The index has to be a whole number from 0 to 0")
+    store.list_remove("missing", 0.5)
+}
