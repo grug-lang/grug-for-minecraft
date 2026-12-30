@@ -1,0 +1,40 @@
+# consume_crafting_ingredients leaves an ingredient's container item without losing anything: it takes
+# the slot the last ingredient emptied, and drops on the block when the slot still holds more (#3317).
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 20
+    z: number = origin.z()
+
+    level.place_block(x, y, z, "grug:coverage_block")
+    block: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+
+    # 1.20.6's honey bottle is the one vanilla ingredient that stacks and has a container. The older
+    # versions' filled buckets do not stack in a player's hands, but a slot can be given two.
+    ingredient: Item = item(resource_location("minecraft:milk_bucket"))
+    container: Item = item(resource_location("minecraft:bucket"))
+    if me.loader_name() == "1.20.6-forge" {
+        ingredient = item(resource_location("minecraft:honey_bottle"))
+        container = item(resource_location("minecraft:glass_bottle"))
+    }
+    diamond: Item = item(resource_location("minecraft:diamond"))
+
+    block.set_item_in_slot(0, ingredient, 2)
+    block.set_item_in_slot(1, ingredient, 1)
+    block.set_item_in_slot(2, diamond, 2)
+    block.consume_crafting_ingredients(0)
+
+    ctx.assert(block.get_item_count_in_slot(0) == 1, "The stack should lose one ingredient.")
+    ctx.assert(equals(block.get_item_in_slot(0).unwrap(), ingredient), "The rest of the stack should stay the ingredient.")
+    ctx.assert(block.get_item_count_in_slot(2) == 1, "An ingredient without a container should only lose one.")
+
+    if me.loader_name() == "a1.1.2_01-ornithe" {
+        ctx.assert(block.get_item_count_in_slot(1) == 0, "Alpha has no containers, so the slot should be empty.")
+        ctx.assert(level.count_item_entities_of(x, y, z, 2, container) == 0, "Alpha has no containers, so nothing should drop.")
+    } else {
+        ctx.assert(block.get_item_count_in_slot(1) == 1, "The emptied slot should hold the container.")
+        ctx.assert(equals(block.get_item_in_slot(1).unwrap(), container), "The emptied slot should hold the container.")
+        ctx.assert(level.count_item_entities_of(x, y, z, 2, container) == 1, "The stack's container should drop on the block.")
+    }
+}

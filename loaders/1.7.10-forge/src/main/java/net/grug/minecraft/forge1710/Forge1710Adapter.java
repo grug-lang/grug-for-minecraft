@@ -229,6 +229,18 @@ public class Forge1710Adapter extends GrugRecipeBookAdapter implements ModLoader
         ((World) levelObj).spawnEntityInWorld((Entity) entityObj);
     }
 
+    /** The container takes the emptied slot, or drops on the block when ingredients remain. */
+    private static void returnContainer(
+            TileEntity be, CraftingGrid matrix, int slot, ItemStack back) {
+        if (matrix.getStackInSlot(slot) == null) {
+            matrix.setInventorySlotContents(slot, back);
+        } else {
+            World world = be.getWorld();
+            world.spawnEntityInWorld(
+                    new EntityItem(world, be.xCoord + 0.5, be.yCoord + 1, be.zCoord + 0.5, back));
+        }
+    }
+
     @Override
     public void consumeCraftingIngredients(Object blockEntityObj, double startSlot) {
         CraftingGrid matrix = new CraftingGrid((IInventory) blockEntityObj, (int) startSlot);
@@ -237,8 +249,11 @@ public class Forge1710Adapter extends GrugRecipeBookAdapter implements ModLoader
             if (stack != null) {
                 matrix.decrStackSize(i, 1);
                 if (stack.getItem().hasContainerItem()) {
-                    matrix.setInventorySlotContents(
-                            i, new ItemStack(stack.getItem().getContainerItem()));
+                    returnContainer(
+                            (TileEntity) blockEntityObj,
+                            matrix,
+                            i,
+                            new ItemStack(stack.getItem().getContainerItem()));
                 }
             }
         }

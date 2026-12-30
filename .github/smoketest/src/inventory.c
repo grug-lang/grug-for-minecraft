@@ -578,7 +578,8 @@ static union grug_value BE_take_crafting_result(ARGS) {
 }
 REGISTER("BlockEntity", "take_crafting_result", BE_take_crafting_result);
 // consume_crafting_ingredients (adapter_branches-Test): one item off each filled slot of the nine from the start.
-// The loaders then put an item's container (a bucket) back; no item the committed tests use has one.
+// An item's container (consume_crafting_container-Test) takes the emptied slot, or drops on top of the
+// block when the slot still holds more of the ingredient.
 static union grug_value BE_consume_crafting_ingredients(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
@@ -588,8 +589,20 @@ static union grug_value BE_consume_crafting_ingredients(ARGS) {
         if (!(slot >= 0 && slot < (double)b->nslots)) { stubbed = true; continue; }
         struct slot* sl = &b->slots[(size_t)slot];
         if (sl->has && sl->count > 0) {
+            const char* container = item_container_item(objs[sl->item - 1].str);
             sl->count -= 1;
             if (sl->count <= 0) slot_clear(sl);
+            if (!container) continue;
+            uint64_t left = item_named(container);
+            if (!sl->has) {
+                sl->has = true;
+                sl->item = left;
+                sl->count = 1;
+            } else {
+                struct ent* e = ent_new();
+                e->x = (double)b->x + 0.5; e->y = (double)b->y + 1; e->z = (double)b->z + 0.5;
+                e->item = left; e->count = 1; e->spawned = true;
+            }
         }
     }
     return none();
