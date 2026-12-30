@@ -239,6 +239,9 @@ public class GrugBlock extends BlockContainer {
                     // test's call started waiting on it, and would draw inside that call.
                     if (Thread.currentThread() == GrugChunkGeometry.deferredThread) {
                         GrugChunkGeometry.DEFERRED.add(pos.toImmutable());
+                        // The section may be the one the waiting call captures, so it keeps
+                        // what was last drawn here rather than meshing the block empty.
+                        drawn[0] = blockEntity.lastDrawn;
                     } else if (!blockEntity.isInvalid()) {
                         drawn[0] =
                                 GrugBlockGeometry.draw(
@@ -251,6 +254,7 @@ public class GrugBlock extends BlockContainer {
                                                 + pos.getY()
                                                 + ", "
                                                 + pos.getZ());
+                        blockEntity.lastDrawn = drawn[0];
                     }
                 });
         if (drawn[0] == null) return state;

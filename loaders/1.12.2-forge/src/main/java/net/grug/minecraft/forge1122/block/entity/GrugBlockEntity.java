@@ -9,6 +9,7 @@ import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugEntities;
 import net.grug.minecraft.grug.GrugEntityHolder;
 import net.grug.minecraft.grug.GrugGenerated;
+import net.grug.minecraft.grug.GrugGeometry;
 import net.grug.minecraft.grug.GrugObject;
 import net.grug.minecraft.grug.GrugPower;
 import net.grug.minecraft.grug.GrugSavedLists;
@@ -280,6 +281,9 @@ public class GrugBlockEntity extends TileEntity
             }
         }
     }
+
+    /** What the last chunk compile drew here, which a compile that may not run a script keeps. */
+    public volatile GrugGeometry lastDrawn;
 
     @GrugGenerated("entity setup guards: the world and block are not controllable in tests")
     private long createGrugEntity() {
