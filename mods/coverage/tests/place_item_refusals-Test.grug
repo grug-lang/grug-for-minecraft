@@ -1,0 +1,15 @@
+# Level.place_item leaves alone a cell that holds a block, and reports a plain item as unused (#2439).
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    level.place_block(x, y, z, "minecraft:stone")
+    ctx.assert(not level.place_item(x, y, z, 1, item_stack(item(resource_location("grug:coverage_part")), 0, 1)), "A filled cell takes no part.")
+    ctx.assert(level.get_block(x, y, z) == "minecraft:stone", "The stone stays.")
+    ctx.assert(not level.place_item(x + 2, y, z, 1, item_stack(item(resource_location("grug:coverage_item")), 0, 1)), "A plain grug item places nothing.")
+    ctx.assert(level.get_block(x + 2, y, z) == "minecraft:air", "Its cell stays empty.")
+    ctx.assert(level.place_item(x + 4, y, z, 1, item_stack(item(resource_location("grug:coverage_slab")), 0, 1)), "A grug block item is placed.")
+    ctx.assert(level.get_block(x + 4, y, z) == "grug:coverage_slab", "The grug block stands there.")
+}
