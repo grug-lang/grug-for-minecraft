@@ -110,9 +110,15 @@ public final class GrugPlayerFloor {
     private static final double FOOTPRINT = 0.2999;
 
     /**
-     * Where a player put at these feet comes to rest: the highest collision top under any corner of
-     * their box, reading from the block the feet are in downwards, or the feet themselves over the
-     * void. Feet sunk into a floor rest on its top rather than on whatever is under it.
+     * How many steps {@link #restingFeet} samples across the box on each axis. The points are then
+     * about 0.1 apart, closer than the width of a pane, so no support slips between them.
+     */
+    private static final int FOOTPRINT_STEPS = 6;
+
+    /**
+     * Where a player put at these feet comes to rest: the highest collision top under any sampled
+     * point of their box, reading from the block the feet are in downwards, or the feet themselves
+     * over the void. Feet sunk into a floor rest on its top rather than on whatever is under it.
      *
      * <p>A dedicated server holds a restored player where the teleport put them for as long as a
      * wait blocks its thread, while the joined client keeps ticking and falls. A position saved on
@@ -121,8 +127,10 @@ public final class GrugPlayerFloor {
      */
     public static double restingFeet(BlockSource blocks, double x, double feetY, double z) {
         double rest = Double.NEGATIVE_INFINITY;
-        for (double pointX : new double[] {x - FOOTPRINT, x + FOOTPRINT}) {
-            for (double pointZ : new double[] {z - FOOTPRINT, z + FOOTPRINT}) {
+        for (int i = 0; i <= FOOTPRINT_STEPS; i++) {
+            double pointX = x + FOOTPRINT * (2.0 * i / FOOTPRINT_STEPS - 1.0);
+            for (int j = 0; j <= FOOTPRINT_STEPS; j++) {
+                double pointZ = z + FOOTPRINT * (2.0 * j / FOOTPRINT_STEPS - 1.0);
                 rest = Math.max(rest, surfaceBelow(blocks, pointX, feetY, pointZ));
             }
         }

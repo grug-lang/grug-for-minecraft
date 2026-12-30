@@ -1709,6 +1709,9 @@ Execution failed for task ':compileJava'.
         self.assertIn("A test failed on the dedicated server.", result.stderr)
         self.assertIn("A test failed on the joined client.", result.stderr)
         self.assertIn("The tests that failed before the leg ended:", result.stderr)
+        listed = result.stderr.split("The tests that failed before the leg ended:", 1)[1]
+        self.assertIn("[GRUG CI] TEST FAILED coverage/tests/a-Test.grug", listed)
+        self.assertIn("[GRUG CI] first reason", listed)
 
     def test_a_client_download_failure_is_retried_and_the_leg_passes(self):
         self.client_failure(1, self.DOWNLOAD_FAILURE)

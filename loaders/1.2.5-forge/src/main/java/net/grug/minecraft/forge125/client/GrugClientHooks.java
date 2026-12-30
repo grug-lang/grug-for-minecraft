@@ -299,6 +299,11 @@ public class GrugClientHooks implements ITickHandler {
             gameTick(minecraft);
         }
         if (types.contains(TickType.RENDER)) {
+            // Quitting to the title screen ends the run. This is asked on the render tick, because
+            // FML emits the game tick only while a world is loaded.
+            if (testRunner != null && testRunner.abandonOnLostWorld(minecraft.theWorld != null)) {
+                endRunIfFinished(minecraft);
+            }
             publishFrameRequest();
             // Before the frame draws its level, so outside every display list, which is where a
             // texture a chunk compile created is really uploaded (GrugPendingUploads, #1096).
@@ -452,6 +457,21 @@ public class GrugClientHooks implements ITickHandler {
      * The game tick, which is where the test runner is driven: one {@code Test.tick()} call per
      * game tick, the cadence the other four loaders use.
      */
+    /** Puts the client back as it was once the run has stopped. */
+    private void endRunIfFinished(Minecraft minecraft) {
+        if (!testRunner.isFinished()) {
+            return;
+        }
+        boolean fromCI = testRunnerFromCI;
+        testRunner = null;
+        testRunnerFromCI = false;
+        window.endRun();
+        restoreViewAfterRun(minecraft);
+        if (fromCI) {
+            minecraft.shutdownMinecraftApplet();
+        }
+    }
+
     private void gameTick(Minecraft minecraft) {
         // A world reload the runner asked for at a repeat boundary is performed here, before this
         // tick's runner tick, so no test starts inside the call that replaced the world.
@@ -518,8 +538,6 @@ public class GrugClientHooks implements ITickHandler {
         // between passes leaves the world without a player for a moment, and a tick with no player
         // is not a test's tick: the runner holds its own boundary until the world is back (#2145).
         if (testRunner != null) {
-            // Quitting to the title screen ends the run, which the end below then cleans up.
-            testRunner.abandonOnLostWorld(minecraft.theWorld != null);
             if (minecraft.thePlayer != null) {
                 testRunner.tick(minecraft.thePlayer);
             } else {
@@ -529,16 +547,7 @@ public class GrugClientHooks implements ITickHandler {
                 // timeout (#2145).
                 testRunner.checkLevelReloadDeadline();
             }
-            if (testRunner.isFinished()) {
-                boolean fromCI = testRunnerFromCI;
-                testRunner = null;
-                testRunnerFromCI = false;
-                window.endRun();
-                restoreViewAfterRun(minecraft);
-                if (fromCI) {
-                    minecraft.shutdownMinecraftApplet();
-                }
-            }
+            endRunIfFinished(minecraft);
         }
 
         // Only once a world is loaded: the runner needs a player to tick, and the resolution toggle

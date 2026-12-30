@@ -405,6 +405,10 @@ public class GrugTestRunner {
      */
     private boolean keepGoing;
 
+    // Set when a restore of the forced normalization failed. The client's capabilities are then
+    // not what the next test expects, so the run ends even when it keeps going.
+    private boolean normalizationStuck;
+
     /** The paths of the tests that failed, which only a run that keeps going has several of. */
     private final Set<String> failedTests = new LinkedHashSet<>();
 
@@ -2288,9 +2292,22 @@ public class GrugTestRunner {
         if (!normalizationRestoreDue) return null;
         normalizationRestoreDue = false;
         if (boxBuilder.restoreNormalizationAfterTest()) return null;
+        normalizationStuck = true;
         return "The loader's restore of the normalizing state for a test whose file name ends with "
                 + GrugForcedNormalization.MARKER
                 + " did not put the client's capabilities back to what the force found.";
+    }
+
+    /**
+     * Says that a restore made while cleaning up failed, in the log and in chat, where no test
+     * failure carries the message. Does nothing for a null {@code failure}.
+     */
+    private static void reportFailedRestore(String failure) {
+        if (failure == null) return;
+        System.out.println("[GRUG CI] " + failure);
+        synchronized (GrugErrors.runtimeErrorQueue) {
+            GrugErrors.runtimeErrorQueue.add(failure);
+        }
     }
 
     /**
@@ -2313,10 +2330,11 @@ public class GrugTestRunner {
 
     /**
      * Reports a test's failure. It aborts the whole run, unless the run keeps going, where the test
-     * is cleaned up after and the next one starts. A failure no test owns always aborts.
+     * is cleaned up after and the next one starts. A failure no test owns always aborts, and so
+     * does one that leaves the forced normalization on.
      */
     private void fail(String path, String msg) {
-        if (keepGoing && path != null) {
+        if (keepGoing && path != null && !normalizationStuck) {
             failAndKeepGoing(path, msg);
         } else {
             failRun(path, msg);
@@ -2356,6 +2374,10 @@ public class GrugTestRunner {
 
         recordTestTime(path);
         destroyCurrentEntity();
+        if (normalizationStuck) {
+            finishFailedRun();
+            return;
+        }
         nextTestIndex++;
         currentTick = 0;
         staleWaitStartNanos = -1;
@@ -2419,12 +2441,17 @@ public class GrugTestRunner {
         // test that failed is timed on the run it failed, and the next one starts there.
         if (path != null) recordTestTime(path);
         destroyCurrentEntity();
+        if (path != null) failedTests.add(path);
+        finishFailedRun();
+    }
+
+    /** Ends a run that failed, once the test that ended it is cleaned up after. */
+    private void finishFailedRun() {
         finished = true;
         runFailed = true;
         // The run is over, so a later report is no longer its to fail. See
         // GrugTestState.testRunActive.
         GrugTestState.testRunActive = false;
-        if (path != null) failedTests.add(path);
         writeTestTimesRecord(failedTests);
         // More than this failure only in a run that kept going, whose earlier ones are named again.
         if (keepGoing && !failedTests.isEmpty()) printFailureSummary();
@@ -2511,7 +2538,7 @@ public class GrugTestRunner {
         GrugUnloadedBlockEntities.clear();
         // The same for the normalizing state one marked test asked for, so a capture another test
         // takes is not shaded with a state that test never asked for.
-        restoreForcedNormalization();
+        reportFailedRestore(restoreForcedNormalization());
         if (currentEntityHandle != 0) {
             // In the tick the test ends, whether it passed, expected its error or failed, so the
             // last items it dropped are gone before any gap can let the player pick them up. The
@@ -2578,7 +2605,11 @@ public class GrugTestRunner {
         GrugRunWindow.forgetParkPoint();
         GrugFrameRequest.endTest();
         restoreGameSpeed();
-        restoreForcedNormalization();
+        reportFailedRestore(restoreForcedNormalization());
+        // A report nothing has taken yet is this run's, and left there the next run in the same
+        // game would fail on it.
+        String pending = takeRunReport();
+        if (pending != null) System.out.println("[GRUG CI] " + pending);
         GrugUnloadedBlockEntities.clear();
         GrugTemporaryBlocks.forget();
     }

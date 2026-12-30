@@ -270,6 +270,57 @@ class GrugTestRunnerTest {
     }
 
     @Test
+    void abandoningARunDropsTheModTreeDefectItHadNotTaken() {
+        // The next run in the same game must not fail on this one's defect (#3315).
+        GrugTestRunner runner = runner(new FakeOps(), Map.of("mymod/code/a-Test.grug", 1L));
+        GrugTestState.testRunActive = true;
+        GrugTestState.testRunKeepsGoing = true;
+        GrugModTreeDefect.report("a bad tick budget");
+
+        String printed = capture(runner::abandon);
+
+        assertNull(GrugModTreeDefect.takePendingForRun());
+        assertTrue(printed.contains("[GRUG CI] a bad tick budget"), printed);
+    }
+
+    @Test
+    void aFailedRestoreEndsARunThatKeepsGoing() {
+        // The next test would start on the state the restore left (#3315), whether the test that
+        // owed the restore passed or had already failed for a reason of its own.
+        for (boolean testFails : new boolean[] {false, true}) {
+            FakeOps ops = new FakeOps();
+            Map<String, Long> files = new LinkedHashMap<>();
+            files.put("mymod/code/a_forced_normalization-Test.grug", 1L);
+            files.put("mymod/code/b-Test.grug", 2L);
+            ops.pathsAre(files);
+            if (testFails) ops.neither.add("mymod/code/a_forced_normalization-Test.grug");
+            List<String> events = new ArrayList<>();
+            GrugTestRunner runner =
+                    new GrugTestRunner(
+                            files,
+                            List.of(),
+                            ops,
+                            System::nanoTime,
+                            new NormalizationLog(events, false),
+                            1);
+            runner.setKeepGoingForTest(true);
+            GrugErrors.runtimeErrorQueue.clear();
+
+            String printed = capture(() -> runToEnd(runner));
+
+            assertTrue(runner.isFinished());
+            assertFalse(runner.isPassed());
+            assertEquals(1, ops.created, printed);
+            assertTrue(printed.contains("did not put the client's capabilities back"), printed);
+            assertTrue(printed.contains("FAIL 1 of 2 tests failed"), printed);
+            assertTrue(
+                    GrugErrors.runtimeErrorQueue.stream()
+                            .anyMatch(line -> line.contains("capabilities back")),
+                    GrugErrors.runtimeErrorQueue.toString());
+        }
+    }
+
+    @Test
     void passesACompletedTest() {
         FakeOps ops = new FakeOps();
         GrugTestRunner runner = runner(ops, Map.of("mymod/code/a-Test.grug", 1L));

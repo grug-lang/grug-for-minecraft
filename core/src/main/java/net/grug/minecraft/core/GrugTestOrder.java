@@ -5,6 +5,8 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonSyntaxException;
 
+import net.grug.minecraft.grug.GrugFileIndex;
+
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -13,6 +15,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.ToLongFunction;
 
 /**
  * The order the test runner runs its tests in: the tests that failed the last recorded run first,
@@ -23,9 +26,15 @@ import java.util.Set;
  * runs, so it fails in the first minute of that run instead of the last minute of the one before,
  * and the record that says so is what the runner writes back when a run ends and the next one reads
  * when it starts.
+ *
+ * <p>A test whose file name ends with {@link #AFTER_PREVIOUS_MARKER} depends on what the test
+ * before it in name order left behind, so the two move as one.
  */
 public final class GrugTestOrder {
     private GrugTestOrder() {}
+
+    /** The end of the path of a test that must run right after the one before it in name order. */
+    static final String AFTER_PREVIOUS_MARKER = "_after_previous" + GrugFileIndex.TEST_SUFFIX;
 
     /**
      * What one run records about its tests: how long each took, and the one that failed, if any.
@@ -55,31 +64,42 @@ public final class GrugTestOrder {
             Collection<String> currentTests) {
         List<String> all = new ArrayList<>(currentTests);
         all.sort(String::compareTo);
-        List<String> failedFirst = new ArrayList<>();
-        List<String> rest = new ArrayList<>();
+        // Each group is one test and the tests that must follow it, ordered as one.
+        List<List<String>> groups = new ArrayList<>();
         for (String test : all) {
-            if (previouslyFailed.contains(test)) {
-                failedFirst.add(test);
+            if (groups.isEmpty() || !test.endsWith(AFTER_PREVIOUS_MARKER)) {
+                groups.add(new ArrayList<>());
+            }
+            groups.get(groups.size() - 1).add(test);
+        }
+        List<List<String>> failedFirst = new ArrayList<>();
+        List<List<String>> rest = new ArrayList<>();
+        for (List<String> group : groups) {
+            if (group.stream().anyMatch(previouslyFailed::contains)) {
+                failedFirst.add(group);
             } else {
-                rest.add(test);
+                rest.add(group);
             }
         }
-        Comparator<String> slowestFirst =
+        ToLongFunction<List<String>> slowest =
+                group ->
+                        group.stream()
+                                .mapToLong(test -> recordedTimes.getOrDefault(test, 0L))
+                                .max()
+                                .getAsLong();
+        Comparator<List<String>> slowestFirst =
                 (a, b) -> {
-                    int byTime =
-                            Long.compare(
-                                    recordedTimes.getOrDefault(b, 0L),
-                                    recordedTimes.getOrDefault(a, 0L));
+                    int byTime = Long.compare(slowest.applyAsLong(b), slowest.applyAsLong(a));
                     if (byTime != 0) {
                         return byTime;
                     }
-                    return a.compareTo(b);
+                    return a.get(0).compareTo(b.get(0));
                 };
         failedFirst.sort(slowestFirst);
         rest.sort(slowestFirst);
         List<String> ordered = new ArrayList<>(all.size());
-        ordered.addAll(failedFirst);
-        ordered.addAll(rest);
+        failedFirst.forEach(ordered::addAll);
+        rest.forEach(ordered::addAll);
         return ordered;
     }
 
