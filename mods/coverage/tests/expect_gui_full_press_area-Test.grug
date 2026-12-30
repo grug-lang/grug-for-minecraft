@@ -1,0 +1,11 @@
+# A full GUI takes no further press area or button (#2439).
+export tick(ctx: TestTickContext) {
+    layout: GUI = gui(r"assets/grug/textures/gui/crafting.png")
+    n: number = 0
+    while n < 64 {
+        layout.add_button("b", "B", 0, 0, 1, 1)
+        n = n + 1
+    }
+    ctx.expect_error("GUI.add_button: A GUI holds at most 64 buttons")
+    layout.add_press_area("a", 0, 0, 1, 1)
+}

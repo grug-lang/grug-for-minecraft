@@ -1,0 +1,13 @@
+# An item screen has no block entity, so it cannot bind a machine slot (#2439).
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" and me.loader_name() != "a1.1.2_01-ornithe" {
+        return
+    }
+    player: Player = ctx.get_player()
+    ctx.set_held_item(player, item(resource_location("minecraft:stick")))
+    layout: GUI = gui(r"assets/grug/textures/gui/crafting.png")
+    layout.add_slot(0, 8, 8)
+    layout.add_slot(1, 26, 8)
+    ctx.expect_error("GUI.open_item: An item screen has no block entity")
+    layout.open_item(player, player.get_held_stack().unwrap())
+}

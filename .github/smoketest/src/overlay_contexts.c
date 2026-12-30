@@ -1024,14 +1024,14 @@ static bool player_slot_press(const struct gui* gu, const struct be* b, double m
         // An item's container locks the slot its stack is held in (lockPlayerInventorySlot).
         if (!b && i == 0) return true;
         if (player_shift) {
-            if (!gu->shift_button) stubbed = true;
+            if (!gu->shift_button) stubbed = true;  // SMOKETEST_EXCL_BRANCH@2026-12-30T22:14Z: a shift press on a screen with no shift click button would only mark the run stubbed
             else if (sl->has) {
                 char value[300];
                 snprintf(value, sizeof value, "%s:%d", gu->shift_button, i);
                 screen_press(b, value);
             }
-        } else if (button > 1) {
-            stubbed = true;
+        } else if (button > 1) {  // SMOKETEST_EXCL_BRANCH@2026-12-30T22:14Z: a press with another mouse button on the inventory would only mark the run stubbed
+            stubbed = true;  // SMOKETEST_EXCL@2026-12-30T22:14Z: a test reaching it would only mark the run stubbed
         } else if (!carried_has) {
             if (!sl->has) return true;
             double taken = button == 0 ? sl->count : ceil(sl->count / 2);
@@ -1065,7 +1065,7 @@ static union grug_value TTC_click_screen(ARGS) {
     if (!screen_is_open) { stubbed = true; return boolean(false); }  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: a click_screen with no screen open would take this, and no committed click does
     struct be* b = be_of(screen_be);
     double mx = a[1]._number - gui_geometry(0), my = a[2]._number - gui_geometry(1);
-    if (!b && (screen_kind != SCREEN_GUI || !screen_item_data)) {  // an item's own GUI has slots and no block entity
+    if (!b && (screen_kind != SCREEN_GUI || !screen_item_data)) {  // an item's own GUI has slots and no block entity  // SMOKETEST_EXCL_BRANCH@2026-12-30T22:14Z: a press on a GUI whose block is gone would only mark the run stubbed
         // The player's inventory screen has no block entity. Of its slots only the helmet's is modelled,
         // taking a carried diamond helmet with the left button (count_inventory_item_armor-Test). Any
         // other press, such as the one overlay-Test makes, marks the run STUBBED.
@@ -1149,12 +1149,12 @@ static union grug_value TTC_click_screen(ARGS) {
             kept_key = gu->slot_key[s];
             kept_index = gu->slot_index[s];
             kept_seed = gu->slot_seed[s];
-            if (kept_seed && carried_has && a[3]._number == 0) {
+            if (kept_seed && carried_has && a[3]._number == 0) {  // SMOKETEST_EXCL_BRANCH@2026-12-30T22:14Z: another mouse button on a stack slot would only mark the run stubbed
                 // A stack slot holds one of what its filters name.
                 if (!stack_filter_takes(gu, carried_item)) return boolean(false);
                 limit = 1;
             }
-            if (!gu->slot_owner[s] && !kept_seed && carried_has && a[3]._number == 0) {
+            if (!gu->slot_owner[s] && !kept_seed && carried_has && a[3]._number == 0) {  // SMOKETEST_EXCL_BRANCH@2026-12-30T22:14Z: another mouse button on a filtered slot would only mark the run stubbed
                 if (!slot_filter_takes(gu, b, gu->slot_index[s], carried_item)) return boolean(false);
                 limit = gu->slot_limit[s];
             }
