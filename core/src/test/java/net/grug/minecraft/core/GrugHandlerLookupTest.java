@@ -6,6 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import net.grug.minecraft.grug.GrugErrors;
+
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
@@ -15,6 +18,15 @@ class GrugHandlerLookupTest {
     private static final String WRAPPER = GrugHandlerLookupTest.Wrapper.class.getName();
 
     private static class Conn {}
+
+    @AfterEach
+    void drainPendingFatal() {
+        try {
+            GrugErrors.throwPendingFatal();
+        } catch (IllegalStateException expected) {
+            // The fatal the test provoked, cleared so it cannot outlive the test.
+        }
+    }
 
     private static class Wrapper {
         private final Object other = "unrelated";

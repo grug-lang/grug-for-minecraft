@@ -3,7 +3,8 @@
 # by the position alone, so the answer to the first move here confirmed the last one, which names
 # the same place, and the answers behind it walked the server's player a block east. The moves are
 # more than a server handles in one tick, so it is seen between two of them, and no late client is
-# needed. A singleplayer client moves itself, which player_move_leftover-Test covers.
+# needed. A singleplayer client moves itself, which player_move_leftover-Test covers. Alpha's
+# floor hold puts its player back before a test reads them, so this passes there either way.
 moved: bool = false
 start: number = 0.0
 watched: number = 0
@@ -21,9 +22,9 @@ export tick(ctx: TestTickContext) {
         moved = true
         start = feet.x()
         ctx.set_player_position(start, feet.y(), feet.z())
-        # 1.2.5 handles up to a thousand packets a tick, the others about a hundred.
+        # 1.2.5 and 1.7.10 handle up to a thousand packets a tick, Beta about a hundred.
         repeats: number = 150
-        if me.loader_name() == "1.2.5-forge" {
+        if me.loader_name() == "1.2.5-forge" or me.loader_name() == "1.7.10-forge" {
             repeats = 1500
         }
         i: number = 0
