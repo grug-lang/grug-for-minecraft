@@ -9,7 +9,6 @@ import net.grug.minecraft.core.GrugOverlayCalls;
 import net.grug.minecraft.core.GrugPlayerFloor;
 import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.core.GrugScreenCalls;
-import net.grug.minecraft.core.GrugTeleportTag;
 import net.grug.minecraft.core.GrugTestCamera;
 import net.grug.minecraft.core.GrugTestOrigin;
 import net.grug.minecraft.core.GrugTestPlayerDimension;
@@ -254,7 +253,7 @@ public class ServerForge1710Adapter extends Forge1710Adapter {
         GrugTestPlayerDimension.travelBack(this, SNAP.savedDimension());
         teleport(
                 player,
-                GrugTeleportTag.x(SNAP.savedX()),
+                SNAP.savedX(),
                 SNAP.savedY(),
                 SNAP.savedZ(),
                 SNAP.savedYaw(),
@@ -271,7 +270,7 @@ public class ServerForge1710Adapter extends Forge1710Adapter {
         if (!GrugTestPlayerMove.canMove(player != null, hasWorld, loaded)) {
             return false;
         }
-        teleport(player, GrugTeleportTag.x(x), y, z, player.rotationYaw, player.rotationPitch);
+        teleport(player, x, y, z, player.rotationYaw, player.rotationPitch);
         GrugTestState.playerMovedTo(x, y, z);
         return true;
     }
