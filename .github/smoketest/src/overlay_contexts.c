@@ -246,6 +246,13 @@ static bool gui_full(size_t n, const char* who, const char* what) {
     fail("%s: A GUI holds at most %d %s, so this one is not added.", who, GUI_MAX_ENTRIES, what);
     return true;
 }
+// The game's refusal of a text past its layout's bound.
+static bool gui_long(const char* who, const char* text) {
+    size_t n = strlen(text);
+    if (n <= (1u << 20)) return false;
+    fail("%s: A GUI's text is at most %u bytes long, so this one of %zu bytes is not added.", who, 1u << 20, n);
+    return true;
+}
 // The game's refusal of a widget's number that is not a whole number in its range.
 static bool gui_in_range(const char* who, const char* what, double v, double least, double most) {
     if (is_whole(v) && v >= least && v <= most) return true;
@@ -257,6 +264,7 @@ static union grug_value GUI_add_button(ARGS) {
     struct gui* gu = gui_of(a[0]._id, "GUI.add_button");
     if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:29Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
     if (gui_full(gu->nbuttons, "GUI.add_button", "buttons")) return none();
+    if (gui_long("GUI.add_button", a[1]._string) || gui_long("GUI.add_button", a[2]._string)) return none();
     double x = a[3]._number, y = a[4]._number, w = a[5]._number, h = a[6]._number;
     if (!isfinite(x) || !isfinite(y)) return fail("GUI.add_button: The position has to be finite in both directions, and x and y were %g and %g.", x, y);
     if (!is_whole(w) || w < 1 || w > 4096) return fail("GUI.add_button: The width has to be a whole number from 1 to 4096, and was %g.", w);
@@ -282,6 +290,7 @@ REGISTER("GUI", "add_top_button", GUI_add_top_button);
 static union grug_value GUI_add_press_area(ARGS) {
     UNUSED;
     struct gui* gu = gui_of(a[0]._id, "GUI.add_press_area");
+    if (gui_long("GUI.add_press_area", a[1]._string)) return none();
     size_t before = gu->nbuttons;
     union grug_value args[7] = {a[0], a[1], str(""), a[2], a[3], a[4], a[5]};
     GUI_add_button(gst, args, g);
@@ -293,6 +302,7 @@ REGISTER("GUI", "add_press_area", GUI_add_press_area);
 static union grug_value GUI_add_press_grid(ARGS) {
     UNUSED;
     struct gui* gu = gui_of(a[0]._id, "GUI.add_press_grid");
+    if (gui_long("GUI.add_press_grid", a[1]._string)) return none();
     if (gu->npgrids >= 4) return fail("GUI.add_press_grid: A GUI holds at most 4 press grids, so this one is not added.");
     size_t i = gu->npgrids++;
     gu->pgrid_name[i] = keep(xstrdup(a[1]._string));
@@ -316,6 +326,7 @@ REGISTER("GUI", "add_cycle_button", GUI_add_cycle_button);
 static union grug_value GUI_set_shift_click_button(ARGS) {
     UNUSED;
     struct gui* gu = gui_of(a[0]._id, "GUI.set_shift_click_button");
+    if (gui_long("GUI.set_shift_click_button", a[1]._string)) return none();
     gu->shift_button = keep(xstrdup(a[1]._string));
     return none();
 }
@@ -323,6 +334,7 @@ REGISTER("GUI", "set_shift_click_button", GUI_set_shift_click_button);
 static union grug_value GUI_add_ticker(ARGS) {
     UNUSED;
     struct gui* gu = gui_of(a[0]._id, "GUI.add_ticker");
+    if (gui_long("GUI.add_ticker", a[1]._string)) return none();
     if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-23T12:00Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
     if (!is_whole(a[2]._number) || a[2]._number < 1) return fail("GUI.add_ticker: the ticks have to be a whole number of at least 1, and were %g.", a[2]._number);
     gu->ticker_name = keep(xstrdup(a[1]._string));
@@ -335,6 +347,7 @@ static union grug_value GUI_add_item(ARGS) {
     UNUSED;
     struct gui* gu = gui_of(a[0]._id, "GUI.add_item");
     if (gui_full(gu->nicons, "GUI.add_item", "icons")) return none();
+    if (gui_long("GUI.add_item", a[5]._string)) return none();
     gu->nicons++;
     return none();
 }
@@ -350,7 +363,9 @@ static union grug_value GUI_add_aligned_text(ARGS) {
 REGISTER("GUI", "add_aligned_text", GUI_add_aligned_text);
 static union grug_value GUI_add_rect(ARGS) {
     UNUSED;
-    gui_of(a[0]._id, "GUI.add_rect");
+    struct gui* gu = gui_of(a[0]._id, "GUI.add_rect");
+    if (gui_full(gu->nrects, "GUI.add_rect", "rectangles")) return none();
+    gu->nrects++;
     return none();
 }
 REGISTER("GUI", "add_rect", GUI_add_rect);
@@ -368,6 +383,7 @@ static union grug_value GUI_add_scrollbar(ARGS) {
     if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-23T12:00Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
     const char* who = "GUI.add_scrollbar";
     if (gu->scroll_name) return fail("%s: A GUI holds one scrollbar.", who);
+    if (gui_long(who, a[1]._string)) return none();
     if (!gui_in_range(who, "x", a[2]._number, -4096, 4096) || !gui_in_range(who, "y", a[3]._number, -4096, 4096) || !gui_in_range(who, "height", a[4]._number, 15, 4096) || !gui_in_range(who, "last row", a[5]._number, 0, 1000000) || !gui_in_range(who, "value", a[6]._number, 0, java_int(a[5]._number)) || !gui_in_range(who, "step", a[7]._number, 1, 1000000)) return none();
     gu->scroll_name = keep(xstrdup(a[1]._string));
     gu->scroll_x = java_int(a[2]._number);
@@ -403,19 +419,23 @@ static union grug_value GUI_add_text_field(ARGS) {
 REGISTER("GUI", "add_text_field", GUI_add_text_field);
 static union grug_value GUI_add_search_field(ARGS) {
     UNUSED;
+    if (gui_long("GUI.add_search_field", a[1]._string) || gui_long("GUI.add_search_field", a[2]._string)) return none();
     gui_add_field(a, "GUI.add_search_field", true);
     return none();
 }
 REGISTER("GUI", "add_search_field", GUI_add_search_field);
 static union grug_value GUI_add_trimmed_text(ARGS) {
     UNUSED;
-    gui_of(a[0]._id, "GUI.add_trimmed_text");
+    struct gui* gu = gui_of(a[0]._id, "GUI.add_trimmed_text");
+    if (gui_full(gu->ntrimmed, "GUI.add_trimmed_text", "texts") || gui_long("GUI.add_trimmed_text", a[1]._string)) return none();
+    gu->ntrimmed++;
     return none();
 }
 REGISTER("GUI", "add_trimmed_text", GUI_add_trimmed_text);
 static union grug_value GUI_set_item_view_button(ARGS) {
     UNUSED;
     struct gui* gu = gui_of(a[0]._id, "GUI.set_item_view_button");
+    if (gui_long("GUI.set_item_view_button", a[1]._string)) return none();
     if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-23T12:00Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
     gu->view_button = keep(xstrdup(a[1]._string));
     return none();
@@ -447,6 +467,7 @@ static union grug_value GUI_add_item_view(ARGS) {
     struct gui* gu = gui_of(a[0]._id, "GUI.add_item_view");
     if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:55Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
     if (gu->nviews >= GUI_MAX_VIEWS) return fail("GUI.add_item_view: A GUI holds at most %d item views, so this one is not added.", GUI_MAX_VIEWS);
+    if (gui_long("GUI.add_item_view", a[1]._string)) return none();
     double cols = a[4]._number;
     const char* who = "GUI.add_item_view";
     if (!gui_in_range(who, "x", a[2]._number, -4096, 4096) || !gui_in_range(who, "y", a[3]._number, -4096, 4096) || !gui_in_range(who, "column count", cols, 1, 9)) return none();

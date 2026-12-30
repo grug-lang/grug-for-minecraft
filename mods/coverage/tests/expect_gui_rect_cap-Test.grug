@@ -1,0 +1,12 @@
+# A GUI holds at most 64 records of this kind, so a client can read the layout (#2803).
+count: number = 0
+
+export tick(ctx: TestTickContext) {
+    layout: GUI = gui(r"assets/grug/textures/gui/crafting.png")
+
+    ctx.expect_error("GUI.add_rect: A GUI holds at most 64")
+    while count < 65 {
+        layout.add_rect(0, 0, 8, 8, Color.rgb(0, 0, 0))
+        count = count + 1
+    }
+}
