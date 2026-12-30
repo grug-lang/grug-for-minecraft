@@ -5,6 +5,12 @@
 # probes save a number on the client's own copy of the block entity, and the shape probe chooses its
 # collision box from the text, which the test asks the game about with block_collision.
 
+# The render's number lives on the client's copy alone. Where that copy is separate from the server's,
+# a send of the server's saved data replaces all of it and builds no mesh again, so a send that
+# arrives after the chunk was built erases the number for good (#3314). The test therefore makes the
+# server send once after the tick's number has arrived, which erases it every time, and then asks
+# for a redraw before it waits for the render's number.
+
 # Every one of those three calls used to run with no mod marked at all, so translate refused and
 # answered the key. A refusal is reported through the VM, which fails the run, so a regression here
 # reads as a failed test rather than as a quietly untranslated label. A dedicated server runs no
@@ -12,7 +18,7 @@
 translate_block: Option[BlockEntity] = Option.new()
 placed: bool = false
 phase: number = 0
-wanted: number = 0
+wanted: string = ""
 poll_tick: number = 0
 misses: number = 0
 
@@ -47,39 +53,53 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
+        translate_block.unwrap().set_saved_number("resent", 1)
         phase = 1
         ctx.not_done()
         return
     }
 
-    # The block entity's own render(), which only a client runs, read off the client's copy.
+    # The send of that number has to be on the client's copy before the redraw is asked for, or it
+    # could arrive after the mesh is built again.
     if phase == 1 {
+        if not _reached(ctx, "resent", 1) {
+            ctx.not_done()
+            return
+        }
+        translate_block.unwrap().redraw()
+        phase = 2
+        ctx.not_done()
+        return
+    }
+
+    # The block entity's own render(), which only a client runs, read off the client's copy.
+    if phase == 2 {
         if not me.on_dedicated_server() {
             if not _reached(ctx, "render_translated", 1) {
                 ctx.not_done()
                 return
             }
         }
-        phase = 2
+        phase = 3
         ctx.not_done()
         return
     }
 
     # The block's own shape(): a translated text puts a collision box inside the block, and a key
     # that came back leaves the full cube, so the corner tells the two apart.
-    if phase == 2 {
+    if phase == 3 {
         ctx.assert(ctx.block_collision(level, x, y, z, 0.3, 0.3, 0.3, 0.5, 0.5, 0.5), "The block's shape should have translated mid-call and declared its inner box.")
         ctx.assert(not ctx.block_collision(level, x, y, z, 0.0, 0.0, 0.0, 0.1, 0.1, 0.1), "The block's shape should not have fallen back to the full cube, which is what a refused translate would have chosen.")
-        phase = 3
+        phase = 4
     }
 }
 
-# Whether the client's copy of the block entity holds the marker the export saved, which is the one
-# read that says that export ran with its mod marked: a render is client only, and a tick's saved
-# number reaches the client only through the copy the client ticks itself.
+# Whether the client's copy of the block entity holds the named number. For an export's marker it is
+# the one read that says that export ran with its mod marked: a render is client only, and a tick's
+# saved number reaches the client only through the client's copy.
 local _reached(ctx: TestTickContext, name: string, wanted_marker: number) bool {
-    if wanted != wanted_marker {
-        wanted = wanted_marker
+    if wanted != name {
+        wanted = name
         misses = 0
         poll_tick = ctx.current_tick() + 5
     }
@@ -90,7 +110,7 @@ local _reached(ctx: TestTickContext, name: string, wanted_marker: number) bool {
         return true
     }
     misses = misses + 1
-    ctx.assert(misses < 60, "The export's own translate should have reached the client's copy before it is asked.")
+    ctx.assert(misses < 60, "The number should have reached the client's copy of the block entity.")
     poll_tick = ctx.current_tick() + 5
     return false
 }
