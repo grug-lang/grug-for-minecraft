@@ -198,7 +198,8 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
         if (server != null && server.getTickCounter() < sentByServerTick) {
             return false;
         }
-        if (pendingClientRelight != null) {
+        boolean blocksArrived = blocksArrived(minecraft);
+        if (GrugRenderSettle.relightDue(pendingClientRelight != null, blocksArrived)) {
             // The client computes its own light, and only now holds the blocks it follows from.
             int[] box = pendingClientRelight;
             pendingClientRelight = null;
@@ -206,7 +207,7 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
             renderSettle.noteBusy();
         }
         return renderSettle.settledNow(
-                handMoved(minecraft), blocksArrived(minecraft), screenIdentityForTest());
+                handMoved(minecraft), blocksArrived, screenIdentityForTest());
     }
 
     /** A room the client has yet to relight, once it has the room's blocks, or null. */

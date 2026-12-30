@@ -221,6 +221,15 @@ public final class GrugRenderSettle {
     }
 
     /**
+     * Whether a client that computes its own light should relight a room now. A relight reads the
+     * blocks the client holds and is not repeated, so one that runs before the client has the
+     * room's blocks leaves the old light on screen. See #3335.
+     */
+    public static boolean relightDue(boolean pending, boolean blocksArrived) {
+        return pending && blocksArrived;
+    }
+
+    /**
      * Whether the client has no light work left, given the two places it can be waiting: the light
      * engine's own queues, and the separate queue of light packets the client has received and not
      * applied yet (1.20.6's {@code ClientLevel.isLightUpdateQueueEmpty}, which drains at a capped

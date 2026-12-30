@@ -539,18 +539,16 @@ public class Forge1710ClientAdapter extends Forge1710Adapter {
         if (server != null && server.getTickCounter() < sentByServerTick) {
             return false;
         }
-        if (pendingClientRelight != null) {
+        // What the client is owed is what the simulated world holds now, not the client's copy.
+        World simulated = (World) getLevel();
+        boolean blocksArrived = blockSync.settled((x, y, z) -> getBlock(simulated, x, y, z));
+        if (GrugRenderSettle.relightDue(pendingClientRelight != null, blocksArrived)) {
             // The client computes its own light, and only now holds the blocks it follows from.
             GrugRoomLight1710.sweep(world, pendingClientRelight);
             pendingClientRelight = null;
             renderSettle.noteBusy();
         }
-        // What the client is owed is what the simulated world holds now, not the client's copy.
-        World simulated = (World) getLevel();
-        return renderSettle.settledNow(
-                handMovedNow(mc),
-                blockSync.settled((x, y, z) -> getBlock(simulated, x, y, z)),
-                screenIdentityForTest());
+        return renderSettle.settledNow(handMovedNow(mc), blocksArrived, screenIdentityForTest());
     }
 
     @Override
