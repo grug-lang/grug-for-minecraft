@@ -604,9 +604,10 @@ static union grug_value BE_get_item_stack_in_slot(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
     if (!b) return fail("BlockEntity.get_item_stack_in_slot: not a live block entity");  // SMOKETEST_EXCL_BRANCH@2026-12-08T01:00Z: grug never hands out a released block entity, so no committed test can pass one
+    if (!slot_in_range(b, a[1]._number)) return fail("BlockEntity.get_item_stack_in_slot: The block entity has no slot %g among its %zu.", a[1]._number, b->nslots);
     struct slot* sl = slot_of(b, a[1]._number);
     uint64_t o = new_obj(K_OPTION);
-    if (!sl || !sl->has || sl->count <= 0) return id(o);
+    if (!sl->has || sl->count <= 0) return id(o);
     if (sl->data == 0) {
         struct store* bag = new_item_data_store();
         sl->data = (size_t)(bag - stores) + 1;

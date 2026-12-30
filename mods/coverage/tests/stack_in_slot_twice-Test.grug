@@ -1,4 +1,4 @@
-# A slot read twice answers the same stack data, and no stack past the inventory (#2439).
+# A slot read twice answers the same stack data, and an empty slot none (#2439).
 export tick(ctx: TestTickContext) {
     level: Level = ctx.get_client_level()
     origin: Vec3 = ctx.get_origin()
@@ -13,6 +13,5 @@ export tick(ctx: TestTickContext) {
     ctx.assert(not chest.get_item_stack_in_slot(1).has(), "An empty slot holds no stack.")
     chest.set_item_in_slot(2, item(resource_location("minecraft:stick")), 0)
     ctx.assert(not chest.get_item_stack_in_slot(2).has(), "A count of zero is the empty slot.")
-    ctx.assert(not chest.get_item_stack_in_slot(500).has(), "A slot past the chest holds no stack.")
     level.place_block(x, y, z, "minecraft:air")
 }

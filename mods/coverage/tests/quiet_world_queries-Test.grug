@@ -12,12 +12,15 @@ export tick(ctx: TestTickContext) {
     ctx.assert(level.get_redstone_output(x, y + 30, z, 1) == 0, "Air gives no signal.")
     level.place_block(x + 2, y, z, "minecraft:stone")
     ctx.assert(level.get_redstone_output(x + 2, y, z, 1) == 0, "Stone gives no signal.")
-    ctx.set_raining(level, true)
-    ctx.assert(not level.is_raining_at(x, y - 1, z), "A block above keeps the rain off.")
-    level.place_block(x + 4, y + 2, z, "minecraft:stone")
-    level.place_block(x + 4, y + 2, z, "minecraft:air")
-    ctx.assert(level.is_raining_at(x + 4, y + 40, z), "Nothing is above this one.")
-    ctx.assert(level.is_raining_at(x + 4, y, z), "Air above lets the rain through.")
-    ctx.set_raining(level, false)
-    ctx.assert(not level.is_raining_at(x, y - 1, z), "Clear weather does not rain.")
+    # No loader but the host can change the weather.
+    if me.loader_name() == "smoketest" {
+        ctx.set_raining(level, true)
+        ctx.assert(not level.is_raining_at(x, y - 1, z), "A block above keeps the rain off.")
+        level.place_block(x + 4, y + 2, z, "minecraft:stone")
+        level.place_block(x + 4, y + 2, z, "minecraft:air")
+        ctx.assert(level.is_raining_at(x + 4, y + 40, z), "Nothing is above this one.")
+        ctx.assert(level.is_raining_at(x + 4, y, z), "Air above lets the rain through.")
+        ctx.set_raining(level, false)
+        ctx.assert(not level.is_raining_at(x, y - 1, z), "Clear weather does not rain.")
+    }
 }

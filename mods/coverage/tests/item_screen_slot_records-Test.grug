@@ -21,6 +21,6 @@ export tick(ctx: TestTickContext) {
     ctx.assert(data.get_list_number("cards", 0, "count") == 5, "The slot takes the whole stack.")
     ctx.assert(equals(data.get_list_item("cards", 0, "item").unwrap(), item(resource_location("minecraft:cobblestone"))), "The slot names the new item.")
     ctx.click_screen(ctx.gui_left() + 34, ctx.gui_top() + 16, 0)
-    ctx.assert(player.get_held_stack().unwrap().get_data().get_list_number("cards", 1, "count") == 0, "A record with no item is an empty slot.")
+    ctx.assert(not player.get_held_stack().unwrap().get_data().get_list_item("cards", 1, "item").has(), "A record with no item is an empty slot.")
     ctx.close_screen()
 }

@@ -1184,7 +1184,7 @@ static union grug_value TTC_click_screen(ARGS) {
             carried_has = carried_count > 0;
         } else stubbed = true;
     }
-    if (kept_key) data_slot_write(kept_seed ? kept_seed : screen_item_data, kept_key, kept_index, hit);
+    if (kept_key && (hit->has || carried_has)) data_slot_write(kept_seed ? kept_seed : screen_item_data, kept_key, kept_index, hit);
     if (b && b->item_inserted) stubbed = true;
     return boolean(false);
 }

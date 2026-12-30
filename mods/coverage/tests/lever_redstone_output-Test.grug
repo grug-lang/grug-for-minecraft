@@ -10,7 +10,8 @@ export tick(ctx: TestTickContext) {
     ctx.assert(level.get_redstone_output(x, y, z, 1) == 0, "A lever that is off gives no signal.")
     ctx.use_block(level, x, y, z)
     ctx.assert(level.get_redstone_output(x, y, z, 1) == 15, "A lever that is on gives the full signal.")
-    level.place_block(x + 2, y - 1, z, "minecraft:stone")
-    level.place_block(x + 2, y, z, "minecraft:stone_button")
-    ctx.assert(level.get_redstone_output(x + 2, y, z, 1) == 0, "A button that was not pressed gives no signal.")
+    # A button hangs on the side of a block.
+    level.place_block(x + 2, y, z, "minecraft:stone")
+    level.place_block(x + 3, y, z, "minecraft:stone_button")
+    ctx.assert(level.get_redstone_output(x + 3, y, z, 1) == 0, "A button that was not pressed gives no signal.")
 }

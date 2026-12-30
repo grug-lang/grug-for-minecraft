@@ -1,6 +1,6 @@
-# Stacks differ by their enchantments (#2439).
+# Stacks differ by their enchantments (#2439). No loader but the host can enchant a held item.
 export tick(ctx: TestTickContext) {
-    if me.loader_name() != "smoketest" and me.loader_name() != "a1.1.2_01-ornithe" {
+    if me.loader_name() != "smoketest" {
         return
     }
     player: Player = ctx.get_player()

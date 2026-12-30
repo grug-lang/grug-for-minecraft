@@ -1,6 +1,7 @@
 package net.grug.minecraft.ornithe;
 
 import net.grug.minecraft.core.GrugWorldAccess;
+import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.ornithe.block.GrugBlock;
 import net.grug.minecraft.ornithe.block.entity.GrugBlockEntity;
 import net.grug.minecraft.ornithe.mixin.BlockStrengthAccess;
@@ -54,7 +55,7 @@ public abstract class OrnitheWorldAccess implements GrugWorldAccess {
     }
 
     private Block blockAt(World world, double x, double y, double z) {
-        return Block.BY_ID[blockId(world, floor(x), floor(y), floor(z))];
+        return blockIn(world, floor(x), floor(y), floor(z));
     }
 
     /** The block an item places, or null for an item that is not a block's. */
@@ -73,7 +74,18 @@ public abstract class OrnitheWorldAccess implements GrugWorldAccess {
         return block != null
                 && opaque(block)
                 && !Block.TICKS_RANDOMLY[block.id]
-                && !Block.HAS_BLOCK_ENTITY[block.id];
+                && !hasEntity(block);
+    }
+
+    /** Alpha gives every grug block a tile, so a grug block answers from what it declared. */
+    private static boolean hasEntity(Block block) {
+        if (!(block instanceof GrugBlock)) {
+            return Block.HAS_BLOCK_ENTITY[block.id];
+        }
+        GrugBlock grug = (GrugBlock) block;
+        return grug.getEntityFileId() != Grug.INVALID_GRUG_FILE_ID
+                || grug.declaredShape()
+                || grug.drawsCustomGeometry();
     }
 
     @Override
