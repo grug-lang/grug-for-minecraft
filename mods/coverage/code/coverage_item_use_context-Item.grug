@@ -8,6 +8,10 @@ export init(ctx: ItemInitContext) {
 
 export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
     ctx.get_store().set_number("item_use", 1)
+    if ctx.get_store().get_number("item_use_replaces") == 1 {
+        ctx.replace_held_item(item(resource_location("minecraft:stick")))
+        return
+    }
     ctx.get_store().set_number("item_use_sneaking", _flag(ctx.is_sneaking()))
     bag: Store = stack.get_data()
     index: number = bag.list_append("clicks")

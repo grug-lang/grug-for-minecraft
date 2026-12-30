@@ -1,0 +1,9 @@
+# A button height outside 1 to 4096 is refused.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "a1.1.2_01-ornithe" and me.loader_name() != "smoketest" {
+        return
+    }
+    layout: GUI = gui(r"assets/grug/textures/gui/crafting.png")
+    ctx.expect_error("GUI.add_button: The height has to be a whole number from 1 to 4096")
+    layout.add_button("b", "B", 0, 0, 20, 4097)
+}

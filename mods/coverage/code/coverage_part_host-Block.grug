@@ -6,6 +6,9 @@ export init(ctx: BlockInitContext) {
 }
 
 export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
+    if ctx.is_sneaking() {
+        ctx.take_held_item()
+    }
     if ctx.get_face() == 0 {
         world.place_block(x, y + 1, z, "minecraft:cobblestone")
     }

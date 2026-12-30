@@ -15,3 +15,10 @@ export placed(world: Level, x: number, y: number, z: number, placer: Player) {
         world.place_block(x, y + 21, z, "minecraft:glass")
     }
 }
+
+# A block that will not stand on glass (part_host_clicks-Test).
+export can_place(ctx: BlockPlaceContext, world: Level, x: number, y: number, z: number, face: number) {
+    if world.get_block(x, y - 1, z) == "minecraft:glass" {
+        ctx.refuse()
+    }
+}

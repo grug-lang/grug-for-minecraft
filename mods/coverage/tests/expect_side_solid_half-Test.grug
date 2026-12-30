@@ -1,0 +1,9 @@
+# A side is one of the six faces.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "a1.1.2_01-ornithe" and me.loader_name() != "smoketest" {
+        return
+    }
+    level: Level = ctx.get_client_level()
+    ctx.expect_error("Level.is_side_solid: The face has to be a whole number from 0 to 5")
+    _solid: bool = level.is_side_solid(0, 80, 0, 1.5)
+}
