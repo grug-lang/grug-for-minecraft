@@ -3,6 +3,7 @@
 # the stack's own item and damage; a click at the air appends that it named no block and the face the
 # context answers for that case. Each click appends one record, and the test reads the last one.
 export init(ctx: ItemInitContext) {
+    ctx.set_tool("sword", 0, 1)
     print("coverage_item_use_context")
 }
 

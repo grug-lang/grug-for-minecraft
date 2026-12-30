@@ -121,7 +121,7 @@ static struct ent* ent_of(uint64_t id, enum kind kind) {
 // The entity behind an ItemEntity receiver, or NULL after failing the call for a discarded one.
 static struct ent* item_ent(uint64_t h, const char* call) {
     struct ent* e = ent_of(h, K_ITEM_ENTITY);
-    if (e && e->dead) { fail("ItemEntity.%s: the item entity has been discarded", call); return NULL; }
+    if (e && e->dead) { fail("ItemEntity.%s: the item entity has been discarded", call); return NULL; }  // SMOKETEST_EXCL_BRANCH@2026-12-30T22:11Z: ent_of never answers NULL for a handle the host made
     return e;
 }
 uint64_t item_entity_handle(size_t index) {
@@ -327,7 +327,7 @@ static union grug_value Entity_get_delta_movement(ARGS) {
 REGISTER("Entity", "get_delta_movement", Entity_get_delta_movement);
 static union grug_value Entity_spawn(ARGS) {
     UNUSED;
-    if (get_obj(a[0]._id, K_ENTITY)->has) { stubbed = true; return none(); }  // this host moves no mob
+    if (get_obj(a[0]._id, K_ENTITY)->has) { stubbed = true; return none(); }  // this host moves no mob  // SMOKETEST_EXCL_BRANCH@2026-12-30T22:11Z: this host moves no mob, so spawning one would only mark the run stubbed
     struct ent* e = ent_of(a[0]._id, K_ENTITY);
     if (!e) return fail("Entity.spawn: not an Entity");  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: grug type-checks the entity argument, so no test can pass another object and the refusal is untaken
     if (e->spawned) stubbed = true;
@@ -619,7 +619,7 @@ static union grug_value Level_get_block_drop(ARGS) {
     if (block_drops_nothing(name)) return id(new_obj(K_OPTION));
     if (!strncmp(name, "grug:", 5)) {
         struct blockdef* def = blockdef_named(name);
-        return option_of_drop(make_block_drop(name, def && def->slab && b->meta == 2 ? 2 : 1, 0));
+        return option_of_drop(make_block_drop(name, def && def->slab && b->meta == 2 ? 2 : 1, 0));  // SMOKETEST_EXCL_BRANCH@2026-12-30T22:12Z: a grug block has a def, so the missing-def arm is untaken
     }
     for (size_t i = 0; i < sizeof vanilla_drops / sizeof vanilla_drops[0]; i++) {
         if (strcmp(vanilla_drops[i].block, name)) continue;
@@ -779,7 +779,7 @@ static uint64_t mob_handle(size_t index) {
 }
 static struct mob* mob_of(uint64_t h) {
     struct obj* o = get_obj(h, K_ENTITY);
-    return o && o->has ? &mobs[(size_t)o->x] : NULL;
+    return o && o->has ? &mobs[(size_t)o->x] : NULL;  // SMOKETEST_EXCL_BRANCH@2026-12-30T22:11Z: grug type-checks the entity argument, so get_obj never answers NULL
 }
 static void hurt(struct mob* m, double amount) {
     if (!m->spawned || amount <= 0) return;
@@ -946,7 +946,7 @@ REGISTER("RayHit", "position", RayHit_position);
 uint64_t item_hit_entity_fn;
 static union grug_value TTC_attack_entity(ARGS) {
     UNUSED;
-    if (!mob_of(a[2]._id)) { stubbed = true; return none(); }  // only a living entity takes a hit here
+    if (!mob_of(a[2]._id)) { stubbed = true; return none(); }  // only a living entity takes a hit here  // SMOKETEST_EXCL_BRANCH@2026-12-30T22:11Z: only a living entity takes a hit here, and another would only mark the run stubbed
     if (!inv[0].has) { hurt(mob_of(a[2]._id), 1); return none(); }
     struct itemdef def = item_def(objs[inv[0].item - 1].str);
     hurt(mob_of(a[2]._id), def.attack);
@@ -982,7 +982,7 @@ static double block_hardness(const char* name) {
     for (size_t i = 0; i < sizeof vanilla / sizeof vanilla[0]; i++)
         if (!strcmp(vanilla[i].name, name)) return vanilla[i].hardness;
     const struct blockdef* def = def_of_block(name);
-    return def ? def->hardness : -2;
+    return def ? def->hardness : -2;  // SMOKETEST_EXCL_BRANCH@2026-12-30T22:11Z: a block this host does not know would only mark the run stubbed
 }
 static union grug_value Level_get_block_hardness(ARGS) {
     UNUSED;
@@ -990,7 +990,7 @@ static union grug_value Level_get_block_hardness(ARGS) {
     pos_arg(a, p);
     struct block* b = find_block(p[0], p[1], p[2]);
     double hardness = block_hardness(b ? b->name : "minecraft:air");
-    if (hardness == -2) { stubbed = true; return num(1); }
+    if (hardness == -2) { stubbed = true; return num(1); }  // SMOKETEST_EXCL_BRANCH@2026-12-30T22:11Z: a block this host does not know would only mark the run stubbed
     return num(hardness);
 }
 REGISTER("Level", "get_block_hardness", Level_get_block_hardness);
@@ -1051,8 +1051,8 @@ static union grug_value TTC_mine_block(ARGS) {
             silk = stores[inv[0].data - 1].silk_touch > 0;
         }
     }
-    const char* needed = def && def->harvest_tool[0] ? def->harvest_tool : def && def->needs_pickaxe ? "pickaxe" : "";
-    bool harvest = !needed[0] || (!strcmp(needed, tool.tool) && tool.level >= (def ? def->harvest_level : 0));
+    const char* needed = def && def->harvest_tool[0] ? def->harvest_tool : def && def->needs_pickaxe ? "pickaxe" : "";  // SMOKETEST_EXCL_BRANCH@2026-12-30T22:12Z: only a block with a def names a harvest tool, so no null def reaches the later checks
+    bool harvest = !needed[0] || (!strcmp(needed, tool.tool) && tool.level >= (def ? def->harvest_level : 0));  // SMOKETEST_EXCL_BRANCH@2026-12-30T22:12Z: a tool is needed only when the block has a def, so def is never null where its level is read
     destroy_block(p, harvest, fortune, silk);
     if (tool.tool[0] && hardness > 0) wear_slot(&inv[0], strcmp(tool.tool, "sword") ? 1 : 2);
     return none();

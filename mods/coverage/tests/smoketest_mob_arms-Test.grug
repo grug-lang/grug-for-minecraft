@@ -69,9 +69,22 @@ local _counting(ctx: TestTickContext, level: Level, stone: Item, x: number, y: n
     level.damage_entities(x + 0.5, y, z + 0.5, 1, 100)
     drop.discard()
 
+    standing: number = level.count_entities_in_chunk(x, z)
+    pending: ItemEntity = item_entity(level, x + 0.5, y, z + 0.5, item_stack(stone, 0, 1))
+    ctx.assert(level.count_entities_in_chunk(x, z) == standing, "An unspawned item entity is not counted.")
+    ctx.assert(not level.get_item_entity(x + 0.5, y, z + 0.5, 1, 0).has(), "Nor is it found.")
+    pending.entity().spawn(level)
+    ctx.assert(not level.get_item_entity(x + 8, y, z, 1, 0).has(), "A far item entity is not found.")
+    ctx.assert(not level.get_item_entity(x + 0.5, y, z + 0.5, 1, 1).has(), "There is no second one.")
+    pending.discard()
+
     level.place_block(x, y - 3, z, "grug:coverage_slab")
     level.set_block_metadata(x, y - 3, z, 2)
     ctx.assert(level.get_block_drop(x, y - 3, z).unwrap().count() == 2, "A double slab drops two.")
+    level.set_block_metadata(x, y - 3, z, 0)
+    ctx.assert(level.get_block_drop(x, y - 3, z).unwrap().count() == 1, "A single slab drops one.")
+    level.damage_entities(x + 0.5, y + 5, z + 0.5, 1, 100)
+    level.damage_entities(x + 0.5, y, z + 5.5, 1, 100)
     level.place_block(x, y - 3, z, "minecraft:air")
     ctx.assert(not level.get_block_drop(x, y - 3, z).has(), "Air drops nothing.")
 }
@@ -108,6 +121,11 @@ local _tracing(ctx: TestTickContext, level: Level, player: Player, x: number, y:
     ctx.spawn_mob(level, "Pig", x + 0.5, y + 40, z + 0.5)
     ctx.set_player_rotation(0, 0)
     ctx.assert(not player.ray_trace(3).has(), "A mob above is missed.")
+    ctx.spawn_mob(level, "Pig", x + 5.5, y + 20, z + 3.5)
+    ctx.spawn_mob(level, "Pig", x + 0.5, y + 21, z + 12.5)
+    ctx.assert(not player.ray_trace(3).has(), "Mobs beside and beyond the ray are missed.")
+    ctx.set_player_rotation(45, 30)
+    ctx.assert(not player.ray_trace(3).has(), "A slanted ray passes every mob by.")
 }
 
 local _mining(ctx: TestTickContext, level: Level, player: Player, x: number, y: number, z: number) {
@@ -132,6 +150,13 @@ local _mining(ctx: TestTickContext, level: Level, player: Player, x: number, y: 
     level.place_block(x, y, z, "minecraft:stone")
     ctx.set_held_item(player, item(resource_location("minecraft:wooden_hoe")))
     ctx.mine_block(level, x, y, z)
+    ctx.set_held_item(player, item(resource_location("minecraft:iron_pickaxe")))
+    level.place_block(x, y, z, "minecraft:dirt")
+    ctx.mine_block(level, x, y, z)
+    ctx.set_held_item(player, item(resource_location("grug:coverage_item_use_context")))
+    level.place_block(x, y, z, "minecraft:dirt")
+    ctx.mine_block(level, x, y, z)
+    ctx.mine_block(level, x, y, z)
 }
 
 local _attacking(ctx: TestTickContext, level: Level, player: Player, x: number, y: number, z: number) {
@@ -141,5 +166,9 @@ local _attacking(ctx: TestTickContext, level: Level, player: Player, x: number, 
     ctx.attack_entity(player, zombie)
     ctx.assert(zombie.health() == 15, "The tool does five damage.")
     ctx.set_held_item(player, item(resource_location("minecraft:iron_sword")))
+    ctx.attack_entity(player, zombie)
+    ctx.set_held_item(player, item(resource_location("grug:coverage_item_use_context")))
+    ctx.attack_entity(player, zombie)
+    ctx.set_held_item(player, item(resource_location("minecraft:stick")))
     ctx.attack_entity(player, zombie)
 }

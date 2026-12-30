@@ -27,8 +27,8 @@ bool block_replaceable(const char* name) {
     return false;
 }
 bool block_untargetable(const char* name) {
-    for (size_t i = 0; i < nblockdefs; i++) if (!strcmp(blockdefs[i].name, name)) return blockdefs[i].untargetable;
-    return false;
+    for (size_t i = 0; i < nblockdefs; i++) if (!strcmp(blockdefs[i].name, name)) return blockdefs[i].untargetable;  // SMOKETEST_EXCL_BRANCH@2026-12-30T22:12Z: only a grug block with a script is asked, and every one has a block def
+    return false;  // SMOKETEST_EXCL@2026-12-30T22:12Z: only a grug block with a script is asked, and every one has a block def
 }
 // One answer's check. A fill's amount is signed like the request, so a request of -500 may be
 // answered from -500 to 0 and one of 500 from 0 to 500. A take's answer has no lower bound, because
