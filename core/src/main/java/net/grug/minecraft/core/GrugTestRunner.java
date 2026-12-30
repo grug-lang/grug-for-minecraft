@@ -135,8 +135,7 @@ public class GrugTestRunner {
 
         /**
          * Returns once the joined client of a forwarding dedicated server has handled everything
-         * sent to it so far, the last test's teleports included. See {@link
-         * GrugTestRunner#holdForPlayerEchoes}.
+         * sent to it so far, the test's teleports included. See {@link GrugTestRunner#passTest}.
          */
         default void awaitClient() {}
 
@@ -544,9 +543,9 @@ public class GrugTestRunner {
      */
     private boolean roomBuiltThisTick = false;
 
-    // Whether the next test has already waited for the joined client, and how many had started when
-    // it did. See holdForPlayerEchoes.
-    private long awaitedClientAt = 0;
+    // The rest of a passed test's end, while the server consumes the joined client's answers. See
+    // passTest.
+    private Runnable pendingPass;
 
     /** How long a wait has to last before it is worth a line, since a short one is routine. */
     static final long STALE_BLOCK_ENTITY_REPORT_AFTER_NANOS = 1_000_000_000L;
@@ -1329,6 +1328,12 @@ public class GrugTestRunner {
         // that owns it (#890).
         if (failOnHostFunctionException()) return;
 
+        if (pendingPass != null) {
+            // Its test is over, so it is not ticked again.
+            pendingPass.run();
+            if (finished) return;
+        }
+
         // Before anything else, so no test starts under a screen that is still open from before the
         // run, and the world it builds in is not paused behind one. See #655.
         if (!screenClosedForRun) {
@@ -1347,10 +1352,6 @@ public class GrugTestRunner {
             return;
         }
         reloadWaitStartNanos = -1;
-
-        if (currentEntityHandle == 0 && nextTestIndex < tests.size() && holdForPlayerEchoes()) {
-            return;
-        }
 
         // True when a test is starting in this very call, so its room has just been built. It stays
         // true past the check below only when that start succeeded: a failed one returns.
@@ -1624,14 +1625,9 @@ public class GrugTestRunner {
                 // would fail the next tick as a leftover. It is reported like any other host
                 // function error, which is what expect_error matches.
                 GrugErrors.takeHostFunctionException();
-                if (restoreForcedNormalizationBeforePass(path)) return;
-                System.out.println("[GRUG CI] PASS " + path + " (expected error)");
-                passedCount++;
-                recordTestTime(path);
-                destroyCurrentEntity();
-                nextTestIndex++;
-                currentTick = 0;
-                endRunOwnershipIfNothingIsLeft();
+                passTest(
+                        path,
+                        () -> System.out.println("[GRUG CI] PASS " + path + " (expected error)"));
                 return;
             }
             // The script aborted partway through: either a host function reported a runtime error
@@ -1678,42 +1674,49 @@ public class GrugTestRunner {
                             + "', but it completed without one.");
             return;
         }
-        if (restoreForcedNormalizationBeforePass(path)) return;
-        System.out.println("[GRUG CI] PASS " + path);
-
-        synchronized (GrugErrors.printQueue) {
-            GrugErrors.printQueue.add("\u00A7aPASS " + path);
-        }
-        passedCount++;
-        recordTestTime(path);
-
-        destroyCurrentEntity();
-        nextTestIndex++;
-        currentTick = 0;
-        endRunOwnershipIfNothingIsLeft();
+        passTest(
+                path,
+                () -> {
+                    System.out.println("[GRUG CI] PASS " + path);
+                    synchronized (GrugErrors.printQueue) {
+                        GrugErrors.printQueue.add("\u00A7aPASS " + path);
+                    }
+                });
     }
 
     /**
-     * Holds the next test of a forwarding dedicated server back until the server has handled the
-     * joined client's answers to the last test's teleports and to its restore, and answers whether
-     * it did.
+     * Ends a test that passed, {@code report} saying so. A forwarding dedicated server first asks
+     * the joined client a question and ends the test a server tick later, so it restores its player
+     * only once it has handled the client's answers to the test's teleports.
      *
      * <p>Alpha, Beta, 1.2.5 and 1.7.10 confirm a teleport with no id, by its position alone, so a
-     * late answer to one of the last test's teleports could confirm the next test's, and the
-     * answers behind it then moved the server's player during that test (#3304). The client answers
-     * a teleport as it handles it, on the thread that answers this question and on the same
-     * connection, so every such answer is at the server once the question is answered. They are
-     * queued there, so the test starts a server tick later, after the server has handled them. A
-     * client that is gone fails the question instead of leaving the run waiting.
+     * client that was still behind could confirm the restore with a move it made before the test
+     * moved it, and the answers to the test's teleports then moved the server's player off the
+     * restored place (#3304). The client answers a teleport as it handles it, on the thread that
+     * answers the question and on the same connection, so all of them are queued at the server once
+     * the question is answered. A client that is gone fails the question instead of leaving the run
+     * waiting.
      */
-    private boolean holdForPlayerEchoes() {
-        if (!dedicatedServer || !forwardsClientCalls || awaitedClientAt == startedTests) {
-            return false;
+    private void passTest(String path, Runnable report) {
+        Runnable end =
+                () -> {
+                    pendingPass = null;
+                    if (restoreForcedNormalizationBeforePass(path)) return;
+                    report.run();
+                    passedCount++;
+                    recordTestTime(path);
+                    destroyCurrentEntity();
+                    nextTestIndex++;
+                    currentTick = 0;
+                    endRunOwnershipIfNothingIsLeft();
+                };
+        if (!dedicatedServer || !forwardsClientCalls) {
+            end.run();
+            return;
         }
-        awaitedClientAt = startedTests;
         boxBuilder.awaitClient();
+        pendingPass = end;
         roomBuiltThisTick = true;
-        return true;
     }
 
     /**
@@ -2572,6 +2575,7 @@ public class GrugTestRunner {
         // passed, failed or aborted. That also puts drawing back after the last test, so a client
         // that outlives a run is the client the run found. See GrugFrameRequest.
         GrugFrameRequest.endTest();
+        pendingPass = null;
         // Whether the test passed, expected its error or failed, because a clock left fast would
         // run the next test's room and any capture it takes at a speed it never asked for.
         restoreGameSpeed();
@@ -2607,7 +2611,7 @@ public class GrugTestRunner {
     /**
      * Whether the last {@link #tick} ended its server tick's work: it built the next test's room
      * and returned without making the test's first call, or waited for the joined client before
-     * starting a test. A server loop that runs the runner several times per server tick stops once
+     * ending a test. A server loop that runs the runner several times per server tick stops once
      * this answers true, so what follows lands on a later server tick.
      */
     public boolean roomBuiltThisTick() {
@@ -2632,6 +2636,7 @@ public class GrugTestRunner {
      */
     public void abandon() {
         finished = true;
+        pendingPass = null;
         GrugTestState.testRunActive = false;
         GrugEntities.endTestEntities();
         if (currentEntityHandle != 0) {

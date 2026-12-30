@@ -1942,10 +1942,9 @@ class GrugTestRunnerTest {
     }
 
     @Test
-    void aForwardingServerWaitsForTheClientBetweenTestsAndOnlyThere() {
-        // A late answer to the last test's teleport must not confirm the next test's (#3304), so
-        // every test but the first waits for the client, a tick before it starts. The first pass of
-        // a repeated run is followed by the same wait.
+    void aForwardingServerWaitsForTheClientBeforeItRestoresAPassedTestsPlayer() {
+        // The server's player is restored only once the joined client has answered the test's
+        // teleports (#3304), so every passed test waits for the client and ends a tick later.
         for (boolean[] side :
                 new boolean[][] {{true, true}, {true, false}, {false, true}, {false, false}}) {
             FakeOps ops = new FakeOps();
@@ -1968,16 +1967,24 @@ class GrugTestRunnerTest {
                             side[0],
                             side[1]);
 
-            capture(() -> runToEnd(runner));
+            capture(
+                    () -> {
+                        for (int tick = 0; tick < 100 && !runner.isFinished(); tick++) {
+                            int before = log.size();
+                            runner.tick(null);
+                            List<String> added = log.subList(before, log.size());
+                            if (added.contains("await")) {
+                                // Nothing of the test's end runs in the tick that asks.
+                                assertEquals("await", added.get(added.size() - 1), log.toString());
+                                assertTrue(runner.roomBuiltThisTick());
+                            }
+                        }
+                    });
 
+            assertTrue(runner.isPassed(), log.toString());
+            long ended = log.stream().filter("sweep"::equals).count();
             long waits = log.stream().filter("await"::equals).count();
-            boolean forwarding = side[0] && side[1];
-            long started = log.stream().filter("snap"::equals).count();
-            assertTrue(started > 2, log.toString());
-            assertEquals(forwarding ? started - 1 : 0, waits, log.toString());
-            if (forwarding) {
-                assertTrue(log.indexOf("await") > log.indexOf("snap"), log.toString());
-            }
+            assertEquals(side[0] && side[1] ? ended : 0, waits, log.toString());
         }
     }
 
