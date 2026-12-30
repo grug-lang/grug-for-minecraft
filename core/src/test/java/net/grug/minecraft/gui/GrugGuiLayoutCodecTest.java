@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import net.grug.minecraft.grug.GrugItemView;
+
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
@@ -479,5 +481,35 @@ class GrugGuiLayoutCodecTest {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         GrugGuiLayoutCodec.write(new DataOutputStream(bytes), layout);
         GrugGuiLayoutCodec.skip(new DataInputStream(new ByteArrayInputStream(bytes.toByteArray())));
+    }
+
+    @Test
+    void roundTripsBoundSlotsAndTheWidgetRecords() throws IOException {
+        GrugGuiBuilder layout = new GrugGuiBuilder("");
+        layout.boundSlots.add(
+                new GrugGuiBuilder.BoundSlotDef(
+                        GrugGuiBuilder.BoundSlotDef.STACK, null, "cards", 0, null, null, 8, 9));
+        layout.widgets.icons.add(new GrugGuiWidgets.Icon(null, "stick", 1, 2, "a stick"));
+        layout.widgets.overlayRects.add(new GrugGuiBuilder.RectDef(1, 2, 3, 4, 5));
+        layout.widgets.sheets.add(new GrugGuiWidgets.Sheet("sheet.png", 1, 2, 3, 4, 5, 6));
+        layout.widgets.textField = new GrugTextField("name", "text", 1, 2, 3, 4, true);
+        layout.widgets.views.add(GrugItemView.sent("rows", 1, 2, 9));
+
+        GrugGuiBuilder read = roundTrip(layout);
+
+        assertEquals(GrugGuiBuilder.BoundSlotDef.STACK, read.boundSlots.get(0).kind);
+        assertEquals("stick", read.widgets.icons.get(0).itemName);
+        assertEquals("a stick", read.widgets.icons.get(0).tooltip);
+        assertEquals(5, read.widgets.overlayRects.get(0).color());
+        assertEquals("sheet.png", read.widgets.sheets.get(0).path);
+        assertEquals("text", read.widgets.textField.text);
+        assertTrue(read.widgets.textField.search);
+        assertEquals("rows", read.widgets.views.get(0).list);
+        assertEquals(9, read.widgets.views.get(0).columns);
+
+        DataInputStream in =
+                new DataInputStream(new ByteArrayInputStream(writtenWithMarker(layout)));
+        GrugGuiLayoutCodec.skip(in);
+        assertEquals(MARKER, in.readInt(), "a skipped layout steps over every record");
     }
 }
