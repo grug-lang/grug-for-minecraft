@@ -1,0 +1,10 @@
+# A primed block is a grug block (#2439).
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y()
+    z: number = origin.z()
+    ctx.expect_error("primed_block")
+    primed_block(level, "minecraft:stone", x, y, z, 10)
+}
