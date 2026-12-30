@@ -29,7 +29,7 @@ kept_render_ctx: Option[RenderContext] = Option.new()
 stale_render_step: number = 0
 
 export render(ctx: RenderContext) {
-    if me.get_saved_number("stale_render_ctx") > 0 and kept_render_ctx.has() and stale_render_step < 3 {
+    if me.get_saved_number("stale_render_ctx") > 0 and kept_render_ctx.has() and stale_render_step < 5 {
         # The before marker is written, and the after marker only when the call returned: the draw is
         # refused because this context was kept by an earlier build, and the export stops at the
         # call. The step is taken before the call, so a refused build still moves the probe on.
@@ -40,8 +40,12 @@ export render(ctx: RenderContext) {
             kept_render_ctx.unwrap().draw_box(0.3, 0.3, 0.3, 0.7, 0.7, 0.7)
         } else if step == 1 {
             kept_render_ctx.unwrap().draw_model(r"assets/grug/models/block/coverage_frame_pedestal.json", 0, 0, 0, 0, 0, 0)
-        } else {
+        } else if step == 2 {
             kept_render_ctx.unwrap().set_model_texture("all", r"assets/grug/textures/block/coverage_block.png")
+        } else if step == 3 {
+            _viewer: Option[Player] = kept_render_ctx.unwrap().get_viewer()
+        } else {
+            kept_render_ctx.unwrap().draw_block_box(item(resource_location("minecraft:stone")), 0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0)
         }
         _stale_render_write("render_ctx/after.txt", String.from_number(step))
     }
