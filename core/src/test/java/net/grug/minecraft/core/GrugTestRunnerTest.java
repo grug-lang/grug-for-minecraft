@@ -1989,6 +1989,39 @@ class GrugTestRunnerTest {
     }
 
     @Test
+    void aFailedRestoreEndsTheRunAfterTheWaitForTheClient() {
+        // The restore runs in the tick after the wait, which must then start no other test.
+        FakeOps ops = new FakeOps();
+        Map<String, Long> files = new LinkedHashMap<>();
+        files.put("mymod/code/a_forced_normalization-Test.grug", 1L);
+        files.put("mymod/code/b-Test.grug", 2L);
+        ops.pathsAre(files);
+        List<String> events = new ArrayList<>();
+        GrugTestRunner runner =
+                new GrugTestRunner(
+                        files,
+                        List.of(),
+                        ops,
+                        System::nanoTime,
+                        new NormalizationLog(events, false),
+                        1,
+                        new CoverageLog(),
+                        Set.of(),
+                        GrugTestRunner.MAX_GAME_SPEED,
+                        Set.of(),
+                        Set.of(),
+                        true,
+                        true);
+
+        String printed = capture(() -> runToEnd(runner));
+
+        assertTrue(runner.isFinished());
+        assertFalse(runner.isPassed());
+        assertEquals(1, ops.created, printed);
+        assertTrue(printed.contains("did not put the client's capabilities back"), printed);
+    }
+
+    @Test
     void theAdaptersBoxBuilderAsksTheClientAboutItsScreenToWaitForIt() {
         List<String> calls = new ArrayList<>();
         ModLoaderAdapter adapter =
