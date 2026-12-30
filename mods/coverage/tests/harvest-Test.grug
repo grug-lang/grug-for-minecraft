@@ -43,6 +43,11 @@ export tick(ctx: TestTickContext) {
     ctx.set_held_item(player, item(resource_location("grug:coverage_harvest")))
     ctx.dispense(level, x + 24, y, z, 5)
     ctx.assert(level.get_block(x + 25, y, z) == "minecraft:oak_planks", "A dispenser should put planks in front.")
+    ctx.set_held_item(player, item(resource_location("grug:coverage_harvest")))
+    player.set_inventory_stack(player.get_held_slot(), item_stack(item(resource_location("grug:coverage_harvest")), 0, 2))
+    ctx.dispense(level, x + 24, y + 4, z, 5)
+    ctx.assert(ctx.get_held_count(player) == 1, "A dispense takes one of the two.")
+    ctx.clear_inventory()
 
     level.place_block(x + 28, y, z, "grug:coverage_harvest")
     ctx.set_held_item(player, flint)

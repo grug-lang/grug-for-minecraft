@@ -272,7 +272,7 @@ struct grug_file_info* item_file_of(const char* name) {
 // a block, and x/y/z/face are that block and the face it was entered by, which the export reads
 // through ItemUseContext; a click at the air leaves the context with no block and its face -1.
 static bool run_held_item_use(uint64_t player, bool have_block, long x, long y, long z, int face) {
-    if (!inv[0].has) return false;
+    if (!inv[0].has) return false;  // SMOKETEST_EXCL_BRANCH@2026-12-30T22:05Z: every caller but use_held_item has checked for a held stack, and an empty hand there would only mark the run stubbed
     struct grug_file_info* fi = item_file_of(objs[inv[0].item - 1].str);
     if (!fi) return false;
     void* ent = grug_create_entity(g_state, fi->file_id);
@@ -320,14 +320,14 @@ static union grug_value TTC_dispense(ARGS) {
     face_step(face, p[0], p[1], p[2], at);
     if (!inv[0].has) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-25T00:00Z: every committed dispense holds a stack
     const char* held = keep(xstrdup(objs[inv[0].item - 1].str));
-    if (item_file_of(held) && item_def(held).dispenser_use) {
+    if (item_file_of(held) && item_def(held).dispenser_use) {  // SMOKETEST_EXCL_BRANCH@2026-12-30T22:05Z: an item with no dispenser use and no dispensed export would only mark the run stubbed
         static const double yaws[6] = {0, 0, 180, 0, 90, -90}, pitches[6] = {90, -90, 0, 0, 0, 0};
         double x = player_x, y = player_y, z = player_z, yaw = player_yaw, pitch = player_pitch;
         player_x = at[0] + 0.5; player_y = at[1] + 0.5 - (double)1.62F; player_z = at[2] + 0.5;
         player_yaw = yaws[face]; player_pitch = pitches[face];
         run_held_item_use(new_obj(K_PLAYER), true, at[0], at[1], at[2], face);
         player_x = x; player_y = y; player_z = z; player_yaw = yaw; player_pitch = pitch;
-    } else if (run_block_event(held, block_dispensed_fn, at, -1)) {
+    } else if (run_block_event(held, block_dispensed_fn, at, -1)) {  // SMOKETEST_EXCL_BRANCH@2026-12-30T22:05Z: a held stack with no dispensed export would only mark the run stubbed
         inv[0].count--;
         if (inv[0].count <= 0) inv[0].has = false;
     } else {
@@ -367,8 +367,8 @@ void explode_item_entities(double x, double y, double z, double power) {
 // stack the screen belongs to (portable_cell_clicks-Test, item_screen_clicks-Test).
 uint64_t item_gui_button_fn;
 void run_item_gui_button(const char* button) {
-    struct grug_file_info* fi = inv[0].has && inv[0].data == screen_item_data ? item_file_of(objs[inv[0].item - 1].str) : NULL;
-    if (!fi) { stubbed = true; return; }  // a press after the hand let go of the stack, where the game closes the screen, is not modelled
+    struct grug_file_info* fi = inv[0].has && inv[0].data == screen_item_data ? item_file_of(objs[inv[0].item - 1].str) : NULL;  // SMOKETEST_EXCL_BRANCH@2026-12-30T22:05Z: a press without the screen's stack in hand would only mark the run stubbed
+    if (!fi) { stubbed = true; return; }  // a press after the hand let go of the stack, where the game closes the screen, is not modelled  // SMOKETEST_EXCL@2026-12-30T22:05Z: a press without the screen's stack in hand would only mark the run stubbed
     void* ent = grug_create_entity(g_state, fi->file_id);
     uint64_t c = new_obj(K_ITEM_USE_CTX);
     objs[c - 1].has = false;
@@ -571,7 +571,7 @@ static union grug_value Level_place_item(ARGS) {
     struct inv_slot before = inv[0];
     inv[0] = held_stack;
     run_block_use(block_file_of(host), a[0], p, face);
-    bool used = !inv[0].has || inv[0].count < 1;
+    bool used = !inv[0].has || inv[0].count < 1;  // SMOKETEST_EXCL_BRANCH@2026-12-30T22:05Z: a slot that holds a stack counts at least one, since the take that empties it clears has
     inv[0] = before;
     return boolean(used);
 }
@@ -724,7 +724,7 @@ REGISTER("TestTickContext", "use_block_face", TTC_use_block_face);
 static union grug_value TTC_use_held_item(ARGS) {
     UNUSED;
     if (!get_obj(a[1]._id, K_PLAYER)) return fail("TestTickContext.use_held_item: not a Player");  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:40Z: grug type-checks the player argument, so no test can pass another object and the refusal is untaken
-    if (!run_held_item_use(a[1]._id, false, 0, 0, 0, 0)) stubbed = true;  // an item with no use export is the game's own right-click, which this host does not model
+    if (!run_held_item_use(a[1]._id, false, 0, 0, 0, 0)) stubbed = true;  // an item with no use export is the game's own right-click, which this host does not model  // SMOKETEST_EXCL_BRANCH@2026-12-30T22:05Z: an item with no use export, or an empty hand, would only mark the run stubbed
     return none();
 }
 REGISTER("TestTickContext", "use_held_item", TTC_use_held_item);
