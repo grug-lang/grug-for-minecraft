@@ -1,0 +1,16 @@
+# An explosion reaches only the spawned item entities near it (#2439).
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    stick: Item = item(resource_location("minecraft:stick"))
+    gone: ItemEntity = item_entity(level, x, y + 20, z, item_stack(stick, 0, 1))
+    gone.entity().spawn(level)
+    gone.discard()
+    far: ItemEntity = item_entity(level, x + 40, y + 20, z, item_stack(stick, 0, 1))
+    far.entity().spawn(level)
+    level.explode(x, y + 20, z, 1)
+    ctx.assert(level.count_item_entities_of(x + 40, y + 20, z, 2, stick) == 1, "A far stick is out of reach.")
+}
