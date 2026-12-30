@@ -3,6 +3,7 @@ package net.grug.minecraft.stationapi;
 import net.grug.minecraft.core.GrugChat;
 import net.grug.minecraft.core.GrugCiWorldWait;
 import net.grug.minecraft.core.GrugCore;
+import net.grug.minecraft.core.GrugDrawOrder;
 import net.grug.minecraft.core.GrugRunWindow;
 import net.grug.minecraft.core.GrugTestRunner;
 import net.grug.minecraft.grug.GrugErrors;
@@ -16,6 +17,7 @@ import net.grug.minecraft.stationapi.client.GrugModelRenderer;
 import net.grug.minecraft.stationapi.client.GrugOverlayHost;
 import net.grug.minecraft.stationapi.events.init.ClientInitListener;
 import net.grug.minecraft.stationapi.events.init.InitListener;
+import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.option.KeyBinding;
 import net.modificationstation.stationapi.api.client.resource.ReloadableAssetsManager;
@@ -393,6 +395,9 @@ public class GrugClientHooks {
     }
 
     public void tick() {
+        if (isTestRunActive() && minecraft.worldRenderer != null) {
+            sortBlockEntityDraws();
+        }
         if (!titleSet) {
             Display.setTitle(title);
             titleSet = true;
@@ -693,5 +698,15 @@ public class GrugClientHooks {
         for (String piece : GrugChat.wrap(text)) {
             access.grug$sendChat(prefix + piece);
         }
+    }
+
+    /** Draws block entities in position order while a run owns the client (#3321). */
+    @SuppressWarnings("unchecked")
+    private void sortBlockEntityDraws() {
+        GrugDrawOrder.sortByPosition(
+                (List<BlockEntity>) minecraft.worldRenderer.globalBlockEntities,
+                entry -> entry.x,
+                entry -> entry.y,
+                entry -> entry.z);
     }
 }

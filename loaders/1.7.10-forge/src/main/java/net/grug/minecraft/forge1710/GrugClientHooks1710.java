@@ -10,6 +10,7 @@ import net.grug.minecraft.core.GrugChestSkin;
 import net.grug.minecraft.core.GrugCiWorldWait;
 import net.grug.minecraft.core.GrugConnectAddress;
 import net.grug.minecraft.core.GrugCore;
+import net.grug.minecraft.core.GrugDrawOrder;
 import net.grug.minecraft.core.GrugRunWindow;
 import net.grug.minecraft.core.GrugTestRunner;
 import net.grug.minecraft.core.GrugTestScreens;
@@ -57,6 +58,7 @@ import java.io.IOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.util.List;
 
 /**
  * The 1.7.10 client's per-frame work, split by the cadence each part needs.
@@ -431,6 +433,9 @@ public final class GrugClientHooks1710 {
 
     /** The client tick, which is where the test runner is driven. */
     private void gameTick(Minecraft minecraft) {
+        if ((testRunner != null || joinedRunActive) && minecraft.renderGlobal != null) {
+            sortBlockEntityDraws(minecraft);
+        }
         connectOnTitleScreen(minecraft);
         joinedClient.onClientTick(minecraft, this);
 
@@ -814,5 +819,15 @@ public final class GrugClientHooks1710 {
             throw Grug.fatal(
                     "Minecraft's window could not be resized to " + width + "x" + height, e);
         }
+    }
+
+    /** Draws block entities in position order while a run owns the client (#3321). */
+    @SuppressWarnings("unchecked")
+    private static void sortBlockEntityDraws(Minecraft minecraft) {
+        GrugDrawOrder.sortByPosition(
+                (List<TileEntity>) minecraft.renderGlobal.tileEntities,
+                entry -> entry.xCoord,
+                entry -> entry.yCoord,
+                entry -> entry.zCoord);
     }
 }
