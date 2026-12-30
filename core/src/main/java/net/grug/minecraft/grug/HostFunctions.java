@@ -6268,6 +6268,17 @@ public class HostFunctions extends PendingHostFunctions {
                 || !wholeInRange(method, "tick count", ticks, 1, 1200)) {
             return;
         }
+        File file =
+                GrugResourceIndex.assetsPath(GrugCore.getAdapter().getGrugModsDirectory(), texture);
+        if (!texture.contains("/textures/") || GrugPngSize.of(file) == null) {
+            Grug.hostFunctionErrorHappened(
+                    Grug.statePtr,
+                    method
+                            + ": the texture "
+                            + texture
+                            + " is not a PNG the mod ships under textures.");
+            return;
+        }
         withEntities(
                 method,
                 "level",
