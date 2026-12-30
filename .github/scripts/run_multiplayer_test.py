@@ -19,6 +19,7 @@ launched. The wrapper and the run script are the real files; only the game and i
 """
 
 import fnmatch
+import json
 import os
 import re
 import shutil
@@ -1327,6 +1328,25 @@ class ServerUnlistedTest(unittest.TestCase):
         result = self.run_script({})
 
         self.assertEqual(0, result.returncode, result.stderr)
+
+    def test_a_mod_that_does_not_declare_the_loader_is_left_out_of_the_selection(self):
+        for mod, loaders in (("coverage", None), ("mobcap", ["1.20.6-forge"])):
+            (self.tmp / "mods" / mod).mkdir(parents=True)
+            about = {} if loaders is None else {"loaders": loaders}
+            (self.tmp / "mods" / mod / "about.json").write_text(json.dumps(about))
+        # The loader a declaration names has to be one the repository has.
+        (self.tmp / "loaders" / "1.20.6-forge").mkdir()
+        omitted = {
+            path
+            for path in (*self.REQUIRED_PASSES, *OVERLAY_DRAWN_TESTS)
+            if path.split("/")[0] != "coverage"
+        }
+        self.lines_file.write_text(self.server_lines(omit=omitted))
+        result = self.run_script()
+
+        # Only coverage is selected, so the absent tests of other mods are expected.
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("runs the tests of coverage (1 of 2)", result.stderr)
 
     def test_a_full_run_still_requires_a_test_of_any_mod(self):
         # #2414: an unset, empty or blank selection is a full run, and it keeps every check. The
