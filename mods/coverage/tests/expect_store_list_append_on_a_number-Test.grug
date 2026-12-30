@@ -1,0 +1,10 @@
+# Appending to a key that holds a number is reported rather than replacing the number with a list,
+# so a mod that appends to the wrong name is told.
+export tick(ctx: TestTickContext) {
+    store: Store = ctx.get_store()
+
+    store.set_number("count", 1)
+
+    ctx.expect_error("Store.list_append: the key count holds a number")
+    index: number = store.list_append("count")
+}

@@ -1,0 +1,20 @@
+# Arms the draw calls on the smoketest and a1, so their coverage reaches them. The loaders' own tests of these calls are the mods' captures.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" and me.loader_name() != "a1.1.2_01-ornithe" {
+        return
+    }
+    if ctx.current_tick() == 0 {
+        level: Level = ctx.get_client_level()
+        origin: Vec3 = ctx.get_origin()
+        _arm(level, origin.x(), origin.y(), origin.z() + 3, "grug:coverage_render")
+        _arm(level, origin.x() + 2, origin.y(), origin.z() + 3, "grug:coverage_frame")
+    }
+    if ctx.current_tick() < 20 {
+        ctx.not_done()
+    }
+}
+
+local _arm(level: Level, x: number, y: number, z: number, block: string) {
+    level.place_block(x, y, z, block)
+    level.get_block_entity(x, y, z).unwrap().set_saved_number("smoke_draws", 1)
+}

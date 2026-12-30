@@ -180,13 +180,16 @@ public final class GrugModelRenderer {
                                 quad.cullSide())) {
                     continue;
                 }
-                float[][] lit = flat ? null : litCorners(renderer, block, x, y, z, quad);
+                boolean bright = quad.bright();
+                float[][] lit = flat || bright ? null : litCorners(renderer, block, x, y, z, quad);
                 if (lit == null) {
                     float light =
-                            flat
-                                    ? block.getBrightness(world, x, y, z)
-                                    : block.getBrightness(world, nx, ny, nz) * SHADE[side];
-                    tesselator.color(light, light, light);
+                            bright
+                                    ? 1.0F
+                                    : flat
+                                            ? block.getBrightness(world, x, y, z)
+                                            : block.getBrightness(world, nx, ny, nz) * SHADE[side];
+                    colour(tesselator, quad, light, light, light);
                 }
                 double maxU =
                         Math.max(Math.max(quad.u(0), quad.u(1)), Math.max(quad.u(2), quad.u(3)));
@@ -195,7 +198,7 @@ public final class GrugModelRenderer {
                 double inset = flat ? 0.0 : BLOCK_FACE_INSET;
                 for (int corner = 0; corner < 4; corner++) {
                     if (lit != null) {
-                        tesselator.color(lit[corner][0], lit[corner][1], lit[corner][2]);
+                        colour(tesselator, quad, lit[corner][0], lit[corner][1], lit[corner][2]);
                     }
                     tesselator.vertex(
                             x + quad.x(corner),
@@ -210,6 +213,45 @@ public final class GrugModelRenderer {
 
         GL11.glPopAttrib();
         tesselator.begin();
+    }
+
+    private static void colour(
+            Tesselator tesselator, GrugQuad quad, float red, float green, float blue) {
+        int tint = quad.tint();
+        tesselator.color(
+                red * ((tint >> 16 & 255) / 255.0F),
+                green * ((tint >> 8 & 255) / 255.0F),
+                blue * ((tint & 255) / 255.0F));
+    }
+
+    /**
+     * Draws the destroy stage {@code sprite} of the terrain atlas over {@code quads}, into the
+     * tesselator the mining overlay already began, as the overlay draws a cube's faces.
+     */
+    public static void drawCrack(
+            WorldView world, Block block, int x, int y, int z, List<GrugQuad> quads, int sprite) {
+        Tesselator tesselator = Tesselator.INSTANCE;
+        for (GrugQuad quad : quads) {
+            int cull = quad.cullSide();
+            if (cull >= 0
+                    && !block.shouldRenderFace(
+                            world,
+                            x + OFFSET[cull][0],
+                            y + OFFSET[cull][1],
+                            z + OFFSET[cull][2],
+                            cull)) {
+                continue;
+            }
+            for (int corner = 0; corner < 4; corner++) {
+                tesselator.vertex(
+                        x + quad.x(corner),
+                        y + quad.y(corner),
+                        z + quad.z(corner),
+                        (sprite % 16 * 16 + 15.99 * Math.min(1, Math.max(0, quad.u(corner)))) / 256,
+                        (sprite / 16 * 16 + 15.99 * Math.min(1, Math.max(0, quad.v(corner))))
+                                / 256);
+            }
+        }
     }
 
     /**
@@ -251,7 +293,8 @@ public final class GrugModelRenderer {
                     continue;
                 }
                 tesselator.begin();
-                tesselator.color(brightness, brightness, brightness);
+                float light = quad.bright() ? 1.0F : brightness;
+                tesselator.color(light, light, light);
                 for (int corner = 0; corner < 4; corner++) {
                     int submitted = quad.submittedCorner(corner);
                     tesselator.vertex(

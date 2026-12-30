@@ -308,6 +308,27 @@ public final class GrugLinkArms {
     }
 
     /**
+     * {@code menu} when it is known and {@code windowId} is one of the ids it answers to, from its
+     * first to its current one, else null. A screen that redraws itself takes a new id each time,
+     * and what the client sent under an earlier one is still meant for it.
+     */
+    public static <M> M matchingSince(
+            M menu, int windowId, ToIntFunction<M> firstOf, ToIntFunction<M> idOf) {
+        boolean known = menu != null;
+        return known && windowId >= firstOf.applyAsInt(menu) && windowId <= idOf.applyAsInt(menu)
+                ? menu
+                : null;
+    }
+
+    /**
+     * The first id a menu redrawn under {@code windowId} answers to: {@code earlier}, the first id
+     * of the screen it replaces, unless the ids have wrapped around since.
+     */
+    public static int firstWindowId(int earlier, int windowId) {
+        return earlier <= windowId ? earlier : windowId;
+    }
+
+    /**
      * Whether a dedicated server may start its run: at least one player has joined, one of them has
      * started it ({@code hasStarter}), and the world around the player the run follows is ready.
      * {@code hasStarter} is asked only when someone has joined, and {@code worldReady} only of a

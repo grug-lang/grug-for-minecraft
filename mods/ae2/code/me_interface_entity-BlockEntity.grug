@@ -1,0 +1,919 @@
+# The node an ME Interface block (#2439) registers with the ME network. TileInterface is an
+# AENetworkInvTile whose DualityInterface sets REQUIRE_CHANNEL, so the node needs a channel and
+# carries eight. It connects on every side except the one it faces: TileInterface.onReady sets its
+# valid sides to the complement of pointAt, and pointAt starts UNKNOWN, which leaves all six. A
+# wrench rotation sets pointAt, which the GUI and the tests write to the saved number iface_point.
+# The stock is the block's own nine slots, so what a player or a pipe puts there stays there. Every
+# tick DualityInterface.updatePlan works each slot against its config: a configured slot pulls what
+# it lacks and returns what it holds beyond the count, and a slot that is not configured, or holds
+# something else, hands the whole stack back to the network. The interface is not storage of its own
+# network: the network only sees what was pushed back into it. DualityInterface pushes only crafted
+# pattern results (waitingToSend), never its stock, so the block leaves its neighbours alone; the
+# stock is an inventory a neighbour pulls from. A crafting card orders what the network lacks.
+# Slots 9 to 17 hold the nine encoded patterns, which the interface offers to the crafting CPU and
+# pushes into a neighbouring assembler or inventory when the CPU asks.
+export init(ctx: BlockEntityInitContext) {
+    if me.get_saved_number("iface_init") == 0 {
+        me.set_saved_number("iface_init", 1.0)
+        # ForgeDirection.UNKNOWN, which leaves every side valid and every side a push target.
+        me.set_saved_number("iface_point", -1.0)
+        me.set_saved_number("iface_priority", 0.0)
+    }
+    _register()
+}
+
+# RenderBlockInterface: the plain cube until a wrench points it, then the plain face toward pointAt,
+# the alternate one behind it and arrows on the four others that point at it.
+export render(ctx: RenderContext) {
+    point: number = me.get_saved_number("iface_point")
+    if point == 0 {
+        ctx.draw_model(r"assets/grug/models/block/me_interface_down.json", 0, 0, 0, 0, 0, 0)
+    } else if point == 1 {
+        ctx.draw_model(r"assets/grug/models/block/me_interface_up.json", 0, 0, 0, 0, 0, 0)
+    } else if point == 2 {
+        ctx.draw_model(r"assets/grug/models/block/me_interface_north.json", 0, 0, 0, 0, 0, 0)
+    } else if point == 3 {
+        ctx.draw_model(r"assets/grug/models/block/me_interface_south.json", 0, 0, 0, 0, 0, 0)
+    } else if point == 4 {
+        ctx.draw_model(r"assets/grug/models/block/me_interface_west.json", 0, 0, 0, 0, 0, 0)
+    } else if point == 5 {
+        ctx.draw_model(r"assets/grug/models/block/me_interface_east.json", 0, 0, 0, 0, 0, 0)
+    } else {
+        ctx.draw_model(r"assets/grug/models/block/me_interface.json", 0, 0, 0, 0, 0, 0)
+    }
+}
+
+export tick() {
+    _show_point()
+    store: Store = me.get_store()
+    slot: number = _node_ready(store)
+    if slot < 0 {
+        return
+    }
+    if store.get_list_number("nodes", slot, "active") == 0 {
+        return
+    }
+    grid: string = store.get_list_text("nodes", slot, "grid")
+    moved: number = _finish(store, slot)
+    returned: number = _returns(store, slot)
+    if moved >= 0 or returned >= 0 {
+        _back_off(Math.max(0, moved) + Math.max(0, returned))
+    }
+    _inbox(store, slot, grid)
+    _send_waiting()
+    _pushes(store, slot)
+    _publish(store, slot, me.get_saved_number("iface_priority"))
+    _publish_name(store, slot)
+    _plan(store, grid)
+}
+
+# Uses the extractions the network answered: the amount goes into the slot that asked for it.
+# Answers how much arrived, or -1 when nothing was answered.
+local _finish(store: Store, node: number) number {
+    moved: number = -1
+    while true {
+        index: number = _done_record(store, 3)
+        if index < 0 {
+            break
+        }
+        tag: number = me.get_saved_list_number("bus_pending", index, "tag")
+        slot: number = me.get_saved_list_number("bus_pending", index, "slot")
+        got: number = store.get_number(_res_key("res_ext", tag))
+        moved = Math.max(0, moved) + got
+        stack: ItemStack = me.get_saved_list_stack("bus_pending", index).unwrap()
+        if got > 0 {
+            _deposit(store, node, slot, stack.with_count(got))
+        } else if me.get_item_count_in_slot(18) > 0 {
+            _craft(store, node, slot, stack)
+        }
+        me.remove_saved_list_record("bus_pending", index)
+    }
+    return moved
+}
+
+# Puts a stack into its slot, and whatever does not fit there into the inbox, to be offered again.
+local _deposit(store: Store, node: number, slot: number, stack: ItemStack) {
+    left: number = stack.count()
+    held: Option[ItemStack] = me.get_item_stack_in_slot(slot)
+    max: number = item_max_stack(stack.item())
+    if not held.has() {
+        put: number = Math.min(max, left)
+        me.set_item_stack_in_slot(slot, stack.with_count(put))
+        left = left - put
+    } else if held.unwrap().matches(stack) {
+        put2: number = Math.min(max - held.unwrap().count(), left)
+        if put2 > 0 {
+            me.set_item_stack_in_slot(slot, stack.with_count(held.unwrap().count() + put2))
+            left = left - put2
+        }
+    }
+    if left > 0 {
+        _to_inbox(store, node, stack.with_count(left))
+    }
+}
+
+local _to_inbox(store: Store, node: number, stack: ItemStack) {
+    key: string = _side_key("iface_inbox", node, 0)
+    row: number = store.list_append(key)
+    if _has_data(stack) {
+        store.set_list_stack(key, row, "stack", stack)
+    } else {
+        store.set_list_item(key, row, "item", stack.item())
+        store.set_list_number(key, row, "damage", stack.damage())
+    }
+    store.set_list_number(key, row, "count", stack.count())
+}
+
+local _has_data(stack: ItemStack) bool {
+    return not stack.matches(item_stack(stack.item(), stack.damage(), 1))
+}
+
+# DualityInterface.handleCrafting: with a crafting card in slot 18, a configured stock the network
+# could not supply is asked of the crafting CPUs, one open request an item.
+local _craft(store: Store, node: number, slot: number, stack: ItemStack) {
+    short: number = _wanted_count(slot) - _held_of(slot, stack)
+    if short > 0 {
+        _craft_request(store, store.get_list_text("nodes", node, "grid"), stack.with_count(1), short)
+    }
+}
+
+# The count the slot's config asks for, 0 when it has none.
+local _wanted_count(slot: number) number {
+    index: number = _config_index(slot)
+    if index < 0 or not me.get_saved_list_item("iface_config", index).has() {
+        return 0
+    }
+    return me.get_saved_list_number("iface_config", index, "count")
+}
+
+local _held_of(slot: number, stack: ItemStack) number {
+    held: Option[ItemStack] = me.get_item_stack_in_slot(slot)
+    if held.has() and held.unwrap().matches(stack) {
+        return held.unwrap().count()
+    }
+    return 0
+}
+
+local _craft_request(store: Store, grid: string, want: ItemStack, count: number) {
+    index: number = 0
+    rows: number = store.list_size("craft_request")
+    while index < rows {
+        if store.get_list_text("craft_request", index, "grid") == grid and _is_row(store, "craft_request", index, want) {
+            return
+        }
+        index = index + 1
+    }
+    at: number = store.list_append("craft_request")
+    store.set_list_text("craft_request", at, "grid", grid)
+    _name_row(store, "craft_request", at, want)
+    store.set_list_number("craft_request", at, "count", count)
+}
+
+# DualityInterface.updatePlan and usePlan over every slot, waiting for the answers before the next
+# pass.
+local _plan(store: Store, grid: string) {
+    if _busy() {
+        return
+    }
+    wait: number = me.get_saved_number("plan_wait")
+    if wait > 0 {
+        me.set_saved_number("plan_wait", wait - 1)
+        return
+    }
+    slot: number = 0
+    while slot < 9 {
+        _plan_slot(store, grid, slot)
+        slot = slot + 1
+    }
+}
+
+local _plan_slot(store: Store, grid: string, slot: number) {
+    want: number = _wanted_count(slot)
+    held: Option[ItemStack] = me.get_item_stack_in_slot(slot)
+    if want <= 0 {
+        if held.has() {
+            _return_slot(store, grid, slot, held.unwrap().count())
+        }
+        return
+    }
+    wanted: ItemStack = _wanted(_config_index(slot), 1)
+    want = Math.min(want, item_max_stack(wanted.item()))
+    if not held.has() {
+        _post_request(store, grid, slot, wanted, want)
+    } else if not held.unwrap().matches(wanted) {
+        _return_slot(store, grid, slot, held.unwrap().count())
+    } else if held.unwrap().count() < want {
+        _post_request(store, grid, slot, wanted, want - held.unwrap().count())
+    } else if held.unwrap().count() > want {
+        _return_slot(store, grid, slot, held.unwrap().count() - want)
+    }
+}
+
+# The stack a configured slot asks for, with the config's data when it has any.
+local _wanted(index: number, count: number) ItemStack {
+    kept: Option[ItemStack] = me.get_saved_list_stack("iface_config", index)
+    if kept.has() {
+        return kept.unwrap().with_count(count)
+    }
+    return item_stack(me.get_saved_list_item("iface_config", index).unwrap(), me.get_saved_list_number("iface_config", index, "damage"), count)
+}
+
+# Hands part of a slot back to the network; what it refuses comes back to the same slot.
+local _return_slot(store: Store, grid: string, slot: number, count: number) {
+    stack: ItemStack = me.get_item_stack_in_slot(slot).unwrap().with_count(count)
+    me.take_item_from_slot(slot, count)
+    _post_return(store, grid, slot, stack)
+}
+
+# Whether this interface already waits on a stock request.
+local _busy() bool {
+    index: number = 0
+    count: number = me.get_saved_list_size("bus_pending")
+    while index < count {
+        mode: number = me.get_saved_list_number("bus_pending", index, "mode")
+        if mode == 3 or mode == 5 {
+            return true
+        }
+        index = index + 1
+    }
+    return false
+}
+
+# The config a DualityInterface keeps: nine slots whose rows name the item and the count to keep. A
+# block has one set of nine, so its records carry the block's own side 0 beside the slot.
+local _config_index(slot: number) number {
+    index: number = 0
+    count: number = me.get_saved_list_size("iface_config")
+    while index < count {
+        if me.get_saved_list_number("iface_config", index, "side") == 0 and me.get_saved_list_number("iface_config", index, "slot") == slot {
+            return index
+        }
+        index = index + 1
+    }
+    return -1
+}
+
+local _post_request(store: Store, grid: string, slot: number, stack: ItemStack, count: number) {
+    _post(store, grid, stack.with_count(count), 1)
+    _remember(store, slot, stack.with_count(count), 3)
+}
+
+local _post_return(store: Store, grid: string, slot: number, stack: ItemStack) {
+    _post(store, grid, stack, 0)
+    _remember(store, slot, stack, 5)
+}
+
+local _post(store: Store, grid: string, stack: ItemStack, extract: number) {
+    tag: number = store.get_number("next_tag") + 1
+    store.set_number("next_tag", tag)
+    at: number = store.list_append("request")
+    store.set_list_text("request", at, "grid", grid)
+    store.set_list_item("request", at, "item", stack.item())
+    store.set_list_number("request", at, "damage", stack.damage())
+    store.set_list_number("request", at, "count", stack.count())
+    store.set_list_number("request", at, "extract", extract)
+    store.set_list_number("request", at, "tag", tag)
+    if _has_data(stack) {
+        store.set_list_stack("request", at, "stack", stack)
+    }
+}
+
+# The pending record of the request just posted; slot -1 is a return of the inbox.
+local _remember(store: Store, slot: number, stack: ItemStack, mode: number) {
+    record: number = me.append_saved_list_record("bus_pending")
+    me.set_saved_list_number("bus_pending", record, "tag", store.get_number("next_tag"))
+    me.set_saved_list_number("bus_pending", record, "mode", mode)
+    me.set_saved_list_number("bus_pending", record, "side", 0)
+    me.set_saved_list_number("bus_pending", record, "slot", slot)
+    me.set_saved_list_stack("bus_pending", record, stack)
+}
+
+# The index of the pending record whose request the root has answered, or -1.
+local _done_record(store: Store, mode: number) number {
+    index: number = 0
+    count: number = me.get_saved_list_size("bus_pending")
+    while index < count {
+        tag: number = me.get_saved_list_number("bus_pending", index, "tag")
+        if me.get_saved_list_number("bus_pending", index, "mode") == mode and store.get_number(_res_key("res_done", tag)) != 0 {
+            return index
+        }
+        index = index + 1
+    }
+    return -1
+}
+
+local _register() {
+    store: Store = me.get_store()
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    dim: string = me.level().dimension()
+    slot_plus_one: number = me.get_saved_number("node_slot")
+    slot: number = slot_plus_one - 1
+    if slot_plus_one == 0 {
+        slot = _claim_slot(store)
+        me.set_saved_number("node_slot", slot + 1)
+    }
+    store.set_list_number("nodes", slot, "alive", 1)
+    store.set_list_number("nodes", slot, "x", x)
+    store.set_list_number("nodes", slot, "y", y)
+    store.set_list_number("nodes", slot, "z", z)
+    store.set_list_text("nodes", slot, "dim", dim)
+    store.set_list_number("nodes", slot, "controller", 0)
+    store.set_list_number("nodes", slot, "require", 1)
+    store.set_list_number("nodes", slot, "colour", 16)
+    store.set_list_number("nodes", slot, "max_channels", 8)
+    store.set_list_number("nodes", slot, "sides", _valid_sides())
+    store.set_list_number("nodes", slot, "channels", 0)
+    store.set_list_number("nodes", slot, "active", 0)
+    store.set_list_number("nodes", slot, "cell_slots", 0)
+    store.set_list_number("nodes", slot, "cell_offset", 0)
+    store.set_number(_at_key(dim, x, y, z), slot + 1)
+    store.set_number("dirty", 1)
+}
+
+# TileInterface.onReady's valid sides: every side but the one pointAt names, and all six while it is
+# ForgeDirection.UNKNOWN.
+local _valid_sides() number {
+    point: number = me.get_saved_number("iface_point")
+    if point < 0 or point >= 6 {
+        return 63
+    }
+    return 63 - _bit(point)
+}
+
+local _bit(side: number) number {
+    if side == 0 {
+        return 1
+    } else if side == 1 {
+        return 2
+    } else if side == 2 {
+        return 4
+    } else if side == 3 {
+        return 8
+    } else if side == 4 {
+        return 16
+    }
+    return 32
+}
+
+# A wrench turns the interface from a block's use, which can neither redraw it nor reach the node's
+# row, so the tick follows the saved side.
+local _show_point() {
+    point: number = me.get_saved_number("iface_point")
+    if me.get_saved_number("iface_drawn") == point + 2 {
+        return
+    }
+    me.set_saved_number("iface_drawn", point + 2)
+    slot: number = me.get_saved_number("node_slot") - 1
+    if slot >= 0 {
+        store: Store = me.get_store()
+        store.set_list_number("nodes", slot, "sides", _valid_sides())
+        store.set_number("dirty", 1)
+    }
+    me.redraw()
+}
+
+local _node_ready(store: Store) number {
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    present: Option[BlockEntity] = me.level().get_block_entity(x, y, z)
+    if not present.has() {
+        return -1
+    }
+    slot: number = me.get_saved_number("node_slot") - 1
+    if slot < 0 {
+        return -1
+    }
+    if store.get_list_number("nodes", slot, "loaded") == 0 {
+        store.set_number("dirty", 1)
+    }
+    store.set_list_number("nodes", slot, "loaded", 1)
+    store.set_number(_beat_key(slot), store.get_number("tick_no") + 1)
+    return slot
+}
+
+local _claim_slot(store: Store) number {
+    index: number = 0
+    count: number = store.list_size("nodes")
+    while index < count {
+        if store.get_list_number("nodes", index, "alive") == 0 {
+            return index
+        }
+        index = index + 1
+    }
+    slot: number = store.get_number("next_node")
+    store.set_number("next_node", slot + 1)
+    _grow(store, slot)
+    return slot
+}
+
+local _grow(store: Store, slot: number) {
+    while store.list_size("nodes") <= slot {
+        store.list_append("nodes")
+    }
+}
+
+local _res_key(prefix: string, tag: number) string {
+    key: string = String.concat(prefix, "/")
+    return String.concat(key, String.from_number(tag))
+}
+
+local _beat_key(slot: number) string {
+    return String.concat("beat/", String.from_number(slot))
+}
+
+local _at_key(dim: string, x: number, y: number, z: number) string {
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(z))
+}
+
+# DualityInterface.updateCraftingList and provideCrafting: every encoded pattern in the nine pattern
+# slots becomes a row of "patterns" the crafting CPU reads, its ingredients and outputs copied beside
+# it because a Store row cannot hold a list. The rows are rewritten every tick and stamped with the
+# tick, so a broken or unloaded interface stops being a provider without anyone removing them.
+local _publish(store: Store, node: number, priority: number) {
+    index: number = store.list_size("patterns") - 1
+    while index >= 0 {
+        if store.get_list_number("patterns", index, "node") == node and store.get_list_number("patterns", index, "side") == 0 {
+            store.list_remove("patterns", index)
+        }
+        index = index - 1
+    }
+    encoded: Item = item(resource_location("grug:me_encoded_pattern"))
+    slot: number = 0
+    while slot < 9 {
+        at: number = 9 + slot
+        if me.get_item_count_in_slot(at) > 0 and equals(me.get_item_in_slot(at).unwrap(), encoded) {
+            bag: Store = me.get_item_stack_in_slot(at).unwrap().get_data()
+            if bag.list_size("in") == 9 and bag.list_size("out") > 0 {
+                row: number = store.list_append("patterns")
+                store.set_list_number("patterns", row, "node", node)
+                store.set_list_number("patterns", row, "side", 0)
+                store.set_list_number("patterns", row, "slot", slot)
+                store.set_list_number("patterns", row, "priority", priority)
+                store.set_list_number("patterns", row, "seen", store.get_number("tick_no"))
+                store.set_list_number("patterns", row, "crafting", bag.get_number("crafting"))
+                store.set_list_number("patterns", row, "substitute", bag.get_number("substitute"))
+                if _sending(0) {
+                    store.set_list_number("patterns", row, "busy", 1)
+                }
+                _copy_rows(bag, "in", store, _pattern_key("pat_in", node, 0, slot))
+                _copy_rows(bag, "out", store, _pattern_key("pat_out", node, 0, slot))
+            }
+        }
+        slot = slot + 1
+    }
+}
+
+local _copy_rows(from: Store, source: string, to: Store, target: string) {
+    to.remove(target)
+    index: number = 0
+    while index < from.list_size(source) {
+        row: number = to.list_append(target)
+        item_opt: Option[Item] = from.get_list_item(source, index, "item")
+        if item_opt.has() {
+            to.set_list_item(target, row, "item", item_opt.unwrap())
+        }
+        marked: Option[ItemStack] = from.get_list_stack(source, index, "stack")
+        if marked.has() {
+            to.set_list_stack(target, row, "stack", marked.unwrap())
+        }
+        to.set_list_number(target, row, "damage", from.get_list_number(source, index, "damage"))
+        to.set_list_number(target, row, "count", from.get_list_number(source, index, "count"))
+        index = index + 1
+    }
+}
+
+# DualityInterface.pushPattern for the orders the CPU posted to "push/<node>/<side>": each answers
+# 1 when a neighbour took the whole table and 2 when none could, in "push_done/<tag>".
+local _pushes(store: Store, node: number) {
+    key: string = _side_key("push", node, 0)
+    while store.list_size(key) > 0 {
+        tag: number = store.get_list_number(key, 0, "tag")
+        result: number = 2
+        if not _sending(0) {
+            if _push_pattern(store, node, tag, store.get_list_number(key, 0, "crafting")) {
+                result = 1
+            }
+        }
+        store.set_number(_tag_key("push_done", tag), result)
+        store.remove(_tag_key("push_in", tag))
+        store.remove(_tag_key("push_out", tag))
+        store.list_remove(key, 0)
+    }
+}
+
+# A crafting pattern goes to a molecular assembler, which takes the whole grid and the plan, and any
+# pattern to a neighbouring inventory that takes every stack. An interface of the same grid is
+# skipped, and a bus is not an inventory.
+local _push_pattern(store: Store, node: number, tag: number, crafting: number) bool {
+    d: number = 0
+    while d < 6 {
+        if _faces(d) {
+            target: Option[BlockEntity] = _neighbour(d)
+            if target.has() {
+                block: string = _neighbour_block(d)
+                if block == "grug:me_molecular_assembler" {
+                    if crafting == 1 and _push_assembler(store, target.unwrap(), d, tag) {
+                        return true
+                    }
+                } else if block != "grug:me_cable_bus" and not (block == "grug:me_interface" and _same_grid(store, node, target.unwrap())) {
+                    if _push_inventory(store, target.unwrap(), d, tag) {
+                        return true
+                    }
+                }
+            }
+        }
+        d = d + 1
+    }
+    return false
+}
+
+local _faces(d: number) bool {
+    point: number = me.get_saved_number("iface_point")
+    return point < 0 or point >= 6 or point == d
+}
+
+# TileMolecularAssembler.pushPattern: an assembler with a pattern in its slot 10 refuses plans, and
+# one holding anything takes none.
+local _push_assembler(store: Store, assembler: BlockEntity, d: number, tag: number) bool {
+    if assembler.get_item_count_in_slot(10) > 0 or assembler.get_saved_number("plan_forced") != 0 {
+        return false
+    }
+    slot: number = 0
+    while slot < 10 {
+        if assembler.get_item_count_in_slot(slot) > 0 {
+            return false
+        }
+        slot = slot + 1
+    }
+    while assembler.get_saved_list_size("plan") > 0 {
+        assembler.remove_saved_list_record("plan", 0)
+    }
+    cells: string = _tag_key("push_in", tag)
+    cell: number = 0
+    while cell < 9 {
+        record: number = assembler.append_saved_list_record("plan")
+        count: number = store.get_list_number(cells, cell, "count")
+        item_opt: Option[Item] = store.get_list_item(cells, cell, "item")
+        if count > 0 and item_opt.has() {
+            damage: number = store.get_list_number(cells, cell, "damage")
+            listed: ItemStack = _row_of(store, cells, cell).unwrap()
+            assembler.set_item_stack_in_slot(cell, listed.with_count(count))
+            assembler.set_saved_list_stack("plan", record, listed)
+            assembler.set_saved_list_item("plan", record, item_opt.unwrap())
+            assembler.set_saved_list_number("plan", record, "damage", damage)
+            assembler.set_saved_list_number("plan", record, "count", count)
+        }
+        cell = cell + 1
+    }
+    out: number = assembler.append_saved_list_record("plan")
+    made: Option[Item] = store.get_list_item(_tag_key("push_out", tag), 0, "item")
+    assembler.set_saved_list_item("plan", out, made.unwrap())
+    assembler.set_saved_list_stack("plan", out, _row_of(store, _tag_key("push_out", tag), 0).unwrap())
+    assembler.set_saved_number("plan_forced", 1)
+    assembler.set_saved_number("plan_substitute", 0)
+    assembler.set_saved_number("push_dir", _opposite(d) + 1)
+    return true
+}
+
+# InventoryAdaptor: every stack has to fit whole when tried alone, then each is added and what
+# does not fit waits in the send list.
+local _push_inventory(store: Store, target: BlockEntity, d: number, tag: number) bool {
+    cells: string = _tag_key("push_in", tag)
+    from_side: number = _opposite(d)
+    cell: number = 0
+    while cell < 9 {
+        count: number = store.get_list_number(cells, cell, "count")
+        item_opt: Option[Item] = store.get_list_item(cells, cell, "item")
+        if count > 0 and item_opt.has() {
+            if not _fits(target, _row_of(store, cells, cell).unwrap(), count, from_side) {
+                return false
+            }
+        }
+        cell = cell + 1
+    }
+    cell = 0
+    while cell < 9 {
+        count: number = store.get_list_number(cells, cell, "count")
+        item_opt: Option[Item] = store.get_list_item(cells, cell, "item")
+        if count > 0 and item_opt.has() {
+            damage: number = store.get_list_number(cells, cell, "damage")
+            listed: ItemStack = _row_of(store, cells, cell).unwrap()
+            added: number = _put(target, listed, count, from_side)
+            if added < count {
+                record: number = me.append_saved_list_record("iface_send")
+                me.set_saved_list_number("iface_send", record, "side", 0)
+                me.set_saved_list_item("iface_send", record, item_opt.unwrap())
+                me.set_saved_list_number("iface_send", record, "damage", damage)
+                me.set_saved_list_number("iface_send", record, "count", count - added)
+                me.set_saved_list_stack("iface_send", record, listed)
+            }
+        }
+        cell = cell + 1
+    }
+    return true
+}
+
+# DualityInterface.pushItemsOut over waitingToSend.
+local _send_waiting() {
+    index: number = me.get_saved_list_size("iface_send") - 1
+    while index >= 0 {
+        if me.get_saved_list_number("iface_send", index, "side") == 0 {
+            left: number = me.get_saved_list_number("iface_send", index, "count")
+            item_opt: Option[Item] = me.get_saved_list_item("iface_send", index)
+            d: number = 0
+            while d < 6 and left > 0 and item_opt.has() {
+                if _faces(d) {
+                    target: Option[BlockEntity] = _neighbour(d)
+                    if target.has() and _neighbour_block(d) != "grug:me_cable_bus" {
+                        left = left - _put(target.unwrap(), _sent(index), left, _opposite(d))
+                    }
+                }
+                d = d + 1
+            }
+            if left <= 0 or not item_opt.has() {
+                me.remove_saved_list_record("iface_send", index)
+            } else {
+                me.set_saved_list_number("iface_send", index, "count", left)
+            }
+        }
+        index = index - 1
+    }
+}
+
+local _sending(of_side: number) bool {
+    index: number = 0
+    while index < me.get_saved_list_size("iface_send") {
+        if me.get_saved_list_number("iface_send", index, "side") == of_side {
+            return true
+        }
+        index = index + 1
+    }
+    return false
+}
+
+local _same_grid(store: Store, node: number, other: BlockEntity) bool {
+    slot: number = other.get_saved_number("node_slot") - 1
+    return slot >= 0 and store.get_list_text("nodes", slot, "grid") == store.get_list_text("nodes", node, "grid")
+}
+
+local _neighbour(d: number) Option[BlockEntity] {
+    centre: Vec3 = me.block_pos().center()
+    return me.level().get_block_entity(Math.floor(centre.x()) + _dx(d), Math.floor(centre.y()) + _dy(d), Math.floor(centre.z()) + _dz(d))
+}
+
+local _neighbour_block(d: number) string {
+    centre: Vec3 = me.block_pos().center()
+    return me.level().get_block(Math.floor(centre.x()) + _dx(d), Math.floor(centre.y()) + _dy(d), Math.floor(centre.z()) + _dz(d))
+}
+
+local _dx(d: number) number {
+    if d == 4 {
+        return -1
+    } else if d == 5 {
+        return 1
+    }
+    return 0
+}
+
+local _dy(d: number) number {
+    if d == 0 {
+        return -1
+    } else if d == 1 {
+        return 1
+    }
+    return 0
+}
+
+local _dz(d: number) number {
+    if d == 2 {
+        return -1
+    } else if d == 3 {
+        return 1
+    }
+    return 0
+}
+
+local _opposite(d: number) number {
+    if Math.remainder(d, 2) == 0 {
+        return d + 1
+    }
+    return d - 1
+}
+
+local _side_key(prefix: string, node: number, side_of: number) string {
+    key: string = String.concat(prefix, "/")
+    key = String.concat(key, String.from_number(node))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(side_of))
+}
+
+local _tag_key(prefix: string, tag: number) string {
+    key: string = String.concat(prefix, "/")
+    return String.concat(key, String.from_number(tag))
+}
+
+local _pattern_key(prefix: string, node: number, side_of: number, slot: number) string {
+    key: string = String.concat(_side_key(prefix, node, side_of), "/")
+    return String.concat(key, String.from_number(slot))
+}
+
+# Items the assembler put into this interface's storage. A configured stock keeps its share and
+# the rest goes back to the network, as updatePlan returns what a slot holds beyond its config.
+local _inbox(store: Store, node: number, grid: string) {
+    key: string = _side_key("iface_inbox", node, 0)
+    while store.list_size(key) > 0 {
+        count: number = store.get_list_number(key, 0, "count")
+        stack_opt: Option[ItemStack] = store.get_list_stack(key, 0, "stack")
+        item_opt: Option[Item] = store.get_list_item(key, 0, "item")
+        damage: number = store.get_list_number(key, 0, "damage")
+        store.list_remove(key, 0)
+        if count > 0 and stack_opt.has() {
+            _inbox_stack(store, grid, stack_opt.unwrap().with_count(count))
+        } else if count > 0 and item_opt.has() {
+            _inbox_stack(store, grid, item_stack(item_opt.unwrap(), damage, count))
+        }
+    }
+}
+
+local _inbox_stack(store: Store, grid: string, stack: ItemStack) {
+    left: number = stack.count()
+    slot: number = 0
+    while slot < 9 and left > 0 {
+        want: number = Math.min(_wanted_count(slot), item_max_stack(stack.item()))
+        if want > 0 and _wanted(_config_index(slot), 1).matches(stack) {
+            held: Option[ItemStack] = me.get_item_stack_in_slot(slot)
+            if not held.has() or held.unwrap().matches(stack) {
+                have: number = _held_of(slot, stack)
+                put: number = Math.min(want - have, left)
+                if put > 0 {
+                    me.set_item_stack_in_slot(slot, stack.with_count(have + put))
+                    left = left - put
+                }
+            }
+        }
+        slot = slot + 1
+    }
+    if left > 0 {
+        _post_return(store, grid, -1, stack.with_count(left))
+    }
+}
+
+# What the network would not take goes back where it came from, a slot or the inbox. Answers how
+# much the network took, or -1 when nothing was answered.
+local _returns(store: Store, node: number) number {
+    moved: number = -1
+    while true {
+        index: number = _done_record(store, 5)
+        if index < 0 {
+            break
+        }
+        tag: number = me.get_saved_list_number("bus_pending", index, "tag")
+        slot: number = me.get_saved_list_number("bus_pending", index, "slot")
+        left: number = store.get_number(_tag_key("res_rem", tag))
+        stack: ItemStack = me.get_saved_list_stack("bus_pending", index).unwrap()
+        moved = Math.max(0, moved) + stack.count() - left
+        if left > 0 and slot >= 0 {
+            _deposit(store, node, slot, stack.with_count(left))
+        } else if left > 0 {
+            _to_inbox(store, node, stack.with_count(left))
+        }
+        me.remove_saved_list_record("bus_pending", index)
+    }
+    return moved
+}
+
+# The name the interface terminal files this interface under, DualityInterface.getTermName: the item
+# name of the first neighbour it can push into that is a machine or an inventory, or "Nothing". An
+# interface of the same network and a cable bus are passed over.
+local _publish_name(store: Store, node: number) {
+    name: string = "Nothing"
+    custom: Option[string] = me.get_custom_name()
+    if custom.has() {
+        name = custom.unwrap()
+    }
+    d: number = 0
+    while d < 6 and name == "Nothing" {
+        if _faces(d) {
+            target: Option[BlockEntity] = _neighbour(d)
+            if target.has() and target.unwrap().get_inventory_size() > 0 {
+                block: string = _neighbour_block(d)
+                if block != "grug:me_cable_bus" and not (block == "grug:me_interface" and _same_grid(store, node, target.unwrap())) {
+                    name = item_name(item(resource_location(block)))
+                }
+            }
+        }
+        d = d + 1
+    }
+    row: number = 0
+    while row < store.list_size("ifterm_rows") and not (store.get_list_number("ifterm_rows", row, "node") == node and store.get_list_number("ifterm_rows", row, "side") == -1) {
+        row = row + 1
+    }
+    if row == store.list_size("ifterm_rows") {
+        row = store.list_append("ifterm_rows")
+        store.set_list_number("ifterm_rows", row, "node", node)
+        store.set_list_number("ifterm_rows", row, "side", -1)
+    }
+    store.set_list_text("ifterm_rows", row, "name", name)
+    store.set_list_number("ifterm_rows", row, "seen", store.get_number("tick_no"))
+}
+
+# TickRates.Interface is 5 to 120: a request the network answers with something is urgent and the next
+# goes in 5 ticks, and each one it answers with nothing slows the interval by a tick, up to 120.
+local _back_off(got: number) {
+    rate: number = 5
+    if got <= 0 {
+        rate = Math.min(120, Math.max(5, me.get_saved_number("plan_rate")) + 1)
+    }
+    me.set_saved_number("plan_rate", rate)
+    me.set_saved_number("plan_wait", rate - 1)
+}
+
+# The stack a waiting record sends, one of it.
+local _sent(index: number) ItemStack {
+    kept: Option[ItemStack] = me.get_saved_list_stack("iface_send", index)
+    if kept.has() {
+        return kept.unwrap()
+    }
+    return item_stack(me.get_saved_list_item("iface_send", index).unwrap(), me.get_saved_list_number("iface_send", index, "damage"), 1)
+}
+
+# Whether the inventory takes all of it. A stack with data needs an empty insertable slot or one
+# holding the same.
+local _fits(target: BlockEntity, stack: ItemStack, count: number, from_side: number) bool {
+    if stack.matches(item_stack(stack.item(), stack.damage(), 1)) {
+        return target.insert_item_into_inventory(stack.item(), stack.damage(), count, from_side, false) >= count
+    }
+    return _data_slot(target, stack, count) >= 0
+}
+
+# Adds what fits and answers how many went in.
+local _put(target: BlockEntity, stack: ItemStack, count: number, from_side: number) number {
+    if stack.matches(item_stack(stack.item(), stack.damage(), 1)) {
+        return target.insert_item_into_inventory(stack.item(), stack.damage(), count, from_side, true)
+    }
+    slot: number = _data_slot(target, stack, count)
+    if slot < 0 {
+        return 0
+    }
+    total: number = count + target.get_item_count_in_slot(slot)
+    target.set_item_stack_in_slot(slot, stack.with_count(total))
+    return count
+}
+
+local _data_slot(target: BlockEntity, stack: ItemStack, count: number) number {
+    slot: number = 0
+    while slot < target.get_inventory_size() {
+        if target.is_slot_insertable(slot) {
+            held: Option[ItemStack] = target.get_item_stack_in_slot(slot)
+            if not held.has() and count <= item_max_stack(stack.item()) {
+                return slot
+            }
+            if held.has() and held.unwrap().with_count(1).matches(stack.with_count(1)) and target.get_item_count_in_slot(slot) + count <= item_max_stack(stack.item()) {
+                return slot
+            }
+        }
+        slot = slot + 1
+    }
+    return -1
+}
+
+# The stack a row names, one of it: its "stack" when it has data, else its item and damage.
+local _row_of(store: Store, key: string, row: number) Option[ItemStack] {
+    found: Option[ItemStack] = store.get_list_stack(key, row, "stack")
+    if found.has() {
+        found.set(found.unwrap().with_count(1))
+        return found
+    }
+    item_opt: Option[Item] = store.get_list_item(key, row, "item")
+    if item_opt.has() {
+        found.set(item_stack(item_opt.unwrap(), store.get_list_number(key, row, "damage"), 1))
+    }
+    return found
+}
+
+local _is_row(store: Store, key: string, row: number, want: ItemStack) bool {
+    found: Option[ItemStack] = _row_of(store, key, row)
+    return found.has() and found.unwrap().matches(want)
+}
+
+# Names the stack in a fresh row. Its data, if any, is what tells it from the plain item.
+local _name_row(store: Store, key: string, row: number, stack: ItemStack) {
+    store.set_list_item(key, row, "item", stack.item())
+    store.set_list_number(key, row, "damage", stack.damage())
+    if not stack.matches(item_stack(stack.item(), stack.damage(), 1)) {
+        store.set_list_stack(key, row, "stack", stack.with_count(1))
+    }
+}

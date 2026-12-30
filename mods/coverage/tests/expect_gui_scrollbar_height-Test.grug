@@ -1,0 +1,7 @@
+# A scrollbar's height outside its range is refused (#2803).
+export tick(ctx: TestTickContext) {
+    layout: GUI = gui(r"assets/grug/textures/gui/crafting.png")
+
+    ctx.expect_error("GUI.add_scrollbar: The height has to be a whole number from 15 to 4096")
+    layout.add_scrollbar("row", 0, 0, 14, 2, 0, 1)
+}

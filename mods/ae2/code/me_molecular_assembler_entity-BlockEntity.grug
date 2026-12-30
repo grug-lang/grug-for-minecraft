@@ -1,0 +1,724 @@
+# The Molecular Assembler (#2439), a TileMolecularAssembler. It holds 9 crafting-grid slots, an
+# output slot 9 and an encoded crafting pattern in slot 10. A pattern there, or a plan an interface
+# pushed with the grid, names what it makes: the grid has to match the plan's cells and the recipe its
+# output, and ten ticks of work per item at the default speed craft it. The output goes back into the
+# interface that pushed it, or into any neighbouring inventory. The five upgrade slots are slots 11 to 15, which the
+# sides do not reach, each counting as at most one speed card, and the reference's speed table is
+# kept.
+# The node needs no channel and carries eight, has no idle draw, and extracts its work power from
+# its own 1500 buffer, which the grid's draw/fill rows top up each tick.
+export init(ctx: BlockEntityInitContext) {
+    ctx.set_power_receiver(1500.0)
+    ctx.set_insertable_slots(0, 10)
+    ctx.set_extractable_slots(0, 10)
+    _register()
+}
+
+# AssemblerFX: what is being crafted hangs inside the frame while the craft runs.
+# RenderBlockAssembler: the frame, with the lights inside it while the node is active. The reference
+# animates the lights, which this leaves still. A cable on a neighbouring bus reaches in as two tubes,
+# one in its glass texture and a thicker, shorter one in its covered texture (renderCableAt).
+export render(ctx: RenderContext) {
+    _draw_tubes(ctx)
+    ctx.draw_model(r"assets/grug/models/block/me_molecular_assembler.json", 0, 0, 0, 0, 0, 0)
+    if me.get_saved_number("lit") != 0 {
+        ctx.set_full_bright(true)
+        ctx.draw_model(r"assets/grug/models/block/me_molecular_assembler_lights.json", 0, 0, 0, 0, 0, 0)
+    }
+}
+
+export render_frame(ctx: RenderFrameContext) {
+    if me.get_saved_number("progress") <= 0 {
+        return
+    }
+    if me.get_saved_list_size("plan") < 10 {
+        return
+    }
+    made: Option[Item] = me.get_saved_list_item("plan", 9)
+    if made.has() {
+        ctx.draw_item(made.unwrap(), 0, 1, 0.5, 0.35, 0.5)
+    }
+}
+
+# TileMolecularAssembler.tickingRequest. An output waiting in slot 9 is pushed out before anything
+# else, and a grid that does not match the plan waits. For each tick the reference extracts
+# ticks * speed * tax and adds the extracted power divided by the tax, so the default speed adds
+# 10 progress a tick and a craft completes at 100.
+export tick() {
+    _show_lights()
+    _bar()
+    store: Store = me.get_store()
+    slot: number = _node_ready(store)
+    if slot < 0 {
+        return
+    }
+    fill: number = store.get_number(_fill_key(slot))
+    if fill > 0 {
+        me.receive_energy(fill)
+        store.set_number(_fill_key(slot), 0.0)
+    }
+    store.set_number(_idle_key(slot), 0.0)
+    _work()
+    draw: number = 1500.0 - me.get_energy_stored()
+    if draw < 0.0 {
+        draw = 0.0
+    }
+    store.set_number(_draw_key(slot), draw)
+}
+
+local _show_lights() {
+    slot: number = me.get_saved_number("node_slot") - 1
+    if slot < 0 {
+        return
+    }
+    active: number = me.get_store().get_list_number("nodes", slot, "active")
+    if me.get_saved_number("lit") != active {
+        me.set_saved_number("lit", active)
+        me.redraw()
+    }
+}
+
+# GuiProgressBar: the filled height of the screen's 18 pixel bar, for a craft is done at 100.
+local _bar() {
+    me.set_saved_number("bar", Math.floor(18.0 * Math.min(1.0, me.get_saved_number("progress") / 100.0)))
+}
+
+local _work() {
+    if me.get_item_count_in_slot(9) != 0 {
+        _push_out()
+        _eject()
+        me.set_saved_number("progress", 0.0)
+        return
+    }
+    if me.get_saved_number("plan_forced") == 0 {
+        _load_plan()
+    }
+    if me.get_saved_list_size("plan") == 0 {
+        me.set_saved_number("progress", 0.0)
+        return
+    }
+    if not _has_mats() {
+        return
+    }
+    speed: number = _speed_cards()
+    bonus: number = _speed(speed)
+    tax: number = _tax(speed)
+    want: number = Math.floor(bonus * tax)
+    got: number = me.extract_energy(want)
+    progress: number = me.get_saved_number("progress")
+    if got > 0 {
+        progress = progress + Math.floor(got / tax)
+        _sparkle()
+    }
+    if progress >= 100.0 {
+        progress = 0.0
+        _craft()
+    }
+    me.set_saved_number("progress", progress)
+}
+
+# The speed cards in the five upgrade slots.
+local _speed_cards() number {
+    card: Item = item(resource_location("grug:me_acceleration_card"))
+    count: number = 0
+    slot: number = 11
+    while slot < 16 {
+        item_opt: Option[Item] = me.get_item_in_slot(slot)
+        if item_opt.has() and equals(item_opt.unwrap(), card) {
+            count = count + 1
+        }
+        slot = slot + 1
+    }
+    return count
+}
+
+# recalculatePlan for the pattern slot: a crafting pattern there is the plan, anything else is none.
+local _load_plan() {
+    _clear_plan()
+    encoded: Item = item(resource_location("grug:me_encoded_pattern"))
+    if me.get_item_count_in_slot(10) == 0 or not equals(me.get_item_in_slot(10).unwrap(), encoded) {
+        return
+    }
+    bag: Store = me.get_item_stack_in_slot(10).unwrap().get_data()
+    if bag.get_number("crafting") == 0 or bag.list_size("in") != 9 or bag.list_size("out") == 0 {
+        return
+    }
+    cell: number = 0
+    while cell < 9 {
+        record: number = me.append_saved_list_record("plan")
+        item_opt: Option[Item] = bag.get_list_item("in", cell, "item")
+        if item_opt.has() {
+            me.set_saved_list_item("plan", record, item_opt.unwrap())
+            me.set_saved_list_number("plan", record, "damage", bag.get_list_number("in", cell, "damage"))
+            me.set_saved_list_number("plan", record, "count", 1)
+            marked: Option[ItemStack] = bag.get_list_stack("in", cell, "stack")
+            if marked.has() {
+                me.set_saved_list_stack("plan", record, marked.unwrap())
+            }
+        }
+        cell = cell + 1
+    }
+    me.set_saved_number("plan_substitute", bag.get_number("substitute"))
+    out: number = me.append_saved_list_record("plan")
+    me.set_saved_list_item("plan", out, bag.get_list_item("out", 0, "item").unwrap())
+}
+
+local _clear_plan() {
+    while me.get_saved_list_size("plan") > 0 {
+        me.remove_saved_list_record("plan", 0)
+    }
+}
+
+# Whether every cell holds what the plan names and the grid makes the plan's output.
+local _has_mats() bool {
+    cell: number = 0
+    while cell < 9 {
+        if not _cell_fits(cell) {
+            return false
+        }
+        cell = cell + 1
+    }
+    me.update_recipe_output(0)
+    made: Option[Item] = me.get_crafting_result_item()
+    return made.has() and equals(made.unwrap(), me.get_saved_list_item("plan", 9).unwrap())
+}
+
+local _cell_fits(cell: number) bool {
+    want: Option[Item] = me.get_saved_list_item("plan", cell)
+    if not want.has() {
+        return me.get_item_count_in_slot(cell) == 0
+    }
+    if me.get_item_count_in_slot(cell) == 0 {
+        return false
+    }
+    held: Item = me.get_item_in_slot(cell).unwrap()
+    damage: number = me.get_item_damage_in_slot(cell)
+    wanted: number = me.get_saved_list_number("plan", cell, "damage")
+    marked: Option[ItemStack] = me.get_saved_list_stack("plan", cell)
+    if marked.has() and not marked.unwrap().matches(item_stack(want.unwrap(), wanted, 1)) {
+        return me.get_item_stack_in_slot(cell).unwrap().with_count(1).matches(marked.unwrap().with_count(1))
+    }
+    if equals(held, want.unwrap()) and damage == wanted {
+        return true
+    }
+    # PatternHelper.isValidItemForSlot: with substitution on, an equivalent stands in. The grid's
+    # result still has to be the plan's output.
+    return me.get_saved_number("plan_substitute") != 0 and ore_matches(want.unwrap(), wanted, held, damage)
+}
+
+# The result goes to slot 9, one set of ingredients is consumed, leaving a bucket behind where the
+# reference does, and a pushed plan ends with its craft.
+local _craft() {
+    # The whole stack, so a result that carries data, such as a facade, keeps it (#967).
+    result: Option[ItemStack] = me.get_crafting_result_stack()
+    if not result.has() {
+        return
+    }
+    taken: number = me.take_crafting_result(64.0)
+    if taken <= 0 {
+        return
+    }
+    me.set_item_stack_in_slot(9, result.unwrap().with_count(taken))
+    me.consume_crafting_ingredients(0)
+    _push_out()
+    if me.get_item_count_in_slot(10) == 0 {
+        me.set_saved_number("plan_forced", 0)
+        me.set_saved_number("push_dir", 0)
+        _clear_plan()
+    }
+    _eject()
+}
+
+# ejectHeldItems: a grid stack the plan has no use for moves to the output slot, one at a time.
+local _eject() {
+    if me.get_item_count_in_slot(9) != 0 {
+        return
+    }
+    slot: number = 0
+    while slot < 9 {
+        if me.get_item_count_in_slot(slot) > 0 {
+            if me.get_saved_list_size("plan") == 0 or not _cell_fits(slot) {
+                me.set_item_stack_in_slot(9, me.get_item_stack_in_slot(slot).unwrap())
+                me.take_item_from_slot(slot, me.get_item_count_in_slot(slot))
+                return
+            }
+        }
+        slot = slot + 1
+    }
+}
+
+# pushOut: towards the interface that pushed the plan, or any neighbour. An interface takes it into
+# its inbox, and a neighbouring inventory takes what fits.
+local _push_out() {
+    only: number = me.get_saved_number("push_dir") - 1
+    d: number = 0
+    while d < 6 and me.get_item_count_in_slot(9) > 0 {
+        if only < 0 or only == d {
+            _push_to(d)
+        }
+        d = d + 1
+    }
+}
+
+local _push_to(d: number) {
+    centre: Vec3 = me.block_pos().center()
+    x: number = Math.floor(centre.x()) + _dx(d)
+    y: number = Math.floor(centre.y()) + _dy(d)
+    z: number = Math.floor(centre.z()) + _dz(d)
+    target: Option[BlockEntity] = me.level().get_block_entity(x, y, z)
+    if not target.has() {
+        return
+    }
+    block: string = me.level().get_block(x, y, z)
+    if block == "grug:me_molecular_assembler" {
+        return
+    }
+    count: number = me.get_item_count_in_slot(9)
+    damage: number = me.get_item_damage_in_slot(9)
+    made: Item = me.get_item_in_slot(9).unwrap()
+    stack: ItemStack = me.get_item_stack_in_slot(9).unwrap()
+    data: bool = not stack.matches(item_stack(made, damage, 1))
+    if block == "grug:me_interface" or block == "grug:me_cable_bus" {
+        side: number = 0
+        if block == "grug:me_cable_bus" {
+            side = _opposite(d)
+            if not _has_interface(target.unwrap(), side) {
+                return
+            }
+        }
+        node: number = target.unwrap().get_saved_number("node_slot") - 1
+        if node < 0 {
+            return
+        }
+        store: Store = me.get_store()
+        key: string = String.concat("iface_inbox/", String.from_number(node))
+        key = String.concat(key, "/")
+        key = String.concat(key, String.from_number(side))
+        row: number = store.list_append(key)
+        if data {
+            store.set_list_stack(key, row, "stack", stack)
+        } else {
+            store.set_list_item(key, row, "item", made)
+            store.set_list_number(key, row, "damage", damage)
+        }
+        store.set_list_number(key, row, "count", count)
+        me.take_item_from_slot(9, me.get_item_count_in_slot(9))
+        return
+    }
+    added: number = 0
+    if data {
+        added = _insert_data(target.unwrap(), stack)
+    } else {
+        added = target.unwrap().insert_item_into_inventory(made, damage, count, _opposite(d), true)
+    }
+    if added >= count {
+        me.take_item_from_slot(9, me.get_item_count_in_slot(9))
+    } else if added > 0 {
+        me.set_item_stack_in_slot(9, stack.with_count(count - added))
+    }
+}
+
+# A stack with data goes whole into the first insertable slot that is empty or takes it.
+local _insert_data(target: BlockEntity, stack: ItemStack) number {
+    slot: number = 0
+    while slot < target.get_inventory_size() {
+        if target.is_slot_insertable(slot) {
+            held: Option[ItemStack] = target.get_item_stack_in_slot(slot)
+            if not held.has() {
+                target.set_item_stack_in_slot(slot, stack)
+                return stack.count()
+            }
+            if held.unwrap().matches(stack) and held.unwrap().count() < item_max_stack(stack.item()) {
+                add: number = Math.min(item_max_stack(stack.item()) - held.unwrap().count(), stack.count())
+                target.set_item_stack_in_slot(slot, stack.with_count(held.unwrap().count() + add))
+                return add
+            }
+        }
+        slot = slot + 1
+    }
+    return 0
+}
+
+local _has_interface(bus: BlockEntity, side: number) bool {
+    index: number = 0
+    while index < bus.get_saved_list_size("parts") {
+        if bus.get_saved_list_number("parts", index, "side") == side and bus.get_saved_list_number("parts", index, "type") == 21 {
+            return true
+        }
+        index = index + 1
+    }
+    return false
+}
+
+local _dx(d: number) number {
+    if d == 4 {
+        return -1
+    } else if d == 5 {
+        return 1
+    }
+    return 0
+}
+
+local _dy(d: number) number {
+    if d == 0 {
+        return -1
+    } else if d == 1 {
+        return 1
+    }
+    return 0
+}
+
+local _dz(d: number) number {
+    if d == 2 {
+        return -1
+    } else if d == 3 {
+        return 1
+    }
+    return 0
+}
+
+local _opposite(d: number) number {
+    if Math.remainder(d, 2) == 0 {
+        return d + 1
+    }
+    return d - 1
+}
+
+# The reference's speed table: case 0 to 5 give 10, 13, 17, 20, 25 and 50 AE a tick with the same
+# number as the accelerator tax, so a full tick always adds 10 progress.
+local _speed(speed: number) number {
+    if speed == 1.0 {
+        return 13.0
+    }
+    if speed == 2.0 {
+        return 17.0
+    }
+    if speed == 3.0 {
+        return 20.0
+    }
+    if speed == 4.0 {
+        return 25.0
+    }
+    if speed == 5.0 {
+        return 50.0
+    }
+    return 10.0
+}
+
+local _tax(speed: number) number {
+    if speed == 1.0 {
+        return 1.3
+    }
+    if speed == 2.0 {
+        return 1.7
+    }
+    if speed == 3.0 {
+        return 2.0
+    }
+    if speed == 4.0 {
+        return 2.5
+    }
+    if speed == 5.0 {
+        return 5.0
+    }
+    return 1.0
+}
+
+# The node's slot when the world still answers at its position, or -1 when it does not, with the
+# loaded flag and the beat the root reads. A node that comes back marks the graph dirty.
+local _node_ready(store: Store) number {
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    present: Option[BlockEntity] = me.level().get_block_entity(x, y, z)
+    if not present.has() {
+        return -1
+    }
+    slot: number = me.get_saved_number("node_slot") - 1
+    if slot < 0 {
+        return -1
+    }
+    if store.get_list_number("nodes", slot, "loaded") == 0 {
+        store.set_number("dirty", 1)
+    }
+    store.set_list_number("nodes", slot, "loaded", 1)
+    store.set_number(_beat_key(slot), store.get_number("tick_no") + 1)
+    return slot
+}
+
+local _beat_key(slot: number) string {
+    return String.concat("beat/", String.from_number(slot))
+}
+
+local _idle_key(slot: number) string {
+    return String.concat("idle/", String.from_number(slot))
+}
+
+local _draw_key(slot: number) string {
+    return String.concat("draw/", String.from_number(slot))
+}
+
+local _fill_key(slot: number) string {
+    return String.concat("fill/", String.from_number(slot))
+}
+
+local _register() {
+    store: Store = me.get_store()
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    dim: string = me.level().dimension()
+    slot_plus_one: number = me.get_saved_number("node_slot")
+    slot: number = slot_plus_one - 1
+    if slot_plus_one == 0 {
+        slot = _claim_slot(store)
+        me.set_saved_number("node_slot", slot + 1)
+    }
+    store.set_list_number("nodes", slot, "alive", 1)
+    store.set_list_number("nodes", slot, "x", x)
+    store.set_list_number("nodes", slot, "y", y)
+    store.set_list_number("nodes", slot, "z", z)
+    store.set_list_text("nodes", slot, "dim", dim)
+    store.set_list_number("nodes", slot, "controller", 0)
+    store.set_list_number("nodes", slot, "require", 0)
+    store.set_list_number("nodes", slot, "colour", 16)
+    store.set_list_number("nodes", slot, "max_channels", 8)
+    store.set_list_number("nodes", slot, "sides", 63)
+    store.set_list_number("nodes", slot, "channels", 0)
+    store.set_list_number("nodes", slot, "active", 0)
+    store.set_number(_at_key(dim, x, y, z), slot + 1)
+    store.set_number("dirty", 1)
+}
+
+local _claim_slot(store: Store) number {
+    index: number = 0
+    count: number = store.list_size("nodes")
+    while index < count {
+        if store.get_list_number("nodes", index, "alive") == 0 {
+            return index
+        }
+        index = index + 1
+    }
+    slot: number = store.get_number("next_node")
+    store.set_number("next_node", slot + 1)
+    _grow(store, slot)
+    return slot
+}
+
+local _grow(store: Store, slot: number) {
+    while store.list_size("nodes") <= slot {
+        store.list_append("nodes")
+    }
+}
+
+local _at_key(dim: string, x: number, y: number, z: number) string {
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return key
+}
+
+# AssemblerFX gives off CraftingFx dots around the item while it works, each flying in.
+local _sparkle() {
+    level: Level = me.level()
+    pos: BlockPos = me.block_pos()
+    dx: number = (level.random_float() - 0.5) * 0.7
+    dy: number = (level.random_float() - 0.5) * 0.7
+    dz: number = (level.random_float() - 0.5) * 0.7
+    level.add_glow_particle(r"assets/grug/textures/block/me_particle_energy.png", pos.x() + 0.5 + dx, pos.y() + 0.5 + dy, pos.z() + 0.5 + dz, -0.2 * dx, -0.2 * dy, -0.2 * dz, Color.rgb(255, 230, 255), 0.3, 0.1, 10)
+}
+
+local _draw_tubes(ctx: RenderContext) {
+    side: number = 0
+    while side < 6 {
+        colour: number = _cable_toward(side)
+        if colour >= 0 {
+            _bind_glass(ctx, colour)
+            _tube_glass(ctx, side)
+            _bind_covered(ctx, colour)
+            _tube_covered(ctx, side)
+        }
+        side = side + 1
+    }
+}
+
+# The colour of the cable in the bus on that side, or -1 with no cable there or with a part on the
+# face that looks here.
+local _cable_toward(side: number) number {
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    facing: number = side + 1
+    if side == 0 {
+        y = y - 1
+    } else if side == 1 {
+        y = y + 1
+        facing = 0
+    } else if side == 2 {
+        z = z - 1
+    } else if side == 3 {
+        z = z + 1
+        facing = 2
+    } else if side == 4 {
+        x = x - 1
+    } else {
+        x = x + 1
+        facing = 4
+    }
+    if me.level().get_block(x, y, z) != "grug:me_cable_bus" {
+        return -1
+    }
+    found: Option[BlockEntity] = me.level().get_block_entity(x, y, z)
+    if not found.has() {
+        return -1
+    }
+    bus: BlockEntity = found.unwrap()
+    colour: number = -1
+    index: number = 0
+    while index < bus.get_saved_list_size("parts") {
+        at: number = bus.get_saved_list_number("parts", index, "side")
+        if at == facing {
+            return -1
+        }
+        if at == 6 {
+            colour = bus.get_saved_list_number("parts", index, "colour")
+        }
+        index = index + 1
+    }
+    return colour
+}
+
+local _bind_glass(ctx: RenderContext, colour: number) {
+    if colour == 0 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_cable_white.png")
+        ctx.set_model_texture("rot", r"assets/grug/textures/block/me_cable_white_rot90.png")
+    } else if colour == 1 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_cable_orange.png")
+        ctx.set_model_texture("rot", r"assets/grug/textures/block/me_cable_orange_rot90.png")
+    } else if colour == 2 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_cable_magenta.png")
+        ctx.set_model_texture("rot", r"assets/grug/textures/block/me_cable_magenta_rot90.png")
+    } else if colour == 3 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_cable_light_blue.png")
+        ctx.set_model_texture("rot", r"assets/grug/textures/block/me_cable_light_blue_rot90.png")
+    } else if colour == 4 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_cable_yellow.png")
+        ctx.set_model_texture("rot", r"assets/grug/textures/block/me_cable_yellow_rot90.png")
+    } else if colour == 5 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_cable_lime.png")
+        ctx.set_model_texture("rot", r"assets/grug/textures/block/me_cable_lime_rot90.png")
+    } else if colour == 6 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_cable_pink.png")
+        ctx.set_model_texture("rot", r"assets/grug/textures/block/me_cable_pink_rot90.png")
+    } else if colour == 7 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_cable_gray.png")
+        ctx.set_model_texture("rot", r"assets/grug/textures/block/me_cable_gray_rot90.png")
+    } else if colour == 8 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_cable_light_gray.png")
+        ctx.set_model_texture("rot", r"assets/grug/textures/block/me_cable_light_gray_rot90.png")
+    } else if colour == 9 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_cable_cyan.png")
+        ctx.set_model_texture("rot", r"assets/grug/textures/block/me_cable_cyan_rot90.png")
+    } else if colour == 10 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_cable_purple.png")
+        ctx.set_model_texture("rot", r"assets/grug/textures/block/me_cable_purple_rot90.png")
+    } else if colour == 11 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_cable_blue.png")
+        ctx.set_model_texture("rot", r"assets/grug/textures/block/me_cable_blue_rot90.png")
+    } else if colour == 12 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_cable_brown.png")
+        ctx.set_model_texture("rot", r"assets/grug/textures/block/me_cable_brown_rot90.png")
+    } else if colour == 13 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_cable_green.png")
+        ctx.set_model_texture("rot", r"assets/grug/textures/block/me_cable_green_rot90.png")
+    } else if colour == 14 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_cable_red.png")
+        ctx.set_model_texture("rot", r"assets/grug/textures/block/me_cable_red_rot90.png")
+    } else if colour == 15 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_cable_black.png")
+        ctx.set_model_texture("rot", r"assets/grug/textures/block/me_cable_black_rot90.png")
+    } else {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_cable_fluix.png")
+        ctx.set_model_texture("rot", r"assets/grug/textures/block/me_cable_fluix_rot90.png")
+    }
+}
+
+local _tube_glass(ctx: RenderContext, side: number) {
+    if side == 0 {
+        ctx.draw_model(r"assets/grug/models/block/me_assembler_tube_glass_down.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 1 {
+        ctx.draw_model(r"assets/grug/models/block/me_assembler_tube_glass_up.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 2 {
+        ctx.draw_model(r"assets/grug/models/block/me_assembler_tube_glass_north.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 3 {
+        ctx.draw_model(r"assets/grug/models/block/me_assembler_tube_glass_south.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 4 {
+        ctx.draw_model(r"assets/grug/models/block/me_assembler_tube_glass_west.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else {
+        ctx.draw_model(r"assets/grug/models/block/me_assembler_tube_glass_east.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    }
+}
+
+local _bind_covered(ctx: RenderContext, colour: number) {
+    if colour == 0 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_covered_white.png")
+    } else if colour == 1 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_covered_orange.png")
+    } else if colour == 2 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_covered_magenta.png")
+    } else if colour == 3 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_covered_light_blue.png")
+    } else if colour == 4 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_covered_yellow.png")
+    } else if colour == 5 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_covered_lime.png")
+    } else if colour == 6 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_covered_pink.png")
+    } else if colour == 7 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_covered_gray.png")
+    } else if colour == 8 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_covered_light_gray.png")
+    } else if colour == 9 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_covered_cyan.png")
+    } else if colour == 10 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_covered_purple.png")
+    } else if colour == 11 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_covered_blue.png")
+    } else if colour == 12 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_covered_brown.png")
+    } else if colour == 13 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_covered_green.png")
+    } else if colour == 14 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_covered_red.png")
+    } else if colour == 15 {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_covered_black.png")
+    } else {
+        ctx.set_model_texture("cable", r"assets/grug/textures/block/me_covered_fluix.png")
+    }
+}
+
+local _tube_covered(ctx: RenderContext, side: number) {
+    if side == 0 {
+        ctx.draw_model(r"assets/grug/models/block/me_assembler_tube_covered_down.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 1 {
+        ctx.draw_model(r"assets/grug/models/block/me_assembler_tube_covered_up.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 2 {
+        ctx.draw_model(r"assets/grug/models/block/me_assembler_tube_covered_north.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 3 {
+        ctx.draw_model(r"assets/grug/models/block/me_assembler_tube_covered_south.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else if side == 4 {
+        ctx.draw_model(r"assets/grug/models/block/me_assembler_tube_covered_west.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    } else {
+        ctx.draw_model(r"assets/grug/models/block/me_assembler_tube_covered_east.json", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    }
+}

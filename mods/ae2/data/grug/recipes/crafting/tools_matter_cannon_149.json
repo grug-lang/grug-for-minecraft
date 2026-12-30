@@ -1,0 +1,26 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "pattern": [
+        "aab",
+        "cd ",
+        "a  "
+    ],
+    "key": {
+        "a": {
+            "item": "minecraft:iron_ingot"
+        },
+        "b": {
+            "item": "grug:me_formation_core"
+        },
+        "c": {
+            "item": "grug:me_4k_me_storage_component"
+        },
+        "d": {
+            "item": "grug:me_energy_cell"
+        }
+    },
+    "result": {
+        "id": "grug:me_matter_cannon",
+        "count": 1
+    }
+}

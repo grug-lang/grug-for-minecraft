@@ -1,0 +1,78 @@
+{
+    "parent": "minecraft:block/block",
+    "render_type": "minecraft:cutout",
+    "textures": {
+        "particle": "grug:block/me_covered_fluix",
+        "cable": "grug:block/me_covered_fluix"
+    },
+    "elements": [
+        {
+            "from": [
+                4.992,
+                14.008,
+                4.992
+            ],
+            "to": [
+                11.008,
+                16,
+                11.008
+            ],
+            "faces": {
+                "down": {
+                    "uv": [
+                        4.992,
+                        4.992,
+                        11.008,
+                        11.008
+                    ],
+                    "texture": "#cable"
+                },
+                "up": {
+                    "uv": [
+                        4.992,
+                        4.992,
+                        11.008,
+                        11.008
+                    ],
+                    "texture": "#cable"
+                },
+                "north": {
+                    "uv": [
+                        4.992,
+                        0,
+                        11.008,
+                        1.992
+                    ],
+                    "texture": "#cable"
+                },
+                "south": {
+                    "uv": [
+                        4.992,
+                        0,
+                        11.008,
+                        1.992
+                    ],
+                    "texture": "#cable"
+                },
+                "west": {
+                    "uv": [
+                        4.992,
+                        0,
+                        11.008,
+                        1.992
+                    ],
+                    "texture": "#cable"
+                },
+                "east": {
+                    "uv": [
+                        4.992,
+                        0,
+                        11.008,
+                        1.992
+                    ],
+                    "texture": "#cable"
+                }
+            }
+        }
+    ]
+}

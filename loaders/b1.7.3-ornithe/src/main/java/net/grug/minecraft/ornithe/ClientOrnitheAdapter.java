@@ -139,6 +139,11 @@ public class ClientOrnitheAdapter extends OrnitheAdapter {
      * here: this class is loaded only in a client process, where the font always exists.
      */
     @Override
+    public boolean drawsFaceOverlays() {
+        return true;
+    }
+
+    @Override
     public double textWidth(String text) {
         return MinecraftInstance.get().textRenderer.getWidth(text);
     }

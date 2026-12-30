@@ -4292,6 +4292,32 @@ class GrugTestRunnerTest {
     }
 
     @Test
+    void aTestWhoseTicksAreSlowEndsOnRealTimeBeforeItsTickBudget() {
+        FakeOps ops = new FakeOps();
+        StepClock clock = new StepClock();
+        int[] calls = {0};
+        ops.onCall =
+                () -> {
+                    calls[0]++;
+                    clock.advance(GrugTestRunner.MIN_WALL_LIMIT_NANOS / 10);
+                    GrugTestState.testNotDone = true;
+                };
+        GrugTestRunner runner = timedRunner(ops, Map.of("mymod/code/a-Test.grug", 1L), clock);
+
+        capture(() -> runFor(runner, 50));
+
+        assertEquals(11, calls[0]);
+        assertTrue(
+                GrugErrors.runtimeErrorQueue.stream()
+                        .anyMatch(
+                                m ->
+                                        m.contains(
+                                                "Test exceeded 120 seconds of real time after 11"
+                                                        + " ticks")),
+                GrugErrors.runtimeErrorQueue.toString());
+    }
+
+    @Test
     void theSeamDefaultsToAClockThatCannotBeSpedUp() {
         SweepLog box = new SweepLog(new ArrayList<>());
         assertFalse(box.setGameSpeed(10));

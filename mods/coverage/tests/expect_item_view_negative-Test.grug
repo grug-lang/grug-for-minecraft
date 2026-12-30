@@ -1,0 +1,8 @@
+# The screen has no such item view.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "a1.1.2_01-ornithe" and me.loader_name() != "smoketest" {
+        return
+    }
+    ctx.expect_error("TestTickContext.gui_item_view_item: The open screen has no item view")
+    _item: Option[Item] = ctx.gui_item_view_item(-1, 0)
+}

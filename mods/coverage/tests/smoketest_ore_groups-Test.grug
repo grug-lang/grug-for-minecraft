@@ -1,0 +1,14 @@
+# The smoketest's ore dictionary groups the woods of one kind of thing.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+    stick: Item = item(resource_location("minecraft:stick"))
+    oak: Item = item(resource_location("minecraft:oak_log"))
+    birch: Item = item(resource_location("minecraft:birch_log"))
+    ctx.assert(ore_matches(oak, 0, birch, 0), "Logs share a name.")
+    ctx.assert(not ore_matches(oak, 0, item(resource_location("minecraft:oak_planks")), 0), "A log is not a plank.")
+    ctx.assert(not ore_matches(stick, 0, stick, 1), "Another damage is another thing.")
+    ctx.assert(not ore_matches(item(resource_location("grug:coverage_item")), 0, oak, 0), "A mod item is in no group.")
+    ctx.assert(not ore_matches(oak, 0, item(resource_location("grug:coverage_item")), 0), "Nor on the other side.")
+}

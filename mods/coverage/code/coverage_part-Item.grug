@@ -1,0 +1,7 @@
+# Fixture for set_part_host, set_dispenser_use and ItemInitContext.add_listed_stack.
+export init(ctx: ItemInitContext) {
+    ctx.set_part_host("grug:coverage_part_host")
+    ctx.set_dispenser_use()
+    bag: Store = ctx.add_listed_stack()
+    bag.set_number("charge", 1.0)
+}

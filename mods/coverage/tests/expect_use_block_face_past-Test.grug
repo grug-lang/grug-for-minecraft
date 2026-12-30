@@ -1,0 +1,9 @@
+# use_block_face refuses a face that is not one of the six.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "a1.1.2_01-ornithe" and me.loader_name() != "smoketest" {
+        return
+    }
+    ctx.expect_error("TestTickContext.use_block_face:")
+    origin: Vec3 = ctx.get_origin()
+    ctx.use_block_face(ctx.get_client_level(), origin.x(), origin.y(), origin.z(), 6)
+}

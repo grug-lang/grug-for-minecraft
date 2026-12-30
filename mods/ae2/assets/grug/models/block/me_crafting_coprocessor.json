@@ -1,0 +1,52 @@
+{
+    "parent": "minecraft:block/block",
+    "textures": {
+        "down": "grug:block/block_crafting_accelerator",
+        "up": "grug:block/block_crafting_accelerator",
+        "north": "grug:block/block_crafting_accelerator",
+        "south": "grug:block/block_crafting_accelerator",
+        "west": "grug:block/block_crafting_accelerator",
+        "east": "grug:block/block_crafting_accelerator",
+        "particle": "grug:block/block_crafting_accelerator"
+    },
+    "elements": [
+        {
+            "from": [
+                0,
+                0,
+                0
+            ],
+            "to": [
+                16,
+                16,
+                16
+            ],
+            "faces": {
+                "down": {
+                    "texture": "#down",
+                    "cullface": "down"
+                },
+                "up": {
+                    "texture": "#up",
+                    "cullface": "up"
+                },
+                "north": {
+                    "texture": "#north",
+                    "cullface": "north"
+                },
+                "south": {
+                    "texture": "#south",
+                    "cullface": "south"
+                },
+                "west": {
+                    "texture": "#west",
+                    "cullface": "west"
+                },
+                "east": {
+                    "texture": "#east",
+                    "cullface": "east"
+                }
+            }
+        }
+    ]
+}

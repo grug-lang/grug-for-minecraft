@@ -2,6 +2,7 @@ package net.grug.minecraft.ornithe.client;
 
 import net.grug.minecraft.grug.GrugBlockGeometry;
 import net.grug.minecraft.grug.GrugBoxDraw;
+import net.grug.minecraft.grug.GrugFaceDraw;
 import net.grug.minecraft.grug.GrugFrameDraw;
 import net.grug.minecraft.grug.GrugFrameGeometry;
 import net.grug.minecraft.grug.GrugGenerated;
@@ -158,6 +159,8 @@ public class GrugFrameRenderer extends BlockEntityRenderer {
                 } else if (draw instanceof GrugItemDraw) {
                     GrugItemDraw item = (GrugItemDraw) draw;
                     drawItem(item, dx + item.x(), dy + item.y(), dz + item.z(), yaw, brightness);
+                } else if (draw instanceof GrugFaceDraw) {
+                    drawFace((GrugFaceDraw) draw, dx, dy, dz);
                 } else if (draw instanceof GrugLiquidDraw) {
                     drawLiquid((GrugLiquidDraw) draw, dx, dy, dz);
                 } else if (draw instanceof GrugBoxDraw) {
@@ -175,6 +178,45 @@ public class GrugFrameRenderer extends BlockEntityRenderer {
         } finally {
             GL11.glPopAttrib();
         }
+    }
+
+    /** Draws an icon or a line of text flat on a face, at full brightness. */
+    private static void drawFace(GrugFaceDraw draw, double dx, double dy, double dz) {
+        Minecraft minecraft = MinecraftInstance.get();
+        double[] point = draw.point();
+        GL11.glPushMatrix();
+        GL11.glTranslatef(
+                (float) (dx + point[0]), (float) (dy + point[1]), (float) (dz + point[2]));
+        for (float[] turn : draw.turns()) {
+            GL11.glRotatef(turn[0], turn[1], turn[2], turn[3]);
+        }
+        GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+        if (draw.text() != null) {
+            // The font's line is 8 pixels high and counts them downwards.
+            float scale = (float) (draw.size() / 8.0);
+            GL11.glScalef(scale, -scale, scale);
+            minecraft.textRenderer.draw(
+                    draw.text(),
+                    -minecraft.textRenderer.getWidth(draw.text()) / 2,
+                    -4,
+                    draw.color() & 0xFFFFFF);
+        } else {
+            drawIcon(minecraft, draw);
+        }
+        GL11.glPopMatrix();
+        GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+    }
+
+    /** The slot drawing of the game's own GUI, pressed flat. */
+    private static void drawIcon(Minecraft minecraft, GrugFaceDraw draw) {
+        Item item =
+                draw.item() instanceof Block
+                        ? Item.BY_ID[((Block) draw.item()).id]
+                        : (Item) draw.item();
+        if (item == null) return;
+        float scale = (float) (draw.size() / 16.0);
+        GL11.glScalef(scale, -scale, scale * 0.02F);
+        GrugFaceIcon.draw(minecraft, new ItemStack(item.id, 1, draw.damage()), -8, -8);
     }
 
     /**

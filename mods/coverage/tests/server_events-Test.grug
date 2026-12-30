@@ -1,0 +1,9 @@
+# The server instance hears what a player crafted and picked up, with the stack's own count, and
+# answers its own store, which a test reads in the same tick.
+export tick(ctx: TestTickContext) {
+    player: Player = ctx.get_player()
+    ctx.craft_item(player, item_stack(item(resource_location("minecraft:stick")), 0, 3))
+    ctx.pick_up_item(player, item_stack(item(resource_location("minecraft:stick")), 0, 2))
+    ctx.assert(ctx.get_store().get_number("crafted") == 3, "The server instance should hear of a crafted stack.")
+    ctx.assert(ctx.get_store().get_number("picked_up") == 2, "The server instance should hear of a picked up stack.")
+}

@@ -766,6 +766,12 @@ public class ServerStationApiAdapter extends StationApiAdapter {
         return screens.clickScreen(x, y, (int) button);
     }
 
+    @Override
+    void putCursorStack(PlayerEntity player, ItemStack stack) {
+        player.inventory.setCursorStack(stack);
+        GrugServerRun.sendCursor(player);
+    }
+
     /**
      * Sets the carried stack this server's next click uses, and tells the client, so a frame it
      * draws and a click it predicts both agree with it (#1094).
@@ -1056,9 +1062,16 @@ public class ServerStationApiAdapter extends StationApiAdapter {
     private boolean sendLightRegions(PlayerEntity starter, World world, List<int[]> regions) {
         // The placements left the field their order made, which differs from the one the final
         // blocks define and from the client-only run's, so it is recomputed before it is sent.
-        int[] box = lightResend.lastBox();
-        relightRoom(
-                world, box[0], Math.max(box[1], 0), box[2], box[3], Math.min(box[4], 127), box[5]);
+        for (int[] box : lightResend.lastBoxes()) {
+            relightRoom(
+                    world,
+                    box[0],
+                    Math.max(box[1], 0),
+                    box[2],
+                    box[3],
+                    Math.min(box[4], 127),
+                    box[5]);
+        }
         for (int[] region : regions) {
             int chunkX = region[0] >> 4;
             int chunkZ = region[2] >> 4;
@@ -1154,6 +1167,11 @@ public class ServerStationApiAdapter extends StationApiAdapter {
     @Override
     protected void removeEntity(World world, net.minecraft.entity.Entity entity) {
         world.serverRemove(entity);
+    }
+
+    @Override
+    protected void closeScreenOf(Object player) {
+        ((ServerPlayerEntity) player).closeHandledScreen();
     }
 
     /**

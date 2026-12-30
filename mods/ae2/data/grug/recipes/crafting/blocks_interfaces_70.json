@@ -1,0 +1,26 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "pattern": [
+        "aba",
+        "c d",
+        "aba"
+    ],
+    "key": {
+        "a": {
+            "item": "minecraft:iron_ingot"
+        },
+        "b": {
+            "item": "minecraft:glass"
+        },
+        "c": {
+            "item": "grug:me_annihilation_core"
+        },
+        "d": {
+            "item": "grug:me_formation_core"
+        }
+    },
+    "result": {
+        "id": "grug:me_interface",
+        "count": 1
+    }
+}

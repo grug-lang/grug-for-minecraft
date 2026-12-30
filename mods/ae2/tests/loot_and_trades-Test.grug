@@ -1,0 +1,47 @@
+# Chest loot and villager trading (#2606): Registration.java's mineshaft entries and AETrading's
+# blacksmith trades.
+export tick(ctx: TestTickContext) {
+    # Alpha has no villagers, mineshafts or emeralds.
+    if me.loader_name() == "a1.1.2_01-ornithe" {
+        return
+    }
+
+    crystal: Item = item(resource_location("grug:me_certus_quartz_crystal"))
+    dust: Item = item(resource_location("grug:me_certus_quartz_dust"))
+    silicon: Item = item(resource_location("grug:me_silicon"))
+    emerald: Item = item(resource_location("minecraft:emerald"))
+
+    _loot(ctx, crystal)
+    _loot(ctx, dust)
+    ctx.assert(ctx.chest_loot_weight("dungeon", crystal) == 0, "Only mineshaft chests hold quartz.")
+
+    ctx.assert(ctx.villager_trade_count(0) == 0, "A farmer gets no trade.")
+    ctx.assert(ctx.villager_trade_count(3) == 7, "A blacksmith gets three sale and purchase pairs and one swap.")
+    round: number = 0
+    while round < 30 {
+        _trade(ctx, 0, silicon, emerald)
+        _trade(ctx, 1, emerald, silicon)
+        _trade(ctx, 2, crystal, emerald)
+        _trade(ctx, 3, emerald, crystal)
+        _trade(ctx, 4, dust, emerald)
+        _trade(ctx, 5, emerald, dust)
+        _trade(ctx, 6, dust, crystal)
+        ctx.assert(ctx.villager_trade_buy(3, 6).count() <= 3, "A swap takes one to three dust.")
+        ctx.assert(ctx.villager_trade_sell(3, 6).count() == 1, "A swap gives one crystal.")
+        round = round + 1
+    }
+}
+
+local _loot(ctx: TestTickContext, goods: Item) {
+    ctx.assert(ctx.chest_loot_min("mineshaft_corridor", goods) == 1, "A chest holds at least one.")
+    ctx.assert(ctx.chest_loot_max("mineshaft_corridor", goods) == 4, "A chest holds at most four.")
+    ctx.assert(ctx.chest_loot_weight("mineshaft_corridor", goods) == 2, "The entry's weight is 2.")
+}
+
+local _trade(ctx: TestTickContext, index: number, paid: Item, received: Item) {
+    buy: ItemStack = ctx.villager_trade_buy(3, index)
+    sell: ItemStack = ctx.villager_trade_sell(3, index)
+    ctx.assert(equals(buy.item(), paid), "The trade should take the right item.")
+    ctx.assert(equals(sell.item(), received), "The trade should give the right item.")
+    ctx.assert(buy.count() >= 1 and buy.count() <= 64 and sell.count() >= 1 and sell.count() <= 64, "A trade moves a stack at most.")
+}

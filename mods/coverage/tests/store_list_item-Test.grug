@@ -1,0 +1,19 @@
+# A list record names a stack by keeping its item beside its numbers: a record that never stored one
+# answers none, and a number field of the same name is a separate field.
+export tick(ctx: TestTickContext) {
+    store: Store = ctx.get_store()
+
+    store.list_append("cells")
+    store.list_append("cells")
+    ctx.assert(not store.get_list_item("cells", 0, "stack").has(), "A fresh record should hold no item.")
+
+    store.set_list_number("cells", 0, "stack", 7)
+    ctx.assert(not store.get_list_item("cells", 0, "stack").has(), "A number field should not be an item field.")
+
+    store.set_list_item("cells", 1, "stack", item(resource_location("minecraft:diamond")))
+    ctx.assert(equals(store.get_list_item("cells", 1, "stack").unwrap(), item(resource_location("minecraft:diamond"))), "The record should hold the item.")
+    ctx.assert(not store.get_list_item("cells", 0, "stack").has(), "The other record should stay empty.")
+
+    store.set_list_item("cells", 1, "stack", item(resource_location("minecraft:stick")))
+    ctx.assert(equals(store.get_list_item("cells", 1, "stack").unwrap(), item(resource_location("minecraft:stick"))), "A second write should replace the item.")
+}

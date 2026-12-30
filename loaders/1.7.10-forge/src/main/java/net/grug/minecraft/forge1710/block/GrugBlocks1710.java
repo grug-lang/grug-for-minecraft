@@ -58,7 +58,11 @@ public final class GrugBlocks1710 {
 
             GrugBlock block = new GrugBlock(blockFileId, stringToMaterial(blockData.material));
             block.setUnlocalizedName("grug_" + cleanName);
-            GameRegistry.registerBlock(block, cleanName);
+            if (blockData.slab) {
+                GameRegistry.registerBlock(block, GrugSlabItem.class, cleanName);
+            } else {
+                GameRegistry.registerBlock(block, cleanName);
+            }
         }
 
         // One tile entity class serves every grug block; the registry name is the id

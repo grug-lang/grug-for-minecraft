@@ -1,0 +1,177 @@
+# Recursive autocrafting (#2791), from Applied Energistics 2 rv3-beta-6: CraftingTreeNode takes what
+# the network holds of an ingredient and crafts the rest from a further pattern, but never from a
+# pattern that leads back to an item already being made (notRecursive). Two gravel need four stone,
+# one of which is stocked, so three are crafted from cobblestone first. A third pattern turns gravel
+# into cobblestone, which would loop, so the four cobblestone the network lacks are waited for.
+step: number = 0
+made_stone: number = 0
+made_gravel: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        ctx.set_box_radius(12)
+        _build(ctx, level, x, y, z)
+        step = 1
+        ctx.not_done()
+        return
+    }
+    if step == 1 {
+        if _ready(store, level, x + 2, y, z) and store.list_size("patterns") == 3 {
+            _request(store, _grid(store, level, x + 2, y, z), 2)
+            step = 2
+        }
+        ctx.not_done()
+        return
+    }
+
+    box: string = _box(level, x + 2, y, z)
+    grid: string = _grid(store, level, x + 2, y, z)
+    # The furnace of the stone pattern: four cobblestone in its chest become one stone.
+    chest: BlockEntity = level.get_block_entity(x + 1, y, z - 2).unwrap()
+    ready: number = Math.floor(chest.count_item_in_inventory(item(resource_location("minecraft:cobblestone")), 0) / 4.0)
+    if ready > made_stone {
+        _insert(store, grid, "minecraft:stone", ready - made_stone)
+        made_stone = ready
+    }
+    other: BlockEntity = level.get_block_entity(x + 1, y - 2, z).unwrap()
+    stones: number = other.count_item_in_inventory(item(resource_location("minecraft:stone")), 0)
+    if Math.floor(stones / 2.0) > made_gravel {
+        _insert(store, grid, "minecraft:gravel", Math.floor(stones / 2.0) - made_gravel)
+        made_gravel = Math.floor(stones / 2.0)
+    }
+
+    if step == 2 {
+        if store.list_size(String.concat("cpu_steps/", box)) == 2 and store.get_list_number(box, 0, "job_started") == 2 and made_stone == 2 {
+            ctx.assert(store.get_list_number(box, 0, "job_step") == 0, "The ingredient's pattern should run first.")
+            ctx.assert(store.get_list_number(box, 0, "job_crafts") == 3, "Three of the four stone should be crafted, as one is stocked.")
+            _insert(store, grid, "minecraft:cobblestone", 4)
+            step = 3
+        }
+        ctx.not_done()
+        return
+    }
+
+    if store.get_list_number(box, 0, "busy") == 0 {
+        ctx.assert(made_stone == 3, "Three stone should be crafted.")
+        ctx.assert(made_gravel == 2, "Two gravel should be crafted from them.")
+        ctx.assert(store.get_list_number(box, 0, "job_done") == 2, "The job should deliver two gravel.")
+        ctx.assert(store.list_size(String.concat("cpu_steps/", box)) == 0, "A finished job should leave no steps.")
+        return
+    }
+    ctx.not_done()
+}
+
+local _insert(store: Store, grid: string, name: string, count: number) {
+    at: number = store.list_append("request")
+    store.set_list_text("request", at, "grid", grid)
+    store.set_list_item("request", at, "item", item(resource_location(name)))
+    store.set_list_number("request", at, "count", count)
+    store.set_list_number("request", at, "tag", 900000 + at)
+}
+
+# A controller, a cable, a drive with a cell, a creative energy cell, a CPU east of the cable, the
+# stone interface north of it and the gravel and cobblestone interface below it.
+local _build(ctx: TestTickContext, level: Level, x: number, y: number, z: number) {
+    level.place_block(x, y, z, "grug:me_controller")
+    _cable(ctx, level, x + 1, y, z)
+    level.place_block(x + 1, y + 1, z, "grug:me_drive")
+    _cell(level, x + 1, y + 1, z, 8)
+    level.place_block(x + 1, y, z + 1, "grug:me_creative_energy_cell")
+    level.place_block(x + 2, y, z, "grug:me_crafting_unit")
+    level.place_block(x + 3, y, z, "grug:me_crafting_storage_1k")
+    level.place_block(x + 4, y, z, "grug:me_crafting_monitor")
+    level.place_block(x + 1, y, z - 1, "grug:me_interface")
+    _pattern(level, x + 1, y, z - 1, 9, "minecraft:cobblestone", 4, "minecraft:stone", 1)
+    level.place_block(x + 1, y, z - 2, "minecraft:chest")
+    level.place_block(x + 1, y - 1, z, "grug:me_interface")
+    _pattern(level, x + 1, y - 1, z, 9, "minecraft:stone", 2, "minecraft:gravel", 1)
+    _pattern(level, x + 1, y - 1, z, 10, "minecraft:gravel", 1, "minecraft:cobblestone", 4)
+    level.place_block(x + 1, y - 2, z, "minecraft:chest")
+}
+
+# Whether the CPU's node is active in a grid and the interface has published its pattern.
+local _ready(store: Store, level: Level, x: number, y: number, z: number) bool {
+    node: number = _slot(store, level, x, y, z)
+    if node < 0 or store.list_size("patterns") < 1 {
+        return false
+    }
+    return store.get_list_number("nodes", node, "active") != 0
+}
+
+local _request(store: Store, grid: string, count: number) {
+    at: number = store.list_append("craft_request")
+    store.set_list_text("craft_request", at, "grid", grid)
+    store.set_list_item("craft_request", at, "item", item(resource_location("minecraft:gravel")))
+    store.set_list_number("craft_request", at, "damage", 0)
+    store.set_list_number("craft_request", at, "count", count)
+    store.set_list_number("craft_request", at, "bus_side", 0)
+}
+
+local _grid(store: Store, level: Level, x: number, y: number, z: number) string {
+    return store.get_list_text("nodes", _slot(store, level, x, y, z), "grid")
+}
+
+local _box(level: Level, x: number, y: number, z: number) string {
+    key: string = String.concat("cpu/", level.dimension())
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(z))
+}
+
+local _cable(ctx: TestTickContext, level: Level, x: number, y: number, z: number) {
+    level.place_block(x, y, z, "grug:me_cable_bus")
+    ctx.set_held_item(ctx.get_player(), item(resource_location("grug:me_cable_glass_fluix")))
+    ctx.use_block(level, x, y, z)
+}
+
+local _cell(level: Level, x: number, y: number, z: number, count: number) {
+    drive: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    drive.set_item_in_slot(0, item(resource_location("grug:me_storage_cell_1k")), 1)
+    bag: Store = drive.get_item_stack_in_slot(0).unwrap().get_data()
+    bag.remove("rows")
+    _row(bag, "rows", "minecraft:cobblestone", count)
+    _row(bag, "rows", "minecraft:stone", 1)
+}
+
+# A processing pattern of the given number of one item in the first cell into the other item.
+local _pattern(level: Level, x: number, y: number, z: number, slot: number, input: string, count: number, output: string, made: number) {
+    interface: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    interface.set_item_in_slot(slot, item(resource_location("grug:me_encoded_pattern")), 1)
+    bag: Store = interface.get_item_stack_in_slot(slot).unwrap().get_data()
+    bag.set_number("crafting", 0)
+    _row(bag, "in", input, count)
+    empty: number = 1
+    while empty < 9 {
+        bag.list_append("in")
+        empty = empty + 1
+    }
+    _row(bag, "out", output, made)
+}
+
+local _row(bag: Store, list: string, name: string, count: number) {
+    row: number = bag.list_append(list)
+    bag.set_list_item(list, row, "item", item(resource_location(name)))
+    bag.set_list_number(list, row, "damage", 0)
+    bag.set_list_number(list, row, "count", count)
+}
+
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    key: string = String.concat("node/", level.dimension())
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_number(key) - 1
+}

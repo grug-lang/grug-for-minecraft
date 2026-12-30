@@ -1,0 +1,108 @@
+# Nether Quartz Seed: ItemCrystalSeed.Nether, one of the reference's three seed damage values; each is its own grug item because grug items carry no damage variants.
+
+# EntityGrowingCrystal: the dropped seed grows while it lies in a liquid. Its progress_1000 rises by
+# the speed each tick and each 1000 past it advances the seed by one of the 600 steps, after which
+# the stack turns into the purified crystal. The speed is half of what the powered accelerators
+# around the block give, and at least 1. The reference's ItemCrystalSeed keeps one item per damage.
+export entity_tick(level: Level, item_entity: ItemEntity) {
+    # ItemCrystalSeed.getEntityLifespan: a seed never despawns.
+    item_entity.set_unlimited_lifetime()
+    position: Vec3 = item_entity.position()
+    x: number = Math.floor(position.x())
+    y: number = Math.floor(position.y())
+    z: number = Math.floor(position.z())
+    data: Store = item_entity.get_data()
+    if not level.get_liquid(x, y, z).has() {
+        data.set_number("progress_1000", 0)
+        return
+    }
+    speed: number = Math.max(1, Math.floor(_accelerated(level, x, y, z) * 0.5))
+    _sparkle(level, item_entity, speed)
+    progress: number = data.get_number("progress_1000") + speed
+    if progress <= 1000 {
+        data.set_number("progress_1000", progress)
+        return
+    }
+    data.set_number("progress_1000", progress - 1000)
+    _grow(item_entity)
+}
+
+# ItemCrystalSeed.getIconIndex: the icon changes at a third and at two thirds of the growth.
+export item_icon(ctx: ItemIconContext, stack: ItemStack) {
+    progress: number = stack.get_data().get_number("progress")
+    if progress >= 400 {
+        ctx.add_layer(r"assets/grug/textures/item/me_nether_quartz_seed_3.png", Color.rgb(255, 255, 255))
+    } else if progress >= 200 {
+        ctx.add_layer(r"assets/grug/textures/item/me_nether_quartz_seed_2.png", Color.rgb(255, 255, 255))
+    }
+}
+
+export tooltip(ctx: ItemTooltipContext, stack: ItemStack) {
+    ctx.add_line("This item won't de-spawn.")
+    percent: number = Math.floor(stack.get_data().get_number("progress") / 6)
+    ctx.add_line(String.concat(String.from_number(percent), ".0%"))
+}
+
+# The client's copy of EntityGrowingCrystal counts one a tick, and each time it reaches a length set
+# by the speed it spawns a VibrantFX mote beside the seed: a still, pale dot that shrinks.
+local _sparkle(level: Level, item_entity: ItemEntity, speed: number) {
+    data: Store = item_entity.get_data()
+    length: number = 40
+    if speed > 500 {
+        length = 1
+    } else if speed > 360 {
+        length = 3
+    } else if speed > 240 {
+        length = 7
+    } else if speed > 150 {
+        length = 10
+    } else if speed > 90 {
+        length = 15
+    } else if speed > 2 {
+        length = 20
+    }
+    count: number = data.get_number("sparkle") + 1
+    if count < length {
+        data.set_number("sparkle", count)
+        return
+    }
+    data.set_number("sparkle", 0)
+    position: Vec3 = item_entity.position()
+    x: number = position.x() + (level.random_float() - 0.5) * 0.26
+    y: number = position.y() + 0.2 + (level.random_float() - 0.5) * 0.26
+    z: number = position.z() + (level.random_float() - 0.5) * 0.26
+    level.add_glow_particle(r"assets/grug/textures/block/me_particle_vibrant.png", x, y, z, 0, 0, 0, Color.rgb(152, 193, 196), 0.66, 0.08, 40)
+}
+
+# EntityGrowingCrystal.getSpeed: each powered accelerator beside the block adds 80 and 0.3 of what
+# the ones before it gave.
+local _accelerated(level: Level, x: number, y: number, z: number) number {
+    speed: number = _add(level, x + 1, y, z, 0)
+    speed = _add(level, x, y + 1, z, speed)
+    speed = _add(level, x, y, z + 1, speed)
+    speed = _add(level, x - 1, y, z, speed)
+    speed = _add(level, x, y - 1, z, speed)
+    return _add(level, x, y, z - 1, speed)
+}
+
+local _add(level: Level, x: number, y: number, z: number, speed: number) number {
+    if level.get_block(x, y, z) != "grug:me_crystal_growth_accelerator" {
+        return speed
+    }
+    accelerator: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    if not accelerator.has() or accelerator.unwrap().get_saved_number("powered") == 0 {
+        return speed
+    }
+    return Math.floor(speed + 80 + speed * 0.3)
+}
+
+local _grow(item_entity: ItemEntity) {
+    stack: ItemStack = item_entity.stack()
+    data: Store = stack.get_data()
+    step: number = data.get_number("progress") + 1
+    if step < 600 {
+        data.set_number("progress", step)
+        return
+    }
+    item_entity.set_stack(item_stack(item(resource_location("grug:me_pure_nether_quartz_crystal")), 0, stack.count()))
+}

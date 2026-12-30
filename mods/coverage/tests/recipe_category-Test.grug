@@ -1,0 +1,26 @@
+# add_recipe_category and the calls that fill it: a mod's own category joins the recipe screen's,
+# and the game's own are not writable.
+export tick(ctx: TestTickContext) {
+    before: number = recipe_category_count()
+    category: number = add_recipe_category("anvil", "Coverage Press")
+    ctx.assert(category == before, "A new category goes after the game's.")
+    ctx.assert(add_recipe_category("anvil", "Coverage Press") == category, "A name declared again is the same category.")
+    ctx.assert(recipe_category_kind(category) == "anvil", "The category keeps its layout.")
+    recipe: number = add_category_recipe(category)
+    coal: Item = item(resource_location("minecraft:coal"))
+    set_category_recipe_slot(category, recipe, 2, item_stack(coal, 0, 2))
+    set_category_recipe_slot(category, recipe, 2, item_stack(coal, 0, 3))
+    ctx.assert(recipe_slot_count(category, recipe) == 3, "An anvil layout has three slots.")
+    ctx.assert(recipe_slot_item_count(category, recipe, 0) == 0, "A slot never set is empty.")
+    ctx.assert(recipe_slot_amount(category, recipe, 2) == 3, "The last stack set stays.")
+    ctx.assert(recipe_text(category, recipe) == "", "A recipe starts with no text.")
+    set_category_recipe_text(category, recipe, "first")
+    set_category_recipe_text(category, recipe, "Pressed.")
+    ctx.assert(recipe_text(category, recipe) == "Pressed.", "The text is the last one set.")
+    crafting: number = add_recipe_category("crafting", "Coverage Grid")
+    ctx.assert(recipe_slot_count(crafting, add_category_recipe(crafting)) == 10, "A grid and its output.")
+    one: number = add_recipe_category("information", "Coverage Words")
+    ctx.assert(recipe_slot_count(one, add_category_recipe(one)) == 1, "One item to tell about.")
+    two: number = add_recipe_category("stonecutting", "Coverage Saw")
+    ctx.assert(recipe_slot_count(two, add_category_recipe(two)) == 2, "One input and the output.")
+}

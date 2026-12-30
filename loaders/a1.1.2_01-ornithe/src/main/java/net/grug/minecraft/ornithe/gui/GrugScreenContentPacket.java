@@ -1,6 +1,7 @@
 package net.grug.minecraft.ornithe.gui;
 
 import net.grug.minecraft.grug.GrugGenerated;
+import net.grug.minecraft.grug.GrugItemView;
 import net.grug.minecraft.ornithe.GrugAlphaMenu;
 import net.minecraft.item.ItemStack;
 import net.minecraft.network.PacketHandler;
@@ -11,6 +12,8 @@ import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * The slot contents and the carried stack of a server-held grug menu on Alpha (#1098).
@@ -38,10 +41,26 @@ public class GrugScreenContentPacket extends Packet {
 
     /** The client half, which only the a1 client entrypoint installs (#1098). */
     public interface Handler {
-        void contents(int windowId, ItemStack cursor, ItemStack[] slots);
+        void contents(int windowId, ItemStack cursor, ItemStack[] slots, List<ViewContents> views);
     }
 
+    /** How far one item view is scrolled and what its list holds. */
+    public static final class ViewContents {
+        public final int scroll;
+        public final List<GrugItemView.Row> rows;
+
+        ViewContents(int scroll, List<GrugItemView.Row> rows) {
+            this.scroll = scroll;
+            this.rows = rows;
+        }
+    }
+
+    /** The most records one view's packet names. */
+    private static final int MAX_ROWS = 1 << 16;
+
     public static volatile Handler clientHandler = null;
+
+    private List<ViewContents> views = new ArrayList<>();
 
     private int windowId;
     private ItemStack cursor = null;
@@ -67,8 +86,13 @@ public class GrugScreenContentPacket extends Packet {
             ItemStack stack = GrugAlphaMenu.itemOf(menu.slots.get(i));
             contents[i] = stack == null ? null : stack.copy();
         }
-        return new GrugScreenContentPacket(
-                menu.windowId, menu.cursor == null ? null : menu.cursor.copy(), contents);
+        GrugScreenContentPacket packet =
+                new GrugScreenContentPacket(
+                        menu.windowId, menu.cursor == null ? null : menu.cursor.copy(), contents);
+        for (GrugItemView view : menu.views) {
+            packet.views.add(new ViewContents(view.scroll, view.rows));
+        }
+        return packet;
     }
 
     /**
@@ -92,6 +116,20 @@ public class GrugScreenContentPacket extends Packet {
         for (int i = 0; i < count; i++) {
             slots[i] = readStack(in);
         }
+        views = new ArrayList<>();
+        int viewCount = in.readInt();
+        for (int i = 0; i < viewCount && i < GrugItemView.MAX_VIEWS; i++) {
+            int scroll = in.readInt();
+            int size = in.readInt();
+            if (size < 0 || size > MAX_ROWS) {
+                throw new IOException("A GUI content packet names " + size + " records");
+            }
+            List<GrugItemView.Row> rows = new ArrayList<>();
+            for (int row = 0; row < size; row++) {
+                rows.add(new GrugItemView.Row(in.readUTF(), in.readInt(), in.readDouble()));
+            }
+            views.add(new ViewContents(scroll, rows));
+        }
     }
 
     @Override
@@ -102,13 +140,23 @@ public class GrugScreenContentPacket extends Packet {
         for (ItemStack stack : slots) {
             writeStack(out, stack);
         }
+        out.writeInt(views.size());
+        for (ViewContents view : views) {
+            out.writeInt(view.scroll);
+            out.writeInt(view.rows.size());
+            for (GrugItemView.Row row : view.rows) {
+                out.writeUTF(row.itemName);
+                out.writeInt(row.damage);
+                out.writeDouble(row.count);
+            }
+        }
     }
 
     @Override
     public void handle(PacketHandler handler) {
         Handler target = clientHandler;
         if (target != null) {
-            target.contents(windowId, cursor, slots);
+            target.contents(windowId, cursor, slots, views);
         }
     }
 

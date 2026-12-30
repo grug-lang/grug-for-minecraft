@@ -15,7 +15,14 @@ public final class GrugGeometry {
     private final List<GrugBox> boxes;
     private final List<GrugQuad> quads;
 
+    private final List<GrugBlockBox> blockBoxes;
+
     public GrugGeometry(List<GrugBox> boxes, List<GrugQuad> quads) {
+        this(boxes, quads, Collections.emptyList());
+    }
+
+    public GrugGeometry(List<GrugBox> boxes, List<GrugQuad> quads, List<GrugBlockBox> blockBoxes) {
+        this.blockBoxes = Collections.unmodifiableList(blockBoxes);
         this.boxes = Collections.unmodifiableList(boxes);
         this.quads = Collections.unmodifiableList(quads);
     }
@@ -24,12 +31,16 @@ public final class GrugGeometry {
         return boxes;
     }
 
+    public List<GrugBlockBox> blockBoxes() {
+        return blockBoxes;
+    }
+
     public List<GrugQuad> quads() {
         return quads;
     }
 
     /** Whether the pass drew nothing at all, which is a block that renders as nothing. */
     public boolean isEmpty() {
-        return boxes.isEmpty() && quads.isEmpty();
+        return boxes.isEmpty() && quads.isEmpty() && blockBoxes.isEmpty();
     }
 }

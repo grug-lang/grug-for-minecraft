@@ -1,0 +1,38 @@
+# BlockQuartzGlass and BlockQuartzLamp set lightOpacity 0 and isOpaque false, so light passes through
+# them. A torch beside a quartz glass lights the glass's own cell, and an open sky lights the cell of
+# either glass in full, where an opaque block's own cell stays dark.
+state: number = 0
+waited: number = 0
+x: number = 0
+y: number = 0
+z: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+
+    if state == 0 {
+        origin: Vec3 = ctx.get_origin()
+        x = Math.floor(origin.x())
+        y = Math.floor(origin.y()) + 20
+        z = Math.floor(origin.z())
+        # A torch needs something to stand on.
+        level.place_block(x, y - 1, z, "minecraft:stone")
+        level.place_block(x, y, z, "minecraft:torch")
+        level.place_block(x + 1, y, z, "grug:me_quartz_glass")
+        level.place_block(x + 6, y, z, "grug:me_vibrant_quartz_glass")
+        state = 1
+        ctx.not_done()
+        return
+    }
+
+    # The light lands a tick or two after the blocks do.
+    waited = waited + 1
+    if waited < 20 and level.get_block_light(x + 1, y, z) != 13 {
+        ctx.not_done()
+        return
+    }
+    ctx.assert(level.get_block_light(x + 1, y, z) == 13, "Quartz glass should let a torch's light into its own cell.")
+    ctx.assert(level.get_sky_light(x + 1, y, z) == 15, "Quartz glass should let the sky's light through.")
+    ctx.assert(level.get_sky_light(x + 6, y, z) == 15, "Vibrant quartz glass should let the sky's light through.")
+    ctx.assert(ctx.mining_crack(level, x + 1, y, z), "Quartz glass should draw its picked face and frame without error.")
+}

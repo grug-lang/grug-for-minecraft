@@ -1,0 +1,14 @@
+# Cable Facade: ItemFacade. The covered block and its metadata are the item's data, a "facade"
+# record with "item" and "meta"; the cable bus places the facade and drops it again (#2775).
+
+# ItemFacade's renderer (BusRenderer): the slab of the covered block, two pixels thick.
+export item_icon(ctx: ItemIconContext, stack: ItemStack) {
+    bag: Store = stack.get_data()
+    if bag.list_size("facade") == 0 {
+        return
+    }
+    covered: Option[Item] = bag.get_list_item("facade", 0, "item")
+    if covered.has() {
+        ctx.add_block_box(covered.unwrap(), bag.get_list_number("facade", 0, "meta"), 0.0, 0.0, 0.875, 1.0, 1.0, 1.0)
+    }
+}

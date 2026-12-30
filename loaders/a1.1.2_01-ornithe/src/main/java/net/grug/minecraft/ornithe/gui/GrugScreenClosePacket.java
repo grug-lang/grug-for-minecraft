@@ -21,14 +21,24 @@ import java.io.IOException;
  * GUI.open} replaced that menu (the client's close of the screen the open replaced) is ignored
  * rather than closing the new one.
  *
+ * <p>A server sends it too, when a script closes the screen, and the client then closes the screen
+ * of that window.
+ *
  * <p>Both ends register it under {@link #ID}, because Alpha's registry refuses an id the receiver
- * does not know, but only a client sends it and only a server applies it.
+ * does not know.
  */
 @GrugGenerated(
         "the game's packet type: only the dispatch-only multiplayer job opens a GUI on a server")
 public class GrugScreenClosePacket extends Packet {
     /** The companion of {@link GrugScreenOpenPacket#ID}. */
     public static final int ID = 155;
+
+    /** The client half, which only the a1 client entrypoint installs. */
+    public interface Handler {
+        void close(int windowId);
+    }
+
+    public static volatile Handler clientHandler = null;
 
     private int windowId;
 
@@ -51,11 +61,12 @@ public class GrugScreenClosePacket extends Packet {
 
     @Override
     public void handle(PacketHandler handler) {
-        if (GrugCore.getAdapter() == null
-                || GrugCore.getAdapter().getSide() != GrugSide.DEDICATED_SERVER) {
-            return;
+        if (GrugCore.getAdapter() != null
+                && GrugCore.getAdapter().getSide() == GrugSide.DEDICATED_SERVER) {
+            ServerOrnitheAdapter.closeFromClient(handler, windowId);
+        } else if (clientHandler != null) {
+            clientHandler.close(windowId);
         }
-        ServerOrnitheAdapter.closeFromClient(handler, windowId);
     }
 
     @Override

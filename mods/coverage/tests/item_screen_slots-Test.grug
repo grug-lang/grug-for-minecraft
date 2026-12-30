@@ -1,0 +1,58 @@
+# The slots an item's screen keeps in its stack's data: add_item_slot's hold a whole stack,
+# add_stack_slot's one item of what add_stack_filter names (#2439).
+export tick(ctx: TestTickContext) {
+    # Only the a1 loader runs AE2's host functions so far.
+    if me.loader_name() == "a1.1.2_01-ornithe" or me.loader_name() == "smoketest" {
+        _slots(ctx)
+    }
+}
+
+local _slots(ctx: TestTickContext) {
+    player: Player = ctx.get_player()
+    ctx.clear_inventory()
+    ctx.set_held_item(player, item(resource_location("grug:coverage_item_screen")))
+    player.get_held_stack().unwrap().get_data().set_number("slots", 1)
+    ctx.assert(player.give_stack(item_stack(item(resource_location("minecraft:cobblestone")), 0, 5)) == 0, "The inventory should hold the cobblestone.")
+    ctx.assert(player.give_stack(item_stack(item(resource_location("minecraft:stick")), 0, 1)) == 0, "The inventory should hold the stick.")
+    ctx.use_held_item(player)
+    ctx.assert(ctx.screen_open(), "The item should open its screen.")
+
+    _click_inventory(ctx, 1)
+    _click(ctx, 0)
+    ctx.assert(_count(player, "cards", 0) == 5, "An item slot takes the whole stack.")
+    _click(ctx, 0)
+    ctx.assert(_count(player, "cards", 0) == 0, "An emptied slot holds nothing.")
+    _click(ctx, 2)
+    ctx.assert(_count(player, "upgrades", 0) == 1, "A stack slot takes one item.")
+    _click(ctx, 1)
+    ctx.assert(_count(player, "cards", 1) == 4, "The rest goes in the second slot.")
+
+    _click_inventory(ctx, 2)
+    _click(ctx, 0)
+    ctx.assert(_count(player, "cards", 0) == 1, "An item slot takes any item.")
+    _click(ctx, 0)
+    _click_inventory(ctx, 2)
+    _click(ctx, 2)
+    ctx.assert(_count(player, "upgrades", 0) == 0, "The stack slot gives its item back.")
+    _click_inventory(ctx, 1)
+    _click_inventory(ctx, 2)
+    _click(ctx, 2)
+    ctx.assert(_count(player, "upgrades", 0) == 0, "The filter refuses a stick.")
+    _click_inventory(ctx, 2)
+    ctx.close_screen()
+    held: ItemStack = player.get_held_stack().unwrap()
+    ctx.assert(equals(held.get_data().get_list_item("cards", 1, "item").unwrap(), item(resource_location("minecraft:cobblestone"))), "The stack keeps the slot's item.")
+}
+
+# Clicks the screen's slot at x 8, 26 or 44.
+local _click(ctx: TestTickContext, slot: number) {
+    ctx.click_screen(ctx.gui_left() + 16 + slot * 18, ctx.gui_top() + 16, 0)
+}
+
+local _click_inventory(ctx: TestTickContext, slot: number) {
+    ctx.click_screen(ctx.gui_left() + 16 + slot * 18, ctx.gui_top() + ctx.gui_height() - 17, 0)
+}
+
+local _count(player: Player, key: string, record: number) number {
+    return player.get_held_stack().unwrap().get_data().get_list_number(key, record, "count")
+}

@@ -1,0 +1,7 @@
+{
+    "variants": {
+        "": {
+            "model": "grug:block/me_io_port"
+        }
+    }
+}

@@ -1,6 +1,7 @@
 package net.grug.minecraft.forge1710;
 
 import net.grug.minecraft.core.GrugBlockSync;
+import net.grug.minecraft.core.GrugEntityAccess;
 import net.grug.minecraft.core.GrugItemStacks;
 import net.grug.minecraft.core.GrugOperatorStatus;
 import net.grug.minecraft.core.GrugRecipeBook;
@@ -9,8 +10,10 @@ import net.grug.minecraft.core.GrugRecipeBookCache;
 import net.grug.minecraft.core.GrugRenderSettle;
 import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.core.GrugSide;
+import net.grug.minecraft.core.GrugStacks;
 import net.grug.minecraft.core.GrugTestBox;
 import net.grug.minecraft.core.GrugTestOrigin;
+import net.grug.minecraft.core.GrugWorldAccess;
 import net.grug.minecraft.core.GrugWorldReady;
 import net.grug.minecraft.core.ModLoaderAdapter;
 import net.grug.minecraft.forge1710.block.GrugBlock;
@@ -76,6 +79,23 @@ import java.util.List;
  * one lands with the port or the test that reads it.
  */
 public class Forge1710Adapter extends GrugRecipeBookAdapter implements ModLoaderAdapter {
+    private final GrugStacks stacks = new GrugStacks1710();
+    private final GrugWorldAccess worldAccess = new GrugWorldAccess1710(this);
+    private final GrugEntityAccess entityAccess = new GrugEntityAccess1710();
+
+    @Override
+    public GrugEntityAccess entityAccess() {
+        return entityAccess;
+    }
+
+    @Override
+    public boolean appliesBlockDeclaration(String method) {
+        return method.equals("BlockInitContext.set_harvest_tool")
+                || method.equals("BlockInitContext.set_face_metadata")
+                || method.equals("BlockInitContext.set_slab")
+                || method.equals("BlockInitContext.set_stairs");
+    }
+
     /** Built once a run: the game's recipe tables only change while mods load. */
     private final GrugRecipeBookCache recipeBook = new GrugRecipeBookCache();
 
@@ -141,7 +161,11 @@ public class Forge1710Adapter extends GrugRecipeBookAdapter implements ModLoader
 
     /** The name the block at a position is known by, as a mod reads it back. */
     static String blockNameAt(World world, int x, int y, int z) {
-        Block block = world.getBlock(x, y, z);
+        return blockName(world.getBlock(x, y, z));
+    }
+
+    /** The name a block is known by, as a mod reads it back. */
+    static String blockName(Block block) {
         String registryName = Block.blockRegistry.getNameForObject(block);
         if (registryName == null) {
             return "minecraft:air";
@@ -456,6 +480,26 @@ public class Forge1710Adapter extends GrugRecipeBookAdapter implements ModLoader
     public Object createItemEntity(
             Object levelObj, double x, double y, double z, Object itemStackObj) {
         return new EntityItem((World) levelObj, x, y, z, (ItemStack) itemStackObj);
+    }
+
+    @Override
+    public GrugWorldAccess worldAccess() {
+        return worldAccess;
+    }
+
+    /** Records the block the client now owes, so a settle waits for it (#804). */
+    void oweBlock(World world, int x, int y, int z) {
+        blockSync.owe(x, y, z, blockNameAt(world, x, y, z));
+    }
+
+    @Override
+    public GrugStacks stacks() {
+        return stacks;
+    }
+
+    @Override
+    public int getItemBurnTime(Object itemObj, int damage) {
+        return TileEntityFurnace.getItemBurnTime(new ItemStack((Item) itemObj, 1, damage));
     }
 
     @Override
@@ -1391,11 +1435,6 @@ public class Forge1710Adapter extends GrugRecipeBookAdapter implements ModLoader
     public String itemDisplayName(Object itemObj) {
         Item item = (Item) itemObj;
         return item.getItemStackDisplayName(new ItemStack(item));
-    }
-
-    @Override
-    public int getItemBurnTime(Object itemObj, int damage) {
-        return TileEntityFurnace.getItemBurnTime(new ItemStack((Item) itemObj, 1, damage));
     }
 
     @Override

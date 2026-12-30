@@ -1,0 +1,25 @@
+# Covers the ChestLootContext and VillagerTradeContext calls through the test calls that read them.
+export tick(ctx: TestTickContext) {
+    # Alpha has no villagers, chest loot tables or emeralds.
+    if me.loader_name() == "a1.1.2_01-ornithe" {
+        return
+    }
+
+    flint: Item = item(resource_location("minecraft:flint"))
+    ctx.assert(ctx.chest_loot_min("dungeon", flint) == 2, "The entry holds at least two.")
+    ctx.assert(ctx.chest_loot_max("dungeon", flint) == 5, "The entry holds at most five.")
+    ctx.assert(ctx.chest_loot_weight("dungeon", flint) == 7, "The entry's weight is 7.")
+    ctx.assert(ctx.chest_loot_weight("mineshaft_corridor", flint) == 0, "Only dungeon chests hold the entry.")
+
+    ctx.assert(ctx.villager_trade_count(4) == 1, "A butcher gets one trade.")
+    round: number = 0
+    while round < 20 {
+        buy: ItemStack = ctx.villager_trade_buy(4, 0)
+        sell: ItemStack = ctx.villager_trade_sell(4, 0)
+        ctx.assert(equals(buy.item(), item(resource_location("minecraft:emerald"))), "The trade takes emeralds.")
+        ctx.assert(equals(sell.item(), flint), "The trade gives flint.")
+        ctx.assert(buy.count() >= 1 and buy.count() <= 3, "The price is one to three.")
+        ctx.assert(sell.count() >= 4 and sell.count() <= 5, "The trade gives four or five flint.")
+        round = round + 1
+    }
+}

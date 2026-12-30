@@ -1,0 +1,59 @@
+# TileCharger.applyTurn and TileCrank.power (#2439): a crank on top of a charger puts 150 AE into it
+# a turn, turns certus quartz into charged quartz once it is full, and breaks on the eleventh click
+# against a full one.
+step: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_charger")
+        level.place_block(x, y + 1, z, "grug:me_wooden_crank")
+        ctx.use_block(level, x, y + 1, z)
+        step = 1
+        ctx.not_done()
+        return
+    }
+    charger: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    if step == 1 {
+        if charger.get_energy_stored() < 150.0 {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(charger.get_energy_stored() == 150.0, "One turn should put 150 AE into the charger.")
+        charger.set_item_in_slot(0, item(resource_location("grug:me_certus_quartz_crystal")), 1)
+        charger.receive_energy(1300.0)
+        ctx.use_block(level, x, y + 1, z)
+        step = 2
+        ctx.not_done()
+        return
+    }
+    if step == 2 {
+        charged: Item = item(resource_location("grug:me_charged_certus_quartz_crystal"))
+        if not equals(charger.get_item_in_slot(0).unwrap(), charged) {
+            ctx.not_done()
+            return
+        }
+        charger.receive_energy(1500.0)
+        step = 3
+        ctx.not_done()
+        return
+    }
+    crank: Option[BlockEntity] = level.get_block_entity(x, y + 1, z)
+    if crank.has() and crank.unwrap().get_saved_number("rotation") >= 3.0 {
+        ctx.not_done()
+        return
+    }
+    clicks: number = 0
+    while clicks < 10 {
+        ctx.use_block(level, x, y + 1, z)
+        clicks = clicks + 1
+    }
+    ctx.assert(level.get_block(x, y + 1, z) == "grug:me_wooden_crank", "Ten clicks against a full charger should not break the crank.")
+    ctx.use_block(level, x, y + 1, z)
+    ctx.assert(level.get_block(x, y + 1, z) != "grug:me_wooden_crank", "The eleventh click should break the crank.")
+}

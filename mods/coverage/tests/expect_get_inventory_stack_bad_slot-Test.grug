@@ -1,0 +1,5 @@
+# A player's inventory has slots 0 to 35 (#2439).
+export tick(ctx: TestTickContext) {
+    ctx.expect_error("Player.get_inventory_stack: The slot has to be a whole number from 0 to 35, and was 36.")
+    ctx.get_player().get_inventory_stack(36)
+}

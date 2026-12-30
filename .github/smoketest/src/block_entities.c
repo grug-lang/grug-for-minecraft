@@ -224,6 +224,7 @@ static void release_be(struct be* b) {
     if (b->entity) grug_deinit_entity(g_state, b->entity);
     for (size_t i = 0; i < b->nnums; i++) free(b->nums[i].k);
     free(b->nums);
+    free(b->custom_name);
     for (size_t i = 0; i < b->nclient_nums; i++) free(b->client_nums[i].k);
     free(b->client_nums);
     for (size_t i = 0; i < b->nlists; i++) free_list(&b->lists[i]);
@@ -260,7 +261,7 @@ struct blockdef* blockdefs;
 size_t nblockdefs;
 // Block.init's own results. Block.init can place another undefined block, whose init nests inside
 // this one, so find_blockdef saves and restores it and keeps no pointer into `blockdefs`.
-struct binit { long be_file; long slots; const char* mod; bool shape; bool drops_nothing; bool custom_render; bool opaque_cube; bool display_tick; bool frame_render_bounds; float hardness; bool has_resistance; float resistance; float light; const char* liquid; };
+struct binit { long be_file; long slots; const char* mod; bool shape; bool drops_nothing; bool custom_render; bool opaque_cube; bool display_tick; bool frame_render_bounds; float hardness; bool has_resistance; float resistance; float light; bool slab; bool stairs; bool face_meta; bool needs_pickaxe; char harvest_tool[10]; double harvest_level; const char* liquid; bool replaceable; bool untargetable; uint64_t listed[4]; int nlisted; };
 static struct binit cur_binit;
 // A block that draws its own geometry is solid but see-through unless it declared set_opaque_cube;
 // a block with a model blocks light as its full cube does. The declarations are recorded here, so
@@ -290,14 +291,25 @@ static union grug_value BIC_set_block_entity(ARGS) {
     return none();
 }
 REGISTER("BlockInitContext", "set_block_entity", BIC_set_block_entity);
-// A declaration is not a request: set_material and set_flat_lighting say what the block is made of
-// or how it would draw if the game asked, and the toy world never asks because it draws no block.
+// A declaration is not a request: set_flat_lighting says how the block would draw if the game asked, and the toy world never asks because it draws no block.
 // The request the host cannot answer is the capture, which stubs at Screenshot.capture, so these
 // record nothing and do not stub the test that places the block. A declaration that no
 // mod_api.json entry reads back costs a verdict and buys nothing (#1990).
 static union grug_value BIC_declare(ARGS) { UNUSED; return none(); }
 // inventory_size-Test, set_item_out_of_range-Test and block_entity_me-Test read the size back. The
 // 1024 cap is this host's, not the game's, so a bigger size fails by name instead of allocating.
+// BlockInitContext.add_listed_stack (energy_cell_charged_copy-Test): the block item's
+// ItemInitContext.add_listed_stack.
+static union grug_value BIC_add_listed_stack(ARGS) {
+    UNUSED;
+    if (cur_binit.nlisted >= 4) return fail("BlockInitContext.add_listed_stack: A block lists at most 4 extra stacks.");  // SMOKETEST_EXCL@2026-12-25T12:00Z: a fifth listed stack fails the run at the declaration, and every committed block lists at most one
+    struct store* s = new_item_data_store();
+    cur_binit.listed[cur_binit.nlisted++] = (uint64_t)(s - stores) + 1;
+    uint64_t o = new_obj(K_STORE);
+    objs[o - 1].x = (double)(s - stores);
+    return id(o);
+}
+REGISTER("BlockInitContext", "add_listed_stack", BIC_add_listed_stack);
 static union grug_value BIC_set_inventory_size(ARGS) {
     UNUSED;
     double n = a[1]._number;
@@ -350,7 +362,6 @@ static union grug_value BIC_set_light(ARGS) {
     return none();
 }
 REGISTER("BlockInitContext", "set_light", BIC_set_light);
-REGISTER("BlockInitContext", "set_material", BIC_declare);
 // set_liquid declares the block a still source of the liquid it names (oil_still-Test).
 static union grug_value BIC_set_liquid(ARGS) {
     UNUSED;
@@ -361,9 +372,35 @@ REGISTER("BlockInitContext", "set_liquid", BIC_set_liquid);
 // set_shape declares that the game asks the block's shape() export for its boxes (block_collision reads it).
 static union grug_value BIC_set_shape(ARGS) { UNUSED; cur_binit.shape = true; return none(); }
 REGISTER("BlockInitContext", "set_shape", BIC_set_shape);
+// The three placement declarations: block_state.c gives them their behaviour.
+static union grug_value BIC_set_slab(ARGS) { UNUSED; cur_binit.slab = true; return none(); }
+REGISTER("BlockInitContext", "set_slab", BIC_set_slab);
+static union grug_value BIC_set_stairs(ARGS) { UNUSED; cur_binit.stairs = true; return none(); }
+REGISTER("BlockInitContext", "set_stairs", BIC_set_stairs);
+static union grug_value BIC_set_face_metadata(ARGS) { UNUSED; cur_binit.face_meta = true; return none(); }
+REGISTER("BlockInitContext", "set_face_metadata", BIC_set_face_metadata);
 // set_drops_nothing declares that breaking the block leaves no item (drops_nothing-Test).
 static union grug_value BIC_set_drops_nothing(ARGS) { UNUSED; cur_binit.drops_nothing = true; return none(); }
 REGISTER("BlockInitContext", "set_drops_nothing", BIC_set_drops_nothing);
+static union grug_value BIC_set_replaceable(ARGS) { UNUSED; cur_binit.replaceable = true; return none(); }
+REGISTER("BlockInitContext", "set_replaceable", BIC_set_replaceable);
+static union grug_value BIC_set_untargetable(ARGS) { UNUSED; cur_binit.untargetable = true; return none(); }
+REGISTER("BlockInitContext", "set_untargetable", BIC_set_untargetable);
+static union grug_value BIC_set_harvest_tool(ARGS) {
+    UNUSED;
+    if (strcmp(a[1]._string, "pickaxe") && strcmp(a[1]._string, "axe") && strcmp(a[1]._string, "shovel"))
+        return fail("BlockInitContext.set_harvest_tool: \"%s\" is not a tool class a block can need.", a[1]._string);
+    snprintf(cur_binit.harvest_tool, sizeof cur_binit.harvest_tool, "%s", a[1]._string);
+    cur_binit.harvest_level = a[2]._number;
+    return none();
+}
+REGISTER("BlockInitContext", "set_harvest_tool", BIC_set_harvest_tool);
+static union grug_value BIC_set_material(ARGS) {
+    UNUSED;
+    cur_binit.needs_pickaxe = !strcmp(a[1]._string, "stone") || !strcmp(a[1]._string, "iron");
+    return none();
+}
+REGISTER("BlockInitContext", "set_material", BIC_set_material);
 // set_display_tick declares that the game asks the block's display_tick export on its random
 // display tick. The game looks the declaration up before calling the export, so a block that only
 // exports display_tick is never asked; TestTickContext.display_tick checks the same declaration
@@ -373,7 +410,7 @@ REGISTER("BlockInitContext", "set_display_tick", BIC_set_display_tick);
 REGISTER("BlockInitContext", "set_flat_lighting", BIC_declare);
 // set_custom_render and set_frame_render record that the block draws its own geometry, which is what
 // makes it see-through unless it also declared set_opaque_cube (#2080). set_material records
-// nothing; see BIC_declare above.
+// only which blocks need a pickaxe, for mine_block.
 static union grug_value BIC_set_custom_render(ARGS) { UNUSED; cur_binit.custom_render = true; return none(); }
 REGISTER("BlockInitContext", "set_frame_render", BIC_set_custom_render);
 REGISTER("BlockInitContext", "set_custom_render", BIC_set_custom_render);
@@ -438,11 +475,20 @@ long resolve_block(const char* name) {
         cur_binit.opaque_cube = false;
         cur_binit.display_tick = false;
         cur_binit.frame_render_bounds = false;
+        cur_binit.slab = false;
+        cur_binit.stairs = false;
+        cur_binit.face_meta = false;
+        cur_binit.needs_pickaxe = false;
+        cur_binit.harvest_tool[0] = 0;
+        cur_binit.harvest_level = 0;
         cur_binit.hardness = 0.0;
         cur_binit.has_resistance = false;
         cur_binit.resistance = 0.0;
         cur_binit.light = 0.0;
         cur_binit.liquid = NULL;
+        cur_binit.replaceable = false;
+        cur_binit.untargetable = false;
+        cur_binit.nlisted = 0;
         cur_binit.mod = fi->mod_name;
         union grug_value arg = id(new_obj(K_CTX));
         call_contained(ent, G.block_init, &arg, 1);
@@ -457,8 +503,20 @@ long resolve_block(const char* name) {
         bool has_resistance = cur_binit.has_resistance;
         float resistance = cur_binit.resistance;
         float light = cur_binit.light;
+        bool slab = cur_binit.slab, stairs = cur_binit.stairs, face_meta = cur_binit.face_meta;
+        blockdefs[idx].needs_pickaxe = cur_binit.needs_pickaxe;
+        strcpy(blockdefs[idx].harvest_tool, cur_binit.harvest_tool);
+        blockdefs[idx].harvest_level = cur_binit.harvest_level;
+        blockdefs[idx].hardness = hardness;
         const char* liquid = cur_binit.liquid;
+        memcpy(blockdefs[idx].listed, cur_binit.listed, sizeof cur_binit.listed);
+        blockdefs[idx].nlisted = cur_binit.nlisted;
+        blockdefs[idx].replaceable = cur_binit.replaceable;
+        blockdefs[idx].untargetable = cur_binit.untargetable;
         cur_binit = outer;
+        blockdefs[idx].slab = slab;
+        blockdefs[idx].stairs = stairs;
+        blockdefs[idx].face_meta = face_meta;
         blockdefs[idx].be_file = result;
         blockdefs[idx].slots = slots;
         blockdefs[idx].shape = shape;
@@ -490,8 +548,10 @@ long resolve_block(const char* name) {
 static const struct { const char* name; double resistance; } vanilla_resistance[] = {
     {"minecraft:bookshelf", 1.5},
     {"minecraft:glass", 0.3},
+    {"minecraft:obsidian", 1200.0},
     {"minecraft:redstone_torch", 0.0},
     {"minecraft:stone", 6.0},
+    {"minecraft:tnt", 0.0},
 };
 double explosion_resistance(const char* name) {
     for (size_t i = 0; i < nblockdefs; i++) if (!strcmp(blockdefs[i].name, name)) return blockdefs[i].resistance;
@@ -698,3 +758,74 @@ static union grug_value BE_block_pos(ARGS) {
 REGISTER("BlockEntity", "block_pos", BE_block_pos);
 static union grug_value BE_level(ARGS) { UNUSED; return id(new_obj(K_LEVEL)); }
 REGISTER("BlockEntity", "level", BE_level);
+
+// Block.harvest: what a harvested block drops through its HarvestContext, and the experience orbs it
+// leaves, which the test reads back as points.
+uint64_t block_harvest_fn;
+static struct { double x, y, z, amount; } orbs[256];
+static size_t norbs;
+void clear_orbs(void) { norbs = 0; }
+void run_harvest(const char* name, const long p[3], double fortune, bool silk) {
+    struct grug_file_info* fi = block_file_of(name);
+    if (!fi) return;
+    void* ent = grug_create_entity(g_state, fi->file_id);
+    uint64_t c = new_obj(K_HARVEST);
+    objs[c - 1].x = (double)p[0]; objs[c - 1].y = (double)p[1]; objs[c - 1].z = (double)p[2];
+    objs[c - 1].seed = (uint64_t)fortune;
+    objs[c - 1].has = silk;
+    union grug_value args[5] = {id(c), id(new_obj(K_LEVEL)), num((double)p[0]), num((double)p[1]), num((double)p[2])};
+    call_contained(ent, block_harvest_fn, args, 5);
+    grug_deinit_entity(g_state, ent);
+}
+static union grug_value HC_fortune(ARGS) { UNUSED; return num((double)get_obj(a[0]._id, K_HARVEST)->seed); }
+REGISTER("HarvestContext", "fortune", HC_fortune);
+static union grug_value HC_silk_touch(ARGS) { UNUSED; return boolean(get_obj(a[0]._id, K_HARVEST)->has); }
+REGISTER("HarvestContext", "silk_touch", HC_silk_touch);
+static union grug_value HC_drop(ARGS) {
+    UNUSED;
+    struct obj* c = get_obj(a[0]._id, K_HARVEST);
+    struct obj* st = get_obj(a[1]._id, K_ITEM_STACK);
+    if (!c || !st) return fail("HarvestContext.drop: not an ItemStack");
+    struct ent* e = ent_new();
+    e->x = c->x + 0.5; e->y = c->y + 0.5; e->z = c->z + 0.5;
+    e->item = st->val._id; e->damage = st->x; e->count = st->y; e->data = st->seed; e->spawned = true;
+    return none();
+}
+REGISTER("HarvestContext", "drop", HC_drop);
+static union grug_value HC_drop_experience(ARGS) {
+    UNUSED;
+    struct obj* c = get_obj(a[0]._id, K_HARVEST);
+    if (norbs < sizeof orbs / sizeof orbs[0]) {
+        orbs[norbs].x = c->x + 0.5; orbs[norbs].y = c->y + 0.5; orbs[norbs].z = c->z + 0.5;
+        orbs[norbs++].amount = a[1]._number;
+    }
+    return none();
+}
+REGISTER("HarvestContext", "drop_experience", HC_drop_experience);
+static union grug_value TTC_dropped_experience(ARGS) {
+    UNUSED;
+    double sum = 0;
+    for (size_t i = 0; i < norbs; i++) {
+        double dx = orbs[i].x - a[1]._number, dy = orbs[i].y - a[2]._number, dz = orbs[i].z - a[3]._number;
+        if (sqrt(dx * dx + dy * dy + dz * dz) <= a[4]._number) sum += orbs[i].amount;
+    }
+    return num(sum);
+}
+REGISTER("TestTickContext", "dropped_experience", TTC_dropped_experience);
+
+// is_plain_opaque_block: the vanilla blocks a committed test asks about, and a mod's block from
+// what its init declared.
+static union grug_value hf_is_plain_opaque_block(ARGS) {
+    UNUSED;
+    const char* name = get_obj(a[0]._id, K_ITEM)->str;
+    static const char* const plain[] = {"minecraft:stone", "minecraft:cobblestone", "minecraft:planks", "minecraft:iron_block", "minecraft:bookshelf"};
+    for (size_t i = 0; i < sizeof plain / sizeof *plain; i++)
+        if (!strcmp(plain[i], name)) return boolean(true);
+    if (strncmp(name, "grug:", 5) || resolve_block(name) != BLOCK_NO_ENTITY) return boolean(false);
+    for (size_t i = 0; i < nblockdefs; i++) {
+        const struct blockdef* d = &blockdefs[i];
+        if (!strcmp(d->name, name)) return boolean(!d->shape && !d->slab && !d->stairs && (!d->custom_render || d->opaque_cube));
+    }
+    return boolean(false);  // SMOKETEST_EXCL@2026-12-24T12:00Z: a name resolve_block answers without an entity has a definition
+}
+REGISTER(NULL, "is_plain_opaque_block", hf_is_plain_opaque_block);

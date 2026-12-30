@@ -1,0 +1,20 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "pattern": [
+        "aaa",
+        "bbb",
+        "aaa"
+    ],
+    "key": {
+        "a": {
+            "item": "minecraft:glass"
+        },
+        "b": {
+            "item": "grug:me_certus_quartz_dust"
+        }
+    },
+    "result": {
+        "id": "grug:me_quartz_fiber",
+        "count": 3
+    }
+}

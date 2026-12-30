@@ -1,0 +1,17 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "pattern": [
+        "aaa",
+        "a a",
+        "aaa"
+    ],
+    "key": {
+        "a": {
+            "item": "grug:me_pure_certus_quartz_crystal"
+        }
+    },
+    "result": {
+        "id": "grug:me_certus_quartz_block",
+        "count": 1
+    }
+}

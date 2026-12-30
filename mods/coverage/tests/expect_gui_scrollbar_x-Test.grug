@@ -1,0 +1,7 @@
+# A scrollbar's x outside its range is refused (#2803).
+export tick(ctx: TestTickContext) {
+    layout: GUI = gui(r"assets/grug/textures/gui/crafting.png")
+
+    ctx.expect_error("GUI.add_scrollbar: The x has to be a whole number from -4096 to 4096")
+    layout.add_scrollbar("row", 5000, 0, 30, 2, 0, 1)
+}

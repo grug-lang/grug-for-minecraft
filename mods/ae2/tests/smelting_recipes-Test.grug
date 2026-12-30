@@ -1,0 +1,9 @@
+# The furnace rows of recipes/processing/vanilla.recipe (#2899): the dusts smelt into ingots, bread
+# and silicon. The other processing files name machines of mods that are not ported.
+export tick(ctx: TestTickContext) {
+    ctx.assert(equals(item_smelt_result(item(resource_location("grug:me_gold_dust")), 0).unwrap().item(), item(resource_location("minecraft:gold_ingot"))), "me_gold_dust should smelt.")
+    ctx.assert(equals(item_smelt_result(item(resource_location("grug:me_iron_dust")), 0).unwrap().item(), item(resource_location("minecraft:iron_ingot"))), "me_iron_dust should smelt.")
+    ctx.assert(equals(item_smelt_result(item(resource_location("grug:me_flour")), 0).unwrap().item(), item(resource_location("minecraft:bread"))), "me_flour should smelt.")
+    ctx.assert(equals(item_smelt_result(item(resource_location("grug:me_nether_quartz_dust")), 0).unwrap().item(), item(resource_location("grug:me_silicon"))), "me_nether_quartz_dust should smelt.")
+    ctx.assert(equals(item_smelt_result(item(resource_location("grug:me_certus_quartz_dust")), 0).unwrap().item(), item(resource_location("grug:me_silicon"))), "me_certus_quartz_dust should smelt.")
+}

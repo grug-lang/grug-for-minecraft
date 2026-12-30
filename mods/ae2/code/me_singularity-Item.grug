@@ -1,0 +1,50 @@
+# Singularity: MaterialType.Singularity, one of the reference's damage values of ItemMultiMaterial; each is its own grug item because grug items carry no damage variants.
+
+# EntitySingularity: an explosion turns each dropped singularity and one ender dust within four blocks
+# into a pair of quantum entangled singularities that share a new frequency. The dropped singularity
+# is not damaged by the explosion.
+export entity_exploded(level: Level, item_entity: ItemEntity) {
+    position: Vec3 = item_entity.position()
+    x: number = position.x()
+    y: number = position.y()
+    z: number = position.z()
+    index: number = level.count_item_entities(x, y, z, 4.0) - 1
+    while index >= 0 {
+        dust: ItemEntity = level.get_item_entity(x, y, z, 4.0, index).unwrap()
+        if equals(dust.stack().item(), item(resource_location("grug:me_ender_dust"))) {
+            if _pair(level, item_entity, dust) {
+                return
+            }
+        }
+        index = index - 1
+    }
+}
+
+# Uses up as many of the two stacks as they can pair, and answers whether the singularities are gone.
+local _pair(level: Level, singularity: ItemEntity, dust: ItemEntity) bool {
+    singularities: number = singularity.stack().count()
+    dusts: number = dust.stack().count()
+    pairs: number = Math.min(singularities, dusts)
+    made: number = 0
+    while made < pairs {
+        _spawn_pair(level, singularity.position())
+        made = made + 1
+    }
+    if dusts == pairs {
+        dust.discard()
+    } else {
+        dust.set_stack(item_stack(dust.stack().item(), 0, dusts - pairs))
+    }
+    if singularities == pairs {
+        singularity.discard()
+        return true
+    }
+    singularity.set_stack(item_stack(singularity.stack().item(), 0, singularities - pairs))
+    return false
+}
+
+local _spawn_pair(level: Level, position: Vec3) {
+    stack: ItemStack = item_stack(item(resource_location("grug:me_quantum_entangled_singularity")), 0, 2)
+    stack.get_data().set_number("freq", level.get_time() * 1000000 + level.random_int(1000000))
+    item_entity(level, position.x(), position.y(), position.z(), stack).entity().spawn(level)
+}

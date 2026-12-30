@@ -1,0 +1,42 @@
+# BlockCharger.onActivated and Tick_TileCharger (#2439): a click puts the held tool into the charger,
+# the charger fills its battery from the grid, and a second click drops it again. A wrench is left to
+# its own use.
+step: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_charger")
+        level.place_block(x + 1, y, z, "grug:me_creative_energy_cell")
+        ctx.set_held_item(ctx.get_player(), item(resource_location("grug:me_nether_quartz_wrench")))
+        ctx.use_block(level, x, y, z)
+        first: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        ctx.assert(not first.get_item_in_slot(0).has(), "A wrench should not go into the charger.")
+        # The wrench click turned the charger. It connects only along its up axis, so lay it toward the cell.
+        first.set_orientation(3, 5)
+        ctx.set_held_item(ctx.get_player(), item(resource_location("grug:me_color_applicator")))
+        ctx.use_block(level, x, y, z)
+        ctx.assert(first.get_item_in_slot(0).has(), "A click should put the held applicator into the charger.")
+        ctx.assert(not ctx.get_player().get_held_item().has(), "The applicator should leave the hand.")
+        step = 1
+        ctx.not_done()
+        return
+    }
+    charger: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    bag: Store = charger.get_item_stack_in_slot(0).unwrap().get_data()
+    if bag.get_number("internalCurrentPower") < 20000.0 {
+        ctx.not_done()
+        return
+    }
+    ctx.assert(bag.get_number("internalCurrentPower") == 20000.0, "The applicator should stop at its 20000 AE battery.")
+    ctx.set_held_item(ctx.get_player(), item(resource_location("grug:me_certus_quartz_crystal")))
+    ctx.use_block(level, x, y, z)
+    ctx.assert(not charger.get_item_in_slot(0).has(), "A click on a full slot should drop what the charger holds.")
+    ctx.assert(ctx.get_player().get_held_item().has(), "The click that empties the charger should keep the hand's item.")
+    ctx.assert(level.count_item_entities_of(x + 0.5, y + 1.0, z + 0.5, 2.0, item(resource_location("grug:me_color_applicator"))) == 1, "The dropped applicator should be in the world.")
+}

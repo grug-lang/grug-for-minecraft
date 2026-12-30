@@ -1,0 +1,50 @@
+# AEConfig's battery sizes: the applicator and the portable cell hold 20000 AE, the matter cannon and
+# the entropy manipulator 200000, the charged staff 8000 and the wireless terminal 1600000. A charger
+# fills each tool from 100 AE short of its battery, in one 150 AE step that must stop at the cap.
+step: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        level.place_block(x + 6, y, z, "grug:me_creative_energy_cell")
+        _load(level, x, y, z, item(resource_location("grug:me_color_applicator")), 20000)
+        _load(level, x + 1, y, z, item(resource_location("grug:me_portable_cell")), 20000)
+        _load(level, x + 2, y, z, item(resource_location("grug:me_matter_cannon")), 200000)
+        _load(level, x + 3, y, z, item(resource_location("grug:me_entropy_manipulator")), 200000)
+        _load(level, x + 4, y, z, item(resource_location("grug:me_charged_staff")), 8000)
+        _load(level, x + 5, y, z, item(resource_location("grug:me_wireless_terminal")), 1600000)
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if _power(level, x, y, z) < 20000 or _power(level, x + 1, y, z) < 20000 or _power(level, x + 2, y, z) < 200000 or _power(level, x + 3, y, z) < 200000 or _power(level, x + 4, y, z) < 8000 or _power(level, x + 5, y, z) < 1600000 {
+        ctx.not_done()
+        return
+    }
+    ctx.assert(_power(level, x, y, z) == 20000, "The color applicator's battery should be 20000 AE.")
+    ctx.assert(_power(level, x + 1, y, z) == 20000, "The portable cell's battery should be 20000 AE.")
+    ctx.assert(_power(level, x + 2, y, z) == 200000, "The matter cannon's battery should be 200000 AE.")
+    ctx.assert(_power(level, x + 3, y, z) == 200000, "The entropy manipulator's battery should be 200000 AE.")
+    ctx.assert(_power(level, x + 4, y, z) == 8000, "The charged staff's battery should be 8000 AE.")
+    ctx.assert(_power(level, x + 5, y, z) == 1600000, "The wireless terminal's battery should be 1600000 AE.")
+}
+
+local _load(level: Level, x: number, y: number, z: number, tool: Item, capacity: number) {
+    level.place_block(x, y, z, "grug:me_charger")
+    charger: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    # A charger connects only along its up axis, so the row lies along the x axis.
+    charger.set_orientation(3, 5)
+    charger.set_item_in_slot(0, tool, 1)
+    charger.get_item_stack_in_slot(0).unwrap().get_data().set_number("internalCurrentPower", capacity - 100)
+}
+
+local _power(level: Level, x: number, y: number, z: number) number {
+    charger: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    return charger.get_item_stack_in_slot(0).unwrap().get_data().get_number("internalCurrentPower")
+}

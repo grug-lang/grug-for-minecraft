@@ -1,0 +1,147 @@
+# ToolPortableCell, ToolColorApplicator and ToolMassCannon implement IStorageCell (rv3-beta-6): a
+# drive or chest hands them to the network as 512 byte cells with 8 bytes a type, 27, 27 and 1 types,
+# and their isBlackListed. CellInventory.injectItems refuses a non-empty portable cell, which is not
+# storableInStorageCell, and takes a non-empty Color Applicator, which is.
+step: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        _drive(level, x, y, z, "grug:me_color_applicator")
+        _drive(level, x + 2, y, z, "grug:me_matter_cannon")
+        _drive(level, x + 4, y, z, "grug:me_portable_cell")
+        level.place_block(x, y, z + 2, "grug:me_chest")
+        chest: BlockEntity = level.get_block_entity(x, y, z + 2).unwrap()
+        chest.set_item_in_slot(1, item(resource_location("grug:me_color_applicator")), 1)
+        full: BlockEntity = level.get_block_entity(x + 4, y, z).unwrap()
+        _types(full, 27)
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        _request(store, _grid(store, level, x, y, z), "minecraft:cobblestone", 0, 1, 0, 1)
+        step = 2
+        ctx.not_done()
+    } else if step == 2 {
+        ctx.assert(store.get_list_number("request_result", 0, "inserted") == 0, "An applicator should refuse cobblestone.")
+        _request(store, _grid(store, level, x, y, z), "grug:me_paint_ball_red", 0, 5000, 0, 2)
+        step = 3
+        ctx.not_done()
+    } else if step == 3 {
+        # 512 bytes less 8 for the type leave 504 bytes of 8 items each.
+        ctx.assert(store.get_list_number("request_result", 0, "inserted") == 4032, "An applicator should hold 4032 paint balls of one colour.")
+        ctx.assert(store.get_list_number(_state(store, level, x, y, z), 0, "total") == 512, "An applicator is a 512 byte cell.")
+        _request(store, _grid(store, level, x, y, z), "grug:me_paint_ball_red", 0, 32, 1, 3)
+        step = 4
+        ctx.not_done()
+    } else if step == 4 {
+        ctx.assert(store.get_list_number("request_result", 0, "extracted") == 32, "The network should extract from the applicator.")
+        _request(store, _grid(store, level, x + 2, y, z), "grug:me_iron_nugget", 0, 8, 0, 4)
+        step = 5
+        ctx.not_done()
+    } else if step == 5 {
+        drive: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        bag: Store = drive.get_item_stack_in_slot(0).unwrap().get_data()
+        ctx.assert(bag.get_list_number("rows", 0, "count") == 4000, "The applicator's own data should follow the extraction.")
+        ctx.assert(store.get_list_number("request_result", 0, "inserted") == 8, "A cannon should take iron nuggets.")
+        _request(store, _grid(store, level, x + 2, y, z), "grug:me_paint_ball_blue", 0, 8, 0, 5)
+        step = 6
+        ctx.not_done()
+    } else if step == 6 {
+        ctx.assert(store.get_list_number("request_result", 0, "inserted") == 0, "A cannon holds one type.")
+        ctx.assert(store.get_list_number(_state(store, level, x + 2, y, z), 0, "status") == 2, "A cannon with its one type is full of types.")
+        _request(store, _grid(store, level, x + 4, y, z), "minecraft:cobblestone", 0, 1, 0, 6)
+        step = 7
+        ctx.not_done()
+    } else if step == 7 {
+        ctx.assert(store.get_list_number("request_result", 0, "inserted") == 0, "A portable cell holds 27 types.")
+        _request(store, _grid(store, level, x, y, z + 2), "grug:me_paint_ball_red", 0, 16, 0, 7)
+        step = 8
+        ctx.not_done()
+    } else if step == 8 {
+        ctx.assert(store.get_list_number("request_result", 0, "inserted") == 16, "The network should see the chest's applicator.")
+        _drive(level, x + 2, y, z + 2, "grug:me_storage_cell_1k")
+        step = 9
+        ctx.not_done()
+    } else if step == 9 {
+        at: number = store.list_append("request_items/8")
+        store.set_list_item("request_items/8", at, "item", item(resource_location("minecraft:cobblestone")))
+        store.set_list_number("request_items/8", at, "damage", 0)
+        store.set_list_number("request_items/8", at, "count", 1)
+        _request(store, _grid(store, level, x + 2, y, z + 2), "grug:me_portable_cell", 0, 1, 0, 8)
+        step = 10
+        ctx.not_done()
+    } else if step == 10 {
+        ctx.assert(store.get_list_number("request_result", 0, "inserted") == 0, "A non-empty portable cell should be refused.")
+        at: number = store.list_append("request_items/9")
+        store.set_list_item("request_items/9", at, "item", item(resource_location("grug:me_paint_ball_red")))
+        store.set_list_number("request_items/9", at, "damage", 0)
+        store.set_list_number("request_items/9", at, "count", 1)
+        _request(store, _grid(store, level, x + 2, y, z + 2), "grug:me_color_applicator", 0, 1, 0, 9)
+        step = 11
+        ctx.not_done()
+    } else {
+        ctx.assert(store.get_list_number("request_result", 0, "inserted") == 1, "A non-empty applicator should be stored.")
+    }
+}
+
+local _drive(level: Level, x: number, y: number, z: number, cell: string) {
+    level.place_block(x, y, z, "grug:me_drive")
+    drive: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    if cell == "grug:me_color_applicator" {
+        drive.set_item_in_slot(0, item(resource_location("grug:me_color_applicator")), 1)
+    } else if cell == "grug:me_matter_cannon" {
+        drive.set_item_in_slot(0, item(resource_location("grug:me_matter_cannon")), 1)
+    } else if cell == "grug:me_portable_cell" {
+        drive.set_item_in_slot(0, item(resource_location("grug:me_portable_cell")), 1)
+    } else {
+        drive.set_item_in_slot(0, item(resource_location("grug:me_storage_cell_1k")), 1)
+    }
+}
+
+local _types(drive: BlockEntity, types: number) {
+    bag: Store = drive.get_item_stack_in_slot(0).unwrap().get_data()
+    index: number = 0
+    while index < types {
+        row: number = bag.list_append("rows")
+        bag.set_list_item("rows", row, "item", item(resource_location("minecraft:diamond")))
+        bag.set_list_number("rows", row, "damage", index)
+        bag.set_list_number("rows", row, "count", 1)
+        index = index + 1
+    }
+}
+
+local _request(store: Store, grid: string, name: string, damage: number, count: number, extract: number, tag: number) {
+    at: number = store.list_append("request")
+    store.set_list_text("request", at, "grid", grid)
+    store.set_list_item("request", at, "item", item(resource_location(name)))
+    store.set_list_number("request", at, "damage", damage)
+    store.set_list_number("request", at, "count", count)
+    store.set_list_number("request", at, "extract", extract)
+    store.set_list_number("request", at, "tag", tag)
+}
+
+local _state(store: Store, level: Level, x: number, y: number, z: number) string {
+    key: string = String.concat("cellstate/", String.from_number(_slot(store, level, x, y, z)))
+    return String.concat(key, "/0")
+}
+
+local _grid(store: Store, level: Level, x: number, y: number, z: number) string {
+    return store.get_list_text("nodes", _slot(store, level, x, y, z), "grid")
+}
+
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    key: string = String.concat("node/", level.dimension())
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_number(key) - 1
+}

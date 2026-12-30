@@ -42,6 +42,10 @@ class GrugScreenCallsTest {
                                 case "closeOpenScreenForTest":
                                     closed.add("closed");
                                     return null;
+                                case "screenHeightForTest":
+                                    return 480.0;
+                                case "terminalRowsForTest":
+                                    return 3.0;
                                 case "screenWidthForTest":
                                     return 640.0;
                                 case "guiLeftForTest":
@@ -124,7 +128,7 @@ class GrugScreenCallsTest {
         ModLoaderAdapter adapter = adapter();
         double[] geometry = GrugScreenCalls.geometry(read -> GrugScreenCalls.read(adapter, read));
         // The order is the one the answer carries, and each value is the one its own read makes.
-        assertArrayEquals(new double[] {10, 20, 176, 166, 640}, geometry);
+        assertArrayEquals(new double[] {10, 20, 176, 166, 640, 480, 3}, geometry);
         assertEquals(640.0, GrugScreenCalls.fromGeometry(geometry, GrugScreenCalls.SCREEN_WIDTH));
         assertEquals(10.0, GrugScreenCalls.fromGeometry(geometry, GrugScreenCalls.GUI_LEFT));
         assertEquals(20.0, GrugScreenCalls.fromGeometry(geometry, GrugScreenCalls.GUI_TOP));
@@ -142,7 +146,9 @@ class GrugScreenCallsTest {
                         GrugScreenCalls.GUI_TOP,
                         GrugScreenCalls.GUI_WIDTH,
                         GrugScreenCalls.GUI_HEIGHT,
-                        GrugScreenCalls.SCREEN_WIDTH);
+                        GrugScreenCalls.SCREEN_WIDTH,
+                        GrugScreenCalls.SCREEN_HEIGHT,
+                        GrugScreenCalls.TERMINAL_ROWS);
         // One table holds the names, their places and the read each one makes, so a name cannot be
         // in the batch and missing from the reads, or the other way around (#1289): the batch is
         // exactly as long as the names, and every name is answered out of it.

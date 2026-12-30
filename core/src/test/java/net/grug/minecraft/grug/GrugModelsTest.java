@@ -358,7 +358,7 @@ class GrugModelsTest {
                                         "{"
                                                 + cube
                                                 + ", \"faces\": {\"up\": {\"texture\": \"#t\","
-                                                + " \"rotation\": 90}}}"))
+                                                + " \"rotation\": 45}}}"))
                         .contains("rotates a face"));
         assertTrue(
                 defect(

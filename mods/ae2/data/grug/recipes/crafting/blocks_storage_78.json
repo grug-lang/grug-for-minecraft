@@ -1,0 +1,29 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "pattern": [
+        "aba",
+        "c c",
+        "ded"
+    ],
+    "key": {
+        "a": {
+            "item": "minecraft:glass"
+        },
+        "b": {
+            "item": "grug:me_terminal"
+        },
+        "c": {
+            "item": "grug:me_cable_glass_fluix"
+        },
+        "d": {
+            "item": "minecraft:iron_ingot"
+        },
+        "e": {
+            "item": "grug:me_fluix_crystal"
+        }
+    },
+    "result": {
+        "id": "grug:me_chest",
+        "count": 1
+    }
+}

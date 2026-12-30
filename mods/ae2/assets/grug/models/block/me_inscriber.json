@@ -1,0 +1,173 @@
+{
+    "parent": "minecraft:block/block",
+    "textures": {
+        "particle": "grug:block/block_inscriber",
+        "t0": "grug:block/block_inscriber",
+        "t1": "grug:block/block_inscriber",
+        "t2": "grug:block/block_inscriber",
+        "t3": "grug:block/block_inscriber",
+        "t4": "grug:block/block_inscriber"
+    },
+    "elements": [
+        {
+            "from": [
+                3,
+                1,
+                0
+            ],
+            "to": [
+                13,
+                15,
+                3
+            ],
+            "faces": {
+                "down": {
+                    "texture": "#t0"
+                },
+                "up": {
+                    "texture": "#t0"
+                },
+                "north": {
+                    "texture": "#t0"
+                },
+                "south": {
+                    "texture": "#t0"
+                },
+                "west": {
+                    "texture": "#t0"
+                },
+                "east": {
+                    "texture": "#t0"
+                }
+            }
+        },
+        {
+            "from": [
+                0,
+                1,
+                0
+            ],
+            "to": [
+                3,
+                15,
+                16
+            ],
+            "faces": {
+                "down": {
+                    "texture": "#t1"
+                },
+                "up": {
+                    "texture": "#t1"
+                },
+                "north": {
+                    "texture": "#t1"
+                },
+                "south": {
+                    "texture": "#t1"
+                },
+                "west": {
+                    "texture": "#t1"
+                },
+                "east": {
+                    "texture": "#t1"
+                }
+            }
+        },
+        {
+            "from": [
+                13,
+                1,
+                0
+            ],
+            "to": [
+                16,
+                15,
+                16
+            ],
+            "faces": {
+                "down": {
+                    "texture": "#t2"
+                },
+                "up": {
+                    "texture": "#t2"
+                },
+                "north": {
+                    "texture": "#t2"
+                },
+                "south": {
+                    "texture": "#t2"
+                },
+                "west": {
+                    "texture": "#t2"
+                },
+                "east": {
+                    "texture": "#t2"
+                }
+            }
+        },
+        {
+            "from": [
+                1,
+                0,
+                1
+            ],
+            "to": [
+                15,
+                4,
+                15
+            ],
+            "faces": {
+                "down": {
+                    "texture": "#t3"
+                },
+                "up": {
+                    "texture": "#t3"
+                },
+                "north": {
+                    "texture": "#t3"
+                },
+                "south": {
+                    "texture": "#t3"
+                },
+                "west": {
+                    "texture": "#t3"
+                },
+                "east": {
+                    "texture": "#t3"
+                }
+            }
+        },
+        {
+            "from": [
+                1,
+                12,
+                1
+            ],
+            "to": [
+                15,
+                16,
+                15
+            ],
+            "faces": {
+                "down": {
+                    "texture": "#t4"
+                },
+                "up": {
+                    "texture": "#t4"
+                },
+                "north": {
+                    "texture": "#t4"
+                },
+                "south": {
+                    "texture": "#t4"
+                },
+                "west": {
+                    "texture": "#t4"
+                },
+                "east": {
+                    "texture": "#t4"
+                }
+            }
+        }
+    ]
+}

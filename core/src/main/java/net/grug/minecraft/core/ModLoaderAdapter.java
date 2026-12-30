@@ -127,7 +127,54 @@ public interface ModLoaderAdapter {
         return false;
     }
 
+    /**
+     * Places one of {@code stack} in the empty or replaceable cell at ({@code x}, {@code y}, {@code
+     * z}) as a player clicking {@code face} would (#2439), answering whether one was used up.
+     */
+    default boolean placeItem(
+            Object levelObj, double x, double y, double z, int face, Object stackObj) {
+        Grug.hostFunctionErrorHappened(
+                Grug.statePtr, "Level.place_item is not implemented on this loader yet (#2439).");
+        return false;
+    }
+
+    /** Draws Level.add_bolt (#2439). */
+    default void addBolt(Object levelObj, double[] from, double[] to, int rgb) {
+        Grug.hostFunctionErrorHappened(
+                Grug.statePtr, "Level.add_bolt is not implemented on this loader yet (#2439).");
+    }
+
+    /** Draws Level.add_glow_particle (#2439). */
+    default void addGlowParticle(
+            Object levelObj,
+            String texture,
+            double[] at,
+            double[] velocity,
+            int rgb,
+            float size,
+            float endSize,
+            int ticks) {
+        Grug.hostFunctionErrorHappened(
+                Grug.statePtr,
+                "Level.add_glow_particle is not implemented on this loader yet (#2439).");
+    }
+
     void openGui(Object playerObj, Object blockEntityObj, Object guiBuilderObj);
+
+    /** The speed the block there leaves the test's player mining at, from {@code speed}. */
+    default double breakSpeed(Object level, int x, int y, int z, double speed) {
+        net.grug.minecraft.grug.Grug.hostFunctionErrorHappened(
+                net.grug.minecraft.grug.Grug.statePtr,
+                "TestTickContext.break_speed is not implemented on this loader yet (#2439).");
+        return speed;
+    }
+
+    /** Shows the screen {@code GUI.open_item} built for the stack it names. */
+    default void openItemGui(Object playerObj, Object guiBuilderObj) {
+        net.grug.minecraft.grug.Grug.hostFunctionErrorHappened(
+                net.grug.minecraft.grug.Grug.statePtr,
+                "GUI.open_item is not implemented on this loader yet (#2439).");
+    }
 
     // --- Logging Abstraction --- TODO: Give this section a better title
 
@@ -415,6 +462,26 @@ public interface ModLoaderAdapter {
     void removeOperator(Object playerObj);
 
     Object createItemEntity(Object levelObj, double x, double y, double z, Object itemStackObj);
+
+    /** The loader's primed blocks, or null while it has none (#2439). */
+    default GrugPrimedBlocks primedBlocks() {
+        return null;
+    }
+
+    /** The loader's AE2 player and entity operations, or null while it has none (#2439). */
+    default GrugEntityAccess entityAccess() {
+        return null;
+    }
+
+    /** The loader's AE2 world operations, or null while it has none (#2439). */
+    default GrugWorldAccess worldAccess() {
+        return null;
+    }
+
+    /** The loader's whole-stack operations, or null while it has none (#2439). */
+    default GrugStacks stacks() {
+        return null;
+    }
 
     Object createItemStack(Object itemObj, double damage, double count);
 
@@ -745,6 +812,16 @@ public interface ModLoaderAdapter {
     }
 
     /**
+     * Test only: turns the player to look the way {@code yaw} and {@code pitch} say, in degrees and
+     * with the signs {@code Player.yaw} and {@code Player.pitch} answer, so a test can place a
+     * block and check the orientation the reference derives from the player's view. The runner puts
+     * the view back when the test ends.
+     */
+    default void setPlayerRotationForTest(double yaw, double pitch) {
+        throw Grug.fatal("TestTickContext.set_player_rotation is not supported on this loader");
+    }
+
+    /**
      * Test only: moves the test player into the dimension {@code dimension} names, which is the key
      * {@link #levelDimension} answers, and answers whether the player is in it afterwards (#2158).
      *
@@ -901,6 +978,14 @@ public interface ModLoaderAdapter {
     /** The Item in a result stack, for {@link #getResultStack} to read. */
     Object getStackItem(Object stackObj);
 
+    /**
+     * The one object {@code equals} compares for an item, on a loader where a name and a stack
+     * answer different objects for the same item.
+     */
+    default Object canonicalItem(Object itemObj) {
+        return itemObj;
+    }
+
     /** The damage of a result stack, for {@link #getResultStack} to read. */
     double getStackDamage(Object stackObj);
 
@@ -941,6 +1026,11 @@ public interface ModLoaderAdapter {
     @GrugGenerated("no world name: a loader that has not added it keeps this default")
     default String levelName(Object levelObj) {
         throw Grug.fatal("Level.name is not supported on this loader");
+    }
+
+    /** One above the highest y a block can be placed at in the level. */
+    default int levelBuildHeight(Object level) {
+        return 256;
     }
 
     /**
@@ -1701,6 +1791,23 @@ public interface ModLoaderAdapter {
     }
 
     /**
+     * The yaw of {@code player} as {@code Player.yaw} answers it: the direction the player faces
+     * around the vertical axis, in degrees, in the game's own convention. Every loader keeps this
+     * number itself, so each reads its own field or getting method rather than deriving one.
+     */
+    default double playerYaw(Object player) {
+        throw Grug.fatal("Player.yaw is not supported on this loader");
+    }
+
+    /**
+     * The pitch of {@code player} as {@code Player.pitch} answers it: how far up or down the player
+     * looks, in degrees, positive looking down as every version of the game keeps it.
+     */
+    default double playerPitch(Object player) {
+        throw Grug.fatal("Player.pitch is not supported on this loader");
+    }
+
+    /**
      * Whether this loader calls a block's {@code placed} export when a player places the block,
      * which is what {@code Test.placed_supported} answers. A loader says so only once its own
      * placement path is wired, so a test skips the check where it is not (#1558). Every loader
@@ -1893,6 +2000,33 @@ public interface ModLoaderAdapter {
         Grug.hostFunctionErrorHappened(
                 Grug.statePtr, "TestTickContext.gui_top: This loader cannot measure a screen yet.");
         return 0.0;
+    }
+
+    /** Test only: the height of the open screen in scaled pixels. */
+    default double screenHeightForTest() {
+        // Silent, because a geometry read asks every measurement at once.
+        return 0.0;
+    }
+
+    /** Test only: the rows the open screen's fitted panel got, 0 for none. */
+    default double terminalRowsForTest() {
+        return 0.0;
+    }
+
+    /** Test only: the item views of the open screen, as the side that owns their data has them. */
+    default java.util.List<net.grug.minecraft.grug.GrugItemView> openItemViews() {
+        return java.util.Collections.emptyList();
+    }
+
+    /** The item an item name names, or null. */
+    default Object itemByName(String name) {
+        for (int index = 0; index < listedItemCount(); index++) {
+            Object item = listedItemByIndex(index);
+            if (name.equals(itemName(item))) {
+                return item;
+            }
+        }
+        return null;
     }
 
     /** Test only: the height of the open container screen's GUI. */
@@ -2208,6 +2342,29 @@ public interface ModLoaderAdapter {
             double endY,
             double endZ);
 
+    /** Whether the frame pass draws {@link net.grug.minecraft.grug.GrugFaceDraw}s. */
+    default boolean drawsFaceOverlays() {
+        return false;
+    }
+
+    /** The player whose client is building a block's mesh, or null where it is for nobody. */
+    default Object meshViewer() {
+        return null;
+    }
+
+    /** How many players have a screen open over this block entity's inventory. */
+    default int viewerCount(Object blockEntity) {
+        Grug.hostFunctionErrorHappened(
+                Grug.statePtr,
+                "BlockEntity.get_viewer_count is not implemented on this loader yet (#2439).");
+        return 0;
+    }
+
+    /** Redstone dust of this colour, given as 0xRRGGBB. Plain dust where a loader has no colour. */
+    default void addColoredDust(Object level, double x, double y, double z, int rgb) {
+        addRedstoneDust(level, x, y, z);
+    }
+
     /**
      * Spawns one redstone dust particle in the client world, as the game's own {@code
      * world.addParticle} does. The game's red is the one a port wants, whatever motion the script
@@ -2454,6 +2611,31 @@ public interface ModLoaderAdapter {
      */
     @GrugGenerated("no container screen: a loader with no client keeps this default")
     default boolean containerTransfer(int category, int recipe, boolean max) {
+        return false;
+    }
+
+    /**
+     * Whether this loader acts on the block declaration {@code method}, one of those that only some
+     * loaders apply so far.
+     */
+    default boolean appliesItemDeclaration(String method) {
+        return false;
+    }
+
+    default boolean appliesBlockDeclaration(String method) {
+        return false;
+    }
+
+    /**
+     * The block an item places, or null when it has no block form or this loader cannot draw it
+     * with draw_block_box yet.
+     */
+    default Object blockOfItem(Object item) {
+        return null;
+    }
+
+    /** Whether this loader draws draw_block_box and draw_decal (#2439). */
+    default boolean drawsBlockBoxesAndDecals() {
         return false;
     }
 }

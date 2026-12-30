@@ -1,0 +1,85 @@
+# PartImportBus on a network with nowhere to put its items (#2439), from Applied Energistics 2
+# rv3-beta-6. calculateMaximumAmountToImport simulates the whole path before it removes anything: it
+# asks the adaptor to remove the items, simulates the insert into the destination, and only removes
+# (and then inserts) what the destination said it would take. A grid with no cell and no writable
+# storage bus has no destination, so the bus removes nothing and the chest is left exactly as it was.
+# The port checks the grid for a handler first, and returns any refused amount to the chest, so the
+# chest's count is unchanged either way.
+step: number = 0
+grid: string = ""
+node: number = 0
+start_tick: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        # An ad hoc network: a cable bus and an import bus, no controller and no storage.
+        level.place_block(x, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x, y, z)
+        level.place_block(x, y, z - 1, "minecraft:chest")
+        _part(ctx, player, level, x, y, z, 2, "grug:me_import_bus")
+        chest: BlockEntity = level.get_block_entity(x, y, z - 1).unwrap()
+        chest.set_item_in_slot(0, item(resource_location("minecraft:oak_planks")), 10)
+        bus: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        bus.set_saved_number("bus_rate_2", 5)
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        node = _slot(store, level, x, y, z)
+        if store.get_list_number("nodes", node, "active") == 0 {
+            ctx.not_done()
+        } else {
+            grid = store.get_list_text("nodes", node, "grid")
+            start_tick = store.get_number("tick_no")
+            step = 2
+            ctx.not_done()
+        }
+    } else if step == 2 {
+        if store.get_number("tick_no") - start_tick < 30 {
+            ctx.not_done()
+        } else {
+            chest: BlockEntity = level.get_block_entity(x, y, z - 1).unwrap()
+            ctx.assert(chest.count_item_in_inventory(item(resource_location("minecraft:oak_planks")), 0) == 10, "An empty network should leave the chest alone.")
+            ctx.assert(_count(store, String.concat("inventory/", grid), "minecraft:oak_planks") == 0, "An empty network should hold no planks.")
+        }
+    }
+}
+
+local _part(ctx: TestTickContext, player: Player, level: Level, x: number, y: number, z: number, side: number, name: string) {
+    ctx.set_held_item(player, item(resource_location(name)))
+    ctx.use_block_face(level, x, y, z, side)
+}
+
+local _count(store: Store, key: string, name: string) number {
+    total: number = 0
+    index: number = 0
+    count: number = store.list_size(key)
+    while index < count {
+        item_opt: Option[Item] = store.get_list_item(key, index, "item")
+        if item_opt.has() and equals(item_opt.unwrap(), item(resource_location(name))) {
+            total = total + store.get_list_number(key, index, "count")
+        }
+        index = index + 1
+    }
+    return total
+}
+
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    dim: string = level.dimension()
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_number(key) - 1
+}

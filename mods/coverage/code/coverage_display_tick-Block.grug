@@ -3,7 +3,8 @@
 # can tell a generator that was not consumed from one that was. While its block entity's "bad" is 1
 # it asks for a particle that does not exist instead, which the game refuses with an error. While
 # "quiet" is 1 it asks for nothing, so a test can read 0 from a block the game did ask
-# (display_tick_particle_toggle-Test).
+# (display_tick_particle_toggle-Test). While "dust" is 1 it asks for one dust particle of its own
+# colour instead.
 export display_tick(ctx: DisplayTickContext, world: Level, x: number, y: number, z: number) {
     be: BlockEntity = world.get_block_entity(x, y, z).unwrap()
     if be.get_saved_number("bad") == 1 {
@@ -11,6 +12,11 @@ export display_tick(ctx: DisplayTickContext, world: Level, x: number, y: number,
         return
     }
     if be.get_saved_number("quiet") == 1 {
+        return
+    }
+
+    if be.get_saved_number("dust") == 1 {
+        ctx.add_dust(x, y + 1, z, Color.rgb(180, 220, 255))
         return
     }
 

@@ -1,0 +1,1758 @@
+# The crafting CPU's one block entity (#2439), shared by the crafting unit, the co-processing unit,
+# the four crafting storage sizes and the crafting monitor, because TileCraftingTile's subclasses
+# differ only in the storage bytes, the co-processor flag and the monitor flag they answer. The
+# reference forms a CPU from a full box of crafting tiles, at most 16 blocks on each axis, with at
+# least one storage tile and no crafting tile touching a face of the box from outside
+# (CraftingCPUCalculator through MBCalculator). A formed tile connects on every side and requires
+# one channel; an unformed one connects on none.
+# The formed flag is block metadata in the reference (BlockCraftingUnit.FLAG_FORMED). The port keeps
+# it as a saved number and asks for a redraw when it changes, because a wave-one block stores no
+# metadata. Each tile recomputes the box on its own neighbour change (the reference's
+# onNeighborBlockChange calls updateMultiBlock), and when the box is valid it writes the formed flag
+# and the box onto every tile in it, as updateTiles does, so one recompute forms the whole CPU. The
+# CPU's total bytes, co-processors and monitors go in a store row keyed by the box's low corner for
+# the job scheduler, and a monitor shows the job of its CPU.
+# The node claims a slot in the store's node table on its first init, writes its facts to that record
+# and marks the graph dirty, so the root rebuilds the component the tile joined. The slot is a saved
+# number on the block entity, so a chunk load rewrites the same record instead of taking a second
+# one.
+export init(ctx: BlockEntityInitContext) {
+    _register()
+    _refresh()
+}
+
+# BlockCraftingUnit.onNeighborBlockChange calls updateMultiBlock, which recalculates the whole box.
+export on_neighbor_change() {
+    _refresh()
+}
+
+# A formed CPU is a channel node with no idle draw, so its tick only beats and publishes zero idle.
+# The tile at the box's low corner also runs the cluster's job loop, because one tile of the box must
+# own it: every tile tick would start the same job several times.
+# RenderBlockCraftingCPU: an unformed tile is its plain cube. A formed one draws each face no other
+# crafting tile covers with its fit texture, a 3 pixel strip of ring along every edge no tile
+# continues, and a ring cube in every corner with no tile on any of its three sides. The monitor's
+# screen is on the face it is oriented to, with the Fluix colour of an unpainted one.
+export render(ctx: RenderContext) {
+    level: Level = me.level()
+    pos: BlockPos = me.block_pos()
+    x: number = pos.x()
+    y: number = pos.y()
+    z: number = pos.z()
+    block: string = level.get_block(x, y, z)
+    if me.get_saved_number("formed") != 1 {
+        _draw_unformed(ctx, block)
+        return
+    }
+    down: bool = _is_tile(x, y - 1, z)
+    up: bool = _is_tile(x, y + 1, z)
+    north: bool = _is_tile(x, y, z - 1)
+    south: bool = _is_tile(x, y, z + 1)
+    west: bool = _is_tile(x - 1, y, z)
+    east: bool = _is_tile(x + 1, y, z)
+    ctx.set_model_texture("f", r"assets/grug/textures/block/me_cpu_unit.png")
+    if block == "grug:me_crafting_coprocessor" {
+        ctx.set_model_texture("f", r"assets/grug/textures/block/me_cpu_coprocessor.png")
+    } else if block == "grug:me_crafting_storage_1k" {
+        ctx.set_model_texture("f", r"assets/grug/textures/block/me_cpu_storage_1k.png")
+    } else if block == "grug:me_crafting_storage_4k" {
+        ctx.set_model_texture("f", r"assets/grug/textures/block/me_cpu_storage_4k.png")
+    } else if block == "grug:me_crafting_storage_16k" {
+        ctx.set_model_texture("f", r"assets/grug/textures/block/me_cpu_storage_16k.png")
+    } else if block == "grug:me_crafting_storage_64k" {
+        ctx.set_model_texture("f", r"assets/grug/textures/block/me_cpu_storage_64k.png")
+    } else if block == "grug:me_crafting_monitor" {
+        ctx.set_model_texture("f", r"assets/grug/textures/block/me_cpu_monitor_side.png")
+    }
+    if not down {
+        _monitor_screen(ctx, block, 0)
+        ctx.draw_model(r"assets/grug/models/block/me_cpu_face_down.json", 0, 0, 0, 0, 0, 0)
+        _monitor_side(ctx, block)
+        if not north {
+            ctx.set_model_texture("s", r"assets/grug/textures/block/me_cpu_ring_long.png")
+            ctx.draw_model(r"assets/grug/models/block/me_cpu_strip_down_north.json", 0, 0, 0, 0, 0, 0)
+        }
+        if not south {
+            ctx.set_model_texture("s", r"assets/grug/textures/block/me_cpu_ring_long.png")
+            ctx.draw_model(r"assets/grug/models/block/me_cpu_strip_down_south.json", 0, 0, 0, 0, 0, 0)
+        }
+        if not west {
+            ctx.set_model_texture("s", r"assets/grug/textures/block/me_cpu_ring_long_rot.png")
+            ctx.draw_model(r"assets/grug/models/block/me_cpu_strip_down_west.json", 0, 0, 0, 0, 0, 0)
+        }
+        if not east {
+            ctx.set_model_texture("s", r"assets/grug/textures/block/me_cpu_ring_long_rot.png")
+            ctx.draw_model(r"assets/grug/models/block/me_cpu_strip_down_east.json", 0, 0, 0, 0, 0, 0)
+        }
+    }
+    if not up {
+        _monitor_screen(ctx, block, 1)
+        ctx.draw_model(r"assets/grug/models/block/me_cpu_face_up.json", 0, 0, 0, 0, 0, 0)
+        _monitor_side(ctx, block)
+        if not north {
+            ctx.set_model_texture("s", r"assets/grug/textures/block/me_cpu_ring_long.png")
+            ctx.draw_model(r"assets/grug/models/block/me_cpu_strip_up_north.json", 0, 0, 0, 0, 0, 0)
+        }
+        if not south {
+            ctx.set_model_texture("s", r"assets/grug/textures/block/me_cpu_ring_long.png")
+            ctx.draw_model(r"assets/grug/models/block/me_cpu_strip_up_south.json", 0, 0, 0, 0, 0, 0)
+        }
+        if not west {
+            ctx.set_model_texture("s", r"assets/grug/textures/block/me_cpu_ring_long_rot.png")
+            ctx.draw_model(r"assets/grug/models/block/me_cpu_strip_up_west.json", 0, 0, 0, 0, 0, 0)
+        }
+        if not east {
+            ctx.set_model_texture("s", r"assets/grug/textures/block/me_cpu_ring_long_rot.png")
+            ctx.draw_model(r"assets/grug/models/block/me_cpu_strip_up_east.json", 0, 0, 0, 0, 0, 0)
+        }
+    }
+    if not north {
+        _monitor_screen(ctx, block, 2)
+        ctx.draw_model(r"assets/grug/models/block/me_cpu_face_north.json", 0, 0, 0, 0, 0, 0)
+        _monitor_side(ctx, block)
+        if not down {
+            ctx.set_model_texture("s", r"assets/grug/textures/block/me_cpu_ring_long.png")
+            ctx.draw_model(r"assets/grug/models/block/me_cpu_strip_north_down.json", 0, 0, 0, 0, 0, 0)
+        }
+        if not up {
+            ctx.set_model_texture("s", r"assets/grug/textures/block/me_cpu_ring_long.png")
+            ctx.draw_model(r"assets/grug/models/block/me_cpu_strip_north_up.json", 0, 0, 0, 0, 0, 0)
+        }
+        if not west {
+            ctx.set_model_texture("s", r"assets/grug/textures/block/me_cpu_ring_long_rot.png")
+            ctx.draw_model(r"assets/grug/models/block/me_cpu_strip_north_west.json", 0, 0, 0, 0, 0, 0)
+        }
+        if not east {
+            ctx.set_model_texture("s", r"assets/grug/textures/block/me_cpu_ring_long_rot.png")
+            ctx.draw_model(r"assets/grug/models/block/me_cpu_strip_north_east.json", 0, 0, 0, 0, 0, 0)
+        }
+    }
+    if not south {
+        _monitor_screen(ctx, block, 3)
+        ctx.draw_model(r"assets/grug/models/block/me_cpu_face_south.json", 0, 0, 0, 0, 0, 0)
+        _monitor_side(ctx, block)
+        if not down {
+            ctx.set_model_texture("s", r"assets/grug/textures/block/me_cpu_ring_long.png")
+            ctx.draw_model(r"assets/grug/models/block/me_cpu_strip_south_down.json", 0, 0, 0, 0, 0, 0)
+        }
+        if not up {
+            ctx.set_model_texture("s", r"assets/grug/textures/block/me_cpu_ring_long.png")
+            ctx.draw_model(r"assets/grug/models/block/me_cpu_strip_south_up.json", 0, 0, 0, 0, 0, 0)
+        }
+        if not west {
+            ctx.set_model_texture("s", r"assets/grug/textures/block/me_cpu_ring_long_rot.png")
+            ctx.draw_model(r"assets/grug/models/block/me_cpu_strip_south_west.json", 0, 0, 0, 0, 0, 0)
+        }
+        if not east {
+            ctx.set_model_texture("s", r"assets/grug/textures/block/me_cpu_ring_long_rot.png")
+            ctx.draw_model(r"assets/grug/models/block/me_cpu_strip_south_east.json", 0, 0, 0, 0, 0, 0)
+        }
+    }
+    if not west {
+        _monitor_screen(ctx, block, 4)
+        ctx.draw_model(r"assets/grug/models/block/me_cpu_face_west.json", 0, 0, 0, 0, 0, 0)
+        _monitor_side(ctx, block)
+        if not down {
+            ctx.set_model_texture("s", r"assets/grug/textures/block/me_cpu_ring_long.png")
+            ctx.draw_model(r"assets/grug/models/block/me_cpu_strip_west_down.json", 0, 0, 0, 0, 0, 0)
+        }
+        if not up {
+            ctx.set_model_texture("s", r"assets/grug/textures/block/me_cpu_ring_long.png")
+            ctx.draw_model(r"assets/grug/models/block/me_cpu_strip_west_up.json", 0, 0, 0, 0, 0, 0)
+        }
+        if not north {
+            ctx.set_model_texture("s", r"assets/grug/textures/block/me_cpu_ring_long_rot.png")
+            ctx.draw_model(r"assets/grug/models/block/me_cpu_strip_west_north.json", 0, 0, 0, 0, 0, 0)
+        }
+        if not south {
+            ctx.set_model_texture("s", r"assets/grug/textures/block/me_cpu_ring_long_rot.png")
+            ctx.draw_model(r"assets/grug/models/block/me_cpu_strip_west_south.json", 0, 0, 0, 0, 0, 0)
+        }
+    }
+    if not east {
+        _monitor_screen(ctx, block, 5)
+        ctx.draw_model(r"assets/grug/models/block/me_cpu_face_east.json", 0, 0, 0, 0, 0, 0)
+        _monitor_side(ctx, block)
+        if not down {
+            ctx.set_model_texture("s", r"assets/grug/textures/block/me_cpu_ring_long.png")
+            ctx.draw_model(r"assets/grug/models/block/me_cpu_strip_east_down.json", 0, 0, 0, 0, 0, 0)
+        }
+        if not up {
+            ctx.set_model_texture("s", r"assets/grug/textures/block/me_cpu_ring_long.png")
+            ctx.draw_model(r"assets/grug/models/block/me_cpu_strip_east_up.json", 0, 0, 0, 0, 0, 0)
+        }
+        if not north {
+            ctx.set_model_texture("s", r"assets/grug/textures/block/me_cpu_ring_long_rot.png")
+            ctx.draw_model(r"assets/grug/models/block/me_cpu_strip_east_north.json", 0, 0, 0, 0, 0, 0)
+        }
+        if not south {
+            ctx.set_model_texture("s", r"assets/grug/textures/block/me_cpu_ring_long_rot.png")
+            ctx.draw_model(r"assets/grug/models/block/me_cpu_strip_east_south.json", 0, 0, 0, 0, 0, 0)
+        }
+    }
+    ctx.set_model_texture("s", r"assets/grug/textures/block/me_cpu_ring.png")
+    if not (down or west or north) {
+        ctx.draw_model(r"assets/grug/models/block/me_cpu_corner_down_west_north.json", 0, 0, 0, 0, 0, 0)
+    }
+    if not (down or west or south) {
+        ctx.draw_model(r"assets/grug/models/block/me_cpu_corner_down_west_south.json", 0, 0, 0, 0, 0, 0)
+    }
+    if not (down or east or north) {
+        ctx.draw_model(r"assets/grug/models/block/me_cpu_corner_down_east_north.json", 0, 0, 0, 0, 0, 0)
+    }
+    if not (down or east or south) {
+        ctx.draw_model(r"assets/grug/models/block/me_cpu_corner_down_east_south.json", 0, 0, 0, 0, 0, 0)
+    }
+    if not (up or west or north) {
+        ctx.draw_model(r"assets/grug/models/block/me_cpu_corner_up_west_north.json", 0, 0, 0, 0, 0, 0)
+    }
+    if not (up or west or south) {
+        ctx.draw_model(r"assets/grug/models/block/me_cpu_corner_up_west_south.json", 0, 0, 0, 0, 0, 0)
+    }
+    if not (up or east or north) {
+        ctx.draw_model(r"assets/grug/models/block/me_cpu_corner_up_east_north.json", 0, 0, 0, 0, 0, 0)
+    }
+    if not (up or east or south) {
+        ctx.draw_model(r"assets/grug/models/block/me_cpu_corner_up_east_south.json", 0, 0, 0, 0, 0, 0)
+    }
+}
+
+# RenderBlockCraftingCPUMonitor: a busy CPU's monitor shows the job's output over the amount still
+# owed, flat on the screen's face.
+export render_frame(ctx: RenderFrameContext) {
+    if me.get_saved_list_size("monitor_job") == 0 {
+        return
+    }
+    item_opt: Option[Item] = me.get_saved_list_item("monitor_job", 0)
+    if not item_opt.has() {
+        return
+    }
+    face: number = me.get_forward()
+    v: number = 0.3
+    icon: number = 0.6
+    if face < 2 {
+        v = 0.7
+        icon = 0.4
+    }
+    ctx.draw_flat_item(item_opt.unwrap(), 0, face, 0.5, icon, 0.4)
+    ctx.draw_text(_wide_form(me.get_saved_number("monitor_count")), face, 0.5, v, 8.0 / 62.0, Color.rgb(0, 0, 0))
+}
+
+export tick() {
+    store: Store = me.get_store()
+    slot: number = _node_ready(store)
+    if slot < 0 {
+        return
+    }
+    store.set_number(_idle_key(slot), 0.0)
+    _flush_returns(store)
+    if me.get_saved_number("formed") == 1 {
+        pos: BlockPos = me.block_pos()
+        centre: Vec3 = pos.center()
+        x: number = Math.floor(centre.x())
+        y: number = Math.floor(centre.y())
+        z: number = Math.floor(centre.z())
+        if x == me.get_saved_number("box_min_x") and y == me.get_saved_number("box_min_y") and z == me.get_saved_number("box_min_z") {
+            _schedule(store, slot)
+        }
+        if me.level().get_block(x, y, z) == "grug:me_crafting_monitor" {
+            _monitor(store)
+        }
+    }
+}
+
+# MBCalculator.calculateMultiblock: grow the box along each axis from this tile while the next
+# position holds a crafting tile, then check the scale, the inside and the faces.
+local _refresh() {
+    store: Store = me.get_store()
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    minx: number = x
+    maxx: number = x
+    miny: number = y
+    maxy: number = y
+    minz: number = z
+    maxz: number = z
+    while _is_tile(minx - 1, y, z) {
+        minx = minx - 1
+    }
+    while _is_tile(minx, miny - 1, z) {
+        miny = miny - 1
+    }
+    while _is_tile(minx, miny, minz - 1) {
+        minz = minz - 1
+    }
+    while _is_tile(maxx + 1, y, z) {
+        maxx = maxx + 1
+    }
+    while _is_tile(maxx, maxy + 1, z) {
+        maxy = maxy + 1
+    }
+    while _is_tile(maxx, maxy, maxz + 1) {
+        maxz = maxz + 1
+    }
+    if _valid(minx, maxx, miny, maxy, minz, maxz) {
+        _form(store, minx, maxx, miny, maxy, minz, maxz)
+    } else {
+        _clear(store)
+    }
+}
+
+# CraftingCPUCalculator.checkMultiblockScale, verifyInternalStructure and verifyUnownedRegion: the
+# span is at most 16 on every axis, every position in the box is a crafting tile, one of them is a
+# storage tile, and no crafting tile touches a face from outside.
+local _valid(minx: number, maxx: number, miny: number, maxy: number, minz: number, maxz: number) bool {
+    if maxx - minx > 16.0 or maxy - miny > 16.0 or maxz - minz > 16.0 {
+        return false
+    }
+    storage: bool = false
+    px: number = minx
+    while px <= maxx {
+        py: number = miny
+        while py <= maxy {
+            pz: number = minz
+            while pz <= maxz {
+                block: string = me.level().get_block(px, py, pz)
+                if not _is_tile_name(block) {
+                    return false
+                }
+                if _storage_bytes(block) > 0 {
+                    storage = true
+                }
+                pz = pz + 1
+            }
+            py = py + 1
+        }
+        px = px + 1
+    }
+    if not storage {
+        return false
+    }
+    return not _outside_has_tile(minx, maxx, miny, maxy, minz, maxz)
+}
+
+local _outside_has_tile(minx: number, maxx: number, miny: number, maxy: number, minz: number, maxz: number) bool {
+    py: number = miny
+    while py <= maxy {
+        pz: number = minz
+        while pz <= maxz {
+            if _is_tile(minx - 1, py, pz) or _is_tile(maxx + 1, py, pz) {
+                return true
+            }
+            pz = pz + 1
+        }
+        py = py + 1
+    }
+    px: number = minx
+    while px <= maxx {
+        pz: number = minz
+        while pz <= maxz {
+            if _is_tile(px, miny - 1, pz) or _is_tile(px, maxy + 1, pz) {
+                return true
+            }
+            pz = pz + 1
+        }
+        px = px + 1
+    }
+    px = minx
+    while px <= maxx {
+        py = miny
+        while py <= maxy {
+            if _is_tile(px, py, minz - 1) or _is_tile(px, py, maxz + 1) {
+                return true
+            }
+            py = py + 1
+        }
+        px = px + 1
+    }
+    return false
+}
+
+# CraftingCPUCalculator.updateTiles and updateMeta: every tile of the box gets the formed flag, the
+# box it belongs to and the all-sides connection a formed tile has, and the box's totals are written
+# for the job scheduler.
+local _form(store: Store, minx: number, maxx: number, miny: number, maxy: number, minz: number, maxz: number) {
+    bytes: number = 0
+    coprocessors: number = 0
+    monitors: number = 0
+    name: string = ""
+    px: number = minx
+    while px <= maxx {
+        py: number = miny
+        while py <= maxy {
+            pz: number = minz
+            while pz <= maxz {
+                block: string = me.level().get_block(px, py, pz)
+                bytes = bytes + _storage_bytes(block)
+                if block == "grug:me_crafting_coprocessor" {
+                    coprocessors = coprocessors + 1
+                }
+                if block == "grug:me_crafting_monitor" {
+                    monitors = monitors + 1
+                }
+                found: Option[BlockEntity] = me.level().get_block_entity(px, py, pz)
+                if found.has() {
+                    tile: BlockEntity = found.unwrap()
+                    _mark(tile, minx, maxx, miny, maxy, minz, maxz)
+                    # CraftingCPUCluster.updateName: the named tiles' names, joined by spaces.
+                    custom: Option[string] = tile.get_custom_name()
+                    if custom.has() {
+                        if name != "" {
+                            name = String.concat(name, " ")
+                        }
+                        name = String.concat(name, custom.unwrap())
+                    }
+                }
+                pz = pz + 1
+            }
+            py = py + 1
+        }
+        px = px + 1
+    }
+    key: string = _cpu_key(me.level().dimension(), minx, miny, minz)
+    if store.list_size(key) == 0 {
+        store.list_append(key)
+        store.set_list_number(key, 0, "busy", 0)
+        store.set_list_number(key, 0, "job_live", 0)
+        store.set_list_number(key, 0, "job_count", 0)
+        store.set_list_number(key, 0, "job_crafts", 0)
+        store.set_list_number(key, 0, "job_started", 0)
+        store.set_list_number(key, 0, "job_tick", store.get_number("tick_no"))
+    } else if store.get_list_number(key, 0, "bytes") != bytes or store.get_list_number(key, 0, "coprocessors") != coprocessors or store.get_list_number(key, 0, "max_x") != maxx or store.get_list_number(key, 0, "max_y") != maxy or store.get_list_number(key, 0, "max_z") != maxz {
+        # The reference destroys and re-creates the cluster when the box changes, which cancels its
+        # job. A re-form of the same box keeps the job, so a neighbour change alone does not lose it.
+        _cancel_job(store, key)
+    }
+    store.set_list_text(key, 0, "name", name)
+    store.set_list_number(key, 0, "formed", 1)
+    store.set_list_number(key, 0, "bytes", bytes)
+    store.set_list_number(key, 0, "coprocessors", coprocessors)
+    store.set_list_number(key, 0, "monitors", monitors)
+    store.set_list_number(key, 0, "min_x", minx)
+    store.set_list_number(key, 0, "max_x", maxx)
+    store.set_list_number(key, 0, "min_y", miny)
+    store.set_list_number(key, 0, "max_y", maxy)
+    store.set_list_number(key, 0, "min_z", minz)
+    store.set_list_number(key, 0, "max_z", maxz)
+}
+
+local _mark(tile: BlockEntity, minx: number, maxx: number, miny: number, maxy: number, minz: number, maxz: number) {
+    # A tile that joins a box with a different low corner leaves the old box's totals behind, so the
+    # old row goes with the old box.
+    if tile.get_saved_number("has_box") == 1 and tile.get_saved_number("formed") == 1 {
+        old_x: number = tile.get_saved_number("box_min_x")
+        old_y: number = tile.get_saved_number("box_min_y")
+        old_z: number = tile.get_saved_number("box_min_z")
+        if old_x != minx or old_y != miny or old_z != minz {
+            # A box that moved its low corner is a new cluster, so the old one is destroyed: its
+            # job is cancelled before its row leaves the store.
+            old: string = _cpu_key(tile.level().dimension(), old_x, old_y, old_z)
+            if tile.get_store().list_size(old) > 0 {
+                _cancel_job(tile.get_store(), old)
+                tile.get_store().remove(old)
+            }
+        }
+    }
+    if tile.get_saved_number("formed") != 1 {
+        tile.set_saved_number("formed", 1)
+        tile.redraw()
+    }
+    # Every saved number set marks the block entity changed, which sends its data to a client and
+    # keeps the chunk from unloading, so a value the tile already holds is not written again.
+    if tile.get_saved_number("has_box") != 1 {
+        tile.set_saved_number("has_box", 1)
+    }
+    if tile.get_saved_number("box_min_x") != minx {
+        tile.set_saved_number("box_min_x", minx)
+    }
+    if tile.get_saved_number("box_max_x") != maxx {
+        tile.set_saved_number("box_max_x", maxx)
+    }
+    if tile.get_saved_number("box_min_y") != miny {
+        tile.set_saved_number("box_min_y", miny)
+    }
+    if tile.get_saved_number("box_max_y") != maxy {
+        tile.set_saved_number("box_max_y", maxy)
+    }
+    if tile.get_saved_number("box_min_z") != minz {
+        tile.set_saved_number("box_min_z", minz)
+    }
+    if tile.get_saved_number("box_max_z") != maxz {
+        tile.set_saved_number("box_max_z", maxz)
+    }
+    _set_sides(tile, 63)
+}
+
+# MBCalculator.disconnect: a tile that no longer forms clears the box it was last part of, so a tile
+# far from the block that broke is cleared too.
+local _clear(store: Store) {
+    has: number = me.get_saved_number("has_box")
+    if has != 0 {
+        minx: number = me.get_saved_number("box_min_x")
+        maxx: number = me.get_saved_number("box_max_x")
+        miny: number = me.get_saved_number("box_min_y")
+        maxy: number = me.get_saved_number("box_max_y")
+        minz: number = me.get_saved_number("box_min_z")
+        maxz: number = me.get_saved_number("box_max_z")
+        px: number = minx
+        while px <= maxx {
+            py: number = miny
+            while py <= maxy {
+                pz: number = minz
+                while pz <= maxz {
+                    found: Option[BlockEntity] = me.level().get_block_entity(px, py, pz)
+                    if found.has() {
+                        tile: BlockEntity = found.unwrap()
+                        if tile.get_saved_number("formed") != 0 {
+                            tile.set_saved_number("formed", 0)
+                            tile.redraw()
+                        }
+                        tile.set_saved_number("has_box", 0)
+                        _set_sides(tile, 0)
+                    }
+                    pz = pz + 1
+                }
+                py = py + 1
+            }
+            px = px + 1
+        }
+        gone: string = _cpu_key(me.level().dimension(), minx, miny, minz)
+        if store.list_size(gone) > 0 {
+            _cancel_job(store, gone)
+            store.remove(gone)
+        }
+    }
+    if me.get_saved_number("formed") != 0 {
+        me.set_saved_number("formed", 0)
+        me.redraw()
+    }
+    me.set_saved_number("has_box", 0)
+    _set_sides(me, 0)
+}
+
+local _set_sides(tile: BlockEntity, sides: number) {
+    slot_plus_one: number = tile.get_saved_number("node_slot")
+    if slot_plus_one == 0 {
+        return
+    }
+    store: Store = tile.get_store()
+    slot: number = slot_plus_one - 1
+    if store.get_list_number("nodes", slot, "sides") != sides {
+        store.set_list_number("nodes", slot, "sides", sides)
+        store.set_number("dirty", 1)
+    }
+}
+
+local _is_tile(x: number, y: number, z: number) bool {
+    return _is_tile_name(me.level().get_block(x, y, z))
+}
+
+# TileCraftingTile.isValidTile: every one of the seven crafting blocks is a TileCraftingTile, so the
+# unit, the co-processor, the four storage sizes and the monitor can all stand in a CPU.
+local _is_tile_name(block: string) bool {
+    return block == "grug:me_crafting_unit" or block == "grug:me_crafting_coprocessor" or block == "grug:me_crafting_storage_1k" or block == "grug:me_crafting_storage_4k" or block == "grug:me_crafting_storage_16k" or block == "grug:me_crafting_storage_64k" or block == "grug:me_crafting_monitor"
+}
+
+# TileCraftingStorageTile.getStorageBytes: 1k, 4k, 16k and 64k kilobytes, and nothing for the tiles
+# that are not storage.
+local _storage_bytes(block: string) number {
+    if block == "grug:me_crafting_storage_1k" {
+        return 1024.0
+    }
+    if block == "grug:me_crafting_storage_4k" {
+        return 4096.0
+    }
+    if block == "grug:me_crafting_storage_16k" {
+        return 16384.0
+    }
+    if block == "grug:me_crafting_storage_64k" {
+        return 65536.0
+    }
+    return 0.0
+}
+
+local _cpu_key(dim: string, x: number, y: number, z: number) string {
+    key: string = String.concat("cpu/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return key
+}
+
+# The node's slot when the world still answers at its position, or -1 when it does not, with the
+# loaded flag and the beat the root reads. A node that comes back marks the graph dirty.
+local _node_ready(store: Store) number {
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    present: Option[BlockEntity] = me.level().get_block_entity(x, y, z)
+    if not present.has() {
+        return -1
+    }
+    slot: number = me.get_saved_number("node_slot") - 1
+    if slot < 0 {
+        return -1
+    }
+    if store.get_list_number("nodes", slot, "loaded") == 0 {
+        store.set_number("dirty", 1)
+    }
+    store.set_list_number("nodes", slot, "loaded", 1)
+    store.set_number(_beat_key(slot), store.get_number("tick_no") + 1)
+    return slot
+}
+
+local _beat_key(slot: number) string {
+    return String.concat("beat/", String.from_number(slot))
+}
+
+local _idle_key(slot: number) string {
+    return String.concat("idle/", String.from_number(slot))
+}
+
+local _register() {
+    store: Store = me.get_store()
+    pos: BlockPos = me.block_pos()
+    centre: Vec3 = pos.center()
+    x: number = Math.floor(centre.x())
+    y: number = Math.floor(centre.y())
+    z: number = Math.floor(centre.z())
+    dim: string = me.level().dimension()
+    slot_plus_one: number = me.get_saved_number("node_slot")
+    slot: number = slot_plus_one - 1
+    if slot_plus_one == 0 {
+        slot = _claim_slot(store)
+        me.set_saved_number("node_slot", slot + 1)
+    }
+    store.set_list_number("nodes", slot, "alive", 1)
+    store.set_list_number("nodes", slot, "x", x)
+    store.set_list_number("nodes", slot, "y", y)
+    store.set_list_number("nodes", slot, "z", z)
+    store.set_list_text("nodes", slot, "dim", dim)
+    store.set_list_number("nodes", slot, "controller", 0)
+    # TileCraftingTile's proxy flags are MULTIBLOCK and REQUIRE_CHANNEL: one channel.
+    store.set_list_number("nodes", slot, "require", 1)
+    store.set_list_number("nodes", slot, "colour", 16)
+    store.set_list_number("nodes", slot, "max_channels", 8)
+    store.set_list_number("nodes", slot, "sides", 0)
+    store.set_list_number("nodes", slot, "channels", 0)
+    store.set_list_number("nodes", slot, "active", 0)
+    store.set_number(_at_key(dim, x, y, z), slot + 1)
+    store.set_number("dirty", 1)
+}
+
+local _claim_slot(store: Store) number {
+    index: number = 0
+    count: number = store.list_size("nodes")
+    while index < count {
+        if store.get_list_number("nodes", index, "alive") == 0 {
+            return index
+        }
+        index = index + 1
+    }
+    slot: number = store.get_number("next_node")
+    store.set_number("next_node", slot + 1)
+    _grow(store, slot)
+    return slot
+}
+
+local _grow(store: Store, slot: number) {
+    while store.list_size("nodes") <= slot {
+        store.list_append("nodes")
+    }
+}
+
+local _at_key(dim: string, x: number, y: number, z: number) string {
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return key
+}
+
+# CraftingCPUCluster's job loop. A CPU is idle or busy with one job, as submitJob leaves it. The job
+# is a request the crafting grid posted for an item, and the CPU crafts it from the highest-priority
+# encoded pattern an interface of its grid offers for that output. It charges a byte total of
+# 8 for the job, 8 per input type of each pattern and one per craft, extracts each craft's inputs
+# through the network item service, has an interface push them, and counts the outputs as they arrive
+# back in the network. An ingredient the network does not hold is crafted first from a further
+# pattern; the steps run one after another, where the reference runs independent ones side by side,
+# which is a deviation. The co-processor count plus one bounds the
+# crafts started in a tick over the reference's three-tick window, and a craft pays its input count in
+# grid power, which arrives as the core node's fill.
+local _schedule(store: Store, slot: number) {
+    key: string = _box_key()
+    if store.list_size(key) == 0 {
+        return
+    }
+    credit: number = me.get_saved_number("cpu_credit")
+    fill: number = store.get_number(_fill_key(slot))
+    if fill > 0 {
+        credit = credit + fill
+        store.set_number(_fill_key(slot), 0.0)
+    }
+    _follow_grid(store, key, slot)
+    _announce(store, key, slot)
+    if store.get_list_number(key, 0, "cancel") != 0 {
+        _cancel_requested(store, key)
+    }
+    _finish_ops(store, key)
+    _collect(store, key)
+    _advance(store, key)
+    if store.get_list_number(key, 0, "busy") == 0 {
+        _claim(store, key, slot)
+    }
+    if store.get_list_number(key, 0, "busy") != 0 {
+        credit = _run(store, key, credit)
+    }
+    me.set_saved_number("cpu_credit", credit)
+    _publish_draw(store, key, slot, credit)
+}
+
+# The grid's CPU list, which the confirm and status screens read, as CraftingGridCache.getCpus
+# gives them: each running CPU writes its node and the tick.
+local _announce(store: Store, key: string, slot: number) {
+    index: number = 0
+    while index < store.list_size("cpus") {
+        if store.get_list_text("cpus", index, "key") == key {
+            break
+        }
+        index = index + 1
+    }
+    if index == store.list_size("cpus") {
+        store.list_append("cpus")
+        store.set_list_text("cpus", index, "key", key)
+    }
+    store.set_list_number("cpus", index, "node", slot)
+    store.set_list_number("cpus", index, "seen", store.get_number("tick_no"))
+}
+
+# The status screen's Cancel button (CraftingCPUCluster.cancel).
+local _cancel_requested(store: Store, key: string) {
+    _cancel_job(store, key)
+    store.set_list_number(key, 0, "cancel", 0)
+}
+
+# Uses the answers to last tick's requests and pushes. A craft whose inputs were only partly
+# extracted, or that no interface could take, puts them back, which is the reference putting its
+# crafting grid back when a pattern cannot be built or pushed.
+local _finish_ops(store: Store, key: string) {
+    ops: string = _ops_key(key)
+    index: number = 0
+    while index < store.list_size(ops) {
+        tag: number = store.get_list_number(ops, index, "tag")
+        reqs: string = _req_key(key, tag)
+        if store.get_list_number(ops, index, "stage") == 0 {
+            ready: bool = true
+            enough: bool = true
+            i: number = 0
+            while i < store.list_size(reqs) {
+                request: number = store.get_list_number(reqs, i, "tag")
+                if store.get_number(_res_key("res_done", request)) == 0 {
+                    ready = false
+                    break
+                }
+                if store.get_number(_res_key("res_ext", request)) < store.get_list_number(reqs, i, "count") {
+                    enough = false
+                }
+                i = i + 1
+            }
+            if not ready {
+                index = index + 1
+                continue
+            }
+            row: number = _provider(store, key, store.get_list_text(key, 0, "job_grid"))
+            if enough and row >= 0 {
+                _post_push(store, key, row, tag)
+                store.set_list_number(ops, index, "stage", 1)
+                index = index + 1
+                continue
+            }
+        } else {
+            done: number = store.get_number(_res_key("push_done", tag))
+            if done == 0 {
+                index = index + 1
+                continue
+            }
+            if done == 1 {
+                store.remove(reqs)
+                store.list_remove(ops, index)
+                continue
+            }
+            _expect(store, key, -1)
+        }
+        _put_back(store, key, reqs)
+        store.set_list_number(key, 0, "job_started", store.get_list_number(key, 0, "job_started") - 1)
+        store.remove(reqs)
+        store.list_remove(ops, index)
+    }
+}
+
+# Hands one craft to the interface that offers the pattern, and starts waiting for its outputs.
+local _post_push(store: Store, key: string, row: number, tag: number) {
+    _copy_rows(store, _cells_key(key), _res_key("push_in", tag))
+    _copy_rows(store, _outputs_key(key), _res_key("push_out", tag))
+    queue: string = String.concat("push/", String.from_number(store.get_list_number("patterns", row, "node")))
+    queue = String.concat(queue, "/")
+    queue = String.concat(queue, String.from_number(store.get_list_number("patterns", row, "side")))
+    at: number = store.list_append(queue)
+    store.set_list_number(queue, at, "tag", tag)
+    store.set_list_number(queue, at, "crafting", store.get_list_number(key, 0, "job_crafting"))
+    ops: string = _ops_key(key)
+    index: number = 0
+    while index < store.list_size(ops) {
+        if store.get_list_number(ops, index, "tag") == tag {
+            store.set_list_text(ops, index, "queue", queue)
+        }
+        index = index + 1
+    }
+    _expect(store, key, 1)
+}
+
+# CraftingCPUCluster.waitingFor: the outputs a pushed pattern owes, which the root ticks off as they
+# are inserted into the network.
+local _expect(store: Store, key: string, sign: number) {
+    outputs: string = _outputs_key(key)
+    index: number = 0
+    while index < store.list_size(outputs) {
+        made: Option[ItemStack] = _row_of(store, outputs, index)
+        if made.has() {
+            row: number = _waiting_row(store, key, made.unwrap())
+            if row < 0 {
+                row = store.list_append("waiting")
+                store.set_list_text("waiting", row, "cpu", key)
+                store.set_list_text("waiting", row, "grid", store.get_list_text(key, 0, "job_grid"))
+                _name_row(store, "waiting", row, made.unwrap())
+            }
+            store.set_list_number("waiting", row, "count", store.get_list_number("waiting", row, "count") + sign * store.get_list_number(outputs, index, "count"))
+        }
+        index = index + 1
+    }
+}
+
+local _waiting_row(store: Store, key: string, want: ItemStack) number {
+    index: number = 0
+    while index < store.list_size("waiting") {
+        if store.get_list_text("waiting", index, "cpu") == key and _is_row(store, "waiting", index, want) {
+            return index
+        }
+        index = index + 1
+    }
+    return -1
+}
+
+# The arrivals the root counted: the job's own output counts against the request.
+local _collect(store: Store, key: string) {
+    if store.get_list_number(key, 0, "busy") == 0 {
+        return
+    }
+    index: number = store.list_size("waiting") - 1
+    while index >= 0 {
+        if store.get_list_text("waiting", index, "cpu") == key {
+            got: number = store.get_list_number("waiting", index, "got")
+            job: Option[ItemStack] = store.get_list_stack(key, 0, "job_stack")
+            if got > 0 and job.has() and _is_row(store, "waiting", index, job.unwrap()) {
+                store.set_list_number(key, 0, "job_count", Math.max(store.get_list_number(key, 0, "job_count") - got, 0))
+                store.set_list_number(key, 0, "job_done", store.get_list_number(key, 0, "job_done") + got)
+            }
+            store.set_list_number("waiting", index, "got", 0)
+            if store.get_list_number("waiting", index, "count") <= 0 {
+                store.list_remove("waiting", index)
+            }
+        }
+        index = index - 1
+    }
+    if store.get_list_number(key, 0, "job_count") <= 0 {
+        _cancel_job(store, key)
+    }
+}
+
+# CraftingGridCache.getCraftingCPU: the CPU takes the grid's first open request when it is active
+# and its storage holds the job's byte total. A request no recipe can make is dropped, because no
+# CPU will ever take it; one whose byte total is too large stays for a bigger CPU.
+local _claim(store: Store, key: string, slot: number) {
+    grid: string = store.get_list_text("nodes", slot, "grid")
+    if grid == "" or store.get_list_number("nodes", slot, "active") == 0 {
+        return
+    }
+    index: number = 0
+    while index < store.list_size("craft_request") {
+        chosen: string = store.get_list_text("craft_request", index, "cpu")
+        if store.get_list_text("craft_request", index, "grid") == grid and (chosen == "" or chosen == key) {
+            want: Option[ItemStack] = _row_of(store, "craft_request", index)
+            count: number = store.get_list_number("craft_request", index, "count")
+            if want.has() and count > 0 {
+                if _begin(store, key, grid, want.unwrap(), count) {
+                    store.list_remove("craft_request", index)
+                    return
+                }
+                if store.list_size("craft_result") > 0 and store.get_list_number("craft_result", 0, "status") == 0 {
+                    store.list_remove("craft_request", index)
+                    return
+                }
+            }
+        }
+        index = index + 1
+    }
+}
+
+# CraftingCPUCluster.submitJob: no job while busy, and the job's byte total must fit the box's
+# storage. The job is the reference's crafting tree flattened into steps, the ingredients' patterns
+# first and the requested item's pattern last, and the CPU runs one step at a time.
+local _begin(store: Store, key: string, grid: string, want: ItemStack, count: number) bool {
+    if _pattern_for(store, grid, want, String.concat("cpu_none/", key)) < 0 {
+        _result(store, want, 0)
+        return false
+    }
+    _cancel_job(store, key)
+    store.remove(_sim_key(key))
+    store.set_list_number(key, 0, "plan_bytes", 8)
+    _plan(store, key, grid, want, count, 0)
+    store.remove(_sim_key(key))
+    if store.get_list_number(key, 0, "bytes") < store.get_list_number(key, 0, "plan_bytes") {
+        _remove_steps(store, key)
+        _result(store, want, 2)
+        return false
+    }
+    store.set_list_number(key, 0, "busy", 1)
+    store.set_list_number(key, 0, "job_live", 1)
+    store.set_list_number(key, 0, "job_count", count)
+    store.set_list_number(key, 0, "job_done", 0)
+    store.set_list_item(key, 0, "job_item", want.item())
+    store.set_list_number(key, 0, "job_damage", want.damage())
+    store.set_list_stack(key, 0, "job_stack", want)
+    store.set_list_text(key, 0, "job_grid", grid)
+    store.set_list_number(key, 0, "used_0", 0)
+    store.set_list_number(key, 0, "used_1", 0)
+    store.set_list_number(key, 0, "used_2", 0)
+    _load_step(store, key, 0)
+    _result(store, want, 1)
+    return true
+}
+
+# CraftingTreeNode.request: what the network holds is taken first, except for the requested item
+# itself, and the rest is crafted by the highest-priority pattern that does not lead back to an item
+# already being made higher up the tree. An ingredient with no such pattern is left for the step to
+# wait for. "cpu_chain" holds the items being made above this node, and "cpu_sim" what the plan has
+# already taken from the network or will have left over.
+local _plan(store: Store, key: string, grid: string, want: ItemStack, count: number, depth: number) {
+    left: number = count
+    if depth > 0 {
+        used: number = Math.min(Math.max(_inventory(store, grid, want) + _sim(store, key, want), 0), count)
+        _sim_add(store, key, want, -used)
+        left = count - used
+    }
+    if left <= 0 {
+        return
+    }
+    chain: string = String.concat("cpu_chain/", key)
+    if depth == 0 {
+        store.remove(chain)
+    }
+    row: number = _pattern_for(store, grid, want, chain)
+    if row < 0 {
+        return
+    }
+    outputs: string = _pattern_key("pat_out", store, row)
+    cells: string = _pattern_key("pat_in", store, row)
+    anchor: number = store.get_list_number("patterns", row, "node")
+    crafting: number = store.get_list_number("patterns", row, "crafting")
+    out: number = _yield(store, outputs, want)
+    crafts: number = Math.ceil(left / out)
+    swapped: string = String.concat(String.concat("cpu_sub/", key), String.from_number(depth))
+    if store.get_list_number("patterns", row, "substitute") != 0 {
+        _substitute(store, key, grid, cells, swapped, crafts)
+        cells = swapped
+    }
+    condensed: string = String.concat(String.concat("cpu_try/", key), String.from_number(depth))
+    _condense(store, cells, condensed)
+    store.set_list_number(key, 0, "plan_bytes", store.get_list_number(key, 0, "plan_bytes") + 8 * store.list_size(condensed) + crafts)
+    at: number = store.list_append(chain)
+    _name_row(store, chain, at, want)
+    index: number = 0
+    while index < store.list_size(condensed) {
+        input: ItemStack = _row_of(store, condensed, index).unwrap()
+        _plan(store, key, grid, input, store.get_list_number(condensed, index, "count") * crafts, depth + 1)
+        index = index + 1
+    }
+    store.remove(condensed)
+    store.list_remove(chain, at)
+    _sim_add(store, key, want, crafts * out - left)
+    steps: string = _steps_key(key)
+    step: number = store.list_append(steps)
+    store.set_list_number(steps, step, "crafts", crafts)
+    store.set_list_number(steps, step, "crafting", crafting)
+    store.set_list_number(steps, step, "anchor", anchor)
+    _copy_rows(store, cells, _step_key("cpu_step_in", key, step))
+    _copy_rows(store, outputs, _step_key("cpu_step_out", key, step))
+    store.remove(swapped)
+}
+
+# CraftingTreeNode with substitution on: a cell whose listed item the network is short of takes an
+# equivalent it holds enough of.
+local _substitute(store: Store, key: string, grid: string, cells: string, into: string, crafts: number) {
+    _copy_rows(store, cells, into)
+    cell: number = 0
+    while cell < store.list_size(into) {
+        listed: Option[ItemStack] = _row_of(store, into, cell)
+        # A cell with data takes that data alone.
+        if listed.has() and store.get_list_number(into, cell, "count") > 0 and not store.get_list_stack(into, cell, "stack").has() {
+            want: ItemStack = listed.unwrap()
+            need: number = crafts * (_cells_before(store, into, cell, want) + 1)
+            if _inventory(store, grid, want) + _sim(store, key, want) < need {
+                _swap(store, key, grid, into, cell, want, crafts)
+            }
+        }
+        cell = cell + 1
+    }
+}
+
+local _cells_before(store: Store, cells: string, cell: number, want: ItemStack) number {
+    index: number = 0
+    total: number = 0
+    while index < cell {
+        if _is_row(store, cells, index, want) {
+            total = total + 1
+        }
+        index = index + 1
+    }
+    return total
+}
+
+local _swap(store: Store, key: string, grid: string, cells: string, cell: number, want: ItemStack, crafts: number) {
+    stock: string = String.concat("inventory/", grid)
+    index: number = 0
+    while index < store.list_size(stock) {
+        item_opt: Option[Item] = store.get_list_item(stock, index, "item")
+        if item_opt.has() {
+            held_damage: number = store.get_list_number(stock, index, "damage")
+            held: ItemStack = item_stack(item_opt.unwrap(), held_damage, 1)
+            need: number = crafts * (_cells_before(store, cells, cell, held) + 1)
+            if ore_matches(want.item(), want.damage(), item_opt.unwrap(), held_damage) and _inventory(store, grid, held) + _sim(store, key, held) >= need {
+                store.set_list_item(cells, cell, "item", item_opt.unwrap())
+                store.set_list_number(cells, cell, "damage", held_damage)
+                return
+            }
+        }
+        index = index + 1
+    }
+}
+
+# Puts one step's pattern into the rows the job loop runs from.
+local _load_step(store: Store, key: string, step: number) {
+    steps: string = _steps_key(key)
+    _copy_rows(store, _step_key("cpu_step_in", key, step), _cells_key(key))
+    _copy_rows(store, _step_key("cpu_step_out", key, step), _outputs_key(key))
+    _condense(store, _cells_key(key), _inputs_key(key))
+    store.set_list_number(key, 0, "job_step", step)
+    store.set_list_number(key, 0, "job_crafts", store.get_list_number(steps, step, "crafts"))
+    store.set_list_number(key, 0, "job_started", 0)
+    store.set_list_number(key, 0, "job_crafting", store.get_list_number(steps, step, "crafting"))
+    # The pattern's interface stays in the network of the job, so it says where a returned stack
+    # goes after a split or a rebuild has given that network a new grid id.
+    store.set_list_number(key, 0, "job_anchor", store.get_list_number(steps, step, "anchor"))
+}
+
+# Moves on once every craft of the step has been pushed and every output it owes has arrived.
+local _advance(store: Store, key: string) {
+    if store.get_list_number(key, 0, "busy") == 0 {
+        return
+    }
+    step: number = store.get_list_number(key, 0, "job_step")
+    if step + 1 >= store.list_size(_steps_key(key)) or store.get_list_number(key, 0, "job_started") < store.get_list_number(key, 0, "job_crafts") or store.list_size(_ops_key(key)) > 0 {
+        return
+    }
+    index: number = 0
+    while index < store.list_size("waiting") {
+        if store.get_list_text("waiting", index, "cpu") == key {
+            return
+        }
+        index = index + 1
+    }
+    _load_step(store, key, step + 1)
+}
+
+local _remove_steps(store: Store, key: string) {
+    steps: string = _steps_key(key)
+    index: number = 0
+    while index < store.list_size(steps) {
+        store.remove(_step_key("cpu_step_in", key, index))
+        store.remove(_step_key("cpu_step_out", key, index))
+        index = index + 1
+    }
+    store.remove(steps)
+}
+
+local _sim(store: Store, key: string, want: ItemStack) number {
+    sim: string = _sim_key(key)
+    index: number = 0
+    while index < store.list_size(sim) {
+        if _is_row(store, sim, index, want) {
+            return store.get_list_number(sim, index, "count")
+        }
+        index = index + 1
+    }
+    return 0
+}
+
+local _sim_add(store: Store, key: string, want: ItemStack, count: number) {
+    if count != 0 {
+        _input_add(store, _sim_key(key), want, count)
+    }
+}
+
+local _sim_key(key: string) string {
+    return String.concat("cpu_sim/", key)
+}
+
+local _steps_key(key: string) string {
+    return String.concat("cpu_steps/", key)
+}
+
+local _step_key(prefix: string, key: string, step: number) string {
+    name: string = String.concat(String.concat(prefix, "/"), key)
+    name = String.concat(name, "/")
+    return String.concat(name, String.from_number(step))
+}
+
+# CraftingGridCache.getCraftingFor: the highest-priority offered pattern that makes the item, of
+# those that neither take nor make an item in "chain" (CraftingTreeNode.notRecursive).
+local _pattern_for(store: Store, grid: string, want: ItemStack, chain: string) number {
+    best: number = -1
+    index: number = 0
+    while index < store.list_size("patterns") {
+        if _offered(store, grid, index) and _yield(store, _pattern_key("pat_out", store, index), want) > 0 and not _recursive(store, index, chain) {
+            if best < 0 or store.get_list_number("patterns", index, "priority") > store.get_list_number("patterns", best, "priority") {
+                best = index
+            }
+        }
+        index = index + 1
+    }
+    return best
+}
+
+local _recursive(store: Store, row: number, chain: string) bool {
+    index: number = 0
+    while index < store.list_size(chain) {
+        made: ItemStack = _row_of(store, chain, index).unwrap()
+        if _yield(store, _pattern_key("pat_in", store, row), made) > 0 or _yield(store, _pattern_key("pat_out", store, row), made) > 0 {
+            return true
+        }
+        index = index + 1
+    }
+    return false
+}
+
+# The interface that takes the job's next craft: one offering the same pattern that is not still
+# sending the last one, highest priority first (CraftingGridCache.getMediums).
+local _provider(store: Store, key: string, grid: string) number {
+    best: number = -1
+    index: number = 0
+    while index < store.list_size("patterns") {
+        if _offered(store, grid, index) and store.get_list_number("patterns", index, "busy") == 0 and store.get_list_number("patterns", index, "crafting") == store.get_list_number(key, 0, "job_crafting") {
+            if _takes(store, index, _cells_key(key)) and _same_rows(store, _pattern_key("pat_out", store, index), _outputs_key(key)) {
+                if best < 0 or store.get_list_number("patterns", index, "priority") > store.get_list_number("patterns", best, "priority") {
+                    best = index
+                }
+            }
+        }
+        index = index + 1
+    }
+    return best
+}
+
+# Whether the offered pattern takes what the job's cells hold: the listed items, or with
+# substitution on an equivalent of each.
+local _takes(store: Store, row: number, cells: string) bool {
+    listed: string = _pattern_key("pat_in", store, row)
+    if store.get_list_number("patterns", row, "substitute") == 0 {
+        return _same_rows(store, listed, cells)
+    }
+    if store.list_size(listed) != store.list_size(cells) {
+        return false
+    }
+    index: number = 0
+    while index < store.list_size(listed) {
+        first: Option[Item] = store.get_list_item(listed, index, "item")
+        second: Option[Item] = store.get_list_item(cells, index, "item")
+        if store.get_list_number(listed, index, "count") != store.get_list_number(cells, index, "count") or first.has() != second.has() {
+            return false
+        }
+        if first.has() and (store.get_list_stack(listed, index, "stack").has() or store.get_list_stack(cells, index, "stack").has()) {
+            if not _is_row(store, listed, index, _row_of(store, cells, index).unwrap()) {
+                return false
+            }
+        } else if first.has() and not ore_matches(first.unwrap(), store.get_list_number(listed, index, "damage"), second.unwrap(), store.get_list_number(cells, index, "damage")) {
+            return false
+        }
+        index = index + 1
+    }
+    return true
+}
+
+# A pattern row counts while its interface is an active node of the grid and wrote it this tick or
+# the last one.
+local _offered(store: Store, grid: string, row: number) bool {
+    node: number = store.get_list_number("patterns", row, "node")
+    if store.get_list_number("nodes", node, "alive") == 0 or store.get_list_number("nodes", node, "active") == 0 {
+        return false
+    }
+    return store.get_list_text("nodes", node, "grid") == grid and store.get_list_number("patterns", row, "seen") >= store.get_number("tick_no") - 1
+}
+
+local _yield(store: Store, outputs: string, want: ItemStack) number {
+    total: number = 0
+    index: number = 0
+    while index < store.list_size(outputs) {
+        if _is_row(store, outputs, index, want) {
+            total = total + store.get_list_number(outputs, index, "count")
+        }
+        index = index + 1
+    }
+    return total
+}
+
+local _condense(store: Store, cells: string, into: string) {
+    store.remove(into)
+    index: number = 0
+    while index < store.list_size(cells) {
+        listed: Option[ItemStack] = _row_of(store, cells, index)
+        count: number = store.get_list_number(cells, index, "count")
+        if listed.has() and count > 0 {
+            _input_add(store, into, listed.unwrap(), count)
+        }
+        index = index + 1
+    }
+}
+
+local _copy_rows(store: Store, source: string, target: string) {
+    store.remove(target)
+    index: number = 0
+    while index < store.list_size(source) {
+        row: number = store.list_append(target)
+        item_opt: Option[Item] = store.get_list_item(source, index, "item")
+        if item_opt.has() {
+            store.set_list_item(target, row, "item", item_opt.unwrap())
+        }
+        marked: Option[ItemStack] = store.get_list_stack(source, index, "stack")
+        if marked.has() {
+            store.set_list_stack(target, row, "stack", marked.unwrap())
+        }
+        store.set_list_number(target, row, "damage", store.get_list_number(source, index, "damage"))
+        store.set_list_number(target, row, "count", store.get_list_number(source, index, "count"))
+        index = index + 1
+    }
+}
+
+local _same_rows(store: Store, a: string, b: string) bool {
+    if store.list_size(a) != store.list_size(b) {
+        return false
+    }
+    index: number = 0
+    while index < store.list_size(a) {
+        if store.get_list_number(a, index, "count") != store.get_list_number(b, index, "count") or store.get_list_number(a, index, "damage") != store.get_list_number(b, index, "damage") {
+            return false
+        }
+        first: Option[ItemStack] = _row_of(store, a, index)
+        if first.has() and not _is_row(store, b, index, first.unwrap()) {
+            return false
+        }
+        index = index + 1
+    }
+    return true
+}
+
+local _pattern_key(prefix: string, store: Store, row: number) string {
+    key: string = String.concat(prefix, "/")
+    key = String.concat(key, String.from_number(store.get_list_number("patterns", row, "node")))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(store.get_list_number("patterns", row, "side")))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(store.get_list_number("patterns", row, "slot")))
+}
+
+local _cells_key(key: string) string {
+    return String.concat("cpu_cells/", key)
+}
+
+local _outputs_key(key: string) string {
+    return String.concat("cpu_out/", key)
+}
+
+# Starts what the operation budget and the power credit allow. The reference extracts a craft's
+# whole input count in AE when it pushes a pattern, and starts no more than the co-processors plus
+# one operations a tick, less what the last two ticks used.
+local _run(store: Store, key: string, credit: number) number {
+    grid: string = store.get_list_text(key, 0, "job_grid")
+    budget: number = _budget(store, key)
+    cost: number = _cost(store, key)
+    started: number = 0
+    while started < budget {
+        if store.get_list_number(key, 0, "job_started") >= store.get_list_number(key, 0, "job_crafts") {
+            break
+        }
+        if not _has_inputs(store, key, grid) or _provider(store, key, grid) < 0 {
+            break
+        }
+        if credit < cost {
+            break
+        }
+        _start_op(store, key)
+        credit = credit - cost
+        started = started + 1
+    }
+    store.set_list_number(key, 0, "used_2", store.get_list_number(key, 0, "used_1"))
+    store.set_list_number(key, 0, "used_1", store.get_list_number(key, 0, "used_0"))
+    store.set_list_number(key, 0, "used_0", started)
+    return credit
+}
+
+# Queues one craft: an extract request per input item, and the op row that joins them.
+local _start_op(store: Store, key: string) {
+    grid: string = store.get_list_text(key, 0, "job_grid")
+    tag: number = _next_tag(store)
+    ops: string = _ops_key(key)
+    at: number = store.list_append(ops)
+    store.set_list_number(ops, at, "tag", tag)
+    store.set_list_number(ops, at, "stage", 0)
+    reqs: string = _req_key(key, tag)
+    store.remove(reqs)
+    inputs: string = _inputs_key(key)
+    index: number = 0
+    while index < store.list_size(inputs) {
+        input: Option[ItemStack] = _row_of(store, inputs, index)
+        if input.has() {
+            count: number = store.get_list_number(inputs, index, "count")
+            request: number = _next_tag(store)
+            _post_extract(store, grid, input.unwrap(), count, request)
+            row: number = store.list_append(reqs)
+            store.set_list_number(reqs, row, "tag", request)
+            _name_row(store, reqs, row, input.unwrap())
+            store.set_list_number(reqs, row, "count", count)
+        }
+        index = index + 1
+    }
+    store.set_list_number(key, 0, "job_started", store.get_list_number(key, 0, "job_started") + 1)
+}
+
+# Whether the network's item inventory holds every input, past what the crafts already in flight
+# will take, so a start never asks for stock that another op has claimed.
+local _has_inputs(store: Store, key: string, grid: string) bool {
+    if grid == "" {
+        return false
+    }
+    ops: string = _ops_key(key)
+    in_flight: number = 0
+    op: number = 0
+    while op < store.list_size(ops) {
+        if store.get_list_number(ops, op, "stage") == 0 {
+            in_flight = in_flight + 1
+        }
+        op = op + 1
+    }
+    inputs: string = _inputs_key(key)
+    index: number = 0
+    while index < store.list_size(inputs) {
+        input: Option[ItemStack] = _row_of(store, inputs, index)
+        need: number = store.get_list_number(inputs, index, "count")
+        if input.has() and need > 0 {
+            if _inventory(store, grid, input.unwrap()) - in_flight * need < need {
+                return false
+            }
+        }
+        index = index + 1
+    }
+    return true
+}
+
+local _inventory(store: Store, grid: string, want: ItemStack) number {
+    key: string = String.concat("inventory/", grid)
+    total: number = 0
+    index: number = 0
+    count: number = store.list_size(key)
+    while index < count {
+        if _is_row(store, key, index, want) {
+            total = total + store.get_list_number(key, index, "count")
+        }
+        index = index + 1
+    }
+    return total
+}
+
+# Hands the extracted inputs of one craft back. They wait in "craft_return" until the graph is
+# rebuilt, because a request posted now would name a grid id that the rebuild may replace.
+local _put_back(store: Store, key: string, reqs: string) {
+    index: number = 0
+    while index < store.list_size(reqs) {
+        request: number = store.get_list_number(reqs, index, "tag")
+        got: number = store.get_number(_res_key("res_ext", request))
+        if got > 0 {
+            back: Option[ItemStack] = _row_of(store, reqs, index)
+            if back.has() {
+                row: number = store.list_append("craft_return")
+                store.set_list_text("craft_return", row, "grid", store.get_list_text(key, 0, "job_grid"))
+                store.set_list_number("craft_return", row, "anchor", store.get_list_number(key, 0, "job_anchor"))
+                _name_row(store, "craft_return", row, back.unwrap())
+                store.set_list_number("craft_return", row, "count", got)
+            }
+        }
+        index = index + 1
+    }
+}
+
+# Inserts the returned stacks into the job's grid, or into the one the anchor node is in now when a
+# split or a rebuild has dropped that grid. Every crafting tile runs this, so the tiles left of a
+# broken CPU return its inputs. A stack waits while neither grid can be named, as the reference's
+# CPU keeps what the network cannot take.
+local _flush_returns(store: Store) {
+    if store.get_number("dirty") != 0 {
+        return
+    }
+    index: number = store.list_size("craft_return") - 1
+    while index >= 0 {
+        anchor: number = store.get_list_number("craft_return", index, "anchor")
+        grid: string = store.get_list_text("craft_return", index, "grid")
+        if not store.has(String.concat("grid/", grid)) {
+            if store.get_list_number("nodes", anchor, "alive") == 0 or store.get_list_number("nodes", anchor, "active") == 0 {
+                index = index - 1
+                continue
+            }
+            grid = store.get_list_text("nodes", anchor, "grid")
+        }
+        back: Option[ItemStack] = _row_of(store, "craft_return", index)
+        if back.has() {
+            _post_insert(store, grid, back.unwrap(), store.get_list_number("craft_return", index, "count"), _next_tag(store))
+        }
+        store.list_remove("craft_return", index)
+        index = index - 1
+    }
+}
+
+# A CPU's job belongs to the cluster, not to a grid id, so a busy CPU follows the grid its node is
+# in after a split, a rejoin or a chunk load, and takes its awaited outputs with it.
+local _follow_grid(store: Store, key: string, slot: number) {
+    if store.get_list_number(key, 0, "busy") == 0 or store.get_number("dirty") != 0 {
+        return
+    }
+    grid: string = store.get_list_text("nodes", slot, "grid")
+    if grid == "" or store.get_list_number("nodes", slot, "active") == 0 or grid == store.get_list_text(key, 0, "job_grid") {
+        return
+    }
+    store.set_list_text(key, 0, "job_grid", grid)
+    index: number = 0
+    while index < store.list_size("waiting") {
+        if store.get_list_text("waiting", index, "cpu") == key {
+            store.set_list_text("waiting", index, "grid", grid)
+        }
+        index = index + 1
+    }
+}
+
+local _publish_draw(store: Store, key: string, slot: number, credit: number) {
+    draw: number = 0.0
+    if store.get_list_number(key, 0, "busy") != 0 {
+        left: number = store.get_list_number(key, 0, "job_crafts") - store.get_list_number(key, 0, "job_started")
+        if left > 0 {
+            want: number = Math.min(left, _budget(store, key) + 1) * _cost(store, key)
+            draw = want - credit
+            if draw < 0 {
+                draw = 0.0
+            }
+        }
+    }
+    store.set_number(_draw_key(slot), draw)
+}
+
+# TileCraftingMonitorTile.setJob: the monitor shows the job's output and how much of it is still
+# owed, synced to the client only when either changes.
+local _monitor(store: Store) {
+    key: string = _box_key()
+    live: number = me.get_saved_number("monitor_live")
+    if store.list_size(key) == 0 or store.get_list_number(key, 0, "busy") == 0 {
+        if live != 0 {
+            me.set_saved_number("monitor_live", 0)
+            me.set_saved_number("monitor_count", 0)
+            if me.get_saved_list_size("monitor_job") > 0 {
+                me.remove_saved_list_record("monitor_job", 0)
+            }
+        }
+        return
+    }
+    count: number = store.get_list_number(key, 0, "job_count")
+    item_opt: Option[Item] = store.get_list_item(key, 0, "job_item")
+    if not item_opt.has() {
+        return
+    }
+    if me.get_saved_list_size("monitor_job") > 0 {
+        shown: Option[Item] = me.get_saved_list_item("monitor_job", 0)
+        if shown.has() and equals(shown.unwrap(), item_opt.unwrap()) and me.get_saved_number("monitor_count") == count {
+            return
+        }
+    }
+    me.set_saved_number("monitor_live", 1)
+    me.set_saved_number("monitor_count", count)
+    if me.get_saved_list_size("monitor_job") == 0 {
+        me.append_saved_list_record("monitor_job")
+    }
+    me.set_saved_list_item("monitor_job", 0, item_opt.unwrap())
+    me.set_saved_list_number("monitor_job", 0, "count", count)
+}
+
+local _cancel_job(store: Store, key: string) {
+    ops: string = _ops_key(key)
+    index: number = 0
+    while index < store.list_size(ops) {
+        _abort_op(store, key, index)
+        index = index + 1
+    }
+    store.remove(ops)
+    store.remove(_inputs_key(key))
+    store.remove(_cells_key(key))
+    store.remove(_outputs_key(key))
+    _remove_steps(store, key)
+    row: number = store.list_size("waiting") - 1
+    while row >= 0 {
+        if store.get_list_text("waiting", row, "cpu") == key {
+            store.list_remove("waiting", row)
+        }
+        row = row - 1
+    }
+    store.set_list_number(key, 0, "busy", 0)
+    store.set_list_number(key, 0, "job_live", 0)
+    store.set_list_number(key, 0, "job_started", 0)
+    store.set_list_number(key, 0, "job_crafts", 0)
+    store.set_list_number(key, 0, "job_count", 0)
+}
+
+# CraftingCPUCluster.cancel returns what the CPU holds. A craft the network has handed out and no
+# interface has pushed goes back, and a request or a push still queued is withdrawn. What a
+# neighbour already took stays with it.
+local _abort_op(store: Store, key: string, op: number) {
+    ops: string = _ops_key(key)
+    tag: number = store.get_list_number(ops, op, "tag")
+    reqs: string = _req_key(key, tag)
+    if store.get_list_number(ops, op, "stage") == 0 {
+        index: number = 0
+        while index < store.list_size(reqs) {
+            _withdraw("request", store, store.get_list_number(reqs, index, "tag"))
+            index = index + 1
+        }
+        _put_back(store, key, reqs)
+    } else if store.get_number(_res_key("push_done", tag)) != 1 {
+        queue: string = store.get_list_text(ops, op, "queue")
+        _withdraw(queue, store, tag)
+        store.remove(_res_key("push_in", tag))
+        store.remove(_res_key("push_out", tag))
+        _put_back(store, key, reqs)
+    }
+    store.remove(reqs)
+}
+
+local _withdraw(queue: string, store: Store, tag: number) {
+    index: number = store.list_size(queue) - 1
+    while index >= 0 {
+        if store.get_list_number(queue, index, "tag") == tag {
+            store.list_remove(queue, index)
+        }
+        index = index - 1
+    }
+}
+
+local _budget(store: Store, key: string) number {
+    used: number = store.get_list_number(key, 0, "used_0") + store.get_list_number(key, 0, "used_1") + store.get_list_number(key, 0, "used_2")
+    budget: number = store.get_list_number(key, 0, "coprocessors") + 1 - used
+    if budget < 0 {
+        return 0
+    }
+    return budget
+}
+
+local _cost(store: Store, key: string) number {
+    inputs: string = _inputs_key(key)
+    total: number = 0
+    index: number = 0
+    while index < store.list_size(inputs) {
+        total = total + store.get_list_number(inputs, index, "count")
+        index = index + 1
+    }
+    return total
+}
+
+local _input_add(store: Store, key: string, want: ItemStack, count: number) {
+    index: number = 0
+    while index < store.list_size(key) {
+        if _is_row(store, key, index, want) {
+            store.set_list_number(key, index, "count", store.get_list_number(key, index, "count") + count)
+            return
+        }
+        index = index + 1
+    }
+    at: number = store.list_append(key)
+    _name_row(store, key, at, want)
+    store.set_list_number(key, at, "count", count)
+}
+
+local _result(store: Store, want: ItemStack, status: number) {
+    store.remove("craft_result")
+    at: number = store.list_append("craft_result")
+    _name_row(store, "craft_result", at, want)
+    store.set_list_number("craft_result", at, "status", status)
+}
+
+local _post_extract(store: Store, grid: string, stack: ItemStack, count: number, tag: number) {
+    at: number = store.list_append("request")
+    store.set_list_text("request", at, "grid", grid)
+    _name_row(store, "request", at, stack)
+    store.set_list_number("request", at, "count", count)
+    store.set_list_number("request", at, "extract", 1)
+    store.set_list_number("request", at, "tag", tag)
+}
+
+local _post_insert(store: Store, grid: string, stack: ItemStack, count: number, tag: number) {
+    at: number = store.list_append("request")
+    store.set_list_text("request", at, "grid", grid)
+    _name_row(store, "request", at, stack)
+    store.set_list_number("request", at, "count", count)
+    store.set_list_number("request", at, "extract", 0)
+    store.set_list_number("request", at, "tag", tag)
+    store.set_list_number("request", at, "internal", 1)
+}
+
+local _next_tag(store: Store) number {
+    tag: number = store.get_number("next_tag") + 1
+    store.set_number("next_tag", tag)
+    return tag
+}
+
+local _box_key() string {
+    dim: string = me.level().dimension()
+    x: number = me.get_saved_number("box_min_x")
+    y: number = me.get_saved_number("box_min_y")
+    z: number = me.get_saved_number("box_min_z")
+    return _cpu_key(dim, x, y, z)
+}
+
+local _inputs_key(key: string) string {
+    return String.concat("cpu_in/", key)
+}
+
+local _ops_key(key: string) string {
+    return String.concat("cpu_ops/", key)
+}
+
+local _req_key(key: string, tag: number) string {
+    prefix: string = String.concat("cpu_req/", key)
+    prefix = String.concat(prefix, "/")
+    return String.concat(prefix, String.from_number(tag))
+}
+
+local _res_key(prefix: string, tag: number) string {
+    key: string = String.concat(prefix, "/")
+    return String.concat(key, String.from_number(tag))
+}
+
+local _draw_key(slot: number) string {
+    return String.concat("draw/", String.from_number(slot))
+}
+
+local _fill_key(slot: number) string {
+    return String.concat("fill/", String.from_number(slot))
+}
+
+local _draw_unformed(ctx: RenderContext, block: string) {
+    if block == "grug:me_crafting_coprocessor" {
+        ctx.draw_model(r"assets/grug/models/block/me_crafting_coprocessor.json", 0, 0, 0, 0, 0, 0)
+    } else if block == "grug:me_crafting_storage_1k" {
+        ctx.draw_model(r"assets/grug/models/block/me_crafting_storage_1k.json", 0, 0, 0, 0, 0, 0)
+    } else if block == "grug:me_crafting_storage_4k" {
+        ctx.draw_model(r"assets/grug/models/block/me_crafting_storage_4k.json", 0, 0, 0, 0, 0, 0)
+    } else if block == "grug:me_crafting_storage_16k" {
+        ctx.draw_model(r"assets/grug/models/block/me_crafting_storage_16k.json", 0, 0, 0, 0, 0, 0)
+    } else if block == "grug:me_crafting_storage_64k" {
+        ctx.draw_model(r"assets/grug/models/block/me_crafting_storage_64k.json", 0, 0, 0, 0, 0, 0)
+    } else if block == "grug:me_crafting_monitor" {
+        ctx.draw_oriented_model(r"assets/grug/models/block/me_crafting_monitor.json", me.get_forward(), me.get_up())
+    } else {
+        ctx.draw_model(r"assets/grug/models/block/me_crafting_unit.json", 0, 0, 0, 0, 0, 0)
+    }
+}
+
+# ReadableNumberConverter.toWideReadableForm: at most four characters, with one decimal cut off
+# rather than rounded where it fits.
+local _wide_form(count: number) string {
+    if count < 10000 {
+        return String.from_number(count)
+    }
+    last: number = count
+    base: number = Math.floor(count / 1000)
+    postfix: string = "K"
+    while base >= 1000 {
+        last = base
+        base = Math.floor(base / 1000)
+        if postfix == "K" {
+            postfix = "M"
+        } else if postfix == "M" {
+            postfix = "G"
+        } else if postfix == "G" {
+            postfix = "T"
+        } else {
+            postfix = "P"
+        }
+    }
+    precise: string = String.concat(String.from_number(Math.floor(last / 100) / 10), postfix)
+    if String.length(precise) <= 4 {
+        return precise
+    }
+    return String.concat(String.from_number(base), postfix)
+}
+
+# The monitor's screen texture for the face in its forward direction, and its casing for the rest.
+local _monitor_screen(ctx: RenderContext, block: string, side: number) {
+    if block == "grug:me_crafting_monitor" and me.get_forward() == side {
+        ctx.set_model_texture("f", r"assets/grug/textures/block/me_cpu_monitor_front.png")
+    }
+}
+
+local _monitor_side(ctx: RenderContext, block: string) {
+    if block == "grug:me_crafting_monitor" {
+        ctx.set_model_texture("f", r"assets/grug/textures/block/me_cpu_monitor_side.png")
+    }
+}
+
+# The stack a row names, one of it: its "stack" when it has data, else its item and damage.
+local _row_of(store: Store, key: string, row: number) Option[ItemStack] {
+    found: Option[ItemStack] = store.get_list_stack(key, row, "stack")
+    if found.has() {
+        found.set(found.unwrap().with_count(1))
+        return found
+    }
+    item_opt: Option[Item] = store.get_list_item(key, row, "item")
+    if item_opt.has() {
+        found.set(item_stack(item_opt.unwrap(), store.get_list_number(key, row, "damage"), 1))
+    }
+    return found
+}
+
+local _is_row(store: Store, key: string, row: number, want: ItemStack) bool {
+    found: Option[ItemStack] = _row_of(store, key, row)
+    return found.has() and found.unwrap().matches(want)
+}
+
+# Names the stack in a fresh row. Its data, if any, is what tells it from the plain item.
+local _name_row(store: Store, key: string, row: number, stack: ItemStack) {
+    store.set_list_item(key, row, "item", stack.item())
+    store.set_list_number(key, row, "damage", stack.damage())
+    if not stack.matches(item_stack(stack.item(), stack.damage(), 1)) {
+        store.set_list_stack(key, row, "stack", stack.with_count(1))
+    }
+}

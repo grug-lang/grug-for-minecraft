@@ -1,8 +1,8 @@
 # Captures the recipe screen the item list opens on R (#867): the opaque panel's background,
 # title, page number and header buttons, and the tab row above it. The screen is opened on the one
 # item the search names, so the recipe under it is the same feature on every loader that has item
-# names: the crafting table, whose crafting recipe is the reference's own shaped layout. Alpha has
-# no item names, so its search stays empty and the screen opens on the first listed item that has a
+# names: the crafting table, whose crafting recipe is the reference's own shaped layout. On Alpha the
+# test types no search, so the field stays empty and the screen opens on the first listed item that has a
 # recipe, whose direction is read from the index.
 
 # The two crops are opaque: the panel is cut two pixels inside its nine-slice's rounded corners,

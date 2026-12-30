@@ -1,0 +1,61 @@
+# The wireless access point's range and drain (#2439), from Applied Energistics 2 rv3-beta-6.
+# AEConfig.wireless_getPowerDrain is 8 + boosters ^ (1 + boosters / 64) and wireless_getMaxRange is
+# 16 + boosters ^ 1.5, both read from the count in TileWireless's one booster slot. Zero boosters
+# gives a drain of 8 and a range of 16, one gives 9 and 17, and 64 gives 64 ^ 2 = 4096 plus 8 for the
+# drain and 64 ^ 1.5 = 512 plus 16 for the range. The node publishes the drain it pays as its idle
+# draw, so the network pays the same number a terminal reads as the range.
+step: number = 0
+node: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_wireless_access_point")
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        point: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        node = point.get_saved_number("node_slot") - 1
+        if node < 0 {
+            ctx.not_done()
+        } else {
+            ctx.assert(point.get_saved_number("drain") == 8, "No boosters should draw the base 8.")
+            ctx.assert(point.get_saved_number("range") == 16, "No boosters should reach the base 16.")
+            ctx.assert(store.get_number(_key("idle", node)) == 8, "The node should publish the drain as its idle draw.")
+            point.set_item_in_slot(0, item(resource_location("grug:me_wireless_booster")), 1)
+            step = 2
+            ctx.not_done()
+        }
+    } else if step == 2 {
+        point: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        if point.get_saved_number("boosters") != 1 {
+            ctx.not_done()
+        } else {
+            ctx.assert(point.get_saved_number("drain") == 9, "One booster should draw 9.")
+            ctx.assert(point.get_saved_number("range") == 17, "One booster should reach 17.")
+            point.set_item_in_slot(0, item(resource_location("grug:me_wireless_booster")), 64)
+            step = 3
+            ctx.not_done()
+        }
+    } else {
+        point: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        if point.get_saved_number("boosters") != 64 {
+            ctx.not_done()
+        } else {
+            ctx.assert(point.get_saved_number("drain") == 4104, "64 boosters should draw 8 + 4096.")
+            ctx.assert(point.get_saved_number("range") == 528, "64 boosters should reach 16 + 512.")
+            ctx.assert(store.get_number(_key("wireless_range", node)) == 528, "The node should publish the range.")
+        }
+    }
+}
+
+local _key(prefix: string, at: number) string {
+    key: string = String.concat(prefix, "/")
+    return String.concat(key, String.from_number(at))
+}

@@ -1,0 +1,6 @@
+# A face is a whole number from 0 to 5, so another is refused before anything is clicked.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    ctx.expect_error("whole number from 0 to 5")
+    ctx.use_block_face(level, 0, 0, 0, 6)
+}

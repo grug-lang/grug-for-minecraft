@@ -1,0 +1,27 @@
+# PathGridCache.getAchievementBracket (#2894): eight channels in use earn the first networking
+# achievement for whoever placed the controller.
+built: bool = false
+
+export tick(ctx: TestTickContext) {
+    player: Player = ctx.get_player()
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if not built {
+        built = true
+        ctx.set_held_item(player, item(resource_location("grug:me_controller")))
+        level.place_block(x, y - 1, z, "minecraft:stone")
+        ctx.use_block_face(level, x, y - 1, z, 1)
+        index: number = 1
+        while index < 9 {
+            level.place_block(x + index, y, z, "grug:me_drive")
+            index = index + 1
+        }
+    }
+    if not player.has_achievement("Networking1") {
+        ctx.not_done()
+    }
+}

@@ -1,0 +1,6 @@
+export tick(ctx: TestTickContext) {
+    icon: ItemStack = item_stack(item(resource_location("minecraft:stick")), 0, 1)
+
+    ctx.expect_error("register_achievement: The parent coverage_nothing is not a registered achievement.")
+    register_achievement("coverage_orphan", icon, 0, 0, "coverage_nothing")
+}

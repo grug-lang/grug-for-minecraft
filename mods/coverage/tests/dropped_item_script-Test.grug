@@ -1,0 +1,31 @@
+# A dropped stack runs its own tick and explosion exports, and a vanilla item has none.
+step: number = 0
+
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "a1.1.2_01-ornithe" and me.loader_name() != "smoketest" {
+        return
+    }
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y()
+    z: number = origin.z()
+    store: Store = level.get_store()
+    if step == 0 {
+        store.set_number("coverage_item_exploded", 0)
+        store.set_number("coverage_item_ticked", 0)
+        level.place_block(x, y - 1, z, "minecraft:obsidian")
+        item_entity(level, x, y, z, item_stack(item(resource_location("grug:coverage_item")), 0, 1)).entity().spawn(level)
+        item_entity(level, x, y, z, item_stack(item(resource_location("minecraft:stick")), 0, 1)).entity().spawn(level)
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        if store.get_number("coverage_item_ticked") == 1 {
+            level.explode(x, y, z, 1.0)
+            step = 2
+        }
+        ctx.not_done()
+    } else {
+        ctx.assert(store.get_number("coverage_item_exploded") == 1, "The explosion reaches the dropped stack's script.")
+    }
+}

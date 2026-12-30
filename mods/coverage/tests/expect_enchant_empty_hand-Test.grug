@@ -1,0 +1,10 @@
+# Enchanting an empty hand is an err. The message is the smoketest's.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+    player: Player = ctx.get_player()
+    ctx.clear_held_item(player)
+    ctx.expect_error("TestTickContext.enchant_held_item: the hand is empty")
+    ctx.enchant_held_item(player, "fortune", 1)
+}

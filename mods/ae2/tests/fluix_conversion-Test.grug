@@ -1,0 +1,65 @@
+# EntityChargedQuartz: more than 60 ticks in water turns a charged certus quartz crystal, a redstone
+# dust and a nether quartz beside it into two fluix crystals. Out of water nothing happens.
+ticks: number = 0
+
+export tick(ctx: TestTickContext) {
+    # Alpha has no nether quartz to convert.
+    if me.loader_name() == "a1.1.2_01-ornithe" {
+        return
+    }
+
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if ticks == 0 {
+        level.place_block(x, y - 1, z, "minecraft:stone")
+        level.place_block(x, y, z, "minecraft:water")
+        _mix(level, x + 0.5, y + 0.5, z + 0.5)
+        _mix(level, x + 0.5, y + 5.5, z + 0.5)
+    }
+    ticks = ticks + 1
+    if ticks <= 60 {
+        ctx.assert(_count(level, x + 0.5, y + 0.5, z + 0.5, "grug:me_fluix_crystal") == 0, "No conversion within 60 ticks in water.")
+        ctx.not_done()
+        return
+    }
+    if ticks < 80 {
+        ctx.not_done()
+        return
+    }
+    ctx.assert(_count(level, x + 0.5, y + 0.5, z + 0.5, "grug:me_fluix_crystal") == 2, "Two fluix crystals should form.")
+    ctx.assert(_count(level, x + 0.5, y + 0.5, z + 0.5, "grug:me_charged_certus_quartz_crystal") == 0, "The charged crystal is used up.")
+    ctx.assert(_count(level, x + 0.5, y + 0.5, z + 0.5, "minecraft:redstone") == 1, "One redstone of two is used.")
+    ctx.assert(_count(level, x + 0.5, y + 0.5, z + 0.5, "minecraft:quartz") == 0, "The quartz is used up.")
+    ctx.assert(_count(level, x + 0.5, y + 5.5, z + 0.5, "grug:me_fluix_crystal") == 0, "A dry mix should not convert.")
+    ctx.assert(_count(level, x + 0.5, y + 5.5, z + 0.5, "grug:me_charged_certus_quartz_crystal") == 1, "A dry crystal stays.")
+}
+
+local _mix(level: Level, x: number, y: number, z: number) {
+    _drop(level, x, y, z, "grug:me_charged_certus_quartz_crystal", 1)
+    _drop(level, x, y, z, "minecraft:redstone", 2)
+    _drop(level, x, y, z, "minecraft:quartz", 1)
+}
+
+local _drop(level: Level, x: number, y: number, z: number, name: string, count: number) {
+    stack: ItemStack = item_stack(item(resource_location(name)), 0, count)
+    item_entity(level, x, y, z, stack).entity().spawn(level)
+}
+
+# The items of one name in the dropped entities around a point.
+local _count(level: Level, x: number, y: number, z: number, name: string) number {
+    total: number = 0
+    count: number = level.count_item_entities(x, y, z, 1.0)
+    index: number = 0
+    while index < count {
+        stack: ItemStack = level.get_item_entity(x, y, z, 1.0, index).unwrap().stack()
+        if equals(stack.item(), item(resource_location(name))) {
+            total = total + stack.count()
+        }
+        index = index + 1
+    }
+    return total
+}

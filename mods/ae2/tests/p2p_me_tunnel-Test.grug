@@ -1,0 +1,88 @@
+# PartP2PTunnelME (#2731): a paired ME tunnel joins the network on the input's face with the one on
+# the output's face, over a carrying network that stays separate and pays a channel for each end,
+# and a broken pair parts them again.
+step: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(800)
+}
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 1
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_cable_bus")
+        level.place_block(x + 1, y, z, "grug:me_cable_bus")
+        level.place_block(x + 2, y, z, "grug:me_cable_bus")
+        level.place_block(x, y, z + 1, "grug:me_controller")
+        level.place_block(x + 2, y, z + 1, "grug:me_drive")
+        index: number = 0
+        while index < 3 {
+            ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+            ctx.use_block(level, x + index, y, z)
+            index = index + 1
+        }
+        ctx.set_held_item(player, item(resource_location("grug:me_p2p_tunnel_me")))
+        ctx.use_block_face(level, x, y, z, 3)
+        ctx.set_held_item(player, item(resource_location("grug:me_p2p_tunnel_me")))
+        ctx.use_block_face(level, x + 2, y, z, 3)
+        step = 1
+        ctx.not_done()
+        return
+    }
+    input: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    controller: string = _grid(store, level.get_block_entity(x, y, z + 1).unwrap())
+    drive: string = _grid(store, level.get_block_entity(x + 2, y, z + 1).unwrap())
+    carrier: string = _grid(store, input)
+    if step == 1 {
+        if controller == "" or drive == "" or carrier == "" or not _active(store, input) {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(drive != controller, "An unpaired tunnel should join nothing.")
+        ctx.assert(carrier != controller and carrier != drive, "The carrying cable should not join either face.")
+        ctx.set_held_item(player, item(resource_location("grug:me_memory_card")))
+        ctx.set_sneaking(player, true)
+        ctx.use_block_face(level, x, y, z, 3)
+        ctx.set_sneaking(player, false)
+        ctx.use_block_face(level, x + 2, y, z, 3)
+        step = 2
+        ctx.not_done()
+        return
+    }
+    if step == 2 {
+        if drive != controller or drive == "" {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(carrier != controller, "The carrying network should stay separate.")
+        ctx.assert(store.get_list_number(String.concat("grid/", carrier), 0, "channels_in_use") == 2, "Each tunnel end should take one channel.")
+        ctx.assert(_active(store, level.get_block_entity(x + 2, y, z + 1).unwrap()), "The drive should have a channel through the tunnel.")
+        ctx.break_block(level, x + 1, y, z)
+        step = 3
+        ctx.not_done()
+        return
+    }
+    if drive == controller {
+        ctx.not_done()
+    }
+}
+
+local _grid(store: Store, entity: BlockEntity) string {
+    node: number = entity.get_saved_number("node_slot") - 1
+    if node < 0 {
+        return ""
+    }
+    return store.get_list_text("nodes", node, "grid")
+}
+
+local _active(store: Store, entity: BlockEntity) bool {
+    node: number = entity.get_saved_number("node_slot") - 1
+    return node >= 0 and store.get_list_number("nodes", node, "active") != 0
+}

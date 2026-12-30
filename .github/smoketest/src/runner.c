@@ -109,6 +109,121 @@ static int contract(void) {  // SMOKETEST_EXCL@2026-12-08T02:41Z: the --contract
 // =============================================================================================
 // SECTION: Runner (run_test, --all, main)
 // =============================================================================================
+// The mod's server root (#1836): one instance per mod, made from mods/<mod>/code/main-Server.grug.
+// The runner makes the running test's root before the test's own init, runs the root's init, ticks
+// it after the block entities on every tick the test keeps running, and destroys it with the test.
+// The file exports neither or both of init and tick; a missing export is not an error, because a
+// root with nothing to do is one the API allows.
+static uint64_t server_init_fn, server_tick_fn, server_loot_fn, server_trades_fn, server_generate_fn;
+static uint64_t server_crafted_fn, server_picked_up_fn, server_craft_result_fn;
+static void* server_root;
+
+// The loot entries and villager trades the server root adds (Server.chest_loot and
+// Server.villager_trades), collected afresh each time a test asks.
+struct offer { uint64_t item[2]; double count[2], damage[2], weight; };
+static struct offer offers[64];
+static size_t noffers;
+static struct offer stack_offer(uint64_t stack) {
+    struct obj* st = get_obj(stack, K_ITEM_STACK);
+    struct offer o = {{st->val._id, 0}, {st->y, 0}, {st->x, 0}, 0};
+    return o;
+}
+static union grug_value TTC_generate_chunk(ARGS) {
+    UNUSED;
+    if (!server_root) return none();
+    union grug_value args[3] = {id(new_obj(K_LEVEL)), a[1], a[2]};
+    call_contained(server_root, server_generate_fn, args, 3);
+    return none();
+}
+REGISTER("TestTickContext", "generate_chunk", TTC_generate_chunk);
+// The player takes a stack from a crafting result, or picks it up off the ground, which is what the
+// root hears of as item_crafted and item_picked_up.
+static union grug_value tell_root(const union grug_value a[], uint64_t fn) {
+    if (!server_root) return none();
+    union grug_value args[2] = {a[1], a[2]};
+    call_contained(server_root, fn, args, 2);
+    return none();
+}
+static union grug_value TTC_craft_item(ARGS) { UNUSED; return tell_root(a, server_crafted_fn); }
+REGISTER("TestTickContext", "craft_item", TTC_craft_item);
+static union grug_value TTC_pick_up_item(ARGS) { UNUSED; return tell_root(a, server_picked_up_fn); }
+REGISTER("TestTickContext", "pick_up_item", TTC_pick_up_item);
+void root_craft_result(union grug_value ctx) {
+    if (server_root) call_contained(server_root, server_craft_result_fn, &ctx, 1);
+}
+static union grug_value CLC_add(ARGS) {
+    UNUSED;
+    if (noffers == sizeof offers / sizeof offers[0]) return fail("ChestLootContext.add: too many entries");
+    struct offer o = stack_offer(a[1]._id);
+    o.count[0] = a[2]._number; o.count[1] = a[3]._number; o.weight = a[4]._number;
+    offers[noffers++] = o;
+    return none();
+}
+REGISTER("ChestLootContext", "add", CLC_add);
+static union grug_value VTC_add_trade(ARGS) {
+    UNUSED;
+    if (noffers == sizeof offers / sizeof offers[0]) return fail("VillagerTradeContext.add_trade: too many trades");
+    struct offer o = stack_offer(a[1]._id), sell = stack_offer(a[2]._id);
+    o.item[1] = sell.item[0]; o.count[1] = sell.count[0]; o.damage[1] = sell.damage[0];
+    offers[noffers++] = o;
+    return none();
+}
+REGISTER("VillagerTradeContext", "add_trade", VTC_add_trade);
+static union grug_value VTC_random_int(ARGS) { UNUSED; return num(floor(rnd_double() * a[1]._number)); }
+REGISTER("VillagerTradeContext", "random_int", VTC_random_int);
+static union grug_value VTC_random_float(ARGS) { UNUSED; return num(rnd_double()); }
+REGISTER("VillagerTradeContext", "random_float", VTC_random_float);
+static void ask_root(uint64_t fn, enum kind kind, union grug_value arg) {
+    noffers = 0;
+    if (!server_root) return;
+    union grug_value args[2] = {id(new_obj(kind)), arg};
+    call_contained(server_root, fn, args, 2);
+}
+static double loot_entry(const union grug_value a[], int field) {
+    uint64_t item = get_obj(a[2]._id, K_ITEM) ? a[2]._id : 0;
+    const char* name = keep(xstrdup(objs[item - 1].str));
+    ask_root(server_loot_fn, K_CHEST_LOOT, a[1]);
+    for (size_t i = 0; i < noffers; i++)
+        if (!strcmp(objs[offers[i].item[0] - 1].str, name)) return field == 2 ? offers[i].weight : offers[i].count[field];
+    return 0;
+}
+static union grug_value TTC_chest_loot_min(ARGS) { UNUSED; return num(loot_entry(a, 0)); }
+REGISTER("TestTickContext", "chest_loot_min", TTC_chest_loot_min);
+static union grug_value TTC_chest_loot_max(ARGS) { UNUSED; return num(loot_entry(a, 1)); }
+REGISTER("TestTickContext", "chest_loot_max", TTC_chest_loot_max);
+static union grug_value TTC_chest_loot_weight(ARGS) { UNUSED; return num(loot_entry(a, 2)); }
+REGISTER("TestTickContext", "chest_loot_weight", TTC_chest_loot_weight);
+static union grug_value TTC_villager_trade_count(ARGS) {
+    UNUSED;
+    ask_root(server_trades_fn, K_VILLAGER_TRADES, a[1]);
+    return num((double)noffers);
+}
+REGISTER("TestTickContext", "villager_trade_count", TTC_villager_trade_count);
+static union grug_value trade_side(const union grug_value a[], int side) {
+    ask_root(server_trades_fn, K_VILLAGER_TRADES, a[1]);
+    size_t i = (size_t)a[2]._number;
+    if (i >= noffers) return fail("TestTickContext: the mod offers no trade %g", a[2]._number);
+    uint64_t st = new_obj(K_ITEM_STACK);
+    objs[st - 1].val = id(offers[i].item[side]);
+    objs[st - 1].x = offers[i].damage[side];
+    objs[st - 1].y = offers[i].count[side];
+    return id(st);
+}
+static union grug_value TTC_villager_trade_buy(ARGS) { UNUSED; return trade_side(a, 0); }
+REGISTER("TestTickContext", "villager_trade_buy", TTC_villager_trade_buy);
+static union grug_value TTC_villager_trade_sell(ARGS) { UNUSED; return trade_side(a, 1); }
+REGISTER("TestTickContext", "villager_trade_sell", TTC_villager_trade_sell);
+
+static uint64_t server_file_of(const char* mod) {
+    for (size_t i = 0; i < G.f.len; i++) {  // SMOKETEST_EXCL_BRANCH@2026-12-07T22:46Z: a test runs one mod, which has one root, so the loop always returns from that file and never exits
+        struct grug_file_info* fi = &G.f.ptr[i];
+        if (fi->file_id == UINT64_MAX || !fi->entity_type) continue;  // SMOKETEST_EXCL_BRANCH@2026-12-07T22:46Z: every file the tree holds has a file_id and an entity type, so neither skip arm can be taken
+        if (strcmp(fi->entity_type, "Server") || strcmp(fi->entity_name, "main")) continue;  // SMOKETEST_EXCL_BRANCH@2026-12-07T22:46Z: a mod has one main-Server. The second arm, a Server file named something else, exists in no committed mod
+        if (strcmp(fi->mod_name, mod)) continue;  // SMOKETEST_EXCL_BRANCH@2026-12-07T22:46Z: a run of one mod's test scans only that mod's files, so no other mod's root is skipped
+        return fi->file_id;
+    }
+    return UINT64_MAX;  // SMOKETEST_EXCL@2026-12-07T01:53Z: the coverage and ae2 mods both have a main-Server.grug, so no committed test runs under a mod without one
+}
 static double now_ms(void) {
     struct timespec t;
     clock_gettime(CLOCK_MONOTONIC, &t);
@@ -189,6 +304,7 @@ static int run_test(
         uint64_t init_fn,
         double benchmark_size) {
     clear_bes();
+    clear_stores();
     free_test_state();
     draws_clear(&frame_draws);
     // A capture taken before the test's first frame reads the empty frame, so it compares equal to
@@ -196,6 +312,7 @@ static int run_test(
     last_frame_draws = draws_hash(&frame_draws);
     clear_world();
     clear_entities();
+    clear_primed();
     clear_mobs();
     clear_mod_files();
     clear_nbt();
@@ -207,6 +324,8 @@ static int run_test(
     clear_missed_closes();
     note_test_mod(label);
     nblockdefs = 0;
+    clear_item_defs();
+    clear_orbs();
     max_ticks = 200;
     rnd_reset();
     rnd_unseeded = 0;
@@ -240,10 +359,37 @@ static int run_test(
     // (GrugTestOrigin).
     cur_test_mod = mod_of_file(file_id);
     player_x = origin_x; player_y = origin_y - 3.0 - (double)1.62F; player_z = origin_z;
+    player_yaw = 0.0; player_pitch = 0.0;
+    player_sneaking = false;
+    raining = false;
+    nsounds = 0;
+    nchat_sent = 0;
+    player_shift = false;
     player_dimension = "overworld";
+    int rc = 0;
+    // The mod's server root is made after the store is cleared and before the test's own init, so a
+    // test reads what its root wrote and the root starts from no rows. A root whose init raises
+    // fails the test here; a file without init answers false with no error, which is allowed.
+    server_root = NULL;
+    achievements_reset();
+    toy_recipes_reset();
+    uint64_t server_file = server_file_of(cur_test_mod);
+    if (server_file != UINT64_MAX) {  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: the coverage mod's main-Server.grug exists, so this arm is taken for every committed test
+        server_root = grug_create_entity(g_state, server_file);
+        if (!server_root) { report("FAIL", label, "could not create the server instance"); rc = 1; }  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: every committed root's script entity is created, so this report cannot be taken
+        else if (server_init_fn != UINT64_MAX) {  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: grug_get_on_fn_id answers an id for every mod_api.json export, so init is never UINT64_MAX
+            last_error[0] = 0;
+            if (!grug_call_export_fn(g_state, server_root, server_init_fn, NULL, 0) && last_error[0]) {  // SMOKETEST_EXCL_BRANCH@2026-12-07T22:46Z: no committed root's init reports an error, so this branch is never taken
+                // SMOKETEST_EXCL_START@2026-12-07T22:46Z: no committed root's init reports an error, so a passing run never takes this arm
+                if (missing_entry[0]) note_failed_missing_entry(missing_entry);
+                report("FAIL", label, "the server instance's init stopped: %s", last_error);
+                rc = 1;
+                // SMOKETEST_EXCL_STOP@2026-12-07T22:46Z
+            }
+        }
+    }
     uint64_t ctx = new_obj(K_CTX);
     union grug_value arg = id(ctx);
-    int rc = 0;
     last_error[0] = 0;
     if (init_fn != UINT64_MAX) {  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: init_fn is one lookup for the mod's Test type, and 86 of the coverage mod's tests declare init, so the lookup is never UINT64_MAX
         uint64_t ictx = new_obj(K_CTX);
@@ -307,6 +453,16 @@ static int run_test(
             overlay_render_hud(screen_is_open);
             flow_pending();
             tick_bes();
+            tick_item_entities();
+            tick_primed();
+            // The mod's server root ticks after the level's block entities, so a change a block
+            // entity made this tick is visible to it, as the API promises.
+            if (server_root && server_tick_fn != UINT64_MAX) {  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: the coverage and ae2 mods both have a root with a tick, so both halves are taken by the same test
+                char root_err[sizeof last_msg];
+                call_export(server_root, server_tick_fn, NULL, 0, root_err);
+                if (root_err[0] && !bg_missing[0]) snprintf(bg_missing, sizeof bg_missing, "the server instance's tick stopped: %.3900s", root_err);  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: no committed root's tick raises an error, so a passing test never takes this arm
+            }
+            gui_tick();
             frame_pass();
             frame_recording = false;
             settle_after_tick();  // one tick is one frame, which is the work a settle count pictures
@@ -326,6 +482,10 @@ static int run_test(
     mod_screen_close_open();
     clear_world_overlays();
     grug_deinit_entity(g_state, entity);
+    if (server_root) {  // SMOKETEST_EXCL_BRANCH@2026-12-07T01:53Z: the coverage mod's root exists, so this arm is taken for every committed test
+        grug_deinit_entity(g_state, server_root);
+        server_root = NULL;
+    }
     clear_overlays();
     if (rc) return OUT_FAIL;  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: a passing test never sets rc, so OUT_FAIL is never returned
     return stubbed ? OUT_STUBBED : OUT_PASS;
@@ -440,8 +600,26 @@ int main(int argc, char** argv) {
     build_toy_recipes();
     G.block_init = grug_get_on_fn_id(g_state, "Block", "init");
     block_use_fn = grug_get_on_fn_id(g_state, "Block", "use");
+    block_break_speed_fn = grug_get_on_fn_id(g_state, "Block", "break_speed");
+    block_gui_button_fn = grug_get_on_fn_id(g_state, "Block", "gui_button");
+    item_use_fn = grug_get_on_fn_id(g_state, "Item", "use");
+    item_gui_button_fn = grug_get_on_fn_id(g_state, "Item", "gui_button");
+    item_gui_closed_fn = grug_get_on_fn_id(g_state, "Item", "gui_closed");
+    item_entity_tick_fn = grug_get_on_fn_id(g_state, "Item", "entity_tick");
+    block_primed_tick_fn = grug_get_on_fn_id(g_state, "Block", "primed_tick");
+    block_primed_expired_fn = grug_get_on_fn_id(g_state, "Block", "primed_expired");
+    item_entity_exploded_fn = grug_get_on_fn_id(g_state, "Item", "entity_exploded");
     block_placed_fn = grug_get_on_fn_id(g_state, "Block", "placed");
+    block_can_place_fn = grug_get_on_fn_id(g_state, "Block", "can_place");
     block_break_fn = grug_get_on_fn_id(g_state, "Block", "on_break");
+    block_harvest_fn = grug_get_on_fn_id(g_state, "Block", "harvest");
+    block_exploded_fn = grug_get_on_fn_id(g_state, "Block", "exploded");
+    block_projectile_hit_fn = grug_get_on_fn_id(g_state, "Block", "projectile_hit");
+    block_dispensed_fn = grug_get_on_fn_id(g_state, "Block", "dispensed");
+    item_hit_entity_fn = grug_get_on_fn_id(g_state, "Item", "hit_entity");
+    item_init_fn = grug_get_on_fn_id(g_state, "Item", "init");
+    item_icon_fn = grug_get_on_fn_id(g_state, "Item", "item_icon");
+    item_tooltip_fn = grug_get_on_fn_id(g_state, "Item", "tooltip");
     block_shape_fn = grug_get_on_fn_id(g_state, "Block", "shape");
     block_display_tick_fn = grug_get_on_fn_id(g_state, "Block", "display_tick");
     G.be_init = grug_get_on_fn_id(g_state, "BlockEntity", "init");
@@ -480,6 +658,14 @@ int main(int argc, char** argv) {
     screen_closed_fn = grug_get_on_fn_id(g_state, "Overlay", "screen_closed");
     uint64_t tick_fn = grug_get_on_fn_id(g_state, "Test", "tick");
     uint64_t init_fn = grug_get_on_fn_id(g_state, "Test", "init");
+    server_init_fn = grug_get_on_fn_id(g_state, "Server", "init");
+    server_loot_fn = grug_get_on_fn_id(g_state, "Server", "chest_loot");
+    server_generate_fn = grug_get_on_fn_id(g_state, "Server", "generate_chunk");
+    server_trades_fn = grug_get_on_fn_id(g_state, "Server", "villager_trades");
+    server_tick_fn = grug_get_on_fn_id(g_state, "Server", "tick");
+    server_crafted_fn = grug_get_on_fn_id(g_state, "Server", "item_crafted");
+    server_picked_up_fn = grug_get_on_fn_id(g_state, "Server", "item_picked_up");
+    server_craft_result_fn = grug_get_on_fn_id(g_state, "Server", "craft_result");
     if (!strcmp(argv[2], "--all")) { rc = run_all(files, tick_fn, init_fn); goto done; }  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: run.sh names every coverage test on the command line, so --all is never the third argument
     // Benchmark mode (#3104): smoketest <repo> --benchmark=<size> <file-Benchmark.grug> runs one
     // scenario, whose file marks its own setup, warmup and measured window, and prints one row
@@ -536,6 +722,7 @@ done:
     free_test_state();
     clear_world();
     clear_entities();
+    clear_primed();
     clear_mobs();
     clear_mod_files();
     clear_nbt();

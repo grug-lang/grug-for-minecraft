@@ -1,0 +1,9 @@
+# An item slot index has to be in range.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "a1.1.2_01-ornithe" and me.loader_name() != "smoketest" {
+        return
+    }
+    layout: GUI = gui(r"assets/grug/textures/gui/crafting.png")
+    ctx.expect_error("GUI.add_item_slot: The slot has to be a whole number from 0 to")
+    layout.add_item_slot("cards", 128, 8, 8)
+}

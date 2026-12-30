@@ -1,0 +1,10 @@
+# Enchanting with an unknown enchantment is an err. The message is the smoketest's.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+    player: Player = ctx.get_player()
+    ctx.set_held_item(player, item(resource_location("minecraft:stick")))
+    ctx.expect_error("TestTickContext.enchant_held_item: \"thorns\" is not an enchantment.")
+    ctx.enchant_held_item(player, "thorns", 1)
+}

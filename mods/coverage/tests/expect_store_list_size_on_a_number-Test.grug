@@ -1,0 +1,10 @@
+# A key that holds a number has no records, so reading its size as a list is reported rather than
+# answered with a made-up list.
+export tick(ctx: TestTickContext) {
+    store: Store = ctx.get_store()
+
+    store.set_number("count", 1)
+
+    ctx.expect_error("Store.list_size: the key count holds a number")
+    size: number = store.list_size("count")
+}

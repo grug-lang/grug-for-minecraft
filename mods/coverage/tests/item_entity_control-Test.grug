@@ -1,0 +1,26 @@
+# An item entity can be read by its index, given another stack and discarded.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y() + 1
+    z: number = origin.z()
+    diamond: Item = item(resource_location("minecraft:diamond"))
+    stick: Item = item(resource_location("minecraft:stick"))
+
+    ctx.assert(not level.get_item_entity(x, y, z, 4, 0).has(), "An empty area should have no item entity.")
+
+    entity: ItemEntity = item_entity(level, x, y, z, item_stack(diamond, 0, 1))
+    entity.set_unlimited_lifetime()
+    entity.entity().spawn(level)
+    ctx.assert(level.get_item_entity(x, y, z, 4, 0).has(), "The entity should be found at index 0.")
+    ctx.assert(not level.get_item_entity(x, y, z, 4, 1).has(), "An index past the count should find nothing.")
+
+    found: ItemEntity = level.get_item_entity(x, y, z, 4, 0).unwrap()
+    found.set_stack(item_stack(stick, 0, 3))
+    ctx.assert(equals(found.stack().item(), stick), "The entity should hold the new item.")
+    ctx.assert(found.stack().count() == 3, "The entity should hold the new count.")
+
+    found.discard()
+    ctx.assert(level.count_item_entities(x, y, z, 4) == 0, "A discarded entity should be gone.")
+}

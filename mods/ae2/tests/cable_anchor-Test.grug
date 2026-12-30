@@ -1,0 +1,57 @@
+# PartCableAnchor (#2727): an anchor takes a side of the bus and cuts the connection through it, so
+# two cables that joined become two networks, and it needs no channel.
+step: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(600)
+}
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 1
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_cable_bus")
+        level.place_block(x + 1, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x, y, z)
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x + 1, y, z)
+        step = 1
+        ctx.not_done()
+        return
+    }
+    first: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    second: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+    if step == 1 {
+        if _grid(store, first) == "" or _grid(store, first) != _grid(store, second) {
+            ctx.not_done()
+            return
+        }
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_anchor")))
+        ctx.use_block_face(level, x, y, z, 5)
+        step = 2
+        ctx.not_done()
+        return
+    }
+    if _grid(store, first) == "" or _grid(store, first) == _grid(store, second) {
+        ctx.not_done()
+        return
+    }
+    node: number = first.get_saved_number("node_slot") - 1
+    ctx.assert(first.get_saved_list_number("parts", 1, "type") == 27, "The anchor should be a part of the bus.")
+    ctx.assert(store.get_list_number("nodes", node, "require") == 0, "An anchor needs no channel.")
+}
+
+local _grid(store: Store, entity: BlockEntity) string {
+    node: number = entity.get_saved_number("node_slot") - 1
+    if node < 0 {
+        return ""
+    }
+    return store.get_list_text("nodes", node, "grid")
+}

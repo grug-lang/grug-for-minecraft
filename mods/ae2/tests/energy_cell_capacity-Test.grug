@@ -1,0 +1,31 @@
+# TileEnergyCell.injectAEPower and extractAEPower, from Applied Energistics 2 rv3-beta-6 (#2439): an
+# injection clamps internalCurrentPower to getInternalMaxPower and returns the excess, and an
+# extraction stops at zero. The port has the same clamp in its tick, because the host stores a saved
+# number as it is given and a power only moves at the energy milestone. The maximum is 200000 for a
+# normal cell and 200000 * 8 for a dense one (TileDenseEnergyCell.getMaxPower).
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    level.place_block(x, y, z, "grug:me_energy_cell")
+    level.place_block(x + 2, y, z, "grug:me_dense_energy_cell")
+    cell: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    dense: BlockEntity = level.get_block_entity(x + 2, y, z).unwrap()
+
+    cell.set_saved_number("internalCurrentPower", 250000.0)
+    ctx.tick_block_entity(cell, 1)
+    ctx.assert(cell.get_saved_number("internalCurrentPower") == 200000.0, "A normal cell should clamp its power to 200000.")
+    ctx.assert(cell.get_saved_number("fill_level") == 7, "A clamped cell should draw the full icon.")
+
+    cell.set_saved_number("internalCurrentPower", -5000.0)
+    ctx.tick_block_entity(cell, 1)
+    ctx.assert(cell.get_saved_number("internalCurrentPower") == 0.0, "A cell should stop an extraction at zero.")
+
+    dense.set_saved_number("internalCurrentPower", 1700000.0)
+    ctx.tick_block_entity(dense, 1)
+    ctx.assert(dense.get_saved_number("internalCurrentPower") == 1600000.0, "A dense cell should clamp its power to 1600000.")
+    ctx.assert(dense.get_saved_number("fill_level") == 7, "A clamped dense cell should draw the full icon.")
+}

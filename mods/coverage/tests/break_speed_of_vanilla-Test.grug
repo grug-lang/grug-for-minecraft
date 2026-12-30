@@ -1,0 +1,11 @@
+# A block without a break_speed export keeps the speed it was asked about.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "a1.1.2_01-ornithe" and me.loader_name() != "smoketest" {
+        return
+    }
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    level.place_block(origin.x(), origin.y(), origin.z(), "minecraft:stone")
+    speed: number = ctx.break_speed(level, origin.x(), origin.y(), origin.z(), 3)
+    ctx.assert(speed == 3, "Stone keeps the speed.")
+}

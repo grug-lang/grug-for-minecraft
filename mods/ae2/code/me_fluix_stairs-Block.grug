@@ -1,0 +1,7 @@
+# Fluix Stairs (FluixStairBlock): the game's own stair, facing the way the player
+# looks and upside down when placed from above. The texture is drawn in the graphics phase.
+export init(ctx: BlockInitContext) {
+    ctx.set_material("stone")
+    ctx.set_hardness(2.2)
+    ctx.set_stairs()
+}

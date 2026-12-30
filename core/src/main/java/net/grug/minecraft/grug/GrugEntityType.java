@@ -10,6 +10,7 @@ public enum GrugEntityType {
     BlockUseContext,
     Color,
     Config,
+    CraftingContext,
     DisplayTickContext,
     Entity,
     ExtractResponse,
@@ -47,7 +48,16 @@ public enum GrugEntityType {
     Random,
     // Appended rather than sorted in, because an entity id embeds this ordinal (#2031).
     BlockDrop,
-    RenderBoundsContext;
+    RenderBoundsContext,
+    Store,
+    ItemUseContext,
+    RayHit,
+    ItemTooltipContext,
+    ItemIconContext,
+    BreakSpeedContext,
+    HarvestContext,
+    PrimedBlock,
+    BlockPlaceContext;
 
     private static final GrugEntityType[] values = GrugEntityType.values();
 

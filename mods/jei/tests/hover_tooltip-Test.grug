@@ -10,8 +10,8 @@
 # because it draws from Math.random), and a capture holding it could never settle. Every other icon
 # is static, so the settled frame is stable for that reason and the golden shows the tooltip, not
 # an animation. The cursor is parked over the cell, which only a client can do, so a dedicated
-# server skips the test. Alpha names no item, so no tooltip is drawn there: the golden then shows
-# the highlighted cell alone, which is the platform difference about.json records.
+# server skips the test. Alpha's items carry no name of their own, so the a1 loader supplies
+# vanilla's English names, as about.json records.
 started: bool = false
 opened: bool = false
 waited: number = 0
@@ -27,7 +27,7 @@ settle_attempts: number = 0
 hover_index: number = 0
 
 # The grid row holding the item named Fire, or -1 when the list holds none, no name was found, or
-# this version names no items at all. Its icon is the one texture the harness cannot pin, so the
+# this host names no items at all. Its icon is the one texture the harness cannot pin, so the
 # capture's rectangle is kept clear of this row, as the top comment explains.
 fire_row: number = -1
 
@@ -140,8 +140,8 @@ export tick(ctx: TestTickContext) {
             }
             index = index + 1
         }
-        # Alpha names no item at all, so its tooltip is the platform difference and the cell below
-        # the buttons is the one to capture.
+        # A host that names no item draws no tooltip, so the cell below the buttons is the one to
+        # capture.
         expects_tooltip = best_length != 1000
         if best_length == 1000 {
             hover_index = _columns(ctx)

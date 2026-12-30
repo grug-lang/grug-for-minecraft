@@ -1,0 +1,44 @@
+# EntityTinyTNTPrimed.onUpdate (#2942): water puts the fuse out and the block drops as an item.
+step: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(200)
+}
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 3
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        level.place_block(x, y - 1, z, "minecraft:stone")
+        level.place_block(x, y, z, "grug:me_tiny_tnt")
+        ctx.remove_entities(level, "item")
+        ctx.set_held_item(ctx.get_player(), item(resource_location("minecraft:flint_and_steel")))
+        ctx.use_block(level, x, y, z)
+        step = 1
+        ctx.not_done()
+        return
+    }
+    if step == 1 {
+        if not level.is_air(x, y, z) {
+            ctx.not_done()
+            return
+        }
+        level.place_block(x, y, z, "minecraft:water")
+        step = 2
+        ctx.not_done()
+        return
+    }
+    if step == 2 {
+        if ctx.primed_block_count(level, "grug:me_tiny_tnt", x, y, z, 2) > 0 {
+            ctx.not_done()
+            return
+        }
+        tnt: Item = item(resource_location("grug:me_tiny_tnt"))
+        ctx.assert(level.count_item_entities_of(x, y, z, 3, tnt) == 1, "A doused Tiny TNT should drop itself.")
+        ctx.assert(level.get_block(x, y - 1, z) == "minecraft:stone", "A doused Tiny TNT should not explode.")
+    }
+}

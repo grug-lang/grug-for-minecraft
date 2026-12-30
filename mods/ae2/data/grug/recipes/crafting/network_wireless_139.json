@@ -1,0 +1,23 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "pattern": [
+        "a",
+        "b",
+        "c"
+    ],
+    "key": {
+        "a": {
+            "item": "grug:me_wireless_receiver"
+        },
+        "b": {
+            "item": "grug:me_calculation_processor"
+        },
+        "c": {
+            "item": "grug:me_cable_glass_fluix"
+        }
+    },
+    "result": {
+        "id": "grug:me_wireless_access_point",
+        "count": 1
+    }
+}

@@ -1,0 +1,8 @@
+# A GUI holds one text field, so a second is refused (#2803).
+export tick(ctx: TestTickContext) {
+    layout: GUI = gui(r"assets/grug/textures/gui/crafting.png")
+
+    layout.add_text_field("f", "", 0, 0, 30, 10)
+    ctx.expect_error("GUI.add_search_field: A GUI holds one text field.")
+    layout.add_search_field("s", "", 0, 20, 30, 10)
+}

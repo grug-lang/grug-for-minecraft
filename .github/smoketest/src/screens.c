@@ -418,13 +418,14 @@ void mod_screen_rebuild(void) {
     if (!open_owned_screen) return;  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: TestTickContext.rebuild_screen refuses unless a mod screen is open, and it is the only caller
     run_screen_init(open_owned_screen);
 }
-double mod_screen_geometry(int which) {  // 0 left, 1 top, 2 width, 3 height, 4 window width
+double mod_screen_geometry(int which) {  // 0 left, 1 top, 2 width, 3 height, 4 window width, 5 window height
     if (!mod_screen_open()) return 0;  // SMOKETEST_EXCL_BRANCH@2026-12-08T02:41Z: gui_geometry asks for the mod screen's rectangle only while mod_screen_open(), so the early return cannot be taken
     switch (which) {
     case 0: return 0;
     case 1: return 0;
     case 2: return WINDOW_W;
     case 3: return WINDOW_H;
+    case 5: return WINDOW_H;
     default: return WINDOW_W;
     }
 }
@@ -952,7 +953,7 @@ static double estimated_text_width(const char* text) {
 static union grug_value ORC_text_width(ARGS) {
     UNUSED;
     if (!render_context(a[0]._id)) return fail("OverlayRenderContext.text_width: not a render pass");
-    stubbed = true;  // see estimated_text_width: this is not the game's font
+    if (!overlay_pass_foreign) stubbed = true;  // see estimated_text_width: this is not the game's font
     return num(estimated_text_width(a[1]._string));
 }
 REGISTER("OverlayRenderContext", "text_width", ORC_text_width);

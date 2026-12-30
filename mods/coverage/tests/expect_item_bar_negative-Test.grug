@@ -1,0 +1,8 @@
+# The tooltip tool's export is refused at this damage.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "a1.1.2_01-ornithe" and me.loader_name() != "smoketest" {
+        return
+    }
+    ctx.expect_error("ItemTooltipContext.set_bar: The fraction has to be from 0 to 1")
+    _bar: number = ctx.item_bar(item_stack(item(resource_location("grug:coverage_tooltip_tool")), 102, 1))
+}

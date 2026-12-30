@@ -1,0 +1,7 @@
+# find_item: a registered name answers its item, and a name no item answers is an empty Option.
+export tick(ctx: TestTickContext) {
+    stick: Option[Item] = find_item(resource_location("minecraft:stick"))
+    ctx.assert(stick.has(), "The stick should be found.")
+    ctx.assert(equals(stick.unwrap(), item(resource_location("minecraft:stick"))), "It should be the stick.")
+    ctx.assert(not find_item(resource_location("nosuch:item")).has(), "An unknown name should answer nothing.")
+}

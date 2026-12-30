@@ -1,0 +1,45 @@
+# The dispenser behaviours AE2 registers (DispenserBlockTool, DispenserMatterCannon and
+# DispenserBehaviorTinyTNT), the burning arrow that primes Tiny TNT and the blast that does.
+step: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(400)
+}
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 10
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        ctx.set_held_item(player, item(resource_location("grug:me_entropy_manipulator")))
+        player.get_held_stack().unwrap().get_data().set_number("internalCurrentPower", 10000.0)
+        level.place_block(x, y, z + 1, "minecraft:cobblestone")
+        ctx.dispense(level, x, y, z, 3)
+        ctx.assert(level.get_block(x, y, z + 1) == "minecraft:stone", "A dispensed manipulator should smelt the block in front.")
+
+        ctx.set_held_item(player, item(resource_location("grug:me_tiny_tnt")))
+        ctx.dispense(level, x, y, z, 1)
+        ctx.assert(ctx.primed_block_count(level, "grug:me_tiny_tnt", x, y, z, 2) == 1, "A dispensed Tiny TNT should be lit.")
+
+        level.place_block(x + 6, y, z, "grug:me_tiny_tnt")
+        ctx.shoot_arrow(level, x + 6, y, z, false)
+        ctx.assert(level.get_block(x + 6, y, z) == "grug:me_tiny_tnt", "An arrow that does not burn should not prime it.")
+        ctx.shoot_arrow(level, x + 6, y, z, true)
+        ctx.assert(level.is_air(x + 6, y, z), "A burning arrow should prime it.")
+
+        level.place_block(x - 6, y, z, "grug:me_tiny_tnt")
+        level.explode(x - 4.5, y + 0.5, z + 0.5, 3.0)
+        ctx.assert(ctx.primed_block_count(level, "grug:me_tiny_tnt", x - 6, y, z, 1) == 1, "A blast should prime it.")
+        step = 1
+        ctx.not_done()
+        return
+    }
+    if ctx.primed_block_count(level, "grug:me_tiny_tnt", x, y, z, 12) > 0 {
+        ctx.not_done()
+        return
+    }
+}

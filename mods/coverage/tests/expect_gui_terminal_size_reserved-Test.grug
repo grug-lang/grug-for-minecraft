@@ -1,0 +1,7 @@
+# A terminal size's reserved outside its range is refused (#2803).
+export tick(ctx: TestTickContext) {
+    layout: GUI = gui(r"assets/grug/textures/gui/crafting.png")
+
+    ctx.expect_error("GUI.set_terminal_size: The reserved space has to be a whole number from 0 to 4096")
+    layout.set_terminal_size(176, 100, -1, 3)
+}

@@ -43,6 +43,7 @@ public final class GrugSavedLists {
     public static final class Record {
         private final Map<String, Double> numbers;
         private Object item;
+        private Object stack;
 
         Record() {
             this.numbers = new HashMap<>();
@@ -53,6 +54,17 @@ public final class GrugSavedLists {
         public Record(Map<String, Double> numbers, Object item) {
             this.numbers = new HashMap<>(numbers);
             this.item = item;
+        }
+
+        /** A record read back with the whole stack it holds. */
+        public Record(Map<String, Double> numbers, Object item, Object stack) {
+            this(numbers, item);
+            this.stack = stack;
+        }
+
+        /** The adapter stack this record holds, or null when it holds none. */
+        public Object stack() {
+            return stack;
         }
 
         /** The numbers this record holds, for a loader to write. */
@@ -173,6 +185,14 @@ public final class GrugSavedLists {
         }
     }
 
+    /** Puts {@code stack}, which the record now owns, in {@code record}. */
+    public static void setStack(Object blockEntity, Record record, Object stack) {
+        synchronized (GrugSavedLists.class) {
+            record.stack = stack;
+        }
+        markChanged(blockEntity);
+    }
+
     /**
      * Whether the snapshot would write the same text for these two items, either of them absent.
      */
@@ -210,7 +230,7 @@ public final class GrugSavedLists {
         for (Map.Entry<String, List<Record>> entry : lists.entrySet()) {
             List<Record> records = new ArrayList<>(entry.getValue().size());
             for (Record record : entry.getValue()) {
-                records.add(new Record(record.numbers, record.item));
+                records.add(new Record(record.numbers, record.item, record.stack));
             }
             copy.put(entry.getKey(), records);
         }
@@ -226,7 +246,7 @@ public final class GrugSavedLists {
         for (Map.Entry<String, List<Record>> entry : lists.entrySet()) {
             List<Record> records = new ArrayList<>(entry.getValue().size());
             for (Record record : entry.getValue()) {
-                records.add(new Record(record.numbers, record.item));
+                records.add(new Record(record.numbers, record.item, record.stack));
             }
             copy.put(entry.getKey(), records);
         }

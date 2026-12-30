@@ -1,14 +1,17 @@
 package net.grug.minecraft.ornithe.block;
 
 import net.grug.minecraft.core.GrugSavedDataSync;
+import net.grug.minecraft.grug.GrugBlockBox;
 import net.grug.minecraft.grug.GrugBlockData;
 import net.grug.minecraft.grug.GrugBlockGeometry;
 import net.grug.minecraft.grug.GrugBox;
 import net.grug.minecraft.grug.GrugDeclarations;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugGeometry;
+import net.grug.minecraft.grug.GrugRenderPass;
 import net.grug.minecraft.ornithe.block.entity.GrugBlockEntity;
 import net.grug.minecraft.ornithe.client.GrugModelRenderer;
+import net.grug.minecraft.ornithe.client.GrugViewerRedraw;
 import net.minecraft.block.Block;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.client.render.block.BlockRenderer;
@@ -62,20 +65,26 @@ public final class GrugBoxRenderer {
      * @param renderer the renderer whose world, lighting and texture atlas to use
      * @param world the world the renderer is drawing, which is where the block entity comes from
      * @param block the block being drawn, whose shape each box is set on
-     * @param overlay whether this is the mining overlay's pass, which is recorded for a test to ask
-     *     about
+     * @param crack the destroy stage sprite when this is the mining overlay's pass, which is
+     *     recorded for a test to ask about, and -1 otherwise
      * @return false when the block does not draw its own geometry, so the caller draws its cube
      */
     public static boolean render(
-            BlockRenderer renderer,
-            WorldView world,
-            Block block,
-            int x,
-            int y,
-            int z,
-            boolean overlay) {
+            BlockRenderer renderer, WorldView world, Block block, int x, int y, int z, int crack) {
+        boolean overlay = crack >= 0;
         if (!(block instanceof GrugBlock)) return false;
         GrugBlock grugBlock = (GrugBlock) block;
+        if (grugBlock.isSlabOrStairs()) {
+            try {
+                for (GrugBox box : grugBlock.slabOrStairsBoxes(world, x, y, z)) {
+                    setShape(block, box);
+                    renderer.tesselateBlock(block, x, y, z);
+                }
+            } finally {
+                block.setShape(0.0F, 0.0F, 0.0F, 1.0F, 1.0F, 1.0F);
+            }
+            return true;
+        }
         if (!grugBlock.drawsCustomGeometry()) return false;
 
         // A block that declared set_frame_render draws all of its geometry per frame, so its chunk
@@ -95,6 +104,9 @@ public final class GrugBoxRenderer {
         }
 
         GrugGeometry geometry = drawGeometry(grugBlock, grugBlockEntity, x, y, z);
+        if (GrugRenderPass.viewerAsked()) {
+            GrugViewerRedraw.asked(x, y, z);
+        }
 
         // The shape has to be back to a full cube before this returns. Alpha keeps min/max on the
         // shared Block instance rather than per position, so leaving a box behind would reshape
@@ -113,9 +125,25 @@ public final class GrugBoxRenderer {
             block.setShape(0.0F, 0.0F, 0.0F, 1.0F, 1.0F, 1.0F);
         }
 
+        for (GrugBlockBox drawn : geometry.blockBoxes()) {
+            Block other = (Block) drawn.block();
+            try {
+                setShape(other, drawn.box());
+                renderer.tesselateBlock(other, x, y, z);
+            } finally {
+                other.setShape(0.0F, 0.0F, 0.0F, 1.0F, 1.0F, 1.0F);
+            }
+            if (overlay) overlayDrew = true;
+        }
+
         // After the boxes, with the shape back to a full cube, because a model face's cullface asks
         // the block whether the neighbour hides a full face.
-        GrugModelRenderer.drawInWorld(renderer, world, block, x, y, z, geometry.quads());
+        if (!overlay) {
+            GrugModelRenderer.drawInWorld(renderer, world, block, x, y, z, geometry.quads());
+        } else if (!geometry.quads().isEmpty()) {
+            GrugModelRenderer.drawCrack(world, block, x, y, z, geometry.quads(), crack);
+            overlayDrew = true;
+        }
 
         return true;
     }

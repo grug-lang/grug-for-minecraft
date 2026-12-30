@@ -1,0 +1,263 @@
+# The Wireless Terminal's use (#2837), from Applied Energistics 2 rv3-beta-6: it links to the grid of
+# the security terminal whose key it carries, and opens GuiWirelessTerm only with at least 0.5 AE in
+# its battery and the player strictly inside the range of an active access point of that grid
+# (WirelessTerminalGuiObject.testWap). Zero boosters reach 16 blocks and one reaches 17. A creative
+# energy cell powers each grid, because an unpowered access point is not active. The second access
+# point stands on a grid of its own, so it must never count.
+step: number = 0
+node: number = 0
+point: number = 0
+key: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_controller")
+        level.place_block(x, y, z + 1, "grug:me_creative_energy_cell")
+        level.place_block(x + 1, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x + 1, y, z)
+        level.place_block(x + 1, y + 1, z, "grug:me_drive")
+        drive: BlockEntity = level.get_block_entity(x + 1, y + 1, z).unwrap()
+        drive.set_item_in_slot(0, item(resource_location("grug:me_storage_cell_1k")), 1)
+        _fill(drive)
+        level.place_block(x + 2, y, z, "grug:me_security_terminal")
+        level.place_block(x + 1, y, z + 1, "grug:me_wireless_access_point")
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        node = _slot(store, level, x + 2, y, z)
+        point = _slot(store, level, x + 1, y, z + 1)
+        if node < 0 or point < 0 {
+            ctx.not_done()
+            return
+        }
+        if not _ready(store, node, point) {
+            ctx.not_done()
+            return
+        }
+        key = store.get_list_number("nodes", node, "security_key")
+        ctx.set_held_item(player, item(resource_location("grug:me_wireless_terminal")))
+        _stand(ctx, x + 2, y, z + 1)
+
+        _power(ctx, player, 1600000)
+        ctx.assert(not _opens(ctx, player), "An unlinked terminal should open nothing.")
+        _write_key(ctx, player, 99999)
+        ctx.assert(not _opens(ctx, player), "A key that names no terminal should open nothing.")
+        ctx.assert(ctx.heard_chat("Station can not be located.") == 1, "The refusal should say the station is missing.")
+        _write_key(ctx, player, key)
+        _power(ctx, player, 0)
+        ctx.assert(not _opens(ctx, player), "A dead battery should open nothing.")
+        _power(ctx, player, 0.4)
+        ctx.assert(not _opens(ctx, player), "Less than 0.5 AE should open nothing.")
+        _power(ctx, player, 0.5)
+        ctx.assert(_opens(ctx, player), "0.5 AE should open the screen.")
+
+        _power(ctx, player, 1600000)
+        ctx.use_held_item(player)
+        ctx.assert(ctx.screen_open(), "A linked wireless terminal in range should open its screen.")
+        ctx.assert(ctx.gui_width() == 185, "GuiWirelessTerm is the standard 185 wide.")
+        ctx.assert(ctx.gui_height() == 115 + ctx.gui_terminal_rows() * 18, "The wireless panel should be the rows plus 115 with no reserved space.")
+        ctx.assert(ctx.gui_item_view_count(0, 0) == 1, "The wireless view should show the grid's first row.")
+        ctx.assert(ctx.gui_item_view_count(0, 0) + ctx.gui_item_view_count(0, 1) == 6, "The wireless view should show the row with data.")
+        first: Option[Item] = ctx.gui_item_view_item(0, 0)
+        ctx.assert(first.has(), "The wireless view should show the grid's first item.")
+        if first.has() {
+            ctx.assert(equals(first.unwrap(), item(resource_location("minecraft:stone"))), "The wireless view's first row should be the drive cell's stone.")
+        }
+        ctx.close_screen()
+
+        _stand(ctx, x + 16.5, y, z + 1)
+        ctx.assert(_opens(ctx, player), "15.5 blocks is inside the range of 16.")
+        _stand(ctx, x + 17, y, z + 1)
+        ctx.assert(not _opens(ctx, player), "16 blocks is not strictly inside the range of 16.")
+        ctx.assert(ctx.heard_chat("Wireless Out Of Range.") == 1, "The refusal should say the player is out of range.")
+        _stand(ctx, x + 11, y, z + 14)
+        ctx.assert(not _opens(ctx, player), "10 by 13 blocks is farther than 16.")
+        level.get_block_entity(x + 1, y, z + 1).unwrap().set_item_in_slot(0, item(resource_location("grug:me_wireless_booster")), 1)
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        if store.get_number(String.concat("wireless_range/", String.from_number(point))) != 17 or not _ready(store, node, point) {
+            ctx.not_done()
+            return
+        }
+        _stand(ctx, x + 17, y, z + 1)
+        ctx.assert(_opens(ctx, player), "One booster should reach 16 blocks.")
+        _stand(ctx, x + 18, y, z + 1)
+        ctx.assert(not _opens(ctx, player), "17 blocks is not strictly inside the range of 17.")
+
+        ctx.break_block(level, x + 1, y, z + 1)
+        level.place_block(x - 3, y, z, "grug:me_wireless_access_point")
+        # An access point connects only on its back, so this one faces away from its cell.
+        level.get_block_entity(x - 3, y, z).unwrap().set_orientation(2, 1)
+        level.place_block(x - 3, y, z + 1, "grug:me_creative_energy_cell")
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    if step == 3 {
+        point = _slot(store, level, x - 3, y, z)
+        if point < 0 {
+            ctx.not_done()
+            return
+        }
+        if not _ready(store, node, point) {
+            ctx.not_done()
+            return
+        }
+        _stand(ctx, x - 2, y, z)
+        ctx.assert(not _opens(ctx, player), "An access point of another grid should not link the terminal.")
+        level.place_block(x + 1, y, z + 1, "grug:me_wireless_access_point")
+        step = 4
+        ctx.not_done()
+        return
+    }
+
+    if step == 4 {
+        point = _slot(store, level, x + 1, y, z + 1)
+        if point < 0 {
+            ctx.not_done()
+            return
+        }
+        if not _ready(store, node, point) {
+            ctx.not_done()
+            return
+        }
+        _stand(ctx, x + 2, y, z + 1)
+        ctx.assert(_opens(ctx, player), "A replaced access point should link the terminal again.")
+        _power(ctx, player, 1600000)
+        ctx.use_held_item(player)
+        step = 5
+        ctx.not_done()
+        return
+    }
+
+    if step == 5 {
+        left: number = player.get_held_stack().unwrap().get_data().get_number("internalCurrentPower")
+        if left == 1600000 {
+            ctx.not_done()
+            return
+        }
+        # Zero boosters reach 16 blocks: 16 AE a tick, taken 11 ticks at a time.
+        ctx.assert(Math.remainder(1600000 - left, 176) == 0, "The open terminal should drain 176 AE at a time.")
+        ctx.assert(ctx.screen_open(), "The screen should stay open in range.")
+        _stand(ctx, x + 40, y, z)
+        step = 6
+        ctx.not_done()
+        return
+    }
+
+    if step == 6 {
+        if ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        _stand(ctx, x + 2, y, z + 1)
+        _power(ctx, player, 100)
+        ctx.use_held_item(player)
+        step = 7
+        ctx.not_done()
+        return
+    }
+
+    if step == 7 {
+        if ctx.screen_open() {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(player.get_held_stack().unwrap().get_data().get_number("internalCurrentPower") == 0, "A screen should drain the last of the battery and close.")
+        ctx.break_block(level, x, y, z + 1)
+        step = 8
+        ctx.not_done()
+        return
+    }
+
+    if _grid_powered(store, node) {
+        ctx.not_done()
+        return
+    }
+    ctx.assert(not _opens(ctx, player), "An unpowered access point should not link the terminal.")
+}
+
+# Whether the terminal's and the access point's nodes are active and each on a grid with public power.
+local _ready(store: Store, terminal: number, access: number) bool {
+    if store.get_list_number("nodes", terminal, "active") == 0 or store.get_list_number("nodes", access, "active") == 0 {
+        return false
+    }
+    return _grid_powered(store, terminal) and _grid_powered(store, access)
+}
+
+local _grid_powered(store: Store, slot: number) bool {
+    grid: string = store.get_list_text("nodes", slot, "grid")
+    return store.get_list_number(String.concat("grid/", grid), 0, "public_power") != 0
+}
+
+local _stand(ctx: TestTickContext, x: number, y: number, z: number) {
+    ctx.set_player_position(x, y, z)
+}
+
+local _opens(ctx: TestTickContext, player: Player) bool {
+    ctx.use_held_item(player)
+    open: bool = ctx.screen_open()
+    if open {
+        ctx.close_screen()
+    }
+    return open
+}
+
+local _power(ctx: TestTickContext, player: Player, amount: number) {
+    stack_opt: Option[ItemStack] = player.get_held_stack()
+    ctx.assert(stack_opt.has(), "The test should hold the wireless terminal.")
+    stack_opt.unwrap().get_data().set_number("internalCurrentPower", amount)
+}
+
+local _write_key(ctx: TestTickContext, player: Player, value: number) {
+    stack_opt: Option[ItemStack] = player.get_held_stack()
+    ctx.assert(stack_opt.has(), "The test should hold the wireless terminal.")
+    bag: Store = stack_opt.unwrap().get_data()
+    bag.remove("text")
+    row: number = bag.list_append("text")
+    bag.set_list_text("text", row, "encryptionKey", String.from_number(value))
+    bag.set_list_text("text", row, "name", "")
+}
+
+local _fill(entity: BlockEntity) {
+    bag: Store = entity.get_item_stack_in_slot(0).unwrap().get_data()
+    bag.remove("rows")
+    row: number = bag.list_append("rows")
+    bag.set_list_item("rows", row, "item", item(resource_location("minecraft:stone")))
+    bag.set_list_number("rows", row, "damage", 0)
+    bag.set_list_number("rows", row, "count", 1)
+    # A stack with data is a row of its own (#967).
+    marked: ItemStack = item_stack(item(resource_location("minecraft:torch")), 0, 5)
+    marked.get_data().set_number("charge", 7)
+    row = bag.list_append("rows")
+    bag.set_list_stack("rows", row, "stack", marked)
+    bag.set_list_number("rows", row, "count", 5)
+}
+
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    node_key: string = String.concat("node/", level.dimension())
+    node_key = String.concat(node_key, "/")
+    node_key = String.concat(node_key, String.from_number(x))
+    node_key = String.concat(node_key, "/")
+    node_key = String.concat(node_key, String.from_number(y))
+    node_key = String.concat(node_key, "/")
+    node_key = String.concat(node_key, String.from_number(z))
+    return store.get_number(node_key) - 1
+}

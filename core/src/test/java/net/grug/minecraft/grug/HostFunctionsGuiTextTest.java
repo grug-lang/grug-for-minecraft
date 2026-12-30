@@ -128,17 +128,17 @@ class HostFunctionsGuiTextTest {
     void theMostSlotsTheReaderAcceptsAreAddedAndTheNextIsRefused() {
         GrugGuiBuilder layout = new GrugGuiBuilder("textures/gui/test.png");
         long gui = liveGui(layout);
-        for (int i = 0; i < GrugGuiLayoutCodec.MAX_ENTRIES; i++) {
+        for (int i = 0; i < GrugGuiLayoutCodec.MAX_SLOTS; i++) {
             HostFunctions.GUI_add_slot(gui, i, i, i);
         }
         assertNull(GrugErrors.takeHostFunctionException(), "a layout that fits is not refused");
 
         HostFunctions.GUI_add_slot(gui, 0, 0, 0);
 
-        assertEquals(GrugGuiLayoutCodec.MAX_ENTRIES, layout.slots.size());
+        assertEquals(GrugGuiLayoutCodec.MAX_SLOTS, layout.slots.size());
         assertEquals(
                 "GUI.add_slot: A GUI holds at most "
-                        + GrugGuiLayoutCodec.MAX_ENTRIES
+                        + GrugGuiLayoutCodec.MAX_SLOTS
                         + " slots, so this one is not added.",
                 GrugErrors.takeHostFunctionException());
     }

@@ -79,7 +79,7 @@ export tick(ctx: TestTickContext) {
         }
         ctx.assert(settled, "The client should have drawn the block the removed floor took out of its world.")
         camera: Vec3 = ctx.camera()
-        if me.loader_name() == "a1.1.2_01-ornithe" {
+        if me.loader_name() == "a1.1.2_01-ornithe" or me.loader_name() == "smoketest" {
             # Alpha's server holds its copy at the height the run started at (#1134), so a camera ask
             # between ticks sees the fall only up to that hold's tolerance and never a whole block:
             # every server tick teleports the client back. A stall keeps the server from ticking, as
@@ -107,7 +107,7 @@ export tick(ctx: TestTickContext) {
             return
         }
         falling.set(ctx.screenshot().capture(200, 120, 1080, 320))
-        if me.loader_name() == "a1.1.2_01-ornithe" {
+        if me.loader_name() == "a1.1.2_01-ornithe" or me.loader_name() == "smoketest" {
             # The pin writes the eye on every pending tick, so this read, taken once the capture has
             # returned, is the client's own camera where the pin left it. A pin one eye height off,
             # or no pin, moves it by more than a block, while the frame comparisons cannot see a

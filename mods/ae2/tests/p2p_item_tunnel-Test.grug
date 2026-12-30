@@ -1,0 +1,89 @@
+# PartP2PItems (#2735): a memory card pairs an item tunnel input with outputs on the same network,
+# an item offered to the input's face goes into the inventory beside the output, nothing can be
+# pulled back through, and an unpaired or broken pair takes nothing.
+step: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(600)
+}
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 1
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_cable_bus")
+        level.place_block(x + 1, y, z, "grug:me_cable_bus")
+        level.place_block(x + 1, y, z - 1, "minecraft:chest")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x, y, z)
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x + 1, y, z)
+        ctx.set_held_item(player, item(resource_location("grug:me_p2p_tunnel_item")))
+        ctx.use_block_face(level, x, y, z, 2)
+        ctx.set_held_item(player, item(resource_location("grug:me_p2p_tunnel_item")))
+        ctx.use_block_face(level, x + 1, y, z, 2)
+        step = 1
+        ctx.not_done()
+        return
+    }
+    input: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    wheat: Item = item(resource_location("minecraft:wheat"))
+    if step == 1 {
+        if not _active(ctx.get_store(), input) {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(input.add_item(wheat, 0, 5, 2, true) == 0, "An unpaired tunnel should take nothing.")
+        ctx.set_held_item(player, item(resource_location("grug:me_memory_card")))
+        ctx.set_sneaking(player, true)
+        ctx.use_block_face(level, x, y, z, 2)
+        ctx.set_sneaking(player, false)
+        ctx.use_block_face(level, x + 1, y, z, 2)
+        step = 2
+        ctx.not_done()
+        return
+    }
+    if step == 2 {
+        if input.add_item(wheat, 0, 5, 2, false) <= 0 {
+            ctx.not_done()
+            return
+        }
+        freq: number = input.get_saved_number("p2p_freq_2")
+        output: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+        ctx.assert(freq != 0 and output.get_saved_number("p2p_freq_2") == freq, "Both ends should share a frequency.")
+        ctx.assert(output.get_saved_number("p2p_out_2") == 1, "The loaded end should be an output.")
+        ctx.assert(output.add_item(wheat, 0, 5, 2, false) == 0, "An output should take nothing.")
+        ctx.assert(input.add_item(wheat, 0, 5, 3, false) == 0, "A face with no tunnel should take nothing.")
+        ctx.assert(input.ask_extract_item(2) == -1, "Nothing should be pulled out of a tunnel.")
+        ctx.assert(input.add_item(wheat, 0, 5, 2, true) == 5, "The input should take the offered items.")
+        step = 3
+        ctx.not_done()
+        return
+    }
+    if step == 3 {
+        chest: BlockEntity = level.get_block_entity(x + 1, y, z - 1).unwrap()
+        if chest.count_item_in_inventory(wheat, 0) < 5 {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(chest.count_item_in_inventory(wheat, 0) == 5, "The chest should hold exactly the five items.")
+        ctx.assert(input.get_item_count_in_slot(224) == 0, "The input should hold nothing.")
+        ctx.break_block(level, x + 1, y, z)
+        step = 4
+        ctx.not_done()
+        return
+    }
+    if input.add_item(wheat, 0, 5, 2, false) != 0 {
+        ctx.not_done()
+    }
+}
+
+local _active(store: Store, bus: BlockEntity) bool {
+    node: number = bus.get_saved_number("node_slot") - 1
+    return node >= 0 and store.get_list_number("nodes", node, "active") != 0
+}

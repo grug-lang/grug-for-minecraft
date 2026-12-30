@@ -7,6 +7,7 @@ import net.grug.minecraft.core.GrugClientLight;
 import net.grug.minecraft.core.GrugClientSavedNumbers;
 import net.grug.minecraft.core.GrugClientTestCalls;
 import net.grug.minecraft.core.GrugControlServer;
+import net.grug.minecraft.core.GrugEntityAccess;
 import net.grug.minecraft.core.GrugForge125Arms;
 import net.grug.minecraft.core.GrugGameSpeed;
 import net.grug.minecraft.core.GrugLightResend;
@@ -18,6 +19,7 @@ import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.core.GrugScreenCalls;
 import net.grug.minecraft.core.GrugSettleState;
 import net.grug.minecraft.core.GrugSide;
+import net.grug.minecraft.core.GrugStacks;
 import net.grug.minecraft.core.GrugTestBox;
 import net.grug.minecraft.core.GrugTestCamera;
 import net.grug.minecraft.core.GrugTestOrigin;
@@ -73,6 +75,34 @@ import java.util.function.IntSupplier;
  * is the one a click is applied to.
  */
 public class Grug125ServerAdapter extends Grug125Adapter {
+
+    /** The server's stacks, which also tell the client when the cursor changes. */
+    private final GrugStacks serverStacks =
+            new Grug125Stacks() {
+                @Override
+                public void setCursorStack(Object player, Object stack) {
+                    super.setCursorStack(player, stack);
+                    ((EntityPlayerMP) player).updateHeldItem();
+                }
+            };
+
+    private final GrugEntityAccess entityAccess =
+            new Grug125EntityAccess() {
+                @Override
+                public void closeScreen(Object player) {
+                    ((EntityPlayerMP) player).closeScreen();
+                }
+            };
+
+    @Override
+    public GrugEntityAccess entityAccess() {
+        return entityAccess;
+    }
+
+    @Override
+    public GrugStacks stacks() {
+        return serverStacks;
+    }
 
     /**
      * The screen calls this server makes, which its joined client performs: a server has no screen
@@ -1183,9 +1213,16 @@ public class Grug125ServerAdapter extends Grug125Adapter {
         World world = (World) getLevel();
         // The placements left the field their order made, which differs from the one the final
         // blocks define and from the client-only run's, so it is recomputed before it is sent.
-        int[] box = lightResend.lastBox();
-        relightRoom(
-                world, box[0], Math.max(box[1], 0), box[2], box[3], Math.min(box[4], 127), box[5]);
+        for (int[] box : lightResend.lastBoxes()) {
+            relightRoom(
+                    world,
+                    box[0],
+                    Math.max(box[1], 0),
+                    box[2],
+                    box[3],
+                    Math.min(box[4], 127),
+                    box[5]);
+        }
         // The tick's block changes go out first, so the client applies them to the light it holds
         // and the region then replaces that light with this server's.
         GrugServerRun.flushBlockChanges();

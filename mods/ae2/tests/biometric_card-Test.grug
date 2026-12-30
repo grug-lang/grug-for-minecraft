@@ -1,0 +1,99 @@
+# The Biometric Card's binding (#2849), from Applied Energistics 2 rv3-beta-6. ToolBiometricCard
+# encodes only on a sneaking right-click: it clears the profile when it already names the player and
+# saves the player's name otherwise, and it never touches the permission bits. TileSecurity then
+# reads each stored card's profile with its bits, INJECT 1, EXTRACT 2, CRAFT 4, BUILD 8 and SECURITY
+# 16, and adds the owner with all five.
+step: number = 0
+node: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_security_terminal")
+        level.place_block(x + 2, y, z, "minecraft:stone")
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    if step == 1 {
+        box: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        node = box.get_saved_number("node_slot") - 1
+        if node < 0 {
+            ctx.not_done()
+            return
+        }
+        name: string = player.get_name()
+        ctx.set_held_item(player, item(resource_location("grug:me_biometric_card")))
+        _held(ctx, player).set_number("INJECT", 1)
+
+        ctx.use_held_item(player)
+        ctx.assert(_profile(_held(ctx, player)) == "", "A right-click without sneak should encode nothing.")
+
+        ctx.set_sneaking(player, true)
+        ctx.use_held_item(player)
+        ctx.assert(_profile(_held(ctx, player)) == name, "A sneaking right-click should save the player's name.")
+        ctx.assert(_held(ctx, player).list_size("profile") == 1, "The card should hold one profile.")
+        ctx.use_held_item(player)
+        ctx.assert(_held(ctx, player).list_size("profile") == 0, "A second sneaking right-click should clear the player's own profile.")
+        ctx.assert(_held(ctx, player).get_number("INJECT") == 1, "Clearing the profile should keep the permissions.")
+
+        row: number = _held(ctx, player).list_append("profile")
+        _held(ctx, player).set_list_text("profile", row, "name", "somebody else")
+        ctx.use_block(level, x + 2, y, z)
+        ctx.assert(_profile(_held(ctx, player)) == name, "A sneaking click at a block with no screen should replace another player's profile.")
+        ctx.assert(_held(ctx, player).list_size("profile") == 1, "Replacing a profile should leave one.")
+        ctx.assert(_held(ctx, player).get_number("INJECT") == 1, "Encoding should keep the permissions.")
+
+        box.set_saved_string("owner", "owner")
+        box.set_item_stack_in_slot(1, player.get_held_stack().unwrap())
+        _card(box, 2, "extract", "EXTRACT")
+        _card(box, 3, "craft", "CRAFT")
+        _card(box, 4, "build", "BUILD")
+        _card(box, 5, "security", "SECURITY")
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    perms: string = String.concat("security_perm/", String.from_number(node))
+    if store.list_size(perms) != 6 {
+        ctx.not_done()
+        return
+    }
+    ctx.assert(store.get_list_text(perms, 0, "player") == player.get_name(), "The encoded card should be listed under the player.")
+    ctx.assert(store.get_list_number(perms, 0, "mask") == 1, "INJECT alone should be 1.")
+    ctx.assert(store.get_list_number(perms, 1, "mask") == 2, "EXTRACT alone should be 2.")
+    ctx.assert(store.get_list_number(perms, 2, "mask") == 4, "CRAFT alone should be 4.")
+    ctx.assert(store.get_list_number(perms, 3, "mask") == 8, "BUILD alone should be 8.")
+    ctx.assert(store.get_list_number(perms, 4, "mask") == 16, "SECURITY alone should be 16.")
+    ctx.assert(store.get_list_number(perms, 5, "mask") == 31, "The owner should hold every permission.")
+}
+
+local _held(ctx: TestTickContext, player: Player) Store {
+    stack_opt: Option[ItemStack] = player.get_held_stack()
+    ctx.assert(stack_opt.has(), "The test should hold the biometric card.")
+    return stack_opt.unwrap().get_data()
+}
+
+local _profile(bag: Store) string {
+    if bag.list_size("profile") == 0 {
+        return ""
+    }
+    return bag.get_list_text("profile", 0, "name")
+}
+
+local _card(box: BlockEntity, slot: number, name: string, permission: string) {
+    box.set_item_in_slot(slot, item(resource_location("grug:me_biometric_card")), 1)
+    bag: Store = box.get_item_stack_in_slot(slot).unwrap().get_data()
+    row: number = bag.list_append("profile")
+    bag.set_list_text("profile", row, "name", name)
+    bag.set_number(permission, 1)
+}

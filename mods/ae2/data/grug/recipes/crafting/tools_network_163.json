@@ -1,0 +1,26 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "pattern": [
+        "ab ",
+        "bc ",
+        "  d"
+    ],
+    "key": {
+        "a": {
+            "item": "grug:me_formation_core"
+        },
+        "b": {
+            "item": "minecraft:iron_ingot"
+        },
+        "c": {
+            "item": "grug:me_4k_me_storage_component"
+        },
+        "d": {
+            "item": "grug:me_energy_cell"
+        }
+    },
+    "result": {
+        "id": "grug:me_color_applicator",
+        "count": 1
+    }
+}

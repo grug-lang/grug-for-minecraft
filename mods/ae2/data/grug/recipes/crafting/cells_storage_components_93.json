@@ -1,0 +1,26 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "pattern": [
+        "aba",
+        "cdc",
+        "aca"
+    ],
+    "key": {
+        "a": {
+            "item": "minecraft:glowstone_dust"
+        },
+        "b": {
+            "item": "grug:me_engineering_processor"
+        },
+        "c": {
+            "item": "grug:me_16k_me_storage_component"
+        },
+        "d": {
+            "item": "grug:me_quartz_glass"
+        }
+    },
+    "result": {
+        "id": "grug:me_64k_me_storage_component",
+        "count": 1
+    }
+}

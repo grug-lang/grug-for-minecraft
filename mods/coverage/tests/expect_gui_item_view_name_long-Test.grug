@@ -1,0 +1,12 @@
+# A GUI's text past the layout's 1 MiB is refused where it is added, rather than when the screen
+# opens (#3037). The text is built by doubling, past 1048576 characters.
+export tick(ctx: TestTickContext) {
+    layout: GUI = gui(r"assets/grug/textures/gui/crafting.png")
+    text: string = "a"
+    while String.length(text) <= 1048576 {
+        text = String.concat(text, text)
+    }
+
+    ctx.expect_error("GUI.add_item_view: A GUI's text is at most")
+    layout.add_item_view(text, 8, 18, 9)
+}

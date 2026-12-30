@@ -90,6 +90,10 @@ public abstract class MinecraftMixin implements GrugClientAccess {
         // Held again after the world's physics, which is when a mob's push has moved the player.
         net.grug.minecraft.ornithe.OrnitheAdapter.holdPlayerForTest(
                 ((Minecraft) (Object) this).player);
+        Minecraft game = (Minecraft) (Object) this;
+        net.grug.minecraft.grug.GrugServerRoots.clientTick(
+                game.world, game.world != null && game.world.isMultiplayer, game.paused);
+        net.grug.minecraft.ornithe.client.GrugViewerRedraw.tick(game);
         net.grug.minecraft.ornithe.control.GrugControlAlphaClient.afterClientTick(
                 (Minecraft) (Object) this);
     }
@@ -136,6 +140,7 @@ public abstract class MinecraftMixin implements GrugClientAccess {
         // A GUI packet a server sent arrives on the network side too, so the screen it opens is
         // installed here, on the thread that draws (#1098).
         ClientGrugScreens.applyPending((Minecraft) (Object) this);
+        net.grug.minecraft.ornithe.client.ClientHotbarData.apply((Minecraft) (Object) this);
         GrugControlAlphaClient.onClientTick((Minecraft) (Object) this, grug$hooks);
         GrugOverlayHost.pollWorldKeys((Minecraft) (Object) this);
     }

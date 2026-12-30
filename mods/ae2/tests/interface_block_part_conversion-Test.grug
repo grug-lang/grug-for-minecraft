@@ -1,0 +1,21 @@
+# The interface block and part convert into each other in a crafting grid, one for one (#2535).
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    level.place_block(x, y, z, "grug:me_molecular_assembler")
+    grid: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    block: Item = item(resource_location("grug:me_interface"))
+    part: Item = item(resource_location("grug:me_interface_part"))
+
+    grid.set_item_in_slot(4, block, 1)
+    grid.update_recipe_output(0)
+    made: Option[Item] = grid.get_crafting_result_item()
+    ctx.assert(made.has() and equals(made.unwrap(), part), "An interface block should convert to the part.")
+    grid.set_item_in_slot(4, part, 1)
+    grid.update_recipe_output(0)
+    made = grid.get_crafting_result_item()
+    ctx.assert(made.has() and equals(made.unwrap(), block), "An interface part should convert to the block.")
+}

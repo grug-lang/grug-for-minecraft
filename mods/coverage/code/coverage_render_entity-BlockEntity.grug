@@ -54,6 +54,14 @@ export render(ctx: RenderContext) {
 
     ctx.draw_box(0.3, 0.3, 0.3, 0.7, 0.7, 0.7)
 
+    # The chunk pass's other draws, armed only by smoketest_draws-Test.
+    if me.get_saved_number("smoke_draws") == 1 {
+        viewer: Option[Player] = ctx.get_viewer()
+        ctx.draw_block_box(item(resource_location("minecraft:stone")), 0, 0.0, 0.0, 0.0, 1.0, 0.5, 1.0)
+        ctx.set_model_texture("all", r"assets/grug/textures/block/coverage_block.png")
+        ctx.draw_oriented_model(r"assets/grug/models/block/coverage_frame_pedestal.json", 2, 1)
+    }
+
     _arm(ctx, 0)
     _arm(ctx, 1)
     _arm(ctx, 2)

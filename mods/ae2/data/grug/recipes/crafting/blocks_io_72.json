@@ -1,0 +1,29 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "pattern": [
+        "aaa",
+        "bcb",
+        "ded"
+    ],
+    "key": {
+        "a": {
+            "item": "minecraft:glass"
+        },
+        "b": {
+            "item": "grug:me_drive"
+        },
+        "c": {
+            "item": "grug:me_cable_glass_fluix"
+        },
+        "d": {
+            "item": "minecraft:iron_ingot"
+        },
+        "e": {
+            "item": "grug:me_logic_processor"
+        }
+    },
+    "result": {
+        "id": "grug:me_io_port",
+        "count": 1
+    }
+}

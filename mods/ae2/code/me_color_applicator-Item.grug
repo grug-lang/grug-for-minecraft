@@ -1,0 +1,627 @@
+# Color Applicator: ToolColorApplicator, a powered tool and a small storage cell of paint. Right-clicking
+# a cable bus paints its centre cable with the selected paint ball, or cleans it back to Fluix with a
+# snowball; either takes one ball and 100 AE, and the tool acts only while it holds more than that. A
+# cable already in that colour takes nothing. A sneaking right-click that paints nothing selects the
+# next colour, in damage order as the reference's findNextColor sorts (a snowball's damage is 0, as
+# white paint's is).
+# The stack's own data holds "internalCurrentPower", the key AERootPoweredItem writes, the list
+# "rows" of records "item", "damage" and "count" (the storage cell format, which the ME Chest and IO
+# Port fill), and the "selected" record's index. A Charger fills the battery.
+# A right-click on wool, carpet, glass, a glass pane or clay recolours it too (recolourBlock).
+# Deviations (#2439), each a host gap: the chest, security terminal and monitor keep their colour
+# because their block use opens their screen before the item is used; build permissions and the mouse wheel are not modelled, so a
+# colour that runs out passes to the next one where the reference waits for the wheel.
+export init(ctx: ItemInitContext) {
+    ctx.set_max_stack(1)
+    ctx.set_dispenser_use()
+    # AERootPoweredItem.getCheckedSubItems lists a full one after the empty one.
+    charged: Store = ctx.add_listed_stack()
+    charged.set_number("internalCurrentPower", 20000.0)
+    charged.set_number("internalMaxPower", 20000.0)
+}
+
+export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
+    bag: Store = stack.get_data()
+    if _paint(ctx, bag) {
+        return
+    }
+    if ctx.is_sneaking() {
+        _cycle(bag)
+    }
+}
+
+export item_icon(ctx: ItemIconContext, stack: ItemStack) {
+    bag: Store = stack.get_data()
+    if bag.list_size("rows") == 0 {
+        return
+    }
+    colour: number = _colour_of(bag, _selected(bag))
+    if colour < 0 {
+        return
+    }
+    ctx.add_layer(r"assets/grug/textures/item/me_color_applicator.png", Color.rgb(255, 255, 255))
+    ctx.add_layer(r"assets/grug/textures/item/me_color_applicator_tip_dark.png", _dark(colour))
+    ctx.add_layer(r"assets/grug/textures/item/me_color_applicator_tip_light.png", _light(colour))
+    ctx.add_layer(r"assets/grug/textures/item/me_color_applicator_tip_medium.png", _medium(colour))
+}
+
+export tooltip(ctx: ItemTooltipContext, stack: ItemStack) {
+    bag: Store = stack.get_data()
+    colour: number = -1
+    if bag.list_size("rows") > 0 {
+        colour = _colour_of(bag, _selected(bag))
+    }
+    if colour < 0 {
+        ctx.append_name(" - Empty")
+    } else {
+        ctx.append_name(String.concat(" - ", _colour_name(colour)))
+    }
+    _power(ctx, bag, 20000)
+    _cell_lines(ctx, bag, 512, 8, 27)
+}
+
+local _paint(ctx: ItemUseContext, bag: Store) bool {
+    pos_opt: Option[BlockPos] = ctx.get_block_pos()
+    if not pos_opt.has() {
+        return false
+    }
+    if bag.list_size("rows") == 0 {
+        return false
+    }
+    power: number = bag.get_number("internalCurrentPower")
+    if power <= 100.0 {
+        return false
+    }
+    index: number = _selected(bag)
+    colour: number = _colour_of(bag, index)
+    if colour < 0 {
+        return false
+    }
+    pos: BlockPos = pos_opt.unwrap()
+    cleaned: bool = colour == 16 and _clean_paint(ctx.get_level(), pos.x(), pos.y(), pos.z(), ctx.get_face())
+    if not cleaned {
+        if not _recolour(ctx.get_level(), pos.x(), pos.y(), pos.z(), colour) {
+            return false
+        }
+    }
+    bag.set_number("internalCurrentPower", power - 100.0)
+    count: number = bag.get_list_number("rows", index, "count")
+    if count <= 1 {
+        bag.list_remove("rows", index)
+    } else {
+        bag.set_list_number("rows", index, "count", count - 1)
+    }
+    return true
+}
+
+# A snowball washes the splotches off the block clicked: they lie in the paint cell against the face,
+# on its side facing back at the block. Paint the click lands on directly loses the side behind it.
+local _clean_paint(level: Level, x: number, y: number, z: number, face: number) bool {
+    side: number = face + 1
+    if Math.remainder(face, 2) != 0 {
+        side = face - 1
+    }
+    if level.get_block(x, y, z) != "grug:me_paint" {
+        if face == 0 {
+            y = y - 1
+        } else if face == 1 {
+            y = y + 1
+        } else if face == 2 {
+            z = z - 1
+        } else if face == 3 {
+            z = z + 1
+        } else if face == 4 {
+            x = x - 1
+        } else {
+            x = x + 1
+        }
+        if level.get_block(x, y, z) != "grug:me_paint" {
+            return false
+        }
+    }
+    level.get_block_entity(x, y, z).unwrap().set_saved_number("clean", side + 1)
+    return true
+}
+
+# CableBusContainer.recolourBlock: only the centre cable takes a colour, and PartCable.changeColor
+# refuses the colour it already has. The bus registers its node again with the new colour.
+local _recolour(level: Level, x: number, y: number, z: number, colour: number) bool {
+    if level.get_block(x, y, z) != "grug:me_cable_bus" {
+        return _recolour_vanilla(level, x, y, z, colour)
+    }
+    entity_opt: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    if not entity_opt.has() {
+        return false
+    }
+    entity: BlockEntity = entity_opt.unwrap()
+    index: number = 0
+    while index < entity.get_saved_list_size("parts") {
+        if entity.get_saved_list_number("parts", index, "side") == 6 {
+            if entity.get_saved_list_number("parts", index, "colour") == colour {
+                return false
+            }
+            entity.set_saved_list_number("parts", index, "colour", colour)
+            entity.set_saved_number("recheck", 1)
+            entity.redraw()
+            return true
+        }
+        index = index + 1
+    }
+    return false
+}
+
+# ToolColorApplicator.recolourBlock: a vanilla block that keeps its colour as metadata is rewritten,
+# the plain form of glass, a pane or hardened clay turns into the stained one, and only a snowball
+# (16) has no colour for them.
+local _recolour_vanilla(level: Level, x: number, y: number, z: number, colour: number) bool {
+    if colour > 15 {
+        return false
+    }
+    block: string = level.get_block(x, y, z)
+    if block == "minecraft:glass" {
+        level.place_block(x, y, z, "minecraft:stained_glass")
+    } else if block == "minecraft:glass_pane" {
+        level.place_block(x, y, z, "minecraft:stained_glass_pane")
+    } else if block == "minecraft:hardened_clay" {
+        level.place_block(x, y, z, "minecraft:stained_hardened_clay")
+    } else if block == "minecraft:wool" or block == "minecraft:carpet" or block == "minecraft:stained_glass" or block == "minecraft:stained_glass_pane" or block == "minecraft:stained_hardened_clay" {
+        if level.get_block_metadata(x, y, z) == colour {
+            return false
+        }
+    } else {
+        return false
+    }
+    level.set_block_metadata(x, y, z, colour)
+    return true
+}
+
+# The selected record, starting over when the list has shrunk below it.
+local _selected(bag: Store) number {
+    index: number = bag.get_number("selected")
+    if index >= bag.list_size("rows") {
+        return 0
+    }
+    return index
+}
+
+local _cycle(bag: Store) {
+    size: number = bag.list_size("rows")
+    if size == 0 {
+        return
+    }
+    current: number = _selected(bag)
+    current_key: number = _damage(bag, current)
+    first: number = 0
+    first_key: number = _damage(bag, 0)
+    next: number = -1
+    next_key: number = 0
+    index: number = 0
+    while index < size {
+        key: number = _damage(bag, index)
+        if key < first_key {
+            first = index
+            first_key = key
+        }
+        if key > current_key or (key == current_key and index > current) {
+            if next < 0 or key < next_key {
+                next = index
+                next_key = key
+            }
+        }
+        index = index + 1
+    }
+    if next < 0 {
+        next = first
+    }
+    bag.set_number("selected", next)
+}
+
+# The reference's item damage, which orders the cycle.
+local _damage(bag: Store, index: number) number {
+    colour: number = _colour_of(bag, index)
+    if colour == 16 {
+        return 0
+    }
+    return colour
+}
+
+# The AEColor of a record's item: 0 to 15 for a paint ball or a dye, 16 (Transparent) for a snowball, and -1
+# for anything the reference's cell refuses, lumen paint balls included.
+local _colour_of(bag: Store, index: number) number {
+    held: Option[Item] = bag.get_list_item("rows", index, "item")
+    if not held.has() {
+        return -1
+    }
+    it: Item = held.unwrap()
+    if equals(it, item(resource_location("grug:me_paint_ball_white"))) {
+        return 0
+    }
+    if equals(it, item(resource_location("grug:me_paint_ball_orange"))) {
+        return 1
+    }
+    if equals(it, item(resource_location("grug:me_paint_ball_magenta"))) {
+        return 2
+    }
+    if equals(it, item(resource_location("grug:me_paint_ball_light_blue"))) {
+        return 3
+    }
+    if equals(it, item(resource_location("grug:me_paint_ball_yellow"))) {
+        return 4
+    }
+    if equals(it, item(resource_location("grug:me_paint_ball_lime"))) {
+        return 5
+    }
+    if equals(it, item(resource_location("grug:me_paint_ball_pink"))) {
+        return 6
+    }
+    if equals(it, item(resource_location("grug:me_paint_ball_gray"))) {
+        return 7
+    }
+    if equals(it, item(resource_location("grug:me_paint_ball_light_gray"))) {
+        return 8
+    }
+    if equals(it, item(resource_location("grug:me_paint_ball_cyan"))) {
+        return 9
+    }
+    if equals(it, item(resource_location("grug:me_paint_ball_purple"))) {
+        return 10
+    }
+    if equals(it, item(resource_location("grug:me_paint_ball_blue"))) {
+        return 11
+    }
+    if equals(it, item(resource_location("grug:me_paint_ball_brown"))) {
+        return 12
+    }
+    if equals(it, item(resource_location("grug:me_paint_ball_green"))) {
+        return 13
+    }
+    if equals(it, item(resource_location("grug:me_paint_ball_red"))) {
+        return 14
+    }
+    if equals(it, item(resource_location("grug:me_paint_ball_black"))) {
+        return 15
+    }
+    if equals(it, item(resource_location("minecraft:snowball"))) {
+        return 16
+    }
+    return _dye_colour(it, bag.get_list_number("rows", index, "damage"))
+}
+
+# AEColor's number of a dye, or -1: the vanilla one item whose damage counts the other way up to
+# 1.12, and one item a colour afterwards, along with whatever the ore dictionary lists beside it.
+local _dye_colour(held: Item, damage: number) number {
+    legacy: Option[Item] = find_item(resource_location("minecraft:dye"))
+    if legacy.has() and equals(held, legacy.unwrap()) {
+        return 15 - damage
+    }
+    colour: number = 0
+    while colour < 16 {
+        dye: Option[Item] = find_item(resource_location(_dye_name(colour)))
+        if dye.has() and ore_matches(held, damage, dye.unwrap(), 0) {
+            return colour
+        }
+        colour = colour + 1
+    }
+    return -1
+}
+
+local _dye_name(colour: number) string {
+    if colour == 0 {
+        return "minecraft:white_dye"
+    }
+    if colour == 1 {
+        return "minecraft:orange_dye"
+    }
+    if colour == 2 {
+        return "minecraft:magenta_dye"
+    }
+    if colour == 3 {
+        return "minecraft:light_blue_dye"
+    }
+    if colour == 4 {
+        return "minecraft:yellow_dye"
+    }
+    if colour == 5 {
+        return "minecraft:lime_dye"
+    }
+    if colour == 6 {
+        return "minecraft:pink_dye"
+    }
+    if colour == 7 {
+        return "minecraft:gray_dye"
+    }
+    if colour == 8 {
+        return "minecraft:light_gray_dye"
+    }
+    if colour == 9 {
+        return "minecraft:cyan_dye"
+    }
+    if colour == 10 {
+        return "minecraft:purple_dye"
+    }
+    if colour == 11 {
+        return "minecraft:blue_dye"
+    }
+    if colour == 12 {
+        return "minecraft:brown_dye"
+    }
+    if colour == 13 {
+        return "minecraft:green_dye"
+    }
+    if colour == 14 {
+        return "minecraft:red_dye"
+    }
+    return "minecraft:black_dye"
+}
+
+local _power(ctx: ItemTooltipContext, bag: Store, max: number) {
+    power: number = bag.get_number("internalCurrentPower")
+    percent: number = Math.floor(power / max * 10000 + 0.5) / 100
+    line: string = String.concat("Stored Energy: ", String.from_number(Math.floor(power + 0.5)))
+    line = String.concat(line, " AE - ")
+    line = String.concat(line, String.from_number(percent))
+    ctx.add_line(String.concat(line, "%"))
+    ctx.set_bar(Math.max(0, Math.min(1, power / max)))
+}
+
+# CellInventory.getUsedBytes and getStoredItemTypes over the cell's own rows, as the reference's
+# tooltip shows them.
+local _cell_lines(ctx: ItemTooltipContext, bag: Store, bytes: number, per_type: number, max_types: number) {
+    types: number = 0
+    items: number = 0
+    index: number = 0
+    count: number = bag.list_size("rows")
+    while index < count {
+        stored: number = bag.get_list_number("rows", index, "count")
+        if stored > 0 {
+            types = types + 1
+            items = items + stored
+        }
+        index = index + 1
+    }
+    rest: number = items - Math.floor(items / 8) * 8
+    unused: number = 0
+    if rest > 0 {
+        unused = 8 - rest
+    }
+    used: number = types * per_type + Math.floor((items + unused) / 8)
+    line: string = String.concat(String.from_number(used), " of ")
+    line = String.concat(line, String.from_number(bytes))
+    ctx.add_line(String.concat(line, " Bytes Used"))
+    line = String.concat(String.from_number(types), " of ")
+    line = String.concat(line, String.from_number(max_types))
+    ctx.add_line(String.concat(line, " Types"))
+    if bag.list_size("config") > 0 {
+        _partition_line(ctx, bag)
+    }
+}
+
+local _partition_line(ctx: ItemTooltipContext, bag: Store) {
+    listed: string = "Included"
+    match: string = "Precise"
+    index: number = 0
+    count: number = bag.list_size("upgrades")
+    while index < count {
+        upgrade: Option[Item] = bag.get_list_item("upgrades", index, "item")
+        if upgrade.has() {
+            if equals(upgrade.unwrap(), item(resource_location("grug:me_inverter_card"))) {
+                listed = "Excluded"
+            }
+            if equals(upgrade.unwrap(), item(resource_location("grug:me_fuzzy_card"))) {
+                match = "Fuzzy"
+            }
+        }
+        index = index + 1
+    }
+    line: string = String.concat("Partitioned - ", listed)
+    line = String.concat(line, " ")
+    ctx.add_line(String.concat(line, match))
+}
+
+local _colour_name(colour: number) string {
+    if colour == 0 {
+        return "White"
+    }
+    if colour == 1 {
+        return "Orange"
+    }
+    if colour == 2 {
+        return "Magenta"
+    }
+    if colour == 3 {
+        return "Light Blue"
+    }
+    if colour == 4 {
+        return "Yellow"
+    }
+    if colour == 5 {
+        return "Lime"
+    }
+    if colour == 6 {
+        return "Pink"
+    }
+    if colour == 7 {
+        return "Gray"
+    }
+    if colour == 8 {
+        return "Light Gray"
+    }
+    if colour == 9 {
+        return "Cyan"
+    }
+    if colour == 10 {
+        return "Purple"
+    }
+    if colour == 11 {
+        return "Blue"
+    }
+    if colour == 12 {
+        return "Brown"
+    }
+    if colour == 13 {
+        return "Green"
+    }
+    if colour == 14 {
+        return "Red"
+    }
+    if colour == 15 {
+        return "Black"
+    }
+    return "Fluix"
+}
+
+local _dark(colour: number) Color {
+    if colour == 0 {
+        return Color.rgb(190, 190, 190)
+    }
+    if colour == 1 {
+        return Color.rgb(249, 151, 57)
+    }
+    if colour == 2 {
+        return Color.rgb(130, 30, 130)
+    }
+    if colour == 3 {
+        return Color.rgb(98, 141, 203)
+    }
+    if colour == 4 {
+        return Color.rgb(255, 247, 170)
+    }
+    if colour == 5 {
+        return Color.rgb(124, 255, 74)
+    }
+    if colour == 6 {
+        return Color.rgb(220, 141, 181)
+    }
+    if colour == 7 {
+        return Color.rgb(124, 124, 124)
+    }
+    if colour == 8 {
+        return Color.rgb(157, 157, 157)
+    }
+    if colour == 9 {
+        return Color.rgb(47, 155, 165)
+    }
+    if colour == 10 {
+        return Color.rgb(130, 48, 178)
+    }
+    if colour == 11 {
+        return Color.rgb(45, 41, 160)
+    }
+    if colour == 12 {
+        return Color.rgb(114, 78, 53)
+    }
+    if colour == 13 {
+        return Color.rgb(69, 160, 33)
+    }
+    if colour == 14 {
+        return Color.rgb(165, 0, 41)
+    }
+    if colour == 15 {
+        return Color.rgb(43, 43, 43)
+    }
+    return Color.rgb(27, 35, 68)
+}
+
+local _medium(colour: number) Color {
+    if colour == 0 {
+        return Color.rgb(219, 219, 219)
+    }
+    if colour == 1 {
+        return Color.rgb(250, 174, 68)
+    }
+    if colour == 2 {
+        return Color.rgb(184, 42, 184)
+    }
+    if colour == 3 {
+        return Color.rgb(130, 172, 231)
+    }
+    if colour == 4 {
+        return Color.rgb(248, 255, 74)
+    }
+    if colour == 5 {
+        return Color.rgb(187, 255, 81)
+    }
+    if colour == 6 {
+        return Color.rgb(248, 181, 215)
+    }
+    if colour == 7 {
+        return Color.rgb(160, 160, 160)
+    }
+    if colour == 8 {
+        return Color.rgb(205, 205, 205)
+    }
+    if colour == 9 {
+        return Color.rgb(81, 170, 198)
+    }
+    if colour == 10 {
+        return Color.rgb(164, 83, 206)
+    }
+    if colour == 11 {
+        return Color.rgb(81, 74, 255)
+    }
+    if colour == 12 {
+        return Color.rgb(183, 150, 127)
+    }
+    if colour == 13 {
+        return Color.rgb(96, 227, 46)
+    }
+    if colour == 14 {
+        return Color.rgb(255, 0, 60)
+    }
+    if colour == 15 {
+        return Color.rgb(86, 86, 86)
+    }
+    return Color.rgb(137, 92, 168)
+}
+
+local _light(colour: number) Color {
+    if colour == 0 {
+        return Color.rgb(250, 250, 250)
+    }
+    if colour == 1 {
+        return Color.rgb(244, 222, 195)
+    }
+    if colour == 2 {
+        return Color.rgb(197, 152, 200)
+    }
+    if colour == 3 {
+        return Color.rgb(216, 246, 255)
+    }
+    if colour == 4 {
+        return Color.rgb(255, 255, 232)
+    }
+    if colour == 5 {
+        return Color.rgb(231, 247, 215)
+    }
+    if colour == 6 {
+        return Color.rgb(247, 222, 235)
+    }
+    if colour == 7 {
+        return Color.rgb(201, 201, 201)
+    }
+    if colour == 8 {
+        return Color.rgb(239, 239, 239)
+    }
+    if colour == 9 {
+        return Color.rgb(174, 221, 244)
+    }
+    if colour == 10 {
+        return Color.rgb(199, 163, 204)
+    }
+    if colour == 11 {
+        return Color.rgb(221, 230, 255)
+    }
+    if colour == 12 {
+        return Color.rgb(224, 210, 200)
+    }
+    if colour == 13 {
+        return Color.rgb(227, 242, 227)
+    }
+    if colour == 14 {
+        return Color.rgb(255, 230, 237)
+    }
+    if colour == 15 {
+        return Color.rgb(132, 132, 132)
+    }
+    return Color.rgb(215, 187, 236)
+}

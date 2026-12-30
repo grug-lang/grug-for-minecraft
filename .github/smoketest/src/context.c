@@ -255,6 +255,37 @@ static union grug_value TTC_set_player_position(ARGS) {
     return none();
 }
 REGISTER("TestTickContext", "set_player_position", TTC_set_player_position);
+// The player's view, which a block's placement reads to orient it (#2439): yaw 0 faces south and
+// grows to the left, pitch is positive looking down, and run_test puts both back before the next
+// test.
+static union grug_value TTC_set_player_rotation(ARGS) {
+    UNUSED;
+    double yaw = a[1]._number, pitch = a[2]._number;
+    if (!isfinite(yaw) || !isfinite(pitch)) return fail("TestTickContext.set_player_rotation: The angles have to be finite, and were %g, %g.", yaw, pitch);
+    player_yaw = yaw; player_pitch = pitch;
+    return none();
+}
+REGISTER("TestTickContext", "set_player_rotation", TTC_set_player_rotation);
+// The sneak key, which ItemUseContext.is_sneaking reports and which the biometric card's encode and
+// the reference's sneak-only item behaviours read. run_test lets it up before every test.
+static union grug_value TTC_set_sneaking(ARGS) {
+    UNUSED;
+    if (!get_obj(a[1]._id, K_PLAYER)) return fail("TestTickContext.set_sneaking: not a Player");  // SMOKETEST_EXCL_BRANCH@2026-12-08T22:40Z: grug type-checks the player argument, so no test can pass another object and the refusal is untaken
+    player_sneaking = a[2]._bool;
+    return none();
+}
+REGISTER("TestTickContext", "set_sneaking", TTC_set_sneaking);
+static union grug_value TTC_set_shift_down(ARGS) {
+    UNUSED;
+    player_shift = a[1]._bool;
+    return none();
+}
+REGISTER("TestTickContext", "set_shift_down", TTC_set_shift_down);
+static union grug_value P_is_shift_down(ARGS) {
+    UNUSED;
+    return boolean(player_shift);
+}
+REGISTER("Player", "is_shift_down", P_is_shift_down);
 // Whether every character of the first length bytes of text is one a resource location's namespace
 // holds, or, with path, one its path holds: the charset 1.20.6's ResourceLocation.tryBuild enforces
 // and GrugLevelKey.parse refuses a key outside of (#2262). A path's + is the encoded / of the form

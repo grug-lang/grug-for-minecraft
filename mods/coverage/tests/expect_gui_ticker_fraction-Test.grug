@@ -1,0 +1,7 @@
+# GUI.add_ticker refuses a period that is not a whole number of ticks (#2803).
+export tick(ctx: TestTickContext) {
+    layout: GUI = gui(r"assets/grug/textures/gui/crafting.png")
+
+    ctx.expect_error("whole number")
+    layout.add_ticker("beat", 1.5)
+}

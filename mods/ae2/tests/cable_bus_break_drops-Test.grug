@@ -1,0 +1,41 @@
+# CableBusContainer.getDrops, from Applied Energistics 2 rv3-beta-6: breaking a cable bus gives back
+# every part and what each part's inventories hold. A tunnel of any kind breaks into an ME P2P Tunnel
+# (PartP2PTunnel.getItemStack with PartItemStack.Break).
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 1
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    level.place_block(x, y, z, "grug:me_cable_bus")
+    ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+    ctx.use_block(level, x, y, z)
+    ctx.set_held_item(player, item(resource_location("grug:me_terminal")))
+    ctx.use_block_face(level, x, y, z, 2)
+    ctx.set_held_item(player, item(resource_location("grug:me_import_bus")))
+    ctx.use_block_face(level, x, y, z, 3)
+    ctx.set_held_item(player, item(resource_location("grug:me_p2p_tunnel_item")))
+    ctx.use_block_face(level, x, y, z, 4)
+    ctx.set_held_item(player, item(resource_location("grug:me_cable_anchor")))
+    ctx.use_block_face(level, x, y, z, 5)
+    bus: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    # A view cell in the terminal and a pattern in the interface's slots.
+    bus.set_item_in_slot(15, item(resource_location("minecraft:diamond")), 1)
+    bus.set_item_in_slot(168, item(resource_location("minecraft:stick")), 1)
+    ctx.break_block(level, x, y, z)
+
+    ctx.assert(_drops(level, x, y, z, item(resource_location("grug:me_cable_glass_fluix"))) == 1, "The cable should drop.")
+    ctx.assert(_drops(level, x, y, z, item(resource_location("grug:me_terminal"))) == 1, "The terminal should drop.")
+    ctx.assert(_drops(level, x, y, z, item(resource_location("grug:me_import_bus"))) == 1, "The import bus should drop.")
+    ctx.assert(_drops(level, x, y, z, item(resource_location("grug:me_p2p_tunnel_me"))) == 1, "An item tunnel should drop as an ME tunnel.")
+    ctx.assert(_drops(level, x, y, z, item(resource_location("grug:me_p2p_tunnel_item"))) == 0, "The attuned tunnel item should not drop.")
+    ctx.assert(_drops(level, x, y, z, item(resource_location("grug:me_cable_anchor"))) == 1, "The anchor should drop.")
+    ctx.assert(_drops(level, x, y, z, item(resource_location("minecraft:diamond"))) == 1, "The view cell should drop.")
+    ctx.assert(_drops(level, x, y, z, item(resource_location("minecraft:stick"))) == 1, "The pattern slot's item should drop.")
+}
+
+local _drops(level: Level, x: number, y: number, z: number, it: Item) number {
+    return level.count_item_entities_of(x, y, z, 2, it)
+}

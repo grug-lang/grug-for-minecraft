@@ -293,6 +293,16 @@ Java_net_grug_minecraft_grug_GrugNative_nativeCallExportFnWithId(JNIEnv *env, jc
     return grug_call_export_fn((void*)(intptr_t)statePtr, (void*)(intptr_t)entityHandle, (uint64_t)exportFnId, args, 1) ? JNI_TRUE : JNI_FALSE;
 }
 
+JNIEXPORT jboolean JNICALL
+Java_net_grug_minecraft_grug_GrugNative_nativeCallExportFnWithIds(JNIEnv *env, jclass clazz, jlong statePtr, jlong entityHandle, jlong exportFnId, jlong firstArgId, jlong secondArgId) {
+    (void)env;
+    (void)clazz;
+    union grug_value args[2];
+    args[0]._id = (uint64_t)firstArgId;
+    args[1]._id = (uint64_t)secondArgId;
+    return grug_call_export_fn((void*)(intptr_t)statePtr, (void*)(intptr_t)entityHandle, (uint64_t)exportFnId, args, 2) ? JNI_TRUE : JNI_FALSE;
+}
+
 JNIEXPORT void JNICALL
 Java_net_grug_minecraft_grug_GrugNative_nativeDestroyEntity(JNIEnv *env, jclass clazz, jlong statePtr, jlong entityHandle) {
     (void)env;

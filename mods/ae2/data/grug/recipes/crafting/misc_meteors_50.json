@@ -1,0 +1,20 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "pattern": [
+        " a ",
+        "aba",
+        " a "
+    ],
+    "key": {
+        "a": {
+            "item": "minecraft:iron_ingot"
+        },
+        "b": {
+            "item": "grug:me_charged_certus_quartz_crystal"
+        }
+    },
+    "result": {
+        "id": "grug:me_meteorite_compass",
+        "count": 1
+    }
+}

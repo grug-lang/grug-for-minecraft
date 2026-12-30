@@ -1,0 +1,70 @@
+# A fuzzy card's percent modes (FuzzyMode.PERCENT_75): the export bus takes every stored pickaxe on
+# the same side of 25% durability as the configured one, and leaves the rest.
+step: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_controller")
+        _cable(ctx, level, x + 1, y, z)
+        level.place_block(x + 1, y + 1, z, "grug:me_drive")
+        level.place_block(x, y + 1, z, "grug:me_creative_energy_cell")
+        level.place_block(x + 1, y, z - 1, "minecraft:chest")
+        drive: BlockEntity = level.get_block_entity(x + 1, y + 1, z).unwrap()
+        drive.set_item_in_slot(0, item(resource_location("grug:me_storage_cell_1k")), 1)
+        bag: Store = drive.get_item_stack_in_slot(0).unwrap().get_data()
+        bag.remove("rows")
+        _row(bag, "rows", "minecraft:iron_pickaxe", 1)
+        _row(bag, "rows", "minecraft:iron_pickaxe", 1)
+        bag.set_list_number("rows", 0, "damage", 10)
+        bag.set_list_number("rows", 1, "damage", 240)
+        ctx.set_held_item(player, item(resource_location("grug:me_export_bus")))
+        ctx.use_block_face(level, x + 1, y, z, 2)
+        bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+        bus.set_item_in_slot(238, item(resource_location("grug:me_fuzzy_card")), 1)
+        _open(ctx, level, x + 1, y, z, 2)
+        ctx.click_screen(ctx.gui_left() - 10, ctx.gui_top() + 36, 0)
+        ctx.click_screen(ctx.gui_left() - 10, ctx.gui_top() + 36, 0)
+        ctx.assert(bus.get_saved_number("fuzzy_mode_2") == 2, "Two presses should reach PERCENT_75.")
+        give_item(item(resource_location("minecraft:dirt")))
+        player.give_stack(item_stack(item(resource_location("minecraft:iron_pickaxe")), 0, 1))
+        ctx.click_screen(ctx.gui_left() + 34, ctx.gui_top() + 168, 0)
+        ctx.click_screen(ctx.gui_left() + 88, ctx.gui_top() + 48, 0)
+        ctx.close_screen()
+        step = 1
+        ctx.not_done()
+    } else if step < 150 {
+        step = step + 1
+        ctx.not_done()
+    } else {
+        chest: BlockEntity = level.get_block_entity(x + 1, y, z - 1).unwrap()
+        ctx.assert(chest.count_item_in_inventory(item(resource_location("minecraft:iron_pickaxe")), 10) == 1, "The barely used pickaxe should be exported.")
+        ctx.assert(chest.count_item_in_inventory(item(resource_location("minecraft:iron_pickaxe")), 240) == 0, "The nearly broken pickaxe should stay.")
+    }
+}
+
+local _cable(ctx: TestTickContext, level: Level, x: number, y: number, z: number) {
+    level.place_block(x, y, z, "grug:me_cable_bus")
+    ctx.set_held_item(ctx.get_player(), item(resource_location("grug:me_cable_glass_fluix")))
+    ctx.use_block(level, x, y, z)
+}
+
+local _row(bag: Store, list: string, name: string, count: number) {
+    row: number = bag.list_append(list)
+    bag.set_list_item(list, row, "item", item(resource_location(name)))
+    bag.set_list_number(list, row, "damage", 0)
+    bag.set_list_number(list, row, "count", count)
+}
+
+local _open(ctx: TestTickContext, level: Level, x: number, y: number, z: number, side: number) {
+    ctx.clear_inventory()
+    ctx.clear_held_item(ctx.get_player())
+    ctx.use_block_face(level, x, y, z, side)
+}

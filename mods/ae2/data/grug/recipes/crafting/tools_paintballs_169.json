@@ -1,0 +1,20 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "pattern": [
+        "aaa",
+        "aba",
+        "aaa"
+    ],
+    "key": {
+        "a": {
+            "item": "grug:me_matter_ball"
+        },
+        "b": {
+            "item": "minecraft:blue_dye"
+        }
+    },
+    "result": {
+        "id": "grug:me_paint_ball_blue",
+        "count": 8
+    }
+}

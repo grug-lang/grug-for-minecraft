@@ -29,15 +29,16 @@ public final class GrugLightResend {
     /** The height of this version's world, in blocks. */
     private static final int WORLD_HEIGHT = 128;
 
-    private boolean owed;
+    /**
+     * How far from a box a change may be and still grow it. A change farther off starts a box of
+     * its own, so that a test writing sixty chunks away does not make one box, and the light sweep
+     * over it, span the world in between.
+     */
+    private static final int JOIN = 32;
+
+    private final List<int[]> owed = new ArrayList<>();
     private boolean waited;
-    private int minX;
-    private int minY;
-    private int minZ;
-    private int maxX;
-    private int maxY;
-    private int maxZ;
-    private int[] sent = new int[0];
+    private List<int[]> sent = new ArrayList<>();
 
     /**
      * Records that the block at this position changed, and with it the light of the blocks around
@@ -45,46 +46,45 @@ public final class GrugLightResend {
      * the tick and the region has to follow that.
      */
     public synchronized void noteBlock(int x, int y, int z) {
-        if (owed) {
-            minX = Math.min(minX, x - 1);
-            minY = Math.min(minY, y - 1);
-            minZ = Math.min(minZ, z - 1);
-            maxX = Math.max(maxX, x + 1);
-            maxY = Math.max(maxY, y + 1);
-            maxZ = Math.max(maxZ, z + 1);
-        } else {
-            owed = true;
-            minX = x - 1;
-            minY = y - 1;
-            minZ = z - 1;
-            maxX = x + 1;
-            maxY = y + 1;
-            maxZ = z + 1;
-        }
         waited = false;
+        for (int[] box : owed) {
+            if (x >= box[0] - JOIN
+                    && x <= box[3] + JOIN
+                    && z >= box[2] - JOIN
+                    && z <= box[5] + JOIN) {
+                box[0] = Math.min(box[0], x - 1);
+                box[1] = Math.min(box[1], y - 1);
+                box[2] = Math.min(box[2], z - 1);
+                box[3] = Math.max(box[3], x + 1);
+                box[4] = Math.max(box[4], y + 1);
+                box[5] = Math.max(box[5], z + 1);
+                return;
+            }
+        }
+        owed.add(new int[] {x - 1, y - 1, z - 1, x + 1, y + 1, z + 1});
     }
 
     /** Whether a region is still owed to the client, for a settle answer that must say no. */
     public synchronized boolean pending() {
-        return owed;
+        return !owed.isEmpty();
     }
 
     /**
-     * The box {@code {minX, minY, minZ, maxX, maxY, maxZ}} the changes last sent touched, or an
-     * empty array before one has been sent. The loader recomputes its light over this box before it
-     * sends, so the light that goes out is the field the final blocks define and not the one the
-     * order of the placements left. The regions themselves are cut from the whole sections this box
-     * falls in, which reach up to fifteen blocks past it and are inside the box that recompute
-     * settles, since {@link GrugLightSweep} grows a box by its reach.
+     * The boxes {@code {minX, minY, minZ, maxX, maxY, maxZ}} the changes last sent touched, empty
+     * before one has been sent. The loader recomputes its light over each before it sends, so the
+     * light that goes out is the field the final blocks define and not the one the order of the
+     * placements left. The regions themselves are cut from the whole sections each box falls in,
+     * which reach up to fifteen blocks past it and are inside the box that recompute settles, since
+     * {@link GrugLightSweep} grows a box by its reach.
      */
-    public synchronized int[] lastBox() {
-        return sent.clone();
+    public synchronized List<int[]> lastBoxes() {
+        return new ArrayList<>(sent);
     }
 
     /**
-     * The regions to send the client now, one per chunk the changes touched, each as {@code {x, y,
-     * z, sizeX, sizeY, sizeZ}} in blocks, or an empty list while nothing is owed or the tick that
-     * made the change has not ended. Clears what it returns.
+     * The regions to send the client now, one per chunk and box the changes touched, each as {@code
+     * {x, y, z, sizeX, sizeY, sizeZ}} in blocks, or an empty list while nothing is owed or the tick
+     * that made the change has not ended. Clears what it returns.
      *
      * <p>A region is cut to the whole sixteen-block sections the changed box falls in, not to the
      * box itself, because a client keeps its light per section and applies a packet only to the
@@ -95,17 +95,16 @@ public final class GrugLightResend {
      * can name cells.
      */
     public synchronized List<int[]> due() {
-        List<int[]> regions = new ArrayList<>();
-        if (!owed) {
-            return regions;
+        if (owed.isEmpty()) {
+            return new ArrayList<>();
         }
         if (!waited) {
             waited = true;
-            return regions;
+            return new ArrayList<>();
         }
-        owed = false;
         waited = false;
-        sent = new int[] {minX, minY, minZ, maxX, maxY, maxZ};
+        sent = new ArrayList<>(owed);
+        owed.clear();
         return sections(sent);
     }
 

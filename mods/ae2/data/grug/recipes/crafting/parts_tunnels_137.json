@@ -1,0 +1,23 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "pattern": [
+        " a ",
+        "aba",
+        "ccc"
+    ],
+    "key": {
+        "a": {
+            "item": "minecraft:iron_ingot"
+        },
+        "b": {
+            "item": "grug:me_engineering_processor"
+        },
+        "c": {
+            "item": "grug:me_fluix_crystal"
+        }
+    },
+    "result": {
+        "id": "grug:me_p2p_tunnel_me",
+        "count": 1
+    }
+}

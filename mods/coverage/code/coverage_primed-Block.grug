@@ -1,0 +1,15 @@
+# A lit block whose exports leave marks primed_tick-Test reads back (#2439): each tick puts glass two
+# cells east of it, and the end of its fuse puts planks in the cell above it.
+export init(ctx: BlockInitContext) {
+    ctx.set_material("tnt")
+}
+
+export primed_tick(world: Level, primed: PrimedBlock) {
+    at: Vec3 = primed.position()
+    world.place_block(Math.floor(at.x()) + 2, Math.floor(at.y()), Math.floor(at.z()), "minecraft:glass")
+}
+
+export primed_expired(world: Level, primed: PrimedBlock) {
+    at: Vec3 = primed.position()
+    world.place_block(Math.floor(at.x()), Math.floor(at.y()) + 1, Math.floor(at.z()), "minecraft:oak_planks")
+}

@@ -1,0 +1,10 @@
+# A glow particle needs finite numbers (#2439).
+export tick(ctx: TestTickContext) {
+    # Only the smoketest and a1 run these host functions so far.
+    if me.loader_name() != "smoketest" and me.loader_name() != "a1.1.2_01-ornithe" {
+        return
+    }
+    level: Level = ctx.get_client_level()
+    ctx.expect_error("Level.add_glow_particle")
+    level.add_glow_particle(r"assets/grug/textures/block/coverage_block.png", Math.sqrt(-1), 80, 0, 0, 0, 0, Color.rgb(255, 255, 255), 1, 1, 10)
+}

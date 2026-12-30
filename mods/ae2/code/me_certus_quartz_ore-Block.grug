@@ -1,0 +1,32 @@
+# Certus Quartz Ore (OreQuartz, rv3-beta-6 #2439). Any pickaxe harvests it. A harvest drops one or
+# two certus quartz crystals (quantityDropped is 1 + rand.nextInt(2)), multiplied by the Fortune roll of
+# OreQuartz.quantityDroppedWithBonus, and two to five experience; Silk Touch takes the ore itself.
+# The vein generation is the separate gap in section 14 of the map.
+export init(ctx: BlockInitContext) {
+    ctx.set_material("stone")
+    ctx.set_hardness(3.0)
+    ctx.set_drops_nothing()
+    ctx.set_harvest_tool("pickaxe", 0)
+}
+
+export harvest(ctx: HarvestContext, world: Level, x: number, y: number, z: number) {
+    if ctx.silk_touch() {
+        ctx.drop(item_stack(item(resource_location("grug:me_certus_quartz_ore")), 0.0, 1.0))
+        return
+    }
+    roll: number = world.random_float()
+    count: number = 1.0
+    if roll < 0.5 {
+        count = 2.0
+    }
+    fortune: number = ctx.fortune()
+    if fortune > 0 {
+        bonus: number = Math.floor(world.random_float() * (fortune + 2)) - 1
+        if bonus < 0 {
+            bonus = 0
+        }
+        count = count * (bonus + 1)
+    }
+    ctx.drop(item_stack(item(resource_location("grug:me_certus_quartz_crystal")), 0.0, count))
+    ctx.drop_experience(2 + Math.floor(world.random_float() * 4))
+}

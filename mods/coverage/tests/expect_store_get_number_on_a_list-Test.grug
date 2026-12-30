@@ -1,0 +1,10 @@
+# A key keeps the kind it was written with, so reading a list as a number is reported rather than
+# answered with an arbitrary value.
+export tick(ctx: TestTickContext) {
+    store: Store = ctx.get_store()
+
+    store.list_append("grids")
+
+    ctx.expect_error("Store.get_number: the key grids holds a list")
+    value: number = store.get_number("grids")
+}

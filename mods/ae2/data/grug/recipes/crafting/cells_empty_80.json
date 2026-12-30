@@ -1,0 +1,23 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "pattern": [
+        "aba",
+        "b b",
+        "ccc"
+    ],
+    "key": {
+        "a": {
+            "item": "grug:me_quartz_glass"
+        },
+        "b": {
+            "item": "minecraft:redstone"
+        },
+        "c": {
+            "item": "minecraft:iron_ingot"
+        }
+    },
+    "result": {
+        "id": "grug:me_me_storage_housing",
+        "count": 1
+    }
+}

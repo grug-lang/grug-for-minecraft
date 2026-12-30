@@ -1,0 +1,74 @@
+# The NO_CONTROLLER branch of PathGridCache.onUpdateTick, from Applied Energistics 2 rv3-beta-6
+# (#2439): an ad hoc grid assigns channelsInUse = requiredChannels up to 8, and 0 above 8, which
+# leaves every channel-requiring node without a channel. Eight drives in a line therefore use 8
+# channels and are all active; placing a ninth makes used 0 and every drive inactive.
+step: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        index: number = 0
+        while index < 8 {
+            level.place_block(x + index, y, z, "grug:me_drive")
+            index = index + 1
+        }
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        id: string = _grid_of(ctx, store, level, x, y, z)
+        key: string = String.concat("grid/", id)
+        ctx.assert(store.get_list_number(key, 0, "nodes") == 8, "Eight adjacent drives should form one grid.")
+        ctx.assert(store.get_list_number(key, 0, "channels_in_use") == 8, "Eight requiring nodes should use eight channels.")
+        ctx.assert(store.get_list_number(key, 0, "channels_by_blocks") == 64, "Eight nodes at eight channels should count 64 channels by blocks.")
+        ctx.assert(store.get_list_number(key, 0, "channel_power_usage") == 0.5, "64 channels by blocks should draw 0.5 power.")
+        index: number = 0
+        while index < 8 {
+            slot: number = _slot(ctx, store, level, x + index, y, z)
+            ctx.assert(store.get_list_number("nodes", slot, "active") == 1, "Every drive in a grid of eight should be active.")
+            index = index + 1
+        }
+        level.place_block(x + 8, y, z, "grug:me_drive")
+        step = 2
+        ctx.not_done()
+    } else {
+        id: string = _grid_of(ctx, store, level, x, y, z)
+        key: string = String.concat("grid/", id)
+        ctx.assert(store.get_list_number(key, 0, "nodes") == 9, "Nine adjacent drives should form one grid.")
+        ctx.assert(store.get_list_number(key, 0, "required_channels") == 9, "Nine drives should require nine channels.")
+        ctx.assert(store.get_list_number(key, 0, "channels_in_use") == 0, "Nine requiring nodes should be given no channels.")
+        ctx.assert(store.get_list_number(key, 0, "channels_by_blocks") == 0, "No channels should count no channels by blocks.")
+        ctx.assert(store.get_list_number(key, 0, "channel_power_usage") == 0, "No channels by blocks should draw no power.")
+        index: number = 0
+        while index < 9 {
+            slot: number = _slot(ctx, store, level, x + index, y, z)
+            ctx.assert(store.get_list_number("nodes", slot, "channels") == 0, "No drive above the limit should get a channel.")
+            ctx.assert(store.get_list_number("nodes", slot, "active") == 0, "No drive above the limit should be active.")
+            index = index + 1
+        }
+    }
+}
+
+local _grid_of(ctx: TestTickContext, store: Store, level: Level, x: number, y: number, z: number) string {
+    return store.get_list_text("nodes", _slot(ctx, store, level, x, y, z), "grid")
+}
+
+# The node slot at a position: the position row holds the slot plus one, which is how the root finds
+# a neighbour, so a test reads the same row the network does.
+local _slot(ctx: TestTickContext, store: Store, level: Level, x: number, y: number, z: number) number {
+    key: string = String.concat("node/", level.dimension())
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    slot: number = store.get_number(key) - 1
+    ctx.assert(slot >= 0, "A placed node should have a slot.")
+    return slot
+}

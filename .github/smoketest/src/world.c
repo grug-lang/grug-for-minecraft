@@ -14,10 +14,31 @@ double origin_x = 8.5, origin_y = 65.0 + 1.62F + 3.0, origin_z = 8.5;
 long world_rev;
 const long world_height = 256;
 
+// An open-addressing index from a cell to its place in world plus one, so a test that writes tens of
+// thousands of blocks (world generation) reads them back without a walk. Cells are only ever
+// appended or cleared all at once.
+static size_t* cells;
+static size_t ncells;
+static size_t cell_slot(long x, long y, long z) {
+    size_t at = ((size_t)x * 73856093u ^ (size_t)y * 19349663u ^ (size_t)z * 83492791u) & (ncells - 1);
+    while (cells[at] && (world[cells[at] - 1].x != x || world[cells[at] - 1].y != y || world[cells[at] - 1].z != z))
+        at = (at + 1) & (ncells - 1);
+    return at;
+}
+static void index_cell(size_t i) {
+    if (2 * (i + 1) > ncells) {
+        free(cells);
+        ncells = ncells ? ncells * 2 : 1024;
+        cells = xmalloc(ncells * sizeof *cells);
+        memset(cells, 0, ncells * sizeof *cells);
+        for (size_t k = 0; k < i; k++) cells[cell_slot(world[k].x, world[k].y, world[k].z)] = k + 1;
+    }
+    cells[cell_slot(world[i].x, world[i].y, world[i].z)] = i + 1;
+}
 struct block* find_block(long x, long y, long z) {
-    for (size_t i = 0; i < nworld; i++)
-        if (world[i].x == x && world[i].y == y && world[i].z == z) return &world[i];
-    return NULL;
+    if (!ncells) return NULL;
+    size_t at = cells[cell_slot(x, y, z)];
+    return at ? &world[at - 1] : NULL;
 }
 // A write of what a cell already holds changes nothing the world reads, so it leaves world_rev alone
 // and only clears a pending fall: the level is part of the world the light field rebuilds from, so a
@@ -32,7 +53,7 @@ void set_block_level(long x, long y, long z, const char* name, int level) {
     // and keep the clicked state, which is why lever_settle-Test skips the re-placement on them.
     // place_block itself promises no state reset, so the reset is the host's modelling choice for
     // the two loaders above, not a fact about every version.
-    if (b && !strcmp(b->name, name) && b->level == level && !b->powered) { b->falls = 0; return; }
+    if (b && !strcmp(b->name, name) && b->level == level && !b->powered) { b->falls = 0; b->meta = 0; return; }
     if (!b) {
         if (nworld == capworld) {
             capworld = capworld ? capworld * 2 : 256;
@@ -43,12 +64,14 @@ void set_block_level(long x, long y, long z, const char* name, int level) {
         // A cell a test has not written is loaded: the flag stays with the cell, so a block broken
         // and replaced at a marked position is hidden again, as the Java host keys it by position.
         b->unloaded = false;
+        index_cell(nworld - 1);
     }
     free(b->name);
     b->name = xstrdup(name);
     b->level = level;
     b->falls = 0;
     b->powered = false;
+    b->meta = 0;
     world_rev++;
 }
 void set_block(long x, long y, long z, const char* name) {
@@ -57,6 +80,7 @@ void set_block(long x, long y, long z, const char* name) {
 void clear_world(void) {
     for (size_t i = 0; i < nworld; i++) free(world[i].name);
     nworld = 0;
+    if (ncells) memset(cells, 0, ncells * sizeof *cells);
     world_rev++;
 }
 
@@ -154,6 +178,8 @@ static void light_field_rebuild(void) {
     for (size_t i = 0; i < nworld; i++) {
         size_t c = light_index(world[i].x, world[i].y, world[i].z);
         int emission = toy_emission(world[i].name);
+        int set = block_entity_emission(world[i].x, world[i].y, world[i].z);
+        if (set > emission) emission = set;
         if (toy_light_blocking(world[i].name)) {
             // A cell that blocks light is dark, which is what a read of it answers; an emitter that
             // is itself such a block (glowstone) still lights its neighbours, so its bucket starts
@@ -360,6 +386,21 @@ void clear_scans(void) {
 // the room's floor block. The initializer is that same feet, so a read before the first run_test
 // agrees with the reset.
 double player_x = 8.5, player_y = 65.0, player_z = 8.5;
+// The player's view, in the game's own sign: yaw 0 faces south (+z) and grows to the left, pitch is
+// positive looking down. TestTickContext.set_player_rotation turns them, and run_test puts them back
+// before every test, so the initializer is the reset's values too: a level view down +z.
+double player_yaw = 0.0, player_pitch = 0.0;
+// Whether the test player holds sneak, which TestTickContext.set_sneaking sets and
+// ItemUseContext.is_sneaking reports. run_test clears it before every test, so a test that sneaks
+// leaves nothing for the next one.
+bool player_sneaking = false;
+// Whether a test holds shift down (TestTickContext.set_shift_down), which Player.is_shift_down reports.
+bool player_shift = false;
+// The stack on the screen's cursor.
+bool carried_has;
+uint64_t carried_item;
+double carried_count, carried_damage;
+size_t carried_data;  // the carried stack's item data bag, as struct slot keeps it
 // The dimension the test player is in. The toy world is a Beta 1.7.3 world: the overworld and the
 // nether exist, and the end and every named datapack dimension do not, so TestTickContext.set_dimension
 // moves between the first two and answers false for the rest. run_test puts it back before every
@@ -377,3 +418,9 @@ const char* world_pass_mod;
 void* world_pass_script;
 struct overlay* overlays;
 size_t noverlays, capoverlays;
+long column_height(long x, long z) {
+    long top = 0;
+    for (size_t i = 0; i < nworld; i++)
+        if (world[i].x == x && world[i].z == z && world[i].y + 1 > top && strcmp(world[i].name, "minecraft:air")) top = world[i].y + 1;
+    return top;
+}
