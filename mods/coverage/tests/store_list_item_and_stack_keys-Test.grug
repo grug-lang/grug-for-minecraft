@@ -1,0 +1,15 @@
+# A record answers only the item and stack keys it holds (#2439).
+export tick(ctx: TestTickContext) {
+    bag: Store = item_stack(item(resource_location("minecraft:stick")), 0, 1).get_data()
+    stone: Item = item(resource_location("minecraft:stone"))
+    bag.list_append("rows")
+    ctx.assert(not bag.get_list_item("rows", 0, "item").has(), "A new record has no item.")
+    bag.set_list_item("rows", 0, "item", stone)
+    bag.set_list_item("rows", 0, "item", stone)
+    ctx.assert(not bag.get_list_item("rows", 0, "other").has(), "Another key is absent.")
+    ctx.assert(bag.get_list_item("rows", 0, "item").has(), "The item is stored.")
+    ctx.assert(not bag.get_list_stack("rows", 0, "stack").has(), "A record has no stack yet.")
+    bag.set_list_stack("rows", 0, "stack", item_stack(stone, 0, 3))
+    ctx.assert(not bag.get_list_stack("rows", 0, "other").has(), "Another stack key is absent.")
+    ctx.assert(bag.get_list_stack("rows", 0, "stack").unwrap().count() == 3, "The stack is stored.")
+}

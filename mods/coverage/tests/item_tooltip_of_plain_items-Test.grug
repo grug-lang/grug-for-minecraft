@@ -1,0 +1,8 @@
+# A stack whose item says nothing about itself has no tooltip, suffix or icon (#2439).
+export tick(ctx: TestTickContext) {
+    plain: ItemStack = item_stack(item(resource_location("minecraft:stick")), 0, 1)
+    ctx.assert(ctx.item_tooltip(plain) == "", "A stick adds no line.")
+    ctx.assert(ctx.item_name_suffix(plain) == "", "A stick adds no suffix.")
+    mine: ItemStack = item_stack(item(resource_location("grug:coverage_item")), 0, 1)
+    ctx.assert(ctx.item_tooltip(mine) == "", "A grug item without the export adds no line.")
+}
