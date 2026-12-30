@@ -539,4 +539,12 @@ class GrugRenderSettleTest {
 
         assertTrue(settle.captureable(framesWhenAsked, false));
     }
+
+    @Test
+    void aPendingRelightWaitsForTheClientsBlocks() {
+        assertTrue(GrugRenderSettle.relightDue(true, true));
+        assertFalse(GrugRenderSettle.relightDue(true, false));
+        assertFalse(GrugRenderSettle.relightDue(false, true));
+        assertFalse(GrugRenderSettle.relightDue(false, false));
+    }
 }
