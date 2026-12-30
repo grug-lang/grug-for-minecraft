@@ -1487,6 +1487,16 @@ class RunLoaderTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("tests=[coverage/tests/a-Test.grug]", result.stdout)
 
+    def test_a_skip_list_that_leaves_no_coverage_test_fails(self):
+        # An empty GRUG_CI_TESTS runs every test, the skipped one too (#3315).
+        self.add_coverage_tests(["b", "forwarded_c"])
+        self.write_skip_list()
+
+        result = self.run_script(self.selected_log(0), 0)
+
+        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assertIn("leave no coverage test", result.stderr)
+
     def test_a_skip_list_leaves_a_mods_directory_without_coverage_tests_alone(self):
         # A reference run stages its own mods directory, which holds no coverage test (#2438).
         self.add_coverage_tests(["a"])

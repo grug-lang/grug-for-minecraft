@@ -1,5 +1,5 @@
 # Removes the block under a joined client and leaves it removed, which is the premise of
-# forwarded_capture_rebuilt_floor, the test that runs next (#3260). It only sets up: the check is
+# forwarded_capture_rebuilt_floor_after_previous, the test that runs next (#3260). It only sets up: the check is
 # that the client has drawn the removal, so the next test's client really starts without a floor.
 # The loaders named here are those whose connection writes block changes from a second, slower
 # queue and whose dedicated server snaps the player.

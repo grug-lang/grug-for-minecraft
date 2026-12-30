@@ -612,6 +612,16 @@ class GrugPlayerFloorTest {
         assertEquals(66.0, GrugPlayerFloor.restingFeet(level, -18.5, 65.9, -63.5));
     }
 
+    /** A support narrower than the player, between the corners of their box, still holds them. */
+    @Test
+    void aSupportNarrowerThanThePlayerHoldsThem() {
+        for (double[] side : new double[][] {{0.25, 0.75}, {0.4375, 0.5625}}) {
+            FakeLevel level = new FakeLevel();
+            level.addBox(0, 65, 0, side[0], side[0], side[1], side[1], 1.0);
+            assertEquals(66.0, GrugPlayerFloor.restingFeet(level, 0.5, 66.0, 0.5));
+        }
+    }
+
     @Test
     void aPlayerOverTheVoidIsLeftWhereTheyAre() {
         assertEquals(66.0, GrugPlayerFloor.restingFeet(new FakeLevel(), -18.5, 66.0, -63.5));

@@ -289,6 +289,11 @@ if [ -z "${GRUG_CI_TESTS//[[:space:]]/}${GRUG_CI_BOOT_ONLY:-}" ] && [ -f "$skip_
     grep -v '/forwarded_' |
     awk -F/ 'NR == FNR { if ($0 !~ /^(#|$)/) skip[$0] = 1; next } !($NF in skip)' "$skip_file" - |
     paste -sd, -)
+  if [ -z "$GRUG_CI_TESTS" ]; then
+    echo "==> ERROR: ${skip_file} and the forwarded_ rule leave no coverage test in ${MODS_DIR}" \
+      "to run, and an empty GRUG_CI_TESTS would run every test." >&2
+    exit 2
+  fi
   export GRUG_CI_TESTS
 fi
 if [ -n "${GRUG_CI_TESTS//[[:space:]]/}" ]; then

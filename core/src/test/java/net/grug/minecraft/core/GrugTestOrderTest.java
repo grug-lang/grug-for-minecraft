@@ -127,6 +127,24 @@ class GrugTestOrderTest {
     }
 
     @Test
+    void aTestMarkedAfterPreviousStaysRightAfterItsSetup() {
+        // Failed or slow, either one of the pair moves both, setup first (#3315).
+        String setup = "m/tests/b_setup-Test.grug";
+        String check = "m/tests/c_after_previous-Test.grug";
+        String other = "m/tests/a-Test.grug";
+        List<String> tests = List.of(other, setup, check);
+
+        assertEquals(
+                List.of(setup, check, other),
+                GrugTestOrder.orderTests(Map.of(), Set.of(check), tests));
+        assertEquals(
+                List.of(setup, check, other),
+                GrugTestOrder.orderTests(Map.of(other, 1L, check, 2L), Set.of(), tests));
+        // A selection that leaves the setup out keeps the marked test as it is.
+        assertEquals(List.of(check), GrugTestOrder.orderTests(Map.of(), Set.of(), List.of(check)));
+    }
+
+    @Test
     void anEmptyRecordKeepsNameOrder() {
         assertEquals(
                 List.of(
