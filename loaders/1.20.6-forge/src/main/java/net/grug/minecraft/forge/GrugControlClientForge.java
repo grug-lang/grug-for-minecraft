@@ -5,10 +5,12 @@ import net.grug.minecraft.core.GrugControlFaults;
 import net.grug.minecraft.core.GrugControlWire;
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugTestCamera;
+import net.grug.minecraft.core.GrugTestPlayerPin;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugScreenshots;
 import net.grug.minecraft.grug.Vec3;
 import net.minecraft.client.Minecraft;
+import net.minecraft.world.entity.player.Player;
 import net.minecraftforge.event.network.CustomPayloadEvent;
 
 import java.awt.image.BufferedImage;
@@ -113,6 +115,18 @@ public final class GrugControlClientForge {
         pendingCapture = true;
     }
 
+    /**
+     * While a run is active, holds this joined client's player in the column the server's last
+     * position packet put it in: the snap, a test's move or a correction. The server cannot do it
+     * alone, because it is frozen inside every forwarded call while this client keeps ticking, so a
+     * mob could push the player between one camera read and the next (#3298).
+     */
+    public static void holdAtCorrection(Player player) {
+        if (GrugControlClient.runActiveHere()) {
+            GrugTestPlayerPin.holdColumn(player.getX(), player.getZ());
+        }
+    }
+
     /** One client tick: takes the pending capture once the frame shows the server's world. */
     public static void onClientTick(Minecraft mc) {
         if (mc.level == null) {
@@ -121,6 +135,7 @@ public final class GrugControlClientForge {
             pendingCapture = false;
             if (client != null) client.endRun();
             GrugModLoader.endControlRun(mc);
+            GrugTestPlayerPin.release();
             started = false;
             return;
         }
@@ -143,6 +158,7 @@ public final class GrugControlClientForge {
             pendingCapture = false;
             client.endRun();
             GrugModLoader.endControlRun(mc);
+            GrugTestPlayerPin.release();
         }
         if (!pendingCapture) return;
         waited++;

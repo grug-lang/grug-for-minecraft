@@ -759,6 +759,9 @@ public class GrugModLoader {
         @SubscribeEvent
         public static void onClientTick(TickEvent.ClientTickEvent event) {
             if (event.phase == TickEvent.Phase.END) {
+                // Held again after the world's physics, which is when a mob's push has moved the
+                // player.
+                ClientForgeAdapter.holdPlayerForTest(Minecraft.getInstance().player);
                 // After the tick, so it includes GameRenderer.tick's ItemInHandRenderer.tick, which
                 // is where the hand's equip pair moves. See ClientForgeAdapter.noteClientTickHand.
                 ClientForgeAdapter.noteClientTickHand();

@@ -1519,8 +1519,25 @@ public class ClientForgeAdapter extends ForgeAdapter {
         if (pose == null) {
             return;
         }
+        if (Double.isNaN(pose.y)) {
+            holdColumnForTest(player, pose);
+            return;
+        }
         player.moveTo(pose.x, pose.y, pose.z, player.getYRot(), player.getXRot());
         player.setDeltaMovement(0.0, 0.0, 0.0);
+    }
+
+    /**
+     * The joined client's hold, on x and z alone (#3298). It writes the position only when
+     * something moved the player, and leaves the height to the client's own physics.
+     */
+    @GrugGenerated("a mob has to push the player at the right moment for the write to be needed")
+    private static void holdColumnForTest(Player player, GrugTestPlayerPin.Pose pose) {
+        if (player.getX() != pose.x || player.getZ() != pose.z) {
+            player.moveTo(pose.x, player.getY(), pose.z, player.getYRot(), player.getXRot());
+        }
+        net.minecraft.world.phys.Vec3 velocity = player.getDeltaMovement();
+        player.setDeltaMovement(0.0, velocity.y, 0.0);
     }
 
     /**

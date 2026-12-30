@@ -28,6 +28,7 @@
   ],
   "client": [
     "ClientMoveFallMixin",
+    "ClientMoveHoldMixin",
     "ConnectScreenMixin",
     "ConnectionTimeoutMixin",
     "FlattenedClientPlayNetworkHandlerMixin",

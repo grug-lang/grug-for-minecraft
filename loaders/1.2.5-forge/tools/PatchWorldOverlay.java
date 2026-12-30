@@ -45,6 +45,11 @@ public final class PatchWorldOverlay {
     private static final String ENTITY_RENDERER = "net/minecraft/src/EntityRenderer";
     private static final String GUI_INGAME = "net/minecraft/src/GuiIngame";
 
+    private static final String NET_CLIENT_HANDLER = "net/minecraft/src/NetClientHandler";
+
+    /** Run after the client applied the server's position packet (#3298). */
+    private static final String MOVE_HOOK = "grugPlayerMovedHook";
+
     private static final String WORLD_HOOK = "grugWorldHook";
     private static final String HUD_HOOK = "grugHudHook";
 
@@ -73,6 +78,9 @@ public final class PatchWorldOverlay {
                 ENTITY_RENDERER + ".class",
                 patchEntityRenderer(entries.get(ENTITY_RENDERER + ".class")));
         entries.put(GUI_INGAME + ".class", patchGuiIngame(entries.get(GUI_INGAME + ".class")));
+        entries.put(
+                NET_CLIENT_HANDLER + ".class",
+                patchNetClientHandler(entries.get(NET_CLIENT_HANDLER + ".class")));
 
         try (ZipOutputStream out = new ZipOutputStream(new FileOutputStream(outJar))) {
             for (Map.Entry<String, byte[]> entry : entries.entrySet()) {
@@ -139,6 +147,36 @@ public final class PatchWorldOverlay {
             call.add(new FieldInsnNode(Opcodes.GETSTATIC, GUI_INGAME, HUD_HOOK, RUNNABLE));
             call.add(new JumpInsnNode(Opcodes.IFNULL, none));
             call.add(new FieldInsnNode(Opcodes.GETSTATIC, GUI_INGAME, HUD_HOOK, RUNNABLE));
+            call.add(
+                    new MethodInsnNode(
+                            Opcodes.INVOKEINTERFACE, "java/lang/Runnable", "run", "()V", true));
+            call.add(none);
+            method.instructions.insertBefore(instruction, call);
+        }
+        return write(node);
+    }
+
+    private static byte[] patchNetClientHandler(byte[] original) {
+        if (original == null) {
+            throw new IllegalStateException("No " + NET_CLIENT_HANDLER + " in the runtime jar");
+        }
+        ClassNode node = new ClassNode();
+        new ClassReader(original).accept(node, ClassReader.SKIP_FRAMES);
+        node.fields.add(
+                new FieldNode(
+                        Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, MOVE_HOOK, RUNNABLE, null, null));
+
+        MethodNode method =
+                findMethod(node, "handleFlying", "(Lnet/minecraft/src/Packet10Flying;)V");
+        for (AbstractInsnNode instruction = method.instructions.getFirst();
+                instruction != null;
+                instruction = instruction.getNext()) {
+            if (instruction.getOpcode() != Opcodes.RETURN) continue;
+            LabelNode none = new LabelNode();
+            InsnList call = new InsnList();
+            call.add(new FieldInsnNode(Opcodes.GETSTATIC, NET_CLIENT_HANDLER, MOVE_HOOK, RUNNABLE));
+            call.add(new JumpInsnNode(Opcodes.IFNULL, none));
+            call.add(new FieldInsnNode(Opcodes.GETSTATIC, NET_CLIENT_HANDLER, MOVE_HOOK, RUNNABLE));
             call.add(
                     new MethodInsnNode(
                             Opcodes.INVOKEINTERFACE, "java/lang/Runnable", "run", "()V", true));
