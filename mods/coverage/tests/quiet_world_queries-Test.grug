@@ -1,0 +1,23 @@
+# Blocks that give no signal and a sky that does not reach (#2439).
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    ctx.get_player().send_message("said")
+    ctx.assert(ctx.heard_chat("never said") == 0, "Nothing was said.")
+    level.place_block(x, y, z, "grug:coverage_decline_use")
+    ctx.assert(level.get_redstone_output(x, y, z, 1) == 0, "A block with no entity gives no signal.")
+    ctx.assert(level.get_redstone_output(x, y + 30, z, 1) == 0, "Air gives no signal.")
+    level.place_block(x + 2, y, z, "minecraft:stone")
+    ctx.assert(level.get_redstone_output(x + 2, y, z, 1) == 0, "Stone gives no signal.")
+    ctx.set_raining(level, true)
+    ctx.assert(not level.is_raining_at(x, y - 1, z), "A block above keeps the rain off.")
+    level.place_block(x + 4, y + 2, z, "minecraft:stone")
+    level.place_block(x + 4, y + 2, z, "minecraft:air")
+    ctx.assert(level.is_raining_at(x + 4, y + 40, z), "Nothing is above this one.")
+    ctx.assert(level.is_raining_at(x + 4, y, z), "Air above lets the rain through.")
+    ctx.set_raining(level, false)
+    ctx.assert(not level.is_raining_at(x, y - 1, z), "Clear weather does not rain.")
+}

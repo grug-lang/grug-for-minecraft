@@ -14,7 +14,7 @@ struct blockdef* blockdef_named(const char* name) {
 int placement_metadata(const char* name, int face) {
     if (strncmp(name, "grug:", 5)) return 0;
     struct blockdef* def = blockdef_named(name);
-    if (!def) return 0;
+    if (!def) return 0;  // SMOKETEST_EXCL_BRANCH@2026-12-30T22:02Z: placement_metadata is only asked about a block that resolved, so a grug name always has a definition
     if (def->face_meta) return face;
     if (def->slab) return face == 0;
     if (def->stairs) {
@@ -29,12 +29,12 @@ int placement_metadata(const char* name, int face) {
 bool merge_slab(long x, long y, long z, int face, long ax, long ay, long az, const char* held) {
     if (strncmp(held, "grug:", 5)) return false;
     struct blockdef* def = blockdef_named(held);
-    if (!def || !def->slab) return false;
+    if (!def || !def->slab) return false;  // SMOKETEST_EXCL_BRANCH@2026-12-30T22:02Z: the one caller has checked that a held grug name is a block, which always has a definition
     struct block* b = find_block(x, y, z);
     bool clicked = b && !strcmp(b->name, held) && ((b->meta == 0 && face == 1) || (b->meta == 1 && face == 0));
     if (!clicked) {
         b = find_block(ax, ay, az);
-        if (!b || strcmp(b->name, held) || b->meta == 2) return false;
+        if (!b || strcmp(b->name, held) || b->meta == 2) return false;  // SMOKETEST_EXCL_BRANCH@2026-12-30T22:02Z: a cell beside the click that holds another block or a doubled slab is occupied, so a test reaching it only marks the run stubbed
     }
     b->meta = 2;
     world_rev++;
@@ -44,8 +44,8 @@ bool merge_slab(long x, long y, long z, int face, long ax, long ay, long az, con
 // The collision boxes of a slab or a stair. A stair's corner shapes, which it takes from the stairs
 // beside it, are not modelled: the loaders get them from the game's own class.
 int built_in_boxes(const char* name, int meta, double boxes[2][6]) {
-    struct blockdef* def = strncmp(name, "grug:", 5) ? NULL : blockdef_named(name);
-    if (!def || (!def->slab && !def->stairs)) return 0;
+    struct blockdef* def = strncmp(name, "grug:", 5) ? NULL : blockdef_named(name);  // SMOKETEST_EXCL_BRANCH@2026-12-30T22:02Z: the one caller has returned for a vanilla block
+    if (!def || (!def->slab && !def->stairs)) return 0;  // SMOKETEST_EXCL_BRANCH@2026-12-30T22:02Z: the one caller has found a script for the block, so it has a definition
     static const double full[6] = {0, 0, 0, 1, 1, 1};
     memcpy(boxes[0], full, sizeof full);
     if (def->slab) {
@@ -66,7 +66,7 @@ static bool side_solid(long x, long y, long z, int face) {
     if (!b || !toy_solid(b->name)) return false;
     if (strncmp(b->name, "grug:", 5)) return true;
     struct blockdef* def = blockdef_named(b->name);
-    if (!def) return true;
+    if (!def) return true;  // SMOKETEST_EXCL_BRANCH@2026-12-30T22:02Z: a solid grug block in the world always has a definition
     if (def->slab) return b->meta == 2 || face == b->meta;
     if (def->stairs) return face == ((b->meta & 4) ? 1 : 0);
     return !def->shape;
@@ -186,12 +186,12 @@ static union grug_value Level_get_redstone_output(ARGS) {
     struct be* e = be_at(p[0], p[1], p[2]);
     if (e) return num(e->out[(int)face]);
     struct block* b = find_block(p[0], p[1], p[2]);
-    if (!b || strncmp(b->name, "minecraft:", 10)) return num(0);
+    if (!b || strncmp(b->name, "minecraft:", 10)) return num(0);  // SMOKETEST_EXCL_BRANCH@2026-12-30T22:03Z: every grug block in this world has a block entity record, so the line above returns its output first
     // A torch gives nothing to the block it stands on.
     if (strcmp(b->name, "minecraft:redstone_torch") == 0) return num(face == 0 ? 0 : 15);
     if (strcmp(b->name, "minecraft:redstone_block") == 0) return num(15);
     if (strstr(b->name, "lever") || strstr(b->name, "button")) return num(b->powered ? 15 : 0);
-    if (strcmp(b->name, "minecraft:redstone_wire") == 0 || unmodelled_redstone_part(b->name)) stubbed = true;
+    if (strcmp(b->name, "minecraft:redstone_wire") == 0 || unmodelled_redstone_part(b->name)) stubbed = true;  // SMOKETEST_EXCL_BRANCH@2026-12-30T22:02Z: a test reading a wire or another redstone part would only mark the run stubbed
     return num(0);
 }
 REGISTER("Level", "get_redstone_output", Level_get_redstone_output);

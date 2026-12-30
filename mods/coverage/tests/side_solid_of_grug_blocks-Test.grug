@@ -1,0 +1,18 @@
+# A slab, a stair and a plain grug block each answer their solid faces (#2439).
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    level.place_block(x, y, z, "grug:coverage_block")
+    ctx.assert(level.is_side_solid(x, y, z, 2), "A full block is solid on a side.")
+    level.place_block(x + 2, y, z, "grug:coverage_stairs")
+    ctx.assert(level.is_side_solid(x + 2, y, z, 0), "A stair is solid underneath.")
+    ctx.assert(not level.is_side_solid(x + 2, y, z, 1), "A stair is not solid on top.")
+    level.set_block_metadata(x + 2, y, z, 4)
+    ctx.assert(level.is_side_solid(x + 2, y, z, 1), "An upside down stair is solid on top.")
+    ctx.assert(not level.is_side_solid(x, y + 3, z, 1), "Air has no solid face.")
+    level.place_block(x + 4, y, z, "minecraft:torch")
+    ctx.assert(not level.is_side_solid(x + 4, y, z, 2), "A torch has no solid face.")
+}
