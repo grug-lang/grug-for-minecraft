@@ -69,6 +69,8 @@ export tick(ctx: TestTickContext) {
             ctx.not_done()
             return
         }
+        # The crack is checked, so the brick goes before the blast, whose random rays might break it.
+        level.place_block(x - 4, y, z + 3, "minecraft:air")
         step = 4
     }
     # The lit TNT goes off here rather than in the next test's room.

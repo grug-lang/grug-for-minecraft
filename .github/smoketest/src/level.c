@@ -144,20 +144,9 @@ REGISTER("Level", "place_block", Level_place_block);
 static union grug_value TTC_place_temporary_block(ARGS) { return Level_place_block(gst, a, g); }
 REGISTER("TestTickContext", "place_temporary_block", TTC_place_temporary_block);
 
-static union grug_value Level_explode(ARGS) {
-    UNUSED;
-    static const char* const names[4] = {"x", "y", "z", "power"};
-    char text[400];
-    for (int i = 0; i < 4; i++)
-        if (!isfinite(a[1 + i]._number)) {
-            double_text(a[1 + i]._number, text, sizeof text);
-            return fail("explode: %s must be finite, got %s", names[i], text);
-        }
-    double power = a[4]._number;
-    if (power < 0 || power > 3.4028234663852886e38) {
-        double_text(power, text, sizeof text);
-        return fail("explode: power must be from 0 to 3.4028235E38, got %s", text);
-    }
+// The blast Level.explode and a primed vanilla TNT share. Answers the name of a block it has no
+// resistance for, having broken nothing, or NULL.
+const char* explode_at(double bx, double by, double bz, double power) {
     struct { long x, y, z; }* hit = xmalloc((nworld + 1) * sizeof *hit);  // set_block below must not disturb the walk
     size_t n = 0;
     for (size_t i = 0; i < nworld; i++) {
@@ -165,9 +154,9 @@ static union grug_value Level_explode(ARGS) {
         double resistance = explosion_resistance(world[i].name);
         if (resistance < 0) {
             free(hit);
-            return fail("Level.explode: the smoketest has no explosion resistance for %s", world[i].name);
+            return world[i].name;
         }
-        long steps = explosion_steps(a[1]._number, a[2]._number, a[3]._number, world[i].x, world[i].y, world[i].z);
+        long steps = explosion_steps(bx, by, bz, world[i].x, world[i].y, world[i].z);
         if (explosion_remaining(1.3, power, steps, resistance) <= 0.0) continue;  // survives every ray
         if (explosion_remaining(0.7, power, steps, resistance) > 0.0) {
             hit[n].x = world[i].x;
@@ -189,7 +178,26 @@ static union grug_value Level_explode(ARGS) {
     }
     if (n) world_written(2);  // the broken blocks are work the frames counted so far have not seen
     free(hit);
-    explode_item_entities(a[1]._number, a[2]._number, a[3]._number, power);
+    explode_item_entities(bx, by, bz, power);
+    return NULL;
+}
+
+static union grug_value Level_explode(ARGS) {
+    UNUSED;
+    static const char* const names[4] = {"x", "y", "z", "power"};
+    char text[400];
+    for (int i = 0; i < 4; i++)
+        if (!isfinite(a[1 + i]._number)) {
+            double_text(a[1 + i]._number, text, sizeof text);
+            return fail("explode: %s must be finite, got %s", names[i], text);
+        }
+    double power = a[4]._number;
+    if (power < 0 || power > 3.4028234663852886e38) {
+        double_text(power, text, sizeof text);
+        return fail("explode: power must be from 0 to 3.4028235E38, got %s", text);
+    }
+    const char* unknown = explode_at(a[1]._number, a[2]._number, a[3]._number, power);
+    if (unknown) return fail("Level.explode: the smoketest has no explosion resistance for %s", unknown);
     return none();
 }
 REGISTER("Level", "explode", Level_explode);

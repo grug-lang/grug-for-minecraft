@@ -101,7 +101,9 @@ REGISTER("TestTickContext", "primed_block_count", TTC_primed_block_count);
 static void run_primed_export(size_t index, uint64_t fn) {
     struct grug_file_info* fi = block_file_of(primeds[index].block);
     if (!fi) {
-        if (fn == block_primed_expired_fn) stubbed = true;  // the host does not model vanilla TNT's blast
+        // Vanilla TNT, which Level.prime_tnt lights, goes off with the game's power of 4. A block
+        // the host has no resistance for leaves the run STUBBED.
+        if (fn == block_primed_expired_fn) stubbed |= explode_at(primeds[index].x, primeds[index].y, primeds[index].z, 4) != NULL;
         return;
     }
     void* ent = grug_create_entity(g_state, fi->file_id);

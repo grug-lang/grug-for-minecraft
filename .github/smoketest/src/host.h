@@ -672,6 +672,7 @@ long resolve_block_fwd(const char* name);
 // destroyed, and one only the random draw decides marks the run STUBBED. The resistance and the
 // distance to the first sample are answered below, beside the block registry they read.
 double explosion_resistance(const char* name);
+const char* explode_at(double bx, double by, double bz, double power);
 long explosion_steps(double x, double y, double z, long bx, long by, long bz);
 double explosion_remaining(double factor, double power, long steps, double resistance);
 extern struct be* bes;

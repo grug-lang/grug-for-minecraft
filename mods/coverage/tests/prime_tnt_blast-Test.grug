@@ -1,0 +1,27 @@
+# The TNT Level.prime_tnt lights goes off as vanilla's does, high above the player.
+step: number = 0
+
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" and me.loader_name() != "a1.1.2_01-ornithe" {
+        return
+    }
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 30
+    z: number = Math.floor(origin.z())
+    if step == 0 {
+        level.place_block(x, y - 1, z, "minecraft:obsidian")
+        level.place_block(x, y, z, "minecraft:tnt")
+        level.place_block(x + 2, y, z, "minecraft:glass")
+        level.prime_tnt(x, y, z, 10)
+        step = 1
+        ctx.not_done()
+        return
+    }
+    if not level.is_air(x + 2, y, z) {
+        ctx.not_done()
+        return
+    }
+    ctx.assert(level.get_block(x, y - 1, z) == "minecraft:obsidian", "Obsidian outlives a TNT blast.")
+}
