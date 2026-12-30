@@ -2,6 +2,7 @@ package net.grug.minecraft.ornithe;
 
 import net.grug.minecraft.core.GrugCiWorldWait;
 import net.grug.minecraft.core.GrugCore;
+import net.grug.minecraft.core.GrugDrawOrder;
 import net.grug.minecraft.core.GrugRunWindow;
 import net.grug.minecraft.core.GrugTestRunner;
 import net.grug.minecraft.grug.GrugErrors;
@@ -12,6 +13,7 @@ import net.grug.minecraft.grug.GrugModsWatcher;
 import net.grug.minecraft.grug.GrugReference;
 import net.grug.minecraft.grug.GrugScreenshots;
 import net.grug.minecraft.ornithe.client.GrugOverlayHost;
+import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.options.KeyBinding;
 import net.ornithemc.osl.keybinds.api.KeybindEvents;
@@ -398,6 +400,9 @@ public class GrugClientHooks {
     private boolean controlRunStarted;
 
     public void tick() {
+        if (isTestRunActive() && minecraft.worldRenderer != null) {
+            sortBlockEntityDraws();
+        }
         if (!titleSet) {
             Display.setTitle(title);
             for (Frame frame : Frame.getFrames()) {
@@ -671,5 +676,15 @@ public class GrugClientHooks {
                 access.grug$sendChat(prefix + line);
             }
         }
+    }
+
+    /** Draws block entities in position order while a run owns the client (#3321). */
+    @SuppressWarnings("unchecked")
+    private void sortBlockEntityDraws() {
+        GrugDrawOrder.sortByPosition(
+                (List<BlockEntity>) minecraft.worldRenderer.blockEntitiesToBeRendered,
+                entry -> entry.x,
+                entry -> entry.y,
+                entry -> entry.z);
     }
 }

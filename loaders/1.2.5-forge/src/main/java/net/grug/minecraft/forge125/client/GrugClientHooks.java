@@ -7,6 +7,7 @@ import net.grug.minecraft.core.GrugChat;
 import net.grug.minecraft.core.GrugCiWorldWait;
 import net.grug.minecraft.core.GrugConnectAddress;
 import net.grug.minecraft.core.GrugCore;
+import net.grug.minecraft.core.GrugDrawOrder;
 import net.grug.minecraft.core.GrugFrameRequest;
 import net.grug.minecraft.core.GrugRunWindow;
 import net.grug.minecraft.core.GrugTestRunner;
@@ -473,6 +474,9 @@ public class GrugClientHooks implements ITickHandler {
     }
 
     private void gameTick(Minecraft minecraft) {
+        if (isTestRunActive() && minecraft.renderGlobal != null) {
+            sortBlockEntityDraws(minecraft);
+        }
         // A world reload the runner asked for at a repeat boundary is performed here, before this
         // tick's runner tick, so no test starts inside the call that replaced the world.
         Grug125ClientAdapter.tickLevelReload(minecraft);
@@ -929,5 +933,15 @@ public class GrugClientHooks implements ITickHandler {
                 iterator.remove();
             }
         }
+    }
+
+    /** Draws block entities in position order while a run owns the client (#3321). */
+    @SuppressWarnings("unchecked")
+    private static void sortBlockEntityDraws(Minecraft minecraft) {
+        GrugDrawOrder.sortByPosition(
+                (List<TileEntity>) minecraft.renderGlobal.tileEntities,
+                entry -> entry.xCoord,
+                entry -> entry.yCoord,
+                entry -> entry.zCoord);
     }
 }
