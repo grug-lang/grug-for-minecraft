@@ -3396,9 +3396,10 @@ public class HostFunctions extends PendingHostFunctions {
                                 item -> {
                                     GrugGuiBuilder builder = (GrugGuiBuilder) gui;
                                     if (!layoutRecordFits(
-                                            "GUI.add_item",
-                                            builder.widgets.icons.size(),
-                                            "items")) {
+                                                    "GUI.add_item",
+                                                    builder.widgets.icons.size(),
+                                                    "items")
+                                            || !layoutTextFits("GUI.add_item", tooltip)) {
                                         return;
                                     }
                                     String name = GrugCore.getAdapter().itemName(item);
