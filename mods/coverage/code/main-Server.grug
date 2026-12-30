@@ -45,6 +45,14 @@ export item_picked_up(player: Player, stack: ItemStack) {
 
 # craft_result_context-Test: a lone flint, which Alpha has where it has no bone, in the middle of a grid makes as much coal of its damage.
 export craft_result(ctx: CraftingContext) {
+    # expect_crafting_slot_*-Test: a feather in the first cell names a slot the grid does not have.
+    first: Option[Item] = ctx.get_item(0)
+    if first.has() {
+        if equals(first.unwrap(), item(resource_location("minecraft:feather"))) {
+            _bad: number = ctx.get_damage(9.5)
+        }
+    }
+    _empty: number = ctx.get_damage(8)
     middle: Option[Item] = ctx.get_item(4)
     if middle.has() {
         if equals(middle.unwrap(), item(resource_location("minecraft:flint"))) {

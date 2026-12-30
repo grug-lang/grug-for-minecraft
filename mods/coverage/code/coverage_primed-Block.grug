@@ -6,6 +6,11 @@ export init(ctx: BlockInitContext) {
 
 export primed_tick(world: Level, primed: PrimedBlock) {
     at: Vec3 = primed.position()
+    # primed_block_many-Test: bedrock two cells west ends the block in its own tick.
+    if world.get_block(Math.floor(at.x()) - 2, Math.floor(at.y()), Math.floor(at.z())) == "minecraft:bedrock" {
+        primed.discard()
+        return
+    }
     world.place_block(Math.floor(at.x()) + 2, Math.floor(at.y()), Math.floor(at.z()), "minecraft:glass")
 }
 

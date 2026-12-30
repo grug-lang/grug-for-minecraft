@@ -24,7 +24,7 @@ static uint64_t primed_handle(size_t index) {
 }
 static struct primed* primed_of(uint64_t h) {
     struct obj* o = get_obj(h, K_PRIMED);
-    if (!o) return NULL;
+    if (!o) return NULL;  // SMOKETEST_EXCL_BRANCH@2026-12-30T22:19Z: grug type-checks a PrimedBlock, so its object is always there
     struct primed* p = &primeds[(size_t)o->x];
     return p->dead ? NULL : p;
 }

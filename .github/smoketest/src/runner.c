@@ -121,7 +121,7 @@ static void* server_root;
 // The loot entries and villager trades the server root adds (Server.chest_loot and
 // Server.villager_trades), collected afresh each time a test asks.
 struct offer { uint64_t item[2]; double count[2], damage[2], weight; };
-static struct offer offers[64];
+static struct offer* offers;
 static size_t noffers;
 static struct offer stack_offer(uint64_t stack) {
     struct obj* st = get_obj(stack, K_ITEM_STACK);
@@ -130,7 +130,7 @@ static struct offer stack_offer(uint64_t stack) {
 }
 static union grug_value TTC_generate_chunk(ARGS) {
     UNUSED;
-    if (!server_root) return none();
+    if (!server_root) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-30T22:19Z: the coverage mod ships a server file, so a root is always there
     union grug_value args[3] = {id(new_obj(K_LEVEL)), a[1], a[2]};
     call_contained(server_root, server_generate_fn, args, 3);
     return none();
@@ -139,7 +139,7 @@ REGISTER("TestTickContext", "generate_chunk", TTC_generate_chunk);
 // The player takes a stack from a crafting result, or picks it up off the ground, which is what the
 // root hears of as item_crafted and item_picked_up.
 static union grug_value tell_root(const union grug_value a[], uint64_t fn) {
-    if (!server_root) return none();
+    if (!server_root) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-30T22:19Z: the coverage mod ships a server file, so a root is always there
     union grug_value args[2] = {a[1], a[2]};
     call_contained(server_root, fn, args, 2);
     return none();
@@ -149,11 +149,14 @@ REGISTER("TestTickContext", "craft_item", TTC_craft_item);
 static union grug_value TTC_pick_up_item(ARGS) { UNUSED; return tell_root(a, server_picked_up_fn); }
 REGISTER("TestTickContext", "pick_up_item", TTC_pick_up_item);
 void root_craft_result(union grug_value ctx) {
-    if (server_root) call_contained(server_root, server_craft_result_fn, &ctx, 1);
+    if (!server_root) return;  // SMOKETEST_EXCL_BRANCH@2026-12-30T22:19Z: the coverage mod ships a server file, so a root is always there
+    char err[4096];
+    call_export(server_root, server_craft_result_fn, &ctx, 1, err);
+    if (err[0]) fail("%s", err);
 }
 static union grug_value CLC_add(ARGS) {
     UNUSED;
-    if (noffers == sizeof offers / sizeof offers[0]) return fail("ChestLootContext.add: too many entries");
+    offers = xrealloc(offers, (noffers + 1) * sizeof *offers);
     struct offer o = stack_offer(a[1]._id);
     o.count[0] = a[2]._number; o.count[1] = a[3]._number; o.weight = a[4]._number;
     offers[noffers++] = o;
@@ -162,7 +165,7 @@ static union grug_value CLC_add(ARGS) {
 REGISTER("ChestLootContext", "add", CLC_add);
 static union grug_value VTC_add_trade(ARGS) {
     UNUSED;
-    if (noffers == sizeof offers / sizeof offers[0]) return fail("VillagerTradeContext.add_trade: too many trades");
+    offers = xrealloc(offers, (noffers + 1) * sizeof *offers);
     struct offer o = stack_offer(a[1]._id), sell = stack_offer(a[2]._id);
     o.item[1] = sell.item[0]; o.count[1] = sell.count[0]; o.damage[1] = sell.damage[0];
     offers[noffers++] = o;
@@ -175,12 +178,12 @@ static union grug_value VTC_random_float(ARGS) { UNUSED; return num(rnd_double()
 REGISTER("VillagerTradeContext", "random_float", VTC_random_float);
 static void ask_root(uint64_t fn, enum kind kind, union grug_value arg) {
     noffers = 0;
-    if (!server_root) return;
+    if (!server_root) return;  // SMOKETEST_EXCL_BRANCH@2026-12-30T22:19Z: the coverage mod ships a server file, so a root is always there
     union grug_value args[2] = {id(new_obj(kind)), arg};
     call_contained(server_root, fn, args, 2);
 }
 static double loot_entry(const union grug_value a[], int field) {
-    uint64_t item = get_obj(a[2]._id, K_ITEM) ? a[2]._id : 0;
+    uint64_t item = get_obj(a[2]._id, K_ITEM) ? a[2]._id : 0;  // SMOKETEST_EXCL_BRANCH@2026-12-30T22:19Z: grug type-checks the Item argument
     const char* name = keep(xstrdup(objs[item - 1].str));
     ask_root(server_loot_fn, K_CHEST_LOOT, a[1]);
     for (size_t i = 0; i < noffers; i++)

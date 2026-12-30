@@ -27,4 +27,8 @@ local _check(ctx: TestTickContext) {
     ctx.set_player_rotation(0, 80)
     be.orient_to(ctx.get_player())
     ctx.assert(be.get_forward() == 1 and be.get_up() == 3, "A steep look down tips it over.")
+    ctx.set_player_rotation(0, -80)
+    be.orient_to(ctx.get_player())
+    ctx.assert(be.get_forward() == 0, "A steep look up tips it the other way.")
+    ctx.set_player_rotation(0, 0)
 }

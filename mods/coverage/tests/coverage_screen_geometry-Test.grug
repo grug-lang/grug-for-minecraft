@@ -57,6 +57,7 @@ export tick(ctx: TestTickContext) {
         ctx.assert(ctx.gui_top() == 0, "A mod screen's top should be the window's top, 0.")
         ctx.assert(ctx.gui_width() == ctx.screen_width(), "A mod screen's width should be the window's width.")
         ctx.assert(ctx.gui_height() > 0, "A mod screen should answer a height, not the 0 of no screen.")
+        ctx.assert(ctx.screen_height() == ctx.gui_height(), "A mod screen's height is the window's.")
         ctx.close_screen()
         ctx.assert(not ctx.screen_open(), "The test's own close should leave no screen open.")
         return

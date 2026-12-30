@@ -10,6 +10,7 @@ export tick(ctx: TestTickContext) {
     ctx.assert(ctx.chest_loot_max("dungeon", flint) == 5, "The entry holds at most five.")
     ctx.assert(ctx.chest_loot_weight("dungeon", flint) == 7, "The entry's weight is 7.")
     ctx.assert(ctx.chest_loot_weight("mineshaft_corridor", flint) == 0, "Only dungeon chests hold the entry.")
+    ctx.assert(ctx.chest_loot_weight("dungeon", item(resource_location("minecraft:stick"))) == 0, "A dungeon holds no stick.")
 
     ctx.assert(ctx.villager_trade_count(4) == 1, "A butcher gets one trade.")
     round: number = 0

@@ -46,7 +46,7 @@ REGISTER("BlockEntity", "redraw", BE_redraw);
 // block that was never oriented holds neither, which reads as facing south with its top up.
 static struct be* oriented_be(uint64_t h) {
     struct be* b = be_of(h);
-    if (!b || !b->entity) return NULL;
+    if (!b || !b->entity) return NULL;  // SMOKETEST_EXCL_BRANCH@2026-12-30T22:19Z: grug never hands out a released block entity, so only the second arm can be taken
     return b;
 }
 static void save_orientation(union grug_value entity, double forward, double up) {
@@ -78,7 +78,7 @@ REGISTER("BlockEntity", "set_orientation", BE_set_orientation);
 static union grug_value BE_orient_to(ARGS) {
     UNUSED;
     if (!oriented_be(a[0]._id)) return fail("BlockEntity.orient_to: not a live grug block entity");
-    if (!get_obj(a[1]._id, K_PLAYER)) return fail("BlockEntity.orient_to: not a Player");
+    if (!get_obj(a[1]._id, K_PLAYER)) return fail("BlockEntity.orient_to: not a Player");  // SMOKETEST_EXCL_BRANCH@2026-12-30T22:19Z: grug type-checks the Player argument
     static const int yaw_directions[4] = {3, 4, 2, 5};
     int quarter = (int)floor(player_yaw * 4.0 / 360.0 + 2.5) & 3;
     int forward = yaw_directions[quarter], up = 1;
@@ -100,7 +100,7 @@ REGISTER("BlockEntity", "get_forward", BE_get_forward);
 static union grug_value BE_get_viewer_count(ARGS) {
     UNUSED;
     struct be* b = be_of(a[0]._id);
-    if (!b) return fail("BlockEntity.get_viewer_count: not a live block entity");
+    if (!b) return fail("BlockEntity.get_viewer_count: not a live block entity");  // SMOKETEST_EXCL_BRANCH@2026-12-30T22:19Z: grug never hands out a released block entity
     return num(screen_kind != SCREEN_NONE && be_of(screen_be) == b ? 1 : 0);
 }
 REGISTER("BlockEntity", "get_viewer_count", BE_get_viewer_count);

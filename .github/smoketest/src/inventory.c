@@ -606,7 +606,7 @@ static union grug_value BE_update_recipe_output(ARGS) {
     asked.set = false;
     root_craft_result(id(new_obj(K_CRAFTING)));
     b = be_of(self);
-    if (b && asked.set) {
+    if (b && asked.set) {  // SMOKETEST_EXCL_BRANCH@2026-12-30T22:19Z: the server root's craft_result is handed no level, so nothing it runs removes the block entity
         b->has_result = true;
         b->res_name = asked.item;
         b->res_count = asked.count;

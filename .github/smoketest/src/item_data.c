@@ -73,13 +73,13 @@ static bool run_stack_export(uint64_t stack, uint64_t fn, enum kind ctx_kind, co
 static union grug_value TTC_item_tooltip(ARGS) {
     UNUSED;
     if (!run_stack_export(a[1]._id, item_tooltip_fn, K_TOOLTIP_CTX, "TestTickContext.item_tooltip")) return str("");
-    return str(tooltip_lines);
+    return str(keep(xstrdup(tooltip_lines)));
 }
 REGISTER("TestTickContext", "item_tooltip", TTC_item_tooltip);
 static union grug_value TTC_item_name_suffix(ARGS) {
     UNUSED;
     if (!run_stack_export(a[1]._id, item_tooltip_fn, K_TOOLTIP_CTX, "TestTickContext.item_name_suffix")) return str("");
-    return str(name_suffix);
+    return str(keep(xstrdup(name_suffix)));
 }
 REGISTER("TestTickContext", "item_name_suffix", TTC_item_name_suffix);
 static union grug_value TTC_item_bar(ARGS) {
@@ -91,7 +91,7 @@ REGISTER("TestTickContext", "item_bar", TTC_item_bar);
 static union grug_value TTC_item_icon(ARGS) {
     UNUSED;
     if (!run_stack_export(a[1]._id, item_icon_fn, K_ICON_CTX, "TestTickContext.item_icon")) return str("");
-    return str(icon_layers);
+    return str(keep(xstrdup(icon_layers)));
 }
 REGISTER("TestTickContext", "item_icon", TTC_item_icon);
 
@@ -183,7 +183,7 @@ static const char* const ore_groups[][17] = {
 static int ore_group(const char* name) {
     if (strncmp(name, "minecraft:", 10)) return -1;
     for (size_t g = 0; g < sizeof ore_groups / sizeof ore_groups[0]; g++)
-        for (size_t i = 0; i < 17 && ore_groups[g][i]; i++)
+        for (size_t i = 0; i < 17 && ore_groups[g][i]; i++)  // SMOKETEST_EXCL_BRANCH@2026-12-30T22:19Z: every ore group is shorter than the row, so the bound never ends the loop
             if (!strcmp(ore_groups[g][i], name + 10)) return (int)g;
     return -1;
 }

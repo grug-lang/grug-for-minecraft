@@ -21,6 +21,9 @@ export tick(ctx: TestTickContext) {
 
     level.place_block(x, y + 30, z, "minecraft:stone")
     ctx.assert(level.get_height(x, z) == y + 31, "The column should end above its highest block.")
+    level.place_block(x, y + 40, z + 1, "minecraft:stone")
+    ctx.assert(level.get_height(x, z) == y + 31, "Another column does not raise this one.")
+    level.place_block(x, y + 40, z + 1, "minecraft:air")
     level.place_block(x, y + 30, z, "minecraft:air")
     ctx.assert(level.get_height(x, z) < y + 31, "Removing the block should lower the column.")
     ctx.assert(level.get_ground_level() > 0, "The ground level should be above bedrock.")

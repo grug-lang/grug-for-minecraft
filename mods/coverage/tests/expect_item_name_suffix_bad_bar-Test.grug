@@ -1,0 +1,5 @@
+# A tooltip export that fails fails the call that ran it (#2439).
+export tick(ctx: TestTickContext) {
+    ctx.expect_error("set_bar")
+    _t: string = ctx.item_name_suffix(item_stack(item(resource_location("grug:coverage_tooltip_tool")), 101, 1))
+}

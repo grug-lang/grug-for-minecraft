@@ -1,0 +1,8 @@
+# A trade past the last is refused (#2439).
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+    ctx.expect_error("TestTickContext: the mod offers no trade 9")
+    _buy: ItemStack = ctx.villager_trade_buy(4, 9)
+}
