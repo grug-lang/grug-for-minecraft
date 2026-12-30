@@ -354,7 +354,7 @@ REGISTER(NULL, "item_burn_time", hf_item_burn_time);
 
 // The item a consumed item leaves behind (item_container_item-Test): a filled bucket leaves an
 // empty one, as every version but Alpha registers it, and any other item leaves nothing.
-static const char* item_container_item(const char* name) {
+const char* item_container_item(const char* name) {
     if (!strcmp(name, "minecraft:water_bucket") || !strcmp(name, "minecraft:lava_bucket")
             || !strcmp(name, "minecraft:milk_bucket"))
         return "minecraft:bucket";

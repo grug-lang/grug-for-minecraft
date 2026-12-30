@@ -206,7 +206,7 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
             ItemStack stack = matrix.getItem(i);
             if (stack != null) {
                 matrix.removeItem(i, 1);
-                applyRecipeRemainder(matrix, i, stack);
+                applyRecipeRemainder((BlockEntity) blockEntityObj, matrix, i, stack);
             }
         }
     }
@@ -2123,11 +2123,15 @@ public class OrnitheAdapter extends GrugRecipeBookAdapter implements ModLoaderAd
         return new ItemEntity((World) levelObj, x, y, z, (ItemStack) itemStackObj);
     }
 
-    @GrugGenerated("recipe remainder: no item in this version carries one")
+    /** The container takes the emptied slot, or drops on the block when ingredients remain. */
     private static void applyRecipeRemainder(
-            DummyCraftingInventory matrix, int slot, ItemStack stack) {
-        if (stack.getItem().hasRecipeRemainder()) {
-            matrix.setItem(slot, new ItemStack(stack.getItem().getRecipeRemainder()));
+            BlockEntity be, DummyCraftingInventory matrix, int slot, ItemStack stack) {
+        if (!stack.getItem().hasRecipeRemainder()) return;
+        ItemStack back = new ItemStack(stack.getItem().getRecipeRemainder());
+        if (matrix.getItem(slot) == null) {
+            matrix.setItem(slot, back);
+        } else {
+            be.world.addEntity(new ItemEntity(be.world, be.x + 0.5, be.y + 1, be.z + 0.5, back));
         }
     }
 

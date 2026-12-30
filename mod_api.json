@@ -626,7 +626,7 @@
 					}
 				},
 				"consume_crafting_ingredients": {
-					"description": "Consumes 1 set of ingredients from a 3x3 grid, leaving behind buckets if necessary.",
+					"description": "Consumes 1 set of ingredients from a 3x3 grid. An ingredient's container item (the empty bucket of a filled one) takes its slot when that slot is emptied, and drops on top of the block when the slot still holds more of the ingredient.",
 					"parameters": [
 						{
 							"name": "start_slot",

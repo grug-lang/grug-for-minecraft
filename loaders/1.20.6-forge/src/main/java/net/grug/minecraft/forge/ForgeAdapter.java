@@ -246,16 +246,30 @@ public abstract class ForgeAdapter extends GrugRecipeBookAdapter implements ModL
             int slot = (int) startSlot + i;
             ItemStack stack = inv.getItem(slot);
             if (!stack.isEmpty()) {
+                // Read the item first: a stack emptied by removeItem reads as air.
+                Item item = stack.getItem();
                 inv.removeItem(slot, 1);
-                applyCraftingRemaining(inv, slot, stack);
+                applyCraftingRemaining((BlockEntity) blockEntityObj, inv, slot, item);
             }
         }
     }
 
-    @GrugGenerated("crafting remaining item: no item in this version carries one")
-    private static void applyCraftingRemaining(Container inv, int slot, ItemStack stack) {
-        if (stack.getItem().hasCraftingRemainingItem()) {
-            inv.setItem(slot, new ItemStack(stack.getItem().getCraftingRemainingItem()));
+    /** The container takes the emptied slot, or drops on the block when ingredients remain. */
+    private static void applyCraftingRemaining(BlockEntity be, Container inv, int slot, Item item) {
+        if (!item.hasCraftingRemainingItem()) return;
+        ItemStack back = new ItemStack(item.getCraftingRemainingItem());
+        if (inv.getItem(slot).isEmpty()) {
+            inv.setItem(slot, back);
+        } else {
+            net.minecraft.core.BlockPos pos = be.getBlockPos();
+            be.getLevel()
+                    .addFreshEntity(
+                            new ItemEntity(
+                                    be.getLevel(),
+                                    pos.getX() + 0.5,
+                                    pos.getY() + 1,
+                                    pos.getZ() + 0.5,
+                                    back));
         }
     }
 

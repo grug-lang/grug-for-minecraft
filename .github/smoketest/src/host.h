@@ -542,6 +542,7 @@ void java_text(double v, bool single, char* out, size_t cap);
 
 // items.c
 uint64_t item_named(const char* name);
+const char* item_container_item(const char* name);
 extern struct inv_slot inv[INV_SLOTS + 1];
 extern struct grug_files_slice* toy_files;
 void build_toy_items(void);

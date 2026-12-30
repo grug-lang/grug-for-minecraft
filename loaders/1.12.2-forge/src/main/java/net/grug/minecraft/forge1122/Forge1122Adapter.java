@@ -448,8 +448,16 @@ public class Forge1122Adapter extends GrugRecipeBookAdapter implements ModLoader
             int slot = (int) startSlot + i;
             if (!inventory.getStackInSlot(slot).isEmpty()) inventory.decrStackSize(slot, 1);
             ItemStack back = returned.get(i);
-            if (!back.isEmpty() && inventory.getStackInSlot(slot).isEmpty()) {
+            if (back.isEmpty()) continue;
+            // The container takes the emptied slot, or drops on the block when ingredients remain.
+            if (inventory.getStackInSlot(slot).isEmpty()) {
                 inventory.setInventorySlotContents(slot, back);
+            } else {
+                World world = ((TileEntity) blockEntityObj).getWorld();
+                net.minecraft.util.math.BlockPos pos = ((TileEntity) blockEntityObj).getPos();
+                world.spawnEntity(
+                        new EntityItem(
+                                world, pos.getX() + 0.5, pos.getY() + 1, pos.getZ() + 0.5, back));
             }
         }
     }

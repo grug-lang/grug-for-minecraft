@@ -248,16 +248,20 @@ public class StationApiAdapter extends GrugRecipeBookAdapter implements ModLoade
             ItemStack stack = matrix.getStack(i);
             if (stack != null) {
                 matrix.removeStack(i, 1);
-                applyCraftingReturn(matrix, i, stack);
+                applyCraftingReturn((BlockEntity) blockEntityObj, matrix, i, stack);
             }
         }
     }
 
-    @GrugGenerated("crafting return: no item in this version carries one")
+    /** The container takes the emptied slot, or drops on the block when ingredients remain. */
     private static void applyCraftingReturn(
-            DummyCraftingInventory matrix, int slot, ItemStack stack) {
-        if (stack.getItem().hasCraftingReturnItem()) {
-            matrix.setStack(slot, new ItemStack(stack.getItem().getCraftingReturnItem()));
+            BlockEntity be, DummyCraftingInventory matrix, int slot, ItemStack stack) {
+        if (!stack.getItem().hasCraftingReturnItem()) return;
+        ItemStack back = new ItemStack(stack.getItem().getCraftingReturnItem());
+        if (matrix.getStack(slot) == null) {
+            matrix.setStack(slot, back);
+        } else {
+            be.world.spawnEntity(new ItemEntity(be.world, be.x + 0.5, be.y + 1, be.z + 0.5, back));
         }
     }
 

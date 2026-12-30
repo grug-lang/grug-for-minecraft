@@ -175,17 +175,22 @@ public abstract class Grug125Adapter extends GrugRecipeBookAdapter implements Mo
             ItemStack stack = matrix.getStackInSlot(i);
             if (stack != null) {
                 matrix.decrStackSize(i, 1);
-                applyCraftingReturn(matrix, i, stack);
+                applyCraftingReturn((TileEntity) blockEntityObj, matrix, i, stack);
             }
         }
     }
 
-    @GrugGenerated("crafting return: the empty-container path is not forceable per recipe")
+    /** The container takes the emptied slot, or drops on the block when ingredients remain. */
     private static void applyCraftingReturn(
-            DummyCraftingInventory matrix, int slot, ItemStack stack) {
-        if (stack.getItem().hasContainerItem()) {
-            matrix.setInventorySlotContents(
-                    slot, new ItemStack(stack.getItem().getContainerItem()));
+            TileEntity be, DummyCraftingInventory matrix, int slot, ItemStack stack) {
+        if (!stack.getItem().hasContainerItem()) return;
+        ItemStack back = new ItemStack(stack.getItem().getContainerItem());
+        if (matrix.getStackInSlot(slot) == null) {
+            matrix.setInventorySlotContents(slot, back);
+        } else {
+            World world = be.worldObj;
+            world.spawnEntityInWorld(
+                    new EntityItem(world, be.xCoord + 0.5, be.yCoord + 1, be.zCoord + 0.5, back));
         }
     }
 
