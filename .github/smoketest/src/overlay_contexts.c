@@ -259,16 +259,16 @@ static bool gui_in_range(const char* who, const char* what, double v, double lea
     fail("%s: The %s has to be a whole number from %.0f to %.0f, and was %g.", who, what, least, most, v);
     return false;
 }
-static union grug_value GUI_add_button(ARGS) {
-    UNUSED;
-    struct gui* gu = gui_of(a[0]._id, "GUI.add_button");
+// Every button-like call shares these checks, and each names itself in what it reports.
+static union grug_value add_button_as(const char* who, const union grug_value* a) {
+    struct gui* gu = gui_of(a[0]._id, who);
     if (!gu) return none();  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:29Z: grug type-checks a GUI and the host frees none within a test, so gui_of never answers NULL here
-    if (gui_full(gu->nbuttons, "GUI.add_button", "buttons")) return none();
-    if (gui_long("GUI.add_button", a[1]._string) || gui_long("GUI.add_button", a[2]._string)) return none();
+    if (gui_full(gu->nbuttons, who, "buttons")) return none();
+    if (gui_long(who, a[1]._string) || gui_long(who, a[2]._string)) return none();
     double x = a[3]._number, y = a[4]._number, w = a[5]._number, h = a[6]._number;
-    if (!isfinite(x) || !isfinite(y)) return fail("GUI.add_button: The position has to be finite in both directions, and x and y were %g and %g.", x, y);
-    if (!is_whole(w) || w < 1 || w > 4096) return fail("GUI.add_button: The width has to be a whole number from 1 to 4096, and was %g.", w);
-    if (!is_whole(h) || h < 1 || h > 4096) return fail("GUI.add_button: The height has to be a whole number from 1 to 4096, and was %g.", h);
+    if (!isfinite(x) || !isfinite(y)) return fail("%s: The position has to be finite in both directions, and x and y were %g and %g.", who, x, y);
+    if (!is_whole(w) || w < 1 || w > 4096) return fail("%s: The width has to be a whole number from 1 to 4096, and was %g.", who, w);
+    if (!is_whole(h) || h < 1 || h > 4096) return fail("%s: The height has to be a whole number from 1 to 4096, and was %g.", who, h);
     gu->button_name[gu->nbuttons] = keep(xstrdup(a[1]._string));
     gu->button_x[gu->nbuttons] = java_int(x);
     gu->button_y[gu->nbuttons] = java_int(y);
@@ -277,9 +277,14 @@ static union grug_value GUI_add_button(ARGS) {
     gu->nbuttons++;
     return none();
 }
+static union grug_value GUI_add_button(ARGS) {
+    UNUSED;
+    return add_button_as("GUI.add_button", a);
+}
 REGISTER("GUI", "add_button", GUI_add_button);
 static union grug_value GUI_add_top_button(ARGS) {
-    GUI_add_button(gst, a, g);
+    UNUSED;
+    add_button_as("GUI.add_top_button", a);
     struct gui* gu = gui_of(a[0]._id, "GUI.add_top_button");
     if (gu && gu->nbuttons > 0) gu->button_top[gu->nbuttons - 1] = true;  // SMOKETEST_EXCL_BRANCH@2026-12-23T12:00Z: grug type-checks a GUI and no test reaches the button cap, so the button was always added
     return none();
@@ -293,7 +298,7 @@ static union grug_value GUI_add_press_area(ARGS) {
     if (gui_long("GUI.add_press_area", a[1]._string)) return none();
     size_t before = gu->nbuttons;
     union grug_value args[7] = {a[0], a[1], str(""), a[2], a[3], a[4], a[5]};
-    GUI_add_button(gst, args, g);
+    add_button_as("GUI.add_press_area", args);
     if (gu->nbuttons > before) gu->button_area[before] = true;
     return none();
 }
@@ -318,7 +323,7 @@ static union grug_value GUI_add_cycle_button(ARGS) {
     UNUSED;
     struct gui* gu = gui_of(a[0]._id, "GUI.add_cycle_button");
     size_t before = gu->nbuttons;
-    GUI_add_button(gst, a, g);
+    add_button_as("GUI.add_cycle_button", a);
     if (gu->nbuttons > before) gu->button_area[before] = true;
     return none();
 }
@@ -697,7 +702,7 @@ static union grug_value gui_present(struct gui* gu, uint64_t be_handle) {
         gu->height = gu->fit_base + rows * 18 + gu->fit_reserved;
     }
     if (gu->nviews > 0 && gu->fit_rows <= 0)
-        return fail("GUI.open: An item view needs a panel whose rows GUI.set_terminal_size fitted, and this GUI has none.");  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:55Z: every committed item view names a terminal, which sets the fit, so no test takes this refusal
+        return fail("GUI.open: An item view needs a GUI sized with set_terminal_size.");  // SMOKETEST_EXCL_BRANCH@2026-12-08T21:55Z: every committed item view names a terminal, which sets the fit, so no test takes this refusal
     for (size_t i = 0; i < gu->nviews; i++) view_scroll[i] = 0;
     // A negative machine-slot or crafting-grid y counts from the panel's bottom edge, as
     // GUI.add_button's does, so a screen whose height the window fitted can keep a slot at a fixed

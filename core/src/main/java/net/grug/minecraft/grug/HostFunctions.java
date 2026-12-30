@@ -12062,7 +12062,7 @@ public class HostFunctions extends PendingHostFunctions {
         if (icon == null) return;
         File file =
                 GrugResourceIndex.assetsPath(GrugCore.getAdapter().getGrugModsDirectory(), texture);
-        if (file == null || !file.isFile() || !texture.endsWith(".png")) {
+        if (GrugPngSize.of(file) == null || !texture.endsWith(".png")) {
             Grug.hostFunctionErrorHappened(
                     Grug.statePtr, method + ": There is no texture at " + texture + ".");
             return;

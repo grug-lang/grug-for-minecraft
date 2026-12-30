@@ -713,7 +713,7 @@ static union grug_value TTC_use_block_face(ARGS) {
     UNUSED;
     double f = a[5]._number;
     if (!isfinite(f) || f != floor(f) || f < 0 || f > 5)
-        return fail("TestTickContext.use_block_face: The face has to be a whole number from 0 to 5, and was %g.", f);
+        return fail("TestTickContext.use_block_face: A face is a whole number from 0 to 5, not %g.", f);
     return use_block_click(a, "use_block_face", (int)f);
 }
 REGISTER("TestTickContext", "use_block_face", TTC_use_block_face);

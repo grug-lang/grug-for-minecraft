@@ -70,7 +70,8 @@ public final class GrugItemView {
     public boolean refresh(Function<Object, String> itemName) {
         if (store == null) return false;
         List<Row> read = new ArrayList<>();
-        int size = (int) store.listSize(list);
+        // A key that holds a number is no list, and shows nothing.
+        int size = store.holdsNumber(list) ? 0 : (int) store.listSize(list);
         for (int index = 0; index < size; index++) {
             Object item = store.getListItem(list, index, "item");
             if (item == null) continue;

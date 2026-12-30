@@ -15,6 +15,6 @@ export tick(ctx: TestTickContext) {
     entity: BlockEntity = level.get_block_entity(x, y, z).unwrap()
     layout: GUI = gui(r"assets/grug/textures/gui/crafting.png")
     layout.add_item_view("widget_view", 8, 18, 9)
-    ctx.expect_error("An item view needs a panel")
+    ctx.expect_error("An item view needs a GUI sized with set_terminal_size")
     layout.open(player, entity)
 }

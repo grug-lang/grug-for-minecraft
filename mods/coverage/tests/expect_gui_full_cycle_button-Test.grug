@@ -6,6 +6,6 @@ export tick(ctx: TestTickContext) {
         layout.add_button("b", "B", 0, 0, 1, 1)
         n = n + 1
     }
-    ctx.expect_error("GUI.add_button: A GUI holds at most 64 buttons")
+    ctx.expect_error("GUI.add_cycle_button: A GUI holds at most 64 buttons")
     layout.add_cycle_button("c", "C", 0, 0, 1, 1)
 }

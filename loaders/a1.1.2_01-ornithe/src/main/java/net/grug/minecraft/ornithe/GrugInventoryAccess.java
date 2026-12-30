@@ -50,6 +50,11 @@ final class GrugInventoryAccess {
             inventory.setItem(slot, stack);
             return;
         }
+        // grug's own inventory carries no server name to reflect.
+        if (inventory instanceof GrugBoundInventory) {
+            ((GrugBoundInventory) inventory).setItem(slot, stack);
+            return;
+        }
         Method method;
         try {
             method = inventory.getClass().getMethod(SERVER_SET_ITEM, int.class, ItemStack.class);

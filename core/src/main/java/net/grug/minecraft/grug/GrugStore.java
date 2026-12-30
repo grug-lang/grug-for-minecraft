@@ -250,6 +250,12 @@ public final class GrugStore {
         return rows.containsKey(key);
     }
 
+    /** Whether {@code key} holds a number, so it is no list. */
+    boolean holdsNumber(String key) {
+        Row row = rows.get(key);
+        return row != null && row.records == null;
+    }
+
     void remove(String key) {
         rows.remove(key);
     }
