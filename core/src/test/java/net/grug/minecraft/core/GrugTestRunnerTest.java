@@ -1941,6 +1941,66 @@ class GrugTestRunnerTest {
                 List.of("snap", "build", "floor"), log.subList(log.indexOf("snap"), log.size()));
     }
 
+    @Test
+    void aForwardingServerWaitsForTheClientBetweenTestsAndOnlyThere() {
+        // A late answer to the last test's teleport must not confirm the next test's (#3304), so
+        // every test but the first waits for the client, a tick before it starts. The first pass of
+        // a repeated run is followed by the same wait.
+        for (boolean[] side :
+                new boolean[][] {{true, true}, {true, false}, {false, true}, {false, false}}) {
+            FakeOps ops = new FakeOps();
+            Map<String, Long> files = threeMods();
+            ops.pathsAre(files);
+            List<String> log = new ArrayList<>();
+            GrugTestRunner runner =
+                    new GrugTestRunner(
+                            files,
+                            List.of(),
+                            ops,
+                            System::nanoTime,
+                            new SweepLog(log),
+                            2,
+                            new CoverageLog(),
+                            Set.of(),
+                            GrugTestRunner.MAX_GAME_SPEED,
+                            Set.of(),
+                            Set.of(),
+                            side[0],
+                            side[1]);
+
+            capture(() -> runToEnd(runner));
+
+            long waits = log.stream().filter("await"::equals).count();
+            boolean forwarding = side[0] && side[1];
+            long started = log.stream().filter("snap"::equals).count();
+            assertTrue(started > 2, log.toString());
+            assertEquals(forwarding ? started - 1 : 0, waits, log.toString());
+            if (forwarding) {
+                assertTrue(log.indexOf("await") > log.indexOf("snap"), log.toString());
+            }
+        }
+    }
+
+    @Test
+    void theAdaptersBoxBuilderAsksTheClientAboutItsScreenToWaitForIt() {
+        List<String> calls = new ArrayList<>();
+        ModLoaderAdapter adapter =
+                (ModLoaderAdapter)
+                        Proxy.newProxyInstance(
+                                ModLoaderAdapter.class.getClassLoader(),
+                                new Class<?>[] {ModLoaderAdapter.class},
+                                (proxy, method, args) -> {
+                                    calls.add(method.getName());
+                                    return false;
+                                });
+
+        GrugTestRunner.adapterBoxBuilder(adapter).awaitClient();
+        // A builder with no client to wait for has nothing to do.
+        new NormalizationLog(new ArrayList<>()).awaitClient();
+
+        assertEquals(List.of("isScreenOpenForTest"), calls);
+    }
+
     private GrugTestRunner forwardedRunner(
             FakeOps ops, boolean dedicatedServer, boolean forwardsClientCalls) {
         return forwardedRunner(ops, dedicatedServer, forwardsClientCalls, 1);
@@ -3739,6 +3799,11 @@ class GrugTestRunnerTest {
 
         SweepLog(List<String> log) {
             this.log = log;
+        }
+
+        @Override
+        public void awaitClient() {
+            log.add("await");
         }
 
         @Override

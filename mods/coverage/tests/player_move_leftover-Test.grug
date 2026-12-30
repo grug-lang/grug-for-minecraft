@@ -22,7 +22,9 @@ export tick(ctx: TestTickContext) {
     # arriving when the next test snaps the player. Elsewhere a few moves are enough, since each
     # may wait for the client thread.
     repeats: number = 10
-    if me.loader_name() == "1.7.10-forge" {
+    # A dedicated server's client answers each teleport, and the server handles about a hundred
+    # packets a tick, so the runner's wait for those answers holds for a few moves only (#3304).
+    if me.loader_name() == "1.7.10-forge" and not me.on_dedicated_server() {
         repeats = 3000
     }
     # A 1.12.2 teleport also goes to the server's player, and a longer queue of them is more likely

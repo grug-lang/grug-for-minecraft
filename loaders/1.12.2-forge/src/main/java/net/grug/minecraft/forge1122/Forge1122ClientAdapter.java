@@ -91,7 +91,7 @@ import java.util.function.Supplier;
 public class Forge1122ClientAdapter extends Forge1122Adapter {
     private final GrugRenderSettle renderSettle = new GrugRenderSettle();
     private boolean snapped = false;
-    // Whether set_player_position or a travel teleported the server's player since the snap.
+    // Whether set_player_position teleported the server's player since the snap.
     private boolean teleported = false;
     private double savedX, savedY, savedZ;
     private float savedYaw, savedPitch;
@@ -1263,9 +1263,6 @@ public class Forge1122ClientAdapter extends Forge1122Adapter {
         EntityPlayerMP player = (EntityPlayerMP) server;
         if (player.dimension != parsed.number()) {
             player.changeDimension(parsed.number(), (world, entity, yaw) -> {});
-            // The travel's own position packets may still be on their way at the restore, as a
-            // moved player's are (#3304).
-            teleported = true;
             // The pin would otherwise hold the client at the coordinates of the level it left.
             GrugTestPlayerPin.retarget(player.posX, player.posY, player.posZ);
         }

@@ -134,6 +134,13 @@ public class GrugTestRunner {
         }
 
         /**
+         * Returns once the joined client of a forwarding dedicated server has handled everything
+         * sent to it so far, the last test's teleports included. See {@link
+         * GrugTestRunner#holdForPlayerEchoes}.
+         */
+        default void awaitClient() {}
+
+        /**
          * Puts the player back where {@link #snapPlayer} found them, and in the dimension they were
          * in, when the test ends. Called whether the test passed, failed or aborted, so a test that
          * left the player moved or in another dimension leaves neither behind for the next one. A
@@ -537,6 +544,10 @@ public class GrugTestRunner {
      */
     private boolean roomBuiltThisTick = false;
 
+    // Whether the next test has already waited for the joined client, and how many had started when
+    // it did. See holdForPlayerEchoes.
+    private long awaitedClientAt = 0;
+
     /** How long a wait has to last before it is worth a line, since a short one is routine. */
     static final long STALE_BLOCK_ENTITY_REPORT_AFTER_NANOS = 1_000_000_000L;
 
@@ -588,6 +599,11 @@ public class GrugTestRunner {
             @Override
             public void sendFloorToClient() {
                 adapter.sendTestFloorToClient();
+            }
+
+            @Override
+            public void awaitClient() {
+                adapter.isScreenOpenForTest();
             }
 
             @Override
@@ -1332,6 +1348,10 @@ public class GrugTestRunner {
         }
         reloadWaitStartNanos = -1;
 
+        if (currentEntityHandle == 0 && nextTestIndex < tests.size() && holdForPlayerEchoes()) {
+            return;
+        }
+
         // True when a test is starting in this very call, so its room has just been built. It stays
         // true past the check below only when that start succeeded: a failed one returns.
         boolean justStarted = currentEntityHandle == 0;
@@ -1671,6 +1691,29 @@ public class GrugTestRunner {
         nextTestIndex++;
         currentTick = 0;
         endRunOwnershipIfNothingIsLeft();
+    }
+
+    /**
+     * Holds the next test of a forwarding dedicated server back until the server has handled the
+     * joined client's answers to the last test's teleports and to its restore, and answers whether
+     * it did.
+     *
+     * <p>Alpha, Beta, 1.2.5 and 1.7.10 confirm a teleport with no id, by its position alone, so a
+     * late answer to one of the last test's teleports could confirm the next test's, and the
+     * answers behind it then moved the server's player during that test (#3304). The client answers
+     * a teleport as it handles it, on the thread that answers this question and on the same
+     * connection, so every such answer is at the server once the question is answered. They are
+     * queued there, so the test starts a server tick later, after the server has handled them. A
+     * client that is gone fails the question instead of leaving the run waiting.
+     */
+    private boolean holdForPlayerEchoes() {
+        if (!dedicatedServer || !forwardsClientCalls || awaitedClientAt == startedTests) {
+            return false;
+        }
+        awaitedClientAt = startedTests;
+        boxBuilder.awaitClient();
+        roomBuiltThisTick = true;
+        return true;
     }
 
     /**
@@ -2562,9 +2605,10 @@ public class GrugTestRunner {
     }
 
     /**
-     * Whether the last {@link #tick} built the next test's room and returned without making the
-     * test's first call. A server loop that runs the runner several times per server tick stops
-     * once this answers true, so the build and the first call land on different server ticks.
+     * Whether the last {@link #tick} ended its server tick's work: it built the next test's room
+     * and returned without making the test's first call, or waited for the joined client before
+     * starting a test. A server loop that runs the runner several times per server tick stops once
+     * this answers true, so what follows lands on a later server tick.
      */
     public boolean roomBuiltThisTick() {
         return roomBuiltThisTick;
