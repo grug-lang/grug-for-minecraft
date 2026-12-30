@@ -1,0 +1,12 @@
+# ItemEntity.discard on a discarded item entity is an err. The message is the smoketest's.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" {
+        return
+    }
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    drop: ItemEntity = item_entity(level, origin.x(), origin.y() + 2, origin.z(), item_stack(item(resource_location("minecraft:stone")), 0, 1))
+    drop.discard()
+    ctx.expect_error("ItemEntity.discard: the item entity has been discarded")
+    drop.discard()
+}

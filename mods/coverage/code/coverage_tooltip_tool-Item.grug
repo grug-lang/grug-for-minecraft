@@ -5,6 +5,10 @@ export init(ctx: ItemInitContext) {
     ctx.set_attack_damage(5)
 }
 
+export hit_entity(level: Level, target: Entity, player: Player, stack: ItemStack) {
+    target.damage(1)
+}
+
 export item_icon(ctx: ItemIconContext, stack: ItemStack) {
     ctx.add_layer(r"assets/grug/textures/item/coverage_tooltip_tool.png", Color.rgb(255, 0, 0))
     ctx.add_item_layer(item(resource_location("minecraft:stick")), 0)
