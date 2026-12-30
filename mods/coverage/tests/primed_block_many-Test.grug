@@ -14,6 +14,9 @@ export tick(ctx: TestTickContext) {
         level.place_block(x - 2, y, z, "minecraft:bedrock")
         primed_block(level, "grug:coverage_primed", x + 0.5, y + 0.275, z + 0.5, 1000).spawn()
         _unspawned: PrimedBlock = primed_block(level, "grug:coverage_block", x + 4.5, y, z + 0.5, 1000)
+        gone: PrimedBlock = primed_block(level, "grug:coverage_block", x + 12.5, y, z + 0.5, 1000)
+        gone.spawn()
+        gone.discard()
         n: number = 0
         while n < 9 {
             primed_block(level, "grug:coverage_block", x + 8.5, y, z + 0.5, 1000).spawn()

@@ -17,6 +17,7 @@ export tick(ctx: TestTickContext) {
     grid.update_recipe_output(0)
     made: ItemStack = grid.get_crafting_result_stack().unwrap()
     ctx.assert(equals(made.item(), item(resource_location("minecraft:coal"))), "The server root should answer the grid it knows.")
+    ctx.assert(grid.get_crafting_result_count() == 1, "One coal.")
     ctx.assert(is_plain_opaque_block(item(resource_location("minecraft:stone"))), "Stone should be a plain opaque block.")
     ctx.assert(not is_plain_opaque_block(item(resource_location("minecraft:stick"))), "A stick is no block.")
 }
