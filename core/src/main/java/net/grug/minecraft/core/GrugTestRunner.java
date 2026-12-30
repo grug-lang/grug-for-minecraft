@@ -1331,7 +1331,9 @@ public class GrugTestRunner {
         if (pendingPass != null) {
             // Its test is over, so it is not ticked again.
             pendingPass.run();
-            if (finished) return;
+            // Ending it restores the player, which can report an error, and this tick may be the
+            // one that announces the run.
+            if (finished || failOnHostFunctionException()) return;
         }
 
         // Before anything else, so no test starts under a screen that is still open from before the

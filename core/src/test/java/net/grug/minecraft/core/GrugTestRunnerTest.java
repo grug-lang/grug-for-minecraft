@@ -2022,6 +2022,51 @@ class GrugTestRunnerTest {
     }
 
     @Test
+    void aRestoreThatReportsAnErrorAfterTheLastTestFailsTheRun() {
+        // The restore runs in the tick after the wait, which is the tick that would announce the
+        // run.
+        FakeOps ops = new FakeOps();
+        Map<String, Long> files = new LinkedHashMap<>();
+        files.put("mymod/code/a-Test.grug", 1L);
+        ops.pathsAre(files);
+        GrugTestRunner.TestBoxBuilder boxBuilder =
+                new GrugTestRunner.TestBoxBuilder() {
+                    @Override
+                    public void build(int radius) {}
+
+                    @Override
+                    public void sweepItems() {}
+
+                    @Override
+                    public void restorePlayer() {
+                        GrugErrors.recordHostFunctionException("the client never arrived");
+                    }
+                };
+        GrugTestRunner runner =
+                new GrugTestRunner(
+                        files,
+                        List.of(),
+                        ops,
+                        System::nanoTime,
+                        boxBuilder,
+                        1,
+                        new CoverageLog(),
+                        Set.of(),
+                        GrugTestRunner.MAX_GAME_SPEED,
+                        Set.of(),
+                        Set.of(),
+                        true,
+                        true);
+
+        String printed = capture(() -> runToEnd(runner));
+
+        assertTrue(runner.isFinished());
+        assertFalse(runner.isPassed(), printed);
+        assertFalse(printed.contains("TESTS PASSED"), printed);
+        assertTrue(printed.contains("the client never arrived"), printed);
+    }
+
+    @Test
     void theAdaptersBoxBuilderAsksTheClientAboutItsScreenToWaitForIt() {
         List<String> calls = new ArrayList<>();
         ModLoaderAdapter adapter =
