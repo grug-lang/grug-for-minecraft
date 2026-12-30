@@ -10,12 +10,38 @@ export hit_entity(level: Level, target: Entity, player: Player, stack: ItemStack
 }
 
 export item_icon(ctx: ItemIconContext, stack: ItemStack) {
+    # The damages from 103 name a refused call each (expect_item_icon_*-Test).
+    if stack.damage() == 103 {
+        ctx.add_block_box(item(resource_location("minecraft:stick")), 0, 0, 0, 0, 1, 1, 1)
+        return
+    }
+    if stack.damage() == 104 {
+        ctx.add_block_box(item(resource_location("minecraft:stone")), 0, 1, 0, 0, 0, 1, 1)
+        return
+    }
+    if stack.damage() == 105 {
+        ctx.add_block_box(item(resource_location("minecraft:stone")), 0, 0, 1, 0, 1, 0, 1)
+        return
+    }
+    if stack.damage() == 106 {
+        ctx.add_block_box(item(resource_location("minecraft:stone")), 0, 0, 0, 1, 1, 1, 0)
+        return
+    }
     ctx.add_layer(r"assets/grug/textures/item/coverage_tooltip_tool.png", Color.rgb(255, 0, 0))
     ctx.add_item_layer(item(resource_location("minecraft:stick")), 0)
     ctx.add_block_box(item(resource_location("minecraft:stone")), 0, 0, 0, 0, 0.5, 0.5, 0.5)
 }
 
 export tooltip(ctx: ItemTooltipContext, stack: ItemStack) {
+    # The damages 101 and 102 set a bar outside 0 to 1 (expect_item_bar_*-Test).
+    if stack.damage() == 101 {
+        ctx.set_bar(2)
+        return
+    }
+    if stack.damage() == 102 {
+        ctx.set_bar(-1)
+        return
+    }
     ctx.append_name(" of testing")
     ctx.add_line("first")
     ctx.add_line(ctx.get_item_name(item(resource_location("minecraft:diamond")), 0))

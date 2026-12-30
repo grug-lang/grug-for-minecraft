@@ -1,0 +1,8 @@
+# The tooltip tool's export is refused at this damage.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "a1.1.2_01-ornithe" and me.loader_name() != "smoketest" {
+        return
+    }
+    ctx.expect_error("ItemIconContext.add_block_box:")
+    _icon: string = ctx.item_icon(item_stack(item(resource_location("grug:coverage_tooltip_tool")), 104, 1))
+}
