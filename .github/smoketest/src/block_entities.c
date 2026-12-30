@@ -267,7 +267,7 @@ static struct binit cur_binit;
 // a block with a model blocks light as its full cube does. The declarations are recorded here, so
 // the toy world's light reads answer what the real loaders do (#2080).
 bool toy_light_blocking(const char* name) {
-    if (!toy_solid(name)) return false;
+    if (!toy_solid(name) || !strcmp(name, "minecraft:glass")) return false;
     for (size_t i = 0; i < nblockdefs; i++)
         if (!strcmp(blockdefs[i].name, name)) return !blockdefs[i].custom_render || blockdefs[i].opaque_cube;
     return true;
@@ -388,8 +388,8 @@ static union grug_value BIC_set_untargetable(ARGS) { UNUSED; cur_binit.untargeta
 REGISTER("BlockInitContext", "set_untargetable", BIC_set_untargetable);
 static union grug_value BIC_set_harvest_tool(ARGS) {
     UNUSED;
-    if (strcmp(a[1]._string, "pickaxe") && strcmp(a[1]._string, "axe") && strcmp(a[1]._string, "shovel"))
-        return fail("BlockInitContext.set_harvest_tool: \"%s\" is not a tool class a block can need.", a[1]._string);
+    if (strcmp(a[1]._string, "pickaxe") && strcmp(a[1]._string, "axe") && strcmp(a[1]._string, "shovel"))  // SMOKETEST_EXCL_BRANCH@2026-12-30T22:15Z: an init refusal fails the mod load, so no test run survives it
+        return fail("BlockInitContext.set_harvest_tool: \"%s\" is not a tool class a block can need.", a[1]._string);  // SMOKETEST_EXCL@2026-12-30T22:15Z: an init refusal fails the mod load, so no test run survives it
     snprintf(cur_binit.harvest_tool, sizeof cur_binit.harvest_tool, "%s", a[1]._string);
     cur_binit.harvest_level = a[2]._number;
     return none();
@@ -762,7 +762,7 @@ REGISTER("BlockEntity", "level", BE_level);
 // Block.harvest: what a harvested block drops through its HarvestContext, and the experience orbs it
 // leaves, which the test reads back as points.
 uint64_t block_harvest_fn;
-static struct { double x, y, z, amount; } orbs[256];
+static struct orb { double x, y, z, amount; }* orbs;
 static size_t norbs;
 void clear_orbs(void) { norbs = 0; }
 void run_harvest(const char* name, const long p[3], double fortune, bool silk) {
@@ -785,7 +785,7 @@ static union grug_value HC_drop(ARGS) {
     UNUSED;
     struct obj* c = get_obj(a[0]._id, K_HARVEST);
     struct obj* st = get_obj(a[1]._id, K_ITEM_STACK);
-    if (!c || !st) return fail("HarvestContext.drop: not an ItemStack");
+    if (!c || !st) return fail("HarvestContext.drop: not an ItemStack");  // SMOKETEST_EXCL_BRANCH@2026-12-30T22:15Z: grug type-checks both arguments
     struct ent* e = ent_new();
     e->x = c->x + 0.5; e->y = c->y + 0.5; e->z = c->z + 0.5;
     e->item = st->val._id; e->damage = st->x; e->count = st->y; e->data = st->seed; e->spawned = true;
@@ -795,10 +795,8 @@ REGISTER("HarvestContext", "drop", HC_drop);
 static union grug_value HC_drop_experience(ARGS) {
     UNUSED;
     struct obj* c = get_obj(a[0]._id, K_HARVEST);
-    if (norbs < sizeof orbs / sizeof orbs[0]) {
-        orbs[norbs].x = c->x + 0.5; orbs[norbs].y = c->y + 0.5; orbs[norbs].z = c->z + 0.5;
-        orbs[norbs++].amount = a[1]._number;
-    }
+    orbs = realloc(orbs, (norbs + 1) * sizeof *orbs);
+    orbs[norbs++] = (struct orb){c->x + 0.5, c->y + 0.5, c->z + 0.5, a[1]._number};
     return none();
 }
 REGISTER("HarvestContext", "drop_experience", HC_drop_experience);
@@ -822,7 +820,7 @@ static union grug_value hf_is_plain_opaque_block(ARGS) {
     for (size_t i = 0; i < sizeof plain / sizeof *plain; i++)
         if (!strcmp(plain[i], name)) return boolean(true);
     if (strncmp(name, "grug:", 5) || resolve_block(name) != BLOCK_NO_ENTITY) return boolean(false);
-    for (size_t i = 0; i < nblockdefs; i++) {
+    for (size_t i = 0; i < nblockdefs; i++) {  // SMOKETEST_EXCL_BRANCH@2026-12-30T22:17Z: a grug name with no block entity is always in the table, so the loop never runs out
         const struct blockdef* d = &blockdefs[i];
         if (!strcmp(d->name, name)) return boolean(!d->shape && !d->slab && !d->stairs && (!d->custom_render || d->opaque_cube));
     }

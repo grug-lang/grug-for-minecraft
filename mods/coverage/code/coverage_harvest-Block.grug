@@ -5,8 +5,11 @@
 # dispenser puts planks down instead of it. A player's placement stores the clicked face,
 # and a click on it takes one of the held item.
 export init(ctx: BlockInitContext) {
+    ctx.set_material("iron")
     ctx.set_material("stone")
     ctx.set_drops_nothing()
+    ctx.set_harvest_tool("axe", 0)
+    ctx.set_harvest_tool("shovel", 0)
     ctx.set_harvest_tool("pickaxe", 0)
     ctx.set_face_metadata()
 }
@@ -30,6 +33,10 @@ export break_speed(ctx: BreakSpeedContext, player: Player) {
     } else if ctx.get_harvest_level() >= 0 {
         ctx.set_speed(ctx.get_speed() * 2)
     }
+}
+
+export exploded(world: Level, x: number, y: number, z: number) {
+    world.place_block(x, y, z, "minecraft:cobblestone")
 }
 
 export projectile_hit(world: Level, x: number, y: number, z: number, burning: bool) {

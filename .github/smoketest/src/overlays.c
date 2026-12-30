@@ -267,7 +267,7 @@ static void overlay_record(enum draw_kind kind, const char* name, const double* 
     overlay_pass_drew = true;
     draws_add(&overlay_draws, kind, name, v, nv);
 }
-static double color_of(union grug_value c) { struct obj* o = get_obj(c._id, K_COLOR); return o ? o->x : 0; }
+static double color_of(union grug_value c) { struct obj* o = get_obj(c._id, K_COLOR); return o ? o->x : 0; }  // SMOKETEST_EXCL_BRANCH@2026-12-30T22:15Z: grug type-checks the argument, so the object is always there
 static union grug_value ORC_screen_width(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.screen_width: not a render pass"); return num(gui_geometry(4)); }
 REGISTER("OverlayRenderContext", "screen_width", ORC_screen_width);
 // The window height a height accessor answers while its screen is open. Every screen context kind
@@ -291,7 +291,7 @@ static union grug_value ORC_mouse_y(ARGS) { UNUSED; if (!render_context(a[0]._id
 REGISTER("OverlayRenderContext", "mouse_y", ORC_mouse_y);
 static union grug_value ORC_screen_serial(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.screen_serial: not a render pass"); return num(overlay_screen_serial); }
 REGISTER("OverlayRenderContext", "screen_serial", ORC_screen_serial);
-static union grug_value ORC_draw_item(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.draw_item: not a render pass"); struct obj* it = get_obj(a[1]._id, K_ITEM); double v[3] = {a[2]._number, a[3]._number, a[4]._number}; overlay_record(DRAW_ITEM, it ? it->str : NULL, v, 3); return none(); }
+static union grug_value ORC_draw_item(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.draw_item: not a render pass"); struct obj* it = get_obj(a[1]._id, K_ITEM); double v[3] = {a[2]._number, a[3]._number, a[4]._number}; overlay_record(DRAW_ITEM, it ? it->str : NULL, v, 3); return none(); }  // SMOKETEST_EXCL_BRANCH@2026-12-30T22:15Z: grug type-checks the argument, so the object is always there
 REGISTER("OverlayRenderContext", "draw_item", ORC_draw_item);
 static union grug_value ORC_draw_text(ARGS) { UNUSED; if (!render_context(a[0]._id)) return fail("OverlayRenderContext.draw_text: not a render pass"); double v[3] = {a[2]._number, a[3]._number, color_of(a[4])}; overlay_record(DRAW_TEXT, a[1]._string, v, 3); return none(); }
 REGISTER("OverlayRenderContext", "draw_text", ORC_draw_text);

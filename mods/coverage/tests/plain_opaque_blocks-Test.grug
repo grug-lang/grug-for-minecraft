@@ -1,0 +1,14 @@
+# Which mod blocks and vanilla blocks are plain opaque cubes (#2439).
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" and me.loader_name() != "a1.1.2_01-ornithe" {
+        return
+    }
+    ctx.assert(is_plain_opaque_block(item(resource_location("grug:coverage_harvest"))), "A cube with a model is one.")
+    ctx.assert(not is_plain_opaque_block(item(resource_location("grug:coverage_slab"))), "A slab is not.")
+    ctx.assert(not is_plain_opaque_block(item(resource_location("grug:coverage_stairs"))), "Nor are stairs.")
+    ctx.assert(not is_plain_opaque_block(item(resource_location("grug:coverage_shape"))), "Nor is a shaped block.")
+    ctx.assert(not is_plain_opaque_block(item(resource_location("grug:coverage_render_nobe"))), "Nor is a block that draws itself.")
+    ctx.assert(is_plain_opaque_block(item(resource_location("grug:coverage_opaque_plain"))), "One declaring a full cube is.")
+    ctx.assert(not is_plain_opaque_block(item(resource_location("grug:coverage_shape_plain"))), "Shaped with no entity is not.")
+    ctx.assert(not is_plain_opaque_block(item(resource_location("minecraft:glass"))), "Nor is glass.")
+}

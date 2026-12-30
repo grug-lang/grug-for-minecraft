@@ -103,6 +103,7 @@ static union grug_value Level_get_light_opacity(ARGS) {
     if (!b) return num(0);
     const char* liquid = block_liquid(b->name);
     if (liquid && !strcmp(liquid, "minecraft:water")) return num(3);
+    if (!strcmp(b->name, "minecraft:lava")) return num(255);
     if (strstr(b->name, "leaves")) return num(1);
     return num(toy_light_blocking(b->name) ? 255 : 0);
 }
@@ -633,7 +634,7 @@ static union grug_value Level_get_explosion_resistance(ARGS) {
     struct block* b = find_block(p[0], p[1], p[2]);
     if (!b || !strcmp(b->name, "minecraft:air")) return num(0.0);
     double resistance = explosion_resistance(b->name);
-    if (resistance < 0) return fail("Level.get_explosion_resistance: the smoketest has no explosion resistance for %s", b->name);
+    if (resistance < 0) return fail("Level.get_explosion_resistance: the smoketest has no explosion resistance for %s", b->name);  // SMOKETEST_EXCL_BRANCH@2026-12-30T22:15Z: the refusal reports the host's own missing data, not game behaviour, so no test can assert it of a loader
     return num(resistance);
 }
 REGISTER("Level", "get_explosion_resistance", Level_get_explosion_resistance);

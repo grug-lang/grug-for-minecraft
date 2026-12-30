@@ -1,0 +1,58 @@
+# The wheel over a terminal's item view pages its list, and beside the view it does not (#2439).
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" and me.loader_name() != "a1.1.2_01-ornithe" {
+        return
+    }
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y()
+    z: number = origin.z()
+    player: Player = ctx.get_player()
+    ctx.close_screen()
+    ctx.clear_inventory()
+    level.place_block(x, y, z, "grug:coverage_button")
+    entity: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    store: Store = entity.get_store()
+    layout: GUI = gui(r"assets/grug/textures/gui/crafting.png")
+    layout.set_terminal_size(176, 115, 0, 3)
+    layout.add_item_view("widget_view", 8, 18, 9)
+    layout.open(player, entity)
+    store.remove("widget_view")
+    _wheel(ctx, 20, 28, -1)
+    records: number = 0
+    while records < 90 {
+        at: number = store.list_append("widget_view")
+        store.set_list_item("widget_view", at, "item", item(resource_location("minecraft:stone")))
+        store.set_list_number("widget_view", at, "count", records + 1)
+        records = records + 1
+    }
+    ctx.assert(ctx.gui_item_view_count(0, 0) == 1, "The list starts at its head.")
+    _wheel(ctx, 20, 28, -1)
+    ctx.assert(ctx.gui_item_view_count(0, 0) == 10, "A notch down is a row down.")
+    _wheel(ctx, 20, 28, 1)
+    _wheel(ctx, 20, 28, 1)
+    ctx.assert(ctx.gui_item_view_count(0, 0) == 1, "The list stops at its head.")
+    _wheel(ctx, 4, 28, -1)
+    _wheel(ctx, 172, 28, -1)
+    _wheel(ctx, 20, 10, -1)
+    _wheel(ctx, 20, 80, -1)
+    ctx.assert(ctx.gui_item_view_count(0, 0) == 1, "A wheel beside the view leaves it.")
+    while records > 9 {
+        _wheel(ctx, 20, 28, -1)
+        records = records - 9
+    }
+    _wheel(ctx, 20, 28, -1)
+    ctx.assert(ctx.gui_item_view_count(0, 0) > 1, "The list is scrolled to its end.")
+    ctx.close_screen()
+    tall: GUI = gui(r"assets/grug/textures/gui/crafting.png")
+    tall.set_terminal_size(176, 4, 0, 12)
+    tall.add_item_view("widget_view", 8, 18, 9)
+    tall.open(player, entity)
+    _wheel(ctx, 20, 28, -1)
+    ctx.close_screen()
+}
+
+local _wheel(ctx: TestTickContext, x: number, y: number, notches: number) {
+    _taken: bool = ctx.scroll_screen(ctx.gui_left() + x, ctx.gui_top() + y, notches)
+}

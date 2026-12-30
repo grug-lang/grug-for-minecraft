@@ -23,4 +23,10 @@ export tick(ctx: TestTickContext) {
     ctx.assert(recipe_slot_count(one, add_category_recipe(one)) == 1, "One item to tell about.")
     two: number = add_recipe_category("stonecutting", "Coverage Saw")
     ctx.assert(recipe_slot_count(two, add_category_recipe(two)) == 2, "One input and the output.")
+    more: number = 0
+    while more < 9 {
+        _added: number = add_category_recipe(two)
+        more = more + 1
+    }
+    ctx.assert(recipe_slot_count(two, 9) == 2, "A tenth recipe joins the rest.")
 }

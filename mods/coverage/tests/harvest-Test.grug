@@ -61,6 +61,7 @@ export tick(ctx: TestTickContext) {
 
 local _experience_and_enchantments(ctx: TestTickContext, level: Level, player: Player, x: number, y: number, z: number) {
     ctx.assert(ctx.dropped_experience(x + 4, y, z, 2) == 3, "The harvest should leave three experience.")
+    ctx.assert(ctx.dropped_experience(x + 40, y, z, 2) == 0, "Experience far away does not count.")
 
     level.place_block(x + 8, y, z, "grug:coverage_harvest")
     ctx.enchant_held_item(player, "fortune", 2)
