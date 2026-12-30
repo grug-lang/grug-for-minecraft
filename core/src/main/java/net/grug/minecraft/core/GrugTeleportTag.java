@@ -23,7 +23,10 @@ public final class GrugTeleportTag {
 
     private GrugTeleportTag() {}
 
-    /** {@code x} moved by this teleport's tag, less than a millionth of a block. */
+    /**
+     * {@code x} moved by this teleport's tag, less than a millionth of a block. Every tag is a
+     * different double for {@code |x|} below 2^18, far past any test room.
+     */
     public static double x(double x) {
         count = count % CYCLE + 1;
         return x + count * STEP;
