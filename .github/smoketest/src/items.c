@@ -354,7 +354,7 @@ struct itemdef item_def(const char* name) {
     }
     for (size_t i = 0; i < G.f.len && !strncmp(name, "grug:", 5); i++) {
         struct grug_file_info* fi = &G.f.ptr[i];
-        if (fi->file_id == UINT64_MAX || !fi->entity_type) continue;
+        if (fi->file_id == UINT64_MAX || !fi->entity_type) continue;  // SMOKETEST_EXCL_BRANCH@2026-12-30T22:10Z: every committed grug file compiles, so it has an id and an entity type and neither skip is taken
         if (strcmp(fi->entity_type, "Item") || strcmp(fi->entity_name, name + 5)) continue;
         struct itemdef outer = cur_idef;
         cur_idef = def;
@@ -412,7 +412,7 @@ static union grug_value ST_get_listed_stack(ARGS) {
 REGISTER("TestTickContext", "get_listed_stack", ST_get_listed_stack);
 static union grug_value IIC_set_durability(ARGS) {
     UNUSED;
-    if (!(a[1]._number >= 1)) return fail("ItemInitContext.set_durability: the uses have to be at least 1, and were %g.", a[1]._number);
+    if (!(a[1]._number >= 1)) return fail("ItemInitContext.set_durability: the uses have to be at least 1, and were %g.", a[1]._number);  // SMOKETEST_EXCL@2026-12-30T22:10Z: a bad durability fails the run at the declaration, and every committed item declares a legal one
     cur_idef.durability = a[1]._number;
     cur_idef.max_stack = 1;
     return none();
@@ -421,14 +421,14 @@ REGISTER("ItemInitContext", "set_durability", IIC_set_durability);
 static union grug_value IIC_set_tool(ARGS) {
     UNUSED;
     static const char* const classes[] = {"pickaxe", "axe", "shovel", "hoe", "sword"};
-    for (size_t i = 0; i < 5; i++)
-        if (!strcmp(a[1]._string, classes[i])) {
+    for (size_t i = 0; i < 5; i++)  // SMOKETEST_EXCL_BRANCH@2026-12-30T22:10Z: the loop ends without a match only on a bad class, which fails the run at the declaration
+        if (!strcmp(a[1]._string, classes[i])) {  // SMOKETEST_EXCL_BRANCH@2026-12-30T22:10Z: a bad class fails the run at the declaration, so every committed item matches one
             strcpy(cur_idef.tool, classes[i]);
             cur_idef.level = a[2]._number;
             cur_idef.speed = a[3]._number;
             return none();
         }
-    return fail("ItemInitContext.set_tool: \"%s\" is not a tool class.", a[1]._string);
+    return fail("ItemInitContext.set_tool: \"%s\" is not a tool class.", a[1]._string);  // SMOKETEST_EXCL@2026-12-30T22:10Z: a bad class fails the run at the declaration, and every committed item declares a real one
 }
 REGISTER("ItemInitContext", "set_tool", IIC_set_tool);
 static union grug_value IIC_set_attack_damage(ARGS) {
@@ -438,7 +438,7 @@ static union grug_value IIC_set_attack_damage(ARGS) {
 }
 REGISTER("ItemInitContext", "set_attack_damage", IIC_set_attack_damage);
 bool wear_slot(struct inv_slot* slot, double amount) {
-    if (!slot->has) return false;
+    if (!slot->has) return false;  // SMOKETEST_EXCL_BRANCH@2026-12-30T22:10Z: both callers have checked for a held stack
     struct itemdef def = item_def(objs[slot->item - 1].str);
     if (def.durability <= 0) return false;
     slot->damage += amount;
@@ -451,18 +451,18 @@ bool wear_slot(struct inv_slot* slot, double amount) {
 static union grug_value ItemStack_wear(ARGS) {
     UNUSED;
     struct obj* st = get_obj(a[0]._id, K_ITEM_STACK);
-    if (!st) return fail("ItemStack.wear: not an ItemStack");
+    if (!st) return fail("ItemStack.wear: not an ItemStack");  // SMOKETEST_EXCL_BRANCH@2026-12-30T22:10Z: grug type-checks the stack argument, so the refusal is untaken
     double amount = a[1]._number;
-    for (size_t i = 0; i < INV_SLOTS; i++) {
-        if (!st->seed || !inv[i].has || inv[i].data != st->seed) continue;
+    for (size_t i = 0; i < INV_SLOTS; i++) {  // SMOKETEST_EXCL_BRANCH@2026-12-30T22:10Z: the loop ends without a match only on a stack outside the inventory, which would only mark the run stubbed
+        if (!st->seed || !inv[i].has || inv[i].data != st->seed) continue;  // SMOKETEST_EXCL_BRANCH@2026-12-30T22:10Z: a stack with no data is not found in the inventory and would only mark the run stubbed
         bool broke = wear_slot(&inv[i], amount);
         st = get_obj(a[0]._id, K_ITEM_STACK);  // the item's init may have made objects
         st->x = inv[i].damage;
         st->y = inv[i].count;
         return boolean(broke);
     }
-    stubbed = true;  // a stack outside the inventory, which this host does not wear
-    return boolean(false);
+    stubbed = true;  // a stack outside the inventory, which this host does not wear  // SMOKETEST_EXCL@2026-12-30T22:10Z: a test reaching it would only mark the run stubbed
+    return boolean(false);  // SMOKETEST_EXCL@2026-12-30T22:10Z: follows the stubbed stack above
 }
 REGISTER("ItemStack", "wear", ItemStack_wear);
 

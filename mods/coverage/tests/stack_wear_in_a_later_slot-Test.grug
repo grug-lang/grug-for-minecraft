@@ -1,0 +1,28 @@
+# Wearing a stack wears the slot that holds it, past an empty slot and another stack with data, and a
+# tool that breaks leaves the rest of its stack (#2439).
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" and me.loader_name() != "a1.1.2_01-ornithe" {
+        return
+    }
+    player: Player = ctx.get_player()
+    ctx.clear_inventory()
+    pickaxe: Item = item(resource_location("minecraft:iron_pickaxe"))
+    player.set_inventory_stack(1, item_stack(pickaxe, 0, 1))
+    player.set_inventory_stack(2, item_stack(pickaxe, 0, 1))
+    other: ItemStack = player.get_inventory_stack(1).unwrap()
+    other.get_data().set_number("uses", 1)
+    worn: ItemStack = player.get_inventory_stack(2).unwrap()
+    worn.get_data().set_number("uses", 2)
+    worn = player.get_inventory_stack(2).unwrap()
+    ctx.assert(not worn.wear(1), "One point should not break a new pickaxe.")
+    ctx.assert(player.get_inventory_stack(2).unwrap().damage() == 1, "The later slot should be worn.")
+    ctx.assert(player.get_inventory_stack(1).unwrap().damage() == 0, "The other stack should be untouched.")
+    ctx.clear_inventory()
+    player.set_inventory_stack(0, item_stack(pickaxe, 0, 2))
+    pair: ItemStack = player.get_inventory_stack(0).unwrap()
+    pair.get_data().set_number("uses", 3)
+    pair = player.get_inventory_stack(0).unwrap()
+    ctx.assert(pair.wear(10000), "The worn tool should break.")
+    ctx.assert(player.get_inventory_stack(0).unwrap().count() == 1, "One tool of the two should be left.")
+    ctx.clear_inventory()
+}
