@@ -638,6 +638,10 @@ static void test_host_rows(void) {
     CHECK(!strcmp(canonical_liquid("minecraft:lava"), "minecraft:lava") &&
           !strcmp(canonical_liquid("minecraft:flowing_lava"), "minecraft:lava"), "both lava blocks name lava");
     CHECK(canonical_liquid("minecraft:stone") == NULL, "stone is not a liquid");
+    // A mod may declare a liquid under a block's name, which leaves the block solid.
+    declare_liquid_name("declare_liquid", "minecraft:glass");
+    CHECK(block_liquid("minecraft:glass") == NULL, "a declared liquid's name is no block's");
+    CHECK(block_liquid("minecraft:water") && block_liquid("minecraft:lava"), "water and lava blocks are liquids");
     CHECK(!strcmp(flowing_liquid("minecraft:water"), "minecraft:flowing_water"), "still water flows");
     CHECK(!strcmp(flowing_liquid("minecraft:lava"), "minecraft:flowing_lava"), "still lava flows");
     CHECK(flowing_liquid("minecraft:flowing_water") == NULL, "flowing water is already flowing");
