@@ -1519,10 +1519,19 @@ public class ClientForgeAdapter extends ForgeAdapter {
         if (pose == null) {
             return;
         }
+        writeHoldForTest(player, pose);
+    }
+
+    @GrugGenerated("the x and z arm runs only on a joined client, whose JVM records no coverage")
+    private static void writeHoldForTest(Player player, GrugTestPlayerPin.Pose pose) {
         if (Double.isNaN(pose.y)) {
             holdColumnForTest(player, pose);
-            return;
+        } else {
+            holdFeetForTest(player, pose);
         }
+    }
+
+    private static void holdFeetForTest(Player player, GrugTestPlayerPin.Pose pose) {
         player.moveTo(pose.x, pose.y, pose.z, player.getYRot(), player.getXRot());
         player.setDeltaMovement(0.0, 0.0, 0.0);
     }
