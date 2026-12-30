@@ -15,6 +15,7 @@ export tick() {
     store: Store = me.get_store()
     tick_count = tick_count + 1
     store.set_number("server_ticks", tick_count)
+    _probe_level(store)
 }
 
 # chest_loot-Test: one dungeon entry.
@@ -49,5 +50,18 @@ export craft_result(ctx: CraftingContext) {
         if equals(middle.unwrap(), item(resource_location("minecraft:flint"))) {
             ctx.set_result(item_stack(item(resource_location("minecraft:coal")), ctx.get_damage(4), 1))
         }
+    }
+}
+
+# server_get_level-Test asks for a dimension by name, which only this instance can.
+local _probe_level(store: Store) {
+    if store.list_size("probe_level") == 0 {
+        return
+    }
+    found: Option[Level] = me.get_level(store.get_list_text("probe_level", 0, "dimension"))
+    if found.has() {
+        store.set_number("probe_level_found", 1)
+    } else {
+        store.set_number("probe_level_found", 0)
     }
 }

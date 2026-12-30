@@ -868,7 +868,7 @@ static const char* smoke_language_text(const char* mod, const char* key) {
 // name the smoketest has no language file for.
 const char* mod_item_name(const char* mod, const char* item) {
     static const char* const kinds[] = {"item", "block"};
-    if (mod && !strncmp(item, "grug:", 5))
+    if (mod && !strncmp(item, "grug:", 5))  // SMOKETEST_EXCL_BRANCH@2026-12-30T22:00Z: the one caller passes the running test's mod, which is never NULL
         for (size_t i = 0; i < 2; i++) {
             char key[512];
             snprintf(key, sizeof key, "%s.grug.%s", kinds[i], item + 5);
@@ -938,7 +938,7 @@ bool valid_orientation(double forward, double up) {
 // The quarter turns that carry the south face to forward and the top face to up. Every valid pair is
 // one of the 24 turns of a cube, so the search always ends at a match.
 static void oriented_angles(int forward, int up, double angles[3]) {
-    for (int n = 0; n < 64; n++) {
+    for (int n = 0; n < 64; n++) {  // SMOKETEST_EXCL_BRANCH@2026-12-30T22:00Z: one of the 64 turns matches every valid pair, so the loop never runs out
         int x = n / 16, z = n / 4 % 4, y = n % 4, front[3], top[3];
         turn_vector(DIRECTION_VECTORS[3], x, y, z, front);
         turn_vector(DIRECTION_VECTORS[1], x, y, z, top);

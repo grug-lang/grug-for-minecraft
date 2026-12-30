@@ -1,0 +1,25 @@
+# The server instance finds the level the player is in by its dimension, and no level by another name.
+export tick(ctx: TestTickContext) {
+    store: Store = ctx.get_store()
+    if ctx.current_tick() == 0 {
+        store.remove("probe_level")
+        store.remove("probe_level_found")
+        store.list_append("probe_level")
+        store.set_list_text("probe_level", 0, "dimension", ctx.get_client_level().dimension())
+    }
+    if ctx.current_tick() < 3 {
+        ctx.not_done()
+        return
+    }
+    if ctx.current_tick() == 3 {
+        ctx.assert(store.get_number("probe_level_found") == 1, "The player's dimension should be loaded.")
+        store.set_list_text("probe_level", 0, "dimension", "coverage:nowhere")
+    }
+    if ctx.current_tick() < 6 {
+        ctx.not_done()
+        return
+    }
+    ctx.assert(store.get_number("probe_level_found") == 0, "A dimension nobody has should not be found.")
+    store.remove("probe_level")
+    store.remove("probe_level_found")
+}

@@ -28,6 +28,14 @@ export item_icon(ctx: ItemIconContext, stack: ItemStack) {
         ctx.add_layer(r"data/grug/coverage_notassets.png", Color.rgb(255, 0, 0))
         return
     }
+    if stack.damage() == 108 {
+        ctx.add_layer(r"assets/coveragebad/textures/block/coverage_directory.png", Color.rgb(255, 0, 0))
+        return
+    }
+    if stack.damage() == 109 {
+        ctx.add_layer(r"assets/coveragebad/textures/block/coverage_bad_magic.png", Color.rgb(255, 0, 0))
+        return
+    }
     if stack.damage() == 106 {
         ctx.add_block_box(item(resource_location("minecraft:stone")), 0, 0, 0, 1, 1, 1, 0)
         return
@@ -45,6 +53,13 @@ export tooltip(ctx: ItemTooltipContext, stack: ItemStack) {
     }
     if stack.damage() == 102 {
         ctx.set_bar(-1)
+        return
+    }
+    # The damage 108 names grug items and blocks (item_tooltip_of_grug_names-Test).
+    if stack.damage() == 108 {
+        ctx.add_line(ctx.get_item_name(item(resource_location("grug:coverage_item")), 0))
+        ctx.add_line(ctx.get_item_name(item(resource_location("grug:coverage_block")), 0))
+        ctx.add_line(ctx.get_item_name(item(resource_location("grug:coverage_tooltip_tool")), 0))
         return
     }
     ctx.append_name(" of testing")
