@@ -1737,6 +1737,8 @@ local _open_recipes(item_index: number, uses: bool) bool {
     recipe_index = 0
     _recipe_sync_tabs()
     recipes_open = true
+    # No frame has drawn this view's column yet, so the pointer is over no catalyst.
+    catalyst_hover = -1
     _publish_recipes_open()
     return true
 }
@@ -1763,6 +1765,8 @@ local _open_category(category: number) {
     recipe_index = 0
     _recipe_sync_tabs()
     recipes_open = true
+    # No frame has drawn this view's column yet, so the pointer is over no catalyst.
+    catalyst_hover = -1
     _publish_recipes_open()
 }
 
