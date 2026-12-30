@@ -186,6 +186,24 @@ if [ -z "${GRUG_CI_TESTS:-}" ] && [ -f "$skip_file" ] && [ -d "${REPO_ROOT}/mods
   esac
 fi
 
+# A mod runs on the loaders its about.json declares (mod-loaders.py), and this leg narrows the same
+# way the client leg does (run-loader.sh): without it a dedicated server runs the tests of a mod that
+# has no goldens or adapter for this loader. A selection that leaves nothing supported runs as asked.
+if [ -z "${GRUG_CI_TESTS:-}" ] && [ -z "${GRUG_CI_BOOT_ONLY:-}" ] && [ -d "${REPO_ROOT}/mods" ]; then
+  candidates="${GRUG_CI_MODS:-}"
+  candidates="${candidates//[[:space:]]/}"
+  if [ -z "$candidates" ]; then
+    candidates=$(cd "${REPO_ROOT}/mods" && printf '%s\n' */ | sed 's|/$||' | paste -sd, -)
+  fi
+  IFS=, read -r -a candidate_mods <<<"$candidates"
+  supported=$(python3 "${REPO_ROOT}/.github/scripts/mod-loaders.py" "$LOADER" \
+    --mods-dir "${REPO_ROOT}/mods" -- "${candidate_mods[@]}")
+  supported="${supported//$'\r'/}"
+  if [ -n "$supported" ] && [ "$supported" != "$candidates" ]; then
+    export GRUG_CI_MODS="$supported"
+  fi
+fi
+
 export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:-} -Djava.util.Arrays.useLegacyMergeSort=true"
 export RUST_BACKTRACE="${RUST_BACKTRACE:-full}"
 
