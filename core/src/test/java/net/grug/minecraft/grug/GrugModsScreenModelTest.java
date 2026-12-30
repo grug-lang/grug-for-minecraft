@@ -623,7 +623,7 @@ class GrugModsScreenModelTest {
             }
             java.util.Map<String, java.util.List<String>> needs =
                     GrugSpriteSharing.blockSpriteNeeds(
-                            mods, faces, java.util.Collections.emptySet());
+                            mods, faces, java.util.Collections.emptyMap());
             assertEquals(90, needs.size());
             assertFalse(
                     drained(new GrugSpriteSlots.Allocator(160), 86)

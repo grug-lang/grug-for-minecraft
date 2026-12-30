@@ -4,11 +4,10 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
+import java.util.function.IntSupplier;
 
 /**
  * Which blocks and items share a sprite slot on the loaders whose atlases are fixed 16 by 16 grids
@@ -81,33 +80,30 @@ public final class GrugSpriteSharing {
                 != null;
     }
 
+    /**
+     * The terrain index a block holds after a reload. The atlas is rebuilt on each one, and a block
+     * that has gained a texture must not keep the index the missing texture had.
+     *
+     * @param missing registers the missing texture and answers its index
+     * @param constructed the index the block held before any reload
+     */
+    public static int terrainIndex(boolean textureless, IntSupplier missing, int constructed) {
+        return textureless ? missing.getAsInt() : constructed;
+    }
+
     /** The key of the slot of a block whose model did not resolve to face textures. */
     public static String modellessBlockKey(
             File modsDir, String blockName, boolean shipsOwnTexture, boolean customRender) {
-        if (shipsOwnTexture) return blockSpriteKeys(blockName, null, true).get(0);
-        return isTextureless(modsDir, blockName, null, customRender) ? BLOCK_FALLBACK : BLOCK_BLANK;
-    }
-
-    /**
-     * The keys a block's sprites take: one per face texture when its model resolves, and otherwise
-     * one key for the single sprite the block draws with.
-     *
-     * @param faces the six face texture references, or null when the model did not resolve
-     * @param shipsOwnTexture whether a mod ships a texture under the block's own name, which a
-     *     model-less block draws with when it has one
-     */
-    public static List<String> blockSpriteKeys(
-            String blockName, String[] faces, boolean shipsOwnTexture) {
-        if (faces != null) return Arrays.asList(faces);
         // A texture reference always carries a namespace, so "block <name>" never meets one.
-        return Collections.singletonList(shipsOwnTexture ? "block " + blockName : BLOCK_FALLBACK);
+        if (shipsOwnTexture) return "block " + blockName;
+        return isTextureless(modsDir, blockName, null, customRender) ? BLOCK_FALLBACK : BLOCK_BLANK;
     }
 
     /**
      * The slots the blocks need, keyed the way {@link GrugSpriteSlots.Allocator#hasRoomForSprites}
      * counts them and valued by every mod that needs each: one entry per distinct texture, and one
-     * entry for the model-less blocks that ship no texture of their own, which share the fallback
-     * rather than each taking a slot.
+     * each for the fallback and the blank slot when some block takes it, rather than each block
+     * taking a slot.
      *
      * <p>A texture two mods share lists both, so the screen knows it is freed only when both are
      * turned off (#1921).
@@ -115,23 +111,20 @@ public final class GrugSpriteSharing {
      * @param modByBlock the mod of each block, by the name registration keys it by
      * @param facesByBlock the six face texture references of each block, or null for one whose
      *     model did not resolve
-     * @param ownTextureBlocks the model-less blocks a mod ships a texture for under their own name
+     * @param modellessKeys the {@link #modellessBlockKey} of each block whose model did not resolve
      */
     public static Map<String, List<String>> blockSpriteNeeds(
             Map<String, String> modByBlock,
             Map<String, String[]> facesByBlock,
-            Set<String> ownTextureBlocks) {
+            Map<String, String> modellessKeys) {
         Map<String, List<String>> needs = new HashMap<>();
         for (Map.Entry<String, String> block : modByBlock.entrySet()) {
-            String name = block.getKey();
-            for (String key :
-                    blockSpriteKeys(
-                            name, facesByBlock.get(name), ownTextureBlocks.contains(name))) {
-                addMod(needs, key, block.getValue());
-                // Which of the two a block takes is only known once its init has run, so both
-                // are counted.
-                if (BLOCK_FALLBACK.equals(key)) addMod(needs, BLOCK_BLANK, block.getValue());
+            String[] faces = facesByBlock.get(block.getKey());
+            if (faces == null) {
+                addMod(needs, modellessKeys.get(block.getKey()), block.getValue());
+                continue;
             }
+            for (String key : faces) addMod(needs, key, block.getValue());
         }
         return needs;
     }

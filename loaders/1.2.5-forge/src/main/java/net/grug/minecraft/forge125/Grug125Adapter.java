@@ -2799,6 +2799,10 @@ public abstract class Grug125Adapter extends GrugRecipeBookAdapter implements Mo
         if (pose == null) {
             return;
         }
+        if (Double.isNaN(pose.y)) {
+            holdColumnForTest(player, pose);
+            return;
+        }
         player.setPosition(pose.x, GrugTestOrigin.clientEye(pose.y), pose.z);
         player.prevPosX = pose.x;
         player.prevPosZ = pose.z;
@@ -2806,6 +2810,23 @@ public abstract class Grug125Adapter extends GrugRecipeBookAdapter implements Mo
         player.lastTickPosZ = pose.z;
         player.motionX = 0.0;
         player.motionY = 0.0;
+        player.motionZ = 0.0;
+    }
+
+    /**
+     * The joined client's hold, on x and z alone (#3298). It writes the position only when
+     * something moved the player, and leaves the height to the client's own physics.
+     */
+    @GrugGenerated("a mob has to push the player at the right moment for the write to be needed")
+    private static void holdColumnForTest(EntityPlayer player, GrugTestPlayerPin.Pose pose) {
+        if (player.posX != pose.x || player.posZ != pose.z) {
+            player.setPosition(pose.x, player.posY, pose.z);
+            player.prevPosX = pose.x;
+            player.prevPosZ = pose.z;
+            player.lastTickPosX = pose.x;
+            player.lastTickPosZ = pose.z;
+        }
+        player.motionX = 0.0;
         player.motionZ = 0.0;
     }
 

@@ -43,6 +43,9 @@ public class GrugBlock extends TemplateBlockWithEntity {
      */
     public int[] faceTextures;
 
+    /** The terrain index the block held before any atlas reload gave it another. */
+    public final int constructedTextureId;
+
     public GrugBlock(Identifier identifier, long blockFileId, Material material, float hardness) {
         super(identifier, material);
         this.identifier = identifier;
@@ -58,6 +61,7 @@ public class GrugBlock extends TemplateBlockWithEntity {
         if (resistance != null) {
             this.setResistance(resistance * 5.0F / 3.0F);
         }
+        constructedTextureId = textureId;
     }
 
     /**

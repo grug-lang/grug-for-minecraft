@@ -22,10 +22,8 @@ import net.ornithemc.osl.core.api.util.NamespacedIdentifiers;
 import java.io.File;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 public final class GrugBlocks {
     @GrugGenerated("utility class: never instantiated")
@@ -69,11 +67,17 @@ public final class GrugBlocks {
     // one. A reload reads these so a name's own texture, which a pack may add at any time, is never
     // uploaded into the slot every other thing with no texture of its own draws from (#3035).
     private static GrugSpriteSlots.Slot blockFallbackSlot;
+    private static GrugSpriteSlots.Slot blockBlankSlot;
     private static GrugSpriteSlots.Slot itemFallbackSlot;
 
     /** The shared fallback the model-less blocks draw from, or null when none uses it. */
     public static GrugSpriteSlots.Slot blockFallback() {
         return blockFallbackSlot;
+    }
+
+    /** The empty slot of the blocks their model or render draws, or null when none takes it. */
+    public static GrugSpriteSlots.Slot blockBlank() {
+        return blockBlankSlot;
     }
 
     /** The shared fallback the model-less items draw from, or null when none uses it. */
@@ -105,18 +109,29 @@ public final class GrugBlocks {
         // known before the first block is registered rather than halfway through (#1858).
         File modsDir = GrugModLoader.getActiveGrugModsDir();
         Map<String, String[]> blockFaces = new HashMap<>();
-        Set<String> ownTextureBlocks = new HashSet<>();
-        for (String cleanName : GrugModLoader.blockFiles.keySet()) {
+        // Each block's init runs here too, because whether it draws itself decides which slot a
+        // block with no texture takes (#3270).
+        Map<String, String> modellessKeys = new HashMap<>();
+        Map<String, GrugBlockData> initialized = new HashMap<>();
+        for (Map.Entry<String, Long> entry : GrugModLoader.blockFiles.entrySet()) {
+            String cleanName = entry.getKey();
+            GrugBlockData blockData = new GrugBlockData("grug:" + cleanName);
+            GrugDeclarations.initializeBlock(blockData, entry.getValue());
+            initialized.put(cleanName, blockData);
             String[] faces = GrugBlockModels.resolveFaceTextures(cleanName);
             blockFaces.put(cleanName, faces);
-            if (faces == null
-                    && GrugSpriteSharing.ownTexturePath(modsDir, "block", cleanName) != null) {
-                ownTextureBlocks.add(cleanName);
-            }
+            if (faces != null) continue;
+            modellessKeys.put(
+                    cleanName,
+                    GrugSpriteSharing.modellessBlockKey(
+                            modsDir,
+                            cleanName,
+                            GrugSpriteSharing.ownTexturePath(modsDir, "block", cleanName) != null,
+                            blockData.customRender));
         }
         Map<String, List<String>> blockSpriteNeeds =
                 GrugSpriteSharing.blockSpriteNeeds(
-                        GrugModLoader.blockMods, blockFaces, ownTextureBlocks);
+                        GrugModLoader.blockMods, blockFaces, modellessKeys);
         boolean blockIdsFit = blockIds.hasRoomFor(GrugModLoader.blockMods);
         boolean blockSpritesFit =
                 BLOCK_SPRITE_SLOTS.hasRoomForSprites(
@@ -130,8 +145,7 @@ public final class GrugBlocks {
             long blockFileId = entry.getValue();
 
             String fullId = "grug:" + cleanName;
-            GrugBlockData blockData = new GrugBlockData(fullId);
-            GrugDeclarations.initializeBlock(blockData, blockFileId);
+            GrugBlockData blockData = initialized.get(cleanName);
 
             GrugDeclarations.declaredBlocks.put(fullId, blockData);
             GrugDeclarations.blockDataByFileId.put(blockFileId, blockData);
@@ -164,20 +178,15 @@ public final class GrugBlocks {
                 block.faceSheets = faceSheets;
                 block.sprite = faceSprites[2];
             } else {
-                String key =
-                        GrugSpriteSharing.modellessBlockKey(
-                                modsDir,
-                                cleanName,
-                                ownTextureBlocks.contains(cleanName),
-                                blockData.customRender);
+                String key = modellessKeys.get(cleanName);
                 GrugSpriteSlots.Slot blockSprite = BLOCK_SPRITE_SLOTS.slotFor(key);
                 if (GrugSpriteSharing.BLOCK_FALLBACK.equals(key)) {
                     blockFallbackSlot = blockSprite;
+                } else if (GrugSpriteSharing.BLOCK_BLANK.equals(key)) {
+                    blockBlankSlot = blockSprite;
                 }
-                // A blank slot takes no upload, so it stays empty.
-                if (!GrugSpriteSharing.BLOCK_BLANK.equals(key)) {
-                    BLOCK_SPRITES.put(cleanName, blockSprite);
-                }
+                // The blank slot's blocks are here too, so a reload reserves its sheet.
+                BLOCK_SPRITES.put(cleanName, blockSprite);
                 block.sprite = blockSprite.index();
                 block.spriteSheet = blockSprite.sheet();
             }

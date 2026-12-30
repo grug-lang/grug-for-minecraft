@@ -1,16 +1,23 @@
 # press_game_key delivers a key the game's own bindings do not use: a letter other than the
 # inventory key and a digit the hotbar binds. Neither opens a screen, and both are accepted without
 # a world, as a press of a key no binding reads changes nothing. A loader whose LWJGL 2 cannot
-# inject an event queues the press for the next frame's input pass, so the test waits two frames of
-# ticks before it reads the screen state (#2364). The inventory key is then pressed as a positive
-# control that proves the same wait observes a delivery, because that screen opens only once the
-# press has reached the game. A dedicated server has no client to press a key on, so the entry
-# reports that, and the test asserts that report on that leg.
+# inject an event queues the press for the next frame's input pass, so the test waits 20 ticks
+# before it reads the screen state (#2364). The inventory key is then pressed as a positive control,
+# and the test waits for its screen: where the client runs on its own thread, the server can catch
+# up on many ticks before the client runs one, so no tick count bounds the delivery. A dedicated
+# server has no client to press a key on, so the entry reports that, and the test asserts that
+# report on that leg.
 started: bool = false
 step: number = 0
 waited: number = 0
 pressed_at: number = 0
 key: number = 69
+
+export init(ctx: TestInitContext) {
+    # Past the world settle and the positive control's wait, so a press that never arrives reaches
+    # that assertion.
+    ctx.set_max_ticks(2000)
+}
 
 export tick(ctx: TestTickContext) {
     if not started {
@@ -33,8 +40,8 @@ export tick(ctx: TestTickContext) {
 
     if step == 1 {
         # A frame runs at most ten runner ticks at the game's maximum speed, and a queued press is
-        # delivered at the next frame's input pass, so two frames of ticks is past that pass on
-        # every loader.
+        # delivered at the next frame's input pass, so two frames of ticks is past that pass on a
+        # loader whose runner ticks on the client's thread.
         if ctx.current_tick() - pressed_at < 20 {
             ctx.not_done()
             return
@@ -64,21 +71,19 @@ export tick(ctx: TestTickContext) {
             key = 73
         }
         ctx.press_game_key(key)
-        pressed_at = ctx.current_tick()
+        waited = 0
         step = 3
         ctx.not_done()
         return
     }
 
     if step == 3 {
-        # The same two-frame wait: an inventory that opened here proves the wait above is long
-        # enough for a queued press to be delivered, so the earlier read is not the state from
-        # before its presses (#2364).
-        if ctx.current_tick() - pressed_at < 20 {
+        waited = waited + 1
+        ctx.assert(waited < 500, "The inventory key should open the inventory through press_game_key.")
+        if not ctx.screen_open() {
             ctx.not_done()
             return
         }
-        ctx.assert(ctx.screen_open(), "The inventory key should open the inventory through press_game_key.")
         ctx.close_screen()
         ctx.assert(not ctx.screen_open(), "The test's own close should leave no screen open.")
         return

@@ -76,6 +76,8 @@ public abstract class MinecraftMixin implements GrugClientAccess {
         Minecraft game = (Minecraft) (Object) this;
         net.grug.minecraft.grug.GrugServerRoots.clientTick(
                 game.world, game.world != null && game.world.isRemote, game.paused);
+        // Held again after the world's physics, which is when a mob's push has moved the player.
+        net.grug.minecraft.stationapi.StationApiAdapter.holdPlayerForTest(this.player);
         GrugControlStationClient.afterClientTick((Minecraft) (Object) this);
     }
 

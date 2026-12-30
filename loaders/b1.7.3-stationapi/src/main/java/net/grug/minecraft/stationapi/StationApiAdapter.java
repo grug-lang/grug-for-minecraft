@@ -2578,6 +2578,19 @@ public class StationApiAdapter extends GrugRecipeBookAdapter implements ModLoade
         if (pose == null) {
             return;
         }
+        writeHoldForTest(player, pose);
+    }
+
+    @GrugGenerated("the x and z arm runs only on a joined client, whose JVM records no coverage")
+    private static void writeHoldForTest(PlayerEntity player, GrugTestPlayerPin.Pose pose) {
+        if (Double.isNaN(pose.y)) {
+            holdColumnForTest(player, pose);
+        } else {
+            holdFeetForTest(player, pose);
+        }
+    }
+
+    private static void holdFeetForTest(PlayerEntity player, GrugTestPlayerPin.Pose pose) {
         player.setPosition(pose.x, GrugTestOrigin.clientEye(pose.y), pose.z);
         player.prevX = pose.x;
         player.prevZ = pose.z;
@@ -2585,6 +2598,23 @@ public class StationApiAdapter extends GrugRecipeBookAdapter implements ModLoade
         player.lastTickZ = pose.z;
         player.velocityX = 0.0;
         player.velocityY = 0.0;
+        player.velocityZ = 0.0;
+    }
+
+    /**
+     * The joined client's hold, on x and z alone (#3298). It writes the position only when
+     * something moved the player, and leaves the height to the client's own physics.
+     */
+    @GrugGenerated("a mob has to push the player at the right moment for the write to be needed")
+    private static void holdColumnForTest(PlayerEntity player, GrugTestPlayerPin.Pose pose) {
+        if (player.x != pose.x || player.z != pose.z) {
+            player.setPosition(pose.x, player.y, pose.z);
+            player.prevX = pose.x;
+            player.prevZ = pose.z;
+            player.lastTickX = pose.x;
+            player.lastTickZ = pose.z;
+        }
+        player.velocityX = 0.0;
         player.velocityZ = 0.0;
     }
 
