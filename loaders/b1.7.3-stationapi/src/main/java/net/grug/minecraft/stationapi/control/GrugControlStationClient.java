@@ -177,6 +177,18 @@ public final class GrugControlStationClient {
     }
 
     /**
+     * While a run is active, holds this joined client's player in the column the server's last
+     * position packet put it in: the snap, a test's move or a correction. The server cannot do it
+     * alone, because it is frozen inside every forwarded call while this client keeps ticking, so a
+     * mob could push the player between one camera read and the next (#3298).
+     */
+    public static void holdAtCorrection(PlayerEntity player) {
+        if (GrugControlClient.runActiveHere()) {
+            GrugTestPlayerPin.holdColumn(player.x, player.z);
+        }
+    }
+
+    /**
      * Runs at the end of the client tick, after the world's physics. The pin zeroes the velocity at
      * the head of the tick and the physics then applies gravity, so a held player is airborne and
      * its camera tilt becomes {@code atan(-velocityY * 0.2) * 15}, 0.235 degrees, which draws the
@@ -265,6 +277,7 @@ public final class GrugControlStationClient {
             pending = false;
             client().endRun();
             hooks.endControlRun();
+            GrugTestPlayerPin.release();
             if (mc.world == null) {
                 // A run belongs to the connection that started it, and a fresh connection starts
                 // its own.

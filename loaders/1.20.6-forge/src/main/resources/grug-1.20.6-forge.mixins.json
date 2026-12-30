@@ -11,6 +11,7 @@
             "AbstractContainerScreenMixin",
             "ChestRendererChristmasMixin",
             "ChestRendererMixin",
+            "ClientPacketListenerMixin",
             "FogRendererMixin",
             "GameRendererMixin",
             "GuiMixin",

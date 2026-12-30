@@ -321,6 +321,10 @@ public class GrugClientHooks implements ITickHandler {
         if (types.contains(TickType.GAME)) {
             // The game tick's tail, after the world's physics, where a held player's camera tilt
             // and walk bob are levelled before the frame the tick is drawn for (#1213, #2415).
+            // Held again after the world's physics, which is when a mob's push has moved the
+            // player.
+            net.grug.minecraft.forge125.Grug125Adapter.holdPlayerForTest(
+                    ModLoader.getMinecraftInstance().thePlayer);
             GrugControl125Client.afterClientTick(ModLoader.getMinecraftInstance());
         }
         if (types.contains(TickType.RENDER) && frameDrawn == 1) {

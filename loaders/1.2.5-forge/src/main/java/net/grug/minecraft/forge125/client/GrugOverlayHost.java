@@ -3,6 +3,7 @@ package net.grug.minecraft.forge125.client;
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugRunWindow;
 import net.grug.minecraft.forge125.GrugGuiAccess;
+import net.grug.minecraft.forge125.control.GrugControl125Client;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugLegacyText;
@@ -33,6 +34,7 @@ import net.minecraft.src.Item;
 import net.minecraft.src.ItemStack;
 import net.minecraft.src.KeyBinding;
 import net.minecraft.src.ModLoader;
+import net.minecraft.src.NetClientHandler;
 import net.minecraft.src.RenderHelper;
 import net.minecraft.src.RenderItem;
 import net.minecraft.src.ScaledResolution;
@@ -130,6 +132,16 @@ public final class GrugOverlayHost {
                     .getField("grugWorldHook")
                     .set(null, (DoubleConsumer) GrugOverlayHost::drawWorld);
             GuiIngame.class.getField("grugHudHook").set(null, (Runnable) GrugOverlayHost::drawHud);
+            // The joined client of a test run holds where the server last put it (#3298); see
+            // tools/PatchWorldOverlay.java.
+            NetClientHandler.class
+                    .getField("grugPlayerMovedHook")
+                    .set(
+                            null,
+                            (Runnable)
+                                    () ->
+                                            GrugControl125Client.holdAtCorrection(
+                                                    ModLoader.getMinecraftInstance().thePlayer));
         } catch (NoSuchFieldException | IllegalAccessException e) {
             // The runtime jar is built with the patch, so this only says the launch is not the one
             // the loader was built for; fail rather than silently leaving the overlay without a

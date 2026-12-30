@@ -7,6 +7,7 @@
     "PacketRegisterMixin"
   ],
   "client": [
+    "ClientNetworkHandlerHoldMixin",
     "ConnectionTimeoutMixin"
   ],
   "injectors": {
