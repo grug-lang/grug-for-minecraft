@@ -23,21 +23,23 @@ import java.util.List;
  * rather than the number of ticks. 1.7.10 has no Mixin, so each other sprite has its first frame
  * uploaded and is then taken out of the atlas's list of animated sprites, which a resource reload
  * fills again.
+ *
+ * <p>Excluded from coverage because the class carries {@link GrugGenerated}: it names Minecraft
+ * types, so FML rewrites it as the mod jar loads and a run's exec data matches no file the report
+ * can analyse (#2438). The golden captures of water and lava are what check it.
  */
+@GrugGenerated("FML rewrites it as it loads, so no run's exec data matches the analysed bytes")
 public final class GrugFrozenTextures {
 
     private static final Field ANIMATED = animatedSprites();
 
-    @GrugGenerated("utility class: never instantiated")
     private GrugFrozenTextures() {}
 
-    @GrugGenerated("the game's two atlases are texture maps, and a run without them does not exist")
     public static void pin(Minecraft minecraft) {
         pin(minecraft, TextureMap.locationBlocksTexture);
         pin(minecraft, TextureMap.locationItemsTexture);
     }
 
-    @GrugGenerated("an atlas not stitched yet: the first frame is drawn after both are")
     private static void pin(Minecraft minecraft, ResourceLocation atlas) {
         ITextureObject texture = minecraft.getTextureManager().getTexture(atlas);
         if (!(texture instanceof TextureMap)) return;
