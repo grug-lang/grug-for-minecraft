@@ -6,6 +6,7 @@ import net.grug.minecraft.core.GrugBlockSync;
 import net.grug.minecraft.core.GrugEntityAccess;
 import net.grug.minecraft.core.GrugItemStacks;
 import net.grug.minecraft.core.GrugOperatorStatus;
+import net.grug.minecraft.core.GrugPrimedBlocks;
 import net.grug.minecraft.core.GrugRecipeBook;
 import net.grug.minecraft.core.GrugRecipeBookAdapter;
 import net.grug.minecraft.core.GrugRecipeBookCache;
@@ -1711,5 +1712,10 @@ public class Forge1710Adapter extends GrugRecipeBookAdapter implements ModLoader
             }
         }
         return count;
+    }
+
+    @Override
+    public GrugPrimedBlocks primedBlocks() {
+        return new GrugPrimedBlocks1710(this);
     }
 }
