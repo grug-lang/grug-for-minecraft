@@ -9,6 +9,7 @@ import net.grug.minecraft.core.GrugControlServer;
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.core.GrugLinkArms;
 import net.grug.minecraft.core.GrugSavedDataSync;
+import net.grug.minecraft.forge1710.client.GrugScreenMessages1710;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.network.NetHandlerPlayServer;
@@ -108,12 +109,18 @@ public final class GrugControl1710 {
                 new GrugChannel1710.Inbound() {
                     @Override
                     public boolean onRead(String channel, byte[] data) {
-                        return server().onRead(manager, data);
+                        return !GrugChannel1710.SCREEN.equals(channel)
+                                && server().onRead(manager, data);
                     }
 
                     @Override
                     public void onGameThread(String channel, byte[] data) {
-                        server().onMessage(manager, data);
+                        if (GrugChannel1710.SCREEN.equals(channel)) {
+                            GrugScreenMessages1710.pressed(
+                                    ((NetHandlerPlayServer) event.handler).playerEntity, data);
+                        } else {
+                            server().onMessage(manager, data);
+                        }
                     }
                 });
     }

@@ -24,6 +24,7 @@ import net.grug.minecraft.grug.GrugHarvestDrops;
 import net.grug.minecraft.grug.GrugShape;
 import net.grug.minecraft.grug.GrugShapes;
 import net.grug.minecraft.grug.GrugSlabStairs;
+import net.grug.minecraft.gui.GrugShiftKey;
 import net.minecraft.block.BlockContainer;
 import net.minecraft.block.material.Material;
 import net.minecraft.client.renderer.texture.IIconRegister;
@@ -617,6 +618,23 @@ public class GrugBlock extends BlockContainer {
                     long worldId = GrugEntities.addEntity(GrugEntityType.Level, world);
                     long playerId = GrugEntities.addEntity(GrugEntityType.Player, placer);
                     ExportFns.Block_placed(blockHandle, worldId, x, y, z, playerId);
+                });
+    }
+
+    /** Hands one screen press to the block's {@code gui_button} export. */
+    public void grugGuiButton(
+            World world, int x, int y, int z, EntityPlayer player, String press, boolean shift) {
+        GrugEntities.runBlockExport(
+                this.blockFileId,
+                blockHandle -> {
+                    long worldId = GrugEntities.addEntity(GrugEntityType.Level, world);
+                    long playerId = GrugEntities.addEntity(GrugEntityType.Player, player);
+                    GrugShiftKey.heldAtPress = shift;
+                    try {
+                        ExportFns.Block_gui_button(blockHandle, worldId, x, y, z, playerId, press);
+                    } finally {
+                        GrugShiftKey.heldAtPress = false;
+                    }
                 });
     }
 

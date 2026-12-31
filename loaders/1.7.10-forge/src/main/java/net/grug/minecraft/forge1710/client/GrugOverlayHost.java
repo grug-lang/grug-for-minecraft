@@ -598,6 +598,15 @@ public final class GrugOverlayHost {
             int y = screen.height - Mouse.getEventY() * screen.height / minecraft.displayHeight - 1;
             return ((GrugOwnedScreenHost) screen).scroll(x, y, wheel / WHEEL_NOTCH);
         }
+        if (screen instanceof GrugScreen1710 && minecraft != null) {
+            // A grug screen has no overlay over it, and takes the wheel itself.
+            int wheel = Mouse.getEventDWheel();
+            if (wheel == 0) return false;
+            int x = Mouse.getEventX() * screen.width / minecraft.displayWidth;
+            int y = screen.height - Mouse.getEventY() * screen.height / minecraft.displayHeight - 1;
+            return ((GrugScreen1710) screen)
+                    .wheel(x, y, (int) Math.round(-wheel / (double) WHEEL_NOTCH));
+        }
         GuiContainer container = eligible(screen);
         if (container == null || minecraft == null) return false;
 
@@ -926,7 +935,11 @@ public final class GrugOverlayHost {
      * input loop, the same loop a real wheel goes through.
      */
     public static boolean scrollThroughScreen(GuiScreen screen, int x, int y, double delta) {
-        if (eligible(screen) == null && !(screen instanceof GrugOwnedScreenHost)) return false;
+        if (eligible(screen) == null
+                && !(screen instanceof GrugOwnedScreenHost)
+                && !(screen instanceof GrugScreen1710)) {
+            return false;
+        }
         GrugOverlay.beginTestPress();
         appendMouseEvent(screen, x, y, -1, false, (int) Math.round(delta * WHEEL_NOTCH));
         screenInput(screen);

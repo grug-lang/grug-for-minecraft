@@ -16,11 +16,13 @@ import net.grug.minecraft.core.GrugTestPlayerMove;
 import net.grug.minecraft.core.GrugTestPlayerSnap;
 import net.grug.minecraft.core.GrugUseBlockFace;
 import net.grug.minecraft.forge1710.client.GrugContainer1710;
+import net.grug.minecraft.forge1710.client.GrugScreenMessages1710;
 import net.grug.minecraft.forge1710.control.GrugChannel1710;
 import net.grug.minecraft.forge1710.control.GrugControl1710;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugBlockUse;
 import net.grug.minecraft.grug.GrugGenerated;
+import net.grug.minecraft.grug.GrugItemView;
 import net.grug.minecraft.grug.GrugLevelKey;
 import net.grug.minecraft.grug.GrugScreenshots;
 import net.grug.minecraft.grug.GrugTestState;
@@ -32,6 +34,7 @@ import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.Blocks;
 import net.minecraft.inventory.IInventory;
+import net.minecraft.inventory.InventoryBasic;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.network.play.server.S2FPacketSetSlot;
@@ -46,6 +49,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -348,29 +352,61 @@ public class ServerForge1710Adapter extends Forge1710Adapter {
     public void openGui(Object playerObj, Object blockEntityObj, Object guiBuilderObj) {
         EntityPlayerMP player = (EntityPlayerMP) playerObj;
         TileEntity tile = (TileEntity) blockEntityObj;
-        GrugGuiBuilder layout = (GrugGuiBuilder) guiBuilderObj;
+        showScreen(
+                player,
+                (IInventory) tile,
+                (GrugGuiBuilder) guiBuilderObj,
+                tile.xCoord,
+                tile.yCoord,
+                tile.zCoord,
+                GrugScreenMessages1710.BLOCK);
+        // A number saved while no screen was open was never sent (#3133).
+        GrugSavedDataSync.opened(tile);
+    }
+
+    @Override
+    public void openItemGui(Object playerObj, Object guiBuilderObj) {
+        showScreen(
+                (EntityPlayerMP) playerObj,
+                new InventoryBasic("Item", false, 0),
+                (GrugGuiBuilder) guiBuilderObj,
+                0,
+                0,
+                0,
+                GrugScreenMessages1710.ITEM);
+    }
+
+    private void showScreen(
+            EntityPlayerMP player,
+            IInventory inventory,
+            GrugGuiBuilder layout,
+            int x,
+            int y,
+            int z,
+            int kind) {
+        // A redraw keeps the carried stack, which the closing container would otherwise drop.
+        ItemStack carried = null;
+        if (player.openContainer instanceof GrugContainer1710) {
+            ((GrugContainer1710) player.openContainer).redrawn = layout.itemStack != null;
+            carried = player.inventory.getItemStack();
+            player.inventory.setItemStack(null);
+        }
         closeServerContainer(player);
         // The game sends a tick's block changes at its end, and the client has to hold the block
         // the screen is over.
         GrugControl1710.flushWorld();
         GrugContainer1710 container =
-                new GrugContainer1710(
-                        player,
-                        (IInventory) tile,
-                        layout,
-                        player.worldObj,
-                        tile.xCoord,
-                        tile.yCoord,
-                        tile.zCoord);
+                new GrugContainer1710(player, inventory, layout, player.worldObj, x, y, z);
         windowId = windowId % 100 + 1;
         container.windowId = windowId;
         player.openContainer = container;
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try {
             DataOutputStream out = new DataOutputStream(bytes);
-            out.writeInt(tile.xCoord);
-            out.writeInt(tile.yCoord);
-            out.writeInt(tile.zCoord);
+            out.writeByte(kind);
+            out.writeInt(x);
+            out.writeInt(y);
+            out.writeInt(z);
             out.writeInt(windowId);
             GrugGuiLayoutCodec.write(out, layout);
         } catch (IOException e) {
@@ -379,9 +415,29 @@ public class ServerForge1710Adapter extends Forge1710Adapter {
         player.playerNetServerHandler.sendPacket(
                 new S3FPacketCustomPayload(
                         GrugChannel1710.SCREEN, Unpooled.wrappedBuffer(bytes.toByteArray())));
+        player.inventory.setItemStack(carried);
         container.onCraftGuiOpened(player);
-        // A number saved while no screen was open was never sent (#3133).
-        GrugSavedDataSync.opened(tile);
+    }
+
+    @Override
+    public List<GrugItemView> openItemViews() {
+        EntityPlayerMP player = (EntityPlayerMP) testPlayer();
+        if (player == null || !(player.openContainer instanceof GrugContainer1710)) {
+            return Collections.<GrugItemView>emptyList();
+        }
+        GrugContainer1710 container = (GrugContainer1710) player.openContainer;
+        container.refreshViews();
+        return container.views();
+    }
+
+    @Override
+    public double screenHeightForTest() {
+        return screens.read(GrugScreenCalls.SCREEN_HEIGHT);
+    }
+
+    @Override
+    public double terminalRowsForTest() {
+        return screens.read(GrugScreenCalls.TERMINAL_ROWS);
     }
 
     private static void closeServerContainer(EntityPlayerMP player) {
