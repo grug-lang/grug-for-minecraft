@@ -54,7 +54,12 @@ final class GrugStacks1710 implements GrugStacks {
 
     @Override
     public void setCustomName(Object stack, String name) {
-        ((ItemStack) stack).setStackDisplayName(name);
+        // 1.7.10 refuses to store a null or empty string, so clearing removes the tag instead.
+        if (name == null || name.isEmpty()) {
+            ((ItemStack) stack).func_135074_t();
+        } else {
+            ((ItemStack) stack).setStackDisplayName(name);
+        }
     }
 
     @Override
