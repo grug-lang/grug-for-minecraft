@@ -33,6 +33,7 @@ Download the one jar, `grug-<version>.jar`, from the latest release on the
 `mods/` folder. It is the same file for every game version and mod loader. If grug does not support
 your game yet, the game usually stops at launch with an error that lists the games grug runs on;
 remove the jar from that game's `mods/` folder.
+Minecraft 1.7.10 and 1.12.2 are supported from the release after v2.1.0.
 
 | Game | Mod loader | Also needs |
 | :--- | :--- | :--- |
@@ -40,6 +41,8 @@ remove the jar from that game's `mods/` folder.
 | Minecraft Beta 1.7.3 | Ornithe | OSL |
 | Minecraft Beta 1.7.3 | Babric | StationAPI |
 | Minecraft 1.2.5 | Forge | nothing |
+| Minecraft 1.7.10 | Forge | nothing |
+| Minecraft 1.12.2 | Forge | nothing |
 | Minecraft 1.20.6 | Forge | nothing |
 
 On first launch grug creates a `grug_mods/` folder in the game directory and installs the tutorial
@@ -79,6 +82,8 @@ Use the following Gradle commands to build and run the specific mod loader envir
 | Minecraft Version | Mod Loader | Command |
 | :--- | :--- | :--- |
 | **1.20.6** | Forge | `./gradlew :loaders:1.20.6-forge:runClient` |
+| **1.12.2** | Forge | `./gradlew -Dgrug.activeLoader=1.12.2-forge :loaders:1.12.2-forge:runClient` |
+| **1.7.10** | Forge | `./gradlew :loaders:1.7.10-forge:runClient` |
 | **1.2.5** | Forge | `./gradlew :loaders:1.2.5-forge:runClient` |
 | **Beta 1.7.3** | Ornithe | `./gradlew :loaders:b1.7.3-ornithe:runClient` |
 | **Beta 1.7.3** | StationAPI | `./gradlew :loaders:b1.7.3-stationapi:runClient` |
