@@ -1497,7 +1497,8 @@ public class Forge1710Adapter extends GrugRecipeBookAdapter implements ModLoader
             World world, double x, double y, double z, double radius) {
         List<EntityItem> found = new ArrayList<EntityItem>();
         for (Object entity : world.loadedEntityList) {
-            if (entity instanceof EntityItem) {
+            // A discarded item stays in the list until the world's next tick.
+            if (entity instanceof EntityItem && !((EntityItem) entity).isDead) {
                 EntityItem item = (EntityItem) entity;
                 double dx = item.posX - x;
                 double dy = item.posY - y;

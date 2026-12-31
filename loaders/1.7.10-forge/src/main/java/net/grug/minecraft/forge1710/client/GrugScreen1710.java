@@ -454,7 +454,7 @@ public class GrugScreen1710 extends GuiContainer {
 
     /** Sends one press to what owns the screen. */
     private void press(String press) {
-        GrugScreenMessages1710.press(
+        GrugScreenPress1710.press(
                 this.inventorySlots.windowId, press, shiftDown() || GrugShiftKey.heldByTest);
     }
 
