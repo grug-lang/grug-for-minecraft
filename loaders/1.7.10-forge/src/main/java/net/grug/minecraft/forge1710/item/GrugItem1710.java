@@ -146,7 +146,8 @@ public class GrugItem1710 extends Item {
             float hitZ) {
         // The server's run is the one that counts; the client's prediction leaves it alone.
         return !world.isRemote
-                && GrugItemUse.useOnBlock(itemFileId, world, player, stack, x, y, z, side);
+                && (GrugItemUse.useOnBlock(itemFileId, world, player, stack, x, y, z, side)
+                        || GrugPartPlacement.place(itemFileId, world, player, x, y, z, side));
     }
 
     /** A click at the air, whose held stack the export may have replaced. */

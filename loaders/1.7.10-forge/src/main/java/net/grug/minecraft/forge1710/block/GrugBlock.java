@@ -659,6 +659,7 @@ public class GrugBlock extends BlockContainer {
     @Override
     public MovingObjectPosition collisionRayTrace(
             World world, int x, int y, int z, Vec3 start, Vec3 end) {
+        if (blockData().untargetable) return null;
         if (isSlabOrStairs()) {
             return nearestHit(world, x, y, z, start, end);
         }
@@ -734,5 +735,17 @@ public class GrugBlock extends BlockContainer {
         }
         return AxisAlignedBB.getBoundingBox(
                 x + minX, y + minY, z + minZ, x + maxX, y + maxY, z + maxZ);
+    }
+
+    /**
+     * Forge's own question of whether a placement may take this block's cell. The jar compiled
+     * against has none of Forge's additions, so nothing here says {@code @Override}.
+     */
+    public boolean isReplaceable(IBlockAccess world, int x, int y, int z) {
+        return blockData().replaceable;
+    }
+
+    public boolean replaceable() {
+        return blockData().replaceable;
     }
 }

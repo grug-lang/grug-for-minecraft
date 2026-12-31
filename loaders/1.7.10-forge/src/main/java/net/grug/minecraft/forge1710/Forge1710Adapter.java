@@ -1,5 +1,7 @@
 package net.grug.minecraft.forge1710;
 
+import com.mojang.authlib.GameProfile;
+
 import net.grug.minecraft.core.GrugBlockSync;
 import net.grug.minecraft.core.GrugEntityAccess;
 import net.grug.minecraft.core.GrugItemStacks;
@@ -19,6 +21,8 @@ import net.grug.minecraft.core.ModLoaderAdapter;
 import net.grug.minecraft.forge1710.block.GrugBlock;
 import net.grug.minecraft.forge1710.block.GrugBlocks1710;
 import net.grug.minecraft.forge1710.block.entity.GrugBlockEntity;
+import net.grug.minecraft.forge1710.item.GrugItem1710;
+import net.grug.minecraft.forge1710.item.GrugPartPlacement;
 import net.grug.minecraft.grug.BlockPos;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugBlockEntityNbt;
@@ -53,6 +57,8 @@ import net.minecraft.tileentity.TileEntity;
 import net.minecraft.tileentity.TileEntityBrewingStand;
 import net.minecraft.tileentity.TileEntityFurnace;
 import net.minecraft.util.AxisAlignedBB;
+import net.minecraft.util.ChunkCoordinates;
+import net.minecraft.util.IChatComponent;
 import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.world.ChunkPosition;
@@ -95,7 +101,10 @@ public class Forge1710Adapter extends GrugRecipeBookAdapter implements ModLoader
 
     @Override
     public boolean appliesBlockDeclaration(String method) {
-        return method.equals("BlockInitContext.set_harvest_tool")
+        return method.equals("BlockInitContext.add_listed_stack")
+                || method.equals("BlockInitContext.set_replaceable")
+                || method.equals("BlockInitContext.set_untargetable")
+                || method.equals("BlockInitContext.set_harvest_tool")
                 || method.equals("BlockInitContext.set_face_metadata")
                 || method.equals("BlockInitContext.set_slab")
                 || method.equals("BlockInitContext.set_stairs");
@@ -1602,5 +1611,65 @@ public class Forge1710Adapter extends GrugRecipeBookAdapter implements ModLoader
         player.rotationPitch = (float) pitch;
         player.prevRotationYaw = (float) yaw;
         player.prevRotationPitch = (float) pitch;
+    }
+
+    @Override
+    public boolean placeItem(
+            Object levelObj, double x, double y, double z, int face, Object stackObj) {
+        World world = (World) levelObj;
+        ItemStack stack = (ItemStack) stackObj;
+        int blockX = (int) Math.floor(x);
+        int blockY = (int) Math.floor(y);
+        int blockZ = (int) Math.floor(z);
+        Block there = world.getBlock(blockX, blockY, blockZ);
+        if (stack == null || stack.stackSize <= 0) return false;
+        if (!GrugPartPlacement.replaceable(there)) return false;
+
+        // The game places through a player, so a throwaway one holds a copy of one of the stack and
+        // clicks the neighbour that the face of the cell touches.
+        EntityPlayer placer =
+                new EntityPlayer(world, new GameProfile(null, "grug")) {
+                    @Override
+                    public void addChatMessage(IChatComponent message) {}
+
+                    @Override
+                    public boolean canCommandSenderUseCommand(int level, String command) {
+                        return false;
+                    }
+
+                    @Override
+                    public ChunkCoordinates getCommandSenderPosition() {
+                        return new ChunkCoordinates();
+                    }
+                };
+        ItemStack held = stack.copy();
+        held.stackSize = 1;
+        placer.inventory.setInventorySlotContents(placer.inventory.currentItem, held);
+        // A part item goes into the cell itself and its host's use export gets the given face.
+        if (held.getItem() instanceof GrugItem1710
+                && GrugPartPlacement.placeInCell(
+                        ((GrugItem1710) held.getItem()).itemFileId,
+                        world,
+                        placer,
+                        blockX,
+                        blockY,
+                        blockZ,
+                        face)) {
+            ItemStack left = placer.inventory.getCurrentItem();
+            return left == null || left.stackSize <= 0;
+        }
+        int[][] steps = {{0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}};
+        boolean used =
+                held.tryPlaceItemIntoWorld(
+                        placer,
+                        world,
+                        blockX - steps[face][0],
+                        blockY - steps[face][1],
+                        blockZ - steps[face][2],
+                        face,
+                        0.5F,
+                        0.5F,
+                        0.5F);
+        return used && world.getBlock(blockX, blockY, blockZ) != there;
     }
 }
