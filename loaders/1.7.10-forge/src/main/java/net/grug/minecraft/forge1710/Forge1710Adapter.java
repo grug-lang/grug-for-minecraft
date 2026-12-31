@@ -23,6 +23,7 @@ import net.grug.minecraft.forge1710.block.GrugBlock;
 import net.grug.minecraft.forge1710.block.GrugBlocks1710;
 import net.grug.minecraft.forge1710.block.entity.GrugBlockEntity;
 import net.grug.minecraft.forge1710.client.GrugContainer1710;
+import net.grug.minecraft.forge1710.client.GrugEffectParticle1710;
 import net.grug.minecraft.forge1710.item.GrugItem1710;
 import net.grug.minecraft.forge1710.item.GrugPartPlacement;
 import net.grug.minecraft.grug.BlockPos;
@@ -1384,6 +1385,59 @@ public class Forge1710Adapter extends GrugRecipeBookAdapter implements ModLoader
                                 net.minecraft.util.Vec3.createVectorHelper(
                                         blockX + endX, blockY + endY, blockZ + endZ));
         return hit != null && hit.blockX == blockX && hit.blockY == blockY && hit.blockZ == blockZ;
+    }
+
+    @Override
+    public void addBolt(Object levelObj, double[] from, double[] to, int rgb) {
+        if (getSide() != GrugSide.CLIENT || "true".equals(System.getenv("GRUG_CI"))) return;
+        drawBolt(levelObj, from, to, rgb);
+    }
+
+    @GrugGenerated("a CI client returns before this, so no test reaches the particle")
+    private static void drawBolt(Object levelObj, double[] from, double[] to, int rgb) {
+        GrugEffectParticle1710.bolt((World) levelObj, from, to, rgb);
+    }
+
+    @Override
+    public void addGlowParticle(
+            Object levelObj,
+            String texture,
+            double[] at,
+            double[] velocity,
+            int rgb,
+            float size,
+            float endSize,
+            int ticks) {
+        if (getSide() != GrugSide.CLIENT || "true".equals(System.getenv("GRUG_CI"))) return;
+        drawGlow(levelObj, texture, at, velocity, rgb, size, endSize, ticks);
+    }
+
+    @GrugGenerated("a CI client returns before this, so no test reaches the particle")
+    private static void drawGlow(
+            Object levelObj,
+            String texture,
+            double[] at,
+            double[] velocity,
+            int rgb,
+            float size,
+            float endSize,
+            int ticks) {
+        GrugEffectParticle1710.glow(
+                (World) levelObj, texture, at, velocity, rgb, size, endSize, ticks);
+    }
+
+    /** 1.7.10 reads a redstone particle's motion as its colour, with a red of 0 meaning full. */
+    @Override
+    public void addColoredDust(Object levelObj, double x, double y, double z, int rgb) {
+        ((World) levelObj)
+                .spawnParticle(
+                        "reddust",
+                        x,
+                        y,
+                        z,
+                        Math.max(0.001, ((rgb >> 16) & 0xFF) / 255.0),
+                        ((rgb >> 8) & 0xFF) / 255.0,
+                        (rgb & 0xFF) / 255.0);
     }
 
     @Override
