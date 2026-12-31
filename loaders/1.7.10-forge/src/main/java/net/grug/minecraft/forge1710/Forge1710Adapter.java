@@ -21,6 +21,7 @@ import net.grug.minecraft.core.ModLoaderAdapter;
 import net.grug.minecraft.forge1710.block.GrugBlock;
 import net.grug.minecraft.forge1710.block.GrugBlocks1710;
 import net.grug.minecraft.forge1710.block.entity.GrugBlockEntity;
+import net.grug.minecraft.forge1710.client.GrugContainer1710;
 import net.grug.minecraft.forge1710.item.GrugItem1710;
 import net.grug.minecraft.forge1710.item.GrugPartPlacement;
 import net.grug.minecraft.grug.BlockPos;
@@ -47,6 +48,7 @@ import net.minecraft.entity.EnumCreatureType;
 import net.minecraft.entity.item.EntityItem;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Blocks;
+import net.minecraft.inventory.Container;
 import net.minecraft.inventory.IInventory;
 import net.minecraft.inventory.InventoryCrafting;
 import net.minecraft.item.Item;
@@ -1694,5 +1696,20 @@ public class Forge1710Adapter extends GrugRecipeBookAdapter implements ModLoader
         return block instanceof GrugBlock
                 ? ((GrugBlock) block).grugBreakSpeed((EntityPlayer) testPlayer(), speed)
                 : speed;
+    }
+
+    @Override
+    public int viewerCount(Object blockEntity) {
+        MinecraftServer server = MinecraftServer.getServer();
+        if (server == null) return 0;
+        int count = 0;
+        for (Object candidate : server.getConfigurationManager().playerEntityList) {
+            Container open = ((EntityPlayer) candidate).openContainer;
+            if (open instanceof GrugContainer1710
+                    && ((GrugContainer1710) open).blockInventory() == blockEntity) {
+                count++;
+            }
+        }
+        return count;
     }
 }
