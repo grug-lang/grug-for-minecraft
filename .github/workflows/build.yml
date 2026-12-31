@@ -1024,7 +1024,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: [{dir: a1.1.2_01-ornithe, mods: ""}]
+        include: [{dir: 1.7.10-forge, mods: ""}]
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1436,7 +1436,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        loader: [a1.1.2_01-ornithe]
+        loader: [1.7.10-forge]
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
