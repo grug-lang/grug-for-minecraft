@@ -1,5 +1,10 @@
 package net.grug.minecraft.forge1710;
 
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.entity.item.EntityTNTPrimed;
+import net.minecraft.util.AxisAlignedBB;
+import net.minecraft.util.DamageSource;
 import net.grug.minecraft.core.GrugWorldAccess;
 import net.grug.minecraft.forge1710.block.entity.GrugBlockEntity;
 import net.minecraft.block.Block;
@@ -158,5 +163,60 @@ final class GrugWorldAccess1710 implements GrugWorldAccess {
     @Override
     public void setRedstoneOutput(Object blockEntity, int face, int strength) {
         ((GrugBlockEntity) blockEntity).setRedstoneOutput(face, strength);
+    }
+
+    @Override
+    public int light(Object level, double x, double y, double z) {
+        return ((World) level).getBlockLightValue(floor(x), floor(y), floor(z));
+    }
+
+    @Override
+    public int lightOpacity(Object level, double x, double y, double z) {
+        return ((World) level).getBlock(floor(x), floor(y), floor(z)).getLightOpacity();
+    }
+
+    @Override
+    public boolean rainingAt(Object level, double x, double y, double z) {
+        return ((World) level).isRainingAt(floor(x), floor(y), floor(z));
+    }
+
+    @Override
+    public int entityCountInChunk(Object level, double x, double z) {
+        int count = 0;
+        for (Object candidate : ((World) level).loadedEntityList) {
+            Entity entity = (Entity) candidate;
+            if (!entity.isDead
+                    && floor(entity.posX) >> 4 == floor(x) >> 4
+                    && floor(entity.posZ) >> 4 == floor(z) >> 4) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    @Override
+    public void damageEntities(
+            Object level, double x, double y, double z, double radius, double amount) {
+        AxisAlignedBB box =
+                AxisAlignedBB.getBoundingBox(
+                        x - radius, y - radius, z - radius, x + radius, y + radius, z + radius);
+        for (Object mob : ((World) level).getEntitiesWithinAABB(EntityLivingBase.class, box)) {
+            ((EntityLivingBase) mob).attackEntityFrom(DamageSource.magic, (float) amount);
+        }
+    }
+
+    @Override
+    public boolean primeTnt(Object level, double x, double y, double z, int fuse) {
+        World world = (World) level;
+        if (world.getBlock(floor(x), floor(y), floor(z)) != Blocks.tnt) {
+            return false;
+        }
+        world.setBlockToAir(floor(x), floor(y), floor(z));
+        EntityTNTPrimed tnt =
+                new EntityTNTPrimed(
+                        world, floor(x) + 0.5, floor(y) + 0.5, floor(z) + 0.5, null);
+        tnt.fuse = fuse;
+        world.spawnEntityInWorld(tnt);
+        return true;
     }
 }

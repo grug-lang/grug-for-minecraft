@@ -1,5 +1,9 @@
 package net.grug.minecraft.forge1710;
 
+import net.minecraft.block.Block;
+import net.minecraft.init.Blocks;
+import net.minecraft.util.AxisAlignedBB;
+import net.minecraft.util.ChatComponentText;
 import net.grug.minecraft.core.GrugEntityAccess;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
@@ -132,5 +136,60 @@ final class GrugEntityAccess1710 implements GrugEntityAccess {
                         block.hitVec.xCoord,
                         block.hitVec.yCoord,
                         block.hitVec.zCoord);
+    }
+
+    @Override
+    public boolean isOnFire(Object entity) {
+        return ((Entity) entity).isBurning();
+    }
+
+    @Override
+    public boolean sendMessage(Object player, String text) {
+        ((EntityPlayer) player).addChatMessage(new ChatComponentText(text));
+        return true;
+    }
+
+    @Override
+    public Object findMob(Object level, double x, double y, double z, double radius) {
+        AxisAlignedBB box =
+                AxisAlignedBB.getBoundingBox(
+                        x - radius, y - radius, z - radius, x + radius, y + radius, z + radius);
+        for (Object entity :
+                ((World) level).getEntitiesWithinAABB(EntityLivingBase.class, box)) {
+            if (!(entity instanceof EntityPlayer)) return entity;
+        }
+        return null;
+    }
+
+    @Override
+    public void attack(Object player, Object entity) {
+        ((EntityPlayer) player).attackTargetEntityWithCurrentItem((Entity) entity);
+    }
+
+    @Override
+    public int sheepColor(Object entity) {
+        return entity instanceof EntitySheep ? ((EntitySheep) entity).getFleeceColor() : -1;
+    }
+
+    @Override
+    public void mineBlock(Object playerObj, Object level, int x, int y, int z) {
+        if (playerObj instanceof EntityPlayerMP) {
+            ((EntityPlayerMP) playerObj).theItemInWorldManager.tryHarvestBlock(x, y, z);
+            return;
+        }
+        // A joined client has no item-in-world manager for the server's copy of the world.
+        EntityPlayer player = (EntityPlayer) playerObj;
+        World world = (World) level;
+        Block block = world.getBlock(x, y, z);
+        if (block == Blocks.air) return;
+        int metadata = world.getBlockMetadata(x, y, z);
+        boolean harvests = player.canHarvestBlock(block);
+        ItemStack held = player.getCurrentEquippedItem();
+        world.setBlockToAir(x, y, z);
+        if (held != null) {
+            held.onBlockDestroyed(world, block, x, y, z, player);
+            if (held.stackSize <= 0) player.destroyCurrentEquippedItem();
+        }
+        if (harvests) block.harvestBlock(world, player, x, y, z, metadata);
     }
 }

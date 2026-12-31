@@ -138,4 +138,33 @@ final class GrugStacks1710 implements GrugStacks {
                 FurnaceRecipes.instance().getSmeltingResult(new ItemStack((Item) item, 1, damage));
         return result == null ? null : result.copy();
     }
+
+    @Override
+    public int heldSlot(Object player) {
+        return ((EntityPlayer) player).inventory.currentItem;
+    }
+
+    @Override
+    public int maxDamage(Object item) {
+        return ((Item) item).getMaxDurability();
+    }
+
+    @Override
+    public void setBlockCustomName(Object blockEntity, String name) {
+        if (blockEntity instanceof GrugBlockEntity) {
+            ((GrugBlockEntity) blockEntity).setCustomName(name);
+        }
+    }
+
+    @Override
+    public void setInventoryStack(Object player, int slot, Object stack) {
+        ((EntityPlayer) player).inventory.mainInventory[slot] = ((ItemStack) stack).copy();
+    }
+
+    @Override
+    public Object withCount(Object stack, int count) {
+        ItemStack copy = ((ItemStack) stack).copy();
+        copy.stackSize = count;
+        return copy;
+    }
 }

@@ -1568,4 +1568,34 @@ public class Forge1710Adapter extends GrugRecipeBookAdapter implements ModLoader
             parent.setInventorySlotContents(startSlot + slot, stack);
         }
     }
+
+    @Override
+    public Object blockOfItem(Object item) {
+        Block block = Block.getBlockFromItem((Item) item);
+        return block == null || block == Blocks.air ? null : block;
+    }
+
+    @Override
+    public int levelBuildHeight(Object level) {
+        return ((World) level).getHeight();
+    }
+
+    @Override
+    public double playerYaw(Object player) {
+        return ((EntityPlayer) player).rotationYaw;
+    }
+
+    @Override
+    public double playerPitch(Object player) {
+        return ((EntityPlayer) player).rotationPitch;
+    }
+
+    @Override
+    public void setPlayerRotationForTest(double yaw, double pitch) {
+        EntityPlayer player = (EntityPlayer) testPlayer();
+        player.rotationYaw = (float) yaw;
+        player.rotationPitch = (float) pitch;
+        player.prevRotationYaw = (float) yaw;
+        player.prevRotationPitch = (float) pitch;
+    }
 }
