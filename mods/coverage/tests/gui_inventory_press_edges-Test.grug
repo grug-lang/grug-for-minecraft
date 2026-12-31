@@ -57,7 +57,7 @@ export tick(ctx: TestTickContext) {
     player.set_inventory_stack(0, item_stack(sword, 1, 1))
     player.set_cursor_stack(item_stack(sword, 2, 1))
     ctx.click_screen(ctx.gui_left() + 16, ctx.gui_top() + 88, 0)
-    ctx.assert(player.get_cursor_stack().unwrap().damage() == 1, "Stacks of unlike damage swap.")
+    ctx.assert(player.get_cursor_stack().unwrap().damage() == 2, "Alpha keeps a full stack of the same item on the cursor.")
     player.clear_cursor_stack()
     ctx.close_screen()
     ctx.clear_inventory()

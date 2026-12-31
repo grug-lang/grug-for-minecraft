@@ -1043,7 +1043,8 @@ static bool player_slot_press(const struct gui* gu, const struct be* b, double m
             carried_has = true; carried_item = sl->item; carried_count = taken; carried_damage = sl->damage; carried_data = sl->data;
             sl->count -= taken;
             sl->has = sl->count > 0;
-        } else if (!sl->has || (sl->item == carried_item && sl->damage == carried_damage)) {
+        } else if (!sl->has || sl->item == carried_item) {
+            // Alpha merges by item alone, so unlike damage neither swaps nor moves a full stack.
             double room = item_max_stack(objs[carried_item - 1].str) - (sl->has ? sl->count : 0);
             double moved = fmin(button == 0 ? carried_count : 1, room);
             if (moved <= 0) return true;

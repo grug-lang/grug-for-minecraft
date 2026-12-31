@@ -12,7 +12,7 @@ export tick(ctx: TestTickContext) {
     ctx.assert(not level.is_side_solid(x + 2, y, z, 1), "A stair is not solid on top.")
     level.set_block_metadata(x + 2, y, z, 4)
     ctx.assert(level.is_side_solid(x + 2, y, z, 1), "An upside down stair is solid on top.")
-    ctx.assert(not level.is_side_solid(x, y + 3, z, 1), "Air has no solid face.")
+    ctx.assert(not level.is_side_solid(x, y + 30, z, 1), "Air has no solid face.")
     level.place_block(x + 4, y, z, "minecraft:torch")
     ctx.assert(not level.is_side_solid(x + 4, y, z, 2), "A torch has no solid face.")
 }
