@@ -1,6 +1,6 @@
 # Arms the draw calls on the smoketest and a1, so their coverage reaches them. The loaders' own tests of these calls are the mods' captures.
 export tick(ctx: TestTickContext) {
-    if me.loader_name() != "smoketest" and me.loader_name() != "a1.1.2_01-ornithe" {
+    if me.loader_name() != "smoketest" and me.loader_name() != "a1.1.2_01-ornithe" and me.loader_name() != "1.7.10-forge" {
         return
     }
     if ctx.current_tick() == 0 {

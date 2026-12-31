@@ -1,7 +1,7 @@
 # Presses on the player's slots under a screen: an empty hand on an empty slot, a full stack, and the
 # slot an item's own screen locks (#2439).
 export tick(ctx: TestTickContext) {
-    if me.loader_name() != "smoketest" and me.loader_name() != "a1.1.2_01-ornithe" {
+    if me.loader_name() != "smoketest" and me.loader_name() != "a1.1.2_01-ornithe" and me.loader_name() != "1.7.10-forge" {
         return
     }
     level: Level = ctx.get_client_level()

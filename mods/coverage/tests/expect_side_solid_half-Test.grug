@@ -1,6 +1,6 @@
 # A side is one of the six faces.
 export tick(ctx: TestTickContext) {
-    if me.loader_name() != "a1.1.2_01-ornithe" and me.loader_name() != "smoketest" {
+    if me.loader_name() != "a1.1.2_01-ornithe" and me.loader_name() != "1.7.10-forge" and me.loader_name() != "smoketest" {
         return
     }
     level: Level = ctx.get_client_level()

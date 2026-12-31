@@ -1,6 +1,6 @@
 # A slot record with other fields and no count is an empty slot (#2439).
 export tick(ctx: TestTickContext) {
-    if me.loader_name() != "smoketest" and me.loader_name() != "a1.1.2_01-ornithe" {
+    if me.loader_name() != "smoketest" and me.loader_name() != "a1.1.2_01-ornithe" and me.loader_name() != "1.7.10-forge" {
         return
     }
     player: Player = ctx.get_player()

@@ -1,6 +1,6 @@
 # Covers the item entity, ray hit and entity motion calls on the smoketest and a1: the real loaders run the tests that use each call in play.
 export tick(ctx: TestTickContext) {
-    if me.loader_name() != "smoketest" and me.loader_name() != "a1.1.2_01-ornithe" {
+    if me.loader_name() != "smoketest" and me.loader_name() != "a1.1.2_01-ornithe" and me.loader_name() != "1.7.10-forge" {
         return
     }
     level: Level = ctx.get_client_level()

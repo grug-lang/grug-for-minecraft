@@ -1,7 +1,7 @@
 # A neighbour's failing export is reported to the block that changed its output (#2439). A chest
 # beside it has no export to run.
 export tick(ctx: TestTickContext) {
-    if me.loader_name() != "smoketest" and me.loader_name() != "a1.1.2_01-ornithe" {
+    if me.loader_name() != "smoketest" and me.loader_name() != "a1.1.2_01-ornithe" and me.loader_name() != "1.7.10-forge" {
         return
     }
     level: Level = ctx.get_client_level()

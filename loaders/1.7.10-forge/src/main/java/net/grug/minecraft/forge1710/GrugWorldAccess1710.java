@@ -1,18 +1,18 @@
 package net.grug.minecraft.forge1710;
 
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityLivingBase;
-import net.minecraft.entity.item.EntityTNTPrimed;
-import net.minecraft.util.AxisAlignedBB;
-import net.minecraft.util.DamageSource;
 import net.grug.minecraft.core.GrugWorldAccess;
 import net.grug.minecraft.forge1710.block.entity.GrugBlockEntity;
 import net.minecraft.block.Block;
 import net.minecraft.block.ITileEntityProvider;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.item.EntityItem;
+import net.minecraft.entity.item.EntityTNTPrimed;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Blocks;
 import net.minecraft.item.Item;
+import net.minecraft.util.AxisAlignedBB;
+import net.minecraft.util.DamageSource;
 import net.minecraft.world.World;
 
 /**
@@ -213,8 +213,7 @@ final class GrugWorldAccess1710 implements GrugWorldAccess {
         }
         world.setBlockToAir(floor(x), floor(y), floor(z));
         EntityTNTPrimed tnt =
-                new EntityTNTPrimed(
-                        world, floor(x) + 0.5, floor(y) + 0.5, floor(z) + 0.5, null);
+                new EntityTNTPrimed(world, floor(x) + 0.5, floor(y) + 0.5, floor(z) + 0.5, null);
         tnt.fuse = fuse;
         world.spawnEntityInWorld(tnt);
         return true;

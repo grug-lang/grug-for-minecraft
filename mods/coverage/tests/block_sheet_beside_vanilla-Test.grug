@@ -92,7 +92,7 @@ local _check(ctx: TestTickContext) {
 # sprite painted on main, or coal ore on Alpha, which has no lapis. A plain string can be returned
 # from a helper; a resource or entity value cannot.
 local _vanilla_left() string {
-    if me.loader_name() == "a1.1.2_01-ornithe" or me.loader_name() == "smoketest" {
+    if me.loader_name() == "a1.1.2_01-ornithe" or me.loader_name() == "1.7.10-forge" or me.loader_name() == "smoketest" {
         return "minecraft:coal_ore"
     }
     return "minecraft:lapis_ore"

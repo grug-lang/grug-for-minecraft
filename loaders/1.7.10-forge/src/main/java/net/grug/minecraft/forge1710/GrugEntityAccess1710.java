@@ -1,17 +1,17 @@
 package net.grug.minecraft.forge1710;
 
-import net.minecraft.block.Block;
-import net.minecraft.init.Blocks;
-import net.minecraft.util.AxisAlignedBB;
-import net.minecraft.util.ChatComponentText;
 import net.grug.minecraft.core.GrugEntityAccess;
+import net.minecraft.block.Block;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.item.EntityItem;
 import net.minecraft.entity.passive.EntitySheep;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.init.Blocks;
 import net.minecraft.item.ItemStack;
+import net.minecraft.util.AxisAlignedBB;
+import net.minecraft.util.ChatComponentText;
 import net.minecraft.util.DamageSource;
 import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.util.Vec3;
@@ -154,8 +154,7 @@ final class GrugEntityAccess1710 implements GrugEntityAccess {
         AxisAlignedBB box =
                 AxisAlignedBB.getBoundingBox(
                         x - radius, y - radius, z - radius, x + radius, y + radius, z + radius);
-        for (Object entity :
-                ((World) level).getEntitiesWithinAABB(EntityLivingBase.class, box)) {
+        for (Object entity : ((World) level).getEntitiesWithinAABB(EntityLivingBase.class, box)) {
             if (!(entity instanceof EntityPlayer)) return entity;
         }
         return null;

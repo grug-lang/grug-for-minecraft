@@ -1,7 +1,7 @@
 # Block entity orientation (#2439): directions are 0 down, 1 up, 2 north, 3 south, 4 west, 5 east.
 export tick(ctx: TestTickContext) {
     # Only the a1 loader runs AE2's host functions so far.
-    if me.loader_name() == "a1.1.2_01-ornithe" or me.loader_name() == "smoketest" {
+    if me.loader_name() == "a1.1.2_01-ornithe" or me.loader_name() == "1.7.10-forge" or me.loader_name() == "smoketest" {
         _check(ctx)
     }
 }

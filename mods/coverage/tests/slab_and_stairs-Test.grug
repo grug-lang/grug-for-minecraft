@@ -2,7 +2,7 @@
 # player who places it (#2439).
 export tick(ctx: TestTickContext) {
     # Only the a1 loader is verified so far.
-    if me.loader_name() != "a1.1.2_01-ornithe" and me.loader_name() != "smoketest" {
+    if me.loader_name() != "a1.1.2_01-ornithe" and me.loader_name() != "1.7.10-forge" and me.loader_name() != "smoketest" {
         return
     }
 

@@ -1,7 +1,7 @@
 # The world, player and stack queries AE2 reads (#2439), and odd inputs to each.
 export tick(ctx: TestTickContext) {
     # Only the a1 loader runs these host functions so far.
-    if me.loader_name() == "a1.1.2_01-ornithe" or me.loader_name() == "smoketest" {
+    if me.loader_name() == "a1.1.2_01-ornithe" or me.loader_name() == "1.7.10-forge" or me.loader_name() == "smoketest" {
         _world(ctx)
         _stacks(ctx)
     }
