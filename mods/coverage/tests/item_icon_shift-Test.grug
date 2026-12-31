@@ -1,0 +1,12 @@
+# An icon export reads whether shift is held (#2439).
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" and me.loader_name() != "a1.1.2_01-ornithe" and me.loader_name() != "1.7.10-forge" {
+        return
+    }
+    tool: ItemStack = item_stack(item(resource_location("grug:coverage_tooltip_tool")), 0, 1)
+    plain: string = ctx.item_icon(tool)
+    ctx.set_shift_down(true)
+    held: string = ctx.item_icon(tool)
+    ctx.set_shift_down(false)
+    ctx.assert(plain != held, "Shift adds a layer.")
+}

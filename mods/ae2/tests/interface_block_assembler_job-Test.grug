@@ -1,0 +1,150 @@
+# The crafting chain (#2535, #2785, #2791): a CPU takes a request for bread, the interface block that
+# holds the wheat pattern pushes the three wheat and the plan into the molecular assembler beside it,
+# the assembler crafts and returns the bread to the interface, and the network receives it. An
+# assembler that already holds something takes no plan, and the wheat goes back to the network.
+step: number = 0
+grid: string = ""
+box: string = ""
+waited: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_controller")
+        level.place_block(x + 1, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x + 1, y, z)
+        ctx.clear_held_item(player)
+        level.place_block(x + 1, y + 1, z, "grug:me_drive")
+        drive: BlockEntity = level.get_block_entity(x + 1, y + 1, z).unwrap()
+        drive.set_item_in_slot(0, item(resource_location("grug:me_storage_cell_1k")), 1)
+        bag: Store = drive.get_item_stack_in_slot(0).unwrap().get_data()
+        _row(bag, "rows", "minecraft:wheat", 6)
+        level.place_block(x + 1, y, z + 1, "grug:me_creative_energy_cell")
+        level.place_block(x + 2, y, z, "grug:me_crafting_unit")
+        level.place_block(x + 3, y, z, "grug:me_crafting_storage_1k")
+        level.place_block(x + 1, y, z - 1, "grug:me_interface")
+        _pattern(level.get_block_entity(x + 1, y, z - 1).unwrap(), 9, 1)
+        level.place_block(x + 1, y, z - 2, "grug:me_molecular_assembler")
+        level.get_block_entity(x + 1, y, z - 2).unwrap().set_item_in_slot(4, item(resource_location("minecraft:stick")), 1)
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    assembler: BlockEntity = level.get_block_entity(x + 1, y, z - 2).unwrap()
+    if step == 1 {
+        node: number = _slot(store, level, x + 2, y, z)
+        if node < 0 or store.get_list_number("nodes", node, "active") == 0 or store.list_size("patterns") == 0 {
+            ctx.not_done()
+            return
+        }
+        grid = store.get_list_text("nodes", node, "grid")
+        box = _box(level, x + 2, y, z)
+        _request(store, grid, "minecraft:bread", 2)
+        step = 2
+        ctx.not_done()
+        return
+    }
+
+    if step == 2 {
+        waited = waited + 1
+        if waited < 40 {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(store.get_list_number(box, 0, "busy") == 1, "The job should wait for an assembler that can take it.")
+        ctx.assert(store.get_list_number(box, 0, "job_done") == 0, "A busy assembler should craft nothing for the job.")
+        ctx.assert(assembler.get_item_count_in_slot(0) == 0, "A busy assembler should be given no ingredients.")
+        assembler.take_item_from_slot(4, 1)
+        step = 3
+        ctx.not_done()
+        return
+    }
+
+    if store.get_list_number(box, 0, "busy") != 0 or _inventory(store, grid, "minecraft:bread") < 2 {
+        ctx.not_done()
+        return
+    }
+    ctx.assert(_inventory(store, grid, "minecraft:bread") == 2, "The network should receive exactly the two bread.")
+    ctx.assert(_inventory(store, grid, "minecraft:wheat") == 0, "The job should use all six wheat.")
+    ctx.assert(store.get_list_number(box, 0, "job_done") == 2, "The job should count both bread.")
+    ctx.assert(store.list_size("waiting") == 0, "Nothing should still be owed.")
+    ctx.assert(assembler.get_saved_number("plan_forced") == 0, "A finished plan should be cleared.")
+    ctx.assert(assembler.get_item_count_in_slot(9) == 0, "The bread should have left the assembler.")
+}
+
+local _pattern(holder: BlockEntity, slot: number, crafting: number) {
+    holder.set_item_in_slot(slot, item(resource_location("grug:me_encoded_pattern")), 1)
+    bag: Store = holder.get_item_stack_in_slot(slot).unwrap().get_data()
+    bag.set_number("crafting", crafting)
+    cell: number = 0
+    while cell < 9 {
+        row: number = bag.list_append("in")
+        if cell < 3 {
+            bag.set_list_item("in", row, "item", item(resource_location("minecraft:wheat")))
+            bag.set_list_number("in", row, "count", 1)
+        }
+        cell = cell + 1
+    }
+    _row(bag, "out", "minecraft:bread", 1)
+}
+
+local _row(bag: Store, list: string, name: string, count: number) {
+    row: number = bag.list_append(list)
+    bag.set_list_item(list, row, "item", item(resource_location(name)))
+    bag.set_list_number(list, row, "damage", 0)
+    bag.set_list_number(list, row, "count", count)
+}
+
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    key: string = String.concat("node/", level.dimension())
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_number(key) - 1
+}
+
+local _box(level: Level, x: number, y: number, z: number) string {
+    key: string = String.concat("cpu/", level.dimension())
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(z))
+}
+
+local _request(store: Store, of_grid: string, name: string, count: number) {
+    at: number = store.list_append("craft_request")
+    store.set_list_text("craft_request", at, "grid", of_grid)
+    store.set_list_item("craft_request", at, "item", item(resource_location(name)))
+    store.set_list_number("craft_request", at, "damage", 0)
+    store.set_list_number("craft_request", at, "count", count)
+    store.set_list_number("craft_request", at, "bus_side", 0)
+}
+
+local _inventory(store: Store, of_grid: string, name: string) number {
+    key: string = String.concat("inventory/", of_grid)
+    target: Item = item(resource_location(name))
+    total: number = 0
+    index: number = 0
+    while index < store.list_size(key) {
+        item_opt: Option[Item] = store.get_list_item(key, index, "item")
+        if item_opt.has() and equals(item_opt.unwrap(), target) {
+            total = total + store.get_list_number(key, index, "count")
+        }
+        index = index + 1
+    }
+    return total
+}

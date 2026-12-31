@@ -1,0 +1,28 @@
+# Covers Player.ray_trace's RayHit, Entity.health and TestTickContext.attack_entity.
+# The player looks south from half a block above the floor of the test's cell.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 10
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    ctx.set_player_position(x + 0.5, y - 1.12, z + 0.5)
+    ctx.set_player_rotation(0, 0)
+    ctx.clear_held_item(player)
+
+    level.place_block(x, y, z + 3, "minecraft:stone")
+    hit: RayHit = player.ray_trace(6).unwrap()
+    ctx.assert(hit.face() == 2, "A ray going south hits the north face.")
+    level.place_block(x, y, z + 3, "minecraft:air")
+
+    level.place_block(x, y - 1, z + 2, "minecraft:stone")
+    ctx.spawn_mob(level, "Pig", x + 0.5, y, z + 2.5)
+    pig: Entity = ctx.find_mob(level, x + 0.5, y, z + 2.5, 1).unwrap()
+    ctx.assert(player.ray_trace(6).unwrap().face() == -1, "An entity has no face.")
+    full: number = pig.health()
+    ctx.assert(full > 0, "A new pig is alive.")
+    ctx.attack_entity(player, pig)
+    ctx.assert(pig.health() == full - 1, "A fist does one damage.")
+}

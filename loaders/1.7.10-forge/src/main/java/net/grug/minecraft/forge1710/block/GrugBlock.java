@@ -5,35 +5,50 @@ import cpw.mods.fml.relauncher.SideOnly;
 
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.forge1710.block.entity.GrugBlockEntity;
+import net.grug.minecraft.forge1710.item.GrugItem1710;
 import net.grug.minecraft.grug.ExportFns;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugBlockData;
+import net.grug.minecraft.grug.GrugBlockEvents;
 import net.grug.minecraft.grug.GrugBlockFaces;
 import net.grug.minecraft.grug.GrugBlockUse;
 import net.grug.minecraft.grug.GrugBox;
+import net.grug.minecraft.grug.GrugBreakSpeed;
 import net.grug.minecraft.grug.GrugDeclarations;
 import net.grug.minecraft.grug.GrugDisplayTicks;
 import net.grug.minecraft.grug.GrugEntities;
 import net.grug.minecraft.grug.GrugEntityType;
 import net.grug.minecraft.grug.GrugGenerated;
+import net.grug.minecraft.grug.GrugHarvest;
+import net.grug.minecraft.grug.GrugHarvestDrops;
 import net.grug.minecraft.grug.GrugShape;
 import net.grug.minecraft.grug.GrugShapes;
+import net.grug.minecraft.grug.GrugSlabStairs;
+import net.grug.minecraft.gui.GrugShiftKey;
 import net.minecraft.block.BlockContainer;
 import net.minecraft.block.material.Material;
 import net.minecraft.client.renderer.texture.IIconRegister;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.entity.projectile.EntityArrow;
+import net.minecraft.init.Blocks;
 import net.minecraft.item.Item;
+import net.minecraft.item.ItemAxe;
+import net.minecraft.item.ItemPickaxe;
+import net.minecraft.item.ItemSpade;
 import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.IIcon;
 import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.util.Vec3;
+import net.minecraft.world.Explosion;
 import net.minecraft.world.IBlockAccess;
 import net.minecraft.world.World;
+import net.minecraftforge.common.util.ForgeDirection;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Random;
 
@@ -97,6 +112,187 @@ public class GrugBlock extends BlockContainer {
             this.setLightOpacity(0);
         }
         this.constructed = true;
+        // A slab or stair keeps the full light opacity the constructor gave it and takes its light
+        // from its neighbours, as the game's own slabs and stairs do.
+        if (data.slab || data.stairs) {
+            this.useNeighborBrightness = true;
+        }
+    }
+
+    // Forge's two hooks below are not in the unpatched class this loader compiles against, so they
+    // carry no @Override.
+
+    /** The declared light, or the larger one BlockEntity.set_light gave the block. */
+    public int getLightValue(IBlockAccess world, int x, int y, int z) {
+        TileEntity tile = world.getTileEntity(x, y, z);
+        int set = tile instanceof GrugBlockEntity ? ((GrugBlockEntity) tile).getLight() : 0;
+        return Math.max(getLightValue(), set);
+    }
+
+    /** A block with a signal of its own is read directly, even when it is a full cube. */
+    public boolean shouldCheckWeakPower(IBlockAccess world, int x, int y, int z, int side) {
+        TileEntity tile = world.getTileEntity(x, y, z);
+        if (tile instanceof GrugBlockEntity) {
+            for (int face = 0; face < 6; face++) {
+                if (((GrugBlockEntity) tile).getRedstoneOutput(face) > 0) {
+                    return false;
+                }
+            }
+        }
+        return isNormalCube();
+    }
+
+    @Override
+    public int isProvidingWeakPower(IBlockAccess world, int x, int y, int z, int side) {
+        TileEntity tile = world.getTileEntity(x, y, z);
+        // The side runs from the asker to this block, so the face asked is the opposite one.
+        return tile instanceof GrugBlockEntity
+                ? ((GrugBlockEntity) tile).getRedstoneOutput(side ^ 1)
+                : 0;
+    }
+
+    /** A slab or stair is solid only on the faces its shape fills. */
+    public boolean isSideSolid(IBlockAccess world, int x, int y, int z, ForgeDirection side) {
+        if (!isSlabOrStairs()) {
+            return isNormalCube();
+        }
+        int metadata = world.getBlockMetadata(x, y, z);
+        return isSlab()
+                ? GrugSlabStairs.slabSideSolid(metadata, side.ordinal())
+                : GrugSlabStairs.stairSideSolid(metadata, side.ordinal());
+    }
+
+    /** Whether the block is shaped by set_slab or set_stairs. */
+    public boolean isSlabOrStairs() {
+        GrugBlockData data = blockData();
+        return data.slab || data.stairs;
+    }
+
+    /** Whether the block is a half block, declared by set_slab. */
+    public boolean isSlab() {
+        return blockData().slab;
+    }
+
+    /** The boxes of the slab or stair at a position, in block-local coordinates. */
+    public List<GrugBox> slabOrStairBoxes(IBlockAccess world, int x, int y, int z) {
+        int metadata = world.getBlockMetadata(x, y, z);
+        if (isSlab()) {
+            return Collections.singletonList(GrugSlabStairs.slabBox(metadata));
+        }
+        return GrugSlabStairs.stairBoxes(
+                metadata,
+                (dx, dz) -> {
+                    net.minecraft.block.Block other = world.getBlock(x + dx, y, z + dz);
+                    return other instanceof GrugBlock && ((GrugBlock) other).blockData().stairs
+                            ? world.getBlockMetadata(x + dx, y, z + dz)
+                            : -1;
+                });
+    }
+
+    /**
+     * Sets a slab's bounds to its half before the game renders or targets it. Every other block
+     * keeps the bounds it has.
+     */
+    @Override
+    public void setBlockBoundsBasedOnState(IBlockAccess world, int x, int y, int z) {
+        if (!constructed || !isSlab()) {
+            super.setBlockBoundsBasedOnState(world, x, y, z);
+            return;
+        }
+        GrugBox box = GrugSlabStairs.slabBox(world.getBlockMetadata(x, y, z));
+        setRenderBounds(box.x1(), box.y1(), box.z1(), box.x2(), box.y2(), box.z2());
+    }
+
+    /**
+     * The drop an explosion is about to make, held until {@link #onBlockDestroyedByExplosion}
+     * decides it.
+     */
+    private int explodedMetadata = -1;
+
+    /** A doubled slab drops the two it was made of. */
+    @Override
+    public void dropBlockAsItemWithChance(
+            World world, int x, int y, int z, int metadata, float chance, int fortune) {
+        // Only an explosion drops at a chance below one.
+        if (chance < 1.0F && GrugBlockEvents.declared("exploded")) {
+            explodedMetadata = metadata;
+            return;
+        }
+        grugDrop(world, x, y, z, metadata, chance, fortune);
+    }
+
+    /** A block that ran its exploded export drops nothing, and any other drops now. */
+    @Override
+    public void onBlockDestroyedByExplosion(World world, int x, int y, int z, Explosion explosion) {
+        super.onBlockDestroyedByExplosion(world, x, y, z, explosion);
+        int metadata = explodedMetadata;
+        explodedMetadata = -1;
+        if (!GrugBlockEvents.exploded(blockFileId, world, x, y, z) && metadata >= 0) {
+            grugDrop(world, x, y, z, metadata, 1.0F / explosion.explosionSize, 0);
+        }
+    }
+
+    private void grugDrop(
+            World world, int x, int y, int z, int metadata, float chance, int fortune) {
+        super.dropBlockAsItemWithChance(world, x, y, z, metadata, chance, fortune);
+        grugHarvest(world, x, y, z, chance);
+        if (isSlab() && metadata == GrugSlabStairs.DOUBLE_SLAB) {
+            super.dropBlockAsItemWithChance(world, x, y, z, metadata, chance, fortune);
+        }
+    }
+
+    /**
+     * Drops what the {@code harvest} export says, on the calls that drop this block's items: a
+     * player's harvest, and an explosion with the chance it gives each drop.
+     */
+    private void grugHarvest(World world, int x, int y, int z, float chance) {
+        if (world.isRemote || !GrugHarvestDrops.declared()) return;
+        for (Object drop : GrugHarvestDrops.run(this.blockFileId, world, x, y, z)) {
+            if (world.rand.nextFloat() > chance) continue;
+            dropBlockAsItem(world, x, y, z, (ItemStack) drop);
+        }
+    }
+
+    /** Runs the block's projectile_hit export for an arrow that touched the block. */
+    @Override
+    public void onEntityCollidedWithBlock(World world, int x, int y, int z, Entity entity) {
+        super.onEntityCollidedWithBlock(world, x, y, z, entity);
+        if (entity instanceof EntityArrow && !world.isRemote) {
+            GrugBlockEvents.projectileHit(blockFileId, world, x, y, z, entity.isBurning());
+        }
+    }
+
+    /** The block's can_place export may refuse the cell. */
+    @Override
+    public boolean canPlaceBlockOnSide(World world, int x, int y, int z, int side) {
+        return super.canPlaceBlockOnSide(world, x, y, z, side)
+                && GrugBlockEvents.canPlace(blockFileId, world, x, y, z, side);
+    }
+
+    /** Lets the {@code break_speed} export change how fast a player mines this block. */
+    @Override
+    public float getPlayerRelativeBlockHardness(
+            EntityPlayer player, World world, int x, int y, int z) {
+        float progress = super.getPlayerRelativeBlockHardness(player, world, x, y, z);
+        float hardness = getBlockHardness(world, x, y, z);
+        if (progress <= 0 || hardness <= 0) {
+            return progress;
+        }
+        double speed = progress * hardness * (player.canHarvestBlock(this) ? 30.0 : 100.0);
+        return (float) (progress * grugBreakSpeed(player, speed) / speed);
+    }
+
+    /** The speed the export leaves a player mining at, from the speed the game worked out. */
+    public double grugBreakSpeed(EntityPlayer player, double speed) {
+        return GrugBreakSpeed.run(this.blockFileId, player, speed, grugHarvestLevel(player));
+    }
+
+    /** The held pickaxe's harvest level, or -1, read off what the game lets it mine. */
+    private static int grugHarvestLevel(EntityPlayer player) {
+        if (player.canHarvestBlock(Blocks.obsidian)) return 3;
+        if (player.canHarvestBlock(Blocks.diamond_ore)) return 2;
+        if (player.canHarvestBlock(Blocks.iron_ore)) return 1;
+        return player.canHarvestBlock(Blocks.stone) ? 0 : -1;
     }
 
     /**
@@ -122,7 +318,7 @@ public class GrugBlock extends BlockContainer {
     public boolean isOpaqueCube() {
         if (!constructed) return true;
         GrugBlockData data = GrugDeclarations.blockDataByFileId.get(this.blockFileId);
-        return data == null || !data.seeThrough();
+        return data == null || (!data.slab && !data.stairs && !data.seeThrough());
     }
 
     /**
@@ -134,7 +330,7 @@ public class GrugBlock extends BlockContainer {
     public boolean renderAsNormalBlock() {
         if (!constructed) return true;
         GrugBlockData data = GrugDeclarations.blockDataByFileId.get(this.blockFileId);
-        return data == null || !data.seeThrough();
+        return data == null || (!data.slab && !data.stairs && !data.seeThrough());
     }
 
     /** Whether the block draws its own geometry, declared by set_custom_render. */
@@ -193,7 +389,7 @@ public class GrugBlock extends BlockContainer {
      */
     @Override
     public int getRenderType() {
-        if (drawsCustomGeometry() && grugRenderId >= 0) {
+        if ((drawsCustomGeometry() || isSlabOrStairs()) && grugRenderId >= 0) {
             return grugRenderId;
         }
         return 0;
@@ -344,6 +540,57 @@ public class GrugBlock extends BlockContainer {
     }
 
     /**
+     * The drop after a player broke the block. The game calls this only when the block's material
+     * lets the player harvest it, and a block that declared set_harvest_tool also asks for that
+     * tool class at that level. Only the vanilla tool classes count: the jar this loader compiles
+     * against has none of Forge's tool class additions.
+     */
+    @Override
+    public void harvestBlock(World world, EntityPlayer player, int x, int y, int z, int metadata) {
+        GrugBlockData data = blockData();
+        ItemStack stack = player.inventory.getCurrentItem();
+        Item held = stack == null ? null : stack.getItem();
+        if (GrugHarvest.allows(data, toolClass(held), level -> reaches(held, level))) {
+            super.harvestBlock(world, player, x, y, z, metadata);
+        }
+    }
+
+    private static String toolClass(Item held) {
+        if (held instanceof ItemPickaxe) return "pickaxe";
+        if (held instanceof ItemAxe) return "axe";
+        if (held instanceof ItemSpade) return "shovel";
+        return held instanceof GrugItem1710 ? ((GrugItem1710) held).toolClass() : null;
+    }
+
+    /** A tool's harvest level is what the vanilla blocks it can mine say it is. */
+    private static boolean reaches(Item held, int level) {
+        return level <= 3
+                && held.canItemHarvestBlock(
+                        level == 3
+                                ? Blocks.obsidian
+                                : level == 2 ? Blocks.diamond_ore : Blocks.iron_ore);
+    }
+
+    /** The metadata a player's placement starts with: the clicked face, if the block asked. */
+    @Override
+    public int onBlockPlaced(
+            World world,
+            int x,
+            int y,
+            int z,
+            int side,
+            float hitX,
+            float hitY,
+            float hitZ,
+            int metadata) {
+        GrugBlockData data = blockData();
+        if (data.faceMetadata) return side;
+        if (data.slab) return GrugSlabStairs.slabPlacement(side, hitY);
+        if (data.stairs) return GrugSlabStairs.upsideDownBit(side, hitY);
+        return super.onBlockPlaced(world, x, y, z, side, hitX, hitY, hitZ, metadata);
+    }
+
+    /**
      * Calls the block's {@code placed} export after a player placed it. The item's placement calls
      * this once the block, its metadata and its tile are in the world, so the export reads a
      * finished block. A remote world is skipped, because a joined client's world only mirrors the
@@ -353,6 +600,15 @@ public class GrugBlock extends BlockContainer {
     public void onBlockPlacedBy(
             World world, int x, int y, int z, EntityLivingBase placer, ItemStack stack) {
         super.onBlockPlacedBy(world, x, y, z, placer, stack);
+        if (blockData().stairs) {
+            int upsideDown = world.getBlockMetadata(x, y, z) & GrugSlabStairs.UPSIDE_DOWN;
+            world.setBlockMetadataWithNotify(
+                    x, y, z, upsideDown | GrugSlabStairs.stairFacing(placer.rotationYaw), 2);
+        }
+        TileEntity tile = world.getTileEntity(x, y, z);
+        if (stack.hasDisplayName() && tile instanceof GrugBlockEntity) {
+            ((GrugBlockEntity) tile).setCustomName(stack.getDisplayName());
+        }
         if (world.isRemote || !(placer instanceof EntityPlayer)) {
             return;
         }
@@ -362,6 +618,23 @@ public class GrugBlock extends BlockContainer {
                     long worldId = GrugEntities.addEntity(GrugEntityType.Level, world);
                     long playerId = GrugEntities.addEntity(GrugEntityType.Player, placer);
                     ExportFns.Block_placed(blockHandle, worldId, x, y, z, playerId);
+                });
+    }
+
+    /** Hands one screen press to the block's {@code gui_button} export. */
+    public void grugGuiButton(
+            World world, int x, int y, int z, EntityPlayer player, String press, boolean shift) {
+        GrugEntities.runBlockExport(
+                this.blockFileId,
+                blockHandle -> {
+                    long worldId = GrugEntities.addEntity(GrugEntityType.Level, world);
+                    long playerId = GrugEntities.addEntity(GrugEntityType.Player, player);
+                    GrugShiftKey.heldAtPress = shift;
+                    try {
+                        ExportFns.Block_gui_button(blockHandle, worldId, x, y, z, playerId, press);
+                    } finally {
+                        GrugShiftKey.heldAtPress = false;
+                    }
                 });
     }
 
@@ -435,13 +708,23 @@ public class GrugBlock extends BlockContainer {
     @SuppressWarnings("rawtypes")
     public void addCollisionBoxesToList(
             World world, int x, int y, int z, AxisAlignedBB mask, List boxes, Entity entity) {
+        if (isSlabOrStairs()) {
+            addBoxes(x, y, z, mask, boxes, slabOrStairBoxes(world, x, y, z));
+            return;
+        }
         GrugShape shape = shapeAt(world, x, y, z);
         if (shape == null) {
             super.addCollisionBoxesToList(world, x, y, z, mask, boxes, entity);
             return;
         }
 
-        for (GrugBox box : shape.collision()) {
+        addBoxes(x, y, z, mask, boxes, shape.collision());
+    }
+
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    private static void addBoxes(
+            int x, int y, int z, AxisAlignedBB mask, List boxes, List<GrugBox> added) {
+        for (GrugBox box : added) {
             AxisAlignedBB collisionBox =
                     AxisAlignedBB.getBoundingBox(
                             x + box.x1(),
@@ -462,6 +745,9 @@ public class GrugBlock extends BlockContainer {
      */
     @Override
     public AxisAlignedBB getSelectedBoundingBoxFromPool(World world, int x, int y, int z) {
+        if (isSlab()) {
+            return union(x, y, z, slabOrStairBoxes(world, x, y, z));
+        }
         GrugShape shape = shapeAt(world, x, y, z);
         if (shape == null) {
             return super.getSelectedBoundingBoxFromPool(world, x, y, z);
@@ -476,6 +762,9 @@ public class GrugBlock extends BlockContainer {
      */
     @Override
     public AxisAlignedBB getCollisionBoundingBoxFromPool(World world, int x, int y, int z) {
+        if (isSlab()) {
+            return union(x, y, z, slabOrStairBoxes(world, x, y, z));
+        }
         GrugShape shape = shapeAt(world, x, y, z);
         if (shape == null) {
             return super.getCollisionBoundingBoxFromPool(world, x, y, z);
@@ -492,6 +781,10 @@ public class GrugBlock extends BlockContainer {
     @Override
     public MovingObjectPosition collisionRayTrace(
             World world, int x, int y, int z, Vec3 start, Vec3 end) {
+        if (blockData().untargetable) return null;
+        if (isSlabOrStairs()) {
+            return nearestHit(world, x, y, z, start, end);
+        }
         GrugShape shape = shapeAt(world, x, y, z);
         if (shape == null) {
             return super.collisionRayTrace(world, x, y, z, start, end);
@@ -516,6 +809,27 @@ public class GrugBlock extends BlockContainer {
         } finally {
             this.setBlockBounds(0.0F, 0.0F, 0.0F, 1.0F, 1.0F, 1.0F);
         }
+    }
+
+    /** The nearest hit of the ray against any box of the slab or stair, as the game's stairs do. */
+    private MovingObjectPosition nearestHit(
+            World world, int x, int y, int z, Vec3 start, Vec3 end) {
+        MovingObjectPosition nearest = null;
+        try {
+            for (GrugBox box : slabOrStairBoxes(world, x, y, z)) {
+                setRenderBounds(box.x1(), box.y1(), box.z1(), box.x2(), box.y2(), box.z2());
+                MovingObjectPosition hit = super.collisionRayTrace(world, x, y, z, start, end);
+                if (hit != null
+                        && (nearest == null
+                                || start.squareDistanceTo(hit.hitVec)
+                                        < start.squareDistanceTo(nearest.hitVec))) {
+                    nearest = hit;
+                }
+            }
+        } finally {
+            setRenderBounds(0.0, 0.0, 0.0, 1.0, 1.0, 1.0);
+        }
+        return nearest;
     }
 
     /**
@@ -543,5 +857,17 @@ public class GrugBlock extends BlockContainer {
         }
         return AxisAlignedBB.getBoundingBox(
                 x + minX, y + minY, z + minZ, x + maxX, y + maxY, z + maxZ);
+    }
+
+    /**
+     * Forge's own question of whether a placement may take this block's cell. The jar compiled
+     * against has none of Forge's additions, so nothing here says {@code @Override}.
+     */
+    public boolean isReplaceable(IBlockAccess world, int x, int y, int z) {
+        return blockData().replaceable;
+    }
+
+    public boolean replaceable() {
+        return blockData().replaceable;
     }
 }

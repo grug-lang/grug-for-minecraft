@@ -16,4 +16,5 @@ export tick(ctx: TestTickContext) {
 
     be: BlockEntity = block_opt.unwrap()
     ctx.assert(be.get_saved_number("inited") == 1, "init() had not run by the time the block was placed on this loader.")
+    ctx.assert(ctx.get_store().get_number("block_entity_init") == 1, "A block entity should answer the mod's store.")
 }

@@ -1,0 +1,45 @@
+# BlockEnergyCell.getCheckedSubBlocks lists a full copy, AEBaseItemBlockChargeable's power goes into
+# the placed tile, and a wrench dismantle (SettingsFrom.DISMANTLE_ITEM) keeps it on the dropped item.
+step: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        _place(ctx, level, x, y, z, player)
+        step = 1
+        ctx.not_done()
+        return
+    }
+    if not level.is_air(x, y + 1, z) {
+        ctx.not_done()
+        return
+    }
+    dropped: ItemEntity = level.find_item_entity(x, y + 1, z, 2).unwrap()
+    power: number = dropped.stack().get_data().get_number("internalCurrentPower")
+    ctx.assert(power == 120000.0, "A dismantled cell keeps its power on the item.")
+}
+
+local _place(ctx: TestTickContext, level: Level, x: number, y: number, z: number, player: Player) {
+    cell: Item = item(resource_location("grug:me_energy_cell"))
+    charged: ItemStack = ctx.get_listed_stack(cell, 0).unwrap()
+    ctx.assert(charged.get_data().get_number("internalCurrentPower") == 200000.0, "A normal cell lists a full copy.")
+    dense: ItemStack = ctx.get_listed_stack(item(resource_location("grug:me_dense_energy_cell")), 0).unwrap()
+    ctx.assert(dense.get_data().get_number("internalCurrentPower") == 1600000.0, "A dense cell lists a full copy.")
+
+    level.place_block(x, y, z, "minecraft:stone")
+    ctx.set_held_item(player, cell)
+    player.get_held_stack().unwrap().get_data().set_number("internalCurrentPower", 120000.0)
+    ctx.use_block_face(level, x, y, z, 1)
+    placed: BlockEntity = level.get_block_entity(x, y + 1, z).unwrap()
+    ctx.assert(placed.get_saved_number("internalCurrentPower") == 120000.0, "A placed cell takes the item's power.")
+
+    ctx.set_held_item(player, item(resource_location("grug:me_certus_quartz_wrench")))
+    ctx.set_sneaking(player, true)
+    ctx.use_block_face(level, x, y + 1, z, 1)
+}

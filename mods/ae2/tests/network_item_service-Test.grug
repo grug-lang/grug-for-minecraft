@@ -1,0 +1,139 @@
+# GridStorageCache.getItemInventoryHandler and NetworkInventoryHandler's priority order, from Applied
+# Energistics 2 rv3-beta-6 (#2439). A drive holding a 1k cell with 10 cobblestone publishes the
+# grid's item inventory as 10 cobblestone, and an extraction request of 4 returns 4 and leaves 6 in
+# the cell. With a chest holding 20 dirt at priority 0, a drive at priority 10 and a second drive at
+# priority 20, an insertion of dirt fills the priority-10 drive first and then the priority-20 drive:
+# NetworkInventoryHandler iterates its priority map, which is sorted descending, so the higher
+# priority is visited first for both insertion and extraction.
+step: number = 0
+grid: string = ""
+first: number = 0
+second: number = 0
+chest: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_controller")
+        level.place_block(x + 1, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_white")))
+        ctx.use_block(level, x + 1, y, z)
+        level.place_block(x + 1, y + 1, z, "grug:me_drive")
+        level.place_block(x + 1, y, z + 1, "grug:me_chest")
+        level.place_block(x + 2, y, z, "grug:me_drive")
+        level.place_block(x, y, z + 1, "grug:me_creative_energy_cell")
+        drive: BlockEntity = level.get_block_entity(x + 1, y + 1, z).unwrap()
+        drive.set_saved_number("priority", 10)
+        drive.set_item_in_slot(0, item(resource_location("grug:me_storage_cell_1k")), 1)
+        _fill(drive, 0, "minecraft:cobblestone", 10)
+        other: BlockEntity = level.get_block_entity(x + 2, y, z).unwrap()
+        other.set_item_in_slot(0, item(resource_location("grug:me_storage_cell_1k")), 1)
+        box: BlockEntity = level.get_block_entity(x + 1, y, z + 1).unwrap()
+        box.set_saved_number("priority", 0)
+        box.set_item_in_slot(1, item(resource_location("grug:me_storage_cell_1k")), 1)
+        _fill(box, 1, "minecraft:dirt", 20)
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        grid = _grid(store, level, x + 1, y, z)
+        ctx.assert(String.length(grid) > 0, "The placed nodes should form a grid.")
+        step = 2
+        ctx.not_done()
+    } else if step == 2 {
+        key: string = String.concat("grid/", grid)
+        if store.get_list_number(key, 0, "ticks_until_ready") > 0 {
+            ctx.not_done()
+        } else {
+            inventory: string = String.concat("inventory/", grid)
+            ctx.assert(_count(store, inventory, "minecraft:cobblestone") == 10, "The grid should report 10 cobblestone.")
+            ctx.assert(_count(store, inventory, "minecraft:dirt") == 20, "The grid should report 20 dirt.")
+            first = _node(store, level, x + 1, y + 1, z)
+            second = _node(store, level, x + 2, y, z)
+            chest = _node(store, level, x + 1, y, z + 1)
+            _request(store, grid, "minecraft:cobblestone", 4, 1, 1)
+            step = 3
+            ctx.not_done()
+        }
+    } else if step == 3 {
+        ctx.assert(store.get_list_number("request_result", 0, "extracted") == 4, "An extraction of 4 should return 4.")
+        ctx.assert(_count(store, _cell(first), "minecraft:cobblestone") == 6, "The drive's cell should keep 6 cobblestone.")
+        _request(store, grid, "minecraft:dirt", 5, 0, 1)
+        step = 4
+        ctx.not_done()
+    } else if step == 4 {
+        ctx.assert(store.get_list_number("request_result", 0, "inserted") == 5, "The dirt should fit in the priority-10 drive.")
+        ctx.assert(_count(store, _cell(first), "minecraft:dirt") == 5, "The priority-10 drive should take the first dirt.")
+        level.get_block_entity(x + 2, y, z).unwrap().set_saved_number("priority", 20)
+        _request(store, grid, "minecraft:dirt", 5, 0, 2)
+        step = 5
+        ctx.not_done()
+    } else {
+        ctx.assert(store.get_list_number("request_result", 0, "inserted") == 5, "The second dirt should fit in the priority-20 drive.")
+        ctx.assert(_count(store, _cell(second), "minecraft:dirt") == 5, "The priority-20 drive should take the second dirt.")
+        ctx.assert(_count(store, _cell(first), "minecraft:dirt") == 5, "The priority-10 drive should keep only the first dirt.")
+        ctx.assert(_count(store, _cell(chest), "minecraft:dirt") == 20, "The priority-0 chest should take none of the inserted dirt.")
+    }
+}
+
+# Gives the cell in that inventory slot one type of that many items.
+local _fill(entity: BlockEntity, slot: number, name: string, count: number) {
+    bag: Store = entity.get_item_stack_in_slot(slot).unwrap().get_data()
+    bag.remove("rows")
+    row: number = bag.list_append("rows")
+    bag.set_list_item("rows", row, "item", item(resource_location(name)))
+    bag.set_list_number("rows", row, "damage", 0)
+    bag.set_list_number("rows", row, "count", count)
+}
+
+# Posts one item-service request for the root to answer on its next tick.
+local _request(store: Store, id: string, name: string, count: number, extract: number, tag: number) {
+    at: number = store.list_append("request")
+    store.set_list_text("request", at, "grid", id)
+    store.set_list_item("request", at, "item", item(resource_location(name)))
+    store.set_list_number("request", at, "damage", 0)
+    store.set_list_number("request", at, "count", count)
+    store.set_list_number("request", at, "extract", extract)
+    store.set_list_number("request", at, "tag", tag)
+}
+
+# How many of that item a row list holds, summing the rows of one item and damage.
+local _cell(node: number) string {
+    key: string = String.concat("cell/", String.from_number(node))
+    return String.concat(key, "/0")
+}
+
+local _count(store: Store, key: string, name: string) number {
+    total: number = 0
+    index: number = 0
+    count: number = store.list_size(key)
+    while index < count {
+        item_opt: Option[Item] = store.get_list_item(key, index, "item")
+        if item_opt.has() and equals(item_opt.unwrap(), item(resource_location(name))) {
+            total = total + store.get_list_number(key, index, "count")
+        }
+        index = index + 1
+    }
+    return total
+}
+
+local _node(store: Store, level: Level, x: number, y: number, z: number) number {
+    key: string = String.concat("node/", level.dimension())
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_number(key) - 1
+}
+
+local _grid(store: Store, level: Level, x: number, y: number, z: number) string {
+    return store.get_list_text("nodes", _node(store, level, x, y, z), "grid")
+}

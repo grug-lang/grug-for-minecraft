@@ -1,0 +1,64 @@
+# The security terminal's permission map (#2439), from Applied Energistics 2 rv3-beta-6.
+# TileSecurity.readPermissions walks its stored biometric cards, adds each card's profile with that
+# card's permission bits, and adds the network owner with every permission. SecurityInventory.canAccept
+# refuses a card whose profile is the owner or is already stored, so a duplicate profile contributes
+# once and the owner's own card is not listed twice. The enum order is INJECT, EXTRACT, CRAFT, BUILD,
+# SECURITY, so a card with INJECT and SECURITY is 1 + 16 = 17 and the owner is 31. The node pays
+# TileSecurity's 2 AE/tick idle draw.
+step: number = 0
+node: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_security_terminal")
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        box: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        node = box.get_saved_number("node_slot") - 1
+        if node < 0 {
+            ctx.not_done()
+        } else {
+            box.set_saved_string("owner", "alice")
+            _card(box, 1, "bob", 1, 0, 0, 0, 1)
+            _card(box, 2, "bob", 0, 0, 1, 0, 0)
+            _card(box, 3, "alice", 0, 0, 0, 1, 0)
+            step = 2
+            ctx.not_done()
+        }
+    } else {
+        key: string = String.concat("security_perm/", String.from_number(node))
+        if store.list_size(key) != 2 {
+            ctx.assert(false, "The map should hold the one stored card and the owner, not the duplicate or the owner's card.")
+        } else {
+            ctx.assert(store.get_list_text(key, 0, "player") == "bob", "The stored card should come first.")
+            ctx.assert(store.get_list_number(key, 0, "mask") == 17, "Bob should hold INJECT and SECURITY only.")
+            ctx.assert(store.get_list_text(key, 1, "player") == "alice", "The owner should be last.")
+            ctx.assert(store.get_list_number(key, 1, "mask") == 31, "The owner should hold every permission.")
+            ctx.assert(store.get_number(String.concat("idle/", String.from_number(node))) == 2, "The terminal should draw 2 AE/tick.")
+        }
+    }
+}
+
+# Puts a biometric card with a profile and five permission flags in a slot and writes its item data.
+local _card(box: BlockEntity, slot: number, name: string, inject: number, extract: number, craft: number, build: number, security: number) {
+    box.set_item_in_slot(slot, item(resource_location("grug:me_biometric_card")), 1)
+    stack: ItemStack = box.get_item_stack_in_slot(slot).unwrap()
+    bag: Store = stack.get_data()
+    if bag.list_size("profile") == 0 {
+        bag.list_append("profile")
+    }
+    bag.set_list_text("profile", 0, "name", name)
+    bag.set_number("INJECT", inject)
+    bag.set_number("EXTRACT", extract)
+    bag.set_number("CRAFT", craft)
+    bag.set_number("BUILD", build)
+    bag.set_number("SECURITY", security)
+}

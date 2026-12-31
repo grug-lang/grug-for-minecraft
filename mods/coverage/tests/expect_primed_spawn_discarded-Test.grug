@@ -1,0 +1,15 @@
+# A discarded primed block is not spawned (#2439).
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" and me.loader_name() != "a1.1.2_01-ornithe" and me.loader_name() != "1.7.10-forge" {
+        return
+    }
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    primed: PrimedBlock = primed_block(ctx.get_client_level(), "grug:coverage_block", x, y + 20, z, 1000)
+    primed.discard()
+    ctx.expect_error("PrimedBlock.spawn: it is already spawned or discarded")
+    primed.spawn()
+}

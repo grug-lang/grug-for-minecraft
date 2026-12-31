@@ -1,0 +1,52 @@
+{
+    "parent": "minecraft:block/block",
+    "textures": {
+        "up": "grug:block/block_quartz_growth_accelerator_on",
+        "down": "grug:block/block_quartz_growth_accelerator_on",
+        "north": "grug:block/block_quartz_growth_accelerator_side_on",
+        "south": "grug:block/block_quartz_growth_accelerator_side_on",
+        "west": "grug:block/block_quartz_growth_accelerator_side_on",
+        "east": "grug:block/block_quartz_growth_accelerator_side_on",
+        "particle": "grug:block/block_quartz_growth_accelerator_on"
+    },
+    "elements": [
+        {
+            "from": [
+                0,
+                0,
+                0
+            ],
+            "to": [
+                16,
+                16,
+                16
+            ],
+            "faces": {
+                "down": {
+                    "texture": "#down",
+                    "cullface": "down"
+                },
+                "up": {
+                    "texture": "#up",
+                    "cullface": "up"
+                },
+                "north": {
+                    "texture": "#north",
+                    "cullface": "north"
+                },
+                "south": {
+                    "texture": "#south",
+                    "cullface": "south"
+                },
+                "west": {
+                    "texture": "#west",
+                    "cullface": "west"
+                },
+                "east": {
+                    "texture": "#east",
+                    "cullface": "east"
+                }
+            }
+        }
+    ]
+}

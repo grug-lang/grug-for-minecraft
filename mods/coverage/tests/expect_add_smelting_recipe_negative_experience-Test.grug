@@ -1,0 +1,6 @@
+export tick(ctx: TestTickContext) {
+    input: Item = item(resource_location("minecraft:stick"))
+
+    ctx.expect_error("add_smelting_recipe: The experience has to be at least 0, and was -1.")
+    add_smelting_recipe(input, 0, item_stack(input, 0, 1), -1.0)
+}

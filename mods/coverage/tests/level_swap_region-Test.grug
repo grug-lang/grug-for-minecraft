@@ -1,0 +1,25 @@
+# A store takes a cuboid and leaves air, gives it back on the second swap, and refuses a cuboid of
+# another size (#2439).
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    bag: Store = item_stack(item(resource_location("minecraft:stick")), 0, 1).get_data()
+    level.place_block(x, y, z, "minecraft:stone")
+    level.place_block(x + 1, y, z, "minecraft:chest")
+
+    ctx.assert(level.swap_region(bag, 2, 1, 1, x, y, z), "An empty store should take the region.")
+    ctx.assert(level.get_block(x, y, z) == "minecraft:air", "The taken region should leave air.")
+    ctx.assert(bag.list_size("blocks") == 2, "The store should hold both positions.")
+    ctx.assert(bag.get_number("size_x") == 2 and bag.get_number("size_y") == 1 and bag.get_number("size_z") == 1, "The store should record the size.")
+    ctx.assert(not level.swap_region(bag, 1, 1, 1, x, y, z), "A store of another size should be refused.")
+
+    ctx.assert(level.swap_region(bag, 2, 1, 1, x, y, z), "A store of the same size should swap back.")
+    ctx.assert(level.get_block(x, y, z) == "minecraft:stone", "The stone should come back.")
+    ctx.assert(level.get_block(x + 1, y, z) == "minecraft:chest", "The chest should come back.")
+    ctx.assert(bag.get_list_text("blocks", 0, "block") == "minecraft:air", "The store should now hold the air.")
+    level.place_block(x, y, z, "minecraft:air")
+    level.place_block(x + 1, y, z, "minecraft:air")
+}

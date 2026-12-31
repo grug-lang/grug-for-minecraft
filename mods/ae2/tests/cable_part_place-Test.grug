@@ -1,0 +1,41 @@
+# PartPlacement.place (#2439), from Applied Energistics 2 rv3-beta-6: a part clicked onto another
+# block's face places the cable bus in the cell in front of it. A cable takes the centre, and a side
+# part faces the block that was clicked.
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    level.place_block(x, y, z, "minecraft:stone")
+
+    # The top of the stone: the bus appears above it, holding the cable.
+    ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+    ctx.use_block_face(level, x, y, z, 1)
+    ctx.assert(level.get_block(x, y + 1, z) == "grug:me_cable_bus", "A cable clicked onto a block should place the bus.")
+    cable: BlockEntity = level.get_block_entity(x, y + 1, z).unwrap()
+    ctx.assert(cable.get_saved_list_size("parts") == 1, "The new bus should hold the cable.")
+    ctx.assert(cable.get_saved_list_number("parts", 0, "side") == 6, "A cable takes the centre.")
+
+    # The east face: an import bus in the new bus faces back west at the stone.
+    ctx.set_held_item(player, item(resource_location("grug:me_import_bus")))
+    ctx.use_block_face(level, x, y, z, 5)
+    side_bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+    ctx.assert(side_bus.get_saved_list_size("parts") == 1, "The new bus should hold the part.")
+    ctx.assert(side_bus.get_saved_list_number("parts", 0, "side") == 4, "A side part faces the clicked block.")
+
+    # A cell that already holds a bus takes the part without a new block.
+    ctx.set_held_item(player, item(resource_location("grug:me_export_bus")))
+    ctx.use_block_face(level, x, y, z, 1)
+    ctx.assert(cable.get_saved_list_size("parts") == 2, "An existing bus should take the part.")
+    ctx.assert(cable.get_saved_list_number("parts", 1, "side") == 0, "The part faces down at the stone.")
+
+    # A cell holding anything else leaves the click alone.
+    level.place_block(x, y, z - 1, "minecraft:dirt")
+    ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+    ctx.use_block_face(level, x, y, z, 2)
+    ctx.assert(level.get_block(x, y, z - 1) == "minecraft:dirt", "A part should not replace a block.")
+}

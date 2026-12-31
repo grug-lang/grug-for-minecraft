@@ -1,0 +1,7 @@
+# A button's position has to be finite (#2803).
+export tick(ctx: TestTickContext) {
+    layout: GUI = gui(r"assets/grug/textures/gui/crafting.png")
+
+    ctx.expect_error("GUI.add_button: The position has to be finite")
+    layout.add_button("b", "B", 0, Math.cosh(1000), 20, 20)
+}

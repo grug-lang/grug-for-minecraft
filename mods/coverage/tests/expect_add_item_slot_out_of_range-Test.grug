@@ -1,0 +1,6 @@
+export tick(ctx: TestTickContext) {
+    layout: GUI = gui(r"assets/grug/textures/gui/crafting.png")
+
+    ctx.expect_error("GUI.add_item_slot: The slot has to be a whole number from 0 to 127, and was 0.5.")
+    layout.add_item_slot("cards", 0.5, 8, 8)
+}

@@ -1,0 +1,34 @@
+# The cell slots of the ME Drive and ME Chest take storage cells only, one each, as ContainerDrive's
+# and ContainerChest's restricted slots do in AE2 rv3-beta-6.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+    dirt: Item = item(resource_location("minecraft:dirt"))
+    cell: Item = item(resource_location("grug:me_storage_cell_1k"))
+
+    level.place_block(x, y, z, "grug:me_drive")
+    ctx.use_block(level, x, y, z)
+    ctx.set_carried_item(dirt)
+    ctx.click_screen(ctx.gui_left() + 79, ctx.gui_top() + 22, 0)
+    drive: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    ctx.assert(drive.get_item_count_in_slot(0) == 0, "A drive slot should refuse dirt.")
+    ctx.set_carried_item(cell)
+    ctx.click_screen(ctx.gui_left() + 79, ctx.gui_top() + 22, 0)
+    ctx.assert(drive.get_item_count_in_slot(0) == 1, "A drive slot should take a storage cell.")
+    ctx.close_screen()
+
+    level.place_block(x + 2, y, z, "grug:me_chest")
+    ctx.use_block(level, x + 2, y, z)
+    ctx.set_carried_item(dirt)
+    ctx.click_screen(ctx.gui_left() + 88, ctx.gui_top() + 45, 0)
+    chest: BlockEntity = level.get_block_entity(x + 2, y, z).unwrap()
+    ctx.assert(chest.get_item_count_in_slot(1) == 0, "The chest's cell slot should refuse dirt.")
+    ctx.set_carried_item(cell)
+    ctx.click_screen(ctx.gui_left() + 88, ctx.gui_top() + 45, 0)
+    ctx.assert(chest.get_item_count_in_slot(1) == 1, "The chest's cell slot should take a storage cell.")
+    ctx.close_screen()
+}

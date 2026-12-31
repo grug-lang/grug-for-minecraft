@@ -1,0 +1,20 @@
+# ItemUseContext.replace_held_item turns the last item of a hand into another, and takes one off a
+# larger stack.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "a1.1.2_01-ornithe" and me.loader_name() != "1.7.10-forge" and me.loader_name() != "smoketest" {
+        return
+    }
+    player: Player = ctx.get_player()
+    ctx.get_store().set_number("item_use_replaces", 1)
+    ctx.set_held_item(player, item(resource_location("grug:coverage_item_use_context")))
+    ctx.use_held_item(player)
+    held: number = player.get_held_slot()
+    stack: ItemStack = player.get_inventory_stack(held).unwrap()
+    ctx.assert(equals(stack.item(), item(resource_location("minecraft:stick"))), "The last item is replaced.")
+    player.set_inventory_stack(held, item_stack(item(resource_location("grug:coverage_item_use_context")), 0, 3))
+    ctx.use_held_item(player)
+    left: ItemStack = player.get_inventory_stack(held).unwrap()
+    ctx.assert(left.count() == 2, "A larger stack loses one.")
+    ctx.get_store().set_number("item_use_replaces", 0)
+    ctx.clear_inventory()
+}

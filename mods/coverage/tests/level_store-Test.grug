@@ -1,0 +1,8 @@
+# Level.get_store is the mod's one store, the same a test context and the server answer.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    ctx.get_store().set_number("level_store", 7)
+    ctx.assert(level.get_store().get_number("level_store") == 7, "The level should answer the mod's store.")
+    level.get_store().remove("level_store")
+    ctx.assert(not ctx.get_store().has("level_store"), "A change through the level should be seen by all.")
+}

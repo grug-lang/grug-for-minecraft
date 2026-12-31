@@ -1,0 +1,26 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "pattern": [
+        "ab ",
+        "cd ",
+        "  d"
+    ],
+    "key": {
+        "a": {
+            "item": "grug:me_fluix_crystal"
+        },
+        "b": {
+            "item": "grug:me_energy_cell"
+        },
+        "c": {
+            "item": "grug:me_engineering_processor"
+        },
+        "d": {
+            "item": "minecraft:iron_ingot"
+        }
+    },
+    "result": {
+        "id": "grug:me_entropy_manipulator",
+        "count": 1
+    }
+}

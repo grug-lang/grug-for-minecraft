@@ -5,17 +5,21 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
 import net.grug.minecraft.grug.Grug;
+import net.grug.minecraft.grug.GrugAchievements;
 import net.grug.minecraft.grug.GrugConfig;
 import net.grug.minecraft.grug.GrugEntities;
 import net.grug.minecraft.grug.GrugErrors;
 import net.grug.minecraft.grug.GrugFileIndex;
 import net.grug.minecraft.grug.GrugGenerated;
+import net.grug.minecraft.grug.GrugHeard;
 import net.grug.minecraft.grug.GrugModTreeDefect;
 import net.grug.minecraft.grug.GrugModsWatcher;
 import net.grug.minecraft.grug.GrugReference;
 import net.grug.minecraft.grug.GrugReportedNumbers;
 import net.grug.minecraft.grug.GrugScreenshots;
 import net.grug.minecraft.grug.GrugScriptDispatch;
+import net.grug.minecraft.grug.GrugServerRoots;
+import net.grug.minecraft.grug.GrugStore;
 import net.grug.minecraft.grug.GrugTestState;
 import net.grug.minecraft.grug.GrugUnloadedBlockEntities;
 
@@ -54,6 +58,12 @@ public class GrugTestRunner {
      * TestInitContext.set_max_ticks.
      */
     public static final int DEFAULT_MAX_TEST_TICKS = 200; // 10 seconds at 20 ticks/sec
+
+    /**
+     * The least real time a test gets before {@link #wallLimitNanos} can end it, so a slow runner
+     * or a level reload never fails a short test.
+     */
+    static final long MIN_WALL_LIMIT_NANOS = 120_000_000_000L;
 
     /**
      * The upper bound {@code GRUG_CI_MAX_GAME_SPEED} accepts. Every loader runs at most 10 ticks
@@ -1500,6 +1510,12 @@ public class GrugTestRunner {
             // Cleared for every test, so the test after a marked one reads the state it has rather
             // than the one the marked test asked for. See TestTickContext.normalization_forced.
             GrugTestState.forcedNormalization = false;
+            // Every test starts from a store with no rows, as a fresh save has.
+            GrugStore.clearAll();
+            GrugAchievements.clearHeld();
+            GrugHeard.clear();
+            GrugTestState.forcedSneaking = null;
+            GrugServerRoots.restart();
             // A skip that is only known once the first tick has been tried (a forwarded_ test on a
             // run that does not forward) settles the force's restore in skipForwarded, so a false
             // answer fails the run rather than outliving it.
@@ -1663,6 +1679,20 @@ public class GrugTestRunner {
                                 + " ctx.not_done()?)");
                 return;
             }
+            long elapsed = clock.getAsLong() - GrugTestState.testStartNanos;
+            if (elapsed > wallLimitNanos()) {
+                // A tick that freezes the world for a client's answer costs far more than a
+                // twentieth of a second, so the tick budget alone let one hung test on a
+                // dedicated server run for an hour (#2439).
+                fail(
+                        path,
+                        "Test exceeded "
+                                + wallLimitNanos() / 1_000_000_000L
+                                + " seconds of real time after "
+                                + (currentTick + 1)
+                                + " ticks, without finishing");
+                return;
+            }
             currentTick++;
             return;
         }
@@ -1733,6 +1763,14 @@ public class GrugTestRunner {
      */
     private long tickBudget() {
         return Math.round(GrugTestState.maxTestTicks * appliedGameSpeed);
+    }
+
+    /**
+     * The real time a test may take: twice what its tick budget takes on a clock running at normal
+     * speed, and never less than {@link #MIN_WALL_LIMIT_NANOS}.
+     */
+    private long wallLimitNanos() {
+        return Math.max(MIN_WALL_LIMIT_NANOS, GrugTestState.maxTestTicks * 100_000_000L);
     }
 
     /** Says how the budget came about when the clock was sped up, and nothing otherwise. */
@@ -2153,6 +2191,8 @@ public class GrugTestRunner {
         // A press the previous test queued but the game never delivered would land in this test's
         // first tick, which then sees a key it never pressed. See #1926.
         boxBuilder.forgetQueuedGameKeysForTest();
+        // Shift a test held for its screen presses is let up with the test.
+        net.grug.minecraft.gui.GrugShiftKey.heldByTest = false;
         // A line the previous test printed, or an error it raised, is still drawn while its
         // background fades over 200 ticks, and the alpha on the capture's frame decides those
         // pixels, so the frame rate moves them between runs. See #1940.

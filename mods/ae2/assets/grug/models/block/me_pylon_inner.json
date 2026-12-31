@@ -1,0 +1,42 @@
+{
+    "parent": "minecraft:block/block",
+    "textures": {
+        "particle": "grug:block/me_pylon",
+        "i": "grug:block/me_pylon",
+        "icap": "grug:block/me_pylon"
+    },
+    "elements": [
+        {
+            "from": [
+                -0.02,
+                -0.02,
+                -0.02
+            ],
+            "to": [
+                16.02,
+                16.02,
+                16.02
+            ],
+            "faces": {
+                "north": {
+                    "texture": "#i"
+                },
+                "south": {
+                    "texture": "#i"
+                },
+                "west": {
+                    "texture": "#i"
+                },
+                "east": {
+                    "texture": "#i"
+                },
+                "up": {
+                    "texture": "#icap"
+                },
+                "down": {
+                    "texture": "#icap"
+                }
+            }
+        }
+    ]
+}

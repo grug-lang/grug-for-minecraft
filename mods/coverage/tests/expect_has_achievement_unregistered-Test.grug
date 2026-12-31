@@ -1,0 +1,9 @@
+# Player.has_achievement refuses bad input.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "a1.1.2_01-ornithe" and me.loader_name() != "1.7.10-forge" and me.loader_name() != "smoketest" {
+        return
+    }
+    ctx.expect_error("Player.has_achievement: grug:no_such_achievement is not a registered achievement.")
+    player: Player = ctx.get_player()
+    _answer: bool = player.has_achievement("grug:no_such_achievement")
+}

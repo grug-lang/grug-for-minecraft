@@ -1,0 +1,6 @@
+# A screen refuses a panel size or text it cannot draw.
+export tick(ctx: TestTickContext) {
+    layout: GUI = gui(r"assets/grug/textures/gui/crafting.png")
+    ctx.expect_error("GUI.add_aligned_text: The scale has to be a finite number above 0, and was 0.")
+    layout.add_aligned_text("a", 0, 0, Color.rgb(0, 0, 0), 0, 0)
+}

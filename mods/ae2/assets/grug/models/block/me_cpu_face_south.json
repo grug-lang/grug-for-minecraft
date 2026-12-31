@@ -1,0 +1,27 @@
+{
+    "parent": "minecraft:block/block",
+    "textures": {
+        "particle": "grug:block/me_cpu_unit",
+        "f": "grug:block/me_cpu_unit"
+    },
+    "elements": [
+        {
+            "from": [
+                0,
+                0,
+                0
+            ],
+            "to": [
+                16,
+                16,
+                16
+            ],
+            "faces": {
+                "south": {
+                    "texture": "#f",
+                    "cullface": "south"
+                }
+            }
+        }
+    ]
+}

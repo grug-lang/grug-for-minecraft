@@ -1,0 +1,120 @@
+# PartImportBus's config filter (#2439), from Applied Energistics 2 rv3-beta-6. PartImportBus.doBusWork
+# treats the bus as configured as soon as one of its available config slots holds an item, and then
+# imports only that item: importStuff is called once per configured slot and never with a null stack.
+# A bus configured for sticks therefore moves the chest's sticks and leaves its planks where they are.
+step: number = 0
+grid: string = ""
+node: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_controller")
+        level.place_block(x + 1, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x + 1, y, z)
+        level.place_block(x + 1, y + 1, z, "grug:me_drive")
+        level.place_block(x + 1, y, z - 1, "minecraft:chest")
+        _part(ctx, player, level, x + 1, y, z, 2, "grug:me_import_bus")
+        drive: BlockEntity = level.get_block_entity(x + 1, y + 1, z).unwrap()
+        drive.set_item_in_slot(0, item(resource_location("grug:me_storage_cell_1k")), 1)
+        chest: BlockEntity = level.get_block_entity(x + 1, y, z - 1).unwrap()
+        chest.set_item_in_slot(0, item(resource_location("minecraft:stick")), 10)
+        chest.set_item_in_slot(1, item(resource_location("minecraft:oak_planks")), 10)
+        bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+        _ghost(ctx, level, x + 1, y, z, 2, "minecraft:stick", 80, 40, 184)
+        # Move a whole configured stack in one pass so the test does not wait out the default cadence.
+        _shift_in(ctx, level, x + 1, y, z, 2, "grug:me_acceleration_card", 184)
+        _shift_in(ctx, level, x + 1, y, z, 2, "grug:me_acceleration_card", 184)
+        _shift_in(ctx, level, x + 1, y, z, 2, "grug:me_acceleration_card", 184)
+        _shift_in(ctx, level, x + 1, y, z, 2, "grug:me_acceleration_card", 184)
+        bus.set_saved_number("bus_rate_2", 5)
+        bus.set_saved_number("bus_timer_2", 4)
+        step = 1
+        ctx.not_done()
+    } else {
+        cell: string = _cell(_slot(store, level, x + 1, y + 1, z))
+        if _count(store, cell, "minecraft:stick") != 10 {
+            ctx.not_done()
+        } else {
+            chest: BlockEntity = level.get_block_entity(x + 1, y, z - 1).unwrap()
+            ctx.assert(chest.count_item_in_inventory(item(resource_location("minecraft:stick")), 0) == 0, "The configured sticks should leave the chest.")
+            ctx.assert(chest.count_item_in_inventory(item(resource_location("minecraft:oak_planks")), 0) == 10, "The unlisted planks should stay.")
+            ctx.assert(_count(store, cell, "minecraft:oak_planks") == 0, "The unlisted planks should not reach the cell.")
+        }
+    }
+}
+
+local _part(ctx: TestTickContext, player: Player, level: Level, x: number, y: number, z: number, side: number, name: string) {
+    ctx.set_held_item(player, item(resource_location(name)))
+    ctx.use_block_face(level, x, y, z, side)
+}
+
+local _cell(at: number) string {
+    key: string = String.concat("cell/", String.from_number(at))
+    return String.concat(key, "/0")
+}
+
+local _count(store: Store, key: string, name: string) number {
+    total: number = 0
+    index: number = 0
+    count: number = store.list_size(key)
+    while index < count {
+        item_opt: Option[Item] = store.get_list_item(key, index, "item")
+        if item_opt.has() and equals(item_opt.unwrap(), item(resource_location(name))) {
+            total = total + store.get_list_number(key, index, "count")
+        }
+        index = index + 1
+    }
+    return total
+}
+
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    dim: string = level.dimension()
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_number(key) - 1
+}
+
+# Shift-clicks one item from the second hotbar slot into the part's screen: a card goes to an upgrade
+# slot.
+local _shift_in(ctx: TestTickContext, level: Level, x: number, y: number, z: number, side: number, name: string, height: number) {
+    _open(ctx, level, x, y, z, side)
+    # The first hotbar slot is one the coverage overlay takes presses on, so the second is used.
+    give_item(item(resource_location("minecraft:dirt")))
+    give_item(item(resource_location(name)))
+    ctx.set_shift_down(true)
+    ctx.click_screen(ctx.gui_left() + 34, ctx.gui_top() + height - 16, 0)
+    ctx.set_shift_down(false)
+    ctx.close_screen()
+}
+
+# Picks the item up from the hotbar, presses the config slot at that position with it and puts it back.
+local _ghost(ctx: TestTickContext, level: Level, x: number, y: number, z: number, side: number, name: string, slot_x: number, slot_y: number, height: number) {
+    _open(ctx, level, x, y, z, side)
+    # The first hotbar slot is one the coverage overlay takes presses on, so the second is used.
+    give_item(item(resource_location("minecraft:dirt")))
+    give_item(item(resource_location(name)))
+    ctx.click_screen(ctx.gui_left() + 34, ctx.gui_top() + height - 16, 0)
+    ctx.click_screen(ctx.gui_left() + slot_x + 8, ctx.gui_top() + slot_y + 8, 0)
+    ctx.click_screen(ctx.gui_left() + 34, ctx.gui_top() + height - 16, 0)
+    ctx.close_screen()
+}
+
+local _open(ctx: TestTickContext, level: Level, x: number, y: number, z: number, side: number) {
+    ctx.clear_inventory()
+    ctx.clear_held_item(ctx.get_player())
+    ctx.use_block_face(level, x, y, z, side)
+}

@@ -1,0 +1,252 @@
+# Cell Workbench (#2439), BlockCellWorkbench: Material.iron with the reference's default hardness
+# 2.2. Its block entity synchronises the cell's partition with the workbench's config slots; the
+# block itself only carries the inventory and the placement.
+# GuiCellWorkbench's clear, partition and copy mode buttons, left of the panel. The first two are
+# left to the entity's next tick, which owns the config slots; the copy mode flips between
+# CLEAR_ON_REMOVE (0) and KEEP_ON_REMOVE (1). The reference's fuzzy button writes a mode nothing in
+# the port reads yet (#967), so it is not drawn.
+export gui_button(world: Level, x: number, y: number, z: number, player: Player, button: string) {
+    entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
+    if button == "clear" {
+        entity.set_saved_number("cw_action", 1)
+    } else if button == "partition" {
+        entity.set_saved_number("cw_action", 2)
+    } else if String.index_of(button, "cfgshift:") == 0 {
+        _shift(entity, player, String.substring(button, 9, String.length(button)))
+    } else if String.index_of(button, "cfg:") == 0 {
+        _ghost(entity, player, String.substring(button, 4, String.length(button)))
+    } else if button == "copy" {
+        entity.set_saved_number("cw_copy", 1 - entity.get_saved_number("cw_copy"))
+    }
+    _panel(player, entity)
+}
+
+export init(ctx: BlockInitContext) {
+    ctx.set_material("iron")
+    ctx.set_hardness(2.2)
+    ctx.set_block_entity(e"me_cell_workbench_entity")
+    # Slot 0 is the cell and 64 to 67 the cell's upgrade slots.
+    ctx.set_inventory_size(68)
+    ctx.set_custom_render()
+    ctx.set_opaque_cube()
+}
+
+# TileCellWorkbench.getDrops names the cell alone, which carries its own config and upgrades. The
+# upgrade slots are copies while a cell is in, so they are emptied first, with the hooks held off so
+# the cell keeps its cards. Cards put in without a cell are real and drop.
+export on_break(world: Level, x: number, y: number, z: number) {
+    entity_opt: Option[BlockEntity] = world.get_block_entity(x, y, z)
+    if not entity_opt.has() {
+        return
+    }
+    entity: BlockEntity = entity_opt.unwrap()
+    if entity.get_saved_number("cw_cell") != 0 {
+        entity.set_saved_number("cw_busy", 1)
+        slot: number = 64
+        while slot < 68 {
+            entity.take_item_from_slot(slot, 1)
+            slot = slot + 1
+        }
+    }
+    drop_inventory(world, x, y, z)
+}
+
+# AEBaseItemBlock.placeBlockAt: the machine faces the player who placed it.
+export placed(world: Level, x: number, y: number, z: number, placer: Player) {
+    world.get_block_entity(x, y, z).unwrap().orient_to(placer)
+}
+
+# BlockCellWorkbench.onActivated opens GUI_CELL_WORKBENCH: a 211 by 251 screen titled "Cell
+# Workbench" with the player's inventory at 8, 169. Its cell slot is at (152, 8), its 63 config slots
+# fill a nine by seven grid from (8, 29) and its two upgrade slots sit at (187, 8) and (187, 26), as
+# ContainerCellWorkbench binds them. The config slots are fake type-only slots: a press keeps the
+# cursor's type and takes nothing from the player.
+export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
+    if _tool_takes_click(ctx, player) {
+        ctx.decline_use()
+        return
+    }
+    held: Option[Item] = player.get_held_item()
+    if held.has() {
+        if equals(held.unwrap(), item(resource_location("grug:me_memory_card"))) {
+            # The Memory Card copies or pastes through its own use (ToolMemoryCard).
+            ctx.decline_use()
+            return
+        }
+    }
+    entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
+    _panel(player, entity)
+}
+
+local _panel(player: Player, entity: BlockEntity) {
+    layout: GUI = gui(r"assets/grug/textures/gui/cellworkbench.png")
+    ink: Color = Color.rgb(64, 64, 64)
+    layout.set_size(211, 251)
+    layout.add_text("Cell Workbench", 8, 6, ink)
+    layout.add_text("Inventory", 8, 158, ink)
+    layout.add_player_inventory(8, 169, 8, 227)
+    layout.add_slot(0, 152, 8)
+    layout.add_press_grid("cfg", 8, 29, 9, 7)
+    record: number = 0
+    while record < entity.get_saved_list_size("config") {
+        kept: Option[Item] = entity.get_saved_list_item("config", record)
+        if kept.has() {
+            at: number = entity.get_saved_list_number("config", record, "slot") - 1
+            layout.add_item(kept.unwrap(), entity.get_saved_list_number("config", record, "damage"), 8 + Math.remainder(at, 9) * 18, 29 + Math.floor(at / 9) * 18, "")
+        }
+        record = record + 1
+    }
+    layout.set_shift_click_button("cfgshift")
+    # A storage cell takes one fuzzy and one inverter card in its two slots, and the Matter Cannon
+    # four cards, Acceleration Cards among them. The screen cannot change its slots when the cell
+    # does, so it always draws four, and a cell with fewer leaves the rest out.
+    upgrade: number = 64
+    while upgrade < 68 {
+        layout.add_slot(upgrade, 187, 8 + (upgrade - 64) * 18)
+        layout.set_slot_limit(upgrade, 1)
+        layout.add_slot_filter(upgrade, item(resource_location("grug:me_fuzzy_card")), 1)
+        layout.add_slot_filter(upgrade, item(resource_location("grug:me_inverter_card")), 1)
+        layout.add_slot_filter(upgrade, item(resource_location("grug:me_acceleration_card")), 1)
+        upgrade = upgrade + 1
+    }
+    copy: string = "C"
+    if entity.get_saved_number("cw_copy") == 1 {
+        copy = "K"
+    }
+    layout.add_button("clear", "X", -18, 8, 16, 16)
+    layout.add_button("partition", "P", -18, 28, 16, 16)
+    layout.add_button("copy", copy, -18, 48, 16, 16)
+    _toolbox(layout, player, 169)
+    layout.open(player, entity)
+}
+
+# A press on a config slot, AEBaseContainer's fake slot click: it takes one type of what the cursor
+# holds and an empty cursor empties it. The argument is the cell of the grid and the mouse button.
+local _ghost(entity: BlockEntity, player: Player, argument: string) {
+    colon: number = String.index_of(argument, ":")
+    if colon < 0 {
+        return
+    }
+    slot_opt: Option[number] = String.to_integer(String.substring(argument, 0, colon))
+    if not slot_opt.has() {
+        return
+    }
+    slot: number = slot_opt.unwrap() + 1
+    _empty(entity, slot)
+    held: Option[ItemStack] = player.get_cursor_stack()
+    if held.has() {
+        _set(entity, slot, held.unwrap().item(), held.unwrap().damage())
+    }
+    entity.set_saved_number("cw_action", 3)
+}
+
+# A shift click on a stack in the player's inventory: a card goes into a free upgrade slot of the
+# cell and anything else into the first free config slot, unless it is listed already.
+local _shift(entity: BlockEntity, player: Player, argument: string) {
+    from_opt: Option[number] = String.to_integer(argument)
+    if not from_opt.has() {
+        return
+    }
+    held: Option[ItemStack] = player.get_inventory_stack(from_opt.unwrap())
+    if not held.has() {
+        return
+    }
+    it: Item = held.unwrap().item()
+    damage: number = held.unwrap().damage()
+    if equals(it, item(resource_location("grug:me_fuzzy_card"))) or equals(it, item(resource_location("grug:me_inverter_card"))) or equals(it, item(resource_location("grug:me_acceleration_card"))) {
+        upgrade: number = 64
+        while upgrade < 68 {
+            if entity.get_item_count_in_slot(upgrade) == 0 {
+                entity.set_item_in_slot(upgrade, it, 1)
+                player.take_inventory_items(from_opt.unwrap(), 1)
+                return
+            }
+            upgrade = upgrade + 1
+        }
+        return
+    }
+    taken: bool = false
+    free: number = 1
+    index: number = 0
+    while index < entity.get_saved_list_size("config") {
+        listed: Option[Item] = entity.get_saved_list_item("config", index)
+        if listed.has() and equals(listed.unwrap(), it) and entity.get_saved_list_number("config", index, "damage") == damage {
+            taken = true
+        }
+        index = index + 1
+    }
+    while free < 64 and _record(entity, free) >= 0 {
+        free = free + 1
+    }
+    if not taken and free < 64 {
+        _set(entity, free, it, damage)
+        entity.set_saved_number("cw_action", 3)
+    }
+}
+
+local _record(entity: BlockEntity, slot: number) number {
+    index: number = 0
+    while index < entity.get_saved_list_size("config") {
+        if entity.get_saved_list_number("config", index, "slot") == slot {
+            return index
+        }
+        index = index + 1
+    }
+    return -1
+}
+
+local _empty(entity: BlockEntity, slot: number) {
+    record: number = _record(entity, slot)
+    if record >= 0 {
+        entity.remove_saved_list_record("config", record)
+    }
+}
+
+local _set(entity: BlockEntity, slot: number, it: Item, damage: number) {
+    record: number = entity.append_saved_list_record("config")
+    entity.set_saved_list_number("config", record, "slot", slot)
+    entity.set_saved_list_item("config", record, it)
+    entity.set_saved_list_number("config", record, "damage", damage)
+}
+
+# The reference's wrench and network tool act before the block does (onItemUseFirst), so the block
+# leaves their click to them. A sneaking network tool is handed to the block.
+local _tool_takes_click(ctx: BlockUseContext, player: Player) bool {
+    held: Option[Item] = player.get_held_item()
+    if not held.has() {
+        return false
+    }
+    if equals(held.unwrap(), item(resource_location("grug:me_certus_quartz_wrench"))) or equals(held.unwrap(), item(resource_location("grug:me_nether_quartz_wrench"))) {
+        return true
+    }
+    return not ctx.is_sneaking() and equals(held.unwrap(), item(resource_location("grug:me_network_tool")))
+}
+
+# ContainerUpgradeable.hasToolbox: a player who carries a network tool sees its 3 by 3 of upgrade
+# slots beside the screen, at the bottom right.
+local _toolbox(layout: GUI, player: Player, top: number) {
+    tool: Item = item(resource_location("grug:me_network_tool"))
+    slot: number = 0
+    while slot < 36 {
+        held: Option[ItemStack] = player.get_inventory_stack(slot)
+        if held.has() and equals(held.unwrap().item(), tool) {
+            _toolbox_slots(layout, held.unwrap(), top)
+            return
+        }
+        slot = slot + 1
+    }
+}
+
+local _toolbox_slots(layout: GUI, stack: ItemStack, top: number) {
+    record: number = 0
+    while record < 9 {
+        layout.add_stack_slot(stack, "upgrades", record, 186 + Math.remainder(record, 3) * 18, top + Math.floor(record / 3) * 18)
+        record = record + 1
+    }
+    layout.add_stack_filter(item(resource_location("grug:me_capacity_card")))
+    layout.add_stack_filter(item(resource_location("grug:me_acceleration_card")))
+    layout.add_stack_filter(item(resource_location("grug:me_redstone_card")))
+    layout.add_stack_filter(item(resource_location("grug:me_fuzzy_card")))
+    layout.add_stack_filter(item(resource_location("grug:me_inverter_card")))
+    layout.add_stack_filter(item(resource_location("grug:me_crafting_card")))
+}

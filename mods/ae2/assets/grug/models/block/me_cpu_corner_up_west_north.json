@@ -1,0 +1,41 @@
+{
+    "parent": "minecraft:block/block",
+    "textures": {
+        "particle": "grug:block/me_cpu_unit",
+        "s": "grug:block/me_cpu_unit"
+    },
+    "elements": [
+        {
+            "from": [
+                -0.02,
+                13,
+                -0.02
+            ],
+            "to": [
+                3,
+                16.02,
+                3
+            ],
+            "faces": {
+                "down": {
+                    "texture": "#s"
+                },
+                "up": {
+                    "texture": "#s"
+                },
+                "north": {
+                    "texture": "#s"
+                },
+                "south": {
+                    "texture": "#s"
+                },
+                "west": {
+                    "texture": "#s"
+                },
+                "east": {
+                    "texture": "#s"
+                }
+            }
+        }
+    ]
+}

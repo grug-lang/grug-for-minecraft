@@ -69,6 +69,11 @@ public class GrugBlockData {
         hasShape = false;
         hasDisplayTick = false;
         liquid = null;
+        slab = false;
+        stairs = false;
+        faceMetadata = false;
+        harvestTool = null;
+        harvestLevel = 0;
     }
 
     /**
@@ -111,6 +116,36 @@ public class GrugBlockData {
      * only exists as part of a structure, such as a frame a machine builds.
      */
     public boolean dropsNothing = false;
+
+    /**
+     * The tool class a player needs for the block to drop, declared by set_harvest_tool, or null
+     * when the block never declared one and the game's own material rule applies.
+     */
+    public String harvestTool = null;
+
+    /** The lowest harvest level of {@link #harvestTool} that makes the block drop. */
+    public int harvestLevel = 0;
+
+    /**
+     * Whether a player's placement stores the clicked face in the block's metadata, declared by
+     * set_face_metadata.
+     */
+    public boolean faceMetadata = false;
+
+    /** Whether the block is a half block as the game's slabs are, declared by set_slab. */
+    public boolean slab = false;
+
+    /** Whether the block is a stair as the game's stairs are, declared by set_stairs. */
+    public boolean stairs = false;
+
+    /** Declared by set_replaceable: a placement may take this block's cell. */
+    public boolean replaceable = false;
+
+    /** Declared by set_untargetable: no crosshair ray hits the block. */
+    public boolean untargetable = false;
+
+    /** The data bags add_listed_stack answered, one for each extra creative list stack. */
+    public final java.util.List<GrugStore> listedStacks = new java.util.ArrayList<>();
 
     public GrugBlockData(String id) {
         this.id = id;

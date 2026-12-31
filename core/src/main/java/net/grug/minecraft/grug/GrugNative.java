@@ -139,6 +139,9 @@ final class GrugNative {
     static native boolean nativeCallExportFnWithId(
             long statePtr, long entityHandle, long exportFnId, long firstArgId);
 
+    static native boolean nativeCallExportFnWithIds(
+            long statePtr, long entityHandle, long exportFnId, long firstArgId, long secondArgId);
+
     static native void nativeDestroyEntity(long statePtr, long entityHandle);
 
     static native String[] nativeGetUpdatedResources(long statePtr);

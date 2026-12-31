@@ -1,0 +1,98 @@
+# A stack with data keeps it (#967) through the ME IO Port, both ways, and through the Portable Cell.
+step: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(600)
+}
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+    cell: Item = item(resource_location("grug:me_storage_cell_1k"))
+    planks: Item = item(resource_location("minecraft:oak_planks"))
+    marked: ItemStack = item_stack(planks, 0, 5)
+    marked.get_data().set_number("charge", 7)
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_controller")
+        level.place_block(x + 1, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x + 1, y, z)
+        level.place_block(x + 1, y + 1, z, "grug:me_drive")
+        drive: BlockEntity = level.get_block_entity(x + 1, y + 1, z).unwrap()
+        drive.set_item_in_slot(0, cell, 1)
+        drive.get_item_stack_in_slot(0).unwrap().get_data().remove("rows")
+        level.place_block(x, y, z + 1, "grug:me_io_port")
+        port: BlockEntity = level.get_block_entity(x, y, z + 1).unwrap()
+        port.set_item_in_slot(0, cell, 1)
+        bag: Store = port.get_item_stack_in_slot(0).unwrap().get_data()
+        row: number = bag.list_append("rows")
+        bag.set_list_stack("rows", row, "stack", marked)
+        bag.set_list_number("rows", row, "count", 5)
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        port: BlockEntity = level.get_block_entity(x, y, z + 1).unwrap()
+        if not port.get_item_in_slot(6).has() {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(_charged(level, x + 1, y + 1, z, 0) == 5, "The network's cell should hold the planks with their data.")
+        ctx.use_block(level, x, y, z + 1)
+        ctx.click_screen(ctx.gui_left() + 88, ctx.gui_top() + 25, 0)
+        # FULL, so the port does not move the empty cell on before it is filled.
+        ctx.click_screen(ctx.gui_left() - 10, ctx.gui_top() + 16, 0)
+        ctx.click_screen(ctx.gui_left() - 10, ctx.gui_top() + 16, 0)
+        ctx.close_screen()
+        ctx.assert(port.get_saved_number("io_operation") == 0, "The operation button should select FILL.")
+        port.set_item_in_slot(0, cell, 1)
+        port.get_item_stack_in_slot(0).unwrap().get_data().remove("rows")
+        step = 2
+        ctx.not_done()
+    } else if step == 2 {
+        if _charged(level, x + 1, y + 1, z, 0) != 0 {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(_charged(level, x, y, z + 1, 0) == 5, "The filled cell should hold the planks with their data.")
+        ctx.clear_inventory()
+        ctx.set_held_item(player, item(resource_location("grug:me_portable_cell")))
+        player.get_held_stack().unwrap().get_data().set_number("internalCurrentPower", 1000)
+        ctx.assert(player.give_stack(marked) == 0, "The planks should fit.")
+        ctx.use_held_item(player)
+        ctx.click_screen(ctx.gui_left() + 34, ctx.gui_top() + ctx.gui_height() - 17, 0)
+        ctx.click_screen(ctx.gui_left() + 17, ctx.gui_top() + 26, 0)
+        ctx.assert(not ctx.get_carried_item().has(), "The portable cell should take the planks.")
+        step = 3
+        ctx.not_done()
+    } else {
+        ctx.click_screen(ctx.gui_left() + 17, ctx.gui_top() + 26, 0)
+        carried: ItemStack = player.get_cursor_stack().unwrap()
+        ctx.assert(carried.count() == 5, "A press should take the planks back.")
+        ctx.assert(carried.get_data().get_number("charge") == 7, "The planks should keep their data.")
+        ctx.close_screen()
+    }
+}
+
+# The planks with their data in the cell in that inventory slot.
+local _charged(level: Level, x: number, y: number, z: number, slot: number) number {
+    entity: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    holder: Option[ItemStack] = entity.get_item_stack_in_slot(slot)
+    if not holder.has() {
+        return 0
+    }
+    bag: Store = holder.unwrap().get_data()
+    index: number = 0
+    while index < bag.list_size("rows") {
+        stack: Option[ItemStack] = bag.get_list_stack("rows", index, "stack")
+        if stack.has() and stack.unwrap().get_data().get_number("charge") == 7 {
+            return bag.get_list_number("rows", index, "count")
+        }
+        index = index + 1
+    }
+    return 0
+}

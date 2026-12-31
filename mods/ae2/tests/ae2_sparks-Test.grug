@@ -1,0 +1,16 @@
+# The randomDisplayTick effects, as dust: the charged certus quartz ore sparks just off a face and the
+# vibrant glass gives a mote inside itself.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 1
+    z: number = Math.floor(origin.z())
+
+    level.place_block(x, y, z, "grug:me_charged_certus_quartz_ore")
+    level.place_block(x + 4, y, z, "grug:me_vibrant_quartz_glass")
+    ctx.assert(ctx.display_tick(level, x + 4, y, z, 1) == 1, "Vibrant glass should give one mote.")
+    mote: Vec3 = ctx.particle_position(0)
+    ctx.assert(mote.x() > x + 4 and mote.x() < x + 5 and mote.y() > y and mote.y() < y + 1, "The mote should be inside the glass.")
+    ctx.assert(ctx.display_tick(level, x, y, z, 1) == 1, "The charged ore should give one spark.")
+}

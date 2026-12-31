@@ -80,7 +80,7 @@ export init(ctx: BlockEntityInitContext) {
 }
 
 export render_frame(ctx: RenderFrameContext) {
-    if me.get_saved_number("stale_frame_ctx") > 0 and kept_frame_ctx.has() and stale_frame_step < 6 {
+    if me.get_saved_number("stale_frame_ctx") > 0 and kept_frame_ctx.has() and stale_frame_step < 8 {
         # The before marker is written, and the after marker only when the call returned: the
         # accessor is refused because this context was kept by an earlier pass, and the export stops
         # at the call. The step is taken before the call, so a refused pass still moves the probe on
@@ -98,6 +98,10 @@ export render_frame(ctx: RenderFrameContext) {
             kept_frame_ctx.unwrap().draw_item(log, 0, 1, 0.5, 0.5, 0.5)
         } else if step == 4 {
             kept_frame_ctx.unwrap().draw_box(r"assets/grug/textures/block/coverage_block.png", 0.0, 0.0, 0.0, 1.0, 1.0, 1.0)
+        } else if step == 6 {
+            kept_frame_ctx.unwrap().draw_flat_item(log, 0, 0.5, 0.5, 0.5, 0.5)
+        } else if step == 7 {
+            kept_frame_ctx.unwrap().draw_text("x", 0.5, 0.5, 0.5, 0.0, Color.rgb(1, 2, 3))
         } else {
             kept_frame_ctx.unwrap().draw_model(r"assets/grug/models/block/coverage_frame_pedestal.json", 0, 0, 0, 0.0, 0.0, 0.0)
         }
@@ -130,6 +134,14 @@ export render_frame(ctx: RenderFrameContext) {
 
     # A log is a block item, so it is a cube a quarter of a block across, lifted a quarter. The
     # stick is one flat sprite half a block across, lifted a tenth, turned to face the camera.
+    # The frame pass's other draws, armed only by smoketest_draws-Test.
+    if me.get_saved_number("smoke_draws") == 1 {
+        ctx.draw_flat_item(stick, 0, 1, 0.5, 0.5, 0.4)
+        ctx.draw_text("8", 1, 0.5, 0.5, 0.2, Color.rgb(0, 0, 0))
+        ctx.draw_oriented_model(r"assets/grug/models/block/coverage_frame_pedestal.json", 2, 1, 90.0)
+        ctx.draw_turned_model(r"assets/grug/models/block/coverage_frame_pedestal.json", 45, 0, 0, 0.0, 0.0, 0.0)
+    }
+
     ctx.draw_item(log, 0, 1, 0.3, 0.2, 0.5)
     ctx.draw_item(stick, 0, 1, 0.7, 0.2, 0.5)
 
@@ -248,7 +260,7 @@ export render_frame(ctx: RenderFrameContext) {
     # writes the after marker. A test that waits for the last before marker and finds the after
     # marker empty proves every call was refused.
     bad_draw: number = me.get_saved_number("bad_draw")
-    if bad_draw > 0 and bad_draw_step < 31 {
+    if bad_draw > 0 and bad_draw_step < 51 {
         bad_step: number = bad_draw_step
         bad_draw_step = bad_step + 1
         _stale_frame_write("bad_draw/before.txt", String.from_number(bad_step))
@@ -340,8 +352,48 @@ local _bad_draw_call(ctx: RenderFrameContext, step: number) {
         ctx.draw_model(r"assets/grug/models/block/fixtures_bad/coverage_model_parent_unclosed.json", 0, 0, 0, 0.0, 0.0, 0.0)
     } else if step == 29 {
         ctx.draw_model(r"assets/grug/models/block/fixtures_bad/coverage_model_parent_minecraft.json", 0, 0, 0, 0.0, 0.0, 0.0)
-    } else {
+    } else if step == 30 {
         ctx.draw_model(r"assets/grug/models/block/fixtures_bad/coverage_model_parent_long.json", 0, 0, 0, 0.0, 0.0, 0.0)
+    } else if step == 31 {
+        ctx.draw_flat_item(stick, 1.5, 1, 0.5, 0.5, 0.4)
+    } else if step == 32 {
+        ctx.draw_flat_item(stick, -1, 1, 0.5, 0.5, 0.4)
+    } else if step == 33 {
+        ctx.draw_flat_item(stick, 2147483648.0, 1, 0.5, 0.5, 0.4)
+    } else if step == 34 {
+        ctx.draw_flat_item(stick, 0, 1.5, 0.5, 0.5, 0.4)
+    } else if step == 35 {
+        ctx.draw_flat_item(stick, 0, -1, 0.5, 0.5, 0.4)
+    } else if step == 36 {
+        ctx.draw_flat_item(stick, 0, 6, 0.5, 0.5, 0.4)
+    } else if step == 37 {
+        ctx.draw_flat_item(stick, 0, 1, infinity, 0.5, 0.4)
+    } else if step == 38 {
+        ctx.draw_flat_item(stick, 0, 1, 0.5, 0.5, 0)
+    } else if step == 39 {
+        ctx.draw_text("8", 1.5, 0.5, 0.5, 0.2, Color.rgb(0, 0, 0))
+    } else if step == 40 {
+        ctx.draw_text("8", -1, 0.5, 0.5, 0.2, Color.rgb(0, 0, 0))
+    } else if step == 41 {
+        ctx.draw_text("8", 6, 0.5, 0.5, 0.2, Color.rgb(0, 0, 0))
+    } else if step == 42 {
+        ctx.draw_text("8", 1, 0.5, infinity, 0.2, Color.rgb(0, 0, 0))
+    } else if step == 43 {
+        ctx.draw_text("8", 1, 0.5, 0.5, 0, Color.rgb(0, 0, 0))
+    } else if step == 44 {
+        ctx.draw_oriented_model(r"assets/grug/models/block/coverage_frame_pedestal.json", 1.5, 0, 0.0)
+    } else if step == 45 {
+        ctx.draw_oriented_model(r"assets/grug/models/block/coverage_frame_pedestal.json", 2, 1.5, 0.0)
+    } else if step == 46 {
+        ctx.draw_oriented_model(r"assets/grug/models/block/coverage_frame_pedestal.json", -1, 1, 0.0)
+    } else if step == 47 {
+        ctx.draw_oriented_model(r"assets/grug/models/block/coverage_frame_pedestal.json", 2, -1, 0.0)
+    } else if step == 48 {
+        ctx.draw_oriented_model(r"assets/grug/models/block/coverage_frame_pedestal.json", 6, 1, 0.0)
+    } else if step == 49 {
+        ctx.draw_oriented_model(r"assets/grug/models/block/coverage_frame_pedestal.json", 2, 6, 0.0)
+    } else {
+        ctx.draw_oriented_model(r"assets/grug/models/block/coverage_frame_pedestal.json", 2, 3, 0.0)
     }
 }
 

@@ -18,4 +18,7 @@ export tick(ctx: TestTickContext) {
 
     be.set_saved_number("quiet", 0)
     ctx.assert(ctx.display_tick(level, x, y, z, 1) == 2, "The same block should spawn its two particles once the quiet mode is cleared.")
+
+    be.set_saved_number("dust", 1)
+    ctx.assert(ctx.display_tick(level, x, y, z, 1) == 1, "A coloured dust particle counts as one.")
 }

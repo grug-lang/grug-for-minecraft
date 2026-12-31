@@ -1,0 +1,74 @@
+# Sky Stone (BlockSkyStone metadata 0): only a pickaxe of harvest level 3 (diamond) harvests it.
+# Such a pickaxe also mines it ten times as fast (BlockSkyStone.breakFaster).
+# Placing or breaking one updates the compass's beacons.
+export init(ctx: BlockInitContext) {
+    ctx.set_material("stone")
+    ctx.set_hardness(50.0)
+    ctx.set_explosion_resistance(30.0)
+    ctx.set_harvest_tool("pickaxe", 3)
+}
+
+export on_break(world: Level, x: number, y: number, z: number) {
+    chunk_x: number = Math.floor(x / 16)
+    chunk_z: number = Math.floor(z / 16)
+    section: number = Math.floor(y / 32)
+    found: bool = _beacon_scan(world, chunk_x, chunk_z, section, x, y, z)
+    _beacon_set(world.get_store(), world.dimension(), chunk_x, chunk_z, section, found)
+}
+
+export placed(world: Level, x: number, y: number, z: number, placer: Player) {
+    _beacon_set(world.get_store(), world.dimension(), Math.floor(x / 16), Math.floor(z / 16), Math.floor(y / 32), true)
+}
+
+# BlockSkyStone.breakFaster.
+export break_speed(ctx: BreakSpeedContext, player: Player) {
+    if ctx.get_harvest_level() >= 3 or ctx.get_speed() > 7 {
+        ctx.set_speed(ctx.get_speed() * 10)
+    }
+}
+
+# The beacons of the Meteorite Compass, CompassService: a row for every 16 by 32 by 16 section that
+# holds natural sky stone.
+local _beacon_set(store: Store, dim: string, chunk_x: number, chunk_z: number, section: number, found: bool) {
+    row: number = _beacon_row(store, dim, chunk_x, chunk_z, section)
+    if found and row < 0 {
+        row = store.list_append("beacons")
+        store.set_list_text("beacons", row, "dim", dim)
+        store.set_list_number("beacons", row, "x", chunk_x)
+        store.set_list_number("beacons", row, "z", chunk_z)
+        store.set_list_number("beacons", row, "y", section)
+    } else if not found and row >= 0 {
+        store.list_remove("beacons", row)
+    }
+}
+
+local _beacon_row(store: Store, dim: string, chunk_x: number, chunk_z: number, section: number) number {
+    row: number = 0
+    while row < store.list_size("beacons") {
+        if store.get_list_number("beacons", row, "x") == chunk_x and store.get_list_number("beacons", row, "z") == chunk_z and store.get_list_number("beacons", row, "y") == section and store.get_list_text("beacons", row, "dim") == dim {
+            return row
+        }
+        row = row + 1
+    }
+    return -1
+}
+
+# Whether the section holds natural sky stone, ignoring one position that is about to lose its block.
+local _beacon_scan(world: Level, chunk_x: number, chunk_z: number, section: number, skip_x: number, skip_y: number, skip_z: number) bool {
+    x: number = chunk_x * 16
+    while x < chunk_x * 16 + 16 {
+        z: number = chunk_z * 16
+        while z < chunk_z * 16 + 16 {
+            y: number = section * 32
+            while y < section * 32 + 32 {
+                if world.get_block(x, y, z) == "grug:me_sky_stone" and (x != skip_x or y != skip_y or z != skip_z) {
+                    return true
+                }
+                y = y + 1
+            }
+            z = z + 1
+        }
+        x = x + 1
+    }
+    return false
+}

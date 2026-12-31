@@ -24,7 +24,7 @@ export tick(ctx: TestTickContext) {
     }
     # Alpha has slimes for monsters and no water mobs.
     has_water: bool = level.has_mob_category("water")
-    if me.loader_name() == "a1.1.2_01-ornithe" {
+    if me.loader_name() == "a1.1.2_01-ornithe" or me.loader_name() == "1.7.10-forge" or me.loader_name() == "smoketest" {
         hostile_id = "Slime"
     }
     # Start from a world with none of the three categories. A world that was played in holds mobs of

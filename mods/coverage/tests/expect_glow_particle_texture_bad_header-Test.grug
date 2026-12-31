@@ -1,0 +1,9 @@
+# A glow particle's texture is a PNG the mod ships under textures (#2439).
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" and me.loader_name() != "a1.1.2_01-ornithe" and me.loader_name() != "1.7.10-forge" {
+        return
+    }
+    level: Level = ctx.get_client_level()
+    ctx.expect_error("Level.add_glow_particle")
+    level.add_glow_particle(r"assets/coveragebad/textures/block/coverage_bad_magic.png", 0, 80, 0, 0, 0, 0, Color.rgb(255, 255, 255), 1, 1, 10)
+}

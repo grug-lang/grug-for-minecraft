@@ -4,26 +4,38 @@ import net.grug.minecraft.core.GrugStaleBlockEntity;
 import net.grug.minecraft.grug.ExportFns;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugBlockData;
+import net.grug.minecraft.grug.GrugBlockEvents;
 import net.grug.minecraft.grug.GrugBlockUse;
 import net.grug.minecraft.grug.GrugBox;
+import net.grug.minecraft.grug.GrugBreakSpeed;
 import net.grug.minecraft.grug.GrugDeclarations;
 import net.grug.minecraft.grug.GrugDisplayTicks;
 import net.grug.minecraft.grug.GrugEntities;
 import net.grug.minecraft.grug.GrugEntityType;
 import net.grug.minecraft.grug.GrugGenerated;
+import net.grug.minecraft.grug.GrugHarvestDrops;
+import net.grug.minecraft.grug.GrugQuad;
 import net.grug.minecraft.grug.GrugShape;
 import net.grug.minecraft.grug.GrugShapes;
+import net.grug.minecraft.grug.GrugSlabStairs;
+import net.grug.minecraft.gui.GrugShiftKey;
+import net.grug.minecraft.ornithe.GrugStackData;
 import net.grug.minecraft.ornithe.block.entity.GrugBlockEntity;
+import net.minecraft.block.Block;
 import net.minecraft.block.BlockWithBlockEntity;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.block.material.Material;
+import net.minecraft.entity.ItemEntity;
 import net.minecraft.entity.mob.player.PlayerEntity;
+import net.minecraft.item.ItemStack;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.HitResult;
 import net.minecraft.world.World;
+import net.minecraft.world.WorldView;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Random;
 
@@ -106,7 +118,13 @@ public class GrugBlock extends BlockWithBlockEntity {
      */
     public boolean declaredSeeThrough() {
         GrugBlockData data = GrugDeclarations.blockDataByFileId.get(this.blockFileId);
-        return data != null && data.seeThrough();
+        return data != null && (data.seeThrough() || data.slab || data.stairs);
+    }
+
+    /** Whether the block declared set_shape, which makes it something other than a full cube. */
+    public boolean declaredShape() {
+        GrugBlockData data = GrugDeclarations.blockDataByFileId.get(this.blockFileId);
+        return data != null && data.hasShape;
     }
 
     /** Whether the block declared set_liquid, which the mixins answer as not solid. */
@@ -182,6 +200,68 @@ public class GrugBlock extends BlockWithBlockEntity {
     }
 
     /**
+     * Drops what the {@code harvest} export says, on the calls that drop this block's items: a
+     * player's harvest, and an explosion with the chance it gives each drop.
+     */
+    private void grugHarvest(World world, int x, int y, int z, float chance) {
+        if (world.isMultiplayer || !GrugHarvestDrops.declared()) return;
+        for (Object drop : GrugHarvestDrops.run(this.blockFileId, world, x, y, z)) {
+            if (world.random.nextFloat() > chance) continue;
+            ItemEntity entity =
+                    new ItemEntity(
+                            world,
+                            x + world.random.nextFloat() * 0.7 + 0.15,
+                            y + world.random.nextFloat() * 0.7 + 0.15,
+                            z + world.random.nextFloat() * 0.7 + 0.15,
+                            (ItemStack) drop);
+            entity.pickUpDelay = 10;
+            world.addEntity(entity);
+        }
+    }
+
+    /** Lets the {@code break_speed} export change how fast a player mines this block. */
+    @Override
+    public float getMiningSpeed(PlayerEntity player) {
+        float progress = super.getMiningSpeed(player);
+        float speed = player.getMiningSpeed(this);
+        if (progress <= 0 || speed <= 0) {
+            return progress;
+        }
+        return (float) (progress * grugBreakSpeed(player, speed) / speed);
+    }
+
+    /** The speed the export leaves a player mining at, from the speed the game worked out. */
+    public double grugBreakSpeed(PlayerEntity player, double speed) {
+        return GrugBreakSpeed.run(this.blockFileId, player, speed, grugHarvestLevel(player));
+    }
+
+    /** The held pickaxe's harvest level, or -1, read off what the game lets it mine. */
+    private static int grugHarvestLevel(PlayerEntity player) {
+        if (player.canMineBlock(Block.OBSIDIAN)) return 3;
+        if (player.canMineBlock(Block.DIAMOND_ORE)) return 2;
+        if (player.canMineBlock(Block.IRON_ORE)) return 1;
+        if (player.canMineBlock(Block.STONE)) return 0;
+        return -1;
+    }
+
+    /** Hands one screen press to the block's {@code gui_button} export. */
+    public void grugGuiButton(
+            World world, int x, int y, int z, PlayerEntity player, String press, boolean shift) {
+        GrugEntities.runBlockExport(
+                this.blockFileId,
+                blockHandle -> {
+                    long worldId = GrugEntities.addEntity(GrugEntityType.Level, world);
+                    long playerId = GrugEntities.addEntity(GrugEntityType.Player, player);
+                    GrugShiftKey.heldAtPress = shift;
+                    try {
+                        ExportFns.Block_gui_button(blockHandle, worldId, x, y, z, playerId, press);
+                    } finally {
+                        GrugShiftKey.heldAtPress = false;
+                    }
+                });
+    }
+
+    /**
      * Calls the block's {@code placed} export after a player placed it. A mixin into the game's
      * block placement calls this, because Alpha has no placer callback and the two versions name
      * Beta's differently, which this shared source cannot override. A joined client's world is
@@ -191,6 +271,14 @@ public class GrugBlock extends BlockWithBlockEntity {
         if (world.isMultiplayer) {
             return;
         }
+        // Placing has not taken the item yet, so the held stack still names the block.
+        ItemStack held = placer.inventory.getSelectedItem();
+        BlockEntity placed = world.getBlockEntity(x, y, z);
+        if (held != null && placed instanceof GrugBlockEntity) {
+            ((GrugBlockEntity) placed)
+                    .outputs()
+                    .setCustomName(GrugStackData.of(held).grug$customName());
+        }
         GrugEntities.runBlockExport(
                 this.blockFileId,
                 blockHandle -> {
@@ -198,6 +286,28 @@ public class GrugBlock extends BlockWithBlockEntity {
                     long playerId = GrugEntities.addEntity(GrugEntityType.Player, placer);
                     ExportFns.Block_placed(blockHandle, worldId, x, y, z, playerId);
                 });
+    }
+
+    /** Powers a side by the strength BlockEntity.set_redstone_output gave it (#2439). */
+    @Override
+    public boolean hasSignal(WorldView world, int x, int y, int z, int face) {
+        // Alpha's server WorldView declares no getBlockEntity, so a World is asked as a World.
+        BlockEntity entity =
+                world instanceof World
+                        ? ((World) world).getBlockEntity(x, y, z)
+                        : world.getBlockEntity(x, y, z);
+        // The face runs from the asker to this block, so the side asked is the opposite one.
+        return entity instanceof GrugBlockEntity
+                && ((GrugBlockEntity) entity).outputs().redstone(face ^ 1) > 0;
+    }
+
+    /** Stores the clicked face in the placed block, for a block that declared set_face_metadata. */
+    @Override
+    public void updateMetadataOnPlaced(World world, int x, int y, int z, int face) {
+        super.updateMetadataOnPlaced(world, x, y, z, face);
+        if (blockData().faceMetadata) {
+            world.setBlockMetadata(x, y, z, face);
+        }
     }
 
     @Override
@@ -252,11 +362,141 @@ public class GrugBlock extends BlockWithBlockEntity {
         super.randomDisplayTick(world, x, y, z, random);
     }
 
+    /** Whether the block is a slab or a stair, declared by set_slab or set_stairs (#2439). */
+    public boolean isSlabOrStairs() {
+        return blockData().slab || blockData().stairs;
+    }
+
+    /** Whether {@code face} of the slab or stair with this metadata is a full solid square. */
+    public boolean isSlabOrStairsSideSolid(int metadata, int face) {
+        return blockData().slab
+                ? GrugSlabStairs.slabSideSolid(metadata, face)
+                : GrugSlabStairs.stairSideSolid(metadata, face);
+    }
+
+    /** The boxes of the slab or stair at a position, in block-local coordinates. */
+    public List<GrugBox> slabOrStairsBoxes(WorldView world, int x, int y, int z) {
+        int metadata = world.getBlockMetadata(x, y, z);
+        if (blockData().slab) {
+            return Collections.singletonList(GrugSlabStairs.slabBox(metadata));
+        }
+        return GrugSlabStairs.stairBoxes(
+                metadata, (dx, dz) -> stairMetadata(world, x + dx, y, z + dz));
+    }
+
+    private static int stairMetadata(WorldView world, int x, int y, int z) {
+        Block block = Block.BY_ID[world.getBlock(x, y, z) & 0xFF];
+        return block instanceof GrugBlock && ((GrugBlock) block).blockData().stairs
+                ? world.getBlockMetadata(x, y, z)
+                : -1;
+    }
+
+    /**
+     * Sets the metadata of a slab or stair a player placed by a click on {@code face}. This version
+     * passes no hit position, so a click on a side places the lower half.
+     */
+    public void grugShapePlaced(World world, int x, int y, int z, PlayerEntity placer, int face) {
+        if (blockData().slab) {
+            world.setBlockMetadata(x, y, z, GrugSlabStairs.slabPlacement(face, 0.5F));
+        } else if (blockData().stairs) {
+            world.setBlockMetadata(
+                    x,
+                    y,
+                    z,
+                    GrugSlabStairs.upsideDownBit(face, 0.5F)
+                            | GrugSlabStairs.stairFacing(placer.yaw));
+        }
+    }
+
+    /**
+     * Joins the held slab onto a half slab of the same kind, on the clicked block or in the cell
+     * the click would place into, and returns whether it did.
+     */
+    public boolean grugJoinSlab(ItemStack stack, World world, int x, int y, int z, int face) {
+        if (!blockData().slab) {
+            return false;
+        }
+        if (holds(world, x, y, z)
+                && GrugSlabStairs.joinsClickedSlab(
+                        ((WorldView) world).getBlockMetadata(x, y, z), face)) {
+            return join(stack, world, x, y, z);
+        }
+        int[] step = GrugQuad.normal(face);
+        int besideX = x + step[0];
+        int besideY = y + step[1];
+        int besideZ = z + step[2];
+        return holds(world, besideX, besideY, besideZ)
+                && ((WorldView) world).getBlockMetadata(besideX, besideY, besideZ)
+                        != GrugSlabStairs.DOUBLE_SLAB
+                && join(stack, world, besideX, besideY, besideZ);
+    }
+
+    private boolean holds(WorldView world, int x, int y, int z) {
+        return (world.getBlock(x, y, z) & 0xFF) == this.id;
+    }
+
+    private boolean join(ItemStack stack, World world, int x, int y, int z) {
+        world.setBlockMetadata(x, y, z, GrugSlabStairs.DOUBLE_SLAB);
+        stack.size--;
+        return true;
+    }
+
+    /** Whether {@code metadata} makes this a doubled slab. */
+    public boolean isDoubleSlab(int metadata) {
+        return blockData().slab && metadata == GrugSlabStairs.DOUBLE_SLAB;
+    }
+
+    /** The drop an explosion is about to make, held until {@link #onExploded} decides it. */
+    private int explodedMetadata = -1;
+
+    /** Runs the block's projectile_hit export for an arrow that touched the block at the cell. */
+    public static void grugShot(World world, int x, int y, int z, boolean burning) {
+        Block block = Block.BY_ID[world.getBlock(x, y, z) & 0xFF];
+        if (block instanceof GrugBlock) {
+            GrugBlockEvents.projectileHit(((GrugBlock) block).blockFileId, world, x, y, z, burning);
+        }
+    }
+
+    /**
+     * Alpha's explosion drops at a chance below one, empties the cell and then calls this, so a
+     * block that ran its exploded export drops nothing and any other drops now.
+     */
+    @Override
+    public void onExploded(World world, int x, int y, int z) {
+        super.onExploded(world, x, y, z);
+        int metadata = explodedMetadata;
+        explodedMetadata = -1;
+        if (!GrugBlockEvents.exploded(blockFileId, world, x, y, z) && metadata >= 0) {
+            grugDrop(world, x, y, z, metadata, 0.3F);
+        }
+    }
+
+    /** A doubled slab drops the two it was made of. */
+    @Override
+    public void dropItems(World world, int x, int y, int z, int metadata, float chance) {
+        if (chance < 1.0F && GrugBlockEvents.declared("exploded")) {
+            explodedMetadata = metadata;
+            return;
+        }
+        grugDrop(world, x, y, z, metadata, chance);
+    }
+
+    private void grugDrop(World world, int x, int y, int z, int metadata, float chance) {
+        super.dropItems(world, x, y, z, metadata, chance);
+        grugHarvest(world, x, y, z, chance);
+        if (isDoubleSlab(metadata)) {
+            super.dropItems(world, x, y, z, metadata, chance);
+        }
+    }
+
     /**
      * The boxes the script declared, or null when the block never declared a shape. One call per
      * query, and only for a block that called set_shape.
      */
     private GrugShape shapeAt(World world, int x, int y, int z) {
+        if (isSlabOrStairs()) {
+            return new GrugShape(slabOrStairsBoxes(world, x, y, z), Collections.emptyList());
+        }
         return GrugShapes.shape(this.blockFileId, world, x, y, z);
     }
 
@@ -346,6 +586,9 @@ public class GrugBlock extends BlockWithBlockEntity {
      */
     @Override
     public HitResult rayTrace(World world, int x, int y, int z, Vec3d start, Vec3d end) {
+        if (blockData().untargetable) {
+            return null;
+        }
         GrugShape shape = shapeAt(world, x, y, z);
         if (shape == null) {
             return super.rayTrace(world, x, y, z, start, end);

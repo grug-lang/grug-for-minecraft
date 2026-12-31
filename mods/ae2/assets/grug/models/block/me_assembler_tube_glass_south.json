@@ -1,0 +1,78 @@
+{
+    "parent": "minecraft:block/block",
+    "render_type": "minecraft:cutout",
+    "textures": {
+        "particle": "grug:block/me_cable_fluix",
+        "cable": "grug:block/me_cable_fluix"
+    },
+    "elements": [
+        {
+            "from": [
+                6.24,
+                6.24,
+                12.016
+            ],
+            "to": [
+                9.76,
+                9.76,
+                16
+            ],
+            "faces": {
+                "down": {
+                    "uv": [
+                        6.24,
+                        0,
+                        9.76,
+                        3.984
+                    ],
+                    "texture": "#cable"
+                },
+                "up": {
+                    "uv": [
+                        6.24,
+                        12.016,
+                        9.76,
+                        16
+                    ],
+                    "texture": "#cable"
+                },
+                "north": {
+                    "uv": [
+                        6.24,
+                        6.24,
+                        9.76,
+                        9.76
+                    ],
+                    "texture": "#cable"
+                },
+                "south": {
+                    "uv": [
+                        6.24,
+                        6.24,
+                        9.76,
+                        9.76
+                    ],
+                    "texture": "#cable"
+                },
+                "west": {
+                    "uv": [
+                        12.016,
+                        6.24,
+                        16,
+                        9.76
+                    ],
+                    "texture": "#cable"
+                },
+                "east": {
+                    "uv": [
+                        0,
+                        6.24,
+                        3.984,
+                        9.76
+                    ],
+                    "texture": "#cable"
+                }
+            }
+        }
+    ]
+}

@@ -1,0 +1,18 @@
+# A lit block that has not been spawned is nowhere, a spawned one is counted and has a position, and a
+# discarded one is gone.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x() + 0.5
+    y: number = origin.y() + 3
+    z: number = origin.z() + 0.5
+
+    primed: PrimedBlock = primed_block(level, "grug:coverage_block", x, y, z, 200)
+    ctx.assert(ctx.primed_block_count(level, "grug:coverage_block", x, y, z, 4) == 0, "An unspawned block should not be counted.")
+    primed.spawn()
+    ctx.assert(ctx.primed_block_count(level, "grug:coverage_block", x, y, z, 4) == 1, "A spawned block should be counted.")
+    ctx.assert(ctx.primed_block_count(level, "minecraft:stone", x, y, z, 4) == 0, "Another block should not be counted.")
+    ctx.assert(primed.position().y() > origin.y(), "The position should be where it was made.")
+    primed.discard()
+    ctx.assert(ctx.primed_block_count(level, "grug:coverage_block", x, y, z, 4) == 0, "A discarded block should be gone.")
+}

@@ -1,0 +1,16 @@
+# A stack that wore out has no item left to place (#2439).
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" and me.loader_name() != "a1.1.2_01-ornithe" and me.loader_name() != "1.7.10-forge" {
+        return
+    }
+    level: Level = ctx.get_client_level()
+    player: Player = ctx.get_player()
+    origin: Vec3 = ctx.get_origin()
+    ctx.set_held_item(player, item(resource_location("minecraft:iron_pickaxe")))
+    stack: ItemStack = player.get_inventory_stack(player.get_held_slot()).unwrap()
+    stack.get_data().set_number("uses", 1)
+    stack = player.get_inventory_stack(player.get_held_slot()).unwrap()
+    ctx.assert(stack.wear(10000), "The pickaxe should break.")
+    ctx.assert(not level.place_item(origin.x(), origin.y(), origin.z(), 1, stack), "An empty stack places nothing.")
+    ctx.clear_inventory()
+}

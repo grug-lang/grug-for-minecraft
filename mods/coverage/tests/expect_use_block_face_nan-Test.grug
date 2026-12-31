@@ -1,0 +1,6 @@
+# use_block_face takes a whole face from 0 to 5 (#2439).
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    ctx.expect_error("TestTickContext.use_block_face: A face is a whole number from 0 to 5")
+    ctx.use_block_face(level, 0, 80, 0, Math.sqrt(-1))
+}

@@ -1,0 +1,66 @@
+# TileCreativeEnergyCell and the public power buffer of EnergyGridCache, from Applied Energistics 2
+# rv3-beta-6 (#2439). A creative cell answers getAECurrentPower with Long.MAX_VALUE / 10000 and
+# swallows every injection, so a drive beside it stays powered without ever draining it: the grid's
+# stored power holds at least 922337203685477.58 from that cell. hasPower turns true on the first
+# tick, but isNetworkPowered (the public state) waits until the power has held for more than 30 ticks,
+# and it stays true for 100 ticks.
+step: number = 0
+grid: string = ""
+start: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_drive")
+        level.place_block(x + 1, y, z, "grug:me_creative_energy_cell")
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        grid = _grid(store, level, x, y, z)
+        ctx.assert(String.length(grid) > 0, "The drive and the creative cell should form a grid.")
+        start = store.get_number("tick_no")
+        step = 2
+        ctx.not_done()
+    } else if step == 2 {
+        key: string = String.concat("grid/", grid)
+        ctx.assert(store.get_list_number(key, 0, "has_power") == 1, "A creative cell should power its grid at once.")
+        ctx.assert(store.get_list_number(key, 0, "public_power") == 0, "The public power state should still be buffering.")
+        ctx.assert(store.get_list_number(key, 0, "stored_power") >= 922337203685477.0, "The grid should hold the creative cell's power.")
+        step = 3
+        ctx.not_done()
+    } else {
+        key: string = String.concat("grid/", grid)
+        elapsed: number = store.get_number("tick_no") - start
+        if elapsed == 10 {
+            ctx.assert(store.get_list_number(key, 0, "public_power") == 0, "Ten ticks is inside the 30-tick buffer.")
+            ctx.not_done()
+        } else if elapsed >= 100 {
+            ctx.assert(store.get_list_number(key, 0, "public_power") == 1, "The public power state should hold after 100 ticks.")
+            ctx.assert(store.get_list_number(key, 0, "has_power") == 1, "The creative cell should still power the grid.")
+            ctx.assert(store.get_list_number(key, 0, "stored_power") >= 922337203685477.0, "The creative cell should not drain.")
+        } else {
+            ctx.not_done()
+        }
+    }
+}
+
+local _grid(store: Store, level: Level, x: number, y: number, z: number) string {
+    return store.get_list_text("nodes", _slot(store, level, x, y, z), "grid")
+}
+
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    key: string = String.concat("node/", level.dimension())
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_number(key) - 1
+}

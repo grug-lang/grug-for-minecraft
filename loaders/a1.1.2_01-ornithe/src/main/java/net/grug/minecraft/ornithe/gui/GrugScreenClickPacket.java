@@ -38,13 +38,16 @@ public class GrugScreenClickPacket extends Packet {
     private int slot = OUTSIDE;
     private int button;
 
+    private boolean shift;
+
     /** Empty, for the game's packet table, which makes one of each packet to read it into. */
     public GrugScreenClickPacket() {}
 
-    public GrugScreenClickPacket(int windowId, int slot, int button) {
+    public GrugScreenClickPacket(int windowId, int slot, int button, boolean shift) {
         this.windowId = windowId;
         this.slot = slot;
         this.button = button;
+        this.shift = shift;
     }
 
     @Override
@@ -52,6 +55,7 @@ public class GrugScreenClickPacket extends Packet {
         windowId = in.readInt();
         slot = in.readInt();
         button = in.readInt();
+        shift = in.readBoolean();
     }
 
     @Override
@@ -59,6 +63,7 @@ public class GrugScreenClickPacket extends Packet {
         out.writeInt(windowId);
         out.writeInt(slot);
         out.writeInt(button);
+        out.writeBoolean(shift);
     }
 
     @Override
@@ -67,11 +72,11 @@ public class GrugScreenClickPacket extends Packet {
                 || GrugCore.getAdapter().getSide() != GrugSide.DEDICATED_SERVER) {
             return;
         }
-        ServerOrnitheAdapter.clickFromClient(handler, windowId, slot, button);
+        ServerOrnitheAdapter.clickFromClient(handler, windowId, slot, button, shift);
     }
 
     @Override
     public int getSize() {
-        return 12;
+        return 13;
     }
 }

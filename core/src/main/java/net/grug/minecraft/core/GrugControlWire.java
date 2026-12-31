@@ -389,7 +389,7 @@ public final class GrugControlWire {
     public static final byte CALL_INVENTORY_COUNT = 26;
 
     /** The number of measurements a {@link #CALL_SCREEN_GEOMETRY} answers, in its one message. */
-    public static final int GEOMETRY_COUNT = 5;
+    public static final int GEOMETRY_COUNT = 7;
 
     /** The longest name a call or a give may carry, in bytes. */
     public static final int MAX_NAME = 256;
@@ -640,13 +640,15 @@ public final class GrugControlWire {
      * has to drain its connection to apply (#1094).
      *
      * <p>A click sends the game's own click packet, a key press can close the screen it is pressed
-     * on, and closing or opening a screen sends the window packets the game sends for them. A read
-     * sends nothing, so a tick that only measures a screen does not drain: the drain is the cost of
-     * a call, paid only by the calls that can leave the server work to do.
+     * on, a wheel turn over a server-held view sends the press that scrolls it, and closing or
+     * opening a screen sends the window packets the game sends for them. A read sends nothing, so a
+     * tick that only measures a screen does not drain: the drain is the cost of a call, paid only
+     * by the calls that can leave the server work to do.
      */
     public static boolean sendsPacket(byte call) {
         return call == CALL_CLICK_SCREEN
                 || call == CALL_PRESS_SCREEN_KEY
+                || call == CALL_SCROLL_SCREEN
                 || call == CALL_CLOSE_SCREEN
                 || call == CALL_OPEN_INVENTORY;
     }

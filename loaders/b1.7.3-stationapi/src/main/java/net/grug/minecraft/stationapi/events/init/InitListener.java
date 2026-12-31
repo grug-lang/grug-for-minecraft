@@ -269,9 +269,8 @@ public class InitListener {
             GrugDeclarations.declaredItems.put(itemId.toString(), itemData);
             GrugDeclarations.itemDataByFileId.put(itemFileId, itemData);
 
-            GrugItem item = new GrugItem(itemId, itemFileId);
-            item.setMaxCount(itemData.maxStack);
-            item.setTranslationKey(itemId.namespace, itemId.path);
+            new GrugItem(itemId, itemFileId, itemData)
+                    .setTranslationKey(itemId.namespace, itemId.path);
         }
     }
 

@@ -1,0 +1,12 @@
+{
+    "type": "minecraft:crafting_shapeless",
+    "ingredients": [
+        {
+            "item": "grug:me_dark_illuminated_panel"
+        }
+    ],
+    "result": {
+        "id": "grug:me_illuminated_panel",
+        "count": 1
+    }
+}

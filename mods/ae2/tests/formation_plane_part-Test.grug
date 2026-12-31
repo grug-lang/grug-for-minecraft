@@ -1,0 +1,76 @@
+# PartFormationPlane (#2439): a part item that reaches the plane is used on the cell in front, as the
+# reference's onItemUse arm does, so a terminal makes a cable bus there with the part on the face
+# that looks back at the plane.
+step: number = 0
+node: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_controller")
+        level.place_block(x + 1, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x + 1, y, z)
+        _part(ctx, player, level, x + 1, y, z, 3, "grug:me_formation_plane")
+        ctx.clear_held_item(player)
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        node = _slot(store, level, x + 1, y, z)
+        if store.get_list_number("nodes", node, "active") == 0 or store.list_size(_key("plane_cfg", node, 3)) != 0 {
+            ctx.not_done()
+        } else {
+            _send(store, store.get_list_text("nodes", node, "grid"), item(resource_location("grug:me_terminal")), 1)
+            step = 2
+            ctx.not_done()
+        }
+    } else if level.get_block(x + 1, y, z + 1) != "grug:me_cable_bus" {
+        ctx.not_done()
+    } else {
+        bus: BlockEntity = level.get_block_entity(x + 1, y, z + 1).unwrap()
+        ctx.assert(bus.get_saved_list_size("parts") == 1, "The plane should place one part.")
+        ctx.assert(bus.get_saved_list_number("parts", 0, "type") == 5, "The part should be a terminal.")
+        ctx.assert(bus.get_saved_list_number("parts", 0, "side") == 2, "The part should face the plane.")
+    }
+}
+
+local _send(store: Store, grid: string, it: Item, count: number) {
+    at: number = store.list_append("request")
+    store.set_list_text("request", at, "grid", grid)
+    store.set_list_item("request", at, "item", it)
+    store.set_list_number("request", at, "damage", 0)
+    store.set_list_number("request", at, "count", count)
+    store.set_list_number("request", at, "extract", 0)
+    store.set_list_number("request", at, "tag", 0)
+}
+
+local _part(ctx: TestTickContext, player: Player, level: Level, x: number, y: number, z: number, side: number, name: string) {
+    ctx.set_held_item(player, item(resource_location(name)))
+    ctx.use_block_face(level, x, y, z, side)
+}
+
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    dim: string = level.dimension()
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_number(key) - 1
+}
+
+local _key(prefix: string, n: number, side: number) string {
+    key: string = String.concat(prefix, "/")
+    key = String.concat(key, String.from_number(n))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(side))
+}

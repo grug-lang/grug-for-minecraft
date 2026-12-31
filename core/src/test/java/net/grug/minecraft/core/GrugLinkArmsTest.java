@@ -276,6 +276,13 @@ class GrugLinkArmsTest {
         assertEquals(null, GrugLinkArms.matching((String) null, 3, String::length));
         assertEquals(null, GrugLinkArms.matching("ab", 3, String::length));
         assertEquals("abc", GrugLinkArms.matching("abc", 3, String::length));
+        assertEquals(null, GrugLinkArms.matchingSince((String) null, 3, s -> 1, String::length));
+        assertEquals(null, GrugLinkArms.matchingSince("abc", 1, s -> 2, String::length));
+        assertEquals("abc", GrugLinkArms.matchingSince("abc", 2, s -> 2, String::length));
+        assertEquals("abc", GrugLinkArms.matchingSince("abc", 3, s -> 2, String::length));
+        assertEquals(null, GrugLinkArms.matchingSince("abc", 4, s -> 2, String::length));
+        assertEquals(2, GrugLinkArms.firstWindowId(2, 5));
+        assertEquals(1, GrugLinkArms.firstWindowId(32000, 1));
     }
 
     @Test

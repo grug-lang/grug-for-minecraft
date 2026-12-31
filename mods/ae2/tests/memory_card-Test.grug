@@ -1,0 +1,179 @@
+# ToolMemoryCard (#2973): a sneaking click copies a machine's settings, a plain click on the same kind
+# pastes them, another kind is refused, and sneaking on a block that is no machine clears the card.
+# Every click is on the block's top face, which a block with settings leaves to the card.
+step: number = 0
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(400)
+}
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_drive")
+        level.place_block(x + 2, y, z, "grug:me_drive")
+        level.place_block(x + 4, y, z, "grug:me_chest")
+        level.place_block(x + 6, y, z, "minecraft:stone")
+        # The two interfaces get different configs on their screens: sixteen diamonds in the source's
+        # fifth slot and a stick in the target's first. The dirt keeps them off the first hotbar
+        # slot, which the coverage overlay covers.
+        level.place_block(x, y, z + 2, "grug:me_interface")
+        level.place_block(x + 2, y, z + 2, "grug:me_interface")
+        ctx.clear_inventory()
+        ctx.assert(player.give_stack(item_stack(item(resource_location("minecraft:dirt")), 0, 1)) == 0, "The dirt should fit.")
+        ctx.assert(player.give_stack(item_stack(item(resource_location("minecraft:diamond")), 0, 16)) == 0, "The diamonds should fit.")
+        ctx.assert(player.give_stack(item_stack(item(resource_location("minecraft:stick")), 0, 1)) == 0, "The stick should fit.")
+        ctx.clear_held_item(player)
+        _configure(ctx, level, x, y, z + 2, 34, 88)
+        _configure(ctx, level, x + 2, y, z + 2, 52, 16)
+        ctx.clear_inventory()
+        step = 1
+        ctx.not_done()
+        return
+    }
+    if step == 1 {
+        if level.get_block_entity(x + 4, y, z).unwrap().get_saved_number("priority") != 0 {
+            ctx.not_done()
+            return
+        }
+        ctx.set_held_item(player, item(resource_location("grug:me_memory_card")))
+        level.get_block_entity(x, y, z).unwrap().set_saved_number("priority", 7)
+        ctx.set_sneaking(player, true)
+        ctx.use_block_face(level, x, y, z, 1)
+        step = 2
+        ctx.not_done()
+        return
+    }
+    if step == 2 {
+        if _card(player) != "grug:me_drive" {
+            ctx.not_done()
+            return
+        }
+        ctx.set_sneaking(player, false)
+        ctx.use_block_face(level, x + 2, y, z, 1)
+        step = 3
+        ctx.not_done()
+        return
+    }
+    if step == 3 {
+        if level.get_block_entity(x + 2, y, z).unwrap().get_saved_number("priority") != 7 {
+            ctx.not_done()
+            return
+        }
+        ctx.use_block_face(level, x + 4, y, z, 1)
+        ctx.assert(level.get_block_entity(x + 4, y, z).unwrap().get_saved_number("priority") == 0, "A chest should refuse a drive's settings.")
+        ctx.use_block_face(level, x + 6, y, z, 1)
+        ctx.assert(_card(player) == "grug:me_drive", "A plain click on stone should keep the card.")
+        ctx.set_sneaking(player, true)
+        ctx.use_block_face(level, x + 6, y, z, 1)
+        step = 4
+        ctx.not_done()
+        return
+    }
+    if step == 4 {
+        if _card(player) != "" {
+            ctx.not_done()
+            return
+        }
+        source: BlockEntity = level.get_block_entity(x, y, z + 2).unwrap()
+        source.set_saved_number("iface_priority", 3)
+        ctx.use_block_face(level, x, y, z + 2, 1)
+        step = 5
+        ctx.not_done()
+        return
+    }
+    if step == 5 {
+        if _card(player) != "grug:me_interface" {
+            ctx.not_done()
+            return
+        }
+        ctx.set_sneaking(player, false)
+        ctx.use_block_face(level, x + 2, y, z + 2, 1)
+        step = 6
+        ctx.not_done()
+        return
+    }
+    if step == 6 {
+        target: BlockEntity = level.get_block_entity(x + 2, y, z + 2).unwrap()
+        if target.get_saved_number("iface_priority") != 3 {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(target.get_saved_list_size("iface_config") == 1, "The pasted config should replace the old one.")
+        ctx.assert(equals(target.get_saved_list_item("iface_config", 0).unwrap(), item(resource_location("minecraft:diamond"))), "The config item should be pasted.")
+        ctx.assert(target.get_saved_list_number("iface_config", 0, "slot") == 4, "The config slot should be pasted.")
+        ctx.assert(target.get_saved_list_number("iface_config", 0, "count") == 16, "The config count should be pasted.")
+        level.place_block(x, y, z + 4, "grug:me_io_port")
+        level.place_block(x + 2, y, z + 4, "grug:me_io_port")
+        level.place_block(x + 4, y, z + 4, "grug:me_matter_condenser")
+        level.place_block(x + 6, y, z + 4, "grug:me_matter_condenser")
+        level.place_block(x, y, z + 6, "grug:me_cell_workbench")
+        level.place_block(x + 2, y, z + 6, "grug:me_cell_workbench")
+        step = 7
+        ctx.not_done()
+        return
+    }
+    if step == 7 {
+        io: BlockEntity = level.get_block_entity(x, y, z + 4).unwrap()
+        io.set_saved_number("io_operation", 0)
+        io.set_saved_number("io_fullness", 2)
+        io.set_saved_number("io_rs_mode", 2)
+        level.get_block_entity(x + 4, y, z + 4).unwrap().set_saved_number("mode", 2)
+        bench: BlockEntity = level.get_block_entity(x, y, z + 6).unwrap()
+        bench.set_saved_number("cw_copy", 1)
+        record: number = bench.append_saved_list_record("config")
+        bench.set_saved_list_item("config", record, item(resource_location("minecraft:diamond")))
+        bench.set_saved_list_number("config", record, "slot", 3)
+        _copy(ctx, player, level, x, y, z + 4, x + 2, y, z + 4)
+        _copy(ctx, player, level, x + 4, y, z + 4, x + 6, y, z + 4)
+        _copy(ctx, player, level, x, y, z + 6, x + 2, y, z + 6)
+        step = 8
+        ctx.not_done()
+        return
+    }
+    if step == 8 {
+        io: BlockEntity = level.get_block_entity(x + 2, y, z + 4).unwrap()
+        ctx.assert(io.get_saved_number("io_operation") == 0, "The IO port operation should be pasted.")
+        ctx.assert(io.get_saved_number("io_fullness") == 2, "The IO port fullness should be pasted.")
+        ctx.assert(io.get_saved_number("io_rs_mode") == 2, "The IO port redstone mode should be pasted.")
+        ctx.assert(level.get_block_entity(x + 6, y, z + 4).unwrap().get_saved_number("mode") == 2, "The condenser output should be pasted.")
+        bench: BlockEntity = level.get_block_entity(x + 2, y, z + 6).unwrap()
+        ctx.assert(bench.get_saved_number("cw_copy") == 1, "The workbench copy mode should be pasted.")
+        ctx.assert(bench.get_saved_list_size("config") == 1, "The workbench config should be pasted.")
+        ctx.assert(bench.get_saved_list_number("config", 0, "slot") == 3, "The config should keep its slot.")
+        ctx.set_sneaking(player, true)
+        ctx.use_held_item(player)
+        ctx.assert(_card(player) == "", "Sneaking at the air should clear the card.")
+    }
+}
+
+# Picks a stack up from the hotbar, presses the config slot with it and puts it back.
+local _configure(ctx: TestTickContext, level: Level, x: number, y: number, z: number, hotbar_x: number, config_x: number) {
+    ctx.use_block(level, x, y, z)
+    ctx.assert(ctx.screen_open(), "The interface should open.")
+    ctx.click_screen(ctx.gui_left() + hotbar_x, ctx.gui_top() + ctx.gui_height() - 16, 0)
+    ctx.click_screen(ctx.gui_left() + config_x, ctx.gui_top() + 43, 0)
+    ctx.click_screen(ctx.gui_left() + hotbar_x, ctx.gui_top() + ctx.gui_height() - 16, 0)
+    ctx.close_screen()
+}
+
+local _copy(ctx: TestTickContext, player: Player, level: Level, from_x: number, from_y: number, from_z: number, to_x: number, to_y: number, to_z: number) {
+    ctx.set_sneaking(player, true)
+    ctx.use_block_face(level, from_x, from_y, from_z, 1)
+    ctx.set_sneaking(player, false)
+    ctx.use_block_face(level, to_x, to_y, to_z, 1)
+}
+
+local _card(player: Player) string {
+    bag: Store = player.get_held_stack().unwrap().get_data()
+    if bag.list_size("card") == 0 {
+        return ""
+    }
+    return bag.get_list_text("card", 0, "name")
+}

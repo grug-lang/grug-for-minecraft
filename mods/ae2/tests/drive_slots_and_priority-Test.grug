@@ -1,0 +1,27 @@
+# TileDrive, from Applied Energistics 2 rv3-beta-6 (#2439): getSizeInventory is 10, and the cell in
+# a slot is the only thing a slot holds, so putting one in slot 3 leaves 0 to 2 empty. TileDrive
+# writes its priority under "priority", which the host persists as a saved number. The port has no
+# AE2 storage cell item yet, so a vanilla item stands in for the 1k cell the slot would hold.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    level.place_block(x, y, z, "grug:me_drive")
+    drive: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    ctx.assert(drive.get_inventory_size() == 10, "A drive should hold ten cell slots.")
+
+    cell: Item = item(resource_location("minecraft:diamond"))
+    drive.set_item_in_slot(3, cell, 1)
+    ctx.assert(not drive.get_item_in_slot(0).has(), "Slot 0 should be empty.")
+    ctx.assert(not drive.get_item_in_slot(1).has(), "Slot 1 should be empty.")
+    ctx.assert(not drive.get_item_in_slot(2).has(), "Slot 2 should be empty.")
+    ctx.assert(drive.get_item_in_slot(3).has(), "Slot 3 should hold the cell.")
+    ctx.assert(equals(drive.get_item_in_slot(3).unwrap(), cell), "Slot 3 should hold the cell that was put there.")
+
+    ctx.assert(drive.get_saved_number("priority") == 0, "A fresh drive should start at priority 0.")
+    drive.set_saved_number("priority", 10)
+    ctx.assert(drive.get_saved_number("priority") == 10, "The drive should read back the priority it was given.")
+}

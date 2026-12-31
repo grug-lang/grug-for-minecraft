@@ -1,0 +1,12 @@
+# A primed block is discarded once (#2439).
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y()
+    z: number = origin.z()
+    primed: PrimedBlock = primed_block(level, "grug:coverage_block", x, y, z, 10)
+    primed.discard()
+    ctx.expect_error("PrimedBlock.discard")
+    primed.discard()
+}

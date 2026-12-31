@@ -1,0 +1,21 @@
+# AERootPoweredItem.getCheckedSubItems of Applied Energistics 2 rv3-beta-6: each powered tool lists a
+# fully charged copy of itself in the creative list, with its AEConfig battery.
+export tick(ctx: TestTickContext) {
+    _charged(ctx, item(resource_location("grug:me_charged_staff")), 8000.0)
+    _charged(ctx, item(resource_location("grug:me_color_applicator")), 20000.0)
+    _charged(ctx, item(resource_location("grug:me_entropy_manipulator")), 200000.0)
+    _charged(ctx, item(resource_location("grug:me_matter_cannon")), 200000.0)
+    _charged(ctx, item(resource_location("grug:me_portable_cell")), 20000.0)
+    _charged(ctx, item(resource_location("grug:me_wireless_terminal")), 1600000.0)
+}
+
+local _charged(ctx: TestTickContext, tool: Item, max: number) {
+    listed: Option[ItemStack] = ctx.get_listed_stack(tool, 0)
+    ctx.assert(listed.has(), "A powered tool should list a charged copy.")
+    if listed.has() {
+        bag: Store = listed.unwrap().get_data()
+        ctx.assert(bag.get_number("internalCurrentPower") == max, "The listed copy should be full.")
+        ctx.assert(bag.get_number("internalMaxPower") == max, "The listed copy should name its battery.")
+    }
+    ctx.assert(not ctx.get_listed_stack(tool, 1).has(), "A powered tool lists one extra copy.")
+}

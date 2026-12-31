@@ -26,4 +26,6 @@ export tick(ctx: TestTickContext) {
         ctx.assert(level.name() == expected, String.concat("A singleplayer client should answer its save's own name, not ", level.name()))
     }
     ctx.assert(level.dimension() == "overworld", "The test world should be the overworld.")
+    top: number = level.get_build_height()
+    ctx.assert(top == 128 or top == 256 or top == 320, "The build height should be the version's own.")
 }

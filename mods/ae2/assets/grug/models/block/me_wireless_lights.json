@@ -1,0 +1,38 @@
+{
+    "parent": "minecraft:block/block",
+    "textures": {
+        "l": "grug:block/me_wireless_lights_off",
+        "particle": "grug:block/me_wireless_lights_off"
+    },
+    "elements": [
+        {
+            "from": [
+                4.99,
+                4.99,
+                -0.01
+            ],
+            "to": [
+                11.01,
+                11.01,
+                1
+            ],
+            "faces": {
+                "down": {
+                    "texture": "#l"
+                },
+                "up": {
+                    "texture": "#l"
+                },
+                "south": {
+                    "texture": "#l"
+                },
+                "west": {
+                    "texture": "#l"
+                },
+                "east": {
+                    "texture": "#l"
+                }
+            }
+        }
+    ]
+}

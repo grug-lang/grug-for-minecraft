@@ -1,0 +1,21 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "pattern": [
+        "abc"
+    ],
+    "key": {
+        "a": {
+            "item": "grug:me_chest"
+        },
+        "b": {
+            "item": "grug:me_1k_me_storage_component"
+        },
+        "c": {
+            "item": "grug:me_energy_cell"
+        }
+    },
+    "result": {
+        "id": "grug:me_portable_cell",
+        "count": 1
+    }
+}

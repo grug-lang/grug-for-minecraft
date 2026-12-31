@@ -1,0 +1,16 @@
+# More particles than the host records are still accepted (#2439).
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" and me.loader_name() != "a1.1.2_01-ornithe" and me.loader_name() != "1.7.10-forge" {
+        return
+    }
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    n: number = 0
+    while n < 70 {
+        level.add_bolt(x, y, z, x, y + 1, z, Color.rgb(255, 255, 255))
+        n = n + 1
+    }
+}

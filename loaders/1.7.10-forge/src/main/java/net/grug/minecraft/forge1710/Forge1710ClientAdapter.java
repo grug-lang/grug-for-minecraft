@@ -25,6 +25,7 @@ import net.grug.minecraft.forge1710.client.GrugScreen1710;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugBlockUse;
 import net.grug.minecraft.grug.GrugGenerated;
+import net.grug.minecraft.grug.GrugItemView;
 import net.grug.minecraft.grug.GrugJoinedLevel;
 import net.grug.minecraft.grug.GrugLevelKey;
 import net.grug.minecraft.grug.GrugOwnedScreen;
@@ -52,6 +53,7 @@ import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.Blocks;
 import net.minecraft.inventory.Container;
 import net.minecraft.inventory.IInventory;
+import net.minecraft.inventory.InventoryBasic;
 import net.minecraft.inventory.Slot;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
@@ -72,6 +74,7 @@ import java.awt.image.BufferedImage;
 import java.lang.reflect.Field;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.function.Consumer;
 
@@ -100,6 +103,11 @@ public class Forge1710ClientAdapter extends Forge1710Adapter {
      * packet pops an award only for one the file lacks. The server's file is left alone, because
      * unlocking there announces each achievement in chat.
      */
+    @Override
+    public Object meshViewer() {
+        return Minecraft.getMinecraft().thePlayer;
+    }
+
     @Override
     public void markAchievementsEarnedForTest() {
         Minecraft mc = minecraft();
@@ -949,12 +957,19 @@ public class Forge1710ClientAdapter extends Forge1710Adapter {
             return;
         }
         IInventory serverInventory = (IInventory) server.worldObj.getTileEntity(x, y, z);
+        // A redraw keeps the carried stack, which the closing container would otherwise drop.
+        ItemStack carried = null;
+        if (server.openContainer instanceof GrugContainer1710) {
+            carried = server.inventory.getItemStack();
+            server.inventory.setItemStack(null);
+        }
         dropContainer(server);
         GrugContainer1710 container =
                 new GrugContainer1710(server, serverInventory, layout, server.worldObj, x, y, z);
         windowId = windowId % 100 + 1;
         container.windowId = windowId;
         server.openContainer = container;
+        server.inventory.setItemStack(carried);
         SCREENS.request(
                 new PendingScreen(server, container, serverInventory, layout, tile, windowId));
         // A test's call is on the client thread with the server parked, so it does both halves now.
@@ -963,6 +978,66 @@ public class Forge1710ClientAdapter extends Forge1710Adapter {
             openPendingScreen();
             sendPendingScreen();
         }
+    }
+
+    /** Opens an item's own screen, which has no block entity on either side. */
+    @Override
+    public void openItemGui(Object playerObj, Object guiBuilderObj) {
+        GrugGuiBuilder layout = (GrugGuiBuilder) guiBuilderObj;
+        if (GrugBlockUse.inClientPrediction()) {
+            return;
+        }
+        EntityPlayer player = serverSide(playerObj);
+        if (!(player instanceof EntityPlayerMP)) {
+            GrugScreen1710.openItem(player, layout, 0, false);
+            return;
+        }
+        EntityPlayerMP server = (EntityPlayerMP) player;
+        ItemStack carried = null;
+        if (server.openContainer instanceof GrugContainer1710) {
+            ((GrugContainer1710) server.openContainer).redrawn = true;
+            carried = server.inventory.getItemStack();
+            server.inventory.setItemStack(null);
+        }
+        dropContainer(server);
+        GrugContainer1710 container =
+                new GrugContainer1710(
+                        server,
+                        new InventoryBasic("Item", false, 0),
+                        layout,
+                        server.worldObj,
+                        0,
+                        0,
+                        0);
+        windowId = windowId % 100 + 1;
+        container.windowId = windowId;
+        server.openContainer = container;
+        server.inventory.setItemStack(carried);
+        SCREENS.request(new PendingScreen(server, container, null, layout, null, windowId));
+        if (onClientThread()) {
+            openPendingScreen();
+            sendPendingScreen();
+        }
+    }
+
+    @Override
+    public double screenHeightForTest() {
+        GuiScreen screen = minecraft().currentScreen;
+        return screen == null ? 0.0 : screen.height;
+    }
+
+    @Override
+    public double terminalRowsForTest() {
+        GuiScreen screen = minecraft().currentScreen;
+        return screen instanceof GrugScreen1710 ? ((GrugScreen1710) screen).terminalRows() : 0.0;
+    }
+
+    @Override
+    public List<GrugItemView> openItemViews() {
+        GuiScreen screen = minecraft().currentScreen;
+        return screen instanceof GrugScreen1710
+                ? ((GrugScreen1710) screen).itemViews()
+                : Collections.<GrugItemView>emptyList();
     }
 
     /** A container the server has opened, on its way to the client's screen. */
@@ -1003,6 +1078,10 @@ public class Forge1710ClientAdapter extends Forge1710Adapter {
 
     private static void showScreen(PendingScreen screen) {
         Minecraft mc = minecraft();
+        if (screen.tile == null) {
+            GrugScreen1710.openItem(mc.thePlayer, screen.layout, screen.windowId, false);
+            return;
+        }
         int x = screen.tile.xCoord;
         int y = screen.tile.yCoord;
         int z = screen.tile.zCoord;
@@ -1028,7 +1107,7 @@ public class Forge1710ClientAdapter extends Forge1710Adapter {
                         screen.container.onCraftGuiOpened(screen.player);
                         // A number saved while nothing drew and no screen was open was never sent
                         // (#3133).
-                        GrugSavedDataSync.opened(screen.tile);
+                        if (screen.tile != null) GrugSavedDataSync.opened(screen.tile);
                     }
                 });
     }

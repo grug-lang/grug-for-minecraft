@@ -1,0 +1,8 @@
+# A copied stack keeps every record of its lists (#2439).
+export tick(ctx: TestTickContext) {
+    stack: ItemStack = item_stack(item(resource_location("minecraft:stick")), 0, 1)
+    bag: Store = stack.get_data()
+    bag.list_append("rows")
+    bag.list_append("rows")
+    ctx.assert(stack.with_count(2).get_data().list_size("rows") == 2, "Both records should be copied.")
+}

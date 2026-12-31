@@ -85,6 +85,9 @@ public abstract class MinecraftMixin implements GrugClientAccess {
 
     @Inject(method = "tick", at = @At("RETURN"))
     private void grug$afterClientTick(CallbackInfo ci) {
+        Minecraft game = (Minecraft) (Object) this;
+        net.grug.minecraft.grug.GrugServerRoots.clientTick(
+                game.world, game.world != null && game.world.isMultiplayer, game.paused);
         // Held again after the world's physics, which is when a mob's push has moved the player.
         net.grug.minecraft.ornithe.OrnitheAdapter.holdPlayerForTest(
                 ((Minecraft) (Object) this).player);

@@ -1,0 +1,114 @@
+# CellInventory.injectItems returns the part that does not fit, from Applied Energistics 2
+# rv3-beta-6 (#2439). A 1k cell holding one type of 8127 items has 1024 used bytes and an unused bit
+# of one item, so it accepts exactly one more and then reports nothing remaining; a cell with 63
+# types and 4160 items has no byte and no unused bit left, so it accepts nothing. The insert never
+# exceeds totalBytes.
+step: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_drive")
+        drive: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        drive.set_item_in_slot(0, item(resource_location("grug:me_storage_cell_1k")), 1)
+        _one(drive, 8127)
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        state: string = _state(store, level, x, y, z)
+        ctx.assert(store.get_list_number(state, 0, "used") == 1024, "8127 items of one type should use all 1024 bytes.")
+        ctx.assert(store.get_list_number(state, 0, "remaining") == 1, "The unused bit should accept one more item.")
+        _request(store, _grid(store, level, x, y, z), 1)
+        step = 2
+        ctx.not_done()
+    } else if step == 2 {
+        ctx.assert(store.get_list_number("request_result", 0, "inserted") == 1, "The last free item should be accepted.")
+        state: string = _state(store, level, x, y, z)
+        ctx.assert(store.get_list_number(state, 0, "count") == 8128, "The cell should hold 8128 items.")
+        ctx.assert(store.get_list_number(state, 0, "remaining") == 0, "The full cell should have nothing left.")
+        ctx.assert(store.get_list_number(state, 0, "status") == 3, "The full cell should be status 3.")
+        _request(store, _grid(store, level, x, y, z), 2)
+        step = 3
+        ctx.not_done()
+    } else if step == 3 {
+        ctx.assert(store.get_list_number("request_result", 0, "inserted") == 0, "A full cell should refuse the next item.")
+        ctx.assert(store.get_list_number("request_result", 0, "remaining") == 1, "The refused item should come back.")
+        drive: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        _full(drive)
+        _request(store, _grid(store, level, x, y, z), 3)
+        step = 4
+        ctx.not_done()
+    } else {
+        ctx.assert(store.get_list_number("request_result", 0, "inserted") == 0, "A cell full of 63 types should refuse an item.")
+        state: string = _state(store, level, x, y, z)
+        ctx.assert(store.get_list_number(state, 0, "count") == 4160, "The cell should still hold 4160 items.")
+        ctx.assert(store.get_list_number(state, 0, "remaining") == 0, "The full cell should have nothing left.")
+    }
+}
+
+# The drive's cell with one type of that many cobblestone.
+local _one(drive: BlockEntity, count: number) {
+    bag: Store = drive.get_item_stack_in_slot(0).unwrap().get_data()
+    bag.remove("rows")
+    _row(bag, 0, count)
+}
+
+# The drive's cell with 63 types holding 4160 items: 62 rows of 66 and one of 68.
+local _full(drive: BlockEntity) {
+    bag: Store = drive.get_item_stack_in_slot(0).unwrap().get_data()
+    bag.remove("rows")
+    index: number = 0
+    while index < 63 {
+        count: number = 66
+        if index == 62 {
+            count = 68
+        }
+        _row(bag, index, count)
+        index = index + 1
+    }
+}
+
+local _row(bag: Store, damage: number, count: number) {
+    row: number = bag.list_append("rows")
+    bag.set_list_item("rows", row, "item", item(resource_location("minecraft:cobblestone")))
+    bag.set_list_number("rows", row, "damage", damage)
+    bag.set_list_number("rows", row, "count", count)
+}
+
+# Posts one insert of one cobblestone for the root to answer on its next tick.
+local _request(store: Store, grid: string, tag: number) {
+    at: number = store.list_append("request")
+    store.set_list_text("request", at, "grid", grid)
+    store.set_list_item("request", at, "item", item(resource_location("minecraft:cobblestone")))
+    store.set_list_number("request", at, "damage", 0)
+    store.set_list_number("request", at, "count", 1)
+    store.set_list_number("request", at, "extract", 0)
+    store.set_list_number("request", at, "tag", tag)
+}
+
+local _state(store: Store, level: Level, x: number, y: number, z: number) string {
+    key: string = String.concat("cellstate/", String.from_number(_slot(store, level, x, y, z)))
+    key = String.concat(key, "/0")
+    return key
+}
+
+local _grid(store: Store, level: Level, x: number, y: number, z: number) string {
+    return store.get_list_text("nodes", _slot(store, level, x, y, z), "grid")
+}
+
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    key: string = String.concat("node/", level.dimension())
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_number(key) - 1
+}

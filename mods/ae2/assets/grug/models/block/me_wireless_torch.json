@@ -1,0 +1,70 @@
+{
+    "parent": "minecraft:block/block",
+    "textures": {
+        "u": "grug:block/me_wireless_up_off",
+        "d": "grug:block/me_wireless_down_off",
+        "e": "grug:block/me_wireless_east_off",
+        "w": "grug:block/me_wireless_west_off",
+        "t": "grug:block/me_wireless_tip_off",
+        "particle": "grug:block/me_wireless_up_off"
+    },
+    "elements": [
+        {
+            "from": [
+                0,
+                7,
+                1
+            ],
+            "to": [
+                16,
+                9,
+                16
+            ],
+            "faces": {
+                "up": {
+                    "texture": "#u"
+                },
+                "down": {
+                    "texture": "#d"
+                }
+            }
+        },
+        {
+            "from": [
+                7,
+                0,
+                1
+            ],
+            "to": [
+                9,
+                16,
+                16
+            ],
+            "faces": {
+                "east": {
+                    "texture": "#e"
+                },
+                "west": {
+                    "texture": "#w"
+                }
+            }
+        },
+        {
+            "from": [
+                7,
+                7,
+                1
+            ],
+            "to": [
+                9,
+                9,
+                10.6
+            ],
+            "faces": {
+                "south": {
+                    "texture": "#t"
+                }
+            }
+        }
+    ]
+}

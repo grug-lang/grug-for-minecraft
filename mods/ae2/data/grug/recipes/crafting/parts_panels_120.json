@@ -1,0 +1,26 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "pattern": [
+        " ab",
+        "cdb",
+        " ab"
+    ],
+    "key": {
+        "a": {
+            "item": "minecraft:glowstone_dust"
+        },
+        "b": {
+            "item": "grug:me_quartz_glass"
+        },
+        "c": {
+            "item": "minecraft:iron_ingot"
+        },
+        "d": {
+            "item": "minecraft:redstone"
+        }
+    },
+    "result": {
+        "id": "grug:me_illuminated_panel",
+        "count": 3
+    }
+}

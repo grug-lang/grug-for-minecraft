@@ -1,4 +1,13 @@
 # Exercises the Item registration and asset path.
+# What an explosion and a tick tell a dropped stack's script (dropped_item_script-Test).
+export entity_exploded(level: Level, item_entity: ItemEntity) {
+    level.get_store().set_number("coverage_item_exploded", 1)
+}
+
+export entity_tick(level: Level, item_entity: ItemEntity) {
+    level.get_store().set_number("coverage_item_ticked", 1)
+}
+
 export init(ctx: ItemInitContext) {
     # 16 is neither the default 64 nor 1, so item_max_stack-Test tells the declaration was read.
     ctx.set_max_stack(16)

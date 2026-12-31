@@ -50,7 +50,7 @@ public class BlockRendererMixin {
             Block block, int x, int y, int z, CallbackInfoReturnable<Boolean> cir) {
         GrugSheets.beginBlock();
         if (GrugBoxRenderer.render(
-                (BlockRenderer) (Object) this, world, block, x, y, z, forcedSprite >= 0)) {
+                (BlockRenderer) (Object) this, world, block, x, y, z, forcedSprite)) {
             // True, not false: the block did draw geometry, so the chunk is not empty. Returning
             // false would let the chunk compile skip the display list that now holds the shape.
             GrugSheets.endBlock();

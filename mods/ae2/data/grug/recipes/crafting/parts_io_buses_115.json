@@ -1,0 +1,22 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "pattern": [
+        "aba",
+        " c "
+    ],
+    "key": {
+        "a": {
+            "item": "minecraft:iron_ingot"
+        },
+        "b": {
+            "item": "grug:me_formation_core"
+        },
+        "c": {
+            "item": "minecraft:piston"
+        }
+    },
+    "result": {
+        "id": "grug:me_export_bus",
+        "count": 1
+    }
+}

@@ -1,0 +1,8 @@
+# One index is one item slot, since add_slot_filter and set_slot_limit name a slot by it.
+export tick(ctx: TestTickContext) {
+    layout: GUI = gui(r"assets/grug/textures/gui/crafting.png")
+    layout.add_item_slot("cards", 0, 8, 8)
+
+    ctx.expect_error("GUI.add_item_slot: the screen already has an item slot 0.")
+    layout.add_item_slot("other", 0, 26, 8)
+}

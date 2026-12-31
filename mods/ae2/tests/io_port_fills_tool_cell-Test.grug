@@ -1,0 +1,68 @@
+# TileIOPort with OperationMode.FILL (#2439) loads a Color Applicator from the network, taking only
+# what the applicator's blacklist lets in.
+step: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_controller")
+        level.place_block(x + 1, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(ctx.get_player(), item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x + 1, y, z)
+        level.place_block(x + 1, y + 1, z, "grug:me_drive")
+        drive: BlockEntity = level.get_block_entity(x + 1, y + 1, z).unwrap()
+        drive.set_item_in_slot(0, item(resource_location("grug:me_storage_cell_1k")), 1)
+        net: Store = drive.get_item_stack_in_slot(0).unwrap().get_data()
+        _row(net, "minecraft:cobblestone", 9)
+        _row(net, "grug:me_paint_ball_red", 30)
+        level.place_block(x, y, z + 1, "grug:me_io_port")
+        first: BlockEntity = level.get_block_entity(x, y, z + 1).unwrap()
+        ctx.use_block(level, x, y, z + 1)
+        ctx.click_screen(ctx.gui_left() + 88, ctx.gui_top() + 25, 0)
+        ctx.click_screen(ctx.gui_left() - 10, ctx.gui_top() + 16, 0)
+        ctx.click_screen(ctx.gui_left() - 10, ctx.gui_top() + 16, 0)
+        ctx.close_screen()
+        first.set_item_in_slot(0, item(resource_location("grug:me_color_applicator")), 1)
+        step = 1
+        ctx.not_done()
+        return
+    }
+    port: BlockEntity = level.get_block_entity(x, y, z + 1).unwrap()
+    if port.get_item_in_slot(0).has() {
+        bag: Store = port.get_item_stack_in_slot(0).unwrap().get_data()
+        if _count(bag, "grug:me_paint_ball_red") < 30 {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(_count(bag, "minecraft:cobblestone") == 0, "The applicator should not take cobblestone.")
+        return
+    }
+    ctx.assert(false, "A cell that is not full stays in the input slot.")
+}
+
+local _row(bag: Store, name: string, count: number) {
+    at: number = bag.list_append("rows")
+    bag.set_list_item("rows", at, "item", item(resource_location(name)))
+    bag.set_list_number("rows", at, "damage", 0)
+    bag.set_list_number("rows", at, "count", count)
+}
+
+local _count(bag: Store, name: string) number {
+    total: number = 0
+    target: Item = item(resource_location(name))
+    index: number = 0
+    rows: number = bag.list_size("rows")
+    while index < rows {
+        item_opt: Option[Item] = bag.get_list_item("rows", index, "item")
+        if item_opt.has() and equals(item_opt.unwrap(), target) {
+            total = total + bag.get_list_number("rows", index, "count")
+        }
+        index = index + 1
+    }
+    return total
+}

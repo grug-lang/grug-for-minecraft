@@ -1,0 +1,29 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "pattern": [
+        "aba",
+        "cde",
+        "aba"
+    ],
+    "key": {
+        "a": {
+            "item": "minecraft:iron_ingot"
+        },
+        "b": {
+            "item": "grug:me_logic_processor"
+        },
+        "c": {
+            "item": "grug:me_engineering_processor"
+        },
+        "d": {
+            "item": "grug:me_energy_cell"
+        },
+        "e": {
+            "item": "grug:me_cable_dense_fluix"
+        }
+    },
+    "result": {
+        "id": "grug:me_quantum_ring",
+        "count": 1
+    }
+}

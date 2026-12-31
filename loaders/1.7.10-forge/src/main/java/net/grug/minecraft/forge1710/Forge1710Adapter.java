@@ -1,21 +1,31 @@
 package net.grug.minecraft.forge1710;
 
+import com.mojang.authlib.GameProfile;
+
 import net.grug.minecraft.core.GrugBlockSync;
+import net.grug.minecraft.core.GrugEntityAccess;
 import net.grug.minecraft.core.GrugItemStacks;
 import net.grug.minecraft.core.GrugOperatorStatus;
+import net.grug.minecraft.core.GrugPrimedBlocks;
 import net.grug.minecraft.core.GrugRecipeBook;
 import net.grug.minecraft.core.GrugRecipeBookAdapter;
 import net.grug.minecraft.core.GrugRecipeBookCache;
 import net.grug.minecraft.core.GrugRenderSettle;
 import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.core.GrugSide;
+import net.grug.minecraft.core.GrugStacks;
 import net.grug.minecraft.core.GrugTestBox;
 import net.grug.minecraft.core.GrugTestOrigin;
+import net.grug.minecraft.core.GrugWorldAccess;
 import net.grug.minecraft.core.GrugWorldReady;
 import net.grug.minecraft.core.ModLoaderAdapter;
 import net.grug.minecraft.forge1710.block.GrugBlock;
 import net.grug.minecraft.forge1710.block.GrugBlocks1710;
 import net.grug.minecraft.forge1710.block.entity.GrugBlockEntity;
+import net.grug.minecraft.forge1710.client.GrugContainer1710;
+import net.grug.minecraft.forge1710.client.GrugEffectParticle1710;
+import net.grug.minecraft.forge1710.item.GrugItem1710;
+import net.grug.minecraft.forge1710.item.GrugPartPlacement;
 import net.grug.minecraft.grug.BlockPos;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugBlockEntityNbt;
@@ -26,6 +36,7 @@ import net.grug.minecraft.grug.GrugInsertSlots;
 import net.grug.minecraft.grug.GrugLevelKey;
 import net.grug.minecraft.grug.GrugMobCap;
 import net.grug.minecraft.grug.GrugModsDirectory;
+import net.grug.minecraft.grug.GrugServerRoots;
 import net.grug.minecraft.grug.GrugSlotAccess;
 import net.grug.minecraft.grug.GrugVanillaBlocks;
 import net.grug.minecraft.grug.Vec3;
@@ -39,6 +50,7 @@ import net.minecraft.entity.EnumCreatureType;
 import net.minecraft.entity.item.EntityItem;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Blocks;
+import net.minecraft.inventory.Container;
 import net.minecraft.inventory.IInventory;
 import net.minecraft.inventory.InventoryCrafting;
 import net.minecraft.item.Item;
@@ -50,6 +62,8 @@ import net.minecraft.tileentity.TileEntity;
 import net.minecraft.tileentity.TileEntityBrewingStand;
 import net.minecraft.tileentity.TileEntityFurnace;
 import net.minecraft.util.AxisAlignedBB;
+import net.minecraft.util.ChunkCoordinates;
+import net.minecraft.util.IChatComponent;
 import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.world.ChunkPosition;
@@ -76,6 +90,31 @@ import java.util.List;
  * one lands with the port or the test that reads it.
  */
 public class Forge1710Adapter extends GrugRecipeBookAdapter implements ModLoaderAdapter {
+    @Override
+    public boolean appliesItemDeclaration(String method) {
+        return true;
+    }
+
+    private final GrugStacks stacks = new GrugStacks1710();
+    private final GrugWorldAccess worldAccess = new GrugWorldAccess1710(this);
+    private final GrugEntityAccess entityAccess = new GrugEntityAccess1710();
+
+    @Override
+    public GrugEntityAccess entityAccess() {
+        return entityAccess;
+    }
+
+    @Override
+    public boolean appliesBlockDeclaration(String method) {
+        return method.equals("BlockInitContext.add_listed_stack")
+                || method.equals("BlockInitContext.set_replaceable")
+                || method.equals("BlockInitContext.set_untargetable")
+                || method.equals("BlockInitContext.set_harvest_tool")
+                || method.equals("BlockInitContext.set_face_metadata")
+                || method.equals("BlockInitContext.set_slab")
+                || method.equals("BlockInitContext.set_stairs");
+    }
+
     /** Built once a run: the game's recipe tables only change while mods load. */
     private final GrugRecipeBookCache recipeBook = new GrugRecipeBookCache();
 
@@ -141,7 +180,11 @@ public class Forge1710Adapter extends GrugRecipeBookAdapter implements ModLoader
 
     /** The name the block at a position is known by, as a mod reads it back. */
     static String blockNameAt(World world, int x, int y, int z) {
-        Block block = world.getBlock(x, y, z);
+        return blockName(world.getBlock(x, y, z));
+    }
+
+    /** The name a block is known by, as a mod reads it back. */
+    static String blockName(Block block) {
         String registryName = Block.blockRegistry.getNameForObject(block);
         if (registryName == null) {
             return "minecraft:air";
@@ -459,6 +502,26 @@ public class Forge1710Adapter extends GrugRecipeBookAdapter implements ModLoader
     }
 
     @Override
+    public GrugWorldAccess worldAccess() {
+        return worldAccess;
+    }
+
+    /** Records the block the client now owes, so a settle waits for it (#804). */
+    void oweBlock(World world, int x, int y, int z) {
+        blockSync.owe(x, y, z, blockNameAt(world, x, y, z));
+    }
+
+    @Override
+    public GrugStacks stacks() {
+        return stacks;
+    }
+
+    @Override
+    public int getItemBurnTime(Object itemObj, int damage) {
+        return TileEntityFurnace.getItemBurnTime(new ItemStack((Item) itemObj, 1, damage));
+    }
+
+    @Override
     public Object createItemStack(Object itemObj, double damage, double count) {
         // Every caller hands over an Item: a block's own item is what the game keeps at its id,
         // so a Block never reaches here.
@@ -566,7 +629,20 @@ public class Forge1710Adapter extends GrugRecipeBookAdapter implements ModLoader
                 CraftingManager.getInstance()
                         .findMatchingRecipe(
                                 new CraftingGrid(entity, (int) startSlot), entity.getWorld());
+        if (result == null) {
+            result = computedRecipeResult(entity, (int) startSlot);
+        }
         entity.setResultStack(result != null ? result.copy() : null);
+    }
+
+    /** A recipe a mod computes, such as a facade or a dyed cable, or null when none matches. */
+    static ItemStack computedRecipeResult(IInventory inventory, int startSlot) {
+        Object[] cells = new Object[9];
+        for (int i = 0; i < 9; i++) {
+            ItemStack stack = inventory.getStackInSlot(startSlot + i);
+            cells[i] = stack != null && stack.stackSize > 0 ? stack : null;
+        }
+        return (ItemStack) GrugServerRoots.craftResult(cells);
     }
 
     /**
@@ -591,6 +667,7 @@ public class Forge1710Adapter extends GrugRecipeBookAdapter implements ModLoader
         for (int tick = 0; tick < ticks; tick++) {
             world.tick();
             world.updateEntities();
+            GrugWorldHooks1710.tickItems(world);
         }
         return ticks;
     }
@@ -963,6 +1040,24 @@ public class Forge1710Adapter extends GrugRecipeBookAdapter implements ModLoader
         return add;
     }
 
+    /** The block of an item that places one, so that the two compare equal in a recipe. */
+    @Override
+    public Object canonicalItem(Object itemObj) {
+        if (!(itemObj instanceof Item)) return itemObj;
+        Block block = Block.getBlockFromItem((Item) itemObj);
+        return block != Blocks.air ? block : itemObj;
+    }
+
+    @Override
+    public boolean drawsBlockBoxesAndDecals() {
+        return true;
+    }
+
+    @Override
+    public boolean drawsFaceOverlays() {
+        return true;
+    }
+
     @Override
     public Object getStackItem(Object stackObj) {
         return ((ItemStack) stackObj).getItem();
@@ -1311,6 +1406,59 @@ public class Forge1710Adapter extends GrugRecipeBookAdapter implements ModLoader
     }
 
     @Override
+    public void addBolt(Object levelObj, double[] from, double[] to, int rgb) {
+        if (getSide() != GrugSide.CLIENT || "true".equals(System.getenv("GRUG_CI"))) return;
+        drawBolt(levelObj, from, to, rgb);
+    }
+
+    @GrugGenerated("a CI client returns before this, so no test reaches the particle")
+    private static void drawBolt(Object levelObj, double[] from, double[] to, int rgb) {
+        GrugEffectParticle1710.bolt((World) levelObj, from, to, rgb);
+    }
+
+    @Override
+    public void addGlowParticle(
+            Object levelObj,
+            String texture,
+            double[] at,
+            double[] velocity,
+            int rgb,
+            float size,
+            float endSize,
+            int ticks) {
+        if (getSide() != GrugSide.CLIENT || "true".equals(System.getenv("GRUG_CI"))) return;
+        drawGlow(levelObj, texture, at, velocity, rgb, size, endSize, ticks);
+    }
+
+    @GrugGenerated("a CI client returns before this, so no test reaches the particle")
+    private static void drawGlow(
+            Object levelObj,
+            String texture,
+            double[] at,
+            double[] velocity,
+            int rgb,
+            float size,
+            float endSize,
+            int ticks) {
+        GrugEffectParticle1710.glow(
+                (World) levelObj, texture, at, velocity, rgb, size, endSize, ticks);
+    }
+
+    /** 1.7.10 reads a redstone particle's motion as its colour, with a red of 0 meaning full. */
+    @Override
+    public void addColoredDust(Object levelObj, double x, double y, double z, int rgb) {
+        ((World) levelObj)
+                .spawnParticle(
+                        "reddust",
+                        x,
+                        y,
+                        z,
+                        Math.max(0.001, ((rgb >> 16) & 0xFF) / 255.0),
+                        ((rgb >> 8) & 0xFF) / 255.0,
+                        (rgb & 0xFF) / 255.0);
+    }
+
+    @Override
     public void addRedstoneDust(Object levelObj, double x, double y, double z) {
         ((World) levelObj).spawnParticle("reddust", x, y, z, 0, 0, 0);
     }
@@ -1349,7 +1497,8 @@ public class Forge1710Adapter extends GrugRecipeBookAdapter implements ModLoader
             World world, double x, double y, double z, double radius) {
         List<EntityItem> found = new ArrayList<EntityItem>();
         for (Object entity : world.loadedEntityList) {
-            if (entity instanceof EntityItem) {
+            // A discarded item stays in the list until the world's next tick.
+            if (entity instanceof EntityItem && !((EntityItem) entity).isDead) {
                 EntityItem item = (EntityItem) entity;
                 double dx = item.posX - x;
                 double dy = item.posY - y;
@@ -1391,11 +1540,6 @@ public class Forge1710Adapter extends GrugRecipeBookAdapter implements ModLoader
     public String itemDisplayName(Object itemObj) {
         Item item = (Item) itemObj;
         return item.getItemStackDisplayName(new ItemStack(item));
-    }
-
-    @Override
-    public int getItemBurnTime(Object itemObj, int damage) {
-        return TileEntityFurnace.getItemBurnTime(new ItemStack((Item) itemObj, 1, damage));
     }
 
     @Override
@@ -1528,5 +1672,123 @@ public class Forge1710Adapter extends GrugRecipeBookAdapter implements ModLoader
         public void setInventorySlotContents(int slot, ItemStack stack) {
             parent.setInventorySlotContents(startSlot + slot, stack);
         }
+    }
+
+    @Override
+    public Object blockOfItem(Object item) {
+        Block block = Block.getBlockFromItem((Item) item);
+        return block == null || block == Blocks.air ? null : block;
+    }
+
+    @Override
+    public int levelBuildHeight(Object level) {
+        return ((World) level).getHeight();
+    }
+
+    @Override
+    public double playerYaw(Object player) {
+        return ((EntityPlayer) player).rotationYaw;
+    }
+
+    @Override
+    public double playerPitch(Object player) {
+        return ((EntityPlayer) player).rotationPitch;
+    }
+
+    @Override
+    public void setPlayerRotationForTest(double yaw, double pitch) {
+        EntityPlayer player = (EntityPlayer) testPlayer();
+        player.rotationYaw = (float) yaw;
+        player.rotationPitch = (float) pitch;
+        player.prevRotationYaw = (float) yaw;
+        player.prevRotationPitch = (float) pitch;
+    }
+
+    @Override
+    public boolean placeItem(
+            Object levelObj, double x, double y, double z, int face, Object stackObj) {
+        World world = (World) levelObj;
+        ItemStack stack = (ItemStack) stackObj;
+        int blockX = (int) Math.floor(x);
+        int blockY = (int) Math.floor(y);
+        int blockZ = (int) Math.floor(z);
+        Block there = world.getBlock(blockX, blockY, blockZ);
+        if (stack == null || stack.stackSize <= 0) return false;
+        if (!GrugPartPlacement.replaceable(there)) return false;
+
+        // The game places through a player, so a throwaway one holds a copy of one of the stack and
+        // clicks the neighbour that the face of the cell touches.
+        EntityPlayer placer =
+                new EntityPlayer(world, new GameProfile(null, "grug")) {
+                    @Override
+                    public void addChatMessage(IChatComponent message) {}
+
+                    @Override
+                    public boolean canCommandSenderUseCommand(int level, String command) {
+                        return false;
+                    }
+
+                    @Override
+                    public ChunkCoordinates getCommandSenderPosition() {
+                        return new ChunkCoordinates();
+                    }
+                };
+        ItemStack held = stack.copy();
+        held.stackSize = 1;
+        placer.inventory.setInventorySlotContents(placer.inventory.currentItem, held);
+        // A part item goes into the cell itself and its host's use export gets the given face.
+        if (held.getItem() instanceof GrugItem1710
+                && GrugPartPlacement.placeInCell(
+                        ((GrugItem1710) held.getItem()).itemFileId,
+                        world,
+                        placer,
+                        blockX,
+                        blockY,
+                        blockZ,
+                        face)) {
+            ItemStack left = placer.inventory.getCurrentItem();
+            return left == null || left.stackSize <= 0;
+        }
+        int[][] steps = {{0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}};
+        boolean used =
+                held.tryPlaceItemIntoWorld(
+                        placer,
+                        world,
+                        blockX - steps[face][0],
+                        blockY - steps[face][1],
+                        blockZ - steps[face][2],
+                        face,
+                        0.5F,
+                        0.5F,
+                        0.5F);
+        return used && world.getBlock(blockX, blockY, blockZ) != there;
+    }
+
+    @Override
+    public double breakSpeed(Object level, int x, int y, int z, double speed) {
+        Block block = ((World) level).getBlock(x, y, z);
+        return block instanceof GrugBlock
+                ? ((GrugBlock) block).grugBreakSpeed((EntityPlayer) testPlayer(), speed)
+                : speed;
+    }
+
+    @Override
+    public int viewerCount(Object blockEntity) {
+        MinecraftServer server = MinecraftServer.getServer();
+        if (server == null) return 0;
+        int count = 0;
+        for (Object candidate : server.getConfigurationManager().playerEntityList) {
+            Container open = ((EntityPlayer) candidate).openContainer;
+            if (open instanceof GrugContainer1710
+                    && ((GrugContainer1710) open).blockInventory() == blockEntity) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    @Override
+    public GrugPrimedBlocks primedBlocks() {
+        return new GrugPrimedBlocks1710(this);
     }
 }

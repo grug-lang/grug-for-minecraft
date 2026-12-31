@@ -20,10 +20,18 @@ public final class GrugBlockUse {
         private final boolean prediction;
         private boolean declined = false;
 
+        private final BlockPos pos;
+
         @GrugGenerated("marker: only a use call makes one")
-        private Context(Object player, boolean prediction) {
+        private Context(Object player, boolean prediction, BlockPos pos) {
             this.player = player;
             this.prediction = prediction;
+            this.pos = pos;
+        }
+
+        /** The clicked block, or null for a context no block click opened. */
+        BlockPos pos() {
+            return pos;
         }
 
         /** The player the click was made by, whose hand the context may change. */
@@ -40,7 +48,19 @@ public final class GrugBlockUse {
      */
     private static final ThreadLocal<Context> CURRENT = new ThreadLocal<>();
 
+    private static int forcedFace = -1;
+
     private GrugBlockUse() {}
+
+    /** The face a part placement gives the call it makes, or -1 to read it from the crosshair. */
+    static int forcedFace() {
+        return forcedFace;
+    }
+
+    /** Sets the face of the next calls, and -1 afterwards. */
+    public static void forceFace(int face) {
+        forcedFace = face;
+    }
 
     /** The context of this thread's open {@code use()} call, or null between calls. */
     public static Context context() {
@@ -49,12 +69,20 @@ public final class GrugBlockUse {
 
     /** Opens the context of one {@code use()} call, which is whose hand the click may change. */
     static Context openContext(Object player) {
-        return openContext(player, false);
+        return openContext(player, false, null);
+    }
+
+    static Context openContext(Object player, BlockPos pos) {
+        return openContext(player, false, pos);
     }
 
     /** As {@link #openContext(Object)}, for a call that may be the client's prediction. */
     static Context openContext(Object player, boolean prediction) {
-        Context context = new Context(player, prediction);
+        return openContext(player, prediction, null);
+    }
+
+    private static Context openContext(Object player, boolean prediction, BlockPos pos) {
+        Context context = new Context(player, prediction, pos);
         CURRENT.set(context);
         return context;
     }
@@ -120,7 +148,12 @@ public final class GrugBlockUse {
         // the object the context answers a held-item change with.
         GrugObject playerObject = GrugEntities.entityData.get(playerId);
         Object player = playerObject == null ? null : playerObject.object;
-        Context call = openContext(player, prediction);
+        Context call =
+                openContext(
+                        player,
+                        prediction,
+                        new BlockPos(
+                                (int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z)));
         long contextHandle = GrugEntities.addEntity(GrugEntityType.BlockUseContext, call);
         try {
             boolean handled =

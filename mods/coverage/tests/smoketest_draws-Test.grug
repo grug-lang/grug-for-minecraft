@@ -1,0 +1,40 @@
+# Arms the draw calls on the smoketest and a1, so their coverage reaches them. The loaders' own tests of these calls are the mods' captures.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" and me.loader_name() != "a1.1.2_01-ornithe" and me.loader_name() != "1.7.10-forge" {
+        return
+    }
+    if ctx.current_tick() == 0 {
+        level: Level = ctx.get_client_level()
+        origin: Vec3 = ctx.get_origin()
+        _arm(level, origin.x(), origin.y(), origin.z() + 3, "grug:coverage_render")
+        _arm(level, origin.x() + 2, origin.y(), origin.z() + 3, "grug:coverage_frame")
+    }
+    # The chunk pass's viewer reads the hotbar, so a change to a held stack's data rebuilds the mesh
+    # and an unchanged one does not.
+    if ctx.current_tick() == 3 {
+        player: Player = ctx.get_player()
+        ctx.set_held_item(player, item(resource_location("minecraft:diamond")))
+    }
+    if ctx.current_tick() == 6 {
+        data: Store = _held(ctx.get_player()).get_data()
+        data.set_number("charge", 1)
+    }
+    if ctx.current_tick() == 12 {
+        _held(ctx.get_player()).get_data().set_number("charge", 2)
+    }
+    if ctx.current_tick() == 16 {
+        ctx.clear_inventory()
+    }
+    if ctx.current_tick() < 20 {
+        ctx.not_done()
+    }
+}
+
+local _arm(level: Level, x: number, y: number, z: number, block: string) {
+    level.place_block(x, y, z, block)
+    level.get_block_entity(x, y, z).unwrap().set_saved_number("smoke_draws", 1)
+}
+
+local _held(player: Player) ItemStack {
+    return player.get_inventory_stack(player.get_held_slot()).unwrap()
+}

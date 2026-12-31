@@ -1,0 +1,15 @@
+{
+    "type": "minecraft:crafting_shapeless",
+    "ingredients": [
+        {
+            "item": "grug:me_annihilation_plane"
+        },
+        {
+            "item": "grug:me_fluix_pearl"
+        }
+    ],
+    "result": {
+        "id": "grug:me_identity_annihilation_plane",
+        "count": 1
+    }
+}

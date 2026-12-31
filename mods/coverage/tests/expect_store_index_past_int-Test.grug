@@ -1,0 +1,10 @@
+# A record index is a Java int in the reference, so an index past the largest int is reported as out
+# of range even when the list is short, rather than narrowed to some other index.
+export tick(ctx: TestTickContext) {
+    store: Store = ctx.get_store()
+
+    store.list_append("grids")
+
+    ctx.expect_error("The index has to be a whole number from 0 to 0")
+    store.list_remove("grids", 2147483648)
+}

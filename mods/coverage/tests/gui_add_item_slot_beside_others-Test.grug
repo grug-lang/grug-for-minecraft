@@ -1,0 +1,13 @@
+# An item slot index may repeat a machine slot's or a stack slot's (#2439).
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" and me.loader_name() != "a1.1.2_01-ornithe" and me.loader_name() != "1.7.10-forge" {
+        return
+    }
+    player: Player = ctx.get_player()
+    ctx.set_held_item(player, item(resource_location("minecraft:stick")))
+    layout: GUI = gui(r"assets/grug/textures/gui/crafting.png")
+    layout.add_slot(0, 8, 8)
+    layout.add_stack_slot(player.get_held_stack().unwrap(), "upgrades", 0, 26, 8)
+    layout.add_item_slot("cards", 0, 44, 8)
+    ctx.clear_inventory()
+}

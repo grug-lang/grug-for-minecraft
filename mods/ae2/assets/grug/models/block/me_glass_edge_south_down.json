@@ -1,0 +1,26 @@
+{
+    "parent": "minecraft:block/block",
+    "textures": {
+        "particle": "grug:block/me_quartz_glass_frame",
+        "e": "grug:block/me_quartz_glass_frame"
+    },
+    "elements": [
+        {
+            "from": [
+                -0.01,
+                -0.01,
+                -0.01
+            ],
+            "to": [
+                16.01,
+                0.9,
+                16.01
+            ],
+            "faces": {
+                "south": {
+                    "texture": "#e"
+                }
+            }
+        }
+    ]
+}

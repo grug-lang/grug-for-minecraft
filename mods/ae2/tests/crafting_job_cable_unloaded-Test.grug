@@ -1,0 +1,194 @@
+# A chunk unload during a craft (#3031), from Applied Energistics 2 rv3-beta-6: the cable's chunk
+# unloads, the grid falls apart, and when it loads again the job paused by it goes on with no item
+# lost or duplicated.
+step: number = 0
+stones: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        ctx.set_box_radius(12)
+        _build(ctx, level, x, y, z)
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        if _ready(store, level, x + 2, y, z) {
+            _request(store, _grid(store, level, x + 2, y, z), 2)
+            step = 2
+        }
+        ctx.not_done()
+    } else if step == 2 {
+        if _stored(store, level, x + 1, y + 1, z, "minecraft:cobblestone") < 8 {
+            ctx.set_block_entity_unloaded(level, x + 1, y, z, true)
+            step = 3
+        }
+        ctx.not_done()
+    } else if step < 30 {
+        step = step + 1
+        ctx.not_done()
+    } else if step == 30 {
+        ctx.assert(_grid(store, level, x, y, z) != _grid(store, level, x + 2, y, z), "The CPU should be cut off from the controller.")
+        ctx.set_block_entity_unloaded(level, x + 1, y, z, false)
+        step = 31
+        ctx.not_done()
+    } else {
+        node: number = _slot(store, level, x + 2, y, z)
+        if store.get_list_number("nodes", node, "active") != 0 {
+            stones = _stone(store, level, _grid(store, level, x + 2, y, z), x + 1, y, z - 2, stones)
+        }
+        box: string = _box(level, x + 2, y, z)
+        if store.get_list_number(box, 0, "busy") != 0 or stones < 2 {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(store.get_list_number(box, 0, "job_done") == 2, "The job should deliver its two stone.")
+        ctx.assert(_stored(store, level, x + 1, y + 1, z, "minecraft:stone") == 2, "The two stone should be stored.")
+        ctx.assert(_chest(level, x + 1, y, z - 2) == 8, "Each craft should push its four cobblestone once.")
+        ctx.assert(_stored(store, level, x + 1, y + 1, z, "minecraft:cobblestone") == 0, "No cobblestone should be left over or duplicated.")
+        ctx.assert(_owed(store) == 0, "Nothing should stay awaited.")
+    }
+}
+
+# A controller, a cable, a drive with a cell of cobblestone, a creative energy cell, a CPU in a row
+# (unit, 1k storage, monitor) east of the cable, and an interface with a processing pattern of four
+# cobblestone into one stone north of the cable, pushing into the chest beyond it.
+local _build(ctx: TestTickContext, level: Level, x: number, y: number, z: number) {
+    level.place_block(x, y, z, "grug:me_controller")
+    _cable(ctx, level, x + 1, y, z)
+    level.place_block(x + 1, y + 1, z, "grug:me_drive")
+    _cell(level, x + 1, y + 1, z, 8)
+    level.place_block(x + 1, y, z + 1, "grug:me_creative_energy_cell")
+    level.place_block(x + 2, y, z, "grug:me_crafting_unit")
+    level.place_block(x + 3, y, z, "grug:me_crafting_storage_1k")
+    level.place_block(x + 4, y, z, "grug:me_crafting_monitor")
+    _provider(level, x + 1, y, z - 1)
+    level.place_block(x + 1, y, z - 2, "minecraft:chest")
+}
+
+# Whether the CPU's node is active in a grid and the interface has published its pattern.
+local _ready(store: Store, level: Level, x: number, y: number, z: number) bool {
+    node: number = _slot(store, level, x, y, z)
+    if node < 0 or store.list_size("patterns") < 1 {
+        return false
+    }
+    return store.get_list_number("nodes", node, "active") != 0
+}
+
+local _request(store: Store, grid: string, count: number) {
+    at: number = store.list_append("craft_request")
+    store.set_list_text("craft_request", at, "grid", grid)
+    store.set_list_item("craft_request", at, "item", item(resource_location("minecraft:stone")))
+    store.set_list_number("craft_request", at, "damage", 0)
+    store.set_list_number("craft_request", at, "count", count)
+    store.set_list_number("craft_request", at, "bus_side", 0)
+}
+
+local _grid(store: Store, level: Level, x: number, y: number, z: number) string {
+    return store.get_list_text("nodes", _slot(store, level, x, y, z), "grid")
+}
+
+# The items of one kind the drive's first cell holds, which is the network's only storage.
+local _stored(store: Store, level: Level, x: number, y: number, z: number, name: string) number {
+    at: number = _slot(store, level, x, y, z)
+    key: string = String.concat(String.concat("cell/", String.from_number(at)), "/0")
+    total: number = 0
+    index: number = 0
+    count: number = store.list_size(key)
+    while index < count {
+        item_opt: Option[Item] = store.get_list_item(key, index, "item")
+        if item_opt.has() and equals(item_opt.unwrap(), item(resource_location(name))) {
+            total = total + store.get_list_number(key, index, "count")
+        }
+        index = index + 1
+    }
+    return total
+}
+
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    key: string = String.concat("node/", level.dimension())
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_number(key) - 1
+}
+
+# Turns every four cobblestone that reached the chest into a stone and hands it to the network.
+local _stone(store: Store, level: Level, grid: string, x: number, y: number, z: number, made: number) number {
+    ready: number = Math.floor(_chest(level, x, y, z) / 4.0)
+    if ready > made {
+        at: number = store.list_append("request")
+        store.set_list_text("request", at, "grid", grid)
+        store.set_list_item("request", at, "item", item(resource_location("minecraft:stone")))
+        store.set_list_number("request", at, "count", ready - made)
+        store.set_list_number("request", at, "tag", 900000 + at)
+    }
+    return ready
+}
+
+local _box(level: Level, x: number, y: number, z: number) string {
+    key: string = String.concat("cpu/", level.dimension())
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(z))
+}
+
+local _chest(level: Level, x: number, y: number, z: number) number {
+    chest: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    return chest.count_item_in_inventory(item(resource_location("minecraft:cobblestone")), 0)
+}
+
+# The rows of outputs still awaited by any CPU.
+local _owed(store: Store) number {
+    return store.list_size("waiting")
+}
+
+local _cable(ctx: TestTickContext, level: Level, x: number, y: number, z: number) {
+    level.place_block(x, y, z, "grug:me_cable_bus")
+    ctx.set_held_item(ctx.get_player(), item(resource_location("grug:me_cable_glass_fluix")))
+    ctx.use_block(level, x, y, z)
+}
+
+local _cell(level: Level, x: number, y: number, z: number, count: number) {
+    drive: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    drive.set_item_in_slot(0, item(resource_location("grug:me_storage_cell_1k")), 1)
+    bag: Store = drive.get_item_stack_in_slot(0).unwrap().get_data()
+    bag.remove("rows")
+    _row(bag, "rows", "minecraft:cobblestone", count)
+}
+
+local _provider(level: Level, x: number, y: number, z: number) {
+    level.place_block(x, y, z, "grug:me_interface")
+    interface: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    interface.set_item_in_slot(9, item(resource_location("grug:me_encoded_pattern")), 1)
+    bag: Store = interface.get_item_stack_in_slot(9).unwrap().get_data()
+    bag.set_number("crafting", 0)
+    cell: number = 0
+    while cell < 9 {
+        row: number = bag.list_append("in")
+        if cell == 0 or cell == 1 or cell == 3 or cell == 4 {
+            bag.set_list_item("in", row, "item", item(resource_location("minecraft:cobblestone")))
+            bag.set_list_number("in", row, "count", 1)
+        }
+        cell = cell + 1
+    }
+    _row(bag, "out", "minecraft:stone", 1)
+}
+
+local _row(bag: Store, list: string, name: string, count: number) {
+    row: number = bag.list_append(list)
+    bag.set_list_item(list, row, "item", item(resource_location(name)))
+    bag.set_list_number(list, row, "damage", 0)
+    bag.set_list_number(list, row, "count", count)
+}

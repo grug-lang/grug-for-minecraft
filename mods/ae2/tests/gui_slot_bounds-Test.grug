@@ -1,0 +1,18 @@
+# A GUI refuses a machine slot the block entity does not have (#2439). A drive has ten inventory
+# slots, so a layout that binds slot 10 is refused when it opens rather than drawing a slot with no
+# inventory behind it. The refusal aborts the call, so it is the last thing this test does.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x()) + 2
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+    level.place_block(x, y, z, "grug:me_drive")
+    entity: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    layout: GUI = gui(r"assets/grug/textures/gui/drive.png")
+    layout.set_size(176, 199)
+    layout.add_slot(10, 71, 14)
+    ctx.expect_error("only has 10 inventory slots")
+    layout.open(player, entity)
+}

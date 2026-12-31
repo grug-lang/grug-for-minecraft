@@ -1,0 +1,17 @@
+# A slot read twice answers the same stack data, and an empty slot none (#2439).
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    level.place_block(x, y, z, "minecraft:chest")
+    chest: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    chest.set_item_in_slot(0, item(resource_location("minecraft:stick")), 1)
+    chest.get_item_stack_in_slot(0).unwrap().get_data().set_number("marked", 1)
+    ctx.assert(chest.get_item_stack_in_slot(0).unwrap().get_data().get_number("marked") == 1, "The data should stay with the slot.")
+    ctx.assert(not chest.get_item_stack_in_slot(1).has(), "An empty slot holds no stack.")
+    chest.set_item_in_slot(2, item(resource_location("minecraft:stick")), 0)
+    ctx.assert(not chest.get_item_stack_in_slot(2).has(), "A count of zero is the empty slot.")
+    level.place_block(x, y, z, "minecraft:air")
+}

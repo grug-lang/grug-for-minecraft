@@ -1,0 +1,21 @@
+# The player's view as the game holds it (#2439): a block's placed export reads it to orient itself,
+# so a test turns the player and reads the same angles back. The angles are the game's own, yaw 0
+# faces south (+z) and grows to the left and pitch is positive looking down, and neither is wrapped
+# to a range, because the reference's placement rounds a yaw that may have wound several times.
+export tick(ctx: TestTickContext) {
+    player: Player = ctx.get_player()
+
+    # Every test starts at the reset, a level view down +z, so the first read pins it.
+    ctx.assert(Math.remainder(player.yaw(), 360) == 0, "A reset player should face yaw 0.")
+    ctx.assert(player.pitch() == 0, "A reset player should have pitch 0.")
+
+    ctx.set_player_rotation(90, 30)
+    ctx.assert(player.yaw() == 90, "The yaw should read back as it was set.")
+    ctx.assert(player.pitch() == 30, "The pitch should read back as it was set.")
+
+    # A yaw wound past a full turn stays as the game holds it rather than being wrapped here, so a
+    # caller that rounds it itself sees the same bucket the game's own placement does.
+    ctx.set_player_rotation(450, -20)
+    ctx.assert(player.yaw() == 450, "A wound yaw should not be wrapped by the host.")
+    ctx.assert(player.pitch() == -20, "A negative pitch should read back as it was set.")
+}

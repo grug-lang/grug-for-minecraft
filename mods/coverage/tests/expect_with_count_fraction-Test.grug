@@ -1,0 +1,10 @@
+# A stack copy holds a whole count (#2439).
+export tick(ctx: TestTickContext) {
+    # Only the smoketest and a1 run these host functions so far.
+    if me.loader_name() != "smoketest" and me.loader_name() != "a1.1.2_01-ornithe" and me.loader_name() != "1.7.10-forge" {
+        return
+    }
+    one: ItemStack = item_stack(item(resource_location("minecraft:coal")), 0, 1)
+    ctx.expect_error("ItemStack.with_count: The count has to be a whole number from 1")
+    none: ItemStack = one.with_count(1.5)
+}

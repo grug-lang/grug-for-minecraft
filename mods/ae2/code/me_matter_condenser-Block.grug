@@ -1,0 +1,87 @@
+# BlockCondenser (#2439): Material.iron with AEBaseBlock's default hardness 2.2, three slots (input,
+# output and storage component) and its block entity.
+# GuiCondenser's output button steps TRASH (0), MATTER_BALLS (1), SINGULARITY (2), and a changed
+# setting spends the stored power at once (TileCondenser.updateSetting), which the entity's next tick
+# does. A right click steps backwards in the reference; the host's button press carries no mouse
+# button, which is a deviation.
+export gui_button(world: Level, x: number, y: number, z: number, player: Player, button: string) {
+    entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
+    # GuiImgButton steps the mode backwards on a right press.
+    step: number = 1
+    if button == "mode:1" {
+        step = 2
+    }
+    entity.set_saved_number("mode", Math.remainder(entity.get_saved_number("mode") + step, 3))
+    entity.set_saved_number("mode_changed", 1)
+    _panel(player, entity)
+}
+
+export init(ctx: BlockInitContext) {
+    ctx.set_material("iron")
+    ctx.set_hardness(2.2)
+    ctx.set_block_entity(e"me_matter_condenser_entity")
+    # TileCondenser.getInternalInventory is 3: slot 0 input, slot 1 output, slot 2 storage component.
+    ctx.set_inventory_size(3)
+}
+
+export on_break(world: Level, x: number, y: number, z: number) {
+    # AEBaseTileBlock.breakBlock drops what TileEntity.getDrops names: everything the block holds.
+    if world.get_block_entity(x, y, z).has() {
+        drop_inventory(world, x, y, z)
+    }
+}
+
+# BlockCondenser.onActivated opens GUI_CONDENSER: a 176 by 197 screen titled "Matter
+# Condenser" with the player's inventory at 8, 115. Its trash slot is at (51, 52), its output at
+# (105, 52) and its storage component at (101, 26), as ContainerCondenser binds them; its stored
+# energy bar is the GuiProgressBar at (120, 25).
+export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
+    if _tool_takes_click(ctx, player) {
+        ctx.decline_use()
+        return
+    }
+    held: Option[Item] = player.get_held_item()
+    if held.has() {
+        if equals(held.unwrap(), item(resource_location("grug:me_memory_card"))) {
+            # The Memory Card copies or pastes through its own use (ToolMemoryCard).
+            ctx.decline_use()
+            return
+        }
+    }
+    entity: BlockEntity = world.get_block_entity(x, y, z).unwrap()
+    _panel(player, entity)
+}
+
+local _panel(player: Player, entity: BlockEntity) {
+    layout: GUI = gui(r"assets/grug/textures/gui/condenser.png")
+    ink: Color = Color.rgb(64, 64, 64)
+    layout.set_size(176, 197)
+    layout.add_text("Matter Condenser", 8, 6, ink)
+    layout.add_text("Inventory", 8, 104, ink)
+    layout.add_player_inventory(8, 115, 8, 173)
+    layout.add_slot(0, 51, 52)
+    layout.add_slot(1, 105, 52)
+    layout.add_slot(2, 101, 26)
+    label: string = "T"
+    if entity.get_saved_number("mode") == 1 {
+        label = "B"
+    } else if entity.get_saved_number("mode") == 2 {
+        label = "S"
+    }
+    layout.add_cycle_button("mode", label, 128, 52, 16, 16)
+    layout.add_progress_bar("bar", 120, 25, 6, 18, 178, 25)
+    layout.open(player, entity)
+}
+
+# The reference's wrench and network tool act before the block does (onItemUseFirst), so the block
+# leaves their click to them. A sneaking network tool is handed to the block.
+local _tool_takes_click(ctx: BlockUseContext, player: Player) bool {
+    held: Option[Item] = player.get_held_item()
+    if not held.has() {
+        return false
+    }
+    if equals(held.unwrap(), item(resource_location("grug:me_certus_quartz_wrench"))) or equals(held.unwrap(), item(resource_location("grug:me_nether_quartz_wrench"))) {
+        return true
+    }
+    return not ctx.is_sneaking() and equals(held.unwrap(), item(resource_location("grug:me_network_tool")))
+}

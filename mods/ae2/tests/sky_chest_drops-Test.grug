@@ -1,0 +1,36 @@
+# BlockSkyChest's tile is a 36-slot inventory, and AEBaseTileBlock.breakBlock drops a tile entity's
+# inventory through AEBaseTile.getDrops before the block goes (rv3-beta-6 #2439). Both metadata forms
+# are separate blocks here, and each drops its own form plus whatever its 36 slots held.
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y()) + 20
+    z: number = Math.floor(origin.z())
+
+    level.place_block(x, y, z, "grug:me_sky_stone_chest")
+    level.place_block(x + 3, y, z, "grug:me_sky_stone_block_chest")
+
+    crystal: Item = item(resource_location("grug:me_certus_quartz_crystal"))
+    dust: Item = item(resource_location("grug:me_certus_quartz_dust"))
+    chest: Item = item(resource_location("grug:me_sky_stone_chest"))
+    block_chest: Item = item(resource_location("grug:me_sky_stone_block_chest"))
+
+    first: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    ctx.assert(first.get_inventory_size() == 36, "The sky chest should hold 36 slots.")
+    first.set_item_in_slot(5, crystal, 3)
+    second: BlockEntity = level.get_block_entity(x + 3, y, z).unwrap()
+    ctx.assert(second.get_inventory_size() == 36, "The sky stone block chest should hold 36 slots.")
+    second.set_item_in_slot(35, dust, 2)
+
+    ctx.break_block(level, x, y, z)
+    ctx.break_block(level, x + 3, y, z)
+
+    ctx.assert(level.is_air(x, y, z), "The sky chest should be broken.")
+    ctx.assert(level.is_air(x + 3, y, z), "The sky stone block chest should be broken.")
+    ctx.assert(level.count_item_entities_of(x, y, z, 2, chest) == 1, "The sky chest should drop itself.")
+    ctx.assert(level.count_item_entities_of(x, y, z, 2, crystal) == 1, "The sky chest should drop its contents.")
+    ctx.assert(level.count_item_entities_of(x + 3, y, z, 2, block_chest) == 1, "The block chest should drop itself.")
+    ctx.assert(level.count_item_entities_of(x + 3, y, z, 2, dust) == 1, "The block chest should drop its contents.")
+    ctx.assert(level.count_item_entities_of(x + 3, y, z, 2, crystal) == 0, "Each chest should drop only its own contents.")
+}

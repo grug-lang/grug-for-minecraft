@@ -1,0 +1,26 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "pattern": [
+        "aba",
+        "cdc",
+        "aba"
+    ],
+    "key": {
+        "a": {
+            "item": "minecraft:iron_ingot"
+        },
+        "b": {
+            "item": "grug:me_calculation_processor"
+        },
+        "c": {
+            "item": "grug:me_cable_glass_fluix"
+        },
+        "d": {
+            "item": "grug:me_logic_processor"
+        }
+    },
+    "result": {
+        "id": "grug:me_crafting_unit",
+        "count": 1
+    }
+}

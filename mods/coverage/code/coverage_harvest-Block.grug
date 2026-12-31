@@ -1,0 +1,50 @@
+# A block whose harvest() and break_speed() exports answer the calls harvest-Test reads back (#2439).
+# Only a pickaxe harvests it: a harvest drops one flint, or one more for each Fortune level, and
+# three experience; Silk Touch takes the block itself. A pickaxe mines it twice as fast, and a speed
+# of 13 asks for a negative one, which the host reports. A burning arrow turns it to stone, and a
+# dispenser puts planks down instead of it. A player's placement stores the clicked face,
+# and a click on it takes one of the held item.
+export init(ctx: BlockInitContext) {
+    ctx.set_material("iron")
+    ctx.set_material("stone")
+    ctx.set_drops_nothing()
+    ctx.set_harvest_tool("axe", 0)
+    ctx.set_harvest_tool("shovel", 0)
+    ctx.set_harvest_tool("pickaxe", 0)
+    ctx.set_face_metadata()
+}
+
+export harvest(ctx: HarvestContext, world: Level, x: number, y: number, z: number) {
+    if ctx.silk_touch() {
+        ctx.drop(item_stack(item(resource_location("grug:coverage_harvest")), 0.0, 1.0))
+        return
+    }
+    ctx.drop(item_stack(item(resource_location("minecraft:flint")), 0.0, 1 + ctx.fortune()))
+    ctx.drop_experience(3)
+}
+
+export use(ctx: BlockUseContext, world: Level, x: number, y: number, z: number, player: Player) {
+    ctx.take_held_item()
+}
+
+export break_speed(ctx: BreakSpeedContext, player: Player) {
+    if ctx.get_speed() == 13 {
+        ctx.set_speed(-1)
+    } else if ctx.get_harvest_level() >= 0 {
+        ctx.set_speed(ctx.get_speed() * 2)
+    }
+}
+
+export exploded(world: Level, x: number, y: number, z: number) {
+    world.place_block(x, y, z, "minecraft:cobblestone")
+}
+
+export projectile_hit(world: Level, x: number, y: number, z: number, burning: bool) {
+    if burning {
+        world.place_block(x, y, z, "minecraft:stone")
+    }
+}
+
+export dispensed(world: Level, x: number, y: number, z: number) {
+    world.place_block(x, y, z, "minecraft:oak_planks")
+}

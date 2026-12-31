@@ -1,0 +1,77 @@
+# TileInscriber, from Applied Energistics 2 rv3-beta-6 (#2439). An iron block beside any of the four
+# presses is copied into another press and the press stays in its slot; gold beside the logic press,
+# purified certus beside the calculation press, a diamond beside the engineering press and silicon
+# beside the silicon press each print the matching circuit; and a print on each press slot with
+# redstone between them makes a processor, which spends both prints. Every recipe holds at most one
+# item in a slot, so a stack of two iron blocks is no task at all. A tick of work costs 10 AE and a
+# task needs 100 ticks plus the reference's 16-step smash, so the test is the power supply and refills
+# each 1500 AE buffer every frame.
+step: number = 0
+ticks: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_inscriber")
+        level.place_block(x + 2, y, z, "grug:me_inscriber")
+        level.place_block(x + 4, y, z, "grug:me_inscriber")
+        level.place_block(x + 6, y, z, "grug:me_inscriber")
+        copy: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        copy.set_item_in_slot(0, item(resource_location("grug:me_logic_processor_press")), 1)
+        copy.set_item_in_slot(2, item(resource_location("minecraft:iron_block")), 1)
+        circuit: BlockEntity = level.get_block_entity(x + 2, y, z).unwrap()
+        circuit.set_item_in_slot(0, item(resource_location("grug:me_logic_processor_press")), 1)
+        circuit.set_item_in_slot(2, item(resource_location("minecraft:gold_ingot")), 1)
+        processor: BlockEntity = level.get_block_entity(x + 4, y, z).unwrap()
+        processor.set_item_in_slot(0, item(resource_location("grug:me_printed_logic_circuit")), 1)
+        processor.set_item_in_slot(1, item(resource_location("grug:me_printed_silicon")), 1)
+        processor.set_item_in_slot(2, item(resource_location("minecraft:redstone")), 1)
+        stack: BlockEntity = level.get_block_entity(x + 6, y, z).unwrap()
+        stack.set_item_in_slot(2, item(resource_location("minecraft:iron_block")), 2)
+        step = 1
+        ctx.not_done()
+        return
+    }
+
+    ticks = ticks + 1
+    copy: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    circuit: BlockEntity = level.get_block_entity(x + 2, y, z).unwrap()
+    processor: BlockEntity = level.get_block_entity(x + 4, y, z).unwrap()
+    stack: BlockEntity = level.get_block_entity(x + 6, y, z).unwrap()
+    _refill(copy)
+    _refill(circuit)
+    _refill(processor)
+    _refill(stack)
+    if copy.get_item_count_in_slot(3) == 0 or circuit.get_item_count_in_slot(3) == 0 or processor.get_item_count_in_slot(3) == 0 {
+        ctx.assert(ticks < 400, "The three inscribers should finish their tasks.")
+        ctx.not_done()
+        return
+    }
+    ctx.assert(equals(copy.get_item_in_slot(3).unwrap(), item(resource_location("grug:me_logic_processor_press"))), "An iron block beside the logic press should copy the press.")
+    ctx.assert(copy.get_item_count_in_slot(3) == 1, "One iron block should copy one press.")
+    ctx.assert(copy.get_item_count_in_slot(2) == 0, "The copied block should be spent.")
+    ctx.assert(copy.get_item_count_in_slot(0) == 1, "An inscribe recipe should leave the press in its slot.")
+    ctx.assert(equals(circuit.get_item_in_slot(3).unwrap(), item(resource_location("grug:me_printed_logic_circuit"))), "Gold beside the logic press should print a logic circuit.")
+    ctx.assert(circuit.get_item_count_in_slot(2) == 0, "The printed gold should be spent.")
+    ctx.assert(circuit.get_item_count_in_slot(0) == 1, "Printing should leave the press in its slot.")
+    ctx.assert(equals(processor.get_item_in_slot(3).unwrap(), item(resource_location("grug:me_logic_processor"))), "Redstone between a logic print and a silicon print should make a logic processor.")
+    ctx.assert(processor.get_item_count_in_slot(3) == 1, "One processor should be made.")
+    ctx.assert(processor.get_item_count_in_slot(0) == 0, "A press recipe should spend its first print.")
+    ctx.assert(processor.get_item_count_in_slot(1) == 0, "A press recipe should spend its second print.")
+    ctx.assert(processor.get_item_count_in_slot(2) == 0, "A press recipe should spend its redstone.")
+    ctx.assert(stack.get_item_count_in_slot(3) == 0, "An inscriber should refuse a stack larger than one.")
+    ctx.assert(stack.get_item_count_in_slot(2) == 2, "A refused stack should stay in its slot.")
+}
+
+# The inscriber's own 1500 AE buffer, refilled every frame as the grid would.
+local _refill(entity: BlockEntity) {
+    room: number = 1500.0 - entity.get_energy_stored()
+    if room > 0.0 {
+        entity.receive_energy(room)
+    }
+}

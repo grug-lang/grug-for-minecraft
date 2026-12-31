@@ -1,0 +1,10 @@
+# A sound needs a finite pitch (#2439).
+export tick(ctx: TestTickContext) {
+    # Only the smoketest and a1 run these host functions so far.
+    if me.loader_name() != "smoketest" and me.loader_name() != "a1.1.2_01-ornithe" and me.loader_name() != "1.7.10-forge" {
+        return
+    }
+    level: Level = ctx.get_client_level()
+    ctx.expect_error("Level.play_sound: The volume and pitch have to be finite.")
+    level.play_sound(0, 80, 0, "minecraft:block.stone.place", 1, Math.cosh(1000))
+}

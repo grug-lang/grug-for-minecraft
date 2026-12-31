@@ -1,0 +1,15 @@
+# AEFeature's defaults (#2886): every feature is on but the developer and logging ones, so the only
+# rows the reference leaves unregistered are the UnsupportedDeveloperTools debug blocks and items,
+# while the Creative ones are registered.
+export tick(ctx: TestTickContext) {
+    ctx.assert(not find_item(resource_location("grug:me_debug_card")).has(), "The debug card is a developer tool.")
+    ctx.assert(not find_item(resource_location("grug:me_replicator_card")).has(), "The replicator card is a developer tool.")
+    ctx.assert(not find_item(resource_location("grug:me_eraser")).has(), "The eraser is a developer tool.")
+    ctx.assert(not find_item(resource_location("grug:me_meteorite_placer")).has(), "The meteorite placer is a developer tool.")
+    ctx.assert(not find_item(resource_location("grug:me_cube_generator")).has(), "The cube generator is a developer tool.")
+    ctx.assert(not find_item(resource_location("grug:me_phantom_node")).has(), "The phantom node is a developer tool.")
+    ctx.assert(not find_item(resource_location("grug:me_item_gen")).has(), "The item generator is a developer tool.")
+    ctx.assert(not find_item(resource_location("grug:me_chunk_loader")).has(), "The chunk loader is a developer tool.")
+    ctx.assert(find_item(resource_location("grug:me_creative_energy_cell")).has(), "Creative rows are on by default.")
+    ctx.assert(find_item(resource_location("grug:me_creative_storage_cell")).has(), "Creative rows are on by default.")
+}

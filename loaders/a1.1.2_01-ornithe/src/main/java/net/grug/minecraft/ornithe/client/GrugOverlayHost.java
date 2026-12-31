@@ -242,7 +242,7 @@ public final class GrugOverlayHost {
      * Set white before the icon, so it does not depend on the frame or on an earlier one, and put
      * the frame's own colour back in the finally below.
      */
-    private static void drawItem(Minecraft minecraft, GrugScreenItemDraw item) {
+    static void drawItem(Minecraft minecraft, GrugScreenItemDraw item) {
         if (item.count() == 0) return;
         Item drawn = drawnItem(item.item());
         if (drawn == null) return;
@@ -260,7 +260,7 @@ public final class GrugOverlayHost {
                 // put back too rather than leaving the GUI lighting off for the session.
                 Lighting.turnOn();
                 GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
-                ItemStack stack = new ItemStack(drawn, item.count());
+                ItemStack stack = new ItemStack(drawn.id, item.count(), item.damage());
                 renderItem.renderGuiItem(
                         minecraft.textRenderer,
                         minecraft.textureManager,
@@ -330,7 +330,7 @@ public final class GrugOverlayHost {
      * Negative when the file is missing or is not a readable image, which the host has already
      * refused when the pass recorded the draw (#870).
      */
-    private static int textureId(String path) {
+    static int textureId(String path) {
         Integer cached = textureIds.get(path);
         if (cached != null) return cached;
         int id = -1;
@@ -738,8 +738,9 @@ public final class GrugOverlayHost {
     public static boolean wheel(Screen screen, int displayWidth, int displayHeight) {
         double delta = testScroll ? testDelta : Mouse.getEventDWheel() / WHEEL_NOTCH;
         if (delta == 0.0) return testScroll;
+        // A grug screen has no overlay geometry, and still takes the wheel itself.
         GrugScreenGeometry geometry = geometry(screen);
-        if (geometry == null) return testScroll;
+        if (geometry == null && !(screen instanceof GrugScreen)) return testScroll;
 
         int x = testScroll ? testX : Mouse.getEventX() * screen.width / displayWidth;
         int y =
@@ -747,6 +748,7 @@ public final class GrugOverlayHost {
                         ? testY
                         : screen.height - Mouse.getEventY() * screen.height / displayHeight - 1;
         for (GrugOverlayScripts.Script overlay : overlays()) {
+            if (geometry == null) break;
             boolean taken =
                     GrugOverlay.scroll(
                             overlay.entityHandle,
@@ -764,6 +766,12 @@ public final class GrugOverlayHost {
                 GrugOverlay.noteTestPressTaken();
                 return true;
             }
+        }
+        // The wheel is positive up, and a view scrolls down for a positive number.
+        // It is not noted as taken, because TestTickContext.scroll_screen answers about overlays.
+        if (screen instanceof GrugScreen
+                && ((GrugScreen) screen).wheel(x, y, (int) Math.round(-delta))) {
+            return true;
         }
         return testScroll;
     }

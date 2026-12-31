@@ -1,0 +1,23 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "pattern": [
+        " a ",
+        "aba",
+        "ccc"
+    ],
+    "key": {
+        "a": {
+            "item": "minecraft:redstone_torch"
+        },
+        "b": {
+            "item": "grug:me_pure_nether_quartz_crystal"
+        },
+        "c": {
+            "item": "minecraft:stone"
+        }
+    },
+    "result": {
+        "id": "minecraft:comparator",
+        "count": 1
+    }
+}

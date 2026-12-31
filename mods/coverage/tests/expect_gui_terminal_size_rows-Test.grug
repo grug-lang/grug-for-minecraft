@@ -1,0 +1,7 @@
+# A terminal size's rows outside its range is refused (#2803).
+export tick(ctx: TestTickContext) {
+    layout: GUI = gui(r"assets/grug/textures/gui/crafting.png")
+
+    ctx.expect_error("GUI.set_terminal_size: The row cap has to be a whole number from 3 to 64")
+    layout.set_terminal_size(176, 100, 0, 2)
+}

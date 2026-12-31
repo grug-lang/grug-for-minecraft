@@ -244,6 +244,27 @@ public class GrugMenu extends AbstractContainerMenu {
             buf.writeInt(def.y());
             buf.writeInt(def.color());
         }
+
+        buf.writeInt(builder.width);
+        buf.writeInt(builder.height);
+        buf.writeInt(builder.rects.size());
+        for (GrugGuiBuilder.RectDef def : builder.rects) {
+            buf.writeInt(def.x());
+            buf.writeInt(def.y());
+            buf.writeInt(def.width());
+            buf.writeInt(def.height());
+            buf.writeInt(def.color());
+        }
+        buf.writeInt(builder.labels.size());
+        for (GrugGuiBuilder.LabelDef def : builder.labels) {
+            buf.writeUtf(def.text(), GrugGuiLayoutCodec.MAX_TEXT);
+            buf.writeInt(def.x());
+            buf.writeInt(def.y());
+            buf.writeInt(def.color());
+            buf.writeFloat(def.align());
+            buf.writeFloat(def.scale());
+            buf.writeInt(def.maxWidth());
+        }
     }
 
     public static GrugGuiBuilder readBuilder(FriendlyByteBuf buf) {
@@ -315,6 +336,31 @@ public class GrugMenu extends AbstractContainerMenu {
                             buf.readUtf(GrugGuiLayoutCodec.MAX_TEXT),
                             buf.readInt(),
                             buf.readInt(),
+                            buf.readInt()));
+        }
+
+        b.width = buf.readInt();
+        b.height = buf.readInt();
+        int rects = buf.readInt();
+        for (int i = 0; i < rects; i++) {
+            b.rects.add(
+                    new GrugGuiBuilder.RectDef(
+                            buf.readInt(),
+                            buf.readInt(),
+                            buf.readInt(),
+                            buf.readInt(),
+                            buf.readInt()));
+        }
+        int labels = buf.readInt();
+        for (int i = 0; i < labels; i++) {
+            b.labels.add(
+                    new GrugGuiBuilder.LabelDef(
+                            buf.readUtf(GrugGuiLayoutCodec.MAX_TEXT),
+                            buf.readInt(),
+                            buf.readInt(),
+                            buf.readInt(),
+                            buf.readFloat(),
+                            buf.readFloat(),
                             buf.readInt()));
         }
         return b;

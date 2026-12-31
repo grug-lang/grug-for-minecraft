@@ -1,0 +1,10 @@
+# get_item_name answers the mod's own language entry for its item and its block.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" and me.loader_name() != "a1.1.2_01-ornithe" and me.loader_name() != "1.7.10-forge" {
+        return
+    }
+    tooltip: string = ctx.item_tooltip(item_stack(item(resource_location("grug:coverage_tooltip_tool")), 108, 1))
+    newline: string = String.from_character(10)
+    expected: string = String.concat(String.concat("Coverage Item", newline), String.concat("Coverage Block", newline))
+    ctx.assert(String.index_of(tooltip, expected) == 0, "The language entries should name both.")
+}

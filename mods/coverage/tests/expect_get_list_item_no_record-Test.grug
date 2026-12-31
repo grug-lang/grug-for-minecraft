@@ -1,0 +1,7 @@
+# A record past the end of a list is reported (#2439).
+export tick(ctx: TestTickContext) {
+    bag: Store = item_stack(item(resource_location("minecraft:stick")), 0, 1).get_data()
+    bag.list_append("rows")
+    ctx.expect_error("There is no record at index")
+    _item: Option[Item] = bag.get_list_item("rows", 3, "item")
+}

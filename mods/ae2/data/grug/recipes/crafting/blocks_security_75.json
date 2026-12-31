@@ -1,0 +1,29 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "pattern": [
+        "aba",
+        "cdc",
+        "aea"
+    ],
+    "key": {
+        "a": {
+            "item": "minecraft:iron_ingot"
+        },
+        "b": {
+            "item": "grug:me_chest"
+        },
+        "c": {
+            "item": "grug:me_cable_glass_fluix"
+        },
+        "d": {
+            "item": "grug:me_16k_me_storage_component"
+        },
+        "e": {
+            "item": "grug:me_engineering_processor"
+        }
+    },
+    "result": {
+        "id": "grug:me_security_terminal",
+        "count": 1
+    }
+}

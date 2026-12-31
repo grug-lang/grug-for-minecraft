@@ -1,6 +1,10 @@
 # Drops a marker into slot 0 whenever a neighbour changes, so a test can observe that the loader
 # delivered the on_neighbor_change hook.
 export on_neighbor_change() {
+    # redstone_output_neighbors-Test asks for a failing export.
+    if me.get_saved_number("fail_on_neighbor") == 1 {
+        me.set_item_in_slot(500, item(resource_location("minecraft:diamond")), 1)
+    }
     marker: Item = item(resource_location("minecraft:diamond"))
     me.set_item_in_slot(0, marker, 1)
 }

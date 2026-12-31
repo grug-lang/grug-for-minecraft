@@ -1,0 +1,532 @@
+# Network Tool: ToolNetworkTool. A right-click on a block of an ME network opens GuiNetworkStatus, a
+# 195 by 153 panel drawn from networkstatus.png with the network's stored and maximum power, its
+# energy usage and the machines on it. Any other right-click opens GuiNetworkTool, a 176 by 166 panel
+# drawn from toolbox.png with its title "Network Tool" at (8, 6), the reference's inventory label at
+# (8, 73) and the player inventory at (8, 84) and (8, 142), and a 3 by 3 of slots at (62, 19) for
+# upgrade cards, one a slot, kept in the tool's data under "upgrades", with the button left of the
+# panel that hides facades (hideFacades). A sneaking click on a block is handed to
+# the block and opens neither, and a click on a storage or conversion monitor opens neither, as
+# AbstractPartMonitor.showNetworkInfo answers false.
+# Deviations from the reference:
+# - Hiding facades changes nothing until a renderer reads the flag.
+# - A click on a part with a screen opens that screen instead of the status, since the cable bus's
+#   own use runs first (the reference's onItemUseFirst runs before it).
+# - The clicked face stands in for the reference's hit vector when it looks for a monitor.
+# - Machines are listed in the host item view's 18 pixel columns, with no Installed or Passive Drain
+#   tooltip.
+# - The power unit is kept for each player on the server, where the reference keeps it in the client's
+#   config, and the button shows the unit's name rather than an icon.
+export init(ctx: ItemInitContext) {
+    ctx.set_max_stack(1)
+}
+
+export use(ctx: ItemUseContext, player: Player, stack: ItemStack) {
+    pos_opt: Option[BlockPos] = ctx.get_block_pos()
+    if not pos_opt.has() {
+        _open_tool(player, stack)
+        return
+    }
+    if ctx.is_sneaking() {
+        return
+    }
+    pos: BlockPos = pos_opt.unwrap()
+    level: Level = ctx.get_level()
+    store: Store = ctx.get_store()
+    x: number = pos.x()
+    y: number = pos.y()
+    z: number = pos.z()
+    if _is_monitor(level, x, y, z, ctx.get_face()) {
+        return
+    }
+    plus_one: number = store.get_number(_at_key(level.dimension(), x, y, z))
+    if plus_one <= 0 {
+        name: string = level.get_block(x, y, z)
+        if _is_rotatable(name) and level.get_block_entity(x, y, z).has() {
+            _rotate(level, x, y, z, name, ctx.get_face())
+        } else {
+            _open_tool(player, stack)
+        }
+        return
+    }
+    grid: string = store.get_list_text("nodes", plus_one - 1, "grid")
+    if grid == "" {
+        return
+    }
+    # The open screen follows the node that was clicked, whatever grid it is in by then.
+    stack.get_data().set_number("status_node", plus_one)
+    _open_status(level, store, player, stack, grid)
+}
+
+export gui_button(ctx: ItemUseContext, player: Player, stack: ItemStack, button: string) {
+    bag: Store = stack.get_data()
+    if String.index_of(button, "status_live") == 0 {
+        _refresh_status(ctx, player, stack)
+        return
+    }
+    if String.index_of(button, "units") == 0 {
+        # GuiImgButton steps forwards on a left press and backwards on a right one.
+        step: number = 1
+        if String.index_of(button, ":1") >= 0 {
+            step = 4
+        }
+        key: string = String.concat("power_unit/", player.get_name())
+        units: Store = ctx.get_store()
+        units.set_number(key, Math.remainder(units.get_number(key) + step, 5))
+        _refresh_status(ctx, player, stack)
+        return
+    }
+    bag.set_number("hideFacades", 1 - bag.get_number("hideFacades"))
+    _open_tool(player, stack)
+}
+
+# ContainerNetworkStatus sends the machines and power again every 16 ticks.
+local _refresh_status(ctx: ItemUseContext, player: Player, stack: ItemStack) {
+    store: Store = ctx.get_store()
+    slot: number = stack.get_data().get_number("status_node") - 1
+    if slot < 0 or store.get_list_number("nodes", slot, "alive") == 0 {
+        return
+    }
+    grid: string = store.get_list_text("nodes", slot, "grid")
+    if grid != "" {
+        _open_status(ctx.get_level(), store, player, stack, grid)
+    }
+}
+
+local _open_tool(player: Player, stack: ItemStack) {
+    layout: GUI = gui(r"assets/grug/textures/gui/toolbox.png")
+    layout.set_size(176, 166)
+    ink: Color = Color.rgb(64, 64, 64)
+    layout.add_text("Network Tool", 8, 6, ink)
+    layout.add_text("Inventory", 8, 73, ink)
+    layout.add_player_inventory(8, 84, 8, 142)
+    row: number = 0
+    while row < 3 {
+        column: number = 0
+        while column < 3 {
+            slot: number = row * 3 + column
+            layout.add_item_slot("upgrades", slot, 62 + column * 18, 19 + row * 18)
+            layout.add_slot_filter(slot, item(resource_location("grug:me_capacity_card")), 9)
+            layout.add_slot_filter(slot, item(resource_location("grug:me_acceleration_card")), 9)
+            layout.add_slot_filter(slot, item(resource_location("grug:me_redstone_card")), 9)
+            layout.add_slot_filter(slot, item(resource_location("grug:me_fuzzy_card")), 9)
+            layout.add_slot_filter(slot, item(resource_location("grug:me_inverter_card")), 9)
+            layout.add_slot_filter(slot, item(resource_location("grug:me_crafting_card")), 9)
+            layout.set_slot_limit(slot, 1)
+            column = column + 1
+        }
+        row = row + 1
+    }
+    facades: string = "Shown"
+    if stack.get_data().get_number("hideFacades") != 0 {
+        facades = "Hidden"
+    }
+    layout.add_button("facades", facades, -36, 8, 34, 16)
+    layout.open_item(player, stack)
+}
+
+local _open_status(level: Level, store: Store, player: Player, stack: ItemStack, grid: string) {
+    list: string = String.concat("networkstatus/", player.get_name())
+    store.remove(list)
+    found: string = String.concat("networkstatus_found/", player.get_name())
+    store.remove(found)
+    maximum: number = 0
+    index: number = 0
+    count: number = store.list_size("nodes")
+    while index < count {
+        if store.get_list_number("nodes", index, "alive") != 0 and store.get_list_number("nodes", index, "loaded") != 0 and store.get_list_text("nodes", index, "grid") == grid {
+            x: number = store.get_list_number("nodes", index, "x")
+            y: number = store.get_list_number("nodes", index, "y")
+            z: number = store.get_list_number("nodes", index, "z")
+            block: string = level.get_block(x, y, z)
+            maximum = maximum + _capacity(block)
+            if block == "grug:me_cable_bus" {
+                _add_parts(level, store, found, x, y, z)
+            } else {
+                _add_block(level, store, found, x, y, z)
+            }
+        }
+        index = index + 1
+    }
+    _sort_by_name(store, found, list)
+    row: string = String.concat("grid/", grid)
+    layout: GUI = gui(r"assets/grug/textures/gui/networkstatus.png")
+    layout.set_terminal_size(195, 81, 0, 4)
+    ink: Color = Color.rgb(64, 64, 64)
+    unit: number = store.get_number(String.concat("power_unit/", player.get_name()))
+    layout.add_text("Network Details", 8, 6, ink)
+    layout.add_text(String.concat("Stored Power: ", _power(store.get_list_number(row, 0, "stored_power"), unit)), 13, 16, ink)
+    layout.add_text(String.concat("Max Power: ", _power(maximum, unit)), 13, 26, ink)
+    usage: string = String.concat("Energy Usage: ", _power(store.get_list_number(row, 0, "average_drain"), unit))
+    layout.add_text(String.concat(usage, "/t"), 13, 123, ink)
+    generated: string = String.concat("Energy Generation: ", _power(store.get_list_number(row, 0, "average_injection"), unit))
+    layout.add_text(String.concat(generated, "/t"), 13, 133, ink)
+    layout.add_cycle_button("units", _unit_name(unit), -18, 8, 16, 16)
+    layout.add_item_view(list, 24, 42, 5)
+    layout.add_ticker("status_live", 16)
+    layout.open_item(player, stack)
+}
+
+# GuiNetworkStatus's ItemRepo lists the machines by name, ascending.
+local _sort_by_name(store: Store, found: string, list: string) {
+    best: number = _next_row(store, found)
+    while best >= 0 {
+        store.set_list_number(found, best, "used", 1)
+        at: number = store.list_append(list)
+        store.set_list_item(list, at, "item", store.get_list_item(found, best, "item").unwrap())
+        store.set_list_number(list, at, "damage", store.get_list_number(found, best, "damage"))
+        store.set_list_number(list, at, "count", store.get_list_number(found, best, "count"))
+        best = _next_row(store, found)
+    }
+    store.remove(found)
+}
+
+local _next_row(store: Store, found: string) number {
+    best: number = -1
+    index: number = 0
+    while index < store.list_size(found) {
+        if store.get_list_number(found, index, "used") == 0 {
+            if best < 0 or String.compare(_row_name(store, found, index), _row_name(store, found, best)) < 0 {
+                best = index
+            }
+        }
+        index = index + 1
+    }
+    return best
+}
+
+local _row_name(store: Store, found: string, index: number) string {
+    return String.lowercase(item_name(store.get_list_item(found, index, "item").unwrap()))
+}
+
+# Platform.formatPowerLong in AE: the value cut to hundredths, divided down by thousands, then
+# written with at most two decimals.
+local _power(value: number, unit: number) string {
+    amount: number = Math.floor(value * 100) / 100 * _ratio(unit)
+    steps: number = 0
+    while amount > 1000 and steps < 10 {
+        amount = amount / 1000
+        steps = steps + 1
+    }
+    text: string = String.from_number(Math.floor(amount * 100 + 0.5) / 100)
+    text = String.concat(text, " ")
+    text = String.concat(text, _prefix(steps))
+    return String.concat(text, _unit_name(unit))
+}
+
+# The reference's own table, its repeated T and P included.
+# PowerUnits in order: AE, EU, WA, RF and MK, at AEConfig's default exchange rates.
+local _ratio(unit: number) number {
+    if unit == 1 {
+        return 0.5
+    } else if unit == 2 {
+        return 11256
+    } else if unit == 3 {
+        return 2
+    } else if unit == 4 {
+        return 5
+    }
+    return 1
+}
+
+# formatPowerLong writes RotaryCraft's watts and Mekanism's joules as J.
+local _unit_name(unit: number) string {
+    if unit == 1 {
+        return "EU"
+    } else if unit == 3 {
+        return "RF"
+    } else if unit == 2 or unit == 4 {
+        return "J"
+    }
+    return "AE"
+}
+
+local _prefix(steps: number) string {
+    if steps == 1 {
+        return "k"
+    } else if steps == 2 {
+        return "M"
+    } else if steps == 3 {
+        return "G"
+    } else if steps == 4 or steps == 6 {
+        return "T"
+    } else if steps == 5 or steps == 7 {
+        return "P"
+    } else if steps == 8 {
+        return "E"
+    } else if steps == 9 {
+        return "Z"
+    } else if steps == 10 {
+        return "Y"
+    }
+    return ""
+}
+
+# What each energy cell can hold, the same numbers its block entity caps its power at. The creative
+# cell's is Long.MAX_VALUE / 10000.
+local _capacity(block: string) number {
+    if block == "grug:me_controller" {
+        return 8000
+    } else if block == "grug:me_energy_cell" {
+        return 200000
+    } else if block == "grug:me_dense_energy_cell" {
+        return 1600000
+    } else if block == "grug:me_creative_energy_cell" {
+        return 922337203685477.6
+    }
+    return 0
+}
+
+# Whether a storage monitor (part type 13) or conversion monitor (14) sits on the clicked face.
+local _is_monitor(level: Level, x: number, y: number, z: number, face: number) bool {
+    if level.get_block(x, y, z) != "grug:me_cable_bus" {
+        return false
+    }
+    entity_opt: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    if not entity_opt.has() {
+        return false
+    }
+    entity: BlockEntity = entity_opt.unwrap()
+    index: number = 0
+    size: number = entity.get_saved_list_size("parts")
+    while index < size {
+        if entity.get_saved_list_number("parts", index, "side") == face {
+            type: number = entity.get_saved_list_number("parts", index, "type")
+            return type == 13 or type == 14
+        }
+        index = index + 1
+    }
+    return false
+}
+
+# A machine that is a whole block is listed as the item it drops, which is its own.
+local _add_block(level: Level, store: Store, list: string, x: number, y: number, z: number) {
+    drop_opt: Option[BlockDrop] = level.get_block_drop(x, y, z)
+    if drop_opt.has() {
+        drop: BlockDrop = drop_opt.unwrap()
+        _add_row(store, list, drop.item(), drop.damage())
+    }
+}
+
+# Every part of a cable bus is its own machine in the reference, the centre cable included.
+local _add_parts(level: Level, store: Store, list: string, x: number, y: number, z: number) {
+    entity_opt: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    if not entity_opt.has() {
+        return
+    }
+    entity: BlockEntity = entity_opt.unwrap()
+    index: number = 0
+    size: number = entity.get_saved_list_size("parts")
+    while index < size {
+        type: number = entity.get_saved_list_number("parts", index, "type")
+        colour: number = entity.get_saved_list_number("parts", index, "colour")
+        _add_row(store, list, _part_item(type, colour), 0)
+        index = index + 1
+    }
+}
+
+local _add_row(store: Store, list: string, added: Item, damage: number) {
+    index: number = 0
+    size: number = store.list_size(list)
+    while index < size {
+        item_opt: Option[Item] = store.get_list_item(list, index, "item")
+        if item_opt.has() and equals(item_opt.unwrap(), added) and store.get_list_number(list, index, "damage") == damage {
+            store.set_list_number(list, index, "count", store.get_list_number(list, index, "count") + 1)
+            return
+        }
+        index = index + 1
+    }
+    at: number = store.list_append(list)
+    store.set_list_item(list, at, "item", added)
+    store.set_list_number(list, at, "damage", damage)
+    store.set_list_number(list, at, "count", 1)
+}
+
+# The item of a part, from the type and colour numbers the cable bus saves.
+local _part_item(type: number, colour: number) Item {
+    if type < 4 {
+        return item(resource_location(_cable_name(type, colour)))
+    } else if type == 4 {
+        return item(resource_location("grug:me_quartz_fiber"))
+    } else if type == 5 {
+        return item(resource_location("grug:me_terminal"))
+    } else if type == 6 {
+        return item(resource_location("grug:me_storage_bus"))
+    } else if type == 7 {
+        return item(resource_location("grug:me_import_bus"))
+    } else if type == 8 {
+        return item(resource_location("grug:me_export_bus"))
+    } else if type == 9 {
+        return item(resource_location("grug:me_level_emitter"))
+    } else if type == 10 {
+        return item(resource_location("grug:me_annihilation_plane"))
+    } else if type == 11 {
+        return item(resource_location("grug:me_identity_annihilation_plane"))
+    } else if type == 12 {
+        return item(resource_location("grug:me_formation_plane"))
+    } else if type == 13 {
+        return item(resource_location("grug:me_storage_monitor"))
+    } else if type == 14 {
+        return item(resource_location("grug:me_conversion_monitor"))
+    } else if type == 15 {
+        return item(resource_location("grug:me_bright_illuminated_panel"))
+    } else if type == 16 {
+        return item(resource_location("grug:me_illuminated_panel"))
+    } else if type == 17 {
+        return item(resource_location("grug:me_dark_illuminated_panel"))
+    } else if type == 18 {
+        return item(resource_location("grug:me_crafting_terminal"))
+    } else if type == 19 {
+        return item(resource_location("grug:me_pattern_terminal"))
+    } else if type == 20 {
+        return item(resource_location("grug:me_interface_terminal"))
+    } else if type == 21 {
+        return item(resource_location("grug:me_interface_part"))
+    } else if type == 22 {
+        return item(resource_location("grug:me_toggle_bus"))
+    }
+    return item(resource_location("grug:me_inverted_toggle_bus"))
+}
+
+# The position row the node's init writes, holding its slot plus one.
+local _at_key(dim: string, x: number, y: number, z: number) string {
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return key
+}
+
+# The registry name of a cable part's item: type 0 to 3 is glass, covered, smart and dense, and the
+# colour is AEColor's number, 16 being Fluix.
+local _cable_name(type: number, colour: number) string {
+    return String.concat(String.concat("grug:me_cable_", _cable_kind(type)), String.concat("_", _cable_colour(colour)))
+}
+
+local _cable_kind(type: number) string {
+    if type == 0 {
+        return "glass"
+    }
+    if type == 1 {
+        return "covered"
+    }
+    if type == 2 {
+        return "smart"
+    }
+    return "dense"
+}
+
+local _cable_colour(colour: number) string {
+    if colour == 0 {
+        return "white"
+    }
+    if colour == 1 {
+        return "orange"
+    }
+    if colour == 2 {
+        return "magenta"
+    }
+    if colour == 3 {
+        return "light_blue"
+    }
+    if colour == 4 {
+        return "yellow"
+    }
+    if colour == 5 {
+        return "lime"
+    }
+    if colour == 6 {
+        return "pink"
+    }
+    if colour == 7 {
+        return "gray"
+    }
+    if colour == 8 {
+        return "light_gray"
+    }
+    if colour == 9 {
+        return "cyan"
+    }
+    if colour == 10 {
+        return "purple"
+    }
+    if colour == 11 {
+        return "blue"
+    }
+    if colour == 12 {
+        return "brown"
+    }
+    if colour == 13 {
+        return "green"
+    }
+    if colour == 14 {
+        return "red"
+    }
+    if colour == 15 {
+        return "black"
+    }
+    return "fluix"
+}
+
+# AEBaseBlock.rotateBlock: a quarter turn about the clicked face. Platform.rotateAround turns the
+# other way about north and south than about the other four axes, which the opposite axis gives. A
+# crank only takes a turn that leaves it standing on a grinder or charger (BlockCrank.
+# isValidOrientation), so it goes round until one does.
+local _rotate(level: Level, x: number, y: number, z: number, name: string, face: number) {
+    if not _is_rotatable(name) {
+        return
+    }
+    entity_opt: Option[BlockEntity] = level.get_block_entity(x, y, z)
+    if not entity_opt.has() {
+        return
+    }
+    entity: BlockEntity = entity_opt.unwrap()
+    axis: number = face
+    if face == 2 {
+        axis = 3
+    } else if face == 3 {
+        axis = 2
+    }
+    turns: number = 0
+    while turns < 4 {
+        entity.turn(axis)
+        turns = turns + 1
+        if name != "grug:me_wooden_crank" or _mounted(level, x, y, z, entity.get_up()) {
+            return
+        }
+    }
+}
+
+# Whether the crank with this up direction stands on a grinder or charger.
+local _mounted(level: Level, x: number, y: number, z: number, up: number) bool {
+    name: string = level.get_block(x + _step(up, 4), y + _step(up, 0), z + _step(up, 2))
+    return name == "grug:me_quartz_grindstone" or name == "grug:me_charger"
+}
+
+# The offset away from the up direction along the axis whose lower direction is first.
+local _step(up: number, first: number) number {
+    if up == first {
+        return 1
+    }
+    if up == first + 1 {
+        return -1
+    }
+    return 0
+}
+
+# The blocks whose tile the reference rotates: every tile block of the mod but the cable bus, the
+# energy cells, the spatial pylon and the light detector. The interface turns in its own use.
+local _is_rotatable(name: string) bool {
+    if String.index_of(name, "grug:me_") != 0 {
+        return false
+    }
+    if name == "grug:me_cable_bus" or name == "grug:me_interface" or name == "grug:me_spatial_pylon" {
+        return false
+    }
+    if name == "grug:me_energy_cell" or name == "grug:me_dense_energy_cell" or name == "grug:me_creative_energy_cell" {
+        return false
+    }
+    return name != "grug:me_light_detecting_fixture"
+}

@@ -1,0 +1,150 @@
+# PartFormationPlane (#2439), from Applied Energistics 2 rv3-beta-6. The plane is a write-only
+# storage handler: a configured block item that reaches the network is placed in the block the plane
+# faces, one per insertion, as the reference's onItemUse arm consumes one item. With placing turned
+# off it throws the whole stack out as an item entity, and an inverter card turns the partition
+# around.
+step: number = 0
+node: number = 0
+sent: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_controller")
+        level.place_block(x + 1, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x + 1, y, z)
+        _part(ctx, player, level, x + 1, y, z, 3, "grug:me_formation_plane")
+        _ghost(ctx, level, x + 1, y, z, 3, "grug:me_fluix_block", 8, 29, 251)
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        node = _slot(store, level, x + 1, y, z)
+        if store.get_list_number("nodes", node, "active") == 0 or store.list_size(_key("plane_cfg", node, 3)) == 0 {
+            ctx.not_done()
+        } else {
+            step = 2
+            ctx.not_done()
+        }
+    } else if step == 2 and sent == 0 {
+        grid: string = store.get_list_text("nodes", node, "grid")
+        at: number = store.list_append("request")
+        store.set_list_text("request", at, "grid", grid)
+        store.set_list_item("request", at, "item", item(resource_location("grug:me_fluix_block")))
+        store.set_list_number("request", at, "damage", 0)
+        store.set_list_number("request", at, "count", 1)
+        store.set_list_number("request", at, "extract", 0)
+        store.set_list_number("request", at, "tag", 0)
+        sent = 1
+        ctx.not_done()
+    } else if step == 2 and level.get_block(x + 1, y, z + 1) != "grug:me_fluix_block" {
+        ctx.not_done()
+    } else if step == 2 {
+        bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+        bus.set_saved_number("plane_place_3", 0)
+        level.place_block(x + 1, y, z + 1, "minecraft:air")
+        step = 3
+        ctx.not_done()
+    } else if step == 3 {
+        if store.get_number(_key("plane_place", node, 3)) != 0 or store.get_number(_key("plane_blocked", node, 3)) != 0 {
+            ctx.not_done()
+        } else {
+            _send(store, store.get_list_text("nodes", node, "grid"), item(resource_location("grug:me_fluix_block")), 5)
+            step = 4
+            ctx.not_done()
+        }
+    } else if step == 4 {
+        if level.count_item_entities_of(x + 1, y, z + 1, 3, item(resource_location("grug:me_fluix_block"))) == 0 {
+            ctx.not_done()
+        } else {
+            bus: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+            bus.set_item_in_slot(243, item(resource_location("grug:me_inverter_card")), 1)
+            step = 5
+            ctx.not_done()
+        }
+    } else if step == 5 {
+        if store.get_number(_key("plane_inverter", node, 3)) == 0 {
+            ctx.not_done()
+        } else {
+            _send(store, store.get_list_text("nodes", node, "grid"), item(resource_location("minecraft:wheat")), 2)
+            step = 6
+            ctx.not_done()
+        }
+    } else if step == 6 and level.count_item_entities_of(x + 1, y, z + 1, 3, item(resource_location("minecraft:wheat"))) == 0 {
+        ctx.not_done()
+    } else if step == 6 {
+        ctx.assert(level.get_block(x + 1, y, z + 1) == "minecraft:air", "A plane with placing turned off should throw the item out.")
+        crowd: number = 0
+        while crowd < 128 {
+            entity: ItemEntity = item_entity(level, x + 1.5, y, z + 0.5, item_stack(item(resource_location("minecraft:dirt")), 0, 1))
+            entity.entity().spawn(level)
+            crowd = crowd + 1
+        }
+        _send(store, store.get_list_text("nodes", node, "grid"), item(resource_location("minecraft:coal")), 2)
+        step = 7
+        ctx.not_done()
+    } else if store.list_size(_key("plane_ops", node, 3)) != 0 or store.list_size("request") != 0 {
+        ctx.not_done()
+    } else {
+        ctx.assert(level.count_item_entities_of(x + 1, y, z + 1, 3, item(resource_location("minecraft:coal"))) == 0, "A plane in a chunk of 128 entities should drop nothing.")
+    }
+}
+
+local _send(store: Store, grid: string, it: Item, count: number) {
+    at: number = store.list_append("request")
+    store.set_list_text("request", at, "grid", grid)
+    store.set_list_item("request", at, "item", it)
+    store.set_list_number("request", at, "damage", 0)
+    store.set_list_number("request", at, "count", count)
+    store.set_list_number("request", at, "extract", 0)
+    store.set_list_number("request", at, "tag", 0)
+}
+
+local _part(ctx: TestTickContext, player: Player, level: Level, x: number, y: number, z: number, side: number, name: string) {
+    ctx.set_held_item(player, item(resource_location(name)))
+    ctx.use_block_face(level, x, y, z, side)
+}
+
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    dim: string = level.dimension()
+    key: string = String.concat("node/", dim)
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_number(key) - 1
+}
+
+local _key(prefix: string, n: number, side: number) string {
+    key: string = String.concat(prefix, "/")
+    key = String.concat(key, String.from_number(n))
+    key = String.concat(key, "/")
+    return String.concat(key, String.from_number(side))
+}
+
+# Picks the item up from the hotbar, presses the config slot at that position with it and puts it back.
+local _ghost(ctx: TestTickContext, level: Level, x: number, y: number, z: number, side: number, name: string, slot_x: number, slot_y: number, height: number) {
+    _open(ctx, level, x, y, z, side)
+    # The first hotbar slot is one the coverage overlay takes presses on, so the second is used.
+    give_item(item(resource_location("minecraft:dirt")))
+    give_item(item(resource_location(name)))
+    ctx.click_screen(ctx.gui_left() + 34, ctx.gui_top() + height - 16, 0)
+    ctx.click_screen(ctx.gui_left() + slot_x + 8, ctx.gui_top() + slot_y + 8, 0)
+    ctx.click_screen(ctx.gui_left() + 34, ctx.gui_top() + height - 16, 0)
+    ctx.close_screen()
+}
+
+local _open(ctx: TestTickContext, level: Level, x: number, y: number, z: number, side: number) {
+    ctx.clear_inventory()
+    ctx.clear_held_item(ctx.get_player())
+    ctx.use_block_face(level, x, y, z, side)
+}

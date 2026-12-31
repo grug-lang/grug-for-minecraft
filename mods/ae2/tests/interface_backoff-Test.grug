@@ -1,0 +1,28 @@
+# TickRates.Interface (rv3-beta-6) is 5 to 120: an interface the network cannot stock slows from a
+# request every 5 ticks to one every 120.
+waited: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    if waited == 0 {
+        level.place_block(x, y, z, "grug:me_controller")
+        level.place_block(x + 1, y, z, "grug:me_interface")
+        iface: BlockEntity = level.get_block_entity(x + 1, y, z).unwrap()
+        record: number = iface.append_saved_list_record("iface_config")
+        iface.set_saved_list_number("iface_config", record, "side", 0)
+        iface.set_saved_list_number("iface_config", record, "slot", 0)
+        iface.set_saved_list_item("iface_config", record, item(resource_location("minecraft:oak_planks")))
+        iface.set_saved_list_number("iface_config", record, "damage", 0)
+        iface.set_saved_list_number("iface_config", record, "count", 1)
+    }
+    waited = waited + 1
+    rate: number = level.get_block_entity(x + 1, y, z).unwrap().get_saved_number("plan_rate")
+    ctx.assert(rate <= 120, "The interval should not pass 120 ticks.")
+    if rate < 8 {
+        ctx.not_done()
+    }
+}

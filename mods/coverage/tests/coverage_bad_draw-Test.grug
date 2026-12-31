@@ -14,7 +14,7 @@ soft_waited: number = 0
 export init(ctx: TestInitContext) {
     # The settle wait and the two probes' frame passes fit well inside the default 200: a refused
     # probe makes one call per pass and an accepted one makes all its calls in one pass, so the
-    # largest wait is the 31 refused steps.
+    # largest wait is the 51 refused steps.
     ctx.set_max_ticks(800)
 }
 
@@ -43,7 +43,7 @@ export tick(ctx: TestTickContext) {
     }
     if not soft_armed {
         before: string = files.read_text("bad_draw/before.txt").unwrap()
-        if before != "30" {
+        if before != "50" {
             waited = waited + 1
             ctx.assert(waited < 400, "The block entity's frame pass should refuse every probe call.")
             ctx.not_done()

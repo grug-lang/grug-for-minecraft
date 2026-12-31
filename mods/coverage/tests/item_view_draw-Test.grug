@@ -1,0 +1,59 @@
+# Alpha draws what item_icon() and tooltip() answer in a container slot, and shows the tooltip of
+# the slot under the pointer (#2439). Only a1.1.2_01-ornithe draws them so far, and a dedicated
+# server has no screen to capture.
+step: number = 0
+waited: number = 0
+before: Option[Screenshot] = Option.new()
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(2000)
+}
+
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "a1.1.2_01-ornithe" or me.on_dedicated_server() {
+        return
+    }
+    waited = waited + 1
+    ctx.assert(waited < 600, "The screen should draw the item's icon and tooltip.")
+    if step == 0 {
+        if not ctx.world_settled() {
+            ctx.not_done()
+            return
+        }
+        ctx.get_player().set_inventory_stack(0, item_stack(item(resource_location("minecraft:stick")), 0, 1))
+        ctx.open_inventory(ctx.get_player())
+        ctx.set_mouse_position(0, 0)
+        step = 1
+    } else if step == 1 {
+        if ctx.screen_open() and ctx.current_tick() > 20 {
+            before.set(_slot(ctx))
+            ctx.get_player().set_inventory_stack(0, item_stack(item(resource_location("grug:coverage_tooltip_tool")), 0, 1))
+            step = 2
+        }
+    } else if step == 2 {
+        if _slot(ctx).change_from(before.unwrap()) >= 1 {
+            before.set(_beside(ctx))
+            ctx.set_mouse_position((ctx.gui_left() + 16) * _scale(ctx), (ctx.gui_top() + 150) * _scale(ctx))
+            step = 3
+        }
+    } else if _beside(ctx).change_from(before.unwrap()) >= 1 {
+        ctx.set_mouse_position(0, 0)
+        ctx.close_screen()
+        return
+    }
+    ctx.not_done()
+}
+
+local _scale(ctx: TestTickContext) number {
+    return Math.floor(1280 / ctx.screen_width() + 0.5)
+}
+
+# The first hotbar slot of the inventory screen.
+local _slot(ctx: TestTickContext) Screenshot {
+    return ctx.screenshot().capture((ctx.gui_left() + 8) * _scale(ctx), (ctx.gui_top() + 142) * _scale(ctx), (ctx.gui_left() + 24) * _scale(ctx), (ctx.gui_top() + 158) * _scale(ctx))
+}
+
+# Where the tooltip of that slot is drawn, right of the pointer and clear of the slot.
+local _beside(ctx: TestTickContext) Screenshot {
+    return ctx.screenshot().capture((ctx.gui_left() + 28) * _scale(ctx), (ctx.gui_top() + 136) * _scale(ctx), (ctx.gui_left() + 60) * _scale(ctx), (ctx.gui_top() + 164) * _scale(ctx))
+}

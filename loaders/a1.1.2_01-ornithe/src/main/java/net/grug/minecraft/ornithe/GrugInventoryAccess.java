@@ -50,6 +50,11 @@ final class GrugInventoryAccess {
             inventory.setItem(slot, stack);
             return;
         }
+        // grug's own inventory carries no server name to reflect.
+        if (inventory instanceof GrugBoundInventory) {
+            ((GrugBoundInventory) inventory).setItem(slot, stack);
+            return;
+        }
         Method method;
         try {
             method = inventory.getClass().getMethod(SERVER_SET_ITEM, int.class, ItemStack.class);
@@ -134,7 +139,8 @@ final class GrugInventoryAccess {
             setItem(inventory, slot, null);
             return stack;
         }
-        ItemStack removed = new ItemStack(stack.id, count, stack.metadata);
+        ItemStack removed =
+                GrugStackData.copy(stack, new ItemStack(stack.id, count, stack.metadata));
         stack.size -= count;
         return removed;
     }

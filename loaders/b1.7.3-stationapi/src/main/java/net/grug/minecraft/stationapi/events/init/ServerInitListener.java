@@ -39,6 +39,7 @@ public class ServerInitListener {
     /** Hands the end of each server tick to the test run and to the reports a player reads. */
     @EventListener
     private static void tickEnd(GameTickEvent.End event) {
+        net.grug.minecraft.grug.GrugServerRoots.tick(Boolean.TRUE);
         GrugServerRun.onServerTick();
         ServerChatReports.onServerTick();
     }

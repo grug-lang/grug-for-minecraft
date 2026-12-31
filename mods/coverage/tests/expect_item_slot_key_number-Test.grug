@@ -1,0 +1,19 @@
+# A slot key that holds a number is reported (#2439).
+# The error ends the test with the item's screen open, and a dedicated server's joined client keeps
+# it over the captures of later tests.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" and me.loader_name() != "a1.1.2_01-ornithe" and me.loader_name() != "1.7.10-forge" or me.on_dedicated_server() {
+        return
+    }
+    player: Player = ctx.get_player()
+    ctx.clear_inventory()
+    ctx.set_held_item(player, item(resource_location("grug:coverage_item_screen")))
+    bag: Store = player.get_held_stack().unwrap().get_data()
+    bag.set_number("slots", 1)
+    bag.set_number("cards", 1)
+    ctx.assert(player.give_stack(item_stack(item(resource_location("minecraft:cobblestone")), 0, 5)) == 0, "The inventory should hold the cobblestone.")
+    ctx.use_held_item(player)
+    ctx.click_screen(ctx.gui_left() + 34, ctx.gui_top() + ctx.gui_height() - 17, 0)
+    ctx.expect_error("GUI.add_item_slot: the key cards holds a number")
+    ctx.click_screen(ctx.gui_left() + 16, ctx.gui_top() + 16, 0)
+}

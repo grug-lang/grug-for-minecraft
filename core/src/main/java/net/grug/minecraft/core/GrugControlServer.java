@@ -1372,6 +1372,8 @@ public final class GrugControlServer {
      * crack over the block's own geometry (#1040).
      */
     public boolean miningCrack(double x, double y, double z) throws ControlException {
+        // The test may have placed the block this tick, and the client can only crack what it has.
+        link.flushWorld();
         byte result = call(GrugControlWire.CALL_MINING_CRACK, "", x, y, z);
         return yesOrNo(result, "mining_crack");
     }

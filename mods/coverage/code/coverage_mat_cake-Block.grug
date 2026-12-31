@@ -1,4 +1,10 @@
 # Fixture block: exercises one of the loader's stringToMaterial cases.
 export init(ctx: BlockInitContext) {
     ctx.set_material("cake")
+    ctx.set_shape()
+}
+
+# Also the shaped block with no block entity that plain_opaque_blocks-Test reads.
+export shape(ctx: ShapeContext, world: Level, x: number, y: number, z: number) {
+    ctx.add_collision_box(0.0625, 0, 0.0625, 0.9375, 0.5, 0.9375)
 }

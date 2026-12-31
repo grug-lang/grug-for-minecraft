@@ -1,0 +1,14 @@
+# Turning the player needs two finite angles, and yaw is the first the check reads, so a NaN yaw is
+# reported there before pitch. See #2439.
+export tick(ctx: TestTickContext) {
+    infinity: number = 10000000000.0
+    infinity = infinity * infinity
+    infinity = infinity * infinity
+    infinity = infinity * infinity
+    infinity = infinity * infinity
+    infinity = infinity * infinity
+    nan: number = infinity - infinity
+
+    ctx.expect_error("TestTickContext.set_player_rotation: The angles have to be finite")
+    ctx.set_player_rotation(nan, 0)
+}

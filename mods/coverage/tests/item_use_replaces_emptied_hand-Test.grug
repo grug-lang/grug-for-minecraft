@@ -1,0 +1,14 @@
+# A use that emptied its own hand is given the named item (#2439).
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" and me.loader_name() != "a1.1.2_01-ornithe" and me.loader_name() != "1.7.10-forge" {
+        return
+    }
+    player: Player = ctx.get_player()
+    ctx.get_store().set_number("item_use_replaces", 2)
+    ctx.set_held_item(player, item(resource_location("grug:coverage_item_use_context")))
+    ctx.use_held_item(player)
+    held: Option[Item] = player.get_held_item()
+    ctx.get_store().set_number("item_use_replaces", 0)
+    ctx.assert(equals(held.unwrap(), item(resource_location("minecraft:diamond"))), "The hand should hold the named item.")
+    ctx.clear_inventory()
+}

@@ -1,0 +1,113 @@
+{
+	"name": "Applied Energistics 2",
+	"version": "1.0.0",
+	"game_version": "1.7.10",
+	"authors": [
+		"MyNameIsTrez"
+	],
+	"repository": {
+		"url": "https://github.com/grug-lang/grug-for-minecraft"
+	},
+	"licenses": [
+		{
+			"name": "GNU Lesser General Public License v3.0",
+			"url": "https://www.gnu.org/licenses/lgpl-3.0.html",
+			"note": "The port recreates Applied Energistics 2's code, which is LGPLv3."
+		},
+		{
+			"name": "MIT License",
+			"url": "https://opensource.org/licenses/MIT",
+			"note": "Applied Energistics 2's public API is MIT, and the port keeps that split for the classes it recreates from it."
+		},
+		{
+			"name": "Creative Commons Attribution-NonCommercial-ShareAlike 3.0",
+			"url": "https://creativecommons.org/licenses/by-nc-sa/3.0/",
+			"note": "The recreated textures and models carry the reference's CC BY-NC-SA 3.0 licence."
+		},
+		{
+			"name": "CC0 1.0 Universal",
+			"url": "https://creativecommons.org/publicdomain/zero/1.0/",
+			"note": "The reference's text and translations are CC0, and the port's recreated display names carry that licence."
+		}
+	],
+	"derived_from": [
+		{
+			"name": "Applied Energistics 2",
+			"repository": {
+				"url": "https://github.com/AppliedEnergistics/Applied-Energistics-2"
+			},
+			"revision": "ed54f03e7022e1509a0d722a7014fd7a5e6cdbf8",
+			"licenses": [
+				{
+					"name": "GNU Lesser General Public License v3.0",
+					"url": "https://www.gnu.org/licenses/lgpl-3.0.html",
+					"note": "Applied Energistics 2 rv3-beta-6 is LGPLv3."
+				},
+				{
+					"name": "MIT License",
+					"url": "https://opensource.org/licenses/MIT",
+					"note": "Applied Energistics 2's public API is MIT."
+				},
+				{
+					"name": "Creative Commons Attribution-NonCommercial-ShareAlike 3.0",
+					"url": "https://creativecommons.org/licenses/by-nc-sa/3.0/",
+					"note": "Applied Energistics 2's textures and models are CC BY-NC-SA 3.0."
+				},
+				{
+					"name": "CC0 1.0 Universal",
+					"url": "https://creativecommons.org/publicdomain/zero/1.0/",
+					"note": "Applied Energistics 2's text and translations are CC0."
+				}
+			],
+			"credits": [
+				"AlgorithmX2 and the Applied Energistics 2 contributors"
+			],
+			"sources": [
+				"https://modrinth.com/mod/ae2",
+				"https://github.com/AppliedEnergistics/Applied-Energistics-2/releases/tag/rv3.beta.6"
+			],
+			"artifacts": [
+				{
+					"name": "appliedenergistics2-rv3-beta-6.jar",
+					"url": "https://mediafilez.forgecdn.net/files/2296/430/appliedenergistics2-rv3-beta-6.jar",
+					"sha256": "0ec8cd1ede7f7bbbf73030eba8b06ebcc0583045ff4cc9aec080b1736581da71",
+					"size": 2924325
+				}
+			],
+			"runtime": {
+				"minecraft": "1.7.10",
+				"loader": "1.7.10-forge",
+				"loader_version": "10.13.4.1448",
+				"java": "8"
+			},
+			"install": {
+				"type": "mods_folder",
+				"files": [
+					"appliedenergistics2-rv3-beta-6.jar"
+				]
+			},
+			"deviations": [
+				{
+					"what": "The assembler's powered light and item, the crank shaft and the inventory compass needle are still; the inscriber press moves in steps; a CPU monitor's job is a dropped item; a wireless point's powered-without-channel state is not told apart; quantum ring lights are not brightened; quartz glass has no connected edges, face culling, texture offsets or vibrant particles; item renderers' special transforms are not used; effects are approximated with bolts and particles; there is no storage dimension sky.",
+					"why": "These renderers are not written yet. None has been shown to be impossible or absent from the reference.",
+					"tracking_issue": 3241
+				},
+				{
+					"what": "Redstone and light tunnels read every tick; strong and weak redstone are not told apart; a dropped or picked-up stack loses its data; hidden facades still collide and can be targeted; the charger does not ask the world's spawn protection; a doused primed Tiny TNT block's dropped item keeps none of its motion (#2942).",
+					"why": "Not done yet; several need a new host entry, such as spawn protection or a primed block's velocity.",
+					"tracking_issue": 3242
+				},
+				{
+					"what": "A storage bus on an unconfigured ME Interface sees the interface's nine slots, not its network; a data storage cell is never a substitute ingredient; the crafting terminal does not fall back to another damage, data or ore dictionary entry; a missing ingredient is crafted step after step and craftingCalculationTimePerTick is not ported (#2791); a Pattern Terminal result press takes only a stored result (#2797); a part ME Interface leaves its neighbour alone (#2535); stack craft and shift-click past the grid take several ticks; buses republish slot snapshots each tick and a paid spatial IO transition is a tick late; fluid tunnels and attunement are partial; an item P2P input is fed only by pipes and export buses; compressed-channel refusal applies to the whole bus node.",
+					"why": "The network is one root entity over a store table, so several of these are hand-written protocols that are not finished.",
+					"tracking_issue": 3243
+				},
+				{
+					"what": "The Network Tool status screen has no Installed or Energy Drain tooltip and no scroll bar, keeps the power unit per player on the server and writes the unit's name on its button; a click on a part with a screen opens that screen (#2902); the Color Applicator cannot recolour blocks whose use opens a screen and models no permissions or mouse wheel; the Memory Card does not copy assembler or security terminal settings (#2973); the Entropy Manipulator does not multi-drop smelt, check build permission or show as powered, and snow becomes still water (#2958, #2704); quartz hoes and wrenches check no build permission and the wrench keeps no tile settings but an energy cell's power (#2947, #2953); the charger and chest take only grid power, the energy acceptor only MJ and the matter cannon no upgrade cards, because the other sources need other mods; the cell workbench has no fuzzy button (#967); the IO port's redstone button appears on the next open or press.",
+					"why": "Not done yet, except the power sources and units that need another mod's port.",
+					"tracking_issue": 3244
+				}
+			]
+		}
+	]
+}

@@ -88,6 +88,12 @@ public final class GrugServerRun1710 {
         // A redraw goes out after the tick's own block changes, which the server has sent by now:
         // a client drops one for a block it has not seen change yet (#1211).
         GrugSavedDataSync.flush();
+        for (Object player :
+                net.minecraft.server.MinecraftServer.getServer()
+                        .getConfigurationManager()
+                        .playerEntityList) {
+            GrugBagSync1710.tick((net.minecraft.entity.player.EntityPlayerMP) player);
+        }
         if (finished) {
             return;
         }

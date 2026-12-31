@@ -1,0 +1,48 @@
+{
+    "parent": "minecraft:block/block",
+    "textures": {
+        "particle": "grug:block/me_pylon",
+        "o": "grug:block/me_pylon",
+        "cap": "grug:block/me_pylon"
+    },
+    "elements": [
+        {
+            "from": [
+                0,
+                0,
+                0
+            ],
+            "to": [
+                16,
+                16,
+                16
+            ],
+            "faces": {
+                "north": {
+                    "texture": "#o",
+                    "cullface": "north"
+                },
+                "south": {
+                    "texture": "#o",
+                    "cullface": "south"
+                },
+                "west": {
+                    "texture": "#o",
+                    "cullface": "west"
+                },
+                "east": {
+                    "texture": "#o",
+                    "cullface": "east"
+                },
+                "up": {
+                    "texture": "#cap",
+                    "cullface": "up"
+                },
+                "down": {
+                    "texture": "#cap",
+                    "cullface": "down"
+                }
+            }
+        }
+    ]
+}

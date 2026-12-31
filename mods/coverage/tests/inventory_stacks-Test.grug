@@ -1,0 +1,21 @@
+# The cursor stack is read back, and give_stack tops up only matching stacks with room.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "a1.1.2_01-ornithe" and me.loader_name() != "1.7.10-forge" and me.loader_name() != "smoketest" {
+        return
+    }
+    player: Player = ctx.get_player()
+    ctx.clear_inventory()
+    stick: Item = item(resource_location("minecraft:stick"))
+    player.set_cursor_stack(item_stack(stick, 0, 2))
+    first: ItemStack = player.get_cursor_stack().unwrap()
+    second: ItemStack = player.get_cursor_stack().unwrap()
+    ctx.assert(first.count() == 2 and second.count() == 2, "The cursor stack is read back.")
+    player.clear_cursor_stack()
+    given: number = player.give_stack(item_stack(stick, 0, 64))
+    ctx.assert(given == 0, "A full stack fits an empty inventory.")
+    ctx.assert(player.give_stack(item_stack(stick, 0, 1)) == 0, "A full stack takes no more, so the next slot does.")
+    ctx.assert(player.give_stack(item_stack(item(resource_location("minecraft:coal")), 1, 1)) == 0, "Another item takes its own slot.")
+    ctx.assert(player.give_stack(item_stack(item(resource_location("minecraft:coal")), 0, 1)) == 0, "Another damage takes its own slot.")
+    ctx.assert(player.take_inventory_items(20, 1) == 0, "An empty slot gives nothing.")
+    ctx.clear_inventory()
+}

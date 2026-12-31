@@ -1,0 +1,27 @@
+{
+    "type": "minecraft:crafting_shapeless",
+    "ingredients": [
+        {
+            "item": "grug:me_cable_covered_fluix"
+        },
+        {
+            "item": "grug:me_cable_covered_fluix"
+        },
+        {
+            "item": "grug:me_cable_covered_fluix"
+        },
+        {
+            "item": "grug:me_cable_covered_fluix"
+        },
+        {
+            "item": "minecraft:redstone"
+        },
+        {
+            "item": "minecraft:glowstone_dust"
+        }
+    ],
+    "result": {
+        "id": "grug:me_cable_dense_fluix",
+        "count": 1
+    }
+}

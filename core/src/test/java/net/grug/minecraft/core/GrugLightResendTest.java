@@ -145,14 +145,43 @@ class GrugLightResendTest {
     @Test
     void theBoxOfTheLastSendIsKept() {
         GrugLightResend resend = new GrugLightResend();
-        assertEquals(0, resend.lastBox().length);
+        assertTrue(resend.lastBoxes().isEmpty());
         resend.noteBlock(5, 64, 5);
         resend.noteBlock(2, 70, 9);
         resend.due();
-        assertEquals(0, resend.lastBox().length, "nothing was sent for the waiting poll");
+        assertTrue(resend.lastBoxes().isEmpty(), "nothing was sent for the waiting poll");
         resend.due();
 
-        assertArrayEquals(new int[] {1, 63, 4, 6, 71, 10}, resend.lastBox());
+        assertArrayEquals(new int[] {1, 63, 4, 6, 71, 10}, resend.lastBoxes().get(0));
+    }
+
+    @Test
+    void aFarChangeGetsABoxOfItsOwn() {
+        GrugLightResend resend = new GrugLightResend();
+        resend.noteBlock(5, 64, 5);
+        resend.noteBlock(965, 64, 5);
+        resend.noteBlock(5, 64, 965);
+        resend.noteBlock(-965, 64, 5);
+        resend.noteBlock(5, 64, -965);
+        resend.due();
+        resend.due();
+
+        assertEquals(5, resend.lastBoxes().size(), "no box spans a gap");
+        assertArrayEquals(new int[] {964, 63, 4, 966, 65, 6}, resend.lastBoxes().get(1));
+    }
+
+    @Test
+    void aChangeJustWithinReachGrowsTheBox() {
+        for (int[] far : new int[][] {{39, 5}, {-28, 5}, {5, 39}, {5, -28}}) {
+            GrugLightResend resend = new GrugLightResend();
+            resend.noteBlock(5, 64, 5);
+            resend.noteBlock(
+                    far[0] > 5 ? far[0] - 1 : far[0], 64, far[1] > 5 ? far[1] - 1 : far[1]);
+            resend.due();
+            resend.due();
+
+            assertEquals(1, resend.lastBoxes().size());
+        }
     }
 
     @Test

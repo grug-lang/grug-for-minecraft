@@ -1,0 +1,29 @@
+# A fuel answers the ticks a furnace burns it for, and a tool wears by points of its durability
+# until it breaks. An item without a durability ignores wear.
+export tick(ctx: TestTickContext) {
+    coal: ItemStack = item_stack(item(resource_location("minecraft:coal")), 0, 1)
+    stick: ItemStack = item_stack(item(resource_location("minecraft:stick")), 0, 1)
+    diamond: ItemStack = item_stack(item(resource_location("minecraft:diamond")), 0, 1)
+    ctx.assert(coal.get_burn_time() == 1600, "Coal should burn for 1600 ticks.")
+    ctx.assert(coal.count() == 1, "Asking should not change the stack.")
+    ctx.assert(stick.get_burn_time() == 100, "A stick should burn for 100 ticks.")
+    ctx.assert(diamond.get_burn_time() == 0, "A diamond should not burn.")
+
+    player: Player = ctx.get_player()
+    ctx.set_held_item(player, item(resource_location("minecraft:diamond")))
+    held: ItemStack = _held(player)
+    ctx.assert(not held.wear(5), "An item without durability should not break.")
+    ctx.assert(_held(player).count() == 1, "An item without durability should keep its count.")
+
+    ctx.set_held_item(player, item(resource_location("minecraft:iron_pickaxe")))
+    pickaxe: ItemStack = _held(player)
+    ctx.assert(not pickaxe.wear(1), "One point should not break a new pickaxe.")
+    ctx.assert(_held(player).damage() == 1, "The point of wear should be damage.")
+    ctx.assert(_held(player).wear(10000), "More than the durability should break the pickaxe.")
+}
+
+local _held(player: Player) ItemStack {
+    stack: ItemStack = player.get_inventory_stack(player.get_held_slot()).unwrap()
+    stack.get_data().set_number("uses", 1)
+    return player.get_inventory_stack(player.get_held_slot()).unwrap()
+}

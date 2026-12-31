@@ -1,0 +1,12 @@
+# A block entity turns about one of the six directions (#2439).
+export tick(ctx: TestTickContext) {
+    # Only the smoketest and a1 run these host functions so far.
+    if me.loader_name() != "smoketest" and me.loader_name() != "a1.1.2_01-ornithe" and me.loader_name() != "1.7.10-forge" {
+        return
+    }
+    level: Level = ctx.get_client_level()
+    level.place_block(ctx.get_origin().x(), ctx.get_origin().y(), ctx.get_origin().z(), "grug:coverage_button")
+    entity: BlockEntity = level.get_block_entity(ctx.get_origin().x(), ctx.get_origin().y(), ctx.get_origin().z()).unwrap()
+    ctx.expect_error("BlockEntity.turn: The axis is a direction from 0 to 5")
+    entity.turn(6)
+}

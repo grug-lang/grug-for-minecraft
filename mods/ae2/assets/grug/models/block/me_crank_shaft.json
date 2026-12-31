@@ -1,0 +1,41 @@
+{
+    "parent": "minecraft:block/block",
+    "textures": {
+        "particle": "grug:block/block_crank",
+        "t": "grug:block/block_crank"
+    },
+    "elements": [
+        {
+            "from": [
+                7.2,
+                0,
+                7.2
+            ],
+            "to": [
+                8.8,
+                9.6,
+                8.8
+            ],
+            "faces": {
+                "down": {
+                    "texture": "#t"
+                },
+                "up": {
+                    "texture": "#t"
+                },
+                "north": {
+                    "texture": "#t"
+                },
+                "south": {
+                    "texture": "#t"
+                },
+                "west": {
+                    "texture": "#t"
+                },
+                "east": {
+                    "texture": "#t"
+                }
+            }
+        }
+    ]
+}

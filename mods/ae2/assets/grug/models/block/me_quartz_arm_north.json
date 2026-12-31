@@ -1,0 +1,41 @@
+{
+    "parent": "minecraft:block/block",
+    "textures": {
+        "particle": "grug:block/me_hopper_outside",
+        "hopper": "grug:block/me_hopper_outside"
+    },
+    "elements": [
+        {
+            "from": [
+                7,
+                7,
+                0
+            ],
+            "to": [
+                9,
+                8,
+                2
+            ],
+            "faces": {
+                "down": {
+                    "texture": "#hopper"
+                },
+                "up": {
+                    "texture": "#hopper"
+                },
+                "north": {
+                    "texture": "#hopper"
+                },
+                "south": {
+                    "texture": "#hopper"
+                },
+                "west": {
+                    "texture": "#hopper"
+                },
+                "east": {
+                    "texture": "#hopper"
+                }
+            }
+        }
+    ]
+}

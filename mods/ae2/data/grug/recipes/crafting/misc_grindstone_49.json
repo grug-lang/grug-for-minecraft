@@ -1,0 +1,26 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "pattern": [
+        "aba",
+        "cac",
+        "dcd"
+    ],
+    "key": {
+        "a": {
+            "item": "minecraft:stone"
+        },
+        "b": {
+            "item": "grug:me_wooden_gear"
+        },
+        "c": {
+            "item": "grug:me_certus_quartz_crystal"
+        },
+        "d": {
+            "item": "minecraft:cobblestone"
+        }
+    },
+    "result": {
+        "id": "grug:me_quartz_grindstone",
+        "count": 1
+    }
+}

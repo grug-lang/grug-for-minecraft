@@ -5,12 +5,14 @@ import cpw.mods.fml.client.registry.ISimpleBlockRenderingHandler;
 import net.grug.minecraft.core.GrugSavedDataSync;
 import net.grug.minecraft.forge1710.block.GrugBlock;
 import net.grug.minecraft.forge1710.block.entity.GrugBlockEntity;
+import net.grug.minecraft.grug.GrugBlockBox;
 import net.grug.minecraft.grug.GrugBlockData;
 import net.grug.minecraft.grug.GrugBlockGeometry;
 import net.grug.minecraft.grug.GrugBox;
 import net.grug.minecraft.grug.GrugDeclarations;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugGeometry;
+import net.grug.minecraft.grug.GrugRenderPass;
 import net.minecraft.block.Block;
 import net.minecraft.client.renderer.RenderBlocks;
 import net.minecraft.client.renderer.Tessellator;
@@ -82,6 +84,22 @@ public final class GrugBoxRenderer implements ISimpleBlockRenderingHandler {
         if (!(block instanceof GrugBlock)) return false;
         GrugBlock grugBlock = (GrugBlock) block;
 
+        // A slab or stair draws the boxes of its own half block shape, with no script geometry.
+        if (grugBlock.isSlabOrStairs()) {
+            try {
+                for (GrugBox box : grugBlock.slabOrStairBoxes(world, x, y, z)) {
+                    grugBlock.setRenderBounds(
+                            box.x1(), box.y1(), box.z1(), box.x2(), box.y2(), box.z2());
+                    renderer.setRenderBoundsFromBlock(block);
+                    renderer.renderStandardBlock(block, x, y, z);
+                }
+            } finally {
+                grugBlock.setRenderBounds(0.0, 0.0, 0.0, 1.0, 1.0, 1.0);
+                renderer.setRenderBoundsFromBlock(block);
+            }
+            return true;
+        }
+
         // A block that declared set_frame_render draws all of its geometry per frame, so its chunk
         // holds none of it. That is a block that drew what it declared, not one that drew nothing.
         if (!grugBlock.drawsChunkGeometry()) return true;
@@ -101,6 +119,9 @@ public final class GrugBoxRenderer implements ISimpleBlockRenderingHandler {
                         blockEntity.getGrugEntityHandle(),
                         blockEntity.getRenderFnId(),
                         describe(grugBlock, x, y, z));
+        if (GrugRenderPass.viewerAsked()) {
+            GrugViewerRedraw1710.asked(x, y, z);
+        }
 
         try {
             for (GrugBox box : geometry.boxes()) {
@@ -119,6 +140,10 @@ public final class GrugBoxRenderer implements ISimpleBlockRenderingHandler {
             renderer.setRenderBoundsFromBlock(block);
         }
 
+        for (GrugBlockBox drawn : geometry.blockBoxes()) {
+            drawBlockBox(renderer, drawn, x, y, z);
+        }
+
         // The mining overlay replaces every texture with the crack, which a model face bound to its
         // own texture cannot take, so the overlay shows the boxes alone.
         if (!renderer.hasOverrideBlockTexture()) {
@@ -126,6 +151,21 @@ public final class GrugBoxRenderer implements ISimpleBlockRenderingHandler {
         }
 
         return true;
+    }
+
+    /** Draws the box with another block's textures, as render()'s draw_block_box asks. */
+    private static void drawBlockBox(
+            RenderBlocks renderer, GrugBlockBox drawn, int x, int y, int z) {
+        Block other = (Block) drawn.block();
+        GrugBox box = drawn.box();
+        if (renderer.hasOverrideBlockTexture()) overlayDrew = true;
+        try {
+            renderer.overrideBlockBounds(
+                    box.x1(), box.y1(), box.z1(), box.x2(), box.y2(), box.z2());
+            renderer.renderStandardBlock(other, x, y, z);
+        } finally {
+            renderer.unlockBlockBounds();
+        }
     }
 
     /** The block and where it is, for a report to name. */

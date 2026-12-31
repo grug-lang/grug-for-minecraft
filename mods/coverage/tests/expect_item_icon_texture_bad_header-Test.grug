@@ -1,0 +1,5 @@
+# An icon layer is a PNG the mod ships (#2439).
+export tick(ctx: TestTickContext) {
+    ctx.expect_error("ItemIconContext.add_layer")
+    _icon: string = ctx.item_icon(item_stack(item(resource_location("grug:coverage_tooltip_tool")), 109, 1))
+}

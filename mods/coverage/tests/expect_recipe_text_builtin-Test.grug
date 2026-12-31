@@ -1,0 +1,9 @@
+# A mod does not text the game's own category (#2439). A dedicated server lists none, so its first is a mod's.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" and me.loader_name() != "a1.1.2_01-ornithe" and me.loader_name() != "1.7.10-forge" or me.on_dedicated_server() {
+        return
+    }
+    category: number = add_recipe_category("anvil", "Coverage Errors")
+    ctx.expect_error("set_category_recipe_text: ")
+    set_category_recipe_text(0, 0, "x")
+}

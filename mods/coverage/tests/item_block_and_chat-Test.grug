@@ -1,0 +1,15 @@
+# item_block names the block an item places, and an unsent chat line is never heard (#2439).
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    ctx.assert(item_block(item(resource_location("minecraft:stick")), 0) == "", "A stick places no block.")
+    ctx.assert(item_block(item(resource_location("minecraft:cobblestone")), 0) == "minecraft:cobblestone", "Cobblestone places itself.")
+    ctx.assert(item_block(item(resource_location("grug:coverage_item")), 0) == "", "A plain grug item places no block.")
+    ctx.assert(item_block(item(resource_location("grug:coverage_slab")), 0) == "grug:coverage_slab", "A grug block item places its block.")
+    ctx.assert(ctx.heard_chat("Nobody said this.") == 0, "A line nobody sent is not heard.")
+    ctx.clear_inventory()
+    ctx.assert(not ctx.get_player().get_inventory_stack(0).has(), "An empty slot has no stack.")
+}

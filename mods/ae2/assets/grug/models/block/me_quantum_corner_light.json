@@ -1,0 +1,41 @@
+{
+    "parent": "minecraft:block/block",
+    "textures": {
+        "particle": "grug:block/me_quantum_corner_light",
+        "t": "grug:block/me_quantum_corner_light"
+    },
+    "elements": [
+        {
+            "from": [
+                3.9,
+                3.9,
+                3.9
+            ],
+            "to": [
+                12.1,
+                12.1,
+                12.1
+            ],
+            "faces": {
+                "down": {
+                    "texture": "#t"
+                },
+                "up": {
+                    "texture": "#t"
+                },
+                "north": {
+                    "texture": "#t"
+                },
+                "south": {
+                    "texture": "#t"
+                },
+                "west": {
+                    "texture": "#t"
+                },
+                "east": {
+                    "texture": "#t"
+                }
+            }
+        }
+    ]
+}

@@ -1,0 +1,45 @@
+# Only the open half of the held slab, or a half beside the clicked face, doubles (#2439).
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" and me.loader_name() != "a1.1.2_01-ornithe" and me.loader_name() != "1.7.10-forge" {
+        return
+    }
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+    slab: Item = item(resource_location("grug:coverage_slab"))
+    level.place_block(x, y, z, "grug:coverage_slab")
+    ctx.set_held_item(player, slab)
+    ctx.use_block_face(level, x, y, z, 1)
+    ctx.assert(level.get_block_metadata(x, y, z) == 2, "A lower half doubles from above.")
+    level.place_block(x + 2, y, z, "grug:coverage_slab")
+    level.set_block_metadata(x + 2, y, z, 1)
+    ctx.set_held_item(player, slab)
+    ctx.use_block_face(level, x + 2, y, z, 1)
+    ctx.assert(level.get_block_metadata(x + 2, y, z) == 1, "An upper half does not double from above.")
+    ctx.assert(level.get_block(x + 2, y + 1, z) == "grug:coverage_slab", "The slab goes on top instead.")
+    level.place_block(x + 4, y, z, "minecraft:stone")
+    level.place_block(x + 5, y, z, "grug:coverage_slab")
+    ctx.set_held_item(player, slab)
+    ctx.use_block_face(level, x + 4, y, z, 5)
+    ctx.assert(level.get_block_metadata(x + 5, y, z) == 2, "A half beside the clicked face doubles.")
+    level.place_block(x + 7, y, z, "minecraft:stone")
+    ctx.set_held_item(player, item(resource_location("grug:coverage_stairs")))
+    ctx.use_block_face(level, x + 7, y, z, 0)
+    ctx.assert(level.get_block(x + 7, y - 1, z) == "grug:coverage_stairs", "A stair goes under the clicked block.")
+    ctx.assert(level.get_block_metadata(x + 7, y - 1, z) >= 4, "A stair placed from below hangs upside down.")
+    # A dedicated server reports a click on an empty cell.
+    if not me.on_dedicated_server() {
+        ctx.set_held_item(player, slab)
+        ctx.use_block_face(level, x + 10, y + 5, z, 1)
+        ctx.assert(level.get_block(x + 10, y + 6, z) == "grug:coverage_slab", "A slab goes beside a clicked empty cell.")
+    }
+    level.place_block(x + 12, y, z, "grug:coverage_slab")
+    ctx.set_held_item(player, slab)
+    player.set_inventory_stack(player.get_held_slot(), item_stack(slab, 0, 2))
+    ctx.use_block_face(level, x + 12, y, z, 1)
+    ctx.assert(ctx.get_held_count(player) == 1, "A merge takes one of the two.")
+    ctx.clear_inventory()
+}

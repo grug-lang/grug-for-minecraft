@@ -1,0 +1,9 @@
+# A recipe goes to a category that exists (#2439).
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "smoketest" and me.loader_name() != "a1.1.2_01-ornithe" and me.loader_name() != "1.7.10-forge" {
+        return
+    }
+    category: number = add_recipe_category("anvil", "Coverage Errors")
+    ctx.expect_error("add_category_recipe: ")
+    _r: number = add_category_recipe(9999)
+}

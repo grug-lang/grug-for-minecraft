@@ -15,6 +15,7 @@ import net.grug.minecraft.core.GrugTestRunner;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.grug.minecraft.grug.GrugLevelKey;
 import net.grug.minecraft.grug.GrugModsWatcher;
+import net.grug.minecraft.grug.GrugTestState;
 import net.grug.minecraft.ornithe.GrugSendQueue;
 import net.grug.minecraft.ornithe.ServerOrnitheAdapter;
 import net.grug.minecraft.ornithe.control.GrugControlAlpha;
@@ -149,10 +150,18 @@ public final class GrugServerRun {
         if (advancing) {
             return;
         }
+        net.grug.minecraft.grug.GrugServerRoots.tick(Boolean.TRUE);
         // A menu holds the player's inventory, which holds the player, so the menu's own value
         // keeps its key alive in the weak map; a player who left would leave the entry behind.
         ServerOrnitheAdapter.forgetMenusOfMissingPlayers(tickedWorld.players);
+        ((ServerOrnitheAdapter) GrugCore.getAdapter()).tickMenus();
+        ServerOrnitheAdapter.syncViews();
+        ServerOrnitheAdapter.syncHotbarData(GrugCore.getAdapter().testPlayer());
         ticking = tickedWorld;
+        // An unloaded chunk of this server's cache is one shared blank chunk at 0,0, so a test's
+        // write to a far chunk would read back from every other one. The flag the spawn search uses
+        // makes the cache load the chunk instead, as a singleplayer world does, during a test run.
+        tickedWorld.searchingSpawnPoint = GrugTestState.testRunActive;
         // #1802: when the joined client is behind, this step is not run at all, so neither the
         // runner nor the flush queue anything and the game's own loop comes around again, which
         // lets the connection's write thread drain the backlog.
@@ -340,21 +349,38 @@ public final class GrugServerRun {
         System.out.println(GrugServerJoin.waitMessage(player.x, player.y, player.z));
     }
 
-    /** The runner's tick, once the world is ready and the starter is still here. */
+    /**
+     * Ticks the runner once per world tick, at the game's speed, while the starter is here. A
+     * server tick has run the world once already, and each extra step of a faster game is a world
+     * tick followed by a runner tick, as b1.7.3-ornithe does. Running the extra world ticks first
+     * and the runner once gave a test one look for every {@code gameSpeed} world ticks, so a timer
+     * it reads had already fired, and a tick budget scaled by the speed took that many times
+     * longer.
+     */
     private static void runTests() {
         World tickedWorld = world;
-        if (gameSpeed > 1) {
-            advance(tickedWorld, gameSpeed - 1);
+        GrugSendQueue.sendNow = true;
+        for (int step = 0; step < gameSpeed; step++) {
+            if (step > 0) {
+                advance(tickedWorld, 1);
+                // A mod's root ticks with every world tick, as it does on a client, so a grid it
+                // builds is there as soon as a test expects it.
+                net.grug.minecraft.grug.GrugServerRoots.tick(Boolean.TRUE);
+                ServerOrnitheAdapter.syncViews();
+                ((ServerOrnitheAdapter) GrugCore.getAdapter()).tickMenus();
+                ServerOrnitheAdapter.syncHotbarData(GrugCore.getAdapter().testPlayer());
+            }
+            Object testPlayer = GrugCore.getAdapter().testPlayer();
+            GrugLinkArms.applyTo(testPlayer, PlayerEntity.class, GrugServerRun::holdPlayer);
+            // Applies what the joined client sent during the previous tick's calls, which here is a
+            // forwarded click's packet (#1094). The game's own tick reads the connection too, but
+            // only after this whole loop, and a test asserts on the tick after its click.
+            GrugControlAlpha.server().applyClientWork();
+            runner.tick(testPlayer);
+            GrugRunOrigin.reportOnce(GrugCore.getAdapter().getTestOrigin());
+            if (runner.roomBuiltThisTick()) return;
+            finishIfDone();
         }
-        Object testPlayer = GrugCore.getAdapter().testPlayer();
-        GrugLinkArms.applyTo(testPlayer, PlayerEntity.class, GrugServerRun::holdPlayer);
-        // Applies what the joined client sent during the previous tick's calls, which here is a
-        // forwarded click's packet (#1094). The game's own tick reads the connection too, but only
-        // after this runner tick, and a test asserts on the tick after its click.
-        GrugControlAlpha.server().applyClientWork();
-        runner.tick(testPlayer);
-        GrugRunOrigin.reportOnce(GrugCore.getAdapter().getTestOrigin());
-        finishIfDone();
     }
 
     /** Ends the process once the runner has finished, with a status that says whether it passed. */

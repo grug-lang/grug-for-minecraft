@@ -1,0 +1,17 @@
+{
+    "type": "minecraft:crafting_shaped",
+    "pattern": [
+        "a a",
+        " a ",
+        "a a"
+    ],
+    "key": {
+        "a": {
+            "item": "minecraft:quartz"
+        }
+    },
+    "result": {
+        "id": "grug:me_nether_quartz_wrench",
+        "count": 1
+    }
+}

@@ -23,7 +23,7 @@ marker_y: number = 0
 marker_z: number = 0
 
 export init(ctx: TestInitContext) {
-    if me.loader_name() != "a1.1.2_01-ornithe" {
+    if me.loader_name() != "a1.1.2_01-ornithe" and me.loader_name() != "1.7.10-forge" and me.loader_name() != "smoketest" {
         # The travel and the world it arrives in need more than the default 200 ticks.
         ctx.set_max_ticks(1200)
     }

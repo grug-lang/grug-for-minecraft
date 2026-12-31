@@ -1,0 +1,143 @@
+# A stack with data keeps it through the network (#967): deposited from the inventory it is a row of
+# its own in the drive's cell and in the terminal's view, apart from the plain stack of its item, and
+# comes back to the cursor with the data.
+step: number = 0
+node: number = 0
+grid: string = ""
+
+export init(ctx: TestInitContext) {
+    ctx.set_max_ticks(600)
+}
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    store: Store = ctx.get_store()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    player: Player = ctx.get_player()
+
+    planks: Item = item(resource_location("minecraft:oak_planks"))
+
+    if step == 0 {
+        level.place_block(x, y, z, "grug:me_controller")
+        level.place_block(x + 1, y, z, "grug:me_cable_bus")
+        ctx.set_held_item(player, item(resource_location("grug:me_cable_glass_fluix")))
+        ctx.use_block(level, x + 1, y, z)
+        level.place_block(x + 1, y + 1, z, "grug:me_drive")
+        drive: BlockEntity = level.get_block_entity(x + 1, y + 1, z).unwrap()
+        drive.set_item_in_slot(0, item(resource_location("grug:me_storage_cell_1k")), 1)
+        bag: Store = drive.get_item_stack_in_slot(0).unwrap().get_data()
+        row: number = bag.list_append("rows")
+        bag.set_list_item("rows", row, "item", planks)
+        bag.set_list_number("rows", row, "damage", 0)
+        bag.set_list_number("rows", row, "count", 10)
+        ctx.set_held_item(player, item(resource_location("grug:me_terminal")))
+        ctx.use_block_face(level, x + 1, y, z, 3)
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        node = _slot(store, level, x + 1, y, z)
+        if store.get_list_number("nodes", node, "active") == 0 {
+            ctx.not_done()
+            return
+        }
+        grid = store.get_list_text("nodes", node, "grid")
+        ctx.clear_inventory()
+        give_item(item(resource_location("minecraft:dirt")))
+        marked: ItemStack = item_stack(planks, 0, 5)
+        marked.get_data().set_number("charge", 7)
+        ctx.assert(player.give_stack(marked) == 0, "The marked planks should fit.")
+        ctx.use_block_face(level, x + 1, y, z, 3)
+        ctx.assert(ctx.screen_open(), "The terminal should open.")
+        step = 2
+        ctx.not_done()
+    } else if step == 2 {
+        ctx.set_shift_down(true)
+        ctx.click_screen(ctx.gui_left() + 34, ctx.gui_top() + ctx.gui_height() - 17, 0)
+        ctx.set_shift_down(false)
+        if not player.get_inventory_stack(1).has() {
+            step = 3
+        }
+        ctx.not_done()
+    } else if step == 3 {
+        if _owed(level, x + 1, y, z) != 0 or _marked(store, grid) != 5 {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(_stored(store, grid) == 10, "The marked planks should not join the plain ones.")
+        # The view is published on the terminal's own tick. The marked planks are its second cell.
+        ctx.click_screen(ctx.gui_left() + 35, ctx.gui_top() + 26, 0)
+        if _owed(level, x + 1, y, z) != 0 {
+            step = 4
+        }
+        ctx.not_done()
+    } else if step == 4 {
+        if not ctx.get_carried_item().has() {
+            ctx.not_done()
+            return
+        }
+        carried: ItemStack = player.get_cursor_stack().unwrap()
+        ctx.assert(carried.count() == 5, "A press should take the marked planks.")
+        ctx.assert(carried.get_data().get_number("charge") == 7, "The planks should come back with their data.")
+        ctx.click_screen(ctx.gui_left() + 17, ctx.gui_top() + 26, 1)
+        step = 5
+        ctx.not_done()
+    } else {
+        if _owed(level, x + 1, y, z) != 0 or _marked(store, grid) != 1 {
+            ctx.not_done()
+            return
+        }
+        ctx.assert(player.get_cursor_stack().unwrap().count() == 4, "A right press should put one in.")
+        ctx.assert(player.get_cursor_stack().unwrap().get_data().get_number("charge") == 7, "The rest should keep its data.")
+        ctx.close_screen()
+    }
+}
+
+# The marked planks the network lists.
+local _marked(store: Store, id: string) number {
+    key: string = String.concat("inventory/", id)
+    total: number = 0
+    index: number = 0
+    while index < store.list_size(key) {
+        stack: Option[ItemStack] = store.get_list_stack(key, index, "stack")
+        if stack.has() and stack.unwrap().get_data().get_number("charge") == 7 {
+            total = total + store.get_list_number(key, index, "count")
+        }
+        index = index + 1
+    }
+    return total
+}
+
+# The answers the terminal still waits for.
+local _owed(level: Level, x: number, y: number, z: number) number {
+    bus: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    return bus.get_saved_list_size("term_pending")
+}
+
+# The planks the network lists.
+local _stored(store: Store, id: string) number {
+    key: string = String.concat("inventory/", id)
+    total: number = 0
+    index: number = 0
+    while index < store.list_size(key) {
+        item_opt: Option[Item] = store.get_list_item(key, index, "item")
+        if item_opt.has() and equals(item_opt.unwrap(), item(resource_location("minecraft:oak_planks"))) {
+            total = total + store.get_list_number(key, index, "count")
+        }
+        index = index + 1
+    }
+    return total
+}
+
+local _slot(store: Store, level: Level, x: number, y: number, z: number) number {
+    key: string = String.concat("node/", level.dimension())
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_number(key) - 1
+}

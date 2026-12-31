@@ -1,0 +1,89 @@
+# ItemStack.matches, with_count and the stacks a Store record keeps (#2439).
+export tick(ctx: TestTickContext) {
+    # Only the a1 loader runs AE2's host functions so far.
+    if me.loader_name() == "a1.1.2_01-ornithe" or me.loader_name() == "1.7.10-forge" or me.loader_name() == "smoketest" {
+        _check(ctx)
+        _records(ctx)
+        _slots(ctx)
+    }
+}
+
+local _check(ctx: TestTickContext) {
+    coal: Item = item(resource_location("minecraft:coal"))
+    one: ItemStack = item_stack(coal, 0, 1)
+    five: ItemStack = one.with_count(5)
+    ctx.assert(five.count() == 5 and one.count() == 1, "with_count should leave the original alone.")
+    ctx.assert(one.matches(five), "Counts should not matter.")
+    ctx.assert(not one.matches(item_stack(coal, 1, 1)), "Damage should matter.")
+    named: ItemStack = item_stack(coal, 0, 1)
+    named.set_custom_name("Lump")
+    ctx.assert(not one.matches(named), "A custom name should matter.")
+    filled: ItemStack = item_stack(coal, 0, 1)
+    empty: Store = one.get_data()
+    ctx.assert(one.matches(filled), "Empty data is no data.")
+    filled.get_data().set_number("charge", 2)
+    ctx.assert(not one.matches(filled), "Data should matter.")
+
+    store: Store = ctx.get_store()
+    index: number = store.list_append("stacks")
+    none: Option[ItemStack] = store.get_list_stack("stacks", index, "stack")
+    ctx.assert(not none.has(), "A record starts without a stack.")
+    store.set_list_stack("stacks", index, "stack", five)
+    kept: Option[ItemStack] = store.get_list_stack("stacks", index, "stack")
+    ctx.assert(kept.unwrap().count() == 5 and kept.unwrap().matches(one), "The stack should be kept whole.")
+}
+
+# A stack's data compares field by field, records and the stacks nested in them included, and a copy
+# shares none of it.
+local _records(ctx: TestTickContext) {
+    flint: Item = item(resource_location("minecraft:flint"))
+    coal: Item = item(resource_location("minecraft:coal"))
+    inner: ItemStack = item_stack(flint, 0, 2)
+    inner.set_custom_name("Inner")
+    inner.get_data().set_number("charge", 1)
+    outer: ItemStack = item_stack(coal, 0, 1)
+    bag: Store = outer.get_data()
+    row: number = bag.list_append("rows")
+    bag.set_list_number("rows", row, "n", 3)
+    bag.set_list_text("rows", row, "t", "x")
+    bag.set_list_item("rows", row, "i", flint)
+    bag.set_list_stack("rows", row, "s", inner)
+
+    copy: ItemStack = outer.with_count(4)
+    ctx.assert(copy.matches(outer), "A copy should carry the same data.")
+    copy.get_data().set_list_number("rows", row, "n", 4)
+    ctx.assert(not copy.matches(outer), "A record's number should matter.")
+    ctx.assert(bag.get_list_number("rows", row, "n") == 3, "The copy should share no data.")
+
+    copy = outer.with_count(1)
+    copy.get_data().set_list_text("rows", row, "t", "y")
+    ctx.assert(not copy.matches(outer), "A record's text should matter.")
+    copy = outer.with_count(1)
+    copy.get_data().set_list_item("rows", row, "i", coal)
+    ctx.assert(not copy.matches(outer), "A record's item should matter.")
+    copy = outer.with_count(1)
+    copy.get_data().set_list_stack("rows", row, "s", item_stack(flint, 0, 2))
+    ctx.assert(not copy.matches(outer), "A nested stack's data should matter.")
+    ctx.assert(bag.get_list_stack("rows", row, "s").unwrap().matches(inner), "The nested stack should be kept whole.")
+
+    ctx.expect_error("ItemStack.with_count: The count has to be a whole number from 1, and was 0.")
+    outer.with_count(0)
+}
+
+# A block entity's slot hands out its stack with the data it keeps.
+local _slots(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    level.place_block(x, y, z, "grug:coverage_gui")
+    host: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    ctx.assert(not host.get_item_stack_in_slot(0).has(), "An empty slot has no stack.")
+    named: ItemStack = item_stack(item(resource_location("minecraft:coal")), 0, 3)
+    named.set_custom_name("Lump")
+    named.get_data().set_number("charge", 5)
+    host.set_item_stack_in_slot(0, named)
+    kept: ItemStack = host.get_item_stack_in_slot(0).unwrap()
+    ctx.assert(kept.count() == 3 and kept.matches(named), "The slot should keep the stack and its data.")
+}

@@ -1,0 +1,18 @@
+# Level.place_item uses one of a stack in an empty cell, and leaves a filled one alone (#2439).
+export tick(ctx: TestTickContext) {
+    if ctx.current_tick() == 0 {
+        level: Level = ctx.get_client_level()
+        origin: Vec3 = ctx.get_origin()
+        x: number = Math.floor(origin.x())
+        y: number = Math.floor(origin.y())
+        z: number = Math.floor(origin.z())
+        level.place_block(x, y - 1, z, "minecraft:stone")
+        stack: ItemStack = item_stack(item(resource_location("minecraft:cobblestone")), 0, 2)
+        ctx.assert(level.place_item(x, y, z, 1, stack), "A block item should be placed in an empty cell.")
+        ctx.assert(level.get_block(x, y, z) == "minecraft:cobblestone", "The cell should hold the block.")
+        ctx.assert(stack.count() == 2, "The caller takes the item from the stack itself.")
+        ctx.assert(not level.place_item(x, y, z, 1, stack), "A filled cell should be refused.")
+        ctx.assert(not level.place_item(x + 1, y, z, 1, item_stack(item(resource_location("minecraft:stick")), 0, 1)), "A stick places nothing.")
+        ctx.assert(level.get_block(x + 1, y, z) == "minecraft:air", "The stick's cell should stay empty.")
+    }
+}

@@ -1,0 +1,8 @@
+# Sky Stone Block Slabs (SkyStoneBlockSlabBlock): the game's own slab, placed in the lower or upper
+# half from where the player clicks, and doubled by a second slab. The texture is drawn in the
+# graphics phase.
+export init(ctx: BlockInitContext) {
+    ctx.set_material("stone")
+    ctx.set_hardness(50.0)
+    ctx.set_explosion_resistance(30.0)
+}

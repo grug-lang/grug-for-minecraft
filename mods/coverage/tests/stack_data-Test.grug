@@ -1,0 +1,111 @@
+# ItemStack.matches compares everything two stacks carry: each kind of row and record field, and the
+# stacks nested in them by value (#2439).
+export tick(ctx: TestTickContext) {
+    # Only the a1 loader runs AE2's host functions so far.
+    if me.loader_name() == "a1.1.2_01-ornithe" or me.loader_name() == "1.7.10-forge" or me.loader_name() == "smoketest" {
+        _rows(ctx)
+        _records(ctx)
+        _nested(ctx)
+    }
+}
+
+local _rows(ctx: TestTickContext) {
+    base: ItemStack = _filled()
+    other: ItemStack = _filled()
+    ctx.assert(base.matches(other), "Two stacks built alike should match.")
+    other.get_data().set_number("charge", 2)
+    ctx.assert(not base.matches(other), "A different number should matter.")
+    other = _filled()
+    other.get_data().set_number("extra", 1)
+    ctx.assert(not base.matches(other) and not other.matches(base), "An extra row should matter.")
+    other = _filled()
+    other.get_data().remove("charge")
+    other.get_data().set_number("load", 1)
+    ctx.assert(not base.matches(other), "A row under another name should matter.")
+    other = _filled()
+    other.get_data().remove("charge")
+    other.get_data().list_append("charge")
+    ctx.assert(not base.matches(other), "A list is not a number.")
+    other = _filled()
+    other.get_data().list_append("rows")
+    ctx.assert(not base.matches(other), "A longer list should matter.")
+    other = _filled()
+    other.get_data().list_remove("rows", 0)
+    ctx.assert(not base.matches(other), "An emptied list should matter.")
+}
+
+local _records(ctx: TestTickContext) {
+    base: ItemStack = _filled()
+    other: ItemStack = _filled()
+    bag: Store = other.get_data()
+    bag.set_list_number("rows", 0, "m", 1)
+    ctx.assert(not base.matches(other) and not other.matches(base), "An extra number should matter.")
+    other = _filled()
+    other.get_data().set_list_text("rows", 0, "u", "x")
+    ctx.assert(not base.matches(other), "An extra text should matter.")
+    other = _filled()
+    other.get_data().set_list_item("rows", 0, "j", item(resource_location("minecraft:coal")))
+    ctx.assert(not base.matches(other), "An extra item should matter.")
+    other = _filled()
+    other.get_data().set_list_stack("rows", 0, "r", item_stack(item(resource_location("minecraft:coal")), 0, 1))
+    ctx.assert(not base.matches(other), "An extra stack should matter.")
+
+    base = _named_fields("n", "t", "i", "s")
+    ctx.assert(base.matches(_named_fields("n", "t", "i", "s")), "The same names should match.")
+    ctx.assert(not base.matches(_named_fields("m", "t", "i", "s")), "A number's name should matter.")
+    ctx.assert(not base.matches(_named_fields("n", "u", "i", "s")), "A text's name should matter.")
+    ctx.assert(not base.matches(_named_fields("n", "t", "j", "s")), "An item's name should matter.")
+    ctx.assert(not base.matches(_named_fields("n", "t", "i", "r")), "A stack's name should matter.")
+}
+
+local _named_fields(n: string, t: string, i: string, s: string) ItemStack {
+    stack: ItemStack = item_stack(item(resource_location("minecraft:coal")), 0, 1)
+    bag: Store = stack.get_data()
+    row: number = bag.list_append("rows")
+    bag.set_list_number("rows", row, n, 3)
+    bag.set_list_text("rows", row, t, "x")
+    bag.set_list_item("rows", row, i, item(resource_location("minecraft:flint")))
+    bag.set_list_stack("rows", row, s, item_stack(item(resource_location("minecraft:flint")), 0, 2))
+    return stack
+}
+
+local _nested(ctx: TestTickContext) {
+    base: ItemStack = _filled()
+    flint: Item = item(resource_location("minecraft:flint"))
+    other: ItemStack = _filled()
+    other.get_data().set_list_stack("rows", 0, "s", item_stack(flint, 0, 3))
+    ctx.assert(not base.matches(other), "A nested count should matter.")
+    other.get_data().set_list_stack("rows", 0, "s", item_stack(flint, 1, 2))
+    ctx.assert(not base.matches(other), "A nested damage should matter.")
+    other.get_data().set_list_stack("rows", 0, "s", item_stack(item(resource_location("minecraft:coal")), 0, 2))
+    ctx.assert(not base.matches(other), "A nested item should matter.")
+    named: ItemStack = item_stack(flint, 0, 2)
+    named.set_custom_name("Spark")
+    other.get_data().set_list_stack("rows", 0, "s", named)
+    ctx.assert(not base.matches(other), "A nested name should matter.")
+    charged: ItemStack = item_stack(flint, 0, 2)
+    charged.get_data().set_number("charge", 4)
+    other.get_data().set_list_stack("rows", 0, "s", charged)
+    ctx.assert(not base.matches(other), "Nested data should matter.")
+
+    # A kept stack and the one read back share no data with their source.
+    charged.get_data().set_number("charge", 5)
+    kept: ItemStack = other.get_data().get_list_stack("rows", 0, "s").unwrap()
+    ctx.assert(kept.get_data().get_number("charge") == 4, "The record keeps its own copy.")
+    kept.get_data().set_number("charge", 6)
+    again: ItemStack = other.get_data().get_list_stack("rows", 0, "s").unwrap()
+    ctx.assert(again.get_data().get_number("charge") == 4, "A read stack is a copy.")
+}
+
+# A coal stack with one record holding every kind of field.
+local _filled() ItemStack {
+    stack: ItemStack = item_stack(item(resource_location("minecraft:coal")), 0, 1)
+    bag: Store = stack.get_data()
+    bag.set_number("charge", 1)
+    row: number = bag.list_append("rows")
+    bag.set_list_number("rows", row, "n", 3)
+    bag.set_list_text("rows", row, "t", "x")
+    bag.set_list_item("rows", row, "i", item(resource_location("minecraft:flint")))
+    bag.set_list_stack("rows", row, "s", item_stack(item(resource_location("minecraft:flint")), 0, 2))
+    return stack
+}

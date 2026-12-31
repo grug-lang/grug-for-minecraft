@@ -1,0 +1,27 @@
+# A part host placed from a stack takes the click, and a block can refuse the cell it was aimed at.
+export tick(ctx: TestTickContext) {
+    if me.loader_name() != "a1.1.2_01-ornithe" and me.loader_name() != "1.7.10-forge" and me.loader_name() != "smoketest" {
+        return
+    }
+    level: Level = ctx.get_client_level()
+    player: Player = ctx.get_player()
+    origin: Vec3 = ctx.get_origin()
+    x: number = origin.x()
+    y: number = origin.y()
+    z: number = origin.z()
+    part: Item = item(resource_location("grug:coverage_part"))
+    ctx.assert(not level.place_item(x, y, z, 1, item_stack(part, 0, 1)), "The host takes nothing from a click that does not sneak.")
+    ctx.set_sneaking(player, true)
+    ctx.assert(level.place_item(x + 1, y, z, 1, item_stack(part, 0, 1)), "The host takes the item.")
+    ctx.clear_inventory()
+    ctx.use_block(level, x + 1, y, z)
+    ctx.set_held_item(player, part)
+    ctx.use_block(level, x + 1, y, z)
+    ctx.assert(not player.get_held_item().has(), "The last item leaves an empty hand.")
+    ctx.set_sneaking(player, false)
+    level.place_block(x + 3, y, z, "minecraft:glass")
+    ctx.set_held_item(player, item(resource_location("grug:coverage_placed")))
+    ctx.use_block_face(level, x + 3, y, z, 1)
+    ctx.assert(level.get_block(x + 3, y + 1, z) == "minecraft:air", "The block refuses to stand on glass.")
+    ctx.clear_inventory()
+}

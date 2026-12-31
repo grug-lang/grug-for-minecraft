@@ -29,6 +29,11 @@ final class GrugRandom {
         return random.nextDouble();
     }
 
+    /** The stream's next 32-bit whole number, negative half included. */
+    int nextInt32() {
+        return random.nextInt();
+    }
+
     /** The stream's next whole number, from 0 up to but not including {@code bound}. */
     int nextInt(int bound) {
         return random.nextInt(bound);

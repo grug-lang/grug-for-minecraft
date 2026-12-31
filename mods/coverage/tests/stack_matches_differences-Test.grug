@@ -1,0 +1,6 @@
+# Stacks differ by item and by damage (#2439).
+export tick(ctx: TestTickContext) {
+    stone: ItemStack = item_stack(item(resource_location("minecraft:stone")), 0, 1)
+    ctx.assert(not stone.matches(item_stack(item(resource_location("minecraft:stick")), 0, 1)), "Another item does not match.")
+    ctx.assert(not stone.matches(item_stack(item(resource_location("minecraft:stone")), 1, 1)), "Another damage does not match.")
+}

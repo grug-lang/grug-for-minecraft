@@ -1,0 +1,25 @@
+# A spawned primed block falls, ticks its block's primed_tick and ends in primed_expired (#2439).
+export tick(ctx: TestTickContext) {
+    # Only the a1 loader runs AE2's host functions so far.
+    if me.loader_name() != "a1.1.2_01-ornithe" and me.loader_name() != "1.7.10-forge" and me.loader_name() != "smoketest" {
+        return
+    }
+
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+
+    if ctx.current_tick() == 0 {
+        level.place_block(x, y - 1, z, "minecraft:stone")
+        primed: PrimedBlock = primed_block(level, "grug:coverage_primed", x + 0.5, y + 0.275, z + 0.5, 30)
+        primed.spawn()
+        ctx.not_done()
+    } else if level.get_block(x, y + 1, z) != "minecraft:oak_planks" {
+        ctx.not_done()
+    } else {
+        ctx.assert(level.get_block(x + 2, y, z) == "minecraft:glass", "primed_tick should have run while it rested on the floor.")
+        ctx.assert(ctx.primed_block_count(level, "grug:coverage_primed", x + 0.5, y, z + 0.5, 4) == 0, "An expired block should be gone.")
+    }
+}

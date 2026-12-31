@@ -1,0 +1,114 @@
+# The quantum link's pairing (#2439), from Applied Energistics 2 rv3-beta-6. QuantumCluster.updateStatus
+# reads the frequency in the link chamber's singularity and gives the first cluster to hold it -freq
+# with otherSide = freq, and the second cluster, finding -freq taken in the locatable registry, freq
+# with otherSide = -freq. Two clusters with the same frequency therefore point at each other; a
+# cluster with no singularity holds no side; and removing the singularity releases the side, so the
+# other cluster stops reporting a pair.
+step: number = 0
+
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    far: number = x + 6
+
+    if step == 0 {
+        ctx.set_box_radius(16)
+        _build(ctx, level, x, y, z)
+        _build(ctx, level, far, y, z)
+        step = 1
+        ctx.not_done()
+    } else if step == 1 {
+        _singleton(level, x, y, z, 424242)
+        _singleton(level, far, y, z, 424242)
+        step = 2
+        ctx.not_done()
+    } else if step == 2 {
+        a: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        b: BlockEntity = level.get_block_entity(far, y, z).unwrap()
+        ctx.assert(a.get_saved_number("this_side") == -424242, "The first cluster should take -freq.")
+        ctx.assert(a.get_saved_number("other_side") == 424242, "The first cluster should point at freq.")
+        ctx.assert(b.get_saved_number("this_side") == 424242, "The second cluster should take freq.")
+        ctx.assert(b.get_saved_number("other_side") == -424242, "The second cluster should point at -freq.")
+        step = 3
+        ctx.not_done()
+    } else if step == 3 {
+        # The paired flag is published, so it trails the side registry by one tick when the two
+        # chambers tick in different orders.
+        ctx.assert(_paired(level, x, y, z) == 1, "The first cluster should see its pair.")
+        ctx.assert(_paired(level, far, y, z) == 1, "The second cluster should see its pair.")
+        level.get_block_entity(x, y, z).unwrap().take_item_from_slot(0, 1)
+        step = 4
+        ctx.not_done()
+    } else if step == 4 {
+        a: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+        ctx.assert(a.get_saved_number("this_side") == 0, "Removing the singularity should release the side.")
+        ctx.assert(a.get_saved_number("other_side") == 0, "A cluster with no singularity has no other side.")
+        ctx.assert(_side_of(level, far, y, z) == 424242, "The other cluster keeps its own side.")
+        step = 5
+        ctx.not_done()
+    } else if step == 5 {
+        ctx.assert(_paired(level, far, y, z) == 0, "The other cluster should lose its pair.")
+        _singleton(level, far, y, z, 0)
+        step = 6
+        ctx.not_done()
+    } else {
+        b: BlockEntity = level.get_block_entity(far, y, z).unwrap()
+        ctx.assert(b.get_saved_number("this_side") == 0, "Clearing the frequency should release the side.")
+        ctx.assert(b.get_saved_number("other_side") == 0, "Clearing the frequency should drop the pair.")
+    }
+}
+
+local _build(ctx: TestTickContext, level: Level, x: number, y: number, z: number) {
+    ox: number = -1
+    oz: number = -1
+    while ox <= 1 {
+        oz = -1
+        while oz <= 1 {
+            if ox == 0 and oz == 0 {
+                level.place_block(x, y, z, "grug:me_quantum_link_chamber")
+            } else {
+                level.place_block(x + ox, y, z + oz, "grug:me_quantum_ring")
+            }
+            oz = oz + 1
+        }
+        ox = ox + 1
+    }
+    ox = -1
+    while ox <= 1 {
+        oz = -1
+        while oz <= 1 {
+            ctx.notify_neighbors(level, x + ox, y, z + oz)
+            oz = oz + 1
+        }
+        ox = ox + 1
+    }
+}
+
+# Puts a quantum entangled singularity in the chamber's slot and writes its frequency, the long
+# EntitySingularity stores, or clears it when freq is 0.
+local _singleton(level: Level, x: number, y: number, z: number, freq: number) {
+    chamber: BlockEntity = level.get_block_entity(x, y, z).unwrap()
+    chamber.set_item_in_slot(0, item(resource_location("grug:me_quantum_entangled_singularity")), 1)
+    stack: ItemStack = chamber.get_item_stack_in_slot(0).unwrap()
+    bag: Store = stack.get_data()
+    bag.set_number("freq", freq)
+}
+
+local _side_of(level: Level, x: number, y: number, z: number) number {
+    return level.get_block_entity(x, y, z).unwrap().get_saved_number("this_side")
+}
+
+local _paired(level: Level, x: number, y: number, z: number) number {
+    store: Store = level.get_block_entity(x, y, z).unwrap().get_store()
+    key: string = String.concat("quantum/", level.dimension())
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(x))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(y))
+    key = String.concat(key, "/")
+    key = String.concat(key, String.from_number(z))
+    return store.get_list_number(key, 0, "paired")
+}

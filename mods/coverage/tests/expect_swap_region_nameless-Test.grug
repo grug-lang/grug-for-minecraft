@@ -1,0 +1,16 @@
+# A stored position with no block name cannot be given back (#2439).
+export tick(ctx: TestTickContext) {
+    level: Level = ctx.get_client_level()
+    origin: Vec3 = ctx.get_origin()
+    x: number = Math.floor(origin.x())
+    y: number = Math.floor(origin.y())
+    z: number = Math.floor(origin.z())
+    bag: Store = item_stack(item(resource_location("minecraft:stick")), 0, 1).get_data()
+    bag.set_number("size_x", 1)
+    bag.set_number("size_y", 1)
+    bag.set_number("size_z", 1)
+    bag.list_append("blocks")
+    bag.set_list_text("blocks", 0, "note", "stone")
+    ctx.expect_error("Level.swap_region: Could not resolve block")
+    level.swap_region(bag, 1, 1, 1, x, y, z)
+}

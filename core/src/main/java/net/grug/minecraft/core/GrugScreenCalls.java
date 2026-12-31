@@ -23,6 +23,8 @@ public final class GrugScreenCalls {
     public static final String GUI_TOP = "gui_top";
     public static final String GUI_WIDTH = "gui_width";
     public static final String GUI_HEIGHT = "gui_height";
+    public static final String SCREEN_HEIGHT = "screen_height";
+    public static final String TERMINAL_ROWS = "gui_terminal_rows";
 
     /**
      * Every read a test may name, in the order a {@link GrugControlWire#CALL_SCREEN_GEOMETRY}
@@ -37,6 +39,8 @@ public final class GrugScreenCalls {
         new Read(GUI_WIDTH, ModLoaderAdapter::guiWidthForTest),
         new Read(GUI_HEIGHT, ModLoaderAdapter::guiHeightForTest),
         new Read(SCREEN_WIDTH, ModLoaderAdapter::screenWidthForTest),
+        new Read(SCREEN_HEIGHT, ModLoaderAdapter::screenHeightForTest),
+        new Read(TERMINAL_ROWS, ModLoaderAdapter::terminalRowsForTest),
     };
 
     /** One screen read: the name a test says and the measurement the client makes for it. */

@@ -1,0 +1,5 @@
+# Asking about an item view the open screen lacks is reported (#2803).
+export tick(ctx: TestTickContext) {
+    ctx.expect_error("The open screen has no item view")
+    count: number = ctx.gui_item_view_count(8, 0)
+}
