@@ -218,4 +218,33 @@ final class GrugWorldAccess1710 implements GrugWorldAccess {
         world.spawnEntityInWorld(tnt);
         return true;
     }
+
+    @Override
+    public boolean playSound(
+            Object level, double x, double y, double z, String path, float volume, float pitch) {
+        ((World) level).playSoundEffect(x, y, z, oldSound(path), volume, pitch);
+        return true;
+    }
+
+    /** 1.7.10's name for a sound a mod names by its current id. */
+    private static String oldSound(String path) {
+        switch (path) {
+            case "block.chest.open":
+                return "random.chestopen";
+            case "block.chest.close":
+                return "random.chestclosed";
+            case "block.gravel.step":
+                return "step.gravel";
+            case "block.stone.place":
+                return "step.stone";
+            case "entity.generic.explode":
+                return "random.explode";
+            case "entity.tnt.primed":
+                return "game.tnt.primed";
+            case "item.flintandsteel.use":
+                return "fire.ignite";
+            default:
+                return path;
+        }
+    }
 }

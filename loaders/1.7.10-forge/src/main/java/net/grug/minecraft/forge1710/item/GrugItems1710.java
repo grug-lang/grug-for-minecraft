@@ -32,8 +32,7 @@ public final class GrugItems1710 {
             GrugDeclarations.declaredItems.put(fullId, itemData);
             GrugDeclarations.itemDataByFileId.put(itemFileId, itemData);
 
-            GrugItem1710 item = new GrugItem1710(itemFileId, fullId);
-            item.setMaxStackSize(itemData.maxStack);
+            GrugItem1710 item = new GrugItem1710(itemFileId, fullId, itemData);
             item.setUnlocalizedName("grug_" + cleanName);
             GameRegistry.registerItem(item, cleanName);
         }

@@ -1,6 +1,8 @@
 package net.grug.minecraft.forge1710;
 
 import net.grug.minecraft.core.GrugEntityAccess;
+import net.grug.minecraft.forge1710.item.GrugItem1710;
+import net.grug.minecraft.grug.GrugItemUse;
 import net.minecraft.block.Block;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
@@ -190,5 +192,15 @@ final class GrugEntityAccess1710 implements GrugEntityAccess {
             if (held.stackSize <= 0) player.destroyCurrentEquippedItem();
         }
         if (harvests) block.harvestBlock(world, player, x, y, z, metadata);
+    }
+
+    @Override
+    public boolean useHeldItem(Object playerObj) {
+        EntityPlayer player = (EntityPlayer) playerObj;
+        ItemStack held = player.inventory.getCurrentItem();
+        return held != null
+                && held.getItem() instanceof GrugItem1710
+                && GrugItemUse.useInAir(
+                        ((GrugItem1710) held.getItem()).itemFileId, player.worldObj, player, held);
     }
 }
