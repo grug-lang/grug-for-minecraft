@@ -556,7 +556,20 @@ public class Forge1710ClientAdapter extends Forge1710Adapter {
             pendingClientRelight = null;
             renderSettle.noteBusy();
         }
-        return renderSettle.settledNow(handMovedNow(mc), blocksArrived, screenIdentityForTest());
+        boolean diagnosed =
+                renderSettle.settledNow(handMovedNow(mc), blocksArrived, screenIdentityForTest());
+        if (!diagnosed && System.nanoTime() - lastDiagnosis > 3_000_000_000L) {
+            lastDiagnosis = System.nanoTime();
+            System.out.println(String.format(
+                    "[DIAG] blocks=%s hand=%s pending=%s chunks=%s screen=%s settled=%s",
+                    blocksArrived,
+                    handMovedNow(mc),
+                    frameHadPendingWork(mc),
+                    chunkPending(mc),
+                    screenIdentityForTest(),
+                    renderSettle.settled()));
+        }
+        return diagnosed;
     }
 
     @Override
@@ -1391,6 +1404,8 @@ public class Forge1710ClientAdapter extends Forge1710Adapter {
 
     /** The integrated server's tick after which a client has what the server wrote. */
     private int sentByServerTick = 0;
+
+    private long lastDiagnosis;
 
     // The client's own count of mobs, which an overlay draws, changes only when it has read what
     // the server sent about a spawn or a removal.
