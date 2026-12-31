@@ -129,9 +129,12 @@ public final class GrugModelRenderer {
                                     cull)) {
                         continue;
                     }
-                    if (flat) {
+                    if (quad.bright()) {
+                        tessellator.setBrightness(FULL_BRIGHT);
+                        colour(tessellator, quad, 1.0F);
+                    } else if (flat) {
                         tessellator.setBrightness(block.getMixedBrightnessForBlock(world, x, y, z));
-                        tessellator.setColorOpaque_F(1.0F, 1.0F, 1.0F);
+                        colour(tessellator, quad, 1.0F);
                     } else {
                         tessellator.setBrightness(
                                 block.getMixedBrightnessForBlock(
@@ -139,7 +142,7 @@ public final class GrugModelRenderer {
                                         x + OFFSET[side][0],
                                         y + OFFSET[side][1],
                                         z + OFFSET[side][2]));
-                        tessellator.setColorOpaque_F(SHADE[side], SHADE[side], SHADE[side]);
+                        colour(tessellator, quad, SHADE[side]);
                     }
                     double maxU =
                             Math.max(
@@ -164,6 +167,17 @@ public final class GrugModelRenderer {
         }
         // Put the batch back open for the blocks after this one, with the atlas bound again.
         tessellator.startDrawingQuads();
+    }
+
+    /** The brightness of a face that a full block light and sky light reach. */
+    private static final int FULL_BRIGHT = 0xF000F0;
+
+    private static void colour(Tessellator tessellator, GrugQuad quad, float light) {
+        int tint = quad.tint();
+        tessellator.setColorOpaque_F(
+                light * ((tint >> 16 & 255) / 255.0F),
+                light * ((tint >> 8 & 255) / 255.0F),
+                light * ((tint & 255) / 255.0F));
     }
 
     /**
@@ -208,8 +222,8 @@ public final class GrugModelRenderer {
                         continue;
                     }
                     tessellator.startDrawingQuads();
-                    tessellator.setBrightness(brightness);
-                    tessellator.setColorOpaque_F(1.0F, 1.0F, 1.0F);
+                    tessellator.setBrightness(quad.bright() ? FULL_BRIGHT : brightness);
+                    colour(tessellator, quad, 1.0F);
                     for (int corner = 0; corner < 4; corner++) {
                         int submitted = quad.submittedCorner(corner);
                         tessellator.addVertexWithUV(

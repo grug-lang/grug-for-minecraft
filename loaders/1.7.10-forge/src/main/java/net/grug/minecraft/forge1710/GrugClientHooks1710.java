@@ -240,6 +240,7 @@ public final class GrugClientHooks1710 {
         GrugOwnedScreens.runGameRemovals();
         GrugOverlayHost.pollWorldKeys(minecraft);
         Forge1710ClientAdapter.openPendingScreen();
+        net.grug.minecraft.forge1710.client.GrugViewerRedraw1710.tick(minecraft);
         gameTick(minecraft);
     }
 

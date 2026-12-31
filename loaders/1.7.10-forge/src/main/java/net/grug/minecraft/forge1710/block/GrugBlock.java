@@ -45,6 +45,7 @@ import net.minecraft.util.Vec3;
 import net.minecraft.world.Explosion;
 import net.minecraft.world.IBlockAccess;
 import net.minecraft.world.World;
+import net.minecraftforge.common.util.ForgeDirection;
 
 import java.util.Collections;
 import java.util.List;
@@ -147,6 +148,17 @@ public class GrugBlock extends BlockContainer {
         return tile instanceof GrugBlockEntity
                 ? ((GrugBlockEntity) tile).getRedstoneOutput(side ^ 1)
                 : 0;
+    }
+
+    /** A slab or stair is solid only on the faces its shape fills. */
+    public boolean isSideSolid(IBlockAccess world, int x, int y, int z, ForgeDirection side) {
+        if (!isSlabOrStairs()) {
+            return isNormalCube();
+        }
+        int metadata = world.getBlockMetadata(x, y, z);
+        return isSlab()
+                ? GrugSlabStairs.slabSideSolid(metadata, side.ordinal())
+                : GrugSlabStairs.stairSideSolid(metadata, side.ordinal());
     }
 
     /** Whether the block is shaped by set_slab or set_stairs. */

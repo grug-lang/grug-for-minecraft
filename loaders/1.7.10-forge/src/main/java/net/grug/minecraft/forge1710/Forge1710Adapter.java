@@ -1040,6 +1040,24 @@ public class Forge1710Adapter extends GrugRecipeBookAdapter implements ModLoader
         return add;
     }
 
+    /** The block of an item that places one, so that the two compare equal in a recipe. */
+    @Override
+    public Object canonicalItem(Object itemObj) {
+        if (!(itemObj instanceof Item)) return itemObj;
+        Block block = Block.getBlockFromItem((Item) itemObj);
+        return block != Blocks.air ? block : itemObj;
+    }
+
+    @Override
+    public boolean drawsBlockBoxesAndDecals() {
+        return true;
+    }
+
+    @Override
+    public boolean drawsFaceOverlays() {
+        return true;
+    }
+
     @Override
     public Object getStackItem(Object stackObj) {
         return ((ItemStack) stackObj).getItem();

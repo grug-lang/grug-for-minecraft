@@ -101,6 +101,11 @@ public class Forge1710ClientAdapter extends Forge1710Adapter {
      * unlocking there announces each achievement in chat.
      */
     @Override
+    public Object meshViewer() {
+        return Minecraft.getMinecraft().thePlayer;
+    }
+
+    @Override
     public void markAchievementsEarnedForTest() {
         Minecraft mc = minecraft();
         for (Object achievement : AchievementList.achievementList) {
