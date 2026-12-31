@@ -32,6 +32,9 @@ public final class GrugScreenMessages1710 {
     /** Presses made in singleplayer, which the integrated server's own thread has to run. */
     private static final Queue<Runnable> PRESSES = new ConcurrentLinkedQueue<Runnable>();
 
+    /** A server's message carries the rows one stack's data id holds. */
+    public static final int BAG = 3;
+
     private GrugScreenMessages1710() {}
 
     /** Runs the queued presses, on the integrated server's thread. */

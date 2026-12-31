@@ -28,6 +28,7 @@ import net.grug.minecraft.grug.GrugModsWatcher;
 import net.grug.minecraft.grug.GrugOwnedScreens;
 import net.grug.minecraft.grug.GrugReference;
 import net.grug.minecraft.grug.GrugScreenshots;
+import net.grug.minecraft.grug.GrugStore;
 import net.grug.minecraft.gui.GrugGuiBuilder;
 import net.grug.minecraft.gui.GrugGuiLayoutCodec;
 import net.minecraft.client.Minecraft;
@@ -393,6 +394,10 @@ public final class GrugClientHooks1710 {
         try {
             DataInputStream in = new DataInputStream(new ByteArrayInputStream(data));
             int kind = in.readByte();
+            if (kind == GrugScreenMessages1710.BAG) {
+                GrugStore.readBag(in.readUTF(), in);
+                return;
+            }
             if (kind == GrugScreenMessages1710.VIEWS) {
                 GrugScreenMessages1710.readViews(mc.thePlayer, in.readInt(), in);
                 return;

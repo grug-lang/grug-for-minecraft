@@ -6,6 +6,7 @@ import cpw.mods.fml.client.registry.RenderingRegistry;
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.forge1710.block.GrugBlock;
 import net.grug.minecraft.forge1710.block.entity.GrugBlockEntity;
+import net.grug.minecraft.forge1710.item.GrugItem1710;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugGenerated;
 import net.minecraft.block.Block;
@@ -13,6 +14,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.IResourcePack;
 import net.minecraft.item.Item;
 import net.minecraftforge.client.MinecraftForgeClient;
+import net.minecraftforge.common.MinecraftForge;
 
 import java.lang.reflect.Field;
 import java.util.List;
@@ -49,6 +51,14 @@ public final class GrugClientSetup {
                         Item.getItemFromBlock((Block) entry), itemRenderer);
             }
         }
+
+        GrugItemViewDraw1710 itemViews = new GrugItemViewDraw1710();
+        for (Object entry : Item.itemRegistry) {
+            if (entry instanceof GrugItem1710) {
+                MinecraftForgeClient.registerItemRenderer((Item) entry, itemViews);
+            }
+        }
+        MinecraftForge.EVENT_BUS.register(itemViews);
 
         installResourcePack();
     }
