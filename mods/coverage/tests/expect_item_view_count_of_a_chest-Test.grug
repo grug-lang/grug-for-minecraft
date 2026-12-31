@@ -1,6 +1,8 @@
 # A chest screen has no item view to count (#2439).
+# The error ends the test with the chest screen open, and a dedicated server's joined client keeps
+# it over the captures of later tests.
 export tick(ctx: TestTickContext) {
-    if me.loader_name() != "smoketest" and me.loader_name() != "a1.1.2_01-ornithe" {
+    if me.loader_name() != "smoketest" and me.loader_name() != "a1.1.2_01-ornithe" or me.on_dedicated_server() {
         return
     }
     level: Level = ctx.get_client_level()
