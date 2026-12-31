@@ -43,6 +43,10 @@ public class GrugItem1710 extends Item {
         return data.durability > 0;
     }
 
+    public String toolClass() {
+        return data.toolClass;
+    }
+
     /** The game's wood, stone, iron or diamond tool of a class. */
     private Item vanilla(String toolClass) {
         Item[] tiers;

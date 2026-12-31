@@ -5,17 +5,22 @@ import cpw.mods.fml.relauncher.SideOnly;
 
 import net.grug.minecraft.core.GrugCore;
 import net.grug.minecraft.forge1710.block.entity.GrugBlockEntity;
+import net.grug.minecraft.forge1710.item.GrugItem1710;
 import net.grug.minecraft.grug.ExportFns;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugBlockData;
+import net.grug.minecraft.grug.GrugBlockEvents;
 import net.grug.minecraft.grug.GrugBlockFaces;
 import net.grug.minecraft.grug.GrugBlockUse;
 import net.grug.minecraft.grug.GrugBox;
+import net.grug.minecraft.grug.GrugBreakSpeed;
 import net.grug.minecraft.grug.GrugDeclarations;
 import net.grug.minecraft.grug.GrugDisplayTicks;
 import net.grug.minecraft.grug.GrugEntities;
 import net.grug.minecraft.grug.GrugEntityType;
 import net.grug.minecraft.grug.GrugGenerated;
+import net.grug.minecraft.grug.GrugHarvest;
+import net.grug.minecraft.grug.GrugHarvestDrops;
 import net.grug.minecraft.grug.GrugShape;
 import net.grug.minecraft.grug.GrugShapes;
 import net.grug.minecraft.grug.GrugSlabStairs;
@@ -25,17 +30,19 @@ import net.minecraft.client.renderer.texture.IIconRegister;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.entity.projectile.EntityArrow;
+import net.minecraft.init.Blocks;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemAxe;
 import net.minecraft.item.ItemPickaxe;
 import net.minecraft.item.ItemSpade;
 import net.minecraft.item.ItemStack;
-import net.minecraft.item.ItemTool;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.IIcon;
 import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.util.Vec3;
+import net.minecraft.world.Explosion;
 import net.minecraft.world.IBlockAccess;
 import net.minecraft.world.World;
 
@@ -183,14 +190,96 @@ public class GrugBlock extends BlockContainer {
         setRenderBounds(box.x1(), box.y1(), box.z1(), box.x2(), box.y2(), box.z2());
     }
 
-    /** A doubled slab drops its item twice. */
+    /**
+     * The drop an explosion is about to make, held until {@link #onBlockDestroyedByExplosion}
+     * decides it.
+     */
+    private int explodedMetadata = -1;
+
+    /** A doubled slab drops the two it was made of. */
     @Override
     public void dropBlockAsItemWithChance(
             World world, int x, int y, int z, int metadata, float chance, int fortune) {
+        // Only an explosion drops at a chance below one.
+        if (chance < 1.0F && GrugBlockEvents.declared("exploded")) {
+            explodedMetadata = metadata;
+            return;
+        }
+        grugDrop(world, x, y, z, metadata, chance, fortune);
+    }
+
+    /** A block that ran its exploded export drops nothing, and any other drops now. */
+    @Override
+    public void onBlockDestroyedByExplosion(World world, int x, int y, int z, Explosion explosion) {
+        super.onBlockDestroyedByExplosion(world, x, y, z, explosion);
+        int metadata = explodedMetadata;
+        explodedMetadata = -1;
+        if (!GrugBlockEvents.exploded(blockFileId, world, x, y, z) && metadata >= 0) {
+            grugDrop(world, x, y, z, metadata, 1.0F / explosion.explosionSize, 0);
+        }
+    }
+
+    private void grugDrop(
+            World world, int x, int y, int z, int metadata, float chance, int fortune) {
         super.dropBlockAsItemWithChance(world, x, y, z, metadata, chance, fortune);
+        grugHarvest(world, x, y, z, chance);
         if (isSlab() && metadata == GrugSlabStairs.DOUBLE_SLAB) {
             super.dropBlockAsItemWithChance(world, x, y, z, metadata, chance, fortune);
         }
+    }
+
+    /**
+     * Drops what the {@code harvest} export says, on the calls that drop this block's items: a
+     * player's harvest, and an explosion with the chance it gives each drop.
+     */
+    private void grugHarvest(World world, int x, int y, int z, float chance) {
+        if (world.isRemote || !GrugHarvestDrops.declared()) return;
+        for (Object drop : GrugHarvestDrops.run(this.blockFileId, world, x, y, z)) {
+            if (world.rand.nextFloat() > chance) continue;
+            dropBlockAsItem(world, x, y, z, (ItemStack) drop);
+        }
+    }
+
+    /** Runs the block's projectile_hit export for an arrow that touched the block. */
+    @Override
+    public void onEntityCollidedWithBlock(World world, int x, int y, int z, Entity entity) {
+        super.onEntityCollidedWithBlock(world, x, y, z, entity);
+        if (entity instanceof EntityArrow && !world.isRemote) {
+            GrugBlockEvents.projectileHit(blockFileId, world, x, y, z, entity.isBurning());
+        }
+    }
+
+    /** The block's can_place export may refuse the cell. */
+    @Override
+    public boolean canPlaceBlockOnSide(World world, int x, int y, int z, int side) {
+        return super.canPlaceBlockOnSide(world, x, y, z, side)
+                && GrugBlockEvents.canPlace(blockFileId, world, x, y, z, side);
+    }
+
+    /** Lets the {@code break_speed} export change how fast a player mines this block. */
+    @Override
+    public float getPlayerRelativeBlockHardness(
+            EntityPlayer player, World world, int x, int y, int z) {
+        float progress = super.getPlayerRelativeBlockHardness(player, world, x, y, z);
+        float hardness = getBlockHardness(world, x, y, z);
+        if (progress <= 0 || hardness <= 0) {
+            return progress;
+        }
+        double speed = progress * hardness * (player.canHarvestBlock(this) ? 30.0 : 100.0);
+        return (float) (progress * grugBreakSpeed(player, speed) / speed);
+    }
+
+    /** The speed the export leaves a player mining at, from the speed the game worked out. */
+    public double grugBreakSpeed(EntityPlayer player, double speed) {
+        return GrugBreakSpeed.run(this.blockFileId, player, speed, grugHarvestLevel(player));
+    }
+
+    /** The held pickaxe's harvest level, or -1, read off what the game lets it mine. */
+    private static int grugHarvestLevel(EntityPlayer player) {
+        if (player.canHarvestBlock(Blocks.obsidian)) return 3;
+        if (player.canHarvestBlock(Blocks.diamond_ore)) return 2;
+        if (player.canHarvestBlock(Blocks.iron_ore)) return 1;
+        return player.canHarvestBlock(Blocks.stone) ? 0 : -1;
     }
 
     /**
@@ -446,24 +535,27 @@ public class GrugBlock extends BlockContainer {
     @Override
     public void harvestBlock(World world, EntityPlayer player, int x, int y, int z, int metadata) {
         GrugBlockData data = blockData();
-        if (data.harvestTool == null
-                || holdsTool(
-                        player.inventory.getCurrentItem(), data.harvestTool, data.harvestLevel)) {
+        ItemStack stack = player.inventory.getCurrentItem();
+        Item held = stack == null ? null : stack.getItem();
+        if (GrugHarvest.allows(data, toolClass(held), level -> reaches(held, level))) {
             super.harvestBlock(world, player, x, y, z, metadata);
         }
     }
 
-    private static boolean holdsTool(ItemStack held, String toolClass, int level) {
-        if (held == null) return false;
+    private static String toolClass(Item held) {
+        if (held instanceof ItemPickaxe) return "pickaxe";
+        if (held instanceof ItemAxe) return "axe";
+        if (held instanceof ItemSpade) return "shovel";
+        return held instanceof GrugItem1710 ? ((GrugItem1710) held).toolClass() : null;
+    }
 
-        Item item = held.getItem();
-        boolean rightClass =
-                toolClass.equals("pickaxe")
-                        ? item instanceof ItemPickaxe
-                        : toolClass.equals("axe")
-                                ? item instanceof ItemAxe
-                                : item instanceof ItemSpade;
-        return rightClass && ((ItemTool) item).getToolMaterial().getHarvestLevel() >= level;
+    /** A tool's harvest level is what the vanilla blocks it can mine say it is. */
+    private static boolean reaches(Item held, int level) {
+        return level <= 3
+                && held.canItemHarvestBlock(
+                        level == 3
+                                ? Blocks.obsidian
+                                : level == 2 ? Blocks.diamond_ore : Blocks.iron_ore);
     }
 
     /** The metadata a player's placement starts with: the clicked face, if the block asked. */

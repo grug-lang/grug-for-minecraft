@@ -1672,4 +1672,12 @@ public class Forge1710Adapter extends GrugRecipeBookAdapter implements ModLoader
                         0.5F);
         return used && world.getBlock(blockX, blockY, blockZ) != there;
     }
+
+    @Override
+    public double breakSpeed(Object level, int x, int y, int z, double speed) {
+        Block block = ((World) level).getBlock(x, y, z);
+        return block instanceof GrugBlock
+                ? ((GrugBlock) block).grugBreakSpeed((EntityPlayer) testPlayer(), speed)
+                : speed;
+    }
 }
