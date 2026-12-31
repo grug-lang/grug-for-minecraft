@@ -416,6 +416,7 @@ local _register() {
         slot = _claim_slot(store)
         me.set_saved_number("node_slot", slot + 1)
     }
+    _grow(store, slot)
     store.set_list_number("nodes", slot, "alive", 1)
     store.set_list_number("nodes", slot, "x", x)
     store.set_list_number("nodes", slot, "y", y)

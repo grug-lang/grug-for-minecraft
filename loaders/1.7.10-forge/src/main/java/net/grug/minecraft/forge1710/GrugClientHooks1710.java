@@ -19,6 +19,7 @@ import net.grug.minecraft.forge1710.client.GrugFrozenTextures;
 import net.grug.minecraft.forge1710.client.GrugModelRenderer;
 import net.grug.minecraft.forge1710.client.GrugOverlayHost;
 import net.grug.minecraft.forge1710.client.GrugScreen1710;
+import net.grug.minecraft.forge1710.client.GrugScreenMessages1710;
 import net.grug.minecraft.forge1710.control.GrugChannel1710;
 import net.grug.minecraft.grug.Grug;
 import net.grug.minecraft.grug.GrugGenerated;
@@ -27,6 +28,7 @@ import net.grug.minecraft.grug.GrugModsWatcher;
 import net.grug.minecraft.grug.GrugOwnedScreens;
 import net.grug.minecraft.grug.GrugReference;
 import net.grug.minecraft.grug.GrugScreenshots;
+import net.grug.minecraft.grug.GrugStore;
 import net.grug.minecraft.gui.GrugGuiBuilder;
 import net.grug.minecraft.gui.GrugGuiLayoutCodec;
 import net.minecraft.client.Minecraft;
@@ -240,6 +242,7 @@ public final class GrugClientHooks1710 {
         GrugOwnedScreens.runGameRemovals();
         GrugOverlayHost.pollWorldKeys(minecraft);
         Forge1710ClientAdapter.openPendingScreen();
+        net.grug.minecraft.forge1710.client.GrugViewerRedraw1710.tick(minecraft);
         gameTick(minecraft);
     }
 
@@ -337,6 +340,7 @@ public final class GrugClientHooks1710 {
     @SubscribeEvent
     public void onServerTick(TickEvent.ServerTickEvent event) {
         if (event.phase == TickEvent.Phase.END) {
+            GrugScreenMessages1710.runPresses();
             Forge1710ClientAdapter.sendPendingScreen();
             Forge1710ClientAdapter.SERVER_PARK.park();
         }
@@ -389,11 +393,24 @@ public final class GrugClientHooks1710 {
         Minecraft mc = Minecraft.getMinecraft();
         try {
             DataInputStream in = new DataInputStream(new ByteArrayInputStream(data));
+            int kind = in.readByte();
+            if (kind == GrugScreenMessages1710.BAG) {
+                GrugStore.readBag(in.readUTF(), in);
+                return;
+            }
+            if (kind == GrugScreenMessages1710.VIEWS) {
+                GrugScreenMessages1710.readViews(mc.thePlayer, in.readInt(), in);
+                return;
+            }
             int x = in.readInt();
             int y = in.readInt();
             int z = in.readInt();
             int windowId = in.readInt();
             GrugGuiBuilder layout = GrugGuiLayoutCodec.read(in);
+            if (kind == GrugScreenMessages1710.ITEM) {
+                GrugScreen1710.openItem(mc.thePlayer, layout, windowId, true);
+                return;
+            }
             TileEntity tile = mc.theWorld.getTileEntity(x, y, z);
             if (!(tile instanceof IInventory)) {
                 throw Grug.fatal(

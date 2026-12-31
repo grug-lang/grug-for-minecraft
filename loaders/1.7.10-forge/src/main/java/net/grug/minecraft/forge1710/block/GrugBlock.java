@@ -24,6 +24,7 @@ import net.grug.minecraft.grug.GrugHarvestDrops;
 import net.grug.minecraft.grug.GrugShape;
 import net.grug.minecraft.grug.GrugShapes;
 import net.grug.minecraft.grug.GrugSlabStairs;
+import net.grug.minecraft.gui.GrugShiftKey;
 import net.minecraft.block.BlockContainer;
 import net.minecraft.block.material.Material;
 import net.minecraft.client.renderer.texture.IIconRegister;
@@ -45,6 +46,7 @@ import net.minecraft.util.Vec3;
 import net.minecraft.world.Explosion;
 import net.minecraft.world.IBlockAccess;
 import net.minecraft.world.World;
+import net.minecraftforge.common.util.ForgeDirection;
 
 import java.util.Collections;
 import java.util.List;
@@ -147,6 +149,17 @@ public class GrugBlock extends BlockContainer {
         return tile instanceof GrugBlockEntity
                 ? ((GrugBlockEntity) tile).getRedstoneOutput(side ^ 1)
                 : 0;
+    }
+
+    /** A slab or stair is solid only on the faces its shape fills. */
+    public boolean isSideSolid(IBlockAccess world, int x, int y, int z, ForgeDirection side) {
+        if (!isSlabOrStairs()) {
+            return isNormalCube();
+        }
+        int metadata = world.getBlockMetadata(x, y, z);
+        return isSlab()
+                ? GrugSlabStairs.slabSideSolid(metadata, side.ordinal())
+                : GrugSlabStairs.stairSideSolid(metadata, side.ordinal());
     }
 
     /** Whether the block is shaped by set_slab or set_stairs. */
@@ -605,6 +618,23 @@ public class GrugBlock extends BlockContainer {
                     long worldId = GrugEntities.addEntity(GrugEntityType.Level, world);
                     long playerId = GrugEntities.addEntity(GrugEntityType.Player, placer);
                     ExportFns.Block_placed(blockHandle, worldId, x, y, z, playerId);
+                });
+    }
+
+    /** Hands one screen press to the block's {@code gui_button} export. */
+    public void grugGuiButton(
+            World world, int x, int y, int z, EntityPlayer player, String press, boolean shift) {
+        GrugEntities.runBlockExport(
+                this.blockFileId,
+                blockHandle -> {
+                    long worldId = GrugEntities.addEntity(GrugEntityType.Level, world);
+                    long playerId = GrugEntities.addEntity(GrugEntityType.Player, player);
+                    GrugShiftKey.heldAtPress = shift;
+                    try {
+                        ExportFns.Block_gui_button(blockHandle, worldId, x, y, z, playerId, press);
+                    } finally {
+                        GrugShiftKey.heldAtPress = false;
+                    }
                 });
     }
 

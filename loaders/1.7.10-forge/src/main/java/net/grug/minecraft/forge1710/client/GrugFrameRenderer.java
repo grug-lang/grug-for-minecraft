@@ -4,6 +4,7 @@ import net.grug.minecraft.forge1710.block.GrugBlock;
 import net.grug.minecraft.forge1710.block.entity.GrugBlockEntity;
 import net.grug.minecraft.grug.GrugBlockGeometry;
 import net.grug.minecraft.grug.GrugBoxDraw;
+import net.grug.minecraft.grug.GrugFaceDraw;
 import net.grug.minecraft.grug.GrugFrameDraw;
 import net.grug.minecraft.grug.GrugFrameGeometry;
 import net.grug.minecraft.grug.GrugGenerated;
@@ -12,9 +13,12 @@ import net.grug.minecraft.grug.GrugLiquidDraw;
 import net.grug.minecraft.grug.GrugModelDraw;
 import net.grug.minecraft.grug.GrugRenderBounds;
 import net.minecraft.block.Block;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.client.renderer.RenderBlocks;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.culling.ClippingHelperImpl;
+import net.minecraft.client.renderer.entity.RenderItem;
 import net.minecraft.client.renderer.entity.RenderManager;
 import net.minecraft.client.renderer.texture.TextureMap;
 import net.minecraft.client.renderer.tileentity.TileEntityRendererDispatcher;
@@ -57,6 +61,7 @@ import java.util.Random;
 @GrugGenerated(
         "draws during the game's frame, so it is coupled to the renderer rather than to grug")
 public final class GrugFrameRenderer extends TileEntitySpecialRenderer {
+    private static final RenderItem FACE_ICONS = new RenderItem();
 
     /** The block renderer the reference uses for a block item, with no world of its own. */
     private final RenderBlocks renderBlocks = new RenderBlocks();
@@ -137,6 +142,8 @@ public final class GrugFrameRenderer extends TileEntitySpecialRenderer {
                 } else if (draw instanceof GrugItemDraw) {
                     GrugItemDraw item = (GrugItemDraw) draw;
                     drawItem(item, dx + item.x(), dy + item.y(), dz + item.z(), yaw);
+                } else if (draw instanceof GrugFaceDraw) {
+                    drawFace((GrugFaceDraw) draw, dx, dy, dz);
                 } else if (draw instanceof GrugLiquidDraw) {
                     drawLiquid((GrugLiquidDraw) draw, dx, dy, dz);
                 } else if (draw instanceof GrugBoxDraw) {
@@ -167,6 +174,51 @@ public final class GrugFrameRenderer extends TileEntitySpecialRenderer {
         GrugModelRenderer.drawInFrame(
                 world, block, tile.xCoord, tile.yCoord, tile.zCoord, draw.quads());
         GL11.glPopMatrix();
+    }
+
+    /** Draws an icon or a line of text flat on a face, at full brightness. */
+    private void drawFace(GrugFaceDraw draw, double dx, double dy, double dz) {
+        Minecraft minecraft = Minecraft.getMinecraft();
+        double[] point = draw.point();
+        GL11.glPushMatrix();
+        GL11.glTranslatef(
+                (float) (dx + point[0]), (float) (dy + point[1]), (float) (dz + point[2]));
+        for (float[] turn : draw.turns()) {
+            GL11.glRotatef(turn[0], turn[1], turn[2], turn[3]);
+        }
+        OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, 240.0F, 240.0F);
+        GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+        if (draw.text() != null) {
+            // The font's line is 8 pixels high and counts them downwards.
+            float scale = (float) (draw.size() / 8.0);
+            GL11.glScalef(scale, -scale, scale);
+            minecraft.fontRendererObj.drawString(
+                    draw.text(),
+                    -minecraft.fontRendererObj.getStringWidth(draw.text()) / 2,
+                    -4,
+                    draw.color() & 0xFFFFFF);
+        } else {
+            drawIcon(minecraft, draw);
+        }
+        GL11.glPopMatrix();
+        GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+    }
+
+    /** The slot drawing of the game's own GUI, pressed flat. */
+    private static void drawIcon(Minecraft minecraft, GrugFaceDraw draw) {
+        Item item =
+                draw.item() instanceof Block
+                        ? Item.getItemFromBlock((Block) draw.item())
+                        : (Item) draw.item();
+        if (item == null) return;
+        float scale = (float) (draw.size() / 16.0);
+        GL11.glScalef(scale, -scale, scale * 0.02F);
+        FACE_ICONS.renderItemIntoGUI(
+                minecraft.fontRendererObj,
+                minecraft.getTextureManager(),
+                new ItemStack(item, 1, draw.damage()),
+                -8,
+                -8);
     }
 
     /**

@@ -204,6 +204,7 @@ local _register() {
         slot = _claim_slot(store)
         me.set_saved_number("node_slot", slot + 1)
     }
+    _grow(store, slot)
     pos: BlockPos = me.block_pos()
     centre: Vec3 = pos.center()
     x: number = Math.floor(centre.x())

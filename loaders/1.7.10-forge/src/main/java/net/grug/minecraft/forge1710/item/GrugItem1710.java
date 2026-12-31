@@ -135,6 +135,20 @@ public class GrugItem1710 extends Item {
         return modifiers;
     }
 
+    /** Forge's bar under the icon, which a tooltip's bar takes the place of a tool's damage. */
+    public boolean showDurabilityBar(ItemStack stack) {
+        GrugStackViews1710.Answer answer = GrugStackViews1710.answer(stack);
+        return answer != null && answer.tooltip.bar >= 0
+                || data.durability > 0 && stack.getMetadata() > 0;
+    }
+
+    /** Forge asks how much of the bar is gone. */
+    public double getDurabilityForDisplay(ItemStack stack) {
+        GrugStackViews1710.Answer answer = GrugStackViews1710.answer(stack);
+        if (answer != null && answer.tooltip.bar >= 0) return 1.0 - answer.tooltip.bar;
+        return (double) stack.getMetadata() / stack.getMaxDurability();
+    }
+
     /** A click on a block runs the item's {@code use}, which keeps the game from placing it. */
     @Override
     public boolean onItemUse(
