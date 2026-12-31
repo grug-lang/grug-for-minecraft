@@ -79,6 +79,11 @@ import java.util.List;
  * one lands with the port or the test that reads it.
  */
 public class Forge1710Adapter extends GrugRecipeBookAdapter implements ModLoaderAdapter {
+    @Override
+    public boolean appliesItemDeclaration(String method) {
+        return true;
+    }
+
     private final GrugStacks stacks = new GrugStacks1710();
     private final GrugWorldAccess worldAccess = new GrugWorldAccess1710(this);
     private final GrugEntityAccess entityAccess = new GrugEntityAccess1710();
