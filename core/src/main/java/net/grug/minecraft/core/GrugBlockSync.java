@@ -43,6 +43,8 @@ public final class GrugBlockSync {
      */
     private final Map<Long, String> owed = new LinkedHashMap<>();
 
+    private long lastDiagnosis;
+
     /**
      * Records that the client has to hold {@code blockName} at this position before the world is
      * settled again. Called after the edit has reached the world the game simulates.
@@ -90,6 +92,21 @@ public final class GrugBlockSync {
             long at = edit.getKey();
             found[i] = client.blockNameAt(unpackX(at), unpackY(at), unpackZ(at));
             i++;
+        }
+        if (System.nanoTime() - lastDiagnosis > 3_000_000_000L) {
+            lastDiagnosis = System.nanoTime();
+            int k = 0;
+            for (Map.Entry<Long, String> edit : owed.entrySet()) {
+                if (!Objects.equals(expected[k], found[k])) {
+                    long p = edit.getKey();
+                    System.out.println(
+                            "[DIAG] owed " + owed.size() + " at " + unpackX(p) + "," + unpackY(p)
+                                    + "," + unpackZ(p) + " expected " + expected[k] + " found "
+                                    + found[k]);
+                    break;
+                }
+                k++;
+            }
         }
         if (everyEditArrived(expected, found)) {
             owed.clear();
