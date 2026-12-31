@@ -33,6 +33,7 @@ import net.grug.minecraft.grug.GrugInsertSlots;
 import net.grug.minecraft.grug.GrugLevelKey;
 import net.grug.minecraft.grug.GrugMobCap;
 import net.grug.minecraft.grug.GrugModsDirectory;
+import net.grug.minecraft.grug.GrugServerRoots;
 import net.grug.minecraft.grug.GrugSlotAccess;
 import net.grug.minecraft.grug.GrugVanillaBlocks;
 import net.grug.minecraft.grug.Vec3;
@@ -624,7 +625,20 @@ public class Forge1710Adapter extends GrugRecipeBookAdapter implements ModLoader
                 CraftingManager.getInstance()
                         .findMatchingRecipe(
                                 new CraftingGrid(entity, (int) startSlot), entity.getWorld());
+        if (result == null) {
+            result = computedRecipeResult(entity, (int) startSlot);
+        }
         entity.setResultStack(result != null ? result.copy() : null);
+    }
+
+    /** A recipe a mod computes, such as a facade or a dyed cable, or null when none matches. */
+    static ItemStack computedRecipeResult(IInventory inventory, int startSlot) {
+        Object[] cells = new Object[9];
+        for (int i = 0; i < 9; i++) {
+            ItemStack stack = inventory.getStackInSlot(startSlot + i);
+            cells[i] = stack != null && stack.stackSize > 0 ? stack : null;
+        }
+        return (ItemStack) GrugServerRoots.craftResult(cells);
     }
 
     /**
@@ -649,6 +663,7 @@ public class Forge1710Adapter extends GrugRecipeBookAdapter implements ModLoader
         for (int tick = 0; tick < ticks; tick++) {
             world.tick();
             world.updateEntities();
+            GrugWorldHooks1710.tickItems(world);
         }
         return ticks;
     }

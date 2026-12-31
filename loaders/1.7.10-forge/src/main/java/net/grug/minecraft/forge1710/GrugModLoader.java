@@ -110,6 +110,7 @@ public class GrugModLoader {
 
         // Both sides run tests, and the listener refuses nothing outside a run.
         MinecraftForge.EVENT_BUS.register(this);
+        GrugWorldHooks1710.install();
 
         // A CI run on a dedicated server runs the suite from there (#2438). A boot-only run asks
         // only that the platform starts grug, so it registers nothing and ends as it did before
